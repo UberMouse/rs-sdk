@@ -102,3 +102,8 @@ if (drift > MAX_DRIFT) {
   await bot.walkTo(START_AREA.x, START_AREA.z);
 }
 ```
+
+## Faster: 3-tick fishing
+
+`fishing` with `tick3: true` (a knife and a plain Logs in the pack): see
+[fletching.md](fletching.md#3-tick-gathering-the-knife-on-a-log-sets-the-skill-clock).

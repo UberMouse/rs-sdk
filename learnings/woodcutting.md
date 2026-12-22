@@ -81,3 +81,8 @@ if (logs && tinderbox) {
     }
 }
 ```
+
+## Faster: 3-tick woodcutting
+
+`woodcutting` with `tick3: true` (a knife and a plain Logs in the pack): see
+[fletching.md](fletching.md#3-tick-gathering-the-knife-on-a-log-sets-the-skill-clock).

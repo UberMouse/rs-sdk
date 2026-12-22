@@ -26,3 +26,34 @@
 - Make 10 / Make 5 are the buttons just before the product's own button in each group (`fletch` op `batch` arg; `fletching` task param `batch`, default 10). The server cuts one log per 2 ticks (`process_fletch_logs`), so a batch of N takes ~0.8 s per log; Make-1 per log cost ~2.4 s each (menu round trip). 20 logs to arrow shafts at Fletching 60: 48.0 s with Make 1 vs 26.4 s with Make 10. [v 2026-10-11 conductor2w4 local]
 - A level-up dialog stops a running batch (the next log is not cut until the bot re-uses the knife), so at levels where every log levels up (Fletching 1-22 on shafts at 25x XP) batching gains nothing: 20 logs took 64.8 s with Make 1 and 61.3 s with Make 10. The op ends the batch at once when the level rises and the task starts the next one. [v 2026-10-11 conductor2w4 local]
 - Knife on a specific log slot opens the make menu for that log type only, so other log types in the inventory do not matter: the `fletching` task uses the knife only on the named `logs`. [v 2026-10-11 conductor2w4 local]
+
+## 3-tick gathering (the knife on a log sets the skill clock)
+
+`fishing` and `woodcutting` do this with `tick3: true` (`conductor/actions/tick3.ts`). It needs a knife and one plain
+Logs in the inventory. Carry several Logs: the cut is normally dropped each beat (none landed in about 3,500 beats of the measured runs), but
+with the machine at load 35-40 two integration runs lost 1 and 2 logs in 120 ticks of harpoon beats. [v 2026-12-23 c5tick local]
+
+- Using a knife on a log and answering "Make 1" sets the shared `%action_delay` to map_clock + 2 when it has run out, and
+  queues the cut for then (`skill_fletching/scripts/cut_logs.rs2`). A chop sets + 3, fly fishing + 4, harpoon + 5, and
+  each rolls on the tick the clock equals map_clock. A `closeModal` sent in the same tick drops the queued cut, so it
+  works even when the next click is refused (a felled tree, a spot mid-hop).
+- Knife, make button (component 8889, `skill_multi3:make1_a`) and `closeModal` can be sent back to back without seeing
+  the menu; the server handles them in order in one tick. Its limit is 5 user packets a tick.
+- Woodcutting: one beat (knife, button, close, tree) every 3 ticks. A beat a tick late falls back to a plain chop for
+  that roll, then recovers.
+- Harpoon and shark: the beat goes **every tick**. A harpoon click rolls only on the tick the clock is due and a late one
+  re-arms it for 5 ticks. A two-send cycle (knife, then click 2 ticks later) locks out of phase after one late send:
+  shark gave 8 fish in 900 ticks against 16 the plain way.
+- Fly fishing: one beat every 3 ticks. A click every tick never rolls (the first fly click has no roll branch).
+
+Measured at 200 ms ticks, level 99, 600 ticks an arm (shark 900), catches or logs per tick not spent dropping
+[v 2026-12-22 c5tick local]. At 400 ms: not measured.
+
+| What | Spot | Plain | tick3 | XP/tick (whole run, plain -> tick3) |
+|---|---|---|---|---|
+| Willow, adamant axe | Seers (2711, 3509) | 0.140 | 0.196 | 197 -> 245 |
+| Harpoon (tuna/swordfish) | Catherby | 0.067 | 0.124 | 136 -> 227 |
+| Shark | Catherby | 0.018 | 0.048 | 49 -> 125 |
+| Fly fishing | Barbarian Village (3106, 3430) | 0.149 | 0.270 | 173 -> 265 |
+
+With 1 beat in 20 sent a tick late: willow 0.180, harpoon 0.126; no log was cut.

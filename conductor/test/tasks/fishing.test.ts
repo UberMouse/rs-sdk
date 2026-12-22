@@ -430,3 +430,81 @@ describe('fishing: seenOutsideArea diagnostic', () => {
         expect(r.result.warnings?.[0]).toContain('(3100,3228)');
     });
 });
+
+/** A swordfish caught at tick `at`, at state `i`. */
+const swordfish = (w: World, i: number, at: number) =>
+    w.inv('Raw swordfish', i >= at ? 1 : 0, { id: 371 }).skill('Fishing', 99, i >= at ? 100 : 0);
+
+describe('fishing: tick3', () => {
+    const HARPOON = ['Cage', 'Harpoon'];
+    const kit = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).inv('Knife', 1).inv('Logs', 1);
+    const pier = kit.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: HARPOON });
+    const params = { method: 'harpoon', tick3: true };
+    const BEAT = ['tick3: knife on log', 'tick3: make 1', 'tick3: drop the cut', 'tick3: Harpoon Fishing spot'];
+    test('harpoon beats every tick', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(10, (w, i) => swordfish(w, i, 3)),
+            stops: xp(100),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([...BEAT, ...BEAT, ...BEAT]);
+        expect(r.result.stepRuns).toEqual({ 'fish-tick3': 3 });
+    });
+
+    test('lure beats every 3 ticks', async () => {
+        const river = kit
+            .inv('Fly fishing rod', 1, { id: 309 })
+            .inv('Feather', 100, { id: 314 })
+            .npc('Fishing spot', SPOT.x, SPOT.z, { index: 9, options: ['Lure', 'Bait'] });
+        const r = await simulate(fishing, {
+            params: { method: 'lure', tick3: true },
+            timeline: river.series(20, (w, i) => w.skill('Fishing', 99, i >= 6 ? 100 : 0)),
+            stops: xp(100),
+        });
+        expect(r.sends).toHaveLength(8);
+        expect(r.result.stepRuns).toEqual({ 'fish-tick3': 2 });
+    });
+
+    test('a spot that hops is clicked on its new tile', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(10, (w, i) =>
+                i >= 2
+                    ? swordfish(kit.tick(i).npc('Fishing spot', HOP.x, HOP.z, { index: 8, options: HARPOON }), i, 4)
+                    : w,
+            ),
+            stops: xp(100),
+        });
+        const clicked = r.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : [],
+        );
+        expect(clicked).toEqual([7, 7, 8, 8]);
+    });
+
+    test('with no spot it sends nothing and waits', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(20, (w, i) => (i >= 2 && i < 8 ? kit.tick(i) : swordfish(w, i, 10))),
+            stops: xp(100),
+        });
+        expect(logged(r)).toEqual(['no harpoon fishing spot available, waiting']);
+        expect(r.result.status).toBe('done');
+    });
+
+    test('beats with no fish for long fail the run', async () => {
+        const r = await simulate(fishing, { params, timeline: pier.series(2) });
+        expect(r.result.reason).toBe('fish-tick3: no fish in 600 ticks of tick3 beats');
+    });
+
+    test('refuses without a knife and Logs, and a method with no beat', async () => {
+        const bare = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).series(1);
+        const none = await simulate(fishing, { params, timeline: bare });
+        expect(none.result.reason).toBe('preflight: tick3 needs a knife and Logs in inventory');
+        const net = await simulate(fishing, {
+            params: { tick3: true },
+            timeline: kit.inv('Small fishing net', 1).series(1),
+        });
+        expect(net.result.reason).toBe('preflight: tick3 works harpoon, shark, lure, not net');
+    });
+});

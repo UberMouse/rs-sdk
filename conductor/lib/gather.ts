@@ -1,6 +1,7 @@
 // What every task that works the nearest tree, rock or plant shares: which one to take, the walk back to the area, the
 // wait for a respawn, and the watchdog and fail rules around them. The task says what a target is and how to take one.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
+import type { BeatProgress } from '../actions/tick3';
 import { log, type Op } from '../core/op';
 import { type Area, inArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from './area';
 import { type AreaWatch, areaWatchReport, newAreaWatch, outsideSighting } from './area-watch';
@@ -14,6 +15,8 @@ export interface GatherMemory {
     noneSinceTick: number | null;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
+    /** The run of tick3 beats under way (woodcutting's `tick3`; actions/tick3.ts). */
+    beats: BeatProgress | null;
 }
 
 type Params = { area?: Area | undefined };
@@ -93,7 +96,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
     };
     return {
         task: {
-            memory: (): GatherMemory => ({ noneSinceTick: null, areaWatch: newAreaWatch() }),
+            memory: (): GatherMemory => ({ noneSinceTick: null, areaWatch: newAreaWatch(), beats: null }),
             diagnostics: (ctx: Ctx<P>) => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
             // Working a loc cancels auto-retaliate, so a bot under attack must not touch one.
             guards: [underAttackGuard],

@@ -84,3 +84,37 @@ test(
     },
     itestTimeout({ taskMinutes: 4 }),
 );
+
+const SPARE_LOGS = Array.from({ length: 6 }, () => ({ id: Items.LOGS, count: 1 }));
+
+// Catherby's beach spots; no other test fishes them.
+const CATHERBY = { x: 2845, z: 3431 };
+
+test(
+    'fishing task with tick3 harpoons on the beat and keeps its log',
+    async () => {
+        await withFixtureBot(
+            {
+                position: { x: 2840, z: 3436 },
+                skills: { Fishing: 99 },
+                // Spare logs: a cut slips through when the sends bunch up on a loaded machine (actions/tick3.ts).
+                inventory: [HARPOON, { id: Items.KNIFE, count: 1 }, ...SPARE_LOGS],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'fishing',
+                    { method: 'harpoon', area: { ...CATHERBY, radius: 18 }, tick3: true },
+                    ['ticks:120'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.xpGained.Fishing, detail).toBeGreaterThan(0);
+                // Some cuts may land under load, never all of them.
+                expect(run.result.inventoryDelta.Logs ?? 0, detail).toBeGreaterThanOrEqual(-5);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 2 }),
+);

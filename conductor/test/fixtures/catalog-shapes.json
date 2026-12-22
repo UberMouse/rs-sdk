@@ -745,6 +745,10 @@
             "fallback": {
                 "type": "string",
                 "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "cage"]
+            },
+            "tick3": {
+                "default": false,
+                "type": "boolean"
             }
         }
     },
@@ -2061,6 +2065,10 @@
                 "default": "drop",
                 "type": "string",
                 "enum": ["drop", "stop"]
+            },
+            "tick3": {
+                "default": false,
+                "type": "boolean"
             }
         }
     }

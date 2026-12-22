@@ -1,0 +1,111 @@
+{
+    "name": "tick3-fly",
+    "purpose": "3-tick fly fishing A/B at Barbarian Village: Fishing 99, rod, feathers, knife, one log",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3106,
+                "z": 3430
+            },
+            "skills": {
+                "Fishing": 99,
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Fletching": 99
+            },
+            "inventory": [
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 309,
+                    "count": 1
+                },
+                {
+                    "id": 314,
+                    "count": 3000
+                },
+                {
+                    "id": 1511,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "dab0abd1f165052343c3e2c4514f1083c5ad6deb",
+    "createdAt": "2026-12-22T11:18:21.078Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3106,
+            "z": 3430,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Fletching": 99,
+            "Fishing": 99
+        },
+        "inventory": [
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 3000
+            },
+            {
+                "id": 1511,
+                "name": "logs",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

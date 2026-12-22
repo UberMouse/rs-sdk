@@ -2,7 +2,8 @@ import { z } from 'zod/v4';
 import type { NearbyNpc } from '../../sdk/types';
 import { FISH_WAIT_TICKS, countAny, fish, tileOf } from '../actions/fish';
 import { drop } from '../actions/drop';
-import { log, type Op } from '../core/op';
+import { BEAT_DRY_TICKS, beat, beatIsDry, beatItems, type BeatProgress } from '../actions/tick3';
+import { log, type Op, wait } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
@@ -10,7 +11,7 @@ import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { waitForRespawn } from '../lib/respawn';
-import { countItems, ticksToSeconds, TICK_MS } from '../lib/util';
+import { countItems, findSkill, ticksToSeconds, TICK_MS } from '../lib/util';
 
 interface Method {
     /** The spot option that starts this method. */
@@ -98,6 +99,14 @@ const METHOD_NAMES = Object.keys(METHODS) as [MethodName, ...MethodName[]];
 const SPOT_NAME = /^fishing spot$/i;
 
 /**
+ * The methods `tick3` works, each with the ticks between its beats. A harpoon click only rolls on the tick the
+ * clock is due and a stale one re-arms it for 5, so it beats every tick: the knife in front of each click keeps
+ * a late packet from locking it out of phase. A fly click also reaches the roll from 1 or 2 ticks early, and the
+ * next beat would cancel that, so it beats once a roll.
+ */
+const BEAT_PERIOD: Partial<Record<MethodName, number>> = { harpoon: 1, shark: 1, lure: 3 };
+
+/**
  * How long with no spot in reach before failing. A spot re-arms its hop 280 + random(250) ticks after the last
  * (server fishing_movement.rs2), so it can be away from a small area for up to 530 ticks; this outlasts that.
  */
@@ -117,7 +126,7 @@ const FISH_FAILS = failStreak({
  * The spot-move count needs no entry of its own: a hop ends the cast's wait early and the next cast walks the bot to
  * the new spot, which the watchdog sees; a cast that waits it out is a FISH_FAILS miss.
  */
-const SILENT = [FISH_FAILS, WALK_TO_AREA_SILENT_TICKS, NO_SPOT_GIVE_UP_TICKS];
+const SILENT = [FISH_FAILS, WALK_TO_AREA_SILENT_TICKS, NO_SPOT_GIVE_UP_TICKS, BEAT_DRY_TICKS];
 /** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
 const STEP_TIMEOUT_MS = 300_000;
 /** The no-spot wait runs inside one step, so its step budget must cover it (plus the walk and a cast). */
@@ -155,6 +164,12 @@ const Params = z
             .describe(
                 'A second method to fish while no spot of `method` is fishable in the area. A spot of `method` coming back is taken as soon as the current catch lands. It only helps where the two methods use different spot types in the area.',
             ),
+        tick3: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Roll every 3 ticks (harpoon 6, shark 6 and lure 5 otherwise): a knife is used on a log in the ticks the spot is clicked, and the cut is dropped. Needs a knife and a plain Logs in the inventory; a cut that slips through uses one up, and with none left it fishes normally.',
+            ),
     })
     .refine(p => p.fallback === undefined || p.fallback !== p.method, {
         message: 'fallback must differ from method',
@@ -171,6 +186,10 @@ interface FishingMemory {
     fishing: { index: number; x: number; z: number } | null;
     /** The method last cast, to log a switch between `method` and `fallback`. */
     active: MethodName | null;
+    /** The spot the last tick3 beat clicked. */
+    beatSpot: FishingMemory['fishing'];
+    /** The run of tick3 beats under way. */
+    beats: BeatProgress | null;
 }
 type Ctx = TaskContext<FishingParams, FishingMemory>;
 
@@ -192,6 +211,16 @@ function missingSupply(ctx: Ctx): string | null {
         if (bait && !inv.some(i => bait.item.test(i.name))) return `no ${bait.name} in inventory`;
     }
     return null;
+}
+
+/** `last`'s spot among `spots`, if it is still on its tile. */
+function sameSpot(spots: NearbyNpc[], last: FishingMemory['fishing']): NearbyNpc | undefined {
+    return last
+        ? spots.find(n => {
+              const t = tileOf(n);
+              return n.index === last.index && t.x === last.x && t.z === last.z;
+          })
+        : undefined;
 }
 
 /** A spot of method `kind` the bot can reach, wherever it is. */
@@ -266,6 +295,7 @@ export default defineTask({
         '`fallback` must differ from `method`.',
         'The tool and any bait of `method` and of `fallback` must be in the inventory (worn does not count); bait is used up one per catch.',
         'The base Fishing level must reach that of `method` and of `fallback`.',
+        `\`tick3\` needs a knife and a plain Logs in the inventory, and works ${Object.keys(BEAT_PERIOD).join(', ')} only (for \`fallback\` too).`,
     ],
     spots: [
         'Fishing Guild (live-tested at Fishing 68): Net/Harpoon spot near (2605,3418).',
@@ -274,7 +304,14 @@ export default defineTask({
     ],
     params: Params,
     diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): FishingMemory => ({ noSpotSinceTick: null, areaWatch: newAreaWatch(), fishing: null, active: null }),
+    memory: (): FishingMemory => ({
+        noSpotSinceTick: null,
+        areaWatch: newAreaWatch(),
+        fishing: null,
+        active: null,
+        beatSpot: null,
+        beats: null,
+    }),
     // Fishing re-sends an interaction that would cancel auto-retaliate, so a bot under attack must not.
     guards: [underAttackGuard],
     stepTimeoutMs: NO_SPOT_STEP_TIMEOUT_MS,
@@ -284,6 +321,11 @@ export default defineTask({
         const refused = missingSupply(ctx);
         if (refused) return refused;
         const s = ctx.state();
+        if (ctx.params.tick3) {
+            const none = kinds(ctx.params).find(k => !BEAT_PERIOD[k]);
+            if (none) return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${none}`;
+            if (!beatItems(s)) return 'tick3 needs a knife and Logs in inventory';
+        }
         for (const k of kinds(ctx.params)) {
             const low = refuseSkillLevel(s, 'Fishing', METHODS[k].level, k);
             if (low) return low;
@@ -319,6 +361,35 @@ export default defineTask({
         },
         returnToAreaStep<FishingParams>(params => params.area),
         {
+            name: 'fish-tick3',
+            when: ctx => ctx.params.tick3 && beatItems(ctx.state()) !== null,
+            *run(ctx) {
+                const picked = pickKind(ctx);
+                const items = beatItems(ctx.state());
+                if (!picked || !items) return yield* waitForSpot(ctx);
+                const period = BEAT_PERIOD[picked.kind];
+                if (!period) return { fail: `tick3 has no beat for ${picked.kind}` };
+                const at = ctx.state().tick;
+                if (beatIsDry(ctx.memory, findSkill(ctx.state(), 'Fishing')?.experience ?? 0, at))
+                    return { fail: `no fish in ${BEAT_DRY_TICKS} ticks of tick3 beats` };
+                ctx.memory.noSpotSinceTick = null;
+                yield* beat(items, () => {
+                    const now = pickKind(ctx);
+                    if (!now) return null;
+                    // Stay with the spot clicked last while it holds its tile, or two at the same range trade places.
+                    const spot =
+                        sameSpot(now.spots, ctx.memory.beatSpot) ??
+                        now.spots.sort((a, b) => a.distance - b.distance)[0];
+                    const match = spot?.optionsWithIndex.find(o => METHODS[now.kind].option.test(o.text));
+                    if (!spot || !match) return null;
+                    ctx.memory.beatSpot = { index: spot.index, ...tileOf(spot) };
+                    const reason = `tick3: ${match.text} ${spot.name}`;
+                    return { type: 'interactNpc', npcIndex: spot.index, optionIndex: match.opIndex, reason };
+                });
+                yield* wait('tick3 beat', st => st.tick >= at + period, period * 2);
+            },
+        },
+        {
             name: 'fish',
             when: () => true,
             *run(ctx) {
@@ -333,12 +404,7 @@ export default defineTask({
                 const m = METHODS[kind];
                 const last = mem.fishing;
                 // Still fishing the spot the last send started, if it hasn't moved: wait, don't recast.
-                const current = last
-                    ? spots.find(n => {
-                          const t = tileOf(n);
-                          return n.index === last.index && t.x === last.x && t.z === last.z;
-                      })
-                    : undefined;
+                const current = sameSpot(spots, last);
                 const spot = current ?? spots.sort((a, b) => a.distance - b.distance)[0];
                 if (!spot) return yield* waitForSpot(ctx);
                 mem.noSpotSinceTick = null;

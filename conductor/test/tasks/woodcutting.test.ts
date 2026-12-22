@@ -147,3 +147,72 @@ describe('woodcutting: seenOutsideArea diagnostic', () => {
         expect(r.result.warnings?.[0]).toContain('(3240,3218)');
     });
 });
+
+describe('woodcutting: tick3', () => {
+    const willow = base
+        .skill('Woodcutting', 99, 0)
+        .inv('Knife', 1)
+        .inv('Logs', 1)
+        .loc('Willow', TREE.x, TREE.z, { options: ['Chop down'] });
+    const stump = base.skill('Woodcutting', 99, 0).inv('Knife', 1).inv('Logs', 1).loc('Tree stump', TREE.x, TREE.z);
+    const params = { tree: 'willow', tick3: true };
+    const BEAT = ['tick3: knife on log', 'tick3: make 1', 'tick3: drop the cut', 'tick3: Chop down Willow'];
+
+    test('beats every 3 ticks: knife, make, drop the cut and the tree, in that order', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(20, (w, i) =>
+                w.inv('Willow logs', i >= 3 ? 1 : 0, { id: 1519 }).skill('Woodcutting', 99, i >= 6 ? 67 : 0),
+            ),
+            stops: xp(67),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([...BEAT, ...BEAT]);
+        expect(r.result.stepRuns).toEqual({ chop: 2 });
+        expect(r.result.inventoryDelta).toEqual({ 'Willow logs': 1 });
+    });
+
+    test('a tree felled between beats is waited out, with no knife use', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(20, (w, i) =>
+                i >= 2 && i < 9 ? stump.tick(i) : w.skill('Woodcutting', 99, i >= 12 ? 67 : 0),
+            ),
+            stops: xp(67),
+        });
+        expect(r.result.status).toBe('done');
+        expect(logged(r)).toEqual(['no willow available, waiting for a respawn']);
+        expect(r.sends.slice(0, 8)).toEqual([...BEAT, ...BEAT]);
+    });
+
+    test('with the last Logs gone it chops the plain way', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(20, (w, i) =>
+                i >= 2
+                    ? base
+                          .tick(i)
+                          .skill('Woodcutting', 99, i >= 8 ? 67 : 0)
+                          .inv('Knife', 1)
+                          .loc('Willow', TREE.x, TREE.z, { options: ['Chop down'] })
+                    : w,
+            ),
+            stops: xp(67),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([...BEAT, 'Chop down Willow']);
+    });
+
+    test('beats with no XP for long fail the run', async () => {
+        const r = await simulate(woodcutting, { params, timeline: willow.series(2) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('chop: no willow logs in 600 ticks of tick3 beats');
+    });
+
+    test('refuses without a knife and Logs, and on plain trees', async () => {
+        const none = await simulate(woodcutting, { params, timeline: forest.skill('Woodcutting', 99, 0).series(1) });
+        expect(none.result.reason).toBe('preflight: tick3 needs a knife and Logs in inventory');
+        const plain = await simulate(woodcutting, { params: { tick3: true }, timeline: willow.series(1) });
+        expect(plain.result.reason).toBe('preflight: tick3 uses plain Logs on the knife, so it cannot chop them');
+    });
+});
