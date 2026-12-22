@@ -699,7 +699,8 @@ export const task =
 const JOURNAL_READ = 'journal-read';
 /**
  * Reads the quest's journal for `written`, once, when the plan starts on a quest already begun: what a restart lost with
- * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up. Two failed reads and the
+ * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up, unless that failed: a
+ * dialog left open from before the plan put the read off, and the quest was past that talk. Two failed reads and the
  * plan goes on without: the rendering client publishes no journal text, and a third would end it on the idle rail.
  * For a plan whose markers are journal lines; one that asks which stage the quest is at uses lib/quest-stage.ts, never both.
  */
@@ -710,7 +711,7 @@ export const readJournal = (id: string, begin: string): Step =>
         { quest: id },
         [
             started(id),
-            ran(begin).none,
+            any(ran(begin).none, v => v.lastFailed(begin)),
             ran(JOURNAL_READ).lt(2),
             v => v.journalAge(id) === undefined,
             v => journalReadBlocker(v.state) === null,

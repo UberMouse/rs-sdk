@@ -99,6 +99,25 @@ describe('journal', () => {
         expect(r.sends).toEqual([]);
     });
 
+    test('reads past a level-up box: the engine clicks it away first', async () => {
+        const base = journalWorld({});
+        const box = {
+            isOpen: true,
+            options: [],
+            isWaiting: false,
+            text: 'Congratulations, you just advanced a thieving level.',
+        };
+        const r = await simulate(journal, {
+            params: { quest: 'cook' },
+            timeline: still.dialog(box).series(1),
+            react: (action: BotAction, state: BotWorldState): Effect | undefined =>
+                action.type === 'clickDialogOption'
+                    ? s => ({ ...s, dialog: { isOpen: false, options: [], isWaiting: false } })
+                    : base(action, state),
+        });
+        expect(r.result).toMatchObject({ status: 'done', reason: `journal: ${LINES[1]}` });
+    });
+
     test('refuses with a main modal open, sending nothing', async () => {
         const r = await read({}, still.bank([{ name: 'Coins', count: 5 }]).series(1));
         expect(r.result).toMatchObject({ status: 'failed', reason: 'preflight: journal not read: modal open' });

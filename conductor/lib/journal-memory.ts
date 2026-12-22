@@ -2,6 +2,7 @@
 // (lib/plan.ts, PlanView.journalSays and journalAge), fed every state the plan or a phase reads, as the bank memory is.
 import type { BotWorldState } from '../../sdk/types';
 import { interfaceOpen, interfaceTexts } from '../actions/press';
+import { levelUpBox } from './level-up';
 import { questIdByJournalTitle } from './quests';
 
 /** The quest journal: the interface a click on a quest-tab entry opens. */
@@ -19,10 +20,14 @@ export interface Journal {
 
 /**
  * Why a click on a quest-tab entry must not go out now, or null: the click destroys an open chat dialog or main
- * modal. An open journal is no blocker: the journal task reads it as it shows. The task and the quest layer both ask this.
+ * modal. A level-up box is no loss. An open journal is no blocker: the journal task reads it as it shows. The task and the quest layer both ask this.
  */
 export const journalReadBlocker = (s: BotWorldState): 'dialog open' | 'modal open' | null =>
-    s.dialog.isOpen ? 'dialog open' : s.modalOpen && !interfaceOpen(s, JOURNAL_INTERFACE) ? 'modal open' : null;
+    s.dialog.isOpen && !levelUpBox(s)
+        ? 'dialog open'
+        : s.modalOpen && !interfaceOpen(s, JOURNAL_INTERFACE)
+          ? 'modal open'
+          : null;
 
 /** The journal `s` shows open, or null: another interface, none, or a dump without the title's text. */
 export function journalOf(s: BotWorldState): Journal | null {

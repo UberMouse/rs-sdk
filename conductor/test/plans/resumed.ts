@@ -20,12 +20,29 @@ export interface Resumed {
     journal?: string;
     /** Times the journal read has run without the journal being seen. */
     reads?: number;
+    /** A level-up box is still open from before the plan. */
+    levelUp?: boolean;
+    /** The phase that ran last, and failed. */
+    failed?: string;
 }
 
 /** The first phase whose `when` holds, as the runner picks it. */
 export function resumed(
     plan: PlanDef,
-    { quest, at, held = [], ids = {}, worn = [], npcs = [], inCombat = false, prayer, journal, reads = 0 }: Resumed,
+    {
+        quest,
+        at,
+        held = [],
+        ids = {},
+        worn = [],
+        npcs = [],
+        inCombat = false,
+        prayer,
+        journal,
+        reads = 0,
+        levelUp,
+        failed,
+    }: Resumed,
 ): string | undefined {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
     const w = items.reduce(
@@ -39,10 +56,14 @@ export function resumed(
     const state = seen.build();
     if (prayer !== undefined)
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
+    if (levelUp)
+        state.dialog = { ...state.dialog, isOpen: true, text: 'Congratulations, you just advanced a thieving level.' };
     const v = planView(state, {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : 0 }])),
-        last: null,
+        summaries: new Map(
+            plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : p.name === failed ? 1 : 0 }]),
+        ),
+        last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
         bank: null,
         journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
         slayer: undefined,

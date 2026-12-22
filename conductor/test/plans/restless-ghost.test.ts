@@ -65,6 +65,12 @@ describe('restless-ghost begun again', () => {
     ])('%s', (_name, at, worn, journal, next) => {
         expect(resumed(plan, { quest: 'priest', at, worn, journal })).toBe(next);
     });
+
+    test('the journal is read past a level-up box, and after a first talk that failed', () => {
+        expect(resumed(plan, { quest: 'priest', at: CHAPEL, levelUp: true })).toBe('journal-read');
+        expect(resumed(plan, { quest: 'priest', at: CHAPEL, failed: 'aerick' })).toBe('journal-read');
+        expect(resumed(plan, { quest: 'priest', at: CHAPEL, failed: 'aerick', journal: FOUND })).toBe('urhney-again');
+    });
 });
 
 // father_urhney.rs2: the menu differs once the amulet is lost, and a talk answers its choices in order.
