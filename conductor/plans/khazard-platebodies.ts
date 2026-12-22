@@ -20,6 +20,7 @@ import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
+import wait from '@conductor/tasks/wait';
 
 const PICK = 'Rune pickaxe';
 const HAMMER = 'Hammer';
@@ -121,6 +122,9 @@ const hasOrBuys = (item: string, coins: number) => (v: PlanView) => has(item)(v)
 /** In the bank, or it has not been seen. */
 const banked = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) !== 0;
 
+/** Every rune is cast and every bar forged, short of the 99s: the Guild's shelf was. */
+const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithingDone(v);
+
 const castOre = { spell: 'superheat' as const, item: `^${ORE}$` };
 const iron = { rock: 'iron' as const, onFull: 'stop' as const, area: mine };
 const carry = [...alching([PLATE_ID]), ...heatingIron()];
@@ -130,9 +134,10 @@ export default definePlan({
     method: 'iron-khazard-superheat-platebody-alch',
     description:
         'Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back: no bank, to Magic and Smithing 99',
-    bankNeeds: [PICK, NATURE].map(item => ({ item })),
+    bankNeeds: [{ item: PICK }],
     // the platebodies of the last forging are alched where the bot stands
     until: v => magicSmithingDone(v) && (v.inv(PLATE) === 0 || v.inv(NATURE) === 0),
+    deadEnds: { 'no-natures': noNatures },
     progress: v => `${xpOf(v, 'Magic')}|${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}`,
     requires: {
         ...levelAtLeast('Magic', 55),
@@ -141,7 +146,6 @@ export default definePlan({
         [`${PICK} held or banked`]: has(PICK),
         [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
-        'Nature runes held or banked': v => has(NATURE)(v) || v.inv(BAR) >= BARS_PER_PLATE,
     },
     phases: [
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
@@ -272,5 +276,7 @@ export default definePlan({
             when: v => fuelled(v) && toMine(v) > 0,
             carry,
         }),
+        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: noNatures }),
     ],
 });

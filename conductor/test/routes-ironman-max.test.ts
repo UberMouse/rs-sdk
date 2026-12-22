@@ -312,6 +312,21 @@ describe('a leg stays met once a later leg has spent its stock', () => {
             Array(5).fill(true),
         );
     });
+    test('with too few natures sold, part 6 is left at part 7 and finished at the end of the route', () => {
+        const early = ['guild-runes', 'magic-smithing-99'];
+        const late = ['guild-natures', 'magic-smithing-rest'];
+        const w = afterPart5();
+        const all = [...early, ...late];
+        expect(all.map(l => met(l, w))).toEqual([false, false, false, false]);
+        expect(all.map(l => met(l, w.quests({ death: 'started' })))).toEqual([true, true, false, false]);
+        const need = naturesWanted(view(w));
+        expect(met('guild-natures', w, { 'Nature rune': need })).toBe(true);
+        expect(met('guild-natures', w, { 'Nature rune': need - 1 })).toBe(false);
+        expect(all.every(l => met(l, done()))).toBe(true);
+        const order = def.legs.map(l => l.name);
+        expect(order.indexOf('guild-natures')).toBeGreaterThan(order.indexOf('body-runecraft-99'));
+        expect(def.legs.find(l => l.name === 'magic-smithing-99')!.deadEnds).toEqual(['no-natures']);
+    });
     test('a restart in the Guild store does not go back to earn what the runes bought cost', () => {
         const w = afterPart5().player({ at: { x: 2595, z: 3088, level: 1 } });
         const need = runecraftRunes(view(w));
@@ -441,9 +456,9 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        const stocked = { 'Nature rune': 100, 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
+        const stocked = { 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
         expect(enough(view(w, stocked))).toBe(true);
-        expect(enough(view(w, { ...stocked, 'Nature rune': 99 }))).toBe(false);
+        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         // part 7's teleports, which nothing buys once Magic and Smithing are 99
         expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);

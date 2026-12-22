@@ -56,6 +56,7 @@ const paramsOf = (name: string, o: Opts) => {
     const p = plan.phases.find(ph => ph.name === name)!.params;
     return typeof p === 'function' ? p(view(o)) : p;
 };
+const dead = (o: Opts) => plan.deadEnds!['no-natures']!(view(o));
 const starts = (o: Opts) => Object.values(plan.requires!).every(r => r(view(o)));
 
 describe('khazard-platebodies: a loop', () => {
@@ -150,11 +151,17 @@ describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
 describe('khazard-platebodies: runes', () => {
     test('banked natures are fetched; with none anywhere it forges the bars held and stops', () => {
         expect(phaseOf({ inv: { 'Nature rune': 0 }, bank: { 'Nature rune': 50 } })).toBe('fetch');
-        expect(phaseOf({ inv: { 'Nature rune': 0 } })).toBeUndefined();
-        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron ore': 25 } })).toBeUndefined();
+        for (const inv of [{}, { 'Iron ore': 25 }] as Record<string, number>[]) {
+            const out = { inv: { 'Nature rune': 0, ...inv } };
+            expect(phaseOf(out)).toBe('dead-end');
+            expect(dead(out)).toBe(true);
+        }
+        expect(dead({})).toBe(false);
+        expect(dead({ inv: { 'Nature rune': 0 }, bank: { 'Nature rune': 50 } })).toBe(false);
+        expect(dead({ inv: { 'Nature rune': 0, 'Iron bar': 25 } })).toBe(false);
         expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 } })).toBe('to-anvil');
         expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
-        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron platebody': 5 }, at: ANVIL })).toBeUndefined();
+        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron platebody': 5 }, at: ANVIL })).toBe('dead-end');
         // out in the middle of a load: the bars are forged, the ore is kept
         const mid = { 'Nature rune': 0, 'Iron ore': 5, 'Iron bar': 13 };
         expect(starts({ inv: mid })).toBe(true);

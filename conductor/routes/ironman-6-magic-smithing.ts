@@ -3,9 +3,10 @@
 // (plans/khazard-platebodies.ts).
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { GUILD_LAWS, magicSmithingDone as done, oreNeed, owned } from '@conductor/plans/lib/ironman';
+import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
 import { runesMet } from '@conductor/plans/lib/guild-runes';
 import { FIRST_VISIT } from '@conductor/plans/guild-runes-ironman';
+import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
@@ -15,6 +16,9 @@ const PICK_PRICE = 32_000;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
 const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;
 const hasPick = (v: PlanView) => owned(v, PICK) + v.worn(PICK) > 0;
+
+/** The 99s are made, or left to part 9's end for want of Nature runes: part 7 has begun. */
+const over = (v: PlanView) => done(v) || begun(v, 'death');
 
 export default defineRoute({
     name: 'ironman-6-magic-smithing',
@@ -81,20 +85,18 @@ export default defineRoute({
         {
             name: 'guild-runes',
             plan: 'guild-runes-ironman',
-            until: v => done(v) || runesMet(v, FIRST_VISIT),
-            // a short shelf: superheating goes on with what there is, and a rerun buys the restocked rest. The Law and
-            // Fire runes are part 7's teleports, which nothing buys once Magic and Smithing are 99.
-            enough: v =>
-                owned(v, 'Nature rune') >= Math.min(oreNeed(v), 100) &&
-                owned(v, 'Law rune') >= GUILD_LAWS - 20 &&
-                owned(v, 'Fire rune') >= 100,
+            until: v => over(v) || runesMet(v, FIRST_VISIT),
+            // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. The Law and
+            // Fire runes are part 7's teleports, which nothing else buys.
+            enough: v => owned(v, 'Law rune') >= GUILD_LAWS - 20 && owned(v, 'Fire rune') >= 100,
             maxTicks: 2_000,
         },
         {
             // no bank between the ore, the bars and the platebodies, which are alched on the run back to the rocks
             name: 'magic-smithing-99',
             plan: 'khazard-platebodies',
-            until: done,
+            until: over,
+            deadEnds: ['no-natures'],
             maxTicks: 15_000,
         },
     ],

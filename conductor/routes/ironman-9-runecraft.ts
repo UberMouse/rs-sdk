@@ -12,6 +12,8 @@ import {
     goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
+    magicSmithingDone,
+    naturesWanted,
     owned,
     runecraftDone as done,
     runecraftLaws,
@@ -170,6 +172,16 @@ export default defineRoute({
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips
         },
+        // What a Guild shelf short of Nature runes left of part 6: met when it was not. The store has had the whole route to
+        // restock.
+        {
+            name: 'guild-natures',
+            plan: 'guild-natures',
+            until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
+            enough: v => owned(v, 'Nature rune') > 0,
+            maxTicks: 3_000,
+        },
+        { name: 'magic-smithing-rest', plan: 'khazard-platebodies', until: magicSmithingDone, maxTicks: 15_000 },
         {
             name: 'mining-99',
             plan: 'iron-varrock-99',
