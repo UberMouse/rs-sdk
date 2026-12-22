@@ -3,7 +3,10 @@
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
-import { BUCKET_STOCK, bucketsOwned, owned, xpOf, YEW_XP } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { ewPrepDone } from '@conductor/plans/ew-prep';
+import { glassDone } from '@conductor/plans/entrana-glass';
+import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought } from '@conductor/plans/yew-kit';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
@@ -121,9 +124,7 @@ export default defineRoute({
                 {
                     name: 'ew-prep',
                     plan: 'ew-prep',
-                    until: v =>
-                        begun(v, 'elemental_workshop') ||
-                        (v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= 4),
+                    until: v => begun(v, 'elemental_workshop') || ewPrepDone(v),
                     maxTicks: 1500,
                 },
             ],
@@ -236,24 +237,23 @@ export default defineRoute({
                     maxTicks: 3_000,
                 },
             ],
-            // on the mainland again: a resume on the island at 99 runs the plan's sail home
-            until: v => v.level('Crafting') >= 99 && !onEntrana(v),
+            // ashore again: a resume on the island or the boat's deck at 99 runs the rest of the plan's way home
+            until: glassDone,
             maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
         },
         // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
         {
             name: 'yew-kit',
             plan: 'yew-kit',
-            until: v => axeOwned(v) && naturesBought(v),
+            // yews already made need no kit, whatever became of the axe or the runes
+            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v)),
             maxTicks: 4_000,
         },
         { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
-            until: v =>
-                v.level('Fletching') >= 99 &&
-                (xpOf(v, 'Fletching') >= YEW_XP || owned(v, 'Bow string') === 0 || owned(v, 'Nature rune') === 0),
+            until: v => yewsDone(v, 99, YEW_BOWS),
             maxTicks: 45_000,
         },
     ],

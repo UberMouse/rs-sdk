@@ -34,6 +34,8 @@ const ENTRANA_MONK = { x: 2835, z: 3336, tolerance: 2 };
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 const done = (v: PlanView) => v.level('crafting') >= 99;
 const deck = (v: PlanView) => onEntrana(v) && v.floor === 1;
+/** At 99 and ashore: off the island and off the deck of the boat home. Upstairs anywhere else still counts. */
+export const glassDone = (v: PlanView) => done(v) && !onEntrana(v) && !v.within({ ...PORT_SARIM_DECK, radius: 8 });
 const restricted = (v: PlanView) =>
     v.state.equipment.length > 0 ||
     v.state.inventory.some(i => !KIT.some(k => k.toLowerCase() === i.name.toLowerCase()));
@@ -41,7 +43,7 @@ const restricted = (v: PlanView) =>
 export default definePlan({
     name: 'entrana-glass',
     description: 'Entrana glass: seaweed, sand and molten glass blown into orbs on the walks, to Crafting 99',
-    until: v => done(v) && !onEntrana(v) && v.floor === 0,
+    until: glassDone,
     bankNeeds: [{ item: BUCKET, label: 'Bucket', count: BUCKETS }],
     needsUnless: v => onEntrana(v) || done(v),
     requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },

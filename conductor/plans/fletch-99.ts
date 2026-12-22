@@ -24,7 +24,10 @@ const STRINGS = { keep: ['Knife', 'Steel axe'], take: [upTo('Steel axe', 1), upT
 export const fletchTo = (level: number, name: string) =>
     definePlan({
         name,
-        description: `Fletching to ${level}: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)`,
+        description:
+            level > 40
+                ? `Fletching to ${level}: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)`
+                : `Fletching to ${level}: Lumbridge arrow shafts`,
         until: v => v.level('fletching') >= level,
         kit: [{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }],
         bankNeeds: [{ item: 'Steel axe' }],

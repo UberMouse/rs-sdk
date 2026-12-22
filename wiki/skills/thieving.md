@@ -40,7 +40,7 @@ Steal from stalls when nearby NPCs aren't looking. Located mainly in Ardougne.
 | 50 gp chest | 43 | Ardougne, Pirates' Hideout | 50 gp |
 | Steel arrowtips chest | 47 | Hemenster | 5 steel arrowtips |
 | Blood rune chest | 59 | Chaos Druid Tower | 2 blood runes |
-| Ardougne castle chest | 72 | Ardougne Castle | 1,000 gp, raw shark |
+| Ardougne castle chest | 72 | Ardougne Castle (2587, 3291, floor 1), behind a locked door (pick lock, Thieving 61) | 1,000 gp, raw shark, adamantite ore, uncut sapphire, all four each time; refills in 800 ticks (`trapped_chest.dbrow`; taken live 2026-12-23) |
 
 ## Verified training spots
 

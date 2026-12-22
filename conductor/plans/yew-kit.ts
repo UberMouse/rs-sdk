@@ -1,29 +1,27 @@
-// The Iron Man's errand before the yews, one round: an Adamant axe (20.2 ticks a yew log at Woodcutting 99 against
-// 29.5 with steel, by the engine's table) and the Nature runes the bows are alched with. 6 coal from the bank (ew-prep
+// The Iron Man's errand before the yews, one round: an Adamant axe (about 27 ticks a yew log at Woodcutting 99 against
+// 39 with steel, by the engine's table) and the Nature runes the bows are alched with. 6 coal from the bank (ew-prep
 // mines it; else the rocks south of Seers), the Adamantite ore from the Ardougne Castle chest (level 1, Search for
 // traps, Thieving 72), the bar at the Ardougne furnace, the runes at the Magic Guild store in Yanille, Camelot Teleport
 // and the Seers anvil. With an axe already held it only buys the runes. The route from Port Sarim is Ardougne, Yanille,
-// Seers. The castle room's door is locked: the chest step relies on the walker getting through it.
-// Ported from c5time5's run draft (about 940 ticks a round from Seers, 407 of them mining the coal).
+// Seers. The castle room's door is locked: the walk to the chest picks it (Thieving 61).
+// About 940 ticks a round from Seers, 407 of them mining the coal.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, F, locOp, one, upTo } from '@conductor/plans/lib/phases';
-import { AXE_COAL, owned, yewNaturesAffordable } from '@conductor/plans/lib/ironman';
+import { bankAt, F, locOp, upTo } from '@conductor/plans/lib/phases';
+import { AXE_COAL, buyEntries, GUILD_STORE, owned, yewNaturesAffordable } from '@conductor/plans/lib/ironman';
 import mining from '@conductor/tasks/mining';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
+import wait from '@conductor/tasks/wait';
 
 const AXE = 'Adamant axe';
 const NATURE = 'Nature rune';
 const ORE = 'Adamantite ore';
 const BAR = 'Adamantite bar';
-/** One buy entry: a buy call has a 150-tick deadline. */
-const ENTRY = 200;
 /** One Camelot Teleport. */
 const TELEPORT = { 'Air rune': 5, 'Law rune': 1 };
 const SEERS = { x: 2725, z: 3491, radius: 40, level: 0 };
-const store = { x: 2595, z: 3088, level: 1 };
 
 const bar = (v: PlanView) => v.inv(BAR) > 0;
 const ore = (v: PlanView) => v.inv(ORE) > 0;
@@ -39,6 +37,9 @@ const toBuy = (v: PlanView): [string, number][] =>
         .map(([item, want]) => [item, item === NATURE ? want : want - v.inv(item)] as [string, number])
         .filter(([, count]) => count > 0);
 const axeToGet = (v: PlanView) => !axeOwned(v) && !bar(v);
+const atChest = (v: PlanView) => axeToGet(v) && coal(v) && !ore(v);
+/** A looted chest refills in 800 ticks. */
+const CHEST_WAIT = 850;
 
 export default definePlan({
     name: 'yew-kit',
@@ -57,7 +58,7 @@ export default definePlan({
             undefined,
             {
                 keep: ['Coal', ORE, BAR, NATURE, AXE, 'Law rune', 'Air rune', 'Hammer', 'Bronze pickaxe'],
-                take: [upTo('Coins', 2_000_000), ...one('Hammer'), upTo('Bronze pickaxe', 1), upTo('Coal', AXE_COAL)],
+                take: [upTo('Coins', 2_000_000), upTo('Hammer', 1), upTo('Bronze pickaxe', 1), upTo('Coal', AXE_COAL)],
             },
             v => v.runs('kit') === 0,
             { optionalItems: ['Coal', 'Bronze pickaxe'] },
@@ -78,20 +79,12 @@ export default definePlan({
         ),
         phase(
             shop,
-            v => ({
-                npc: 'Magic Store owner',
-                buy: toBuy(v).flatMap(([item, count]) =>
-                    Array.from({ length: Math.ceil(count / ENTRY) }, (_, i) => ({
-                        item,
-                        count: Math.min(ENTRY, count - i * ENTRY),
-                    })),
-                ),
-            }),
-            { name: 'buy', when: v => v.within({ ...store, radius: 6 }) && toBuy(v).length > 0 },
+            v => ({ npc: 'Magic Store owner', buy: toBuy(v).flatMap(([item, count]) => buyEntries(item, count)) }),
+            { name: 'buy', when: v => v.within({ ...GUILD_STORE, radius: 6 }) && toBuy(v).length > 0 },
         ),
         phase(
             travel,
-            { to: store, tolerance: 3 },
+            { to: GUILD_STORE, tolerance: 3 },
             { name: 'to-store', when: v => (bar(v) || axeOwned(v)) && toBuy(v).length > 0 },
         ),
         phase(
@@ -104,10 +97,13 @@ export default definePlan({
             '^Chest$',
             '^Search for traps$',
             { x: 2587, z: 3291, level: 1, tolerance: 2 },
-            v => axeToGet(v) && coal(v) && !ore(v),
-            F(3),
+            atChest,
+            // one wait for a refill: a second failure ends the plan with the chest's own reason
+            F(2),
             { expect: 'find treasure inside' },
         ),
+        // chosen only when the chest has just failed
+        phase(wait, { ticks: CHEST_WAIT }, { name: 'chest-respawn', when: atChest }),
         // only an account ew-prep did not mine the coal for
         phase(
             mining,

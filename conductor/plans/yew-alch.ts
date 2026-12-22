@@ -7,8 +7,7 @@
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { idCount, wears } from '@conductor/plans/lib/view';
-import { xpOf } from '@conductor/plans/lib/ironman';
-import { xpForLevel } from '@conductor/lib/xp';
+import { xpOf, yewXp } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
 import fletching, { stringing } from '@conductor/tasks/fletching';
 import spellItems, { alching } from '@conductor/tasks/spell-items';
@@ -40,10 +39,14 @@ const strings = (v: PlanView) => v.inv(STRING);
 const tripOver = (v: PlanView) => strings(v) <= unstrung(v) + logs(v);
 /** No string left anywhere the plan has seen. */
 const outOfStrings = (v: PlanView) => v.bank(STRING) === 0 && strings(v) === 0 && logs(v) === 0;
+const noNatures = (v: PlanView) => v.inv(NATURE) === 0 && v.bank(NATURE) === 0;
 /** Nothing more to make for coins: no Nature rune to alch with, or no string and no bow left. */
-const spent = (v: PlanView) => (v.inv(NATURE) === 0 && v.bank(NATURE) === 0) || (outOfStrings(v) && bows(v) === 0);
-/** `count` bows since Fletching 70, by XP (a bow is 3,750 cut and strung). */
-const made = (v: PlanView, count: number) => xpOf(v, 'Fletching') >= xpForLevel(70) + count * 3750;
+const spent = (v: PlanView) => noNatures(v) || (outOfStrings(v) && bows(v) === 0);
+/** `count` bows since Fletching 70, by XP. */
+const made = (v: PlanView, count: number) => xpOf(v, 'Fletching') >= yewXp(count);
+/** The level reached and, with a bow count, that many made and alched, or nothing left to make or alch. */
+export const yewsDone = (v: PlanView, level: number, count?: number) =>
+    v.level('fletching') >= level && (count === undefined || (made(v, count) && bows(v) === 0) || spent(v));
 const AXE = /^(steel|black|mithril|adamant|rune) axe$/i;
 /** Axes, best first: the game chops with the best one held, so the rest are banked. */
 const AXES = ['Rune axe', 'Adamant axe', 'Mithril axe', 'Black axe', 'Steel axe'];
@@ -93,9 +96,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
         name,
         ...(name === 'yew-alch' && { method: 'yew-seers-longbow-alch' }),
         description: `Seers yews -> Yew longbows, strung and High Alched on the walks, to Fletching ${level}${coins ? ` or ${coins} coins` : ''}${count ? ` and ${count} bows` : ''}`,
-        until: v =>
-            (v.level('fletching') >= level && (count === undefined || made(v, count) || spent(v))) ||
-            (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
+        until: v => yewsDone(v, level, count) || (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
         kit: [
             { item: AXE, label: 'axe' },
             { item: 'Knife' },
@@ -107,7 +108,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
             ...levelAtLeast('fletching', 70),
             ...levelAtLeast('magic', 55),
             // Both read the bank as last seen: while it is unseen, neither check fails.
-            'Nature runes held or banked': v => !(v.inv(NATURE) === 0 && v.bank(NATURE) === 0),
+            'Nature runes held or banked': v => !noNatures(v),
             'Bow strings held or banked, or bows left to alch': v => !(outOfStrings(v) && bows(v) === 0),
         },
         phases: [
@@ -123,7 +124,11 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                 { ...ALCH },
                 {
                     name: 'alch-rest',
-                    when: v => outOfStrings(v) && bows(v) > 0 && v.inv(NATURE) > 0,
+                    // the last bows: no string left, or the count made
+                    when: v =>
+                        (outOfStrings(v) || (count !== undefined && made(v, count) && v.level('fletching') >= level)) &&
+                        bows(v) > 0 &&
+                        v.inv(NATURE) > 0,
                 },
             ),
             phase(fletching, v => ({ product: 'long bow', logs: LOGS, batch: 10 as const, string: !tripOver(v) }), {

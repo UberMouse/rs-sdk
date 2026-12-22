@@ -45,6 +45,13 @@ describe('yew-kit', () => {
         expect(first(view({ inv: { Coal: 6, Coins: 40_000 } }))).toBe('castle-chest'));
     test('with no coal it mines, when it has a pickaxe', () =>
         expect(first(view({ inv: { 'Bronze pickaxe': 1 } }))).toBe('coal'));
+    test('a looted chest is waited out', () => {
+        const v = view({ inv: { Coal: 6, Coins: 40_000 } });
+        const open = plan.phases.filter(p => !p.when || p.when(v));
+        // the search first, handing the turn to the wait when it fails
+        expect(open.slice(0, 2).map(p => p.name)).toEqual(['castle-chest', 'chest-respawn']);
+        expect(open[0]!.onFail).toBe('continue');
+    });
     test('smelts the ore', () => expect(first(view({ inv: { 'Adamantite ore': 1, Coal: 6 } }))).toBe('smelt'));
     test('takes the bar to the store', () =>
         expect(first(view({ inv: { 'Adamantite bar': 1, Coins: 40_000 } }))).toBe('to-store'));

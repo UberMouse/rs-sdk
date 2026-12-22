@@ -22,8 +22,8 @@ export default defineRoute({
         {
             name: 'knight-coins',
             plan: 'knight-coins',
-            // buy-dragon-longsword takes 100k (with the staff) from the bank and spends it: held coins count, and the two
-            // together show that leg has begun
+            // coins held and banked both count; 100k held with the Dramen staff past Zanaris's sturdy door (z > 9000)
+            // shows the sword buy has begun
             until: v =>
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
                 (v.z > 9_000 && v.inv('Coins') >= 100_000 && v.held('Dramen staff') > 0) ||

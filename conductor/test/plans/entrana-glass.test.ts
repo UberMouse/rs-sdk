@@ -24,6 +24,8 @@ const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0, level = 80 }: 
         x: at[0],
         z: at[1],
         floor,
+        within: (s: { x: number; z: number; radius: number; level: number }) =>
+            floor === s.level && Math.max(Math.abs(at[0] - s.x), Math.abs(at[1] - s.z)) <= s.radius,
         level: () => level,
         inv: (n: string | RegExp) =>
             inv.filter(i => (typeof n === 'string' ? i.toLowerCase() === n.toLowerCase() : n.test(i.toLowerCase())))
@@ -52,6 +54,8 @@ describe('entrana-glass', () => {
         expect(plan.until!(view({ at: entrana, level: 99 }))).toBe(false);
         expect(plan.until!(view({ at: [3048, 3231], floor: 1, level: 99 }))).toBe(false);
         expect(plan.until!(view({ level: 99 }))).toBe(true);
+        // upstairs somewhere else, long after: the route's leg stays met
+        expect(plan.until!(view({ at: [2595, 3088], floor: 1, level: 99 }))).toBe(true);
         expect(plan.until!(view({ level: 98 }))).toBe(false);
     });
 });

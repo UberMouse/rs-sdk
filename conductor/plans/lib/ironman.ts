@@ -15,6 +15,17 @@ export const owned = (v: PlanView, item: string) => v.inv(item) + (v.bank(item) 
  */
 export const IRONMAN_HP = 2800;
 
+// --- The Magic Guild's rune store, Yanille ---
+export const GUILD_STORE = { x: 2595, z: 3088, level: 1 };
+/** One buy entry: a buy call has a 150-tick deadline. */
+const BUY_ENTRY = 200;
+/** `count` of `item` as buy entries, each short enough for one buy call. */
+export const buyEntries = (item: string, count: number) =>
+    Array.from({ length: Math.ceil(count / BUY_ENTRY) }, (_, i) => ({
+        item,
+        count: Math.min(BUY_ENTRY, count - i * BUY_ENTRY),
+    }));
+
 // --- Entrana glass and the yews ---
 /** Buckets entrana-glass takes. */
 export const BUCKET_STOCK = 8;
@@ -29,8 +40,9 @@ export const bucketsOwned = (v: PlanView) => owned(v, 'Bucket') + owned(v, 'Buck
 export const YEW_BOWS = 300;
 /** A Yew longbow cut and strung. */
 const XP_PER_BOW = 3750;
-/** The Fletching XP YEW_BOWS end at: they are counted by XP, which spending the coins does not undo. */
-export const YEW_XP = xpForLevel(70) + YEW_BOWS * XP_PER_BOW;
+/** The Fletching XP `bows` made since 70 end at: they are counted by XP, which spending the coins does not undo. */
+export const yewXp = (bows: number) => xpForLevel(70) + bows * XP_PER_BOW;
+export const YEW_XP = yewXp(YEW_BOWS);
 /** Nature runes for the bows still to make, one a bow. */
 export const yewNatures = (v: PlanView) =>
     Math.min(YEW_BOWS, Math.max(0, Math.ceil((YEW_XP - xpOf(v, 'Fletching')) / XP_PER_BOW)));

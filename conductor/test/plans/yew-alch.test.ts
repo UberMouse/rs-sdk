@@ -1,6 +1,7 @@
 // The yew longbow plan: which phase the pack and bank call for, and when it ends.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { xpForLevel } from '../../lib/xp';
 import plan, { yewAlch } from '../../plans/yew-alch';
 
 interface Opts {
@@ -127,6 +128,13 @@ describe('yew-alch: the end', () => {
         const target = yewAlch({ coins: 1000 });
         expect(target.until!(view({ coins: 600, bank: { Coins: 399 } }))).toBe(false);
         expect(target.until!(view({ coins: 600, bank: { Coins: 400 } }))).toBe(true);
+    });
+    test('a made bow count ends only once the bows are alched', () => {
+        const target = yewAlch({ bows: 300 });
+        const end = xpForLevel(70) + 300 * 3750;
+        const v = view({ level: 99, fletchXp: end, bows: 7, atBank: false });
+        expect(target.until!(v)).toBe(false);
+        expect(target.phases.find(p => !p.when || p.when(v))?.name).toBe('alch-rest');
     });
     test('a bow count holds past the level until the XP of that many bows', () => {
         const target = yewAlch({ bows: 300 });

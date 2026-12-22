@@ -13,10 +13,13 @@ const COAL_WANTED = 4 + AXE_COAL;
 const COAL = { x: 2582, z: 3480, radius: 13 };
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
+export const ewPrepDone = (v: PlanView) =>
+    v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= COAL_WANTED;
+
 export default definePlan({
     name: 'ew-prep',
     description: `Elemental Workshop prep: hammer, needle, thread and ${COAL_WANTED} coal`,
-    until: v => v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= COAL_WANTED,
+    until: ewPrepDone,
     progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),
     // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks or swordfish are for the walk to Seers' Village,
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
