@@ -38,6 +38,27 @@ export function tryMoveTo(c: LiteClient, destX: number, destZ: number, locWidth:
 }
 
 /**
+ * The player is in reach already. If it is still walking an earlier click, the server would carry on to that click's
+ * end, out of reach again, and answer "I can't reach that!": the browser client's BFS sends a route to the own tile
+ * here, which ends that walk, and so does this with `publishAt: 'tick-end'` (off by default as the rest of that mode).
+ * A player at rest sends nothing: the server takes 5 such packets a tick, and a prayer flick's re-attack is the fifth.
+ */
+function inReach(c: LiteClient, x: number, z: number, type: number, running: boolean): boolean {
+    const walking = c.minimapFlagX !== 0 && (c.minimapFlagX !== x || c.minimapFlagZ !== z);
+    if (c.publishAt !== 'tick-end' || !walking || (type !== 0 && type !== 2)) {
+        return true;
+    }
+    c.out.p1Enc(type === 0 ? ClientProt.MOVE_GAMECLICK : ClientProt.MOVE_OPCLICK);
+    c.out.p1(5);
+    c.out.p1(running ? 1 : 0);
+    c.out.p2(x + c.mapBuildBaseX);
+    c.out.p2(z + c.mapBuildBaseZ);
+    c.minimapFlagX = x;
+    c.minimapFlagZ = z;
+    return true;
+}
+
+/**
  * Breadth-first search over the build area, then emit the resulting turn list.
  * Structure follows Client.ts tryMove() step for step; the eight neighbour
  * expansions and their diagonal corner-cutting guards are load-bearing.
@@ -71,25 +92,25 @@ function route(
     // interactions such as the KBD spawn attack are deliberately staged
     // inside the target footprint, so return the identical "already in
     // reach" result before those O(scene) fills. As in the existing
-    // length<=0 branch below, no MOVE_OPCLICK packet is required here; the
-    // caller immediately emits the interaction op.
+    // length<=0 branch below, no MOVE_OPCLICK packet is required here when
+    // the player stands still; the caller immediately emits the interaction op.
     if (srcX === dx && srcZ === dz) {
-        return true;
+        return inReach(c, srcX, srcZ, type, running);
     }
     if (locShape !== LocShape.WALL_STRAIGHT) {
         if ((locShape < LocShape.WALLDECOR_STRAIGHT_OFFSET
             || locShape === LocShape.CENTREPIECE_STRAIGHT)
             && collisionMap.testWall(srcX, srcZ, dx, dz, locShape - 1, locAngle)) {
-            return true;
+            return inReach(c, srcX, srcZ, type, running);
         }
         if (locShape < LocShape.CENTREPIECE_STRAIGHT
             && collisionMap.testWDecor(srcX, srcZ, dx, dz, locShape - 1, locAngle)) {
-            return true;
+            return inReach(c, srcX, srcZ, type, running);
         }
     }
     if (locWidth !== 0 && locLength !== 0
         && collisionMap.testLoc(srcX, srcZ, dx, dz, locWidth, locLength, forceapproach)) {
-        return true;
+        return inReach(c, srcX, srcZ, type, running);
     }
 
     dirMap.fill(0);
@@ -320,6 +341,7 @@ function route(
 
     c.minimapFlagX = routeX[0];
     c.minimapFlagZ = routeZ[0];
+    c.walkStillTicks = 0;
 
     for (let i = 1; i < bufferSize; i++) {
         length--;

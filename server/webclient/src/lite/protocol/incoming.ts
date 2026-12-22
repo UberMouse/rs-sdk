@@ -351,7 +351,10 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
         case ServerProt.PLAYER_INFO: {
             // A tick still waiting for its message to end goes out before the next one overwrites it.
             c.publishPending();
+            const x = c.localPlayer?.routeX[0];
+            const z = c.localPlayer?.routeZ[0];
             getPlayerPos(c, buf, psize);
+            c.settleWalk(c.localPlayer?.routeX[0] !== x || c.localPlayer?.routeZ[0] !== z);
             c.awaitingPlayerInfo = false;
             c.sceneState = 2;
             // PLAYER_INFO arrives exactly once per server tick - the bridge hangs

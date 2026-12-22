@@ -161,6 +161,8 @@ export class LiteClient {
     designColours: number[] = [0, 0, 0, 0, 0];
     minimapFlagX = 0;
     minimapFlagZ = 0;
+    /** PLAYER_INFOs in a row that left the own tile where it was since the last route was sent. */
+    walkStillTicks = 0;
     /**
      * UNSET_MAP_FLAG packets received this session. Mirrors the field of the
      * same name on Client.ts - StateCollector reads it to build `opFeedback`.
@@ -221,7 +223,7 @@ export class LiteClient {
     private readonly loginPass: string;
     private readonly maxMessageLength: number;
     private onGameTickCallback: (() => void) | null = null;
-    private readonly publishAt: PublishAt;
+    readonly publishAt: PublishAt;
     /**
      * `tick-end`: packetsReceived at the PLAYER_INFO whose tick is not published yet, or -1. Infinity when that
      * PLAYER_INFO ended its message, so no message end closes its tick.
@@ -490,6 +492,19 @@ export class LiteClient {
             return;
         }
         this.onGameTickCallback?.();
+    }
+
+    /**
+     * Drops the walk flag once the player has stood for two ticks: it stopped short of the route's end or was moved off
+     * it, and `inReach` (movement.ts) would take the stale flag for a walk still under way. Two, as a click can reach the
+     * server a tick late.
+     */
+    settleWalk(moved: boolean): void {
+        if (moved) {
+            this.walkStillTicks = 0;
+        } else if (++this.walkStillTicks >= 2) {
+            this.minimapFlagX = 0;
+        }
     }
 
     isInGame(): boolean {

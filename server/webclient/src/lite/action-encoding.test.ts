@@ -28,7 +28,7 @@ import WordPack from '#/wordfilter/WordPack.js';
 import IfType from '#/config/IfType.js';
 
 import { loadCache } from './cache.js';
-import { LiteClient } from './LiteClient.js';
+import { LiteClient, type PublishAt } from './LiteClient.js';
 import { tryMoveTo } from './movement.js';
 import { dispatch } from './protocol/incoming.js';
 
@@ -50,12 +50,13 @@ beforeAll(async () => {
 });
 
 /** A LiteClient with no socket: nothing below touches the connection. */
-function makeClient(name: string): LiteClient {
+function makeClient(name: string, publishAt?: PublishAt): LiteClient {
     return new LiteClient({
         connection: { out: Packet.alloc(1), isClosed: false } as never,
         locIndex: {} as never,
         username: name,
-        password: 'x'
+        password: 'x',
+        publishAt
     });
 }
 
@@ -397,5 +398,68 @@ describe('outgoing action encoding', () => {
         // A size-five NPC rooted at 48,48 contains the actor at 50,50.
         expect(tryMoveTo(c, 48, 48, 5, 5, 0, 0, 0)).toBe(true);
         expect(c.out.pos).toBe(start);
+    });
+
+    test('an op in reach ends the walk still under way in tick-end mode, and sends nothing extra at rest', () => {
+        if (!available) {
+            return;
+        }
+
+        // The Lumbridge mill's 2x2 flour bin at 60,50: 59,51 is in reach, the walk's end 59,52 is not.
+        const at = (publishAt: PublishAt, flagZ: number) => {
+            const c = makeClient('bota', publishAt);
+            c.collision[0] = new CollisionMap();
+            c.localPlayer!.routeX[0] = 59;
+            c.localPlayer!.routeZ[0] = 51;
+            c.mapBuildBaseX = 3200;
+            c.mapBuildBaseZ = 3200;
+            c.minimapFlagX = 59;
+            c.minimapFlagZ = flagZ;
+            const start = c.out.pos;
+            expect(tryMoveTo(c, 60, 50, 2, 2, 0, 0, 0)).toBe(true);
+            return { c, sent: new Capture(c.out, start) };
+        };
+
+        const { c, sent } = at('tick-end', 52);
+        expect(sent.g1()).toBe(ClientProt.MOVE_OPCLICK);
+        expect(sent.g1()).toBe(5);
+        expect(sent.g1()).toBe(1);
+        expect(sent.g2()).toBe(3259);
+        expect(sent.g2()).toBe(3251);
+        expect(sent.at).toBe(c.out.pos);
+        // Again on the same tick: the walk has ended, so only the op goes.
+        const again = c.out.pos;
+        tryMoveTo(c, 60, 50, 2, 2, 0, 0, 0);
+        expect(c.out.pos).toBe(again);
+
+        for (const [mode, flagZ] of [['tick-end', 51], ['player-info', 52]] as const) {
+            const still = at(mode, flagZ);
+            expect(still.sent.at).toBe(still.c.out.pos);
+        }
+    });
+
+    test('a walk that stopped short is forgotten after two still ticks, so a click in reach sends nothing', () => {
+        if (!available) {
+            return;
+        }
+
+        for (const [ticks, extra] of [
+            [1, true],
+            [2, false]
+        ] as const) {
+            const c = makeClient('bota', 'tick-end');
+            c.collision[0] = new CollisionMap();
+            c.localPlayer!.routeX[0] = 59;
+            c.localPlayer!.routeZ[0] = 51;
+            c.minimapFlagX = 59;
+            c.minimapFlagZ = 52;
+            for (let i = 0; i < ticks; i++) {
+                // PLAYER_INFO moving nobody.
+                dispatch(c, ServerProt.PLAYER_INFO, new Packet(new Uint8Array(2)), 2);
+            }
+            const start = c.out.pos;
+            tryMoveTo(c, 60, 50, 2, 2, 0, 0, 0);
+            expect(c.out.pos > start).toBe(extra);
+        }
     });
 });
