@@ -32,10 +32,11 @@ interface World {
     npcs?: { name: string; x: number; z: number }[];
     ran?: string[];
     prayer?: number;
+    hp?: number;
 }
 const view = (w: World): PlanView => {
     const { tab = 'started', text, age = 0, last, pack = {}, worn = [], at = [2757, 3500] } = w;
-    const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43, ran = [] } = w;
+    const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43, ran = [], hp = 48 } = w;
     const count = (n: string | RegExp) =>
         Object.entries(pack)
             .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
@@ -53,6 +54,7 @@ const view = (w: World): PlanView => {
         x: at[0],
         z: at[1],
         floor: at[2] ?? 0,
+        hp: { current: hp, max: 48 },
         free: 28 - Object.keys(pack).length,
         state: {
             tick: 1,
@@ -287,6 +289,30 @@ describe('following a maiden who comes and goes', () => {
 });
 
 describe('the Titan', () => {
+    test('hurt or with no prayer, and out of food: out by the whistle, off for food, and in again only with some', () => {
+        const pack = { 'Magic whistle': 2, 'Holy table napkin': 1, Coins: 200 };
+        const by = { ...ready, pack };
+        const [fight, out] = [phaseOf('titan'), phaseOf('titan-out')];
+        expect(next(by)).toBe('titan');
+        expect(at(by)(fight.until!)).toBe(false);
+        for (const w of [
+            { ...by, hp: 22, inCombat: true },
+            { ...by, prayer: 0 },
+            // a restart: the journal is unread
+            { ...by, text: undefined, hp: 22, inCombat: true },
+        ]) {
+            expect(next(w)).toBe('titan-out');
+            expect(at(w)(fight.until!)).toBe(true);
+        }
+        expect(out.params).toMatchObject({ escape: true });
+        expect(next({ ...by, hp: 22, pack: { ...pack, Swordfish: 1 } })).toBe('titan');
+        // on Karamja, HP grown back
+        const back: World = { ...by, at: [2741, 3235] };
+        expect(next(back)).toBe('ship-musa-back');
+        expect(next({ ...back, pack: { ...pack, Swordfish: 5 } })).toBe('blow-in');
+        expect(next({ ...back, pack: { ...pack, Coins: 10 } })).toBe('blow-in');
+        expect(next({ ...by, at: [3028, 3216] })).toBe('titan-food');
+    });
     const ready: World = { text: textAt('grail_spoken_crone'), age: 1, worn: ARMED.worn, at: [2792, 4722] };
     test('fought with both prayers flicked, and again after a fight that ran over', () => {
         expect(next(ready)).toBe('titan');
@@ -302,7 +328,7 @@ describe('the Titan', () => {
     });
     test('plain melee only with no point to switch a prayer on', () => {
         expect(phaseOf('titan-melee').when!(view(ready))).toBe(false);
-        expect(next({ ...ready, prayer: 0 })).toBe('titan-melee');
+        expect(next({ ...ready, prayer: 0, pack: { Swordfish: 1 } })).toBe('titan-melee');
     });
     test('the altar on the way below 10 points, not at 10', () => {
         const pack = { Coins: 230, Swordfish: 10, 'Holy table napkin': 1, 'Magic whistle': 2 };

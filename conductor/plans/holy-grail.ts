@@ -162,6 +162,20 @@ const titanAhead = all(
     any(whistles.none, firstTrip),
 );
 
+/** On the way to him with nothing to eat. */
+const unfed = all(titanAhead, food.none, not(fishSeen));
+// Out of food by him, with no prayer to stop his hits or hurt already: out by the whistle and back with food. The low-HP
+// guard would end the plan there, and a restart start in the same spot. Not by the stage: a restart has not read the
+// journal, and cannot in the fight. Two whistles are the first trip.
+const beaten = all(
+    blighted,
+    not(west),
+    bell.none,
+    whistles.ge(2),
+    food.none,
+    any(prayerPoints.is(0), v => v.hp.current <= v.hp.max * 0.6),
+);
+
 const TITAN = {
     weapon: 'Excalibur',
     food: ['Swordfish', 'Lobster'],
@@ -325,27 +339,34 @@ export default questSteps(ID, {
                 { ch: ['get into the castle'] },
             ),
         ),
+        // The whistle works in a fight (quest_grail.rs2 [opheld1,magic_whistle]).
+        item('titan-out', 'Magic whistle', 'Blow', beaten, { escape: true, retry: 4 }),
         // A fight over the 90 s cap is taken up again where the Titan stands.
         fight('titan', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.gt(0)], {
-            p: { ...TITAN, ...TITAN_PRAYERS },
-            until: all(blighted, west),
+            // the last food eaten with HP to spare, the prayer alone sees it through
+            p: { ...TITAN, ...TITAN_PRAYERS, foodless: true },
+            until: any(all(blighted, west), beaten),
             retry: 3,
         }),
         // Only with no points to switch a prayer on: plain melee with food.
         fight('titan-melee', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.is(0)], {
             p: TITAN,
-            until: all(blighted, west),
+            until: any(all(blighted, west), beaten),
             max: 3,
         }),
 
         // --- the heads on Karamja ---
         stage(
-            wantIn,
+            // HP grown back is no food: only a bot without the fare goes in again unfed
+            [wantIn, not(all(unfed, coins.ge(30)))],
             blow('blow-in', atHeads),
             go('to-heads', [2741, 3235], [karamja, not(atHeads), excWorn], { tol: 1 }),
         ),
-        // Back from the realm with two whistles, or later with none left: ship to Port Sarim from Musa Point.
-        customs('ship-musa-back', 2954, 3147, [karamja, any(toPercival, all(percivalSent, whistles.none, grail.none))]),
+        // Back from the realm with two whistles, or later with none left, or beaten by the Titan: ship to Port Sarim from Musa Point.
+        customs('ship-musa-back', 2954, 3147, [
+            karamja,
+            any(toPercival, all(percivalSent, whistles.none, grail.none), all(unfed, coins.ge(30))),
+        ]),
 
         // --- Percival in the Goblin Village sacks ---
         cont('percival', [dialogOpen, nearSacks], { ch: ['Your father wishes to speak to you'] }),

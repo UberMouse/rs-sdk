@@ -533,14 +533,15 @@ export const item = (
     name: string,
     it: string,
     option: string,
-    w?: If | (O & { at?: Spot; expect?: string; ch?: string[] }),
-    o?: O & { at?: Spot; expect?: string; ch?: string[] },
+    w?: If | (O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean }),
+    o?: O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean },
 ): Step =>
     st(w, o, (x, when, opts) =>
         itemOp(name, rx(it), rx(option), when, opts, {
             ...(x.ch ? { choices: x.ch } : {}),
             ...(x.expect ? { expect: x.expect } : {}),
             ...(x.at ? { at: sp(x.at) } : {}),
+            ...(x.escape ? { escape: true } : {}),
         }),
     );
 /** Use the pack item `it` on the NPC `npc`, standing at `spot` when given; `ch` the dialog it opens. */
