@@ -125,6 +125,8 @@ export default defineTask({
     params: Params,
     memory: (): SpellMemory => ({ casts: 0 }),
     silent: [CAST_FAILS],
+    // A cast closes an open message itself (OpHeldTHandler clearPendingAction): closing a level-up first cost 1 to 2 ticks.
+    allow: ['dialog'],
 
     preflight(ctx) {
         const spell = SPELLS[ctx.params.spell];

@@ -16,6 +16,14 @@ const atTick = (n: number, w: World, i: number) => {
 };
 const casting = (n: number, ticks = 20, extra: (w: World, i: number) => World = w => w) =>
     base.inv('Iron ore', n, { id: 440 }).series(ticks, (w, i) => extra(atTick(n, w, i), i));
+/** A level-up message open from tick 4 on. */
+const levelUp = (w: World, i: number) =>
+    i >= 4
+        ? w.dialog({
+              options: ['Click here to continue'],
+              text: 'Congratulations, you just advanced a magic level.',
+          })
+        : w;
 const params = { spell: 'superheat', item: '^iron ore$' } as const;
 
 describe('spell-items: casting', () => {
@@ -26,6 +34,12 @@ describe('spell-items: casting', () => {
         expect(r.sends).toEqual([CAST, CAST, CAST]);
         expect(r.result.inventoryDelta).toEqual({ 'Iron ore': -3, 'Iron bar': 3 });
         expect(logged(r)).toEqual([]);
+    });
+
+    test('casts through a level-up message without closing it first', async () => {
+        const r = await simulate(spellItems, { params, timeline: casting(3, 20, levelUp) });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([CAST, CAST, CAST]);
     });
 
     test('count stops the run after that many casts', async () => {
