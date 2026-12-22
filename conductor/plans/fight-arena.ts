@@ -12,11 +12,10 @@ import {
     begun,
     type Cond,
     cont,
+    dialogOpen,
     fight,
-    go,
     type If,
     inBox,
-    inCombat,
     inv,
     item,
     just,
@@ -29,9 +28,13 @@ import {
     stage,
     started,
     talk,
+    task,
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
+import interact from '@conductor/tasks/interact';
+import prayer from '@conductor/tasks/prayer';
+import wait from '@conductor/tasks/wait';
 import { px, pz } from '@conductor/plans/lib/view';
 
 const ID = 'arena';
@@ -47,6 +50,13 @@ const chestOpt =
 const worn = (v: PlanView, name: string) => v.state.equipment.some(i => i.name === name);
 
 const armourWorn: Cond = v => worn(v, 'Khazard armour') && worn(v, 'Khazard helmet');
+const praying =
+    (index: number): Cond =>
+    v =>
+        v.state.prayers.activePrayers[index] === true;
+const strengthOn = praying(10);
+const protectOn = praying(14);
+const lowPrayer: Cond = v => v.state.prayers.prayerPoints < 20;
 const brew = inv('Khali brew');
 const keys = inv('Khazard cell keys');
 // The arena floor (quest_arena.constant arena_lower/upper_coord), and the cells under the guard house.
@@ -58,23 +68,26 @@ const inJail = inBox(2584, 2606, 3138, 3145);
 const inBlock = (v: PlanView) => px(v) >= 2585 && pz(v) >= 3141 && pz(v) <= 3150;
 const sawDrunk = seen(/decent drink/i);
 const ogreDown = seen(/saved my life|well done, well done/i);
+const guardSpoke = seen(/taken a liking to you/i);
 const jailed = seen(/liking to you|take him to the cells/i);
 const scorpionDown = seen(/tougher challenge|your puppy|Bring on Bouncer/i);
 const bouncerDown = seen(/only friend|Nooooo/i);
 
-/** The General turned on the bot, from across the arena too: his target is all that shows before his first hit. */
-const generalOnMe: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'General Khazard' && n.inCombat);
-
-// Protect from Melee lasts about 6 ticks a point: only the Bouncer and the General need it
-const PROTECT = ['Protect from Melee'];
-const beast = (name: string, target: string, when: If, prayers: string[] = []) =>
+// Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
+const PROTECT = 'Protect from Melee';
+const beast = (name: string, target: string, when: If) =>
     fight(name, target, [2595, 3161, 20], when, {
         p: {
             skill: 'Strength',
             allowMaxed: true,
-            food: ['Swordfish'],
+            food: ['Swordfish', 'Cake', 'Bread', 'Shrimps'],
             eatBelow: 0.5,
-            prayers,
+            // Bare hands take 430 ticks over the Bouncer
+            fightTicks: 600,
+            prayers: [PROTECT, 'Ultimate Strength'],
+            flick: PROTECT,
+            // General Khazard strikes for 13 in the ticks after a beast falls, before the dialog takes over
+            keepPrayersOn: true,
             maxLevelGap: 100,
             stopOnDialog: true,
         },
@@ -91,6 +104,8 @@ export default questSteps(ID, {
     description:
         'Fight Arena: armour from the chest, Khali brew for the drunk guard, Jeremy, then the ogre, scorpion, Bouncer and General Khazard.',
     fails: { skip: 6 },
+    // the cells: guard, prayers, Hengrad, walk out, all in one place
+    maxIdlePhases: 8,
     // The quest tab and the story markers (the fights fall in order); eating and walking cycles do not count.
     flags: {
         armour: armourWorn,
@@ -103,33 +118,69 @@ export default questSteps(ID, {
     },
     steps: [
         cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true }),
-        // --- the end ---
-        talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
-        // The General turns on the player once the Bouncer is dead (the quest is then at its last stage); the door out
-        // of the arena cannot be used under attack.
-        stage(
-            [bouncerDown, inArena],
-            beast('khazard', 'General Khazard', any(inCombat, generalOnMe)),
-            open('arena-exit', 'Door', [2604, 3153], not(just('arena-exit')), { max: 4, on: [2606, 3152] }),
+        // On before the cell door: the cutscene behind it takes no clicks, and what it frees may strike first
+        task(
+            'protect-on',
+            prayer,
+            { on: [PROTECT] },
+            [not(protectOn), not(inJail), not(bouncerDown), any(keys.some, inArena)],
+            { skip: 4 },
         ),
-        beast('bouncer', 'Bouncer', [inArena, scorpionDown, not(bouncerDown), near('Bouncer')], PROTECT),
+        // --- the end ---
+        task(
+            'protect-off',
+            prayer,
+            { off: [PROTECT, 'Ultimate Strength'] },
+            [any(protectOn, strengthOn), bouncerDown, not(inArena)],
+            { skip: 2 },
+        ),
+        talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
+        // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
+        // stage by then, so out by the arena door, which opens under attack.
+        task(
+            'arena-exit',
+            interact,
+            {
+                target: 'loc',
+                name: '^Door$',
+                option: '^Open$',
+                at: { x: 2604, z: 3153, tolerance: 2 },
+                tile: { x: 2606, z: 3152 },
+                escape: true,
+                flick: PROTECT,
+            },
+            [bouncerDown, inArena],
+            { max: 4 },
+        ),
+        beast('bouncer', 'Bouncer', [inArena, scorpionDown, not(bouncerDown), near('Bouncer')]),
         beast('scorpion', 'Khazard Scorpion', [inArena, jailed, not(scorpionDown), near('Khazard Scorpion')]),
         stage(
             [jailed, not(scorpionDown)],
+            // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
+            task('cell-in', wait, { ticks: 20 }, [inJail, not(guardSpoke)], { until: dialogOpen, max: 3 }),
+            task(
+                'cell-prayers',
+                prayer,
+                { off: [PROTECT, 'Ultimate Strength'] },
+                [inJail, any(protectOn, strengthOn)],
+                {
+                    skip: 2,
+                },
+            ),
             talk('hengrad', who('Hengrad', [2598, 3142, 2]), [inJail, not(just('hengrad'))], { until: not(inJail) }),
             // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
-            go('cell-settle', { x: 2603, z: 3155, level: 0 }, [not(inArena), just('hengrad', 'cell-settle')], {
-                skip: 4,
-                tol: 1,
-            }),
+            task('cell-settle', wait, { ticks: 40 }, [not(inArena), just('hengrad')], { until: inArena, skip: 4 }),
         ),
         // The cutscene that frees the next beast runs when Jeremy (in the arena) is talked to, in every stage up to the Bouncer
-        talk('nudge', who('Jeremy Servil', [2602, 3154, 2]), [
+        // an interact, not a talk: the General may be on the bot by then
+        task('nudge', interact, { target: 'npc', name: '^Jeremy Servil$', option: '^Talk-to$', escape: true }, [
             inArena,
             not(bouncerDown),
             not(just('nudge')),
             any(
                 all(not(ogreDown), not(near('Khazard Ogre'))),
+                // a flick's click closed the ogre's last dialog before the General came into it
+                all(ogreDown, not(jailed)),
                 all(jailed, not(scorpionDown), not(near('Khazard Scorpion'))),
                 all(scorpionDown, not(near('Bouncer'))),
             ),
@@ -189,6 +240,8 @@ export default questSteps(ID, {
                 on: CHEST,
             }),
         ),
+        // The fights need a few points for the flick: the altar on the way (2606,3208)
+        op('altar', 'Altar', '^Pray', [2606, 3208], [not(begun(ID)), lowPrayer], { skip: 2 }),
         talk('start', servil, not(begun(ID)), { ch: ['Can I help you'] }),
     ],
 });

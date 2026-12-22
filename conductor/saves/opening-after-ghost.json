@@ -1,0 +1,153 @@
+{
+    "name": "opening-after-ghost",
+    "purpose": "Fresh account after first-coins + restless-ghost (route opening): Prayer 48, HP 10, Thieving 5+, 12+ coins, the tutorial kit, 25 coins banked, at the Lumbridge graveyard. Start of waterfall-rush.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "simplify1"
+    },
+    "sha1": "35b17927ada92fe433429fafe5cbf8cd9769af41",
+    "createdAt": "2026-12-22T14:11:07.801Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 3248,
+            "z": 3193,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 10,
+            "Prayer": 47,
+            "Thieving": 8
+        },
+        "inventory": [
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 25
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 6
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 4
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 12
+            }
+        ],
+        "worn": [
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 25
+            }
+        ],
+        "varps": {
+            "20": 8388608,
+            "21": 67108872,
+            "24": 544,
+            "25": 2,
+            "101": 1,
+            "107": 5,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": false,
+            "reason": "legacy"
+        }
+    }
+}

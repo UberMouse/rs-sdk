@@ -1,0 +1,220 @@
+{
+    "name": "opening-after-arena",
+    "purpose": "Fresh account after first-coins, restless-ghost, waterfall-rush and fight-arena (route opening): Attack 92, Strength 83, Thieving 57, HP 31, Prayer 48, 1,000 coins, 2 diamonds, beside Lady Servil.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "simplify1"
+    },
+    "sha1": "d8eb45554183341388016d69dd4eb30027a30e82",
+    "createdAt": "2026-12-22T14:35:50.364Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2565,
+            "z": 3199,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Strength": 84,
+            "Hitpoints": 31,
+            "Prayer": 47,
+            "Thieving": 57
+        },
+        "inventory": [
+            {
+                "id": 297,
+                "name": "glarials_urn_empty_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 1
+            },
+            {
+                "id": 292,
+                "name": "baxtorian_book_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 1601,
+                "name": "diamond",
+                "count": 1
+            },
+            {
+                "id": 294,
+                "name": "glarials_pebble_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 1601,
+                "name": "diamond",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 1
+            },
+            {
+                "id": 298,
+                "name": "baxtorian_key_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 299,
+                "name": "mithril_seed",
+                "count": 40
+            },
+            {
+                "id": 76,
+                "name": "khazard_cellkeys",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1009
+            }
+        ],
+        "worn": [
+            {
+                "id": 74,
+                "name": "khazard_helmet",
+                "count": 1
+            },
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            },
+            {
+                "id": 75,
+                "name": "khazard_platemail",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 19
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "17": 14,
+            "20": 8922624,
+            "21": 335560776,
+            "22": 68883648,
+            "23": 203425824,
+            "24": 14880,
+            "25": 34,
+            "28": -1,
+            "64": -1,
+            "65": 10,
+            "66": 524286,
+            "101": 4,
+            "107": 5,
+            "134": 20142,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "277": -1,
+            "281": 1000,
+            "300": 1000,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": false,
+            "reason": "legacy"
+        }
+    }
+}
