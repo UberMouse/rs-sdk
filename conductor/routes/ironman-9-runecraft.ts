@@ -50,7 +50,10 @@ const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
  * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Under
  * goutweedHp, so the food plan reaches it; the plan itself cannot fish, and ends the route short of it.
  */
-const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(Math.max(0, MAX_XP - xpInHand(v)) / 300));
+const toSteal = (v: PlanView) => Math.max(0, MAX_XP - xpInHand(v));
+const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(toSteal(v) / 300));
+/** Law runes for the rest of Herblore: 108 went on 697,000 XP of goutweed (c5time5), and a few casts to brew what is banked. */
+const herbloreLaws = (v: PlanView) => Math.min(25, 6 + Math.ceil(toSteal(v) / 6_500));
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atTrolls = (v: PlanView) => north(v) || inRoom(v.floor, px(v), pz(v));
@@ -64,6 +67,13 @@ export default defineRoute({
             plan: 'goutweed-potions',
             prep: [
                 ...outOfDungeon(atTrolls),
+                {
+                    // Slayer's teleports may have cast them all, and the plan ends the route short of 3
+                    name: 'herblore-laws',
+                    plan: 'guild-runes-rc',
+                    until: v => atTrolls(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
+                    maxTicks: 3_000,
+                },
                 {
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',

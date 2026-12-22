@@ -9,6 +9,7 @@ import { type Leg, type LegSpec, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
+import { IRONMAN_COINS } from '../plans/knight-coins';
 import { COINS_AFTER } from '../plans/thieving-40';
 import { xpForLevel } from '../lib/xp';
 import { bankReact } from './react';
@@ -72,7 +73,7 @@ const SUPPLIES: Record<string, Supply> = {
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
-    'knight-coins': { upTo: { Coins: 250_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
+    'knight-coins': { upTo: { Coins: IRONMAN_COINS }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
