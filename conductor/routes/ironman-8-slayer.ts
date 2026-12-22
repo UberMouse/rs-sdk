@@ -44,7 +44,7 @@ export default defineRoute({
             plan: 'slayer-chaeldar',
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance.
             requires: {
-                [`${SLAYER_LAWS} Law runes banked for teleports`]: v =>
+                [`${SLAYER_LAWS - LAWS_BEFORE_KILLS} Law runes held or banked for teleports`]: v =>
                     v.level('Slayer') >= 2 || owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
             },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
