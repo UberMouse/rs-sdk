@@ -4,7 +4,7 @@
 import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import interactTask from '../../tasks/interact';
 import itemsTask from '../../tasks/items';
-import { foodHeal, reservedFood } from '../food';
+import { foodHeal, FOODS, reservedFood } from '../food';
 import { type Phase, phase, type PlanDef, type PlanNeed, type PlanView, staticParams } from '../plan';
 import type { TaskResult } from '../task';
 import { exactName } from '../util';
@@ -108,24 +108,30 @@ const offers = (i: InventoryItem, option: string) => i.optionsWithIndex.some(o =
 
 /**
  * What a full pack gives up first: a bite of food (the weakest, never the last one), bones, an empty vial or jug, then
- * what the plan calls `expendable`. Bones, vials and jugs the plan speaks of are kept, as is food it speaks of that no
- * phase eats. Null when none is left.
+ * what the plan calls `expendable`. A bite is of the account's stock (`FOODS`) or of food a phase eats, never another
+ * eatable (a pie or a loaf may be a quest's): what a plan needs is not always read off its predicates, which stop at the
+ * first that fails. A stack is never dropped (noted vials are one slot). Bones, vials and jugs the plan speaks of are
+ * kept, as is food it speaks of that no phase eats. Null when none is left.
  */
 export function spareSlot(run: PlanRun, v: PlanView): Spare | null {
     const pack = v.state.inventory;
     const eaten = run.def.phases.flatMap(p => strings(paramsNow(p, v).food));
+    const isEaten = (i: InventoryItem) => eaten.some(f => named(f, i.name));
     const kept = (i: InventoryItem) => spokenOf(run, v, i.name);
-    const food = pack.filter(i => foodHeal(i.name) > 0 && offers(i, 'Eat'));
+    const food = pack.filter(
+        i => offers(i, 'Eat') && (isEaten(i) || FOODS.some(f => exactName(f).test(i.name))) && foodHeal(i.name) > 0,
+    );
     const bites = food
         .filter(i => v.inv(i.name) > reservedFood(v, i.name))
         .toSorted((a, b) => foodHeal(a.name) - foodHeal(b.name));
-    const bite = food.length > 1 && bites.find(i => eaten.some(f => named(f, i.name)) || !kept(i));
+    const bite = food.length > 1 && bites.find(i => isEaten(i) || !kept(i));
     if (bite) return { item: bite.name, how: 'eat' };
     const bones = pack.find(i => /bones$/i.test(i.name) && offers(i, 'Bury') && !kept(i));
     if (bones) return { item: bones.name, how: 'bury' };
+    const single = pack.filter(i => i.count === 1);
     const junk =
-        pack.find(i => JUNK.some(re => re.test(i.name)) && !kept(i)) ??
-        (run.def.expendable ?? []).map(n => pack.find(i => exactName(n).test(i.name))).find(i => i !== undefined);
+        single.find(i => JUNK.some(re => re.test(i.name)) && !kept(i)) ??
+        (run.def.expendable ?? []).map(n => single.find(i => exactName(n).test(i.name))).find(i => i !== undefined);
     return junk ? { item: junk.name, how: 'drop' } : null;
 }
 

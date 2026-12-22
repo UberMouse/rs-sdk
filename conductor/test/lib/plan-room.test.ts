@@ -19,7 +19,7 @@ const KNIFE = 946;
 const start = world().player({ at: AT, hp: 40, maxHp: 40 });
 /** The pack filled up with rope nobody may throw away. */
 const filled = (w: World) => w.inv('Rope', INVENTORY_SLOTS - w.build().inventory.length, { id: 954 });
-const EATS = ['Swordfish', 'Shrimps', 'Trout'];
+const EATS = ['Swordfish', 'Salmon', 'Trout', 'Redberry pie'];
 /** `count` of an item added to the pack, with the option the game gives it. */
 const carry = (w: World, name: string, count = 1): World =>
     w.inv(name, count, {
@@ -101,7 +101,8 @@ const gotMail = (v: PlanView) => v.inv('Goblin mail') > 0;
 
 describe('what a full pack gives up', () => {
     const cases: [string, World, Partial<PlanDef>, string | null][] = [
-        ['the weakest food first', pack(beside, { Swordfish: 2, Shrimps: 1, Bones: 1 }), {}, 'eat Shrimps'],
+        ['the weakest food first', pack(beside, { Swordfish: 2, Salmon: 1, Bones: 1 }), {}, 'eat Salmon'],
+        ['never a pie a quest may want', pack(beside, { Salmon: 2, 'Redberry pie': 1 }), {}, 'eat Salmon'],
         ['bones when one bite is left', pack(beside, { Swordfish: 1, Vial: 1, Bones: 1 }), {}, 'bury Bones'],
         ['an empty vial', pack(beside, { Vial: 1 }), { expendable: ['Rope'] }, 'drop Vial'],
         ['what the plan can do without, last', beside, { expendable: ['Rope'] }, 'drop Rope'],
@@ -115,6 +116,13 @@ describe('what a full pack gives up', () => {
         if (gives === null)
             expect(r.result).toMatchObject({ status: 'failed', reason: expect.stringContaining('no inventory slot') });
         else expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+
+    test('never a stack: noted vials are one slot', async () => {
+        const s = pack(beside, { Vial: 1 }).build();
+        const noted = world({ ...s, inventory: s.inventory.map(i => (i.name === 'Vial' ? { ...i, count: 500 } : i)) });
+        const r = await play(knifeSpawn({ expendable: ['Vial'] }), filled(noted));
+        expect(freed(r)).toEqual([]);
     });
 
     test('not bones a phase that is not due yet names', async () => {
@@ -169,7 +177,7 @@ describe('a talk or an interaction for an item', () => {
     test('has a slot before it starts', async () => {
         const r = await play(
             taking({ obtains: ['Knife'] }),
-            filled(pack(crate, { Shrimps: 2 })),
+            filled(pack(crate, { Salmon: 2 })),
             searched('You find it.'),
         );
         expect(ran(r)).toEqual([ROOM_PHASE, 'search']);
@@ -177,7 +185,7 @@ describe('a talk or an interaction for an item', () => {
     });
 
     test('is run again after a slot is freed when the script says the pack is full', async () => {
-        const w = filled(pack(crate, { Shrimps: 2 }));
+        const w = filled(pack(crate, { Salmon: 2 }));
         const def = { ...taking({}), until: (v: PlanView) => v.runs('search') > 1 };
         const r = await play(def, w, searched("There is a key, but you don't have room to take it."));
         expect(ran(r)).toEqual(['search', ROOM_PHASE, 'search']);
@@ -186,9 +194,9 @@ describe('a talk or an interaction for an item', () => {
     });
 
     test('is left alone when it holds the item or has a slot', async () => {
-        const held = filled(pack(crate, { Shrimps: 2, Knife: 1 }));
+        const held = filled(pack(crate, { Salmon: 2, Knife: 1 }));
         expect(ran(await play(taking({ obtains: ['Knife'] }), held, searched('Nothing.')))).toEqual(['search']);
-        const roomy = pack(crate, { Shrimps: 2 });
+        const roomy = pack(crate, { Salmon: 2 });
         expect(ran(await play(taking({ obtains: ['Knife'] }), roomy, searched('Nothing.')))).toEqual(['search']);
     });
 
@@ -198,7 +206,7 @@ describe('a talk or an interaction for an item', () => {
             until: v => v.inv('Knife') > 0,
             phases: [phase(talkTask, { npc: 'Bob' }, { obtains: ['Knife'], onFail: 'fail' })],
         });
-        const r = await play(def, filled(pack(start, { Shrimps: 2 })));
+        const r = await play(def, filled(pack(start, { Salmon: 2 })));
         expect(ran(r).slice(0, 2)).toEqual([ROOM_PHASE, 'talk']);
     });
 });
@@ -221,13 +229,13 @@ describe('combat loot the plan is after', () => {
     };
 
     test('is made room for: food eaten, else the run fails pack-full', async () => {
-        expect(await makeRoom({ food: ['Shrimps'] }, { until: gotMail })).toBe('eat');
+        expect(await makeRoom({ food: ['Salmon'] }, { until: gotMail })).toBe('eat');
         expect(await makeRoom({}, { until: gotMail })).toBe('fail');
         expect(await makeRoom({}, { obtains: ['Goblin mail'] })).toBe('fail');
     });
     test('and other loot is not, nor against what the phase says', async () => {
-        expect(await makeRoom({ food: ['Shrimps'] })).toBeUndefined();
-        expect(await makeRoom({ food: ['Shrimps'], lootMakeRoom: 'ignore' }, { until: gotMail })).toBe('ignore');
+        expect(await makeRoom({ food: ['Salmon'] })).toBeUndefined();
+        expect(await makeRoom({ food: ['Salmon'], lootMakeRoom: 'ignore' }, { until: gotMail })).toBe('ignore');
     });
 
     test.each([

@@ -304,10 +304,10 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   traded nothing), or a `talk` or `interact` whose script said there is no room, has one slot freed in a phase run named
   `free-slot` and runs again, whatever its `when` says by then. A `talk` or `interact` (without `use`) for an item its
   `until` or `obtains` names and the bot lacks gets the slot before it starts: with a full pack a script may drop the item
-  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): a bite of the weakest food (never the last one,
-  nor Death Plateau's Trout), bones, an empty Vial or Jug, then the plan's `expendable` items. Bones, vials and jugs the
+  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): a bite of the weakest food of the account's stock or of
+  food a phase eats (never the last one, nor Death Plateau's Trout), bones, an empty Vial or Jug, then the plan's `expendable` items. Bones, vials and jugs the
   plan names in any param, predicate, need or `obtains` stay, as does food it names that no phase eats. Nothing else is
-  ever given up. Once: a phase still short after it, or with nothing to give up, ends as it did and `onFail` decides. The
+  ever given up, and a stack is never dropped. Once: a phase still short after it, or with nothing to give up, ends as it did and `onFail` decides. The
   run that found the pack full is in the phase's summary, but `v.last` and the rails do not see it. Combat whose `loot`
   names an item its `until`, `obtains` or the plan's needs do makes room by itself (`lootMakeRoom` `eat`, or `fail`
   without `food`); set `lootMakeRoom` only for something else. A step that needs several slots still needs a phase.
