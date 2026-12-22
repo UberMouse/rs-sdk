@@ -449,22 +449,30 @@ describe('slayer-master: check (the gem)', () => {
         w: typeof gem,
         pages: Page[] = [],
         respond?: (a: BotAction) => { success: boolean; message: string } | undefined,
+        bankBeside = false,
     ) =>
         simulate(slayerMaster, {
-            params: { mode: 'check' },
+            params: { mode: 'check', bankBeside },
             timeline: w.series(200),
             react: script(pages, gemOpens).react,
             ...(respond ? { respond } : {}),
         });
 
-    test('at low HP with no food it reads the gem and does not rest', async () => {
-        const r = await gemRun(gem.player({ hp: 23, maxHp: 99 }), [
-            cont("You need something new to hunt. Come and see me when you can and I'll give you a new task."),
-            pick('Who are you?', 'Where are you?', 'Got any tips for me?', "That's all thanks."),
-            null,
-        ]);
+    const noTask = [
+        cont("You need something new to hunt. Come and see me when you can and I'll give you a new task."),
+        pick('Who are you?', 'Where are you?', 'Got any tips for me?', "That's all thanks."),
+        null,
+    ];
+
+    test('at low HP with no food and a bank beside it, it reads the gem and does not rest', async () => {
+        const r = await gemRun(gem.player({ hp: 23, maxHp: 99 }), noTask, undefined, true);
         expect(r.result.code).toBe('no-task');
         expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+    });
+
+    test('with no bank beside it, it rests first: the food trip may pass monsters', async () => {
+        const r = await gemRun(gem.player({ hp: 23, maxHp: 99 }), noTask);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
     });
 
     test('a gem without Activate fails', async () => {

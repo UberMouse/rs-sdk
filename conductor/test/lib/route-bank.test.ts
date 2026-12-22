@@ -56,7 +56,9 @@ describe('bankOpenParams', () => {
         const dup = { ...s, inventory: [...s.inventory, { ...s.inventory[0]!, slot: 9 }] };
         expect(bankOpenParams(dup)).toEqual({ depositAllExcept: ['Logs', 'Bronze axe'], toRead: true });
         expect(bankOpenParams(atBooth.build())).toEqual({ depositAllExcept: [], toRead: true });
-        expect(bankOpenParams(null)).toEqual({ depositAllExcept: [], toRead: true });
+        // no bank in view: the trip there rests first at low HP
+        expect(bankOpenParams(world().build())).toEqual({ depositAllExcept: [], toRead: false });
+        expect(bankOpenParams(null)).toEqual({ depositAllExcept: [], toRead: false });
     });
 });
 

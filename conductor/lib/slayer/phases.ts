@@ -1,6 +1,7 @@
 // The Slayer plans' phases, in the order a plan tries them (urgent states first). Each is one phase for every task: its params are
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
+import { bankInView } from '../../actions/bank';
 import type { Phase, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { phase } from '../plan';
@@ -308,15 +309,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
 
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).
-        phase(
-            slayerMaster,
-            { mode: 'check' },
-            {
-                name: CHECK_PHASE,
-                // At the start, or after the gem bought for it; and again whenever the master says a task is live that the plan lost.
-                when: v => taskUnknown(v) && hasGem(v) && (v.runs(CHECK_PHASE) === 0 || v.last?.code === 'task-active'),
-            },
-        ),
+        phase(slayerMaster, v => ({ mode: 'check' as const, bankBeside: bankInView(v.state) }), {
+            name: CHECK_PHASE,
+            // At the start, or after the gem bought for it; and again whenever the master says a task is live that the plan lost.
+            when: v => taskUnknown(v) && hasGem(v) && (v.runs(CHECK_PHASE) === 0 || v.last?.code === 'task-active'),
+        }),
     ];
     // The ship's deck (floor 1) after a talk with a sailor: the gangplank leads off it, first of all (nothing else is done on a deck).
     if (r.isles.length)

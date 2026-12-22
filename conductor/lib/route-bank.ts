@@ -4,6 +4,7 @@
 // before the next leg or predicate that needs it. A bot restarted while something attacks it is first got clear
 // (`escape`) and the bank opened again. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
 import type { BotWorldState } from '../../sdk/types';
+import { bankInView } from '../actions/bank';
 import { bankMemory } from './bank-memory';
 import { NO_BANK_REACHED } from './banks';
 import { PREFLIGHT_REASON } from './engine';
@@ -25,9 +26,12 @@ export function newAccountBank(s: BotWorldState | null): ReadonlyMap<string, num
     return p && onTutorialIsland(p.worldX, p.worldZ) ? new Map() : null;
 }
 
-/** The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited. */
-export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[]; toRead: true } => ({
-    toRead: true,
+/**
+ * The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited.
+ * `toRead` only with the bank in view: a trip to a bank out of sight rests first at low HP, as nothing flees on the way.
+ */
+export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[]; toRead: boolean } => ({
+    toRead: !!s && bankInView(s),
     depositAllExcept: [...new Set((s?.inventory ?? []).map(i => i.name))],
 });
 

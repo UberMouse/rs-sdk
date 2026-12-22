@@ -79,7 +79,7 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            'The bank is opened to see what it holds: at low HP with no food the trip goes on, as it does for a withdrawal.',
+            'The bank is opened to see what it holds: at low HP with no food the trip goes on, as it does for a withdrawal. For a bank in view: nothing flees on the way to a far one.',
         ),
     withdraw: z
         .array(
@@ -648,8 +648,9 @@ export default defineTask({
     silent: SILENT,
     // A withdrawal or kit may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
     // The cost: with any withdrawal or kit (food or not) and no food held the guard stands down in combat as well as out of it;
-    // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard;
-    // a route's bank open does not, or a restart at low HP would rest out the whole regeneration first.
+    // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard.
+    // `toRead` stands it down the same way, or a restart beside a bank at low HP would rest out the whole regeneration
+    // first; a route sets it only with the bank in view, so no walk goes with it.
     keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
 
     preflight(ctx) {

@@ -66,6 +66,10 @@ const Params = z.object({
         .describe(
             'The Slayer Master to ask (walked to in `assign` mode). Vannaka (Edgeville Dungeon) teaches anyone with no quest, Turael and Mazchna anyone; Chaeldar and Duradel refuse a low combat level and need quests to reach.',
         ),
+    bankBeside: z
+        .boolean()
+        .default(false)
+        .describe('A bank is in view: `check` does not rest at low HP with no food, as the food is at hand.'),
     mode: z
         .enum(['assign', 'check'])
         .default('assign')
@@ -228,8 +232,9 @@ export default defineTask({
     allow: ['dialog'],
     stepTimeoutMs: 480_000,
     silent: SILENT,
-    // The gem is read where the bot stands, and the plan goes for food next: a rest at low HP would come before both.
-    keepGoingWithoutFood: params => params.mode === 'check',
+    // The gem is read where the bot stands, and the plan goes for food next. With a bank beside it, resting first would
+    // only delay that; anywhere else the bot rests before the food trip, which walks past whatever is in the way.
+    keepGoingWithoutFood: params => params.mode === 'check' && params.bankBeside,
     preflight(ctx) {
         const { master, mode } = ctx.params;
         const s = ctx.state();

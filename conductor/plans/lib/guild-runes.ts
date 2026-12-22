@@ -19,7 +19,10 @@ export const runesShort = (v: PlanView, wants: Runes) =>
     Object.entries(wants).map(([item, count]) => ({ item, count: Math.max(0, count(v) - owned(v, item)) }));
 const BASE_PRICE: Record<string, number> = { 'Law rune': 40, 'Nature rune': 20 };
 const ELEMENTAL_PRICE = 4;
-/** What the runes still short cost at most: as if every one owned had just been bought, each lifting the price by 1% of base. */
+/**
+ * What the runes still short cost, estimated: as if every one owned had just been bought from a full store, each lifting
+ * the price by 1% of base. Stock still down from runes since spent costs more; the buy then ends the plan short.
+ */
 export const runesCost = (v: PlanView, wants: Runes) =>
     runesShort(v, wants).reduce((sum, { item, count }) => {
         const all = count === 0 ? 0 : wants[item]!(v);
