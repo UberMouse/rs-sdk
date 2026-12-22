@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { countItems, exactName } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
+import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/magic-blast-giants';
+import combatTask from '../../tasks/combat';
+import { simulate } from '../simulate';
+import { world } from '../world';
 
 const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
 
@@ -170,5 +174,37 @@ describe('magic-blast-giants', () => {
     test('the 12k coins are asked for only until the staff is held: a restart goes on with what is left', () => {
         expect(plan.needsUnless!(view({ Coins: 9000 }, 1, surface))).toBe(true);
         expect(plan.needsUnless!(view({ Coins: 9000 }, 1, { ...surface, staff: false }))).toBe(false);
+    });
+});
+
+describe('magic-blast-giants: a Body talisman a giant drops', () => {
+    const AT = { x: 3107, z: 9834 };
+    const GIANT = 7;
+    const bare = world()
+        .player({ at: AT })
+        .skill('Magic', 41, xpForLevel(41))
+        .equipment({ name: 'Staff of air', id: 1381 })
+        .inv('Death rune', 120, { id: 560 })
+        .inv('Salmon', 8, { id: 329 });
+    const giant = bare.npc('Hill Giant', AT.x + 1, AT.z, { index: GIANT, options: ['Attack'] });
+
+    test('the blast phase picks it up', async () => {
+        const params = (phase('cast').params as (v: PlanView) => Record<string, unknown>)({
+            level: () => 41,
+            state: { prayers: { prayerPoints: 0 } },
+        } as unknown as PlanView);
+        const r = await simulate(combatTask, {
+            params,
+            timeline: giant.series(30, (w, i) => {
+                // a cast pays its Magic xp as it leaves, then the bot fights the giant until it dies
+                const cast = w.skill('Magic', 41, xpForLevel(41) + (i >= 1 ? 100 : 0));
+                if (i < 6) return i >= 2 ? cast.fighting(GIANT) : cast;
+                const dead = bare.tick(w.build().tick).skill('Magic', 41, xpForLevel(41) + 200);
+                return i >= 12
+                    ? dead.inv('Body talisman', 1, { id: 1446 })
+                    : dead.ground('Body talisman', AT.x + 1, AT.z, 1, { id: 1446 });
+            }),
+        });
+        expect(r.sends).toContain('take Body talisman');
     });
 });
