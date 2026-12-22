@@ -201,8 +201,7 @@ export default defineTask({
     description:
         'Trains a combat skill by fighting one kind of NPC. It wields the given weapon and shield, sets the attack ' +
         'style for `skill`, attacks the nearest reachable matching NPC not fighting someone else, waits for the ' +
-        'kill, and repeats; an NPC already attacking the bot is fought first. With none reachable, a melee run opens ' +
-        `the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); a bow and Magic stay put. ` +
+        'kill, and repeats; an NPC already attacking the bot is fought first. ' +
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Fails ` +
         'out of ammo or runes. Ends done after `kills` kills or `maxTicks` or, with ' +
         '`stopOnTaskComplete`, on Slayer completion; `finisher` uses a Rock hammer (gargoyle) or ' +
@@ -213,6 +212,7 @@ export default defineTask({
         'Failing loot is left a while, or the run fails `loot-failing` if nothing has been picked up since.',
     rules: [
         `\`wilderness\` needs \`targetRange\` "area" with an \`area\` that reaches no surface Wilderness and nothing deeper than Wilderness level ${WILDERNESS_MAX_WORK_LEVEL} (z ${WILDERNESS_MAX_WORK_Z}), and food held at the start; the Wilderness guard stands down, so PvP and aggressive NPCs there are the plan's risk (carry only food and worn gear). A fight with no XP for ${STALL_TICKS} ticks steps back to the area centre, and attackers casting from range are fought first.`,
+        `With no target reachable, a melee run opens the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); a bow and Magic stay put.`,
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
             .map(([rune, n]) => `${n} ${rune}`)
