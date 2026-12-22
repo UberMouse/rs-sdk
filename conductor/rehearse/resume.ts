@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ActionResult, BotWorldState } from '../../sdk/types';
-import { readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
+import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import type { Driver } from '../core/interpret';
 import { ticks } from '../core/op';
 import type { PlanDef } from '../lib/plan';
@@ -25,11 +25,22 @@ export interface Boundary {
     journal: BotWorldState | null;
 }
 
+/** A recording's records; none of one that a run has only just begun. */
+function recordsOf(file: string) {
+    try {
+        return readRecording(file).records;
+    } catch (e) {
+        if (e instanceof EmptyRecordingError) return [];
+        throw e;
+    }
+}
+
 /** The boundaries of every recorded run of `plan` under `root`. */
 export function boundariesOf(root: string, plan: string, only?: (run: string) => boolean): Boundary[] {
     const out: Boundary[] = [];
     for (const { bot, dir } of botRunDirs(root))
-        for (const log of readdirSync(dir).filter(f => f.endsWith(`-plan-${plan}.ndjson`))) {
+        // other agents' worktrees come and go meanwhile
+        for (const log of (existsSync(dir) ? readdirSync(dir) : []).filter(f => f.endsWith(`-plan-${plan}.ndjson`))) {
             const run = `${bot} ${log.slice(0, 19)}`;
             if (only && !only(run)) continue;
             const phases: { phase: string; first: BotWorldState; journal: BotWorldState | null }[] = [];
@@ -41,7 +52,7 @@ export function boundariesOf(root: string, plan: string, only?: (run: string) =>
                 const decoder = new StateDecoder();
                 let first: BotWorldState | undefined;
                 let journal: BotWorldState | null = null;
-                for (const r of readRecording(file).records) {
+                for (const r of recordsOf(file)) {
                     if (r.k !== 'p') continue;
                     const s = decoder.decode(r.d, r.x);
                     if (!s.player) continue;
