@@ -47,6 +47,7 @@ export async function replayRun(
             ...(run.bank && { bank: run.bank }),
             ...(run.carry && { carry: run.carry }),
             ...(run.walkSpells && { walkSpells: true }),
+            ...(run.runStart && { runStart: { pending: true } }),
             ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),
         });
     } finally {

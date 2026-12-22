@@ -8,6 +8,7 @@ import { pinOf } from '../core/drivers/live';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
+import type { RunStart } from './engine';
 import type { SafeTracker } from './epilogue';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
@@ -42,6 +43,8 @@ export interface PlanLegContext {
     bank?: ReadonlyMap<string, number> | null;
     /** RunPlanOptions.handover. */
     handover?: Predicate;
+    /** The process's run start (ExecuteOptions.runStart). */
+    runStart?: RunStart;
     bot: string;
     /** Where the logs, recordings and the plan copy go: `runsDir(bot)` in the CLI. */
     dir: string;
@@ -123,6 +126,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
     let result = await runPlan(def, {
         ...(ctx.bank && { bank: ctx.bank }),
         ...(ctx.handover && { handover: ctx.handover }),
+        ...(ctx.runStart && { runStart: ctx.runStart }),
         botName: bot,
         runId,
         logFile: log.logFile,
@@ -159,6 +163,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
                 tickRate: ctx.tickRate,
                 ...(inputs?.bank && { bank: inputs.bank }),
                 ...(inputs?.walkSpells && { walkSpells: true }),
+                ...(ctx.runStart?.pending && { runStart: true }),
                 ...(p.carry && { carry: p.carry }),
                 print,
                 warn,

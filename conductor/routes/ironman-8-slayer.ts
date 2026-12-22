@@ -10,6 +10,8 @@ import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
+import { bankInView } from '@conductor/actions/bank';
+import { HARD } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -47,6 +49,17 @@ const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
 const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
+
+/** The Slayer block is under way: the first task's kills are in. */
+const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
+
+/**
+ * The block is under way and the pack still holds the food of a fight: a restart goes on where the bot stands (a trip to
+ * a bank is ~500 ticks from the Tower). Not at a bank, where reading one costs nothing and the earlier legs are judged:
+ * a block ended there for want of a rope buys one. Reads no bank contents.
+ */
+const inTheField = (v: PlanView) =>
+    slayerBegun(v) && !bankInView(v.state) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
 
 export default defineRoute({
     name: 'ironman-8-slayer',
@@ -112,6 +125,8 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            // A restart mid-task goes on where it stands: the plan needs no bank open to fight (500 ticks from the Tower).
+            bankOnDemand: inTheField,
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
             // as an unread bank changes this answer and makes the route open it.
@@ -153,7 +168,9 @@ export default defineRoute({
                     name: 'wield-weapon',
                     task: items,
                     params: { equip: [DRAGON_WEAPON_PATTERN] },
-                    until: v => wielded(v) || v.inv(DRAGON_WEAPON) === 0,
+                    // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the
+                    // Nose peg off in front of the monsters they are for.
+                    until: v => slayerBegun(v) || wielded(v) || v.inv(DRAGON_WEAPON) === 0,
                     maxTicks: 100,
                 },
                 // one each: a piece the account does not own is skipped
@@ -161,7 +178,7 @@ export default defineRoute({
                     name: `wear-${a.split(' ')[1]}`,
                     task: items,
                     params: { equip: [`^${a}$`] },
-                    until: (v: PlanView) => v.worn(a) > 0 || v.inv(a) === 0,
+                    until: (v: PlanView) => (a.endsWith('helm') && slayerBegun(v)) || v.worn(a) > 0 || v.inv(a) === 0,
                     maxTicks: 100,
                 })),
             ],

@@ -41,6 +41,7 @@ export interface SimulateOptions {
     /** Passed to executeTask as they are (ExecuteOptions). */
     externalStop?: ExecuteOptions['externalStop'];
     partOf?: string;
+    runStart?: ExecuteOptions['runStart'];
     /** The tick rate the run is given (ExecuteOptions.tickRate). */
     tickRate?: TickRateSource;
 }
@@ -84,6 +85,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.carry && { carry: opts.carry }),
         ...(opts.externalStop && { externalStop: opts.externalStop }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
+        ...(opts.runStart && { runStart: opts.runStart }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     return {
@@ -122,6 +124,8 @@ export interface SimulatePlanOptions {
     tickRate?: TickRateSource;
     /** RunPlanOptions.handover. */
     handover?: RunPlanOptions['handover'];
+    /** RunPlanOptions.runStart. */
+    runStart?: RunPlanOptions['runStart'];
 }
 
 /** One phase run of a simulated plan: its own log, and the result it ended with. */
@@ -179,6 +183,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         ...(opts.tickRate && { tickRate: opts.tickRate }),
         ...(opts.bank && { bank: opts.bank }),
         ...(opts.handover && { handover: opts.handover }),
+        ...(opts.runStart && { runStart: opts.runStart }),
     });
     const runs = logs.map(r => ({
         ...r,

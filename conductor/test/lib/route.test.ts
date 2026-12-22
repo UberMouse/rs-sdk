@@ -1194,6 +1194,74 @@ describe('routeReadsBank', () => {
     });
 });
 
+const startOf = (legs: Leg[]) => nextLeg(legs, routeView(BASE.build(), null)).pending[0]!.name;
+
+describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
+    const fish: Leg = {
+        name: 'fish',
+        plan: 'chop-forever',
+        bankOnDemand: v => v.level('Mining') >= 1,
+        until: level('Mining', 10),
+        prep: [{ name: 'kit', task: shopTask, until: v => v.level('Mining') >= 1 || (v.bank('Logs') ?? 0) > 0 }],
+    };
+
+    test('no bank is read before it, unless an earlier leg hangs on one', () => {
+        const route = defineRoute({ name: 'r', legs: [fish] });
+        expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(false);
+        const earlier: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        // not mid-way: the earlier leg is judged first
+        const both = defineRoute({ name: 'r', legs: [earlier, { ...fish, bankOnDemand: () => false }] });
+        expect(routeReadsBank(both, routeView(BASE.build(), null))).toBe(true);
+        const midWay = defineRoute({ name: 'r', legs: [earlier, fish] });
+        expect(routeReadsBank(midWay, routeView(BASE.build(), null), 'fish')).toBe(false);
+        expect(routeReadsBank(midWay, routeView(BASE.build(), null))).toBe(false);
+    });
+
+    test('a leg passed over is not reported met, and its failure record refuses nothing', () => {
+        const hangs: Leg = { name: 'ore', plan: 'chop-forever', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        const view = routeView(BASE.build(), null);
+        expect(nextLeg([hangs, fish], view).skipped[0]!.reason).toBe('passed over: fish is mid-way, bank unread');
+        const block = (row: string) =>
+            repeatFailureBlock(defineRoute({ name: 'r', legs: [hangs, fish] }), view, {
+                records: { [row]: chopFailure(2) },
+                fingerprintOf: () => 'fp',
+            });
+        expect(block('ore')).toBeNull();
+        expect(block('fish')?.leg).toBe('fish');
+    });
+
+    test('mid-way it is started at, past legs only the unread bank leaves open and never past an unmet one', () => {
+        const hangs: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        const unmet: Leg = { name: 'attack', plan: 'p', until: level('Attack', 99) };
+        expect(startOf([hangs, fish])).toBe('fish');
+        expect(startOf([hangs, unmet, fish])).toBe('ore');
+        expect(startOf([hangs, { ...fish, bankOnDemand: () => false }])).toBe('ore');
+    });
+
+    test('the leg runs with the bank unread, and has it read only when an answer hangs on it', async () => {
+        for (const [leg, opens] of [
+            [fish, 0],
+            [{ ...fish, requires: { logs: v => (v.bank('Logs') ?? 0) === 0 } }, 1],
+        ] as [Leg, number][]) {
+            let opened = 0;
+            const { deps, calls } = scripted(
+                BASE.build(),
+                { fish: { to: setLevel('Mining', 10) } },
+                {
+                    openBank: async () => {
+                        opened++;
+                        return { bank: new Map(), result: {} as never };
+                    },
+                },
+            );
+            const r = await runRoute(defineRoute({ name: 'r', legs: [leg] }), deps);
+            expect(r.stop.kind).toBe('complete');
+            expect(calls).toContain('run fish');
+            expect(opened).toBe(opens);
+        }
+    });
+});
+
 describe('routeWarnings', () => {
     test('a clean route passes', () => {
         const route = defineRoute({

@@ -1,5 +1,6 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
+import type { RunStart } from '../engine';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import type { Pathfinder } from '../../actions/paths';
@@ -50,6 +51,8 @@ export interface RunPlanOptions {
     /** The engine's tick length (lib/tick-rate.ts), possibly still measuring: logged and passed to each phase run. */
     tickRate?: TickRateSource;
     pathfinder?: Pathfinder;
+    /** The process's run start (ExecuteOptions.runStart), given to each phase run. */
+    runStart?: RunStart;
     /** Reads the world between phases. */
     state(): BotWorldState;
     /**
