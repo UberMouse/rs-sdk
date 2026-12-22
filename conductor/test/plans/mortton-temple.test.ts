@@ -5,7 +5,14 @@ import { join } from 'node:path';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
-import plan, { MORTTON_COINS, setsLeft, TRIP_SETS, tripSets, XP_PER_SET } from '../../plans/mortton-temple';
+import plan, {
+    morttonDeadEnd,
+    MORTTON_COINS,
+    setsLeft,
+    TRIP_SETS,
+    tripSets,
+    XP_PER_SET,
+} from '../../plans/mortton-temple';
 
 const FACTS = JSON.parse(
     readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/mortton.json'), 'utf8'),
@@ -142,7 +149,7 @@ describe('mortton-temple: the quest', () => {
     });
     test('the rite, step by step, each from what is seen', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
-        const run = { runs: { repair: 1 }, at: STAND };
+        const run = { counts: { sanctified: 1 }, at: STAND };
         const can = { ...run, stage: 'mortton_can_light_altar', pack };
         expect(next({ ...can, locs: [{ name: 'Fire altar' }] })).toBe('light-altar');
         expect(next({ ...can, locs: [{ name: 'Flaming Fire altar' }] })).toBe('dip-oil');
@@ -154,21 +161,54 @@ describe('mortton-temple: the quest', () => {
         const pyre = { name: 'Funeral Pyre', x: 3504, z: 3275 };
         expect(next({ ...laid, locs: [{ ...pyre, id: 4094 }] })).toBe('lay-remains');
         expect(next({ ...laid, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('light-pyre');
+        const lit = { ...laid, last: { phase: 'light-pyre', status: 'done' } };
+        expect(next({ ...lit, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('pyre-burns');
         expect(next({ ...run, stage: 'mortton_lit_pyre', pack: logs })).toBe('ulsquire-end-holy');
     });
     test('a new run finding the altar up swings before it lights it, for the sanctity a logout loses', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
         const s = { stage: 'mortton_can_light_altar', at: STAND, pack, locs: [{ name: 'Fire altar' }] };
         expect(next(s)).toBe('sanctify');
-        expect(next({ ...s, runs: { repair: 1 }, last: { phase: 'light-altar', status: 'failed' } })).toBe('sanctify');
+        expect(next({ ...s, counts: { sanctified: 1 }, last: { phase: 'light-altar', status: 'failed' } })).toBe(
+            'sanctify',
+        );
+        const flame = [{ name: 'Flaming Fire altar' }];
+        const oiled = { ...s, stage: 'mortton_created_sacred_oil', locs: flame, counts: { sanctified: 1 } };
+        expect(next({ ...oiled, last: { phase: 'dip-serum', status: 'done' } })).toBe('sanctify');
     });
     test('a wall that falls before the altar was used is repaired again', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
-        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, runs: { repair: 1 } };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, counts: { sanctified: 1 } };
         expect(next({ ...s, locs: [{ name: 'Broken fire altar' }] })).toBe('repair');
     });
     test('a death that left nothing goes back for the kit', () => {
-        expect(next({ stage: 'mortton_rebuild_temple', pack: {}, at: [3222, 3218] })).toBe('kit');
+        expect(next({ stage: 'mortton_rebuild_temple', pack: {}, at: [3222, 3218] })).toBe('to-canifis');
+        expect(next({ stage: 'mortton_rebuild_temple', pack: {}, at: [3510, 3480] })).toBe('kit');
+    });
+});
+
+describe('mortton-temple: the dead ends', () => {
+    const noSerum = { stage: 'mortton_rebuild_temple', pack: { ...HAMMER, Vial: 1 }, bank: { Coins: 0 } };
+    test('a serum lost for good ends the plan as out of work, once the table was asked', () => {
+        const pack = { ...HAMMER, 'Vial of water': 1, 'Swamp paste': 0, Logs: 1, 'Olive oil(3)': 1, 'Loar remains': 1 };
+        const s = { ...noSerum, pack, at: TOWN };
+        expect(next(s)).toBe('table');
+        const asked = { 'table-searched': 1, stocked: 1, 'pool-empty': 1 };
+        const dead = { ...s, counts: asked };
+        const names = plan.phases.filter(p => p.when?.(view(dead)) ?? true).map(p => p.name);
+        expect(names).toContain('dead-end');
+        expect(names).not.toContain('vial');
+        expect(names).not.toContain('table');
+    });
+    test('the leg may go on only for a lost serum or no coins, and not while the bank is unread', () => {
+        const rich = { Coins: 20_000 };
+        expect(morttonDeadEnd(view({ ...noSerum, bank: rich }))).toBe(true);
+        expect(morttonDeadEnd(view({ ...noSerum, bank: { ...rich, Tarromin: 1 } }))).toBe(false);
+        expect(morttonDeadEnd(view({ ...noSerum, pack: { ...HAMMER, 'Serum 207 (1)': 1 }, bank: rich }))).toBe(false);
+        const trained = { done: true, pack: { 'Flamtaer hammer': 1, Coins: 200 } };
+        expect(morttonDeadEnd(view({ ...trained, bank: { Coins: 0 } }))).toBe(true);
+        expect(morttonDeadEnd(view({ ...trained, bank: rich }))).toBe(false);
+        expect(morttonDeadEnd(view({ done: true, pack: { Coins: 5_000 }, bank: {} }))).toBe(true); // the hammer is gone
     });
 });
 
@@ -193,6 +233,12 @@ describe('mortton-temple: the training', () => {
         expect(next({ ...dry, at: [3488, 3296], npcs: ['Razmire Keelgan'] })).toBe('supplies');
         const pack = { ...holy, Plank: 8, 'Limestone brick': 8, 'Swamp paste': 40 };
         expect(next({ ...dry, pack })).toBe('repair');
+    });
+    test('with the coins gone, here and in the bank, it runs out of work instead of going round', () => {
+        const broke = { ...holy, Coins: 200 };
+        const s = { ...after, pack: broke, counts: DRY, at: STAND };
+        expect(next({ ...s, bank: { Coins: 5_000 } })).toBe('kit');
+        expect(next({ ...s, bank: { Coins: 0 } })).toBe('dead-end');
     });
     test('an empty shelf is waited out and asked again', () => {
         const dry = {

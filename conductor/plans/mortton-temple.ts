@@ -8,8 +8,10 @@
 //     cures Razmire for good. Sacred oil on logs, logs and remains on a pyre, light it, tell Ulsquire.
 //   * A set (1 Plank, 1 Limestone brick, 5 Swamp paste) is 800 units of wall, 10,000 XP. Paste rises 4% a unit bought and
 //     comes back one in 10 ticks: 8 sets a trip cost some 300 coins each, 12 some 360, for the ticks of a visit less.
-// The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on.
+// The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on. A death
+// goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
 import { phase, type PlanView } from '@conductor/lib/plan';
+import { inFight } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
 import { place } from '@conductor/lib/places';
 import { stageIn, stageIs, stageStale } from '@conductor/lib/quest-stage';
@@ -56,11 +58,13 @@ import wait from '@conductor/tasks/wait';
 const ID = 'mortton';
 const MET = ['quest:druidspirit>=1', 'quest:priestperil>=61'];
 
-/** Coins the leg takes from Crafting 68: 13,000 the hammer, the rest some 85 sets. */
-export const MORTTON_COINS = 40_000;
+/** Coins the leg takes from Crafting 82: 13,000 the hammer, the rest some 64 sets. */
+export const MORTTON_COINS = 34_000;
 const HAMMER_PRICE = 13_000;
 /** What a trip's sets cost at most: 40 paste climb from 31 to 79 coins. */
 const TRIP_COINS = 2_800;
+/** What one set costs at most in such a trip. */
+const SET_COINS = 300;
 /** 800 units at 1 XP a 2 units and the 25x rate, less the halves each swing drops. */
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
@@ -111,6 +115,7 @@ export const MOVERS = [
     'pyre-logs',
     'lay-logs',
     'light-pyre',
+    'pyre-burns',
 ];
 /** The journal reads the same before and after the diary unless the Diary is held; the plan starts only after it. */
 const noSerumYet = stageIs(ID, 'mortton_not_started', 'mortton_read_diary');
@@ -153,14 +158,23 @@ const pyreLaid: Cond = v => pyreAt(v)?.id === PYRE_LOGS_ID;
 const pyreReady: Cond = v => pyreAt(v)?.options.some(o => /^light$/i.test(o)) ?? false;
 
 // ---- what is due ----
-/** The altar shows, and this run has not swung yet or was refused for want of sanctity. */
+/**
+ * Crafting XP a run must have worked for the sanctity the rite takes: the oil 10%, the serum 20%, the light 10% and what
+ * drains meanwhile. 120 ticks gave 27%.
+ */
+const SANCTIFIED_XP = 15_000;
+const sanctified = (r: { xpGained: Record<string, number> }) =>
+    (r.xpGained.Crafting ?? 0) >= SANCTIFIED_XP ? ['sanctified'] : [];
+/** The altar shows, and this run has not worked enough for it, or was refused for want of sanctity. */
 const sanctifyDue = all(
     cremating,
     any(unlit, flaming),
     hammer.some,
     any(
-        v => v.runs('repair') === 0 && v.runs('sanctify') === 0,
+        v => v.count('sanctified') === 0,
         v => v.lastFailed('light-altar', 'dip-oil', 'dip-serum'),
+        // the refusal is a box, which reads as an answer
+        all(v => v.lastDone('dip-serum'), holySerum.none),
     ),
 );
 /** The pool ran out since the last sets were bought. A run that knows neither asks the walls, unless none was ever put in. */
@@ -169,7 +183,14 @@ const poolEmpty: Cond = v =>
         ? stageIs(ID, 'mortton_ulsquire_temple')(v)
         : v.count('pool-empty') >= v.count('stocked');
 const supplyDue = all(shopOpen, mayRepair, hammer.some, sets.none, poolEmpty, v => setsLeft(v) > 0);
-const hammerDue = all(shopOpen, hammer.none, v => setsLeft(v) > 0 || !v.questDone(ID));
+/** With no coins left, here or banked, nothing is due any more and the plan runs out of work: the route goes on. */
+const buyDue = all(supplyDue, v => v.coins >= SET_COINS);
+const hammerDue = all(
+    shopOpen,
+    hammer.none,
+    v => v.coins >= HAMMER_PRICE,
+    v => setsLeft(v) > 0 || !v.questDone(ID),
+);
 const oilDue = all(
     any(toUlsquire, askTemple, building, cremating),
     inv(/^Olive oil/i).none,
@@ -191,7 +212,7 @@ const vialDue = all(
     ashes.some,
 );
 const generalDue = any(hammerDue, oilDue, all(razmireUp, vialDue));
-const shopDue = any(generalDue, supplyDue);
+const shopDue = any(generalDue, buyDue);
 /** A dose may be wanted and none is held. */
 const serumDue = all(
     serum.none,
@@ -223,6 +244,25 @@ const kitDue = all(
     ),
     v => v.runs('kit') < 4,
 );
+
+/** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again. */
+const serumLost = all(serumDue, tarromin.none, v => v.count('table-searched') > 0);
+/** What the next buy takes: a set, and the hammer first. */
+const nextBuy = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE) + SET_COINS;
+/** Nothing to work with and no coins, here or banked, to buy it. */
+const broke = all(
+    any(hammer.none, all(sets.none, poolEmpty)),
+    v => setsLeft(v) > 0 && v.coins < nextBuy(v) && !banked(v, 'Coins'),
+);
+/**
+ * For the route's leg: a plan that ran out of work did so for one of its two real causes, so the glass leg finishes
+ * Crafting. Read between legs, from the pack and the bank alone; false while the bank is unread and would decide it.
+ */
+export const morttonDeadEnd = (v: PlanView): boolean => {
+    const has = (item: string | RegExp) => v.inv(item) + (typeof item === 'string' ? (v.bank(item) ?? 0) : 0) > 0;
+    const noSerum = !v.questDone(ID) && !has(/^Serum 207/i) && tarromin.none(v) && !has('Tarromin');
+    return noSerum || v.coins + (v.bank('Coins') ?? 0) < nextBuy(v);
+};
 
 const topUp = (name: string, count: number) => ({
     item: name,
@@ -335,7 +375,11 @@ export default questSteps(ID, {
             v.inv('Pyre logs'),
         ].join('|'),
     steps: [
+        // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
+        task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 3 }),
+        // A death comes back in Lumbridge, west of the Salve: past the gates Priest in Peril opened, which `bank` does not know of.
+        go('to-canifis', [3510, 3480], [kitDue, v => v.x < 3440], { tol: 4, max: 3, p: { met: MET } }),
         // Before the walk over the swamp: the coins and Ashes come from the bank.
         bank(
             'kit',
@@ -345,6 +389,8 @@ export default questSteps(ID, {
                 take: [
                     topUp('Coins', MORTTON_COINS),
                     topUp('Ashes', 2),
+                    // For a death that lost the serum: the table gives its Tarromin once.
+                    topUp('Tarromin', 1),
                     topUp('Tinderbox', 1),
                     topUp('Logs', 1),
                     topUp('Steel axe', 1),
@@ -352,7 +398,7 @@ export default questSteps(ID, {
                 ],
             },
             kitDue,
-            { optionalItems: ['Coins', 'Ashes', 'Tinderbox', 'Logs', 'Steel axe', 'Swordfish'] },
+            { optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', 'Steel axe', 'Swordfish'] },
         ),
         go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
         // Rogue's purse, once the Tarromin beside it is cleaned; after the quest all that takes a set's slots.
@@ -364,8 +410,8 @@ export default questSteps(ID, {
             }),
         ),
 
-        // Sanctity is lost with a logout while the altar still stands: 120 ticks of swings give 27%, and the serum asks 20%.
-        task('sanctify', temple, { ticks: 120 }, sanctifyDue),
+        // Sanctity is lost with a logout, the walls are not, and others may have built them.
+        task('sanctify', temple, { ticks: 200 }, sanctifyDue, { counts: sanctified }),
         // ---- the rite, first while the altar shows (its flame and the pyre last 99 and 49 ticks) ----
         op('light-pyre', 'Funeral Pyre', 'Light', atPyre, [logged, pyreReady, 'Tinderbox'], { on: PYRE, skip: 6 }),
         use('lay-remains', REMAINS, 'Funeral Pyre', atPyre, [logged, pyreLaid, remains.some], { on: PYRE }),
@@ -405,6 +451,7 @@ export default questSteps(ID, {
         ]),
         task('fill-vial', fill, { container: 'Vial', area: { x: 3495, z: 3288, radius: 6 } }, [
             serumDue,
+            not(serumLost),
             'Vial',
             '!Vial of water',
         ]),
@@ -412,9 +459,12 @@ export default questSteps(ID, {
             'vial',
             pickup,
             { area: { x: 3481, z: 3279, radius: 4 }, items: [{ item: 'Vial', tiles: [{ x: 3481, z: 3279 }] }] },
-            [serumDue, '!Vial', '!Vial of water', '!Tarromin potion (unf)'],
+            [serumDue, not(serumLost), '!Vial', '!Vial of water', '!Tarromin potion (unf)'],
         ),
-        search('table', 'Smashed table', [3481, 3278, 1], [serumDue, tarromin.none], { max: 2 }),
+        search('table', 'Smashed table', [3481, 3278, 1], [serumDue, tarromin.none, not(serumLost)], {
+            max: 2,
+            counts: r => (r.status === 'done' ? ['table-searched'] : []),
+        }),
 
         // ---- the five shades ----
         fight('shades', 'Loar Shadow', SHADES, [hunting, remains.lt(5), shadeSeen], {
@@ -440,6 +490,16 @@ export default questSteps(ID, {
         // ---- Razmire ----
         ...cured('razmire-job', 'Razmire', toJob, ['shadow creatures', "Yes, I'll dispatch"]),
         ...cured('razmire-remains', 'Razmire', all(hunted, remains.ge(5)), [THANKS]),
+        // ---- a log for the pyre, by Razmire's house and before the sets fill the pack ----
+        op(
+            'chop-log',
+            'Dead tree',
+            'Chop down',
+            [3490, 3295, 5],
+            [any(building, cremating), logs.none, '!Pyre logs', inv(/ axe$/i).some, not(pyreLaid), not(pyreReady)],
+            { expect: 'you get some logs' },
+        ),
+
         go('to-razmire', [RAZMIRE[0], RAZMIRE[1]], [shopDue, not(atRazmire)], { tol: 1, max: 4 }),
         task(
             'general-store',
@@ -465,7 +525,7 @@ export default questSteps(ID, {
             [razmireUp, vialDue],
         ),
         raw(c => {
-            const due = all(...c.stage, razmireUp, supplyDue);
+            const due = all(...c.stage, razmireUp, buyDue);
             return [
                 phase(
                     shop,
@@ -525,16 +585,6 @@ export default questSteps(ID, {
         ...cured('ulsquire-remains', 'Ulsquire', all(toUlsquire, remains.some), []),
         ...cured('ulsquire-temple', 'Ulsquire', askTemple, ['about that temple', THANKS]),
 
-        // ---- a log for the pyre ----
-        op(
-            'chop-log',
-            'Dead tree',
-            'Chop down',
-            [3507, 3299, 6],
-            [any(building, cremating), logs.none, '!Pyre logs', inv(/ axe$/i).some, not(pyreLaid), not(pyreReady)],
-            { expect: 'you get some logs' },
-        ),
-
         // ---- the walls ----
         raw(c =>
             phase(
@@ -542,22 +592,31 @@ export default questSteps(ID, {
                 {},
                 {
                     name: 'repair',
-                    when: v => c.stage.every(s => s(v)) && mayRepair(v) && v.inv(HAMMER) > 0 && !done99(v),
+                    when: v =>
+                        c.stage.every(s => s(v)) &&
+                        mayRepair(v) &&
+                        v.inv(HAMMER) > 0 &&
+                        !done99(v) &&
+                        (sets(v) > 0 || !poolEmpty(v)),
                     // the altar shows and the rite has not been done
                     until: v =>
                         !v.questDone(ID) &&
                         (unlit(v) || flaming(v)) &&
                         (cremating(v) || v.said(/allowed to light the holy fire altar/i, 5)),
-                    counts: r => (r.code === 'pool-empty' ? ['pool-empty'] : []),
+                    counts: r => [...(r.code === 'pool-empty' ? ['pool-empty'] : []), ...sanctified(r)],
                     maxFails: 4,
                 },
             ),
         ),
+        // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
+        task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
+        // Ends the plan as out of work (`ranOut`), which a plan with no phase left to run does not say.
+        task('dead-end', wait, { ticks: 1 }, any(serumLost, broke)),
     ],
 });
 
 /** Sets to buy: what is left, a trip's worth, what the coins and the free slots take (the paste is one stack). */
 export function tripSets(v: PlanView): number {
     const slots = v.free + v.inv(PLANK) + v.inv(BRICK) - (v.inv(PASTE) > 0 ? 0 : 1);
-    return Math.max(1, Math.min(TRIP_SETS, setsLeft(v), Math.floor(slots / 2), Math.floor(v.coins / 300)));
+    return Math.max(1, Math.min(TRIP_SETS, setsLeft(v), Math.floor(slots / 2), Math.floor(v.coins / SET_COINS)));
 }

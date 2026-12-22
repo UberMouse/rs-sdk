@@ -14,8 +14,10 @@ const PIECE = /^(broken|temple) wall$/i;
 /** What an unfinished piece offers; a finished one offers Reinforce, which pays the same. */
 const REPAIR = /^repair$/i;
 export const WORK = /^(repair|reinforce)$/i;
-/** Swings that give nothing before the piece is clicked again: one in four to ten misses, so six in a row is no luck. */
-export const REPAIR_QUIET_TICKS = 24;
+/** Swings that give nothing before the piece is clicked again: one in four to ten misses, so four in a row is no luck. */
+export const REPAIR_QUIET_TICKS = 16;
+/** The level-up box shows within this many ticks of the XP. */
+const LEVEL_BOX_TICKS = 3;
 /** The longest one call works, so that the caller's step ends well inside its budget. */
 export const REPAIR_SPELL_TICKS = 200;
 
@@ -61,7 +63,7 @@ export function* repair(ctx: ActionContext, piece: NearbyLoc, maxTicks = REPAIR_
     const said = (s: BotWorldState, re: RegExp) => messageSince(s, cursor, re) ?? dialogSince(s, cursor, re);
     const unfinished = offers(piece, REPAIR);
     let xp = start;
-    let level = levelOf(before);
+    const level = levelOf(before);
     let gainTick = before.tick;
     while (ctx.state().tick - before.tick < maxTicks) {
         const w = yield* wait('a swing', s => xpOf(s) > xp || !!said(s, POOL_EMPTY) || !!said(s, REFUSED), 1);
@@ -76,9 +78,10 @@ export function* repair(ctx: ActionContext, piece: NearbyLoc, maxTicks = REPAIR_
         if (refused) return { ok: false, reason: 'refused', message: refused };
         if (messageSince(s, cursor, CANT_REACH))
             return { ok: false, reason: 'cant-reach', message: `cannot reach the ${piece.name}` };
-        // The level-up box ends the swinging; the next click closes it.
-        if (levelOf(s) > level) {
-            level = levelOf(s);
+        // The level-up box ends the swinging, and it opens after the XP: a click sent before it is stopped by it, one sent
+        // under it closes it and swings on.
+        if (levelOf(s) > level || (s.dialog.isOpen && s.tick - before.tick > LEVEL_BOX_TICKS)) {
+            yield* wait('the level-up box', x => x.dialog.isOpen, LEVEL_BOX_TICKS);
             return { ok: true, ended: 'interrupted', xpGained: gained };
         }
         // Finished, or broken by a shade; and a finished piece is left for any unfinished one.

@@ -51,13 +51,21 @@ describe('temple', () => {
         expect(clicked(r)).toEqual([A.z]);
     });
 
-    test('clicks again at once when a level-up box stops the swinging', async () => {
+    test('clicks again under the level-up box, not before it opens', async () => {
+        const clickedAt: number[] = [];
         const r = await simulate(temple, {
             params: { ticks: 30 },
-            timeline: broken(bot()).series(60, (w, i) => paying(w, i, i >= 9 ? 83 : 82)),
+            timeline: broken(bot()).series(60, (w, i) => {
+                const s = paying(w, i, i >= 8 ? 83 : 82);
+                return i === 10 ? s.dialog({ text: 'Congratulations' }) : s;
+            }),
+            react: (action, state) => {
+                if (action.type === 'interactLoc') clickedAt.push(state.tick);
+                return undefined;
+            },
         });
         expect(r.result.status).toBe('done');
-        expect(clicked(r)).toEqual([A.z, A.z]);
+        expect(clickedAt).toEqual([0, 10]);
     });
 
     test('goes on to the next piece when one is finished, by the bot or by another player', async () => {
