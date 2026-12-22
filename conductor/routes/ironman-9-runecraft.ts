@@ -137,7 +137,7 @@ export default defineRoute({
             name: 'body-talisman',
             plan: 'body-talisman',
             until: v => done(v) || owned(v, 'Body talisman') > 0,
-            maxTicks: 6_000, // measured 3,159
+            maxTicks: 6_000, // mean 1,160 (3 in 128 a Guard, 27.2 ticks a kill); 3,159 was the longest hunt recorded
         },
         {
             name: 'plague-kit',

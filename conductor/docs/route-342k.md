@@ -69,22 +69,22 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
 | Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
 | **Part 9** | | |
-| body-talisman | 3,159 | measured: the run the route comment cites |
+| body-talisman | 1,160 | model: 3 in 128 a Guard is 42.7 kills, at 27.2 ticks a kill (199 kills in 5,426 ticks: conductor5 2026-12-21T22-53-55-731Z 65 in 1,508, conductor4w7 2026-12-22T00-11-04-853Z 93 in 3,155, conductor4w5 2026-12-22T13-48-01-845Z 23 in 424 and 14-25-48-404Z 18 in 339). The 3,159 here before was conductor4w7's long hunt |
 | plague-kit, plague-city, scroll | 3,249 | model: the quest measured 2,668, the kit estimated without the 451 to Funch |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **243,057** | 138,699 measured, 104,358 modelled |
+| **Total** | **241,058** | 135,540 measured, 105,518 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **242,174** |
+| **Total with these** | **240,175** |
 
-Against 342,000: 243,057 leaves 98,943 (29%) for failures and idle, 242,174 leaves 99,826 (29%). At conductor5's 11% overhead they are 269,800 and 268,800.
+Against 342,000: 241,058 leaves 100,942 (30%) for failures and idle, 240,175 leaves 101,825 (30%). At conductor5's 11% overhead they are 267,600 and 266,600.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
