@@ -110,7 +110,7 @@ export interface Ladder {
     /** Whether a tile is past a gate that used up some of the spot's `carry` (`gateItems`): those are not needed there. */
     pastGate?(x: number, z: number): boolean;
     gateItems?: string[];
-    /** The NPCs there that attack the bot on its way out: fought off before the climb (a ladder is refused in combat). */
+    /** The NPCs there that attack the bot, also on its way out: the climb (`interact` `escape`) and a teleport are made while they do. */
     defend: string[];
     /** A fee paid to an NPC on the surface before every entry (the entry resets what the payment sets). */
     fee?: Fee;

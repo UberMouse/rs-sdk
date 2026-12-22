@@ -1,8 +1,8 @@
 // The Slayer plans' rules: what the plan view says about the task, the supplies and the spot, as plain functions of one
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
-// `rested`, `parked:<key>` and `rerolled:<key>`, bumped by the phases that end in them.
-import { attackers, recentlyHit } from '../interrupts';
+// `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
+import { attackers, isAttacked, recentlyHit } from '../interrupts';
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { worn as wornBy } from '../items';
@@ -11,7 +11,7 @@ import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
-import { TELEPORTS } from '../../actions/teleport';
+import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
@@ -75,6 +75,8 @@ const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
 };
 /** West of this, with no task, Vannaka is reached from Falador (Barbarian Village); east of it from Edgeville. */
 export const VANNAKA_WEST_X = 3070;
+/** A finishing fight runs this long at most (a fire giant takes ~60 ticks): then the bot leaves whatever is still on it. */
+export const FINISH_MAX_TICKS = 150;
 /** Fish the plan eats, best heal first (Shark 20, Swordfish 14, Lobster 12, Tuna 10, Salmon 9, Trout 7): a pack of the best kind lasts longest. */
 export const FOOD = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout'];
 /** The plans' `bankNeeds`: some of the fish the restock withdraws, in the pack, worn or the bank. */
@@ -99,7 +101,7 @@ const flagOutlasted = (s: PlanView['state']) =>
 /** Tiles past a bank's area that still count as at it: the booth the bank task stopped by. */
 const BANK_MARGIN = 3;
 
-/** Tiles within which a dungeon's hunter (a Ladder's `defend`) is taken to be on the bot: the hit that sets the combat flag comes from beside it, and a wait for the flag to drop is refused while it lasts. */
+/** Tiles within which a dungeon's hunter (a Ladder's `defend`) is taken to be on the bot: the hit that sets the combat flag comes from beside it. */
 export const HUNTER_REACH = 2;
 /** The fish a finish fight keeps in the pack: at or below it the fight is left and the bot flees. */
 export const FINISH_FOOD_FLOOR = 1;
@@ -128,6 +130,8 @@ export const ZANARIS_EXIT = { x: 3202, z: 3173 };
 /** Phase names the rules read back through `v.last` and `v.runs`. */
 export const ASSIGN_PHASE = 'slayer-assign';
 export const CHECK_PHASE = 'slayer-check';
+export const LEAVE_CAST_PHASE = 'leave-cast';
+export const ANTIDOTE_PHASE = 'antidote';
 export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
@@ -249,6 +253,18 @@ export const TELEPORT_RUNES = [
 export const RUNE_TRIP_FAILED = 'runeTripFailed';
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
 const RESERVED_SLOTS = 2;
+/** What leave-cast counts when an Ardougne cast failed (it also needs the Plague City scroll read, which `questDone` cannot show): not tried again. */
+export const ARDOUGNE_CAST_FAILED = 'ardougneFailed';
+/** The teleports a bot leaves a finished spot by, with the quest one needs. */
+const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
+    { name: 'lumbridge' },
+    { name: 'falador' },
+    { name: 'camelot' },
+    { name: 'varrock' },
+    { name: 'ardougne', quest: 'elena' },
+];
+/** Where a finished Turael task goes on from: Falador's side of the walk to Turael. */
+const TURAEL_WAY = { x: 2965, z: 3378 };
 /** The teleports out of Morytania, best first (their levels and runes are those of `TELEPORTS`). */
 const CAST_OUTS = ['lumbridge', 'camelot'] as const;
 /** The restock's keep list: the Slayer gear, the kit it displaces, the teleport runes and the keys that open the way. */
@@ -324,10 +340,11 @@ const denied = (v: PlanView) => !inMorytania(v) && v.runs(DREZEL_PHASE) > 0 && v
  */
 const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
     if (v.lastFailed()) return undefined;
-    return CAST_OUTS.find(
-        name => v.level('Magic') >= TELEPORTS[name].level && TELEPORTS[name].runes.every(r => v.inv(r.name) >= r.count),
-    );
+    return CAST_OUTS.find(name => castable(v, name));
 };
+/** The pack and level cast that teleport now (a worn staff stands in for its rune). */
+const castable = (v: PlanView, name: keyof typeof TELEPORTS) =>
+    v.level('Magic') >= TELEPORTS[name].level && missingSpellRunes(v.state, TELEPORTS[name]).length === 0;
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
 const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
@@ -445,16 +462,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
 
     /**
      * The task just ended (the completion message) at a fight that left monsters on the bot: the spot of any non-ladder kind whose monster
-     * stands beside the bot. It matches any such spot, deliberately: `v.slayer` is null once the task ended, so the task's kind is gone.
+     * attacks the bot, else stands beside it. It matches any such spot, deliberately: `v.slayer` is null once the task ended, so the task's kind is gone.
      * The `finish` fight that took them on and found none left (`no-attackers`) does not arm it again, unless one has begun to attack since.
      */
     const leftover = (v: PlanView): SlayerSpot | undefined =>
         v.slayer === null &&
         inCombat(v) &&
         v.last !== null &&
-        FIGHT_PHASES.includes(v.last.phase) &&
+        // Also after the antidote drunk right after that fight: the monsters are still on the bot.
+        (FIGHT_PHASES.includes(v.last.phase) || v.last.phase === ANTIDOTE_PHASE) &&
         !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
-            ? spec.spots.find(s => !s.ladder && besideOrAttacking(s, v))
+            ? // One that attacks the bot, before one that merely stands beside it.
+              (spec.spots.find(s => !s.ladder && v.attackedBy(s.target) > 0) ??
+              spec.spots.find(s => !s.ladder && besideOrAttacking(s, v)))
             : undefined;
     /** The altar to top the points up at: the one the task's dungeon names, Seers' for a spot banked there (White Wolf Mountain lies between the Fremennik cave and the altar nearest as the crow flies), else the mainland's nearest. */
     const altarOf = (v: PlanView): Place => {
@@ -484,15 +504,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s?.ladder !== undefined && s.isle !== undefined && onIsle(s.isle, v) && fightOn(s, v);
     };
-    /** Something the bot can fight off stands beside it: the task's monster, or what hunts it on its way out of a ladder's dungeon. */
+    /**
+     * Something known is on the bot: the task's (or a leftover's) monster, or what hunts it in a ladder's dungeon. Only the first two
+     * get a finish fight (never run in a ladder's dungeon, whose way out is the climb, made under attack).
+     */
     const attackerNear = (v: PlanView) => {
         const s = spotOf(v) ?? leftover(v);
         if (s && !s.ladder && besideOrAttacking(s, v)) return true;
         return (ladderHere(v)?.defend ?? []).some(n => onMe(v, n, HUNTER_REACH, true));
     };
-    /** A finish fight applies: an attacker beside the bot, fish left. */
+    /** A finish fight applies, outside a ladder's dungeon (the phase's own check): an attacker on the bot, fish left. */
     const finishable = (v: PlanView) => foodN(v) > FINISH_FOOD_FLOOR && inCombat(v) && attackerNear(v);
-    /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (once, and only when a finish fight can take the attacker on). */
+    /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (made once; due again unless a known attacker is on the bot with fish left). */
     const mustFlee = (v: PlanView) =>
         inCombat(v) &&
         // Not on the flag a fight long over left up: travel `flee` is done once nothing attacks, so this would run it again at once.
@@ -848,9 +871,57 @@ export function slayerRules(spec: SlayerPlanSpec) {
         });
     };
 
+    // --- Leaving a finished spot ------------------------------------------------------------------------------------
+    /** The task is over, or its spot is not to be fought as things stand. */
+    const doneWith = (v: PlanView) => {
+        const s = spotOf(v);
+        return v.slayer !== undefined && !(s && fightOn(s, v));
+    };
+    /** Where the plan goes on to: the master's side once the task is over, else the bank of the restock. */
+    const nextPlace = (v: PlanView, over: boolean): { x: number; z: number } => {
+        if (over && spec.master === 'Turael') return TURAEL_WAY;
+        const id = over ? masterBankNow(v) : bankNow(v);
+        return id === MASTER_BANK.Chaeldar ? ZANARIS_EXIT : bankArea(id);
+    };
+    /**
+     * The teleport the pack and level allow that lands nearer the next place than the bot stands (the nearest of them), as
+     * the crow flies, an underground spot by the surface above it. A walk from a dungeon is longer than that, so it errs on walking.
+     */
+    const teleportToward = (v: PlanView, over: boolean): keyof typeof TELEPORTS | undefined => {
+        if (v.lastFailed(LEAVE_CAST_PHASE)) return undefined;
+        const to = nextPlace(v, over);
+        const dist = (x: number, z: number) => Math.max(Math.abs(x - to.x), Math.abs(surfaceZ(z) - to.z));
+        const usable = LEAVE_TELEPORTS.filter(
+            ({ name, quest }) =>
+                castable(v, name) &&
+                (quest === undefined || v.questDone(quest)) &&
+                !(name === 'ardougne' && v.count(ARDOUGNE_CAST_FAILED) > 0),
+        ).map(t => t.name);
+        const best = usable.sort(
+            (a, b) => dist(TELEPORTS[a].dest.x, TELEPORTS[a].dest.z) - dist(TELEPORTS[b].dest.x, TELEPORTS[b].dest.z),
+        )[0];
+        return best && dist(TELEPORTS[best].dest.x, TELEPORTS[best].dest.z) < dist(v.x, v.z) ? best : undefined;
+    };
+    /** A place the walker cannot leave by itself (a ladder's dungeon, an island): a teleport beats the way out. */
+    const enclosed = (v: PlanView) => ladderHere(v) !== undefined || isleHere(v) !== undefined;
+    const hit = (v: PlanView) => inCombat(v) && (attackerNear(v) || isAttacked(v.state));
+    /** The spot is done with and a teleport out of it helps: at once if something hits the bot (instead of a flee) or the place is enclosed. */
+    const leaveCast = (v: PlanView) =>
+        doneWith(v) && (hit(v) || enclosed(v)) ? teleportToward(v, v.slayer === null) : undefined;
+    /**
+     * Counted by the finishing fight, per assignment and bank trip: one, then the bot walks out.
+     */
+    const finishKey = (v: PlanView) => `finished:${assignment(v)}:${v.runs(RESTOCK_PHASE)}`;
+    /** Still hit after the one finishing fight, outside a ladder's dungeon (its way up is the way out): walk off. */
+    const walkOutDue = (v: PlanView) =>
+        doneWith(v) && ladderHere(v) === undefined && v.count(finishKey(v)) > 0 && hit(v) && !mustFlee(v);
     return {
         spotOf,
         leftover,
+        doneWith,
+        leaveCast,
+        finishKey,
+        walkOutDue,
         ladders,
         ladderHere,
         isles,

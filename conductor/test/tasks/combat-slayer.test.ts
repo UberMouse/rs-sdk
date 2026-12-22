@@ -410,3 +410,63 @@ describe('combat: onlyAttackers', () => {
         expect(sentAt(r)).toContain('Attack Chicken');
     });
 });
+
+describe('combat: a finishing fight among attackers that keep arriving', () => {
+    const PERIOD = 8;
+    /** From tick 3 a chicken is on the bot; it falls after `PERIOD - 2` ticks and the next one turns on the bot, for good. */
+    const stream = (dies: boolean) =>
+        base.series(120, (w, i) => {
+            if (i < 3) return free(w);
+            const k = dies ? Math.floor((i - 3) / PERIOD) : 0;
+            const falling = dies && (i - 3) % PERIOD >= PERIOD - 2;
+            const hit = w.player({ inCombat: true, lastDamageTick: i });
+            if (falling) return hit.fighting(false);
+            const index = 6 + k;
+            return hit
+                .npc('Chicken', SPOT.x + 1, SPOT.z, { index, options: ['Attack'], attacking: true, inCombat: true })
+                .fighting(index);
+        });
+    const FINISH = { ...PARAMS, onlyAttackers: true, kills: 1, maxTicks: 60 };
+
+    test('handOver: ends at the first kill with the next attacker already on the bot, and does not wait it out', async () => {
+        const r = await simulate(combat, { params: { ...FINISH, handOver: true }, timeline: stream(true) });
+        expect(r.result.status).toBe('done');
+        expect(r.result.code).toBe('kills');
+        expect(r.driver.ticksElapsed).toBeLessThan(2 * PERIOD + 4);
+    });
+
+    test('an attacker that never falls: maxTicks ends the run, done, with the time-up code', async () => {
+        const r = await simulate(combat, { params: { ...FINISH, handOver: true }, timeline: stream(false) });
+        expect(r.result.status).toBe('done');
+        expect(r.result.code).toBe('time-up');
+        expect(r.driver.ticksElapsed).toBeLessThan(70);
+    });
+
+    test('without handOver the run is settled after time-up, as any done run in a fight', async () => {
+        const r = await simulate(combat, { params: FINISH, timeline: stream(false) });
+        expect(r.result.code).toBe('time-up');
+        expect(r.driver.ticksElapsed).toBeGreaterThan(100);
+    });
+});
+
+describe('combat: a task-complete message with something else still on the bot', () => {
+    /** A goblin attacks the bot (which fights nothing) until tick 30; the message comes while it does. */
+    const timeline = base.series(150, (w, i) => {
+        const said = i < 3 ? w : w.message(COMPLETE);
+        if (i < 1 || i >= 30) return said.player({ inCombat: false });
+        return said
+            .player({ inCombat: true, lastDamageTick: i })
+            .npc('Goblin', SPOT.x + 1, SPOT.z, { index: 3, options: [], attacking: true });
+    });
+    const params = { ...PARAMS, stopOnTaskComplete: true };
+
+    test('handOver ends the run at once; without it the fight is waited out', async () => {
+        const handed = await simulate(combat, { params: { ...params, handOver: true }, timeline });
+        expect(handed.result).toMatchObject({ code: 'task-complete' });
+        expect(handed.driver.ticksElapsed).toBeLessThan(10);
+        const settled = await simulate(combat, { params, timeline });
+        expect(settled.result.code).toBe('task-complete');
+        expect(settled.result.reason).toContain('fight settled');
+        expect(settled.driver.ticksElapsed).toBeGreaterThanOrEqual(29);
+    });
+});

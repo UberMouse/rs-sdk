@@ -37,6 +37,7 @@ import {
     type SlayerSpot,
 } from './spots';
 import {
+    ARDOUGNE_CAST_FAILED,
     ASSIGN_PHASE,
     BARRIER_PHASE,
     CHECK_PHASE,
@@ -57,11 +58,11 @@ import {
     GEM_COINS_PHASE,
     GEM_ITEM,
     GEM_MAX_PRICE,
+    FINISH_MAX_TICKS,
     GEM_PHASE,
     hasGem,
-    HUNTER_REACH,
-    onMe,
     inCombat,
+    LEAVE_CAST_PHASE,
     inZanaris,
     OPEN_PHASE,
     PAY_PHASE,
@@ -71,6 +72,7 @@ import {
     RESTOCK_PHASE,
     RUNE_TRIP_FAILED,
     cureDue,
+    ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
     type SlayerPlanSpec,
@@ -253,13 +255,8 @@ const sail = (leg: Leg) => ({
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const r = slayerRules(spec);
     const spotNow = (v: PlanView) => r.spotOf(v)!;
-    /** The spot a finish fight is at: the task's (or the monsters left on the bot when it ended), or inside a ladder's dungeon the task's spot there (else the ladder's first spot, for what hunts the bot). */
-    const finishSpot = (v: PlanView) => {
-        const l = r.ladderHere(v);
-        if (!l) return r.spotOf(v) ?? r.leftover(v);
-        const cur = r.spotOf(v);
-        return cur?.ladder === l ? cur : spec.spots.find(s => s.ladder === l);
-    };
+    /** The spot a finish fight is at: the task's, or the monsters left on the bot when it ended. */
+    const finishSpot = (v: PlanView) => r.spotOf(v) ?? r.leftover(v);
     /** A dungeon on an island: the island's boats (`sail-in`, `disembark`, `sail-home`) bring the bot to it; its entry adds the fee and a teleport. */
     const ferried = r.ladders.some(l => spec.spots.some(s => s.ladder === l && s.isle));
     /** The entrance was clicked and the bot has not landed in the dungeon: the payment is spent, the teleport still on its way (only a ferried dungeon has the wait). */
@@ -269,15 +266,6 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const hasKeys = spec.spots.some(s => s.item === DUSTY_KEY);
     const gears = [...new Map(spec.spots.flatMap(s => (s.gear ?? []).map(g => [g.item, g] as const))).values()];
     const toZanaris = (v: PlanView) => r.zanarisDue(v) && !inZanaris(v);
-    /** The task's monster, or a ladder dungeon's hunter that stands beside the bot: what a finish fight takes on. */
-    const finishTarget = (v: PlanView) => {
-        const s = finishSpot(v)!;
-        const hunters = r.ladderHere(v)?.defend ?? [];
-        return (
-            [s.target, ...hunters].find(n => (hunters.includes(n) ? onMe(v, n, HUNTER_REACH, true) : onMe(v, n, 3))) ??
-            s.target
-        );
-    };
     /** The restock's triggers besides the runes: recovery, food low, way-in carry. */
     const restockForOther = (v: PlanView) =>
         (r.recovering(v) && !inCombat(v) && bankHasFood(v) && !v.lastFailed(RESTOCK_PHASE)) ||
@@ -292,6 +280,27 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
     const restockDue = (v: PlanView) => r.outside(v) && (restockForOther(v) || (r.runesDue(v) && restockLoopGuard(v)));
+
+    /** A flee's destination: the dungeon's ladder, the island's way off it, else the bank. */
+    const wayOut = (v: PlanView) => {
+        const l = r.ladderHere(v);
+        const isle = r.isleHere(v);
+        // On an island no walk reaches the bank: the way out is the boat, from the quay; from its dungeon the rope's foot first.
+        const exit = isle?.dungeonExit;
+        const underground = v.z >= 6400 && exit !== undefined && !v.within({ ...exit, radius: ISLE_EXIT_TOLERANCE });
+        const to: { x: number; z: number; level?: number } = underground
+            ? exit
+            : isle
+              ? { ...isle.out.sailor.at, level: 0 }
+              : l
+                ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
+                : bankArea(r.fleeBank(v));
+        return {
+            to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
+            tolerance: l || underground ? 2 : 4,
+            flee: true,
+        };
+    };
 
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).
@@ -330,61 +339,68 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     phases.push(
         // Poisoned with a cure in the pack: drunk first, whatever else is due (one click, in a fight too).
         phase(drink, v => ({ potions: [heldAntidote(v)!] }), {
-            name: 'antidote',
+            name: ANTIDOTE_PHASE,
             when: cureDue,
             onFail: 'continue',
             maxFails: 3,
         }),
+        // The task over (or its spot not to be fought) and the way on is by a teleport: cast at once, hit or not (a cast is
+        // allowed under attack), rather than flee, fight what respawns or walk out of a dungeon or off an island.
+        phase(teleport, v => ({ spell: r.leaveCast(v) ?? 'lumbridge' }), {
+            name: LEAVE_CAST_PHASE,
+            // Not between a paid entrance click and the landing: a cast there would lose the entry.
+            when: v => !(entryPending(v) && r.ladderHere(v) === undefined) && r.leaveCast(v) !== undefined,
+            onFail: 'continue',
+            // High: a cast is never chosen right after a failed one and a failure falls through to the flee or the walk out,
+            // so this must not be what ends the plan in a fight.
+            maxFails: 100,
+            counts: (res, v) => {
+                if (res.status !== 'done') return r.leaveCast(v) === 'ardougne' ? [ARDOUGNE_CAST_FAILED] : [];
+                return [
+                    ...(inMorytania(v) ? [CAST_OUT_COUNT] : []),
+                    // Out by a cast in a recovery is its flee made.
+                    ...(r.recovering(v) ? ['fled'] : []),
+                ];
+            },
+        }),
         // Down to the last fish, or a lost fight, with something still hitting the bot: run for the bank (or the dungeon's ladder) until
-        // out of combat. The restock walk and a ladder climb are refused in combat, and the low-hp guard fails a plain walk with no food.
-        phase(
-            travel,
-            v => {
-                const l = r.ladderHere(v);
-                const isle = r.isleHere(v);
-                // On an island no walk reaches the bank: the way out is the boat, from the quay; from its dungeon the rope's foot first.
-                const exit = isle?.dungeonExit;
-                const underground =
-                    v.z >= 6400 && exit !== undefined && !v.within({ ...exit, radius: ISLE_EXIT_TOLERANCE });
-                const to: { x: number; z: number; level?: number } = underground
-                    ? exit
-                    : isle
-                      ? { ...isle.out.sailor.at, level: 0 }
-                      : l
-                        ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
-                        : bankArea(r.fleeBank(v));
-                return {
-                    to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
-                    tolerance: l || underground ? 2 : 4,
-                    flee: true,
-                };
-            },
-            {
-                name: 'flee',
-                when: r.mustFlee,
-                counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
+        // out of combat. The restock walk is refused in combat (a ladder climb is made under it, `escape`), and the low-hp guard fails a plain walk with no food.
+        phase(travel, wayOut, {
+            name: 'flee',
+            when: r.mustFlee,
+            counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
+        // Still hit after the one finishing fight and no teleport: walk off (the attacker is left behind).
+        phase(travel, wayOut, {
+            name: 'walk-out',
+            when: r.walkOutDue,
+            // Arrived still attacked: walk again rather than end the plan there; below the eat line the runner disengages
+            // first (lib/plan/escape.ts). maxFails bounds it.
+            onFail: 'retry',
+            maxFails: 3,
+        }),
         // A monster still on the bot when the fight left (a hard one's at its fish buffer; one that follows the bot to the bank in a
-        // recovery; a ladder dungeon's hunter): the restock walk is refused in combat, so it is fought out first (fish are left).
+        // recovery): the restock walk is refused in combat, so it is fought once (fish are left). Not in a ladder's dungeon: its way up
+        // takes the climb while attacked, and the strays there respawn as fast as they die.
         phase(
             combat,
             v => {
                 const s = finishSpot(v)!;
                 return {
-                    target: finishTarget(v),
+                    target: s.target,
                     skill: trainSkill(v),
                     allowMaxed: true,
                     food: FOOD,
                     eatBelow: 0.5,
-                    area: s.area,
-                    maxLevelGap: s.ladder ? 60 : (s.gap ?? 60),
-                    // What a finished task left on the bot is fought out, not the spot: no next monster of the area is picked.
-                    ...(r.leftover(v) && { onlyAttackers: true }),
-                    // A dungeon's strays (wild dogs) are fought back as they come, whatever the target.
-                    fightBack: s.ladder?.fightBack === true,
+                    // A leftover's spot is picked by name, so it may be another place's (two spots hold lesser demons): fought where the bot is.
+                    area: v.within(s.area) ? s.area : { x: v.x, z: v.z, level: v.state.player?.level ?? 0, radius: 10 },
+                    maxLevelGap: s.gap ?? 60,
+                    onlyAttackers: true,
+                    kills: 1,
+                    maxTicks: FINISH_MAX_TICKS,
+                    handOver: true,
                     ...prayerParams(s.attack, v),
                 };
             },
@@ -392,27 +408,41 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 name: 'finish',
                 when: v => {
                     const cur = r.spotOf(v);
-                    return finishSpot(v) !== undefined && !(cur && r.fightOn(cur, v)) && r.finishable(v);
+                    return (
+                        r.ladderHere(v) === undefined &&
+                        v.count(r.finishKey(v)) === 0 &&
+                        finishSpot(v) !== undefined &&
+                        !(cur && r.fightOn(cur, v)) &&
+                        r.finishable(v)
+                    );
                 },
                 // Ends at the last fish: the flee phase (at most that many fish, still hit) takes over, then the restock.
                 until: v => !inCombat(v) || foodN(v) <= FINISH_FOOD_FLOOR,
-                counts: r.fightCounts,
+                counts: (res, v) => [r.finishKey(v), ...r.fightCounts(res, v)],
                 onFail: 'retry',
-                maxFails: 4,
+                // Failures add up over the whole run (only a done finish clears them), and `finishKey` already bounds it to one
+                // try per assignment and restock: this must not end the plan.
+                maxFails: 100,
             },
         ),
         // The combat flag is up and there is nothing to fight (a poison's flag is not counted, `inCombat`): the walks and the bank are
         // refused under attack, so the bot waits for the flag to drop instead of failing them.
         phase(
             wait,
-            { ticks: SETTLE_TICKS },
+            { ticks: SETTLE_TICKS, handOver: true },
             {
                 name: 'settle',
                 when: v => {
                     const cur = r.spotOf(v);
-                    return inCombat(v) && !r.attackerNear(v) && !r.mustFlee(v) && !(cur && r.fightOn(cur, v));
+                    return (
+                        inCombat(v) &&
+                        r.ladderHere(v) === undefined &&
+                        !r.attackerNear(v) &&
+                        !r.mustFlee(v) &&
+                        !(cur && r.fightOn(cur, v))
+                    );
                 },
-                // Also an attacker arriving (the demons of a dungeon respawn and come at the bot): the finish fight takes it on.
+                // Also an attacker arriving: the finish fight takes it on.
                 until: v => !inCombat(v) || r.attackerNear(v),
             },
         ),
@@ -549,7 +579,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         escape: true,
                     };
                 },
-                { name: 'leave-ladder', when: v => r.ladderHere(v) !== undefined && !stayNow(v), maxFails: 4 },
+                {
+                    name: 'leave-ladder',
+                    when: v => r.ladderHere(v) !== undefined && !stayNow(v),
+                    // A climb refused or missed under attack is tried again: ending the plan here leaves the bot in the dungeon.
+                    onFail: 'retry',
+                    maxFails: 4,
+                },
             ),
             // A rope used on the entrance first (it stays up a while, so the climb that follows needs no second one); a use the
             // entrance answered "already a rope attached" fails, and the climb goes on from there.
@@ -753,7 +789,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
             // it at once would leave no phase to run.
-            (!ownFight(v.state) && cureDue(v) && !v.lastFailed('antidote')),
+            (!ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
         // rerolled (`unreachable`); anything else (a respawn that took too long) is tried again.
@@ -782,6 +818,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             area: s.area,
             maxLevelGap: s.gap ?? 60,
             fightBack: s.ladder?.fightBack === true,
+            // A task that ends among respawning monsters is left, not waited out: the phases above that leave all act under attack.
+            handOver: true,
             respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,

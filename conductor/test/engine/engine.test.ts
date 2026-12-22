@@ -1194,6 +1194,23 @@ describe('a stop in a fight', () => {
         expect(r.sends).toEqual(['attack']);
     });
 
+    test('a done run whose task hands the fight over (`handsOver`) ends at once; one for which it does not is settled', async () => {
+        const handing = defineTask({
+            name: 'hand-over',
+            description: 'test',
+            params: z.object({ hands: z.boolean() }),
+            handsOver: ctx => ctx.params.hands,
+            steps: [step('fight', attackAndWait)],
+        });
+        const run = async (hands: boolean) => runDef(handing, fighting(30, 20), { stops, params: { hands } });
+        const handed = await run(true);
+        expect(handed.result.reason).toBe('reached 0.05 min');
+        expect(handed.result.durationMs).toBe(8 * TICK_MS);
+        expect(handed.result.inCombat).toBe(true);
+        const settled = await run(false);
+        expect(settled.result.reason).toBe('reached 0.05 min; fight settled in 12 ticks');
+    });
+
     test('a stop with no attacker (stale inCombat, last hit long ago) ends on its tick', async () => {
         const stale = timeline(30, () => ({ inCombat: true, lastDamageTick: 0 })).map(s => ({
             ...s,

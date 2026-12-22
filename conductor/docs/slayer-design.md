@@ -65,8 +65,10 @@ After: about 30 phases, each for every task. What it needs from the engine is tw
 Files: `lib/slayer/spots.ts` (data: one row per task, plus the ways in and the gear), `lib/slayer/rules.ts` (what the view says: task,
 supplies, spot, losses; one factory per spec), `lib/slayer/phases.ts` (the phases), the three plan files (a spec each).
 
-Phases in order: `slayer-check`, `flee`, `finish`, `settle`, (`leave-zanaris`, `wield-dramen`), (`leave-ladder`, `rope`, `enter-ladder`),
-`gear-coins`, `gear-buy`, `rest-lost`, `topup`, the Tower's five, `restock`, `via`, the Dusty key's three, `regear`, `fight`, `reroll`,
+Phases in order: `slayer-check`, `disembark`, `antidote`, `leave-cast`, `flee`, `walk-out`, `finish`, `settle`, `sail-home`, (`leave-zanaris`,
+`wield-dramen`), (`altar`, `await-entry`, `pay-entry`), (`leave-ladder`, `rope`, `enter-ladder`),
+`gear-coins`, `gear-buy`, `rest-lost`, `topup`, the Tower's five, `restock`, `sail-in`, `via`, the Dusty key's three, `regear`, `drink`,
+`fight`, `fight-sparse`, `reroll`,
 `gem-coins`, (`to-vannaka`), `slayer-gem`, `slayer-assign`.
 
 ### What each rule does, kept from before
@@ -74,7 +76,11 @@ Phases in order: `slayer-check`, `flee`, `finish`, `settle`, (`leave-zanaris`, `
 - Iron Man: loot is the run's own kills (herbs from the monsters that carry them), gear comes from the default Slayer shop stock, no trade.
 - No Wilderness: no spot is in it; the walker refuses a route that crosses it, and the `wilderness` guard ends the run.
 - Death avoidance: a fight ends on the low-HP guard's `losing-fight`; `flee` runs to the bank (or the dungeon's ladder), the `finish`
-  fight takes on what follows it (once per loss), `rest-lost` rests to 90 % HP, `restock` refills, and only then is the task fought again.
+  fight takes on what follows it (one kill, `FINISH_MAX_TICKS` at most, once per assignment and restock), `walk-out` walks off what
+  still hits the bot after it, `rest-lost` rests to 90 % HP, `restock` refills, and only then is the task fought again. `finish` never
+  runs in a ladder's dungeon: the way out there is a teleport (`leave-cast`) or the climb, under attack.
+  A phase the engine refuses under attack (`settle` and the like) is disengaged by the plan runner (`lib/plan/escape.ts`), which
+  then chooses again.
   A monster lost twice is rerolled (not a Turael kind). Everything is bounded by `fled`/`rested`/`recovered` counts against `lost`.
 - Flick by attack style (`prayerParams` in `rules.ts`: the one place that names the prayers, so a flick of a set of prayers changes only
   that function); none for specters.

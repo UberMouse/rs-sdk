@@ -390,7 +390,8 @@ export const Params = z
             .optional()
             .describe(
                 "End the run `done` after this many kills of `target` in this run (the diagnostics' `kills` count: a heuristic, " +
-                    "an NPC that leaves view after a fight counts), once the last kill's loot is picked up and the fight is over.",
+                    "an NPC that leaves view after a fight counts), once the last kill's loot is picked up and the fight is over " +
+                    'unless `handOver`, which may leave the last drop and a fight.',
             ),
         onlyAttackers: z
             .boolean()
@@ -398,6 +399,22 @@ export const Params = z
             .describe(
                 'Fight only the `target`s already attacking the bot; never pick a free one. The run ends `done` (code `no-attackers`) ' +
                     'once the current fight is over and none faces the bot: for the monsters a finished Slayer task left on it.',
+            ),
+        maxTicks: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                'End the run `done` (code `time-up`) after this many ticks, fight or no fight: a bound on a finishing fight.',
+            ),
+        handOver: z
+            .boolean()
+            .default(false)
+            .describe(
+                'The caller leaves a fight itself: `kills` ends the run with another attacker on the bot, and a `done` run does ' +
+                    'not wait the fight out after `onlyAttackers`, `maxTicks` or the task-complete message. With `kills` alone ' +
+                    'the run is still waited out.',
             ),
         stopOnTaskComplete: z
             .boolean()

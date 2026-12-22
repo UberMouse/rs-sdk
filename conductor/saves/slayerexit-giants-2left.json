@@ -1,0 +1,290 @@
+{
+    "name": "slayerexit-giants-2left",
+    "purpose": "Slayer Chaeldar fire giants task with 2 left, inside the Brimhaven Dungeon at the exit landing (2713,9564), from where the plan walks to the fire giants among the aggressive wild dogs, combat 124, 12 swordfish, no teleport runes: the task ends among respawning strays and the plan must climb out under attack. Carries a bronze axe for the vines on the way.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2713,
+                "z": 9564,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Prayer": 88,
+                "Slayer": 71,
+                "Woodcutting": 99,
+                "Agility": 99,
+                "Ranged": 99,
+                "Magic": 45
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 500
+                },
+                {
+                    "id": 4155,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 772,
+                    "count": 1
+                },
+                {
+                    "id": 1351,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 150
+                },
+                {
+                    "id": 995,
+                    "count": 20000
+                },
+                {
+                    "id": 1351,
+                    "count": 1
+                },
+                {
+                    "id": 1353,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "147": 6,
+                "302": 61,
+                "394": 2,
+                "395": 16
+            }
+        }
+    },
+    "sha1": "ceb2d2d9d5d88ccf5110c0754b8fabc245ea5adc",
+    "createdAt": "2026-12-22T00:23:01.132Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2713,
+            "z": 9564,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 99,
+            "Prayer": 88,
+            "Magic": 45,
+            "Woodcutting": 99,
+            "Agility": 99,
+            "Slayer": 71
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 500
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 150
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 20000
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "147": 6,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "394": 2,
+            "395": 16
+        },
+        "ironman": null
+    }
+}

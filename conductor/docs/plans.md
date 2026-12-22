@@ -321,7 +321,8 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   in a fight (the bot attacked, or still fighting its own target) ends the phase after the engine
   settles the fight (at most 100 ticks); any phase that does not end done after the stop or `until`
   fired (a guard failing in the settle is the common case) ends the plan failed, whatever `onFail` says. Combat that starts in the gap between phases goes through the next phase's `onFail` like any
-  refusal.
+  refusal. A task with `handsOver` may leave the fight to the next phase instead; a plan that ends after such a
+  hand-over is covered by run-task's epilogue (`lib/epilogue.ts`).
 - **The Wilderness is opted in per phase.** A phase that ends in the Wilderness (`travel` or `interact`
   with `wilderness: true`) leaves the bot there, and the Wilderness guard ends any later phase that has not
   opted in too, so the phase that follows (the next `interact`, the `travel` out) sets `wilderness: true`

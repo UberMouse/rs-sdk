@@ -135,6 +135,7 @@ describe('catalogEntry', () => {
             'nothing-reached',
             'pack-full-loot',
             'task-complete',
+            'time-up',
             'too-strong',
         ]);
         expect(await codes('woodcutting')).toEqual(['attacked', 'died', 'losing-fight', 'low-hp']);
@@ -151,7 +152,7 @@ describe('listCatalog', () => {
         expect(lines).toHaveLength(names.length + 1);
         names.forEach((name, i) => expect(lines[i]!.startsWith(`${name}: `)).toBe(true));
         expect(lines).toContain(
-            'wait: ' + (await loadTask('wait')).description.split('. ')[0] + '. (params: ticks, orFail)',
+            'wait: ' + (await loadTask('wait')).description.split('. ')[0] + '. (params: ticks, orFail, handOver)',
         );
         expect(lines.at(-1)).toContain('--list <task> [<task>...]');
         expect(lines.at(-1)).toContain('--list --all');

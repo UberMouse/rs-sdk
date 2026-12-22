@@ -25,7 +25,11 @@ describe('wait', () => {
         for (const ticks of [0, MAX_WAIT_TICKS + 1, 2.5])
             expect(wait.params.safeParse({ ticks }).success, `ticks ${ticks}`).toBe(false);
         expect(wait.params.safeParse({}).success).toBe(false);
-        expect(wait.params.parse({ ticks: MAX_WAIT_TICKS })).toEqual({ ticks: MAX_WAIT_TICKS, orFail: false });
+        expect(wait.params.parse({ ticks: MAX_WAIT_TICKS })).toEqual({
+            ticks: MAX_WAIT_TICKS,
+            orFail: false,
+            handOver: false,
+        });
     });
 
     test('the low-HP guard still ends a wait: falling HP with no food fails it', async () => {
@@ -37,6 +41,20 @@ describe('wait', () => {
         expect(r.result.endedBy).toBe('interrupt:low-hp');
         expect(r.result.reason).toEndWith('no food');
         expect(r.result.durationMs).toBeLessThan(100 * TICK_MS);
+    });
+
+    test('a wait that ends in a fight is settled, or with `handOver` hands it on at once', async () => {
+        const hit = still.series(150, (w, i) =>
+            w
+                .player({ inCombat: i < 30, lastDamageTick: i < 30 ? i : -1 })
+                .npc('Goblin', 3223, 3218, { index: 3, attacking: i < 30 }),
+        );
+        const start = [still.build(), ...hit.slice(1)];
+        const handed = await simulate(wait, { params: { ticks: 5, handOver: true }, timeline: start });
+        expect(handed.result).toMatchObject({ reason: 'wait: waited 5 ticks' });
+        expect(handed.result.durationMs).toBe(5 * TICK_MS);
+        const settled = await simulate(wait, { params: { ticks: 5 }, timeline: start });
+        expect(settled.result.reason).toStartWith('wait: waited 5 ticks; fight settled');
     });
 
     test('the death guard still ends a wait', async () => {

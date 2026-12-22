@@ -321,7 +321,7 @@ export default defineTask({
         return refuseArea(ctx.params.area);
     },
     allowWilderness: params => params.wilderness,
-    keepsFightFor: params => params.leaveAtOnce || !!params.leaveBy,
+    handsOver: ctx => ctx.params.leaveAtOnce || !!ctx.params.leaveBy,
     // No re-attack: the bot is here to take items, and the flick's retake of a pending take is all it needs.
     guardsFor: p =>
         p.protect

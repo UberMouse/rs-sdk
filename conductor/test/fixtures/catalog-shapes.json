@@ -355,6 +355,15 @@
                 "default": false,
                 "type": "boolean"
             },
+            "maxTicks": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            },
+            "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
             "stopOnTaskComplete": {
                 "default": false,
                 "type": "boolean"
@@ -2007,6 +2016,10 @@
                 "maximum": 1500
             },
             "orFail": {
+                "default": false,
+                "type": "boolean"
+            },
+            "handOver": {
                 "default": false,
                 "type": "boolean"
             }

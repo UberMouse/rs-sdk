@@ -6,9 +6,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
-import type { Phase, PlanDef, PlanView } from '../../lib/plan';
+import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
-import { ENTRY_COIN_RESERVE, KEEP, MAX_ENTRIES, TELEPORT_RUNES } from '../../lib/slayer/rules';
+import { ENTRY_COIN_RESERVE, FINISH_MAX_TICKS, KEEP, MAX_ENTRIES, TELEPORT_RUNES } from '../../lib/slayer/rules';
 import { skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT } from '../../lib/slayer/spots';
 import {
@@ -33,6 +33,11 @@ import {
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
 import type { TaskResult } from '../../lib/task';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
+import waitTask from '../../tasks/wait';
+import { simulatePlan } from '../simulate';
+import { consume, walking } from '../react';
+import { world } from '../world';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
 import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
 import chaeldar, { spec as chaeldarSpec } from '../../plans/slayer-chaeldar';
@@ -145,7 +150,9 @@ function view(o: Opts = {}): PlanView {
             player: { combat: { inCombat: o.fighting !== undefined } },
             gameMessages: [],
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
-            inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
+            inventory: (o.pack ?? []).map(p =>
+                typeof p === 'string' ? { name: p, count: 1 } : { name: p[0], count: p[1] },
+            ),
         },
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
@@ -214,9 +221,9 @@ const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: ke
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
 
 describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has fewer than 40 phases, each with its own name', () => {
+    test('every plan has fewer than 45 phases, each with its own name', () => {
         for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThan(40);
+            expect(p.phases.length, p.name).toBeLessThan(45);
             expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
         }
     });
@@ -1278,46 +1285,15 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(chosen(chaeldar, view({ ...inside, coins: 0, pack: [] }))).toBe('fight-sparse');
     });
 
-    test('a hit by a dog with the fish short is fought out first; the flee and the way out go to the landing', () => {
+    test('a hit by a dog with the fish short climbs out (no finish fight in a ladder dungeon); the flee goes to the landing', () => {
         const dog = view({ ...demons, fighting: 'Wild dog', fish: 3 });
-        expect(chosen(chaeldar, dog)).toBe('finish');
-        expect(paramsOf(chaeldar, dog)).toMatchObject({ target: 'Wild dog', fightBack: true });
+        expect(chosen(chaeldar, dog)).toBe('leave-ladder');
         const fled = view({ ...inside, fighting: 'Fire giant', fish: 1 });
         expect(chosen(chaeldar, fled)).toBe('flee');
         expect(paramsOf(chaeldar, fled)).toMatchObject({ to: { x: 2713, z: 9564 }, flee: true });
         const done = view({ ...inside, task: null });
         expect(chosen(chaeldar, done)).toBe('leave-ladder');
         expect(paramsOf(chaeldar, done)).toMatchObject({ name: '^Exit$', option: '^Leave$', at: { x: 2713, z: 9564 } });
-    });
-
-    test('finish and settle read one rule: an attacker counts first, a stray beside the bot only with the combat flag set', () => {
-        const finish = phaseOf(chaeldar, 'finish');
-        const settle = phaseOf(chaeldar, 'settle');
-        const base = view({ ...demons, task: null, fighting: 'Nothing', fish: 12 });
-        // A dog attacking from farther off: on the bot (finish, no settle).
-        const attacking = { ...base, attackedBy: (n: string) => (n === 'Wild dog' ? 1 : 0), npcs: () => 0 } as PlanView;
-        // A dog merely beside the bot (the flag set by something else, e.g. poison): on it too, within the reach.
-        const beside = { ...base, attackedBy: () => 0, npcs: (n: string) => (n === 'Wild dog' ? 1 : 0) } as PlanView;
-        // A dog beside the bot at peace (no combat flag): not on it.
-        const calm = {
-            ...beside,
-            state: { ...base.state, player: { combat: { inCombat: false } } },
-        } as unknown as PlanView;
-        for (const v of [attacking, beside]) {
-            expect(finish.when?.(v)).toBe(true);
-            expect(settle.when?.(v)).toBe(false);
-            expect(settle.until?.(v)).toBe(true);
-        }
-        expect(finish.when?.(calm)).toBe(false);
-        expect(settle.until?.(calm)).toBe(true);
-    });
-
-    test('the wait for the combat flag to drop ends when a demon or dog comes at the bot, for the finish fight', () => {
-        const settle = phaseOf(chaeldar, 'settle');
-        const done = { ...inside, task: null, fighting: 'Wild dog' };
-        expect(settle.until?.(view({ ...inside, task: null, fighting: 'Nothing' }))).toBe(false);
-        expect(settle.until?.(view(done))).toBe(true);
-        expect(settle.until?.(view({ ...inside, task: null }))).toBe(true);
     });
 
     test('back on the island with nothing to do there (task done, fish or coins short): by ship to Ardougne, then over its gangplank', () => {
@@ -2401,5 +2377,297 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(paramsOf(chaeldar, stung(beside)).area).toMatchObject({ x: 2727, z: 3493 });
         // Not poisoned, the master's bank as before.
         expect(paramsOf(chaeldar, beside).area).not.toMatchObject({ x: 2727, z: 3493 });
+    });
+});
+
+/** A Chaeldar account with the Lumbridge, Falador and Camelot runes in the pack. */
+const RUNES: (string | [string, number])[] = [
+    ['Law rune', 8],
+    ['Air rune', 40],
+    ['Earth rune', 8],
+    ['Water rune', 8],
+];
+
+describe('a task over among monsters that respawn: the bot leaves, it does not fight on', () => {
+    const DOGS = {
+        task: null,
+        combat: 124,
+        fish: 12,
+        at: [2667, 9495] as [number, number],
+        fighting: 'Wild dog',
+        last: { phase: 'fight-sparse', status: 'done' as const },
+    };
+
+    test('inside the Brimhaven Dungeon it climbs the exit under attack, with no finishing fight or settle', () => {
+        expect(chosen(chaeldar, view(DOGS))).toBe('leave-ladder');
+        expect(paramsOf(chaeldar, view(DOGS))).toMatchObject({ name: '^Exit$', escape: true });
+        const quiet = view({ ...DOGS, fighting: undefined, last: undefined });
+        expect(chosen(chaeldar, quiet)).toBe('leave-ladder');
+    });
+
+    test('with the runes it casts toward the next place instead, hit or not, out of a dungeon or off an island', () => {
+        for (const o of [DOGS, { ...DOGS, fighting: undefined }]) {
+            const v = view({ ...o, pack: RUNES });
+            expect(chosen(chaeldar, v)).toBe('leave-cast');
+            expect(paramsOf(chaeldar, v)).toEqual({ spell: 'lumbridge' });
+        }
+        const island = view({ task: null, combat: 124, at: [2772, 3228], pack: RUNES });
+        expect(chosen(chaeldar, island)).toBe('leave-cast');
+    });
+
+    test('on a surface spot the cast is taken only under attack (the walk casts for itself)', () => {
+        const hill = {
+            task: null,
+            combat: 124,
+            at: [2861, 9775] as [number, number],
+            fighting: 'Black Demon',
+            last: { phase: 'fight-sparse', status: 'done' as const },
+            pack: RUNES,
+        };
+        expect(chosen(chaeldar, view(hill))).toBe('leave-cast');
+        expect(chosen(chaeldar, view({ ...hill, fighting: undefined }))).not.toBe('leave-cast');
+    });
+
+    test('a failed cast is not tried again: the way out is walked', () => {
+        const v = view({ ...DOGS, pack: RUNES, last: { phase: 'leave-cast', status: 'failed' } });
+        expect(chosen(chaeldar, v)).toBe('leave-ladder');
+    });
+
+    const DEMON = {
+        task: null,
+        combat: 124,
+        fish: 12,
+        at: [2861, 9775] as [number, number],
+        fighting: 'Black Demon',
+        last: { phase: 'fight-sparse', status: 'done' as const },
+    };
+
+    test('with no teleport one leftover on a surface spot is finished, one kill and bounded, then the bot walks off', () => {
+        expect(chosen(chaeldar, view(DEMON))).toBe('finish');
+        expect(paramsOf(chaeldar, view(DEMON))).toMatchObject({
+            onlyAttackers: true,
+            kills: 1,
+            maxTicks: FINISH_MAX_TICKS,
+            handOver: true,
+        });
+        // Away from the spot the name picked, the fight is where the bot stands.
+        const elsewhere = view({ ...DEMON, at: [2900, 9700] });
+        expect(paramsOf(chaeldar, elsewhere).area).toMatchObject({ x: 2900, z: 9700, radius: 10 });
+        // The finishing fight is counted: still hit, it is not run again, and the bot walks.
+        const counts = phaseOf(chaeldar, 'finish').counts!(ended('done'), view(DEMON));
+        const again = view({ ...DEMON, counts: { [counts[0]!]: 1 }, last: { phase: 'finish', status: 'done' } });
+        expect(chosen(chaeldar, again)).toBe('walk-out');
+        expect(paramsOf(chaeldar, again)).toMatchObject({ flee: true });
+    });
+
+    test('every slayer fight hands its fight over when the task ends, to the phases that act under attack', () => {
+        const inside = { task: 'Fire Giants', combat: 124, fish: 12, at: [2661, 9490] as [number, number] };
+        for (const o of [inside, { ...GOBLINS, fish: 10 }])
+            expect(paramsOf(chaeldar, view(o))).toMatchObject({ handOver: true });
+    });
+});
+
+describe('an antidote drunk right after the task-finishing fight', () => {
+    test('leaves the monsters on the bot still to be left: finished and then walked off', () => {
+        const after = {
+            task: null,
+            combat: 124,
+            fish: 12,
+            at: [2861, 9775] as [number, number],
+            fighting: 'Black Demon',
+            last: { phase: 'antidote', status: 'done' as const },
+        };
+        expect(chosen(chaeldar, view(after))).toBe('finish');
+    });
+});
+
+describe('leaving a finished spot: the cast', () => {
+    const DOGS = {
+        task: null,
+        combat: 124,
+        fish: 12,
+        at: [2667, 9495] as [number, number],
+        fighting: 'Wild dog',
+        last: { phase: 'fight-sparse', status: 'done' as const },
+    };
+    const ARDOUGNE_RUNES: [string, number][] = [
+        ['Law rune', 2],
+        ['Water rune', 2],
+    ];
+
+    test('it goes before a flee when a teleport is held, and a worn staff stands in for its rune', () => {
+        const short = { ...DOGS, fighting: 'Fire giant', fish: 1 };
+        expect(chosen(chaeldar, view({ ...short, pack: RUNES }))).toBe('leave-cast');
+        expect(chosen(chaeldar, view(short))).toBe('flee');
+        const staffed = view({
+            ...DOGS,
+            worn: ['Staff of air'],
+            pack: [
+                ['Law rune', 1],
+                ['Earth rune', 1],
+            ],
+        });
+        expect(chosen(chaeldar, staffed)).toBe('leave-cast');
+        expect(paramsOf(chaeldar, staffed)).toEqual({ spell: 'lumbridge' });
+    });
+
+    test('not between a paid entrance click and the landing', () => {
+        const o = { task: null, combat: 124, at: [2772, 3228] as [number, number], pack: RUNES };
+        const cast = phaseOf(chaeldar, 'leave-cast');
+        expect(cast.when?.(view(o))).toBe(true);
+        expect(cast.when?.(view({ ...o, last: { phase: 'enter-ladder', status: 'done' } }))).toBe(false);
+    });
+
+    test('a failed Ardougne cast (its scroll unread) is counted and not tried again; other failures count nothing', () => {
+        const at = (o: Opts = {}): PlanView => {
+            const v = view({ ...DOGS, at: [2500, 3200], fighting: 'Black Demon', pack: ARDOUGNE_RUNES, ...o });
+            return { ...v, questDone: () => true } as unknown as PlanView;
+        };
+        expect(paramsOf(chaeldar, at())).toEqual({ spell: 'ardougne' });
+        const cast = phaseOf(chaeldar, 'leave-cast');
+        expect(cast.counts!(ended('failed'), at())).toEqual(['ardougneFailed']);
+        expect(chosen(chaeldar, at({ counts: { ardougneFailed: 1 } }))).not.toBe('leave-cast');
+        const lumbridge = view({ ...DOGS, pack: RUNES });
+        expect(cast.counts!(ended('failed'), lumbridge)).toEqual([]);
+        expect(cast.maxFails).toBeGreaterThan(10);
+    });
+
+    test('a finish fight refused now and then never ends the plan', () => {
+        expect(phaseOf(chaeldar, 'finish').maxFails).toBeGreaterThanOrEqual(100);
+    });
+
+    test('a leftover is the monster that attacks the bot before one that only stands beside it', () => {
+        const hills = view({
+            task: null,
+            combat: 124,
+            fish: 12,
+            at: [2861, 9775],
+            fighting: 'Black Demon',
+            last: { phase: 'fight-sparse', status: 'done' },
+        });
+        const spots = chaeldarSpec.spots.filter(sp => !sp.ladder);
+        const beside = spots[0]!.target;
+        const attacking = spots.at(-1)!.target;
+        const v = {
+            ...hills,
+            npcs: (n: string) => (n === beside ? 1 : 0),
+            attackedBy: (n: string) => (n === attacking ? 1 : 0),
+        } as PlanView;
+        expect(beside).not.toBe(attacking);
+        expect(paramsOf(chaeldar, v).target).toBe(attacking);
+    });
+});
+
+/** The named phases, after those the rules count the runs of, which are never chosen. */
+const phasesNamed = (...names: string[]) => [
+    ...names.map(n => phaseOf(chaeldar, n)),
+    ...['slayer-assign', 'reroll', 'restock'].map(n => ({ ...phaseOf(chaeldar, n), when: () => false })),
+];
+const selected = (r: { events: Record<string, unknown>[] }) =>
+    r.events.filter(e => e.type === 'select').map(e => e.phase);
+/** The bot landed outside the dungeon, out of the fight. */
+const out = (s: BotWorldState) =>
+    world(s)
+        .player({ at: { x: 2745, z: 3154 }, inCombat: false })
+        .build();
+
+const earlyHit = (i: number) => i < 12;
+
+/** What the plan goes on to once the escape has left the attacker behind. */
+const afterwards = planPhase(waitTask, { ticks: 1 }, { name: 'afterwards' });
+
+/** A plan of some of Chaeldar's phases, run on scripted worlds: the task-complete message leaves the bot with no task. */
+describe('leaving under attack, through the plan runner', () => {
+    const COMPLETE = "You've completed your task, return to a Slayer Master.";
+    /** At Lumbridge with fish and no task, hit by a rat (no plan monster) on the ticks `hit` says. */
+    const hills = (ticks: number, hit: (tick: number) => boolean) =>
+        world()
+            .inv('Lobster', 8, { id: 379 })
+            .message(COMPLETE)
+            .series(ticks, (w, i) =>
+                hit(i)
+                    ? w
+                          .player({ inCombat: true, lastDamageTick: i })
+                          .npc('Dungeon rat', 3222, 3218, { index: 9, options: ['Attack'], attacking: true })
+                    : w.player({ inCombat: false }),
+            );
+
+    test('a settle refused under attack is disengaged and chosen again, not failed', async () => {
+        const plan = definePlan({
+            name: 'test-plan',
+            phases: [...phasesNamed('settle'), afterwards],
+            until: v => v.runs('afterwards') >= 1,
+        });
+        const r = await simulatePlan(plan, { timeline: hills(200, earlyHit), react: walking() });
+        expect(r.runs.map(x => x.phase).slice(0, 3)).toEqual(['settle', 'escape-attack', 'afterwards']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+
+    test('a finish refused under attack is disengaged and chosen again, not failed', async () => {
+        // `finish` follows a fight: a short wait stands for it, and hands on a fight in which the Black Demon only
+        // stands beside the bot and something unknown hits it, so the finish fight cannot start.
+        const fought = planPhase(
+            waitTask,
+            { ticks: 6, handOver: true },
+            {
+                name: 'fight-sparse',
+                when: v => v.runs('fight-sparse') === 0,
+            },
+        );
+        const plan = definePlan({
+            name: 'test-plan',
+            phases: [fought, ...phasesNamed('finish'), afterwards],
+            until: v => v.runs('finish') + v.runs('afterwards') >= 1,
+        });
+        const timeline = hills(200, () => false).map((w, i) =>
+            world(w)
+                .player(i >= 3 && i < 20 ? { inCombat: true, lastDamageTick: i } : {})
+                .npc('Black Demon', 3219, 3218, { index: 8, options: ['Attack'] })
+                .skill('Attack', 70)
+                .skill('Strength', 70)
+                .skill('Defence', 70)
+                .skill('Hitpoints', 70)
+                .skill('Prayer', 43)
+                .build(),
+        );
+        const r = await simulatePlan(plan, { timeline, react: walking() });
+        expect(r.runs.map(x => x.phase).slice(0, 3)).toEqual(['fight-sparse', 'finish', 'escape-attack']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+
+    test('a walk out that arrives still attacked is walked again, not the end of the plan', async () => {
+        const plan = definePlan({
+            name: 'test-plan',
+            phases: [{ ...phaseOf(chaeldar, 'walk-out'), when: () => true }],
+            until: v => v.runs('walk-out') >= 2,
+        });
+        const r = await simulatePlan(plan, { timeline: hills(300, i => i < 90), react: walking() });
+        expect(selected(r).slice(0, 2)).toEqual(['walk-out', 'walk-out']);
+        expect(r.runs[0]!.result.status).toBe('failed');
+        expect(r.result.status).toBe('done');
+    });
+
+    test('a climb that does not take under attack is tried again', async () => {
+        const exit = { x: 2713, z: 9564 };
+        const inside = world()
+            .player({ at: { x: exit.x, z: exit.z - 1 } })
+            .inv('Lobster', 8, { id: 379 })
+            .loc('Exit', exit.x, exit.z, { options: ['Leave'] })
+            .message(COMPLETE)
+            .series(400, (w, i) =>
+                w
+                    .player({ inCombat: true, lastDamageTick: i })
+                    .npc('Wild dog', exit.x + 1, exit.z, { index: 9, options: ['Attack'], attacking: true }),
+            );
+        let climbs = 0;
+        const react = walking((action: BotAction, s: BotWorldState) => {
+            if (action.type !== 'interactLoc') return consume(action, s);
+            return ++climbs > 1 ? out : undefined;
+        });
+        const plan = definePlan({ name: 'test-plan', phases: phasesNamed('leave-ladder'), until: v => v.z < 6400 });
+        const r = await simulatePlan(plan, { timeline: inside, react });
+        expect(r.runs[0]!.result.status).not.toBe('done');
+        expect(selected(r).slice(0, 2)).toEqual(['leave-ladder', 'leave-ladder']);
+        expect(r.result.status).toBe('done');
     });
 });

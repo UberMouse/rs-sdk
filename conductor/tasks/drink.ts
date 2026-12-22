@@ -48,7 +48,7 @@ export default defineTask({
     startInCombat: () => true,
     // A poisoned bot's antidote: its hits keep the combat flag up, so the low-HP guard would fail a foodless run before the dose.
     keepGoingWithoutFood: () => true,
-    keepsFight: true,
+    handsOver: () => true,
 
     preflight(ctx) {
         return ctx.params.potions.some(p => heldPotion(ctx.state(), p))

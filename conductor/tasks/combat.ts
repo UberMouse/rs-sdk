@@ -191,6 +191,10 @@ function* takeLoot(ctx: Ctx, item: GroundItem): Op<Outcome> {
     lootFails.reset();
 }
 
+/** The Slayer task completion message arrived since `tick`. */
+const taskCompleted = (s: BotWorldState, tick: number) =>
+    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
+
 export default defineTask({
     name: 'combat',
     description:
@@ -198,8 +202,8 @@ export default defineTask({
         'style for `skill`, attacks the nearest reachable matching NPC not fighting someone else, waits for the ' +
         'kill, and repeats; an NPC already attacking the bot is fought first. ' +
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Fails ` +
-        'out of ammo or runes. Ends done after `kills` kills or, with ' +
-        '`stopOnTaskComplete`, on the Slayer completion message; `finisher` uses a Rock hammer (gargoyle) or ' +
+        'out of ammo or runes. Ends done after `kills` kills or `maxTicks` or, with ' +
+        '`stopOnTaskComplete`, on Slayer completion; `finisher` uses a Rock hammer (gargoyle) or ' +
         'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. ' +
         'Refuses a Wilderness area unless `wilderness`. ' +
         'With a full pack, `lootMakeRoom` ignores wanted loot, fails (`pack-full-loot`) or makes room. ' +
@@ -225,6 +229,7 @@ export default defineTask({
         dialog: 'With `stopOnDialog`, a dialog opens after a fight and is left open for the next phase (done).',
         kills: 'With `kills`, that many targets were killed this run (done).',
         'no-attackers': 'With `onlyAttackers`, the current fight is over and no `target` faces the bot (done).',
+        'time-up': '`maxTicks` passed (done).',
         'task-complete': 'With `stopOnTaskComplete`, the Slayer task completion message arrived (done).',
         'no-finisher':
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
@@ -315,6 +320,9 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: startsInCombat,
+    handsOver: ctx =>
+        ctx.params.handOver &&
+        (ctx.params.onlyAttackers || ctx.params.maxTicks !== undefined || taskCompleted(ctx.state(), ctx.startTick)),
     allowWilderness: p => p.wilderness,
     // The dialog is kept open past the end of the run, so neither the low-hp eat nor the engine's fight settle and
     // eat before leaving may close it (the engine only holds above its HP floor).
@@ -727,11 +735,24 @@ export default defineTask({
             },
         },
         {
-            name: 'kills-reached',
-            // After `loot`, so the last kill's drops are taken first; not while a fight is on.
+            name: 'time-up',
             when: ctx => {
-                const { kills } = ctx.params;
-                return kills !== undefined && !fighting(ctx.state()) && killsSoFar(ctx, ctx.state()) >= kills;
+                const { maxTicks } = ctx.params;
+                return maxTicks !== undefined && ctx.state().tick - ctx.startTick >= maxTicks;
+            },
+            run(ctx) {
+                settleKill(ctx);
+                return { done: `${ctx.params.maxTicks} ticks up; ${ctx.memory.kills} kills`, code: 'time-up' };
+            },
+        },
+        {
+            name: 'kills-reached',
+            // After `loot`, so the last kill's drops are taken first; not while a fight is on, unless the caller leaves it.
+            when: ctx => {
+                const { kills, handOver } = ctx.params;
+                return (
+                    kills !== undefined && (handOver || !fighting(ctx.state())) && killsSoFar(ctx, ctx.state()) >= kills
+                );
             },
             run(ctx) {
                 settleKill(ctx);
@@ -761,9 +782,7 @@ export default defineTask({
         {
             name: 'task-complete',
             when: ctx =>
-                ctx.params.stopOnTaskComplete &&
-                !fighting(ctx.state()) &&
-                ctx.state().gameMessages.some(m => m.tick >= ctx.startTick && SLAYER_TASK_COMPLETE.test(m.text)),
+                ctx.params.stopOnTaskComplete && !fighting(ctx.state()) && taskCompleted(ctx.state(), ctx.startTick),
             run(ctx) {
                 settleKill(ctx);
                 return {

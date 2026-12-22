@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
-import { send, wait } from '../../core/op';
+import { send, ticks as passTicks, wait } from '../../core/op';
 import {
     combatAtLeast,
     definePlan,
@@ -1902,6 +1902,43 @@ describe('the settle after a phase run', () => {
         });
         expect(r.events.filter(e => e.type === 'phase-start')).toHaveLength(1);
     });
+});
+
+/** Hands a fight on, as combat and wait do with `handOver`: done two ticks after it began. */
+const handing = defineTask({
+    name: 'handing',
+    description: 'plan test hand over',
+    params: z.object({}),
+    handsOver: () => true,
+    steps: [
+        {
+            name: 'go',
+            when: () => true,
+            *run() {
+                yield* passTicks(2);
+                return { done: 'went' };
+            },
+        },
+    ],
+});
+
+test('a plan ending after a hand-over does nothing more in the runner: the epilogue has the fight', async () => {
+    const def = definePlan({
+        name: 'test-plan',
+        phases: [phase(handing, {}, { name: 'go' })],
+        until: v => v.runs('go') >= 1,
+    });
+    const attacked = BASE.series(50, (w, i) =>
+        i < 1
+            ? w
+            : w
+                  .player({ inCombat: true, lastDamageTick: i })
+                  .npc('Goblin', LX + 1, LZ, { index: 3, options: ['Attack'], attacking: true }),
+    );
+    const r = await simulatePlan(def, { timeline: attacked });
+    expect(r.runs.map(x => x.phase)).toEqual(['go']);
+    expect(r.result).toMatchObject({ status: 'done', inCombat: true });
+    expect(r.driver.commands.filter(c => c.type === 'send')).toEqual([]);
 });
 
 /** What `f` reads off the view at the plan's first selection; the plan then ends, no phase applying. */

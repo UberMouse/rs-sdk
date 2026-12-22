@@ -17,6 +17,12 @@ const Params = z.object({
         .describe(
             "End failed rather than done when the ticks run out: for a wait the phase's `until` is meant to end.",
         ),
+    handOver: z
+        .boolean()
+        .default(false)
+        .describe(
+            'A wait ended done in a fight ends at once, leaving the fight to the next phase, rather than waiting for it to end.',
+        ),
 });
 
 export default defineTask({
@@ -29,6 +35,7 @@ export default defineTask({
     silent: [MAX_WAIT_TICKS],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     waits: true,
+    handsOver: ctx => ctx.params.handOver,
     steps: [
         {
             name: 'wait',

@@ -452,7 +452,6 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
-    const keepsFight = (): boolean => !!def.keepsFight || (parsed.success && !!def.keepsFightFor?.(parsed.data));
     // A dialog the run keeps open for the next phase: the eat would close it. Only above the HP floor: the hold
     // widens the low-hp eat window from 50% down to the floor, never to death; below it the guard eats even if
     // that closes the dialog.
@@ -483,7 +482,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const firedAt = new Map<string, number>();
 
     /**
-     * A `done` run that ends in a fight (`inFight`; not one of a task that `keepsFight`) waits up to SETTLE_TICKS for it to end,
+     * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`.
@@ -535,10 +534,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
-        const { status, reason, by, code } =
-            endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog && !keepsFight()
-                ? await settle(asked)
-                : asked;
+        const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
+        const { status, reason, by, code } = fightOn && !def.handsOver?.(ctx) ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
         // result or a plan's next phase. It joins `screenshots` when it lands; the process settles it before it exits.
         const shot = status !== 'done' ? takeScreenshot(status) : undefined;
