@@ -50,6 +50,9 @@ interface Site {
     willows: Area;
     willowFires: Area;
     bank: string;
+    /** When the chop breaks off for Ashes: at first, and from the bank back for more. */
+    sweep: { lying: number; free: number };
+    sweepAgain: { lying: number; free: number };
 }
 type Area = { x: number; z: number; radius: number };
 const DRAYNOR: Site = {
@@ -63,9 +66,14 @@ const DRAYNOR: Site = {
     // full load of 25 logs.
     willowFires: { x: 3085, z: 3247, radius: 14 },
     bank: 'bank:draynor-bank',
+    sweep: SWEEP,
+    sweepAgain: SWEEP_AGAIN,
 };
-/** 28 open tiles in a row at z=3503 (x 2715..2742), 6 tiles south of the willows. */
-const SEERS_FIRES = { x: 2728, z: 3503, radius: 14 };
+/**
+ * 23 tiles of it at z=3503, 6 south of the willows, are open in a row. The centre is north of that line so that no row
+ * reaches the bank floor (z 3497 and south), where no fire can be lit.
+ */
+const SEERS_FIRES = { x: 2728, z: 3511, radius: 14 };
 const SEERS: Site = {
     near: v => nearSpot(v, { x: 2715, z: 3498 }, 35),
     trees: { x: 2710, z: 3488, radius: 24 },
@@ -75,6 +83,10 @@ const SEERS: Site = {
     willows: { x: 2711, z: 3509, radius: 9 },
     willowFires: SEERS_FIRES,
     bank: 'bank:seers-village-bank',
+    // The axe fills the pack in half the time and part of the line is out of sight from the willows: at most 7 Ashes
+    // show while 7 slots are free.
+    sweep: { lying: 5, free: 5 },
+    sweepAgain: { lying: 4, free: 4 },
 };
 const adamant = (v: PlanView) => v.inv('Adamant axe') + v.worn('Adamant axe') > 0;
 const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
@@ -99,8 +111,8 @@ const sweepDue = (v: PlanView) => {
         v.lastDone('sweep') || v.lastFailed('sweep')
             ? SWEEP_ON
             : v.lastDone('bank-ashes', 'chop-willow')
-              ? SWEEP_AGAIN
-              : SWEEP;
+              ? site(v).sweepAgain
+              : site(v).sweep;
     return v.free >= need.free && lying >= need.lying;
 };
 

@@ -122,7 +122,7 @@ const areaOf = (name: string, axe: number) => {
 describe('fm-wc-99: where it plays', () => {
     test('an Adamant axe moves the willows and the fires to Seers', () => {
         expect(areaOf('chop-willow', 1)).toMatchObject({ x: 2711, z: 3509 });
-        expect(areaOf('burn-willow', 1)).toMatchObject({ x: 2728, z: 3503 });
+        expect(areaOf('burn-willow', 1)).toMatchObject({ x: 2728, z: 3511 });
         expect(areaOf('chop-willow', 0)).toMatchObject({ x: 3085, z: 3232 });
         expect(areaOf('burn-willow', 0)).toMatchObject({ x: 3085, z: 3247 });
     });
