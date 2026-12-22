@@ -401,6 +401,7 @@ export default defineTask({
             if (!carried(s, fin.item)) return `${fin.item} (the finisher for ${p.target}) is not in the inventory`;
         }
         if (!s.player) return 'no player state';
+        if (p.overFence && p.skill !== 'Ranged') return '`overFence` needs Ranged: only a bow reaches over a fence';
         if (p.skill === 'Ranged' && (!p.weapon || !p.ammo)) return 'Ranged needs `weapon` (a bow) and `ammo`';
         if (p.skill !== 'Magic' && !p.allowMaxed) {
             const xp = findSkill(s, p.skill)?.experience ?? 0;

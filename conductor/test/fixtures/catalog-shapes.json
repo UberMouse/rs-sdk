@@ -466,6 +466,10 @@
                 "minimum": 0,
                 "maximum": 600
             },
+            "overFence": {
+                "default": false,
+                "type": "boolean"
+            },
             "prayers": {
                 "default": [],
                 "type": "array",

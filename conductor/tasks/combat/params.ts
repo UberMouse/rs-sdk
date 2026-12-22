@@ -321,6 +321,12 @@ export const Params = z
                     'bot walks back to it only when no target is in view and no wanted loot lies near. Loot is only what ' +
                     'drops beside a fight or a recent kill, wherever that happens near the bot.',
             ),
+        overFence: z
+            .boolean()
+            .default(false)
+            .describe(
+                "Also shoot targets the bot has no route to (a zoo pen: its railing stops no arrow). Ranged only; their loot is out of reach. One with something in the shot's way is left for another after a few ticks.",
+            ),
         weapon: z
             .string()
             .trim()

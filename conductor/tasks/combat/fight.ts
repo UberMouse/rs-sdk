@@ -50,7 +50,7 @@ import {
     targetLabel,
 } from './targets';
 import { prayerChoice } from './choices';
-import { judgeAttack, noteAttack, passedOverLine, withoutRefused } from './refusals';
+import { judgeAttack, noteAttack, passedOverLine, passOverBlocked, shotBlocked, withoutRefused } from './refusals';
 
 /** The skill the fight trains now: `skill`, or once it is 99 the first of `thenSkills` that is not. */
 export function skillNow(s: BotWorldState, p: Pick<CombatParams, 'skill' | 'thenSkills'>): CombatParams['skill'] {
@@ -225,8 +225,13 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
  */
 export function attackLost(ctx: Ctx, s: BotWorldState): boolean {
     const sent = ctx.memory.refusals.sent;
+    if (blockedOverFence(ctx, s)) return true;
     return !!sent && totalXp(s) === sent.xp && messageSince(s, sent.cursor, ALREADY_FIGHTING) !== null;
 }
+
+/** A shot over the fence that never left: the server has no line to the target and waits for one, while the client shows a fight. */
+const blockedOverFence = (ctx: Ctx, s: BotWorldState): boolean =>
+    ctx.params.overFence && !!ctx.params.ammo && shotBlocked(ctx.memory.refusals, s, ammoLeft(s, ctx.params.ammo));
 
 /** The Slayer task's last kill is in and the run may leave a fight: what it has just clicked is not worth a kill. */
 export const taskOver = (ctx: Ctx, s: BotWorldState): boolean =>
@@ -264,8 +269,11 @@ export function* walkAndAttack(
     ctx: Ctx,
     npc: NearbyNpc,
 ): Op<{ ok: true } | { ok: false; message: string; reason?: ReasonOf<AttackResult> }> {
-    // The attack op walks by itself, on the NPC's heels and with no tick between arriving and clicking.
-    const byOp = needsReach(ctx.params) && npc.reachable === true && npc.distance <= ATTACK_BY_OP_WITHIN;
+    // The attack op walks by itself, on the NPC's heels and with no tick between arriving and clicking. A target behind a
+    // fence has no tile to walk to: there too the server closes in as far as the shot needs.
+    const byOp = needsReach(ctx.params)
+        ? npc.reachable === true && npc.distance <= ATTACK_BY_OP_WITHIN
+        : ctx.params.overFence === true && npc.reachable === false;
     if (npc.distance > ATTACK_WALK_BEYOND && !byOp) {
         const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
         if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
@@ -279,7 +287,7 @@ export function* walkAndAttack(
     ctx.memory.fought = true;
     // Something may have turned on the bot during the walk: then it is the only one the server lets it attack.
     const foe = attackingTarget(ctx.state(), ctx.params) ?? npc;
-    noteAttack(ctx.memory.refusals, ctx.state(), foe);
+    noteAttack(ctx.memory.refusals, ctx.state(), foe, ctx.params.ammo ? ammoLeft(ctx.state(), ctx.params.ammo) : 0);
     const sent = yield* attack(ctx, foe);
     // A server refusal is judged from its message; `cant-reach` can be the client's own, with none.
     if (!sent.ok) yield* judgeRefusals(ctx, sent.reason === 'cant-reach');
@@ -298,6 +306,7 @@ export function* judgeRefusals(ctx: Ctx, failed = false): Op<void> {
  * walk to a melee target behind a shut door or else after a short wait.
  */
 export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } | { outcome: Outcome }> {
+    if (blockedOverFence(ctx, ctx.state())) passOverBlocked(ctx.memory.refusals, ctx.state());
     yield* judgeRefusals(ctx);
     // An NPC refused several times over is passed over only while there is another.
     const others = engaged ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params);
