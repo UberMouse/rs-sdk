@@ -44,7 +44,6 @@ const squire = who('Squire', [2977, 3342, 3, 0]);
 const reldo = who('Reldo', [3210, 3494, 3]);
 const thurgo = who('Thurgo', [3001, 3144, 2, 0]);
 const FALADOR_BANK = { x: 3013, z: 3355, radius: 4 };
-const CUPBOARD = [2984, 3336, 2, 2] as const;
 const FOOD = /^(Shark|Lobster|Swordfish|Salmon)$/;
 
 // posX/posZ read 0 with no player, so no player is not in the dungeon.
@@ -66,6 +65,8 @@ const VYVIN_DISTANCE = 1;
 const VYVIN_WAIT_TICKS = 200;
 // Every tile within 1 of it is north of the room's wall.
 const STAND_BACK = { x: 2982, z: 3338 };
+// The search tile exactly: from across the wall (STAND_BACK) the op is not sent with the door shut, so the walk must run.
+const AT_CUPBOARD = [SEARCH_TILE.x, SEARCH_TILE.z, 0, 2] as const;
 const vyvinNear: Cond = v =>
     v.state.nearbyNpcs.some(
         n =>
@@ -133,9 +134,9 @@ export default questSteps(ID, {
                 bare: true,
                 until: not(vyvinNear),
             }),
-            open('cupboard-open', 'Cupboard', CUPBOARD, [atSquire, not(cupboardOpen)], { skip: 12 }),
+            open('cupboard-open', 'Cupboard', AT_CUPBOARD, [atSquire, not(cupboardOpen)], { skip: 12 }),
             // A refusal is a retried failure: ended done it would count towards the plan's three idle runs.
-            search('cupboard-search', 'Cupboard', CUPBOARD, [atSquire, cupboardOpen], {
+            search('cupboard-search', 'Cupboard', AT_CUPBOARD, [atSquire, cupboardOpen], {
                 expect: 'small portrait',
                 retry: 8,
             }),

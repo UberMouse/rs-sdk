@@ -82,6 +82,12 @@ describe('knights-sword: Sir Vyvin at the cupboard', () => {
         expect(wait?.until?.(vyvinAt(2985, BACK))).toBe(false);
         expect(wait?.until?.(vyvinAt(2986, BACK))).toBe(true);
     });
+    test('the cupboard is walked to from the stand-back tile: the walk opens the door', () => {
+        for (const name of ['cupboard-open', 'cupboard-search'])
+            expect(knightsSword.phases.find(p => p.name === name)?.params).toMatchObject({
+                at: { x: 2984, z: 3335, tolerance: 0, level: 2 },
+            });
+    });
     test('searches once he is 2 tiles from where the bot searches', () => {
         expect(ksFires(vyvinAt(2986, BACK))[0]).toBe('cupboard-search');
     });

@@ -36,6 +36,7 @@ const KS_KEPT = [
     'Pot of flour',
     'Redberries',
     'Pie dish',
+    'Unfired pie dish',
     'Pastry dough',
     'Pie shell',
     'Uncooked berry pie',
