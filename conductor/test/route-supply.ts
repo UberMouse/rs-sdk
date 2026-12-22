@@ -420,7 +420,8 @@ export function walkRoute(
         for (const n of def.kit ?? []) if (!n.optional) for (const s of shortNeeds(state, [n])) gap(`kit ${s}`, [n]);
         const full = view({ levels: levelsOf(account), quests: account.quests, pack: FULL_PACK });
         // a run not begun: no phase has run
-        for (const phase of cramped(def, { ...full, runs: () => 0 })) gap(`pack room for ${phase}`);
+        for (const phase of cramped(def, { ...full, runs: () => 0, lastDone: () => false, lastFailed: () => false }))
+            gap(`pack room for ${phase}`);
 
         // Coins: the dearest buy of each item the account lacks. A plan that earns coins pays its own way.
         const buys = new Map<string, number>();
