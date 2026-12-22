@@ -1535,12 +1535,20 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(respawn).toMatch(/\[death_troll_melee1\][^[]*respawnrate=100/);
     });
 
-    test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
-        const at = { at: [2872, 3584] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
-        expect(chosen(chaeldar, view(at))).toBe('fight-sparse');
-        expect(paramsOf(chaeldar, view(at))).toMatchObject({ target: 'Mountain Troll', area, buryBones: true });
-        expect(chosen(chaeldar, view({ ...at, combat: 90 }))).toBe('reroll');
-        expect(chosen(chaeldar, view({ ...at, fish: 2 }))).toBe('restock');
+    test('a trolls task, new or part done, is rerolled at Turael and never walked to', () => {
+        for (const kills of [17, 85]) {
+            const at = { task: 'Trolls', kills, combat: 126, fish: 20, bankFish: 40 };
+            // At the Catherby bank, and already standing on the plateau.
+            for (const pos of [
+                [2809, 3441],
+                [2872, 3584],
+            ] as [number, number][])
+                expect(chosen(chaeldar, view({ ...at, at: pos }))).toBe('reroll');
+        }
+        // With too few fish for the walk to Turael the bank comes first, then the reroll: still no fight.
+        expect(chosen(chaeldar, view({ task: 'Trolls', combat: 126, fish: 0, bankFish: 40, at: [2809, 3441] }))).toBe(
+            'restock',
+        );
     });
 });
 
@@ -1738,6 +1746,8 @@ describe("slayer-chaeldar against the content's own list", () => {
             'dagannoth',
             'elves',
             'shadow warriors',
+            // Left off for now: the crossing to the only spot kills (plans/slayer-chaeldar.ts).
+            'trolls',
         ];
         const spotKeys = new Set(herSpots.map(s => s.key));
         for (const k of unsupported) {
