@@ -63,7 +63,9 @@ Return the JSON from .claude/review-lenses/common.md only.
 ```
 
 For a long brief (round 2, many prior fixes), write it to a file under `$CLAUDE_JOB_DIR/tmp/`
-and point every reviewer at it.
+and point every reviewer at it. Reviews running at once share that folder: put the worktree's name in
+the name of every brief and findings file (`brief-agent-a7ba983b.md`). On 2026-12-22 three reviews wrote
+the same `brief.md`, and reviewers read another change's brief.
 
 A reviewer that returns no parseable JSON, or a `checked` list missing criteria from its lens,
 gets re-dispatched once. If it fails again, **fail closed**: do not commit; record the
