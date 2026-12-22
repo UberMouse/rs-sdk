@@ -2,7 +2,8 @@
 // melee level still under 99. Chaeldar takes combat 70 and Lost City; the parts before give combat 126.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { ownedHp } from '@conductor/lib/food';
+import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
+import { spareFishHp } from '@conductor/plans/slayer-food';
 import { findSkill } from '@conductor/lib/util';
 import {
     ARMOUR,
@@ -28,8 +29,10 @@ const WEAPON = MELEE_WEAPON.name;
  * and a restart there must not walk back to the Guild for the few spent.
  */
 const KEPT_AT_SLAYER_1 = 0.75;
-/** A hard spot's restock in HP: 14 Sharks, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
-const MID_BLOCK_HP = 280;
+/** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
+const MID_BLOCK_HP = 140;
+/** The food held for the block's start, the goutweed trips' share of the fish left to them. */
+const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
 
 export default defineRoute({
     name: 'ironman-8-slayer',
@@ -39,8 +42,10 @@ export default defineRoute({
             plan: 'slayer-food',
             // Once the block is under way a resume buys again only with too little food for the dearest spot: the Slayer
             // plan never gets more, it ends `plan requires`.
-            until: v => slayerDone(v) || ownedHp(v) >= (v.level('Slayer') >= 2 ? MID_BLOCK_HP : slayerHp(v)),
-            maxTicks: 30_000,
+            until: v =>
+                slayerDone(v) ||
+                (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
+            maxTicks: 2_000, // 41 kebabs at most, about 2 ticks each and the trip
         },
         {
             name: 'slayer-supplies',

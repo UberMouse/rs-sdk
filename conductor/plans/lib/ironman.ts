@@ -120,14 +120,14 @@ export const goutweedFish = (v: PlanView) =>
 export const goutweedTripOwned = (v: PlanView) =>
     ownedHp(v, GOUTWEED_EATEN) >= GOUTWEED_TRIP_HP && goutweedFish(v) >= GOUTWEED_FOOD_NEED.count;
 /**
- * Fish HP the goutweed trips still to make eat: 3,400 from Herblore 46, less nearer 99. Measured (conductor4w1's
- * goutweed-potions run, 2026-12-22): 1,876 HP eaten for 691k Herblore XP, 2.7 a thousand; 3.3 leaves a margin.
+ * Fish HP the goutweed trips still to make eat: 2,400 from Herblore 46, less nearer 99 (the faster goutweed plan's run;
+ * 3.3 a thousand XP leaves a margin).
  * Never under the HP that makes any mix of the fish meet the `bankNeeds` count.
  */
 export const goutweedHp = (v: PlanView) => {
     if (herbloreDone(v)) return 0;
     const floor = GOUTWEED_FOOD_NEED.count * foodHeal(GOUTWEED_EATEN[0]!);
-    return Math.max(floor, Math.min(3400, Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / 300) + 100));
+    return Math.max(floor, Math.min(2400, Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / 300) + 100));
 };
 
 // --- Slayer ---
@@ -171,11 +171,11 @@ export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 40, 'Water rune': 1
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
- * Fish HP for the Slayer block still ahead. Measured HP eaten per thousand Slayer XP: 5.1 (conductor4) and 7.4
- * (conductor5); about 6 is taken, and a run that eats more resumes through part 8's slayer-food leg.
+ * Food HP for the whole Slayer block: c5time5 ate 3 fish from 1 to 80 and 29 from 80 to 99, 26 of them for the Cave
+ * Crawlers' poison. This is 40 kebabs' worth, which also covers the most one trip takes along (28).
  */
-export const slayerHp = (v: PlanView) =>
-    slayerDone(v) ? 0 : Math.min(6500, Math.ceil((MAX_XP - xpOf(v, 'Slayer')) / 170) + 400);
+export const SLAYER_FOOD_HP = 440;
+export const slayerHp = (v: PlanView) => (slayerDone(v) ? 0 : SLAYER_FOOD_HP);
 
 // --- Runecraft: the teleport loop (plans/body-runecraft.ts) ---
 /** XP of a trip of 24 essence at the body altar, and the law, water and air runes each. */

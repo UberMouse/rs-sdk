@@ -122,11 +122,11 @@ const slayerView = (tuna: number, kebabs = 0) =>
 
 describe('slayer-food', () => {
     test('buys kebabs for the HP the banked fish do not heal', () => {
-        expect(slayerFood.until!(slayerView(700))).toBe(true);
-        // the block's 6,274 HP less 300 Tuna and 31 Trout (3,217) is 284 kebabs at 10.8
-        expect(slayerKebabs(slayerView(300))).toBe(284);
-        expect(slayerFood.until!(slayerView(300, 283))).toBe(false);
-        expect(slayerFood.until!(slayerView(300, 284))).toBe(true);
+        expect(slayerFood.until!(slayerView(300))).toBe(true);
+        // 240 Tuna and 31 Trout heal 2,617, 217 over the goutweed share: 223 of the block's 440 HP are bought
+        expect(slayerKebabs(slayerView(240))).toBe(21);
+        expect(slayerFood.until!(slayerView(240, 20))).toBe(false);
+        expect(slayerFood.until!(slayerView(240, 21))).toBe(true);
     });
 });
 

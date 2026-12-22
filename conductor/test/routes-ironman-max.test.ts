@@ -8,7 +8,15 @@ import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
 import alch from '../plans/alch-platebodies';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
-import { goutweedHp, MELEE_WEAPON, naturesWanted, oreNeed, runecraftRunes, slayerHp } from '../plans/lib/ironman';
+import {
+    goutweedHp,
+    MELEE_WEAPON,
+    naturesWanted,
+    oreNeed,
+    runecraftRunes,
+    SLAYER_FOOD_HP,
+    slayerHp,
+} from '../plans/lib/ironman';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
@@ -82,17 +90,17 @@ describe('what is still needed', () => {
         expect(oreNeed(view(atMax()))).toBe(0);
     });
     test('the goutweed trips eat less fish the nearer Herblore is to 99', () => {
-        expect(goutweedHp(view(afterPart5()))).toBeGreaterThan(3000);
+        expect(goutweedHp(view(afterPart5()))).toBe(2400);
         expect(goutweedHp(view(at(afterPart5(), 'Herblore', 95)))).toBeLessThan(1500);
         expect(goutweedHp(view(atMax()))).toBe(0);
     });
     test('goutweed-food counts the HP of every fish healing 10 or more', () => {
         expect(met('goutweed-food', afterPart5(), { Swordfish: 100, Tuna: 200 })).toBe(true);
-        expect(met('goutweed-food', afterPart5(), { Tuna: 335 })).toBe(true);
-        expect(met('goutweed-food', afterPart5(), { Tuna: 334, Trout: 300, Salmon: 300 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 240 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 239, Trout: 300, Salmon: 300 })).toBe(false);
     });
     test('Slayer fish and Runecraft runes shrink as the XP arrives', () => {
-        expect(slayerHp(view(at(afterPart5(), 'Slayer', 90)))).toBeLessThan(5000);
+        expect(slayerHp(view(afterPart5()))).toBe(SLAYER_FOOD_HP);
         expect(slayerHp(view(atMax()))).toBe(0);
         const whole = runecraftRunes(view(afterPart5()));
         expect(whole).toBeGreaterThanOrEqual(660);
@@ -123,11 +131,12 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const mid = at(afterPart5(), 'Slayer', 2);
         expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
-        expect(met('slayer-food', mid, { Tuna: 28 })).toBe(true);
-        expect(met('slayer-food', mid, { Tuna: 27 })).toBe(false);
-        expect(met('slayer-food', mid, { Kebab: 26 })).toBe(true);
-        expect(met('slayer-food', mid, { Kebab: 25 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Swordfish: 28 })).toBe(false);
+        expect(met('slayer-food', mid, { Tuna: 14 })).toBe(true);
+        expect(met('slayer-food', mid, { Tuna: 13 })).toBe(false);
+        // at the start the goutweed trips' 2,400 HP of fish are left to them
+        expect(met('slayer-food', afterPart5(), { Tuna: 284 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 283 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 41 })).toBe(true);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
