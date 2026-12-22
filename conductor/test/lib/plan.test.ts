@@ -242,6 +242,19 @@ const settledAt = (r: PlanSimulation) => r.runs[0]!.result.durationMs / TICK_MS;
 const chopBurn = (until?: Predicate) =>
     plan([phase(burn, {}, { when: v => v.full && v.inv('Logs') > 0 }), phase(chop, {})], until);
 
+/** Buys and banks in turn with no XP, an unchanged pack and no move: only `progress` can say it gets anywhere. */
+const stocking = (progress?: PlanDef['progress']) =>
+    sim({
+        ...plan(
+            [
+                phase(scripted('buy', [{ done: 'bought' }]), {}, { when: v => v.runs('buy') <= v.runs('bank') }),
+                phase(scripted('bank', [{ done: 'banked' }]), {}),
+            ],
+            v => v.runs('bank') >= 6,
+        ),
+        ...(progress && { progress }),
+    });
+
 /** A phase that always fails, under 'continue', above one that always trains. */
 const failsUntil = (maxFails?: number) =>
     sim(plan([phase(scripted('primary', [{ fail: 'busy' }]), {}, { onFail: 'continue', maxFails }), phase(train, {})]));
@@ -1449,6 +1462,14 @@ describe('rails', () => {
         expect(selected(r)).toEqual(['mining', 'mining']);
         expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
         expect(r.result.code).toBeUndefined();
+    });
+
+    test('a stocking loop with no XP and unchanged packs is not idle while the plan progress climbs', async () => {
+        expect((await stocking(v => v.runs('bank'))).result).toMatchObject({
+            status: 'done',
+            reason: 'plan until met',
+        });
+        expect((await stocking()).result).toMatchObject({ status: 'failed', code: 'plan-idle' });
     });
 
     test('phases that fail without changing anything are a stall: the plan fails', async () => {

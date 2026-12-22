@@ -292,7 +292,9 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   below the eat line, counts as any failure does; the runner disengages (eating until above the line or out of food)
   before the next choice.
 - **No progress.** A phase run is idle when it ends with total XP, inventory and position as they
-  were when it started, or in an end state another phase run already reached since XP last rose; 3
+  were when it started, or in an end state another phase run already reached since XP last rose (a
+  plan's `progress`, when it has one, is part of that state, so a stocking loop that gains no XP and
+  keeps returning to the same places is not idle while its count climbs); 3
   idle phases in a row end the plan; a phase re-chosen that ends `done` at once, in the state it
   started in, right after it ended `done`, ends it at the first repeat. When every idle run ended
   `done` the phases ran out of work (`nothing left to do: <names> done (<last reason>)`): that is

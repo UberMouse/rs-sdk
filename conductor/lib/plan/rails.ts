@@ -42,6 +42,8 @@ export interface EndedRun {
     before: BotWorldState;
     /** The settled state after it; null when it could not be read. */
     after: BotWorldState | null;
+    /** The plan's `progress` at the choice and on the settled state; absent for a plan without one. */
+    progress?: { before: string; after: string };
     /** Whether the plan's `until` holds on the settled state; false for a plan without one. Asked only as the idle rail ends it. */
     untilHolds: () => boolean;
 }
@@ -220,9 +222,11 @@ export class Rails {
      * that one is `done`, its phases ran out of work. A plan whose `until` holds by now is left to the next selection,
      * which ends it `plan until met`.
      */
-    private idled({ phase: { name }, result, before, after, untilHolds }: EndedRun): PlanEnd | null {
-        const start = idleSignature(before);
-        const end = after && idleSignature(after);
+    private idled({ phase: { name }, result, before, after, progress, untilHolds }: EndedRun): PlanEnd | null {
+        // The plan's own measure is part of the state: a stocking loop gains no XP and ends in the same places with
+        // the same pack, but its bank count climbs.
+        const start = `${idleSignature(before)}|${progress?.before ?? ''}`;
+        const end = after && `${idleSignature(after)}|${progress?.after ?? ''}`;
         const isIdle = end !== null && (end === start || this.endsSinceXp.has(end));
         if (end !== null) this.endsSinceXp.add(end);
         this.idle = isIdle ? [...this.idle, { name, status: result.status, reason: result.reason }] : [];

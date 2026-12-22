@@ -82,6 +82,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             // A look between an acting run and the next leaves that run's skip for the next acting selection.
             if (!observes) rails.skip = null;
 
+            // Read now: the view's counts move as the run is added.
+            const startedAt = progressAt(run, v);
             run.say(`phase ${run.loops + 1}: ${phase.name}`);
             running = phase;
             run.holdsDialog = false;
@@ -145,6 +147,9 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                       phaseUntil: stop.phaseUntil,
                       before: s,
                       after,
+                      ...(def.progress && {
+                          progress: { before: startedAt, after: progressAt(run, viewOf(run, after ?? s)) },
+                      }),
                       untilHolds: () => untilHolds(run, after ?? s),
                   });
             if (nowhere) return finish(run, nowhere);
@@ -272,6 +277,15 @@ function stillWanted(refused: Refused | null, s: BotWorldState, v: PlanView): Se
     const { until } = phase;
     if (until && ask(phase, 'until', () => until(v))) return null;
     return refused.entry;
+}
+
+/** The plan's `progress` as the idle rail compares it; a throwing one reads as no change (select.ts logs it). */
+function progressAt({ def }: PlanRun, v: PlanView): string {
+    try {
+        return String(def.progress?.(v) ?? '');
+    } catch {
+        return '';
+    }
 }
 
 /** Whether the plan's `until` holds on `s`. */
