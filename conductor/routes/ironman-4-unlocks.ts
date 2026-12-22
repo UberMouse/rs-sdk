@@ -20,6 +20,11 @@ import { defineRoute } from '@conductor/lib/route';
 import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
+/**
+ * What the Silver bar and Lost City may have taken of the coins and fish counted before them (two packs of 22 fish, one
+ * lost to a death): a restart in the quest, whose dungeon has one way out, does not go back to earn or catch them.
+ */
+const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -234,7 +239,7 @@ export default defineRoute({
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
             until: v =>
-                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
+                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
                 (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
                 haveWeapon(v),
             maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
@@ -251,7 +256,10 @@ export default defineRoute({
             name: 'food-stock',
             plan: 'food-stock',
             // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
-            until: v => bankHp(v) >= IRONMAN_HP || haveWeapon(v) || v.level('Ranged') >= 40,
+            until: v =>
+                bankHp(v) >= IRONMAN_HP - (begun(v, 'zanaris') ? SPENT_SINCE.hp : 0) ||
+                haveWeapon(v) ||
+                v.level('Ranged') >= 40,
             maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
         },
         {

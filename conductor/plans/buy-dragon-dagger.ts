@@ -3,15 +3,20 @@
 // there is on the near side of the door. Elsewhere (a death, a restart) it banks where it is and brings the staff.
 // Ranged-prep's bow and arrows come along, so that it goes to the chickens from here.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { ZANARIS_AREA } from '@conductor/lib/connectors';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
 import bank from '@conductor/tasks/bank';
 import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
-import { pz, wears } from '@conductor/plans/lib/view';
+import { box, px, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
 const { name: DAGGER, price: PRICE } = MELEE_WEAPON;
-const inZanaris = (v: PlanView) => pz(v) > 9000;
+/** Where the door man leaves a bot that has paid. */
+const DOOR = tile(3238, 9558);
+const inZanaris = (v: PlanView) => box(v, ZANARIS_AREA.minX, ZANARIS_AREA.maxX, ZANARIS_AREA.minZ, ZANARIS_AREA.maxZ);
+/** Behind the Sturdy door, which has no way to the bank but out: the Diamond is paid. */
+const pastDoor = (v: PlanView) => inZanaris(v) && px(v) >= DOOR.x;
 const ZANARIS_BANK = { x: 3153, z: 9578, radius: 4 };
 const wornDagger = (v: PlanView) => v.worn(DAGGER) > 0;
 
@@ -22,7 +27,7 @@ export default definePlan({
     // The Dramen staff (Lost City) opens the way to Jakut.
     bankNeeds: [{ item: 'Coins', count: PRICE }, { item: 'Diamond' }, { item: 'Dramen staff' }],
     // past the door the Diamond is already paid
-    needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (inZanaris(v) && v.inv('Coins') >= PRICE),
+    needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
     until: wornDagger,
     phases: [
         // The Mithril armour is worn when the bank has it; the errand does without.
@@ -45,20 +50,20 @@ export default definePlan({
             at(3236, 9558),
             v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             { maxFails: 3 },
-            { tile: tile(3238, 9558), choices: ['Okay'] },
+            { tile: DOOR, choices: ['Okay'] },
         ),
         buy(
             'buy',
             'Jakut',
             { x: 3252, z: 9572 },
             [{ item: DAGGER, count: 1, maxUnitPrice: PRICE }],
-            v => v.inv('Diamond') === 0 && inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => pastDoor(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             { maxFails: 2, obtains: [DAGGER] },
         ),
         wear(
             'wear-staff',
             ['Dramen staff'],
-            v => v.inv('Dramen staff') > 0 && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => v.inv('Dramen staff') > 0 && !wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             {
                 maxFails: 2,
             },
@@ -85,7 +90,8 @@ export default definePlan({
                     !wornDagger(v) &&
                     v.inv(DAGGER) === 0 &&
                     (v.inv('Coins') < PRICE ||
-                        (!inZanaris(v) && (v.inv('Diamond') === 0 || (v.inv('Dramen staff') === 0 && !wornStaff(v))))),
+                        (!pastDoor(v) && v.inv('Diamond') === 0) ||
+                        (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
                 maxFails: 2,
             },
         ),

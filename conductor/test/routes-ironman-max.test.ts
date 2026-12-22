@@ -1,11 +1,12 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, predicateReadsBank, routeView } from '../lib/route';
+import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
 import type { PlanDef } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
+import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import alch from '../plans/alch-platebodies';
 import { RC_VISIT } from '../plans/guild-runes-rc';
@@ -13,6 +14,7 @@ import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import {
     goutweedHp,
     GUILD_LAWS,
+    IRONMAN_HP,
     LAW_TRIPS,
     MELEE_WEAPON,
     naturesWanted,
@@ -138,6 +140,27 @@ test('Zanaris is entered once: the bow and the bar before Lost City, the dagger 
     const inZanaris = at(afterPart5(), 'Ranged', 1).player({ at: { x: 3222, z: 9588 } });
     expect(leave!.until(view(inZanaris))).toBe(false);
     expect(leave!.until(standing(3202, 3173))).toBe(true);
+});
+
+describe('a restart after Lost City drew its fish and the bar its coins', () => {
+    const from = def.legs.findIndex(l => l.name === 'knight-coins');
+    const legs = def.legs.slice(
+        from,
+        def.legs.findIndex(l => l.name === 'ranged-prep'),
+    );
+    const dungeon = at(at(world(), 'Ranged', 1), 'Attack', 93).player({ at: { x: 2847, z: 9761 } });
+    const bank = { Coins: IRONMAN_COINS - 1_000, 'Silver bar': 1, Swordfish: Math.ceil(IRONMAN_HP / 14) - 22 };
+    const due = (w: World, banked: Record<string, number>) => nextLeg(legs, view(w, banked)).pending[0]?.name;
+
+    test('goes on with the quest, whose dungeon has one way out', () => {
+        expect(due(dungeon.quests({ zanaris: 'started' }), bank)).toBe('lost-city');
+        expect(due(dungeon.quests({ zanaris: 'done' }), bank)).toBe('buy-dragon-dagger');
+    });
+    test('before the quest, and for more than it can have taken, the stock legs are due', () => {
+        expect(due(dungeon, bank)).toBe('knight-coins');
+        expect(due(dungeon.quests({ zanaris: 'started' }), { ...bank, Coins: 30_000 })).toBe('knight-coins');
+        expect(due(dungeon.quests({ zanaris: 'started' }), { ...bank, Swordfish: 100 })).toBe('food-stock');
+    });
 });
 
 /** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */

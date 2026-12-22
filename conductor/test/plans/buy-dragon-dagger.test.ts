@@ -51,8 +51,13 @@ describe('buy-dragon-dagger', () => {
     test('the Diamond pays the door, Jakut is next, and the plan ends with the dagger worn', () => {
         const kit = questEnd.inv('Coins', 30_000, COINS);
         expect(next(kit.inv('Diamond', 1, { id: 1601 })).name).toBe('pay-door');
-        expect(next(kit).name).toBe('buy');
+        const inside = kit.player({ at: { x: 3238, z: 9558 } });
+        expect(next(inside).name).toBe('buy');
+        expect(plan.needsUnless!(viewOf(inside))).toBe(true);
         expect(next(questEnd.inv('Dragon dagger', 1, { id: 1215 })).name).toBe('wield-dagger');
+        // before the door, coins and no Diamond: the bank is asked, and says so when it has none
+        expect(next(kit).name).toBe('bank-kit');
+        expect(plan.needsUnless!(viewOf(kit))).toBe(false);
         expect(plan.until!(viewOf(questEnd.equipment({ name: 'Dragon dagger', id: 1215 })))).toBe(true);
     });
 });
