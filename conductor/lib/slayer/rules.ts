@@ -329,8 +329,20 @@ export const CLIMBING_BOOTS = 'Climbing boots';
  * The boots can be put on: nothing else on the feet, and Death Plateau is done (the game refuses them before). The restock
  * takes them out and the next fight wears them.
  */
-export const bootsWearable = (v: PlanView) =>
-    v.questDone('death') && !v.state.equipment.some(i => i.slot === WORN_SLOTS.feet);
+const bootsWearable = (v: PlanView) => v.questDone('death') && !v.state.equipment.some(i => i.slot === WORN_SLOTS.feet);
+/** Amulet of power (+6 to every melee attack and Strength): made from a Diamond amulet, no shop stocks one by default. */
+export const AMULET = 'Amulet of power';
+/** The neck is free, or holds an amulet worth less in a melee fight. */
+const amuletWearable = (v: PlanView) => {
+    const on = v.state.equipment.find(i => i.slot === WORN_SLOTS.neck);
+    return on === undefined || on.name === 'Amulet of accuracy';
+};
+/** What a fight wears beside the kit, each while its slot is free for it; the restock takes them out. */
+const EXTRAS = [
+    { item: CLIMBING_BOOTS, wearable: bootsWearable },
+    { item: AMULET, wearable: amuletWearable },
+];
+export const extrasWearable = (v: PlanView) => EXTRAS.filter(e => e.wearable(v)).map(e => e.item);
 /**
  * What a whole run of Slayer takes, for a route to bank first (`bankNeeds`, optional: a plan with less goes on and says so):
  * the teleport runes, the super potions of the long fights and the boots.
@@ -345,6 +357,7 @@ export const SLAYER_SUPPLIES: PlanNeed[] = [
         optional: true,
     })),
     { item: CLIMBING_BOOTS, label: `${CLIMBING_BOOTS} (need Death Plateau done)`, optional: true },
+    { item: AMULET, optional: true },
 ];
 /** The plans' `alerts`: every leg that would cast a teleport is walked from here on. */
 export const SLAYER_ALERTS = {
@@ -373,6 +386,7 @@ const CAST_OUTS = ['lumbridge', 'camelot'] as const;
 export const KEEP = [
     COINS,
     CLIMBING_BOOTS,
+    AMULET,
     ...TELEPORT_RUNES.map(r => r.item),
     GEM_ITEM,
     DUSTY_KEY,
@@ -1059,8 +1073,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
-        const bootsSlot = bootsWearable(v) && v.inv(CLIMBING_BOOTS) === 0 && (v.bank(CLIMBING_BOOTS) ?? 0) > 0 ? 1 : 0;
-        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + bootsSlot;
+        const extraSlots = extrasWearable(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
+        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + extraSlots;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
@@ -1120,9 +1134,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...potionWithdrawals(potions),
                 ...(antidoteWanted(v) && !heldAntidote(v) ? antidoteWithdrawals() : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
-                ...(bootsWearable(v)
-                    ? [{ item: CLIMBING_BOOTS, count: 1, upTo: true, fillTo: { items: [CLIMBING_BOOTS], count: 1 } }]
-                    : []),
+                ...extrasWearable(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {
                     const shoot = spotOf(v)?.shoot;
                     const count = shoot?.ammo === item ? arrowsFor(shoot, v) : 1;

@@ -13,6 +13,7 @@ import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
     bestSpot,
+    AMULET,
     CLIMBING_BOOTS,
     ENTRY_COIN_RESERVE,
     FINISH_MAX_TICKS,
@@ -109,7 +110,15 @@ interface Opts {
 
 /** The equipment slot of a worn item, by its name (server obj `wearpos`): helm 0, weapon 3, shield 5. */
 const wornSlot = (name: string) =>
-    /boots/.test(name) ? 10 : /helm|Earmuffs|Nose peg/.test(name) ? 0 : /shield/.test(name) ? 5 : 3;
+    /boots/.test(name)
+        ? 10
+        : /helm|Earmuffs|Nose peg/.test(name)
+          ? 0
+          : /shield/.test(name)
+            ? 5
+            : /Amulet/.test(name)
+              ? 2
+              : 3;
 
 /** A view with what the Slayer rules read. */
 function view(o: Opts = {}): PlanView {
@@ -3396,6 +3405,23 @@ describe('the climbing boots are worn on free feet', () => {
     });
 });
 
+describe('the amulet of power is worn on a free neck or over an Amulet of accuracy', () => {
+    const at = { task: 'Goblins', combat: 120, fish: 10, at: [3000, 3208] as [number, number] };
+    const worn = (o: Opts) => paramsOf(chaeldar, view({ ...at, ...o })).wear;
+    test('held: worn by the fight, not over a better amulet; kept in the pack by the restock', () => {
+        expect(worn({ pack: [AMULET] })).toContain(AMULET);
+        expect(worn({ pack: [AMULET], worn: ['Amulet of accuracy'] })).toContain(AMULET);
+        expect(worn({ pack: [AMULET], worn: ['Amulet of glory'] })).not.toContain(AMULET);
+        expect(worn({})).not.toContain(AMULET);
+        expect(KEEP).toContain(AMULET);
+    });
+    test('banked: the restock takes it out while the neck wants it', () => {
+        const bankItems = { [AMULET]: 1 };
+        expect(restockItems({ bankItems })).toContain(AMULET);
+        expect(restockItems({ bankItems, worn: ['Amulet of glory'] })).not.toContain(AMULET);
+    });
+});
+
 const goblinsWith = (o: Opts) => view({ ...GOBLINS, ...o });
 
 describe('the supplies of a whole run', () => {
@@ -3530,6 +3556,7 @@ describe('with one of the two boosts missing, the other is used', () => {
             ...TELEPORT_RUNES.map(r => [r.item, r.block] as [string, number]),
             ['Super attack(4)', 11],
             [CLIMBING_BOOTS, 1],
+            [AMULET, 1],
         ];
         const plan = definePlan({
             name: 'supplies',
