@@ -1,6 +1,6 @@
 {
     "name": "route-before-fletch-40",
-    "purpose": "Iron Man route, the account before leg fletch-40: c5time5 (played fresh, never helped) at tick 83516 of its run. c5time5 had no such leg: its state after Lost City, still in Zanaris. Earlier legs of today's route whose goal it does not meet (start it with --from fletch-40): entrana-buckets.",
+    "purpose": "Iron Man route, the account before leg fletch-40: c5time5 (played fresh, never helped) at tick 83516 of its run. c5time5 had no such leg: its state after Lost City, still in Zanaris. Earlier legs of today's route whose goal it does not meet (start it with --from fletch-40): entrana-buckets. Today's route has no such leg (leg gone since the new order of 2026-12-22).",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"
