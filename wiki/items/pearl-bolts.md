@@ -16,7 +16,7 @@
 | Stat | Value |
 |------|-------|
 | Range Bonus | +19 |
-| Level Requirement | 1 |
+| Bow Level Needed | 1 |
 
 ## Sources
 

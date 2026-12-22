@@ -59,6 +59,20 @@ describe('itemPages on the real content', () => {
         expect(plank).not.toMatch(/\bm\d+_\d+\b/);
     }, 30_000);
 
+    test('says what wielding an item needs, from the levelrequire scripts, and its speed, set or default', () => {
+        const pages = itemPages(loadWorld(), new Map()).files;
+        const rows = (item: string) =>
+            (pages.get(`wiki/items/${item}.md`) ?? '').split('\n').filter(l => /Wield|per Attack|Bow Level/.test(l));
+        expect(rows('rune-scimitar')).toEqual(['| Level to Wield | Attack 40 |', '| Ticks per Attack | 4 |']);
+        expect(rows('dragon-longsword')).toEqual([
+            '| Level to Wield | Attack 60 |',
+            '| Quest to Wield | quest:zanaris |',
+            '| Ticks per Attack | 5 |',
+        ]);
+        expect(rows('adamant-arrow')).toEqual(['| Bow Level Needed | 30 |']);
+        expect(rows('bronze-dagger')).toEqual(['| Ticks per Attack | 4 |']);
+    }, 30_000);
+
     test('rewrites the Items section of the README an earlier step left, above its Shops section', () => {
         const readme = '# Wiki\n\n## Shops\n\nshops\n';
         const out = itemPages(loadWorld(), new Map([['wiki/README.md', readme]])).files.get('wiki/README.md') ?? '';

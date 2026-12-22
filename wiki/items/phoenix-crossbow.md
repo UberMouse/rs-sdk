@@ -15,8 +15,8 @@
 | Stat | Value |
 |------|-------|
 | Range Attack | +6 |
-| Level Requirement | 1 |
-| Attack Speed | 6 |
+| Bow Level Needed | 1 |
+| Ticks per Attack | 6 |
 
 ## Spawn Locations
 

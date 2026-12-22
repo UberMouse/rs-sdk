@@ -18,4 +18,5 @@
 |------|-------|
 | Range Attack | +6 |
 | Range Bonus | +12 |
-| Level Requirement | 1 |
+| Bow Level Needed | 1 |
+| Ticks per Attack | 4 |

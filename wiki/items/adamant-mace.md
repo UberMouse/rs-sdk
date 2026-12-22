@@ -19,7 +19,8 @@
 | Crush Attack | +25 |
 | Strength Bonus | +23 |
 | Prayer Bonus | +3 |
-| Attack Speed | 5 |
+| Level to Wield | Attack 30 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

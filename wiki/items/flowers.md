@@ -18,3 +18,4 @@
 | Slash Attack | -100 |
 | Crush Attack | -50 |
 | Strength Bonus | -10 |
+| Ticks per Attack | 4 |

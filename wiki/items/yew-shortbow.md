@@ -15,4 +15,5 @@
 | Stat | Value |
 |------|-------|
 | Range Attack | +47 |
-| Level Requirement | 40 |
+| Level to Wield | Ranged 40 |
+| Ticks per Attack | 4 |

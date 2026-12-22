@@ -22,7 +22,7 @@
 | Crush Defence | +2 |
 | Magic Defence | +1 |
 | Strength Bonus | +12 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

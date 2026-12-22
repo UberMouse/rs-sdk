@@ -21,6 +21,7 @@
 | Crush Defence | +24 |
 | Magic Defence | -6 |
 | Range Defence | +31 |
+| Level to Wield | Defence 5 |
 
 ## Spawn Locations
 

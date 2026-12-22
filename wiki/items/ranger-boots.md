@@ -20,3 +20,4 @@
 | Slash Defence | +3 |
 | Crush Defence | +4 |
 | Magic Defence | +2 |
+| Level to Wield | Ranged 40 |

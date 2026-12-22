@@ -19,4 +19,4 @@
 | Magic Defence | +1 |
 | Range Defence | +1 |
 | Strength Bonus | +1 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |

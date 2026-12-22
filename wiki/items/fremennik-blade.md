@@ -20,6 +20,9 @@
 | Crush Attack | -2 |
 | Slash Defence | +1 |
 | Strength Bonus | +28 |
+| Level to Wield | Attack 30 |
+| Quest to Wield | quest:viking |
+| Ticks per Attack | 4 |
 
 ## Sources
 

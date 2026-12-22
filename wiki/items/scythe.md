@@ -19,4 +19,4 @@
 | Slash Defence | +3 |
 | Crush Defence | +1 |
 | Strength Bonus | +10 |
-| Attack Speed | 7 |
+| Ticks per Attack | 7 |

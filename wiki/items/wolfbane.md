@@ -22,3 +22,4 @@
 | Magic Defence | +1 |
 | Strength Bonus | +10 |
 | Prayer Bonus | +5 |
+| Ticks per Attack | 4 |

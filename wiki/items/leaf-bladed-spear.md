@@ -20,7 +20,7 @@
 | Stab Defence | +1 |
 | Slash Defence | +1 |
 | Strength Bonus | +50 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

@@ -21,4 +21,5 @@
 | Slash Defence | +8 |
 | Crush Defence | +2 |
 | Strength Bonus | +17 |
-| Attack Speed | 4 |
+| Level to Wield | Attack 20 |
+| Ticks per Attack | 4 |

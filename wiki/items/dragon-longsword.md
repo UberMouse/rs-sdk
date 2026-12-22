@@ -20,7 +20,9 @@
 | Slash Defence | +3 |
 | Crush Defence | +2 |
 | Strength Bonus | +71 |
-| Attack Speed | 5 |
+| Level to Wield | Attack 60 |
+| Quest to Wield | quest:zanaris |
+| Ticks per Attack | 5 |
 
 ## Sources
 

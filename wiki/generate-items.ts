@@ -12,6 +12,8 @@ import { priorReadme, stalePages, WIKI_README, writePages, type Pages } from './
 import { areaCell, areasOf, type Areas } from './world/render/common';
 import { areaResolver } from './world/area-resolve';
 import { loadFreshWorld } from './world/load';
+import { readGameData } from './world/model/families/index';
+import { type Equipment, readEquipment } from './world/model/items';
 import type { Tile, World } from './world/types';
 import { cmp, packId } from './world/util';
 
@@ -68,6 +70,8 @@ interface ItemPage {
     config: ItemConfig; // primary config
     category: ItemCategory;
     equipSlot: string | null;
+    /** What the combat model reads of a wearable item: levels from the levelrequire scripts, speed by its default. */
+    worn: Equipment | undefined;
     shops: ShopSource[];
     drops: NpcDropSource[];
     spawns: SpawnLocation[];
@@ -111,8 +115,6 @@ const STAT_DISPLAY: Record<string, string> = {
     'strengthbonus': 'Strength Bonus',
     'rangebonus': 'Range Bonus',
     'prayerbonus': 'Prayer Bonus',
-    'levelrequire': 'Level Requirement',
-    'attackrate': 'Attack Speed',
 };
 
 // ─── Parsers ─────────────────────────────────────────────────────────────────
@@ -504,6 +506,7 @@ export function itemPages(world: World, prior: ReadonlyMap<string, string>, log:
     log('Step 1: Parsing item configs...');
 
     const allConfigs = new Map<string, ItemConfig>();
+    const equipment = readEquipment(readGameData());
 
     // Parse all.obj (base configs)
     const allObjContent = readFileSync(join(CONTENT_DIR, 'scripts', '_unpack', '225', 'all.obj'), 'utf-8');
@@ -741,6 +744,7 @@ export function itemPages(world: World, prior: ReadonlyMap<string, string>, log:
             config,
             category,
             equipSlot,
+            worn: config.wearpos ? equipment(config.configName) : undefined,
             shops,
             drops,
             spawns,
@@ -768,11 +772,12 @@ export function itemPages(world: World, prior: ReadonlyMap<string, string>, log:
     const files = new Map<string, string>();
     const areas = areasOf(world);
     const areaAt = areaResolver(world.areas);
+    const questToken = (varp: string) => `quest:${world.quests.find(q => q.varp === varp)?.id ?? varp}`;
 
     for (const page of built) {
         const slug = slugify(page.displayName);
         const fileName = `${slug}.md`;
-        files.set(`${ITEM_DIR}/${fileName}`, generateItemMarkdown(page, `${ITEM_DIR}/${fileName}`, areas, areaAt));
+        files.set(`${ITEM_DIR}/${fileName}`, generateItemMarkdown(page, `${ITEM_DIR}/${fileName}`, areas, areaAt, questToken));
 
         pageIndex.push({ name: page.displayName, file: fileName, category: page.category });
     }
@@ -800,6 +805,7 @@ function generateItemMarkdown(
     pagePath: string,
     areas: Areas,
     areaAt: (t: Tile) => string[],
+    questToken: (varp: string) => string,
 ): string {
     const lines: string[] = [];
     const config = page.config;
@@ -855,17 +861,17 @@ function generateItemMarkdown(
             }
         }
 
-        // Level requirement
-        const levelReq = config.params.get('levelrequire');
-        if (levelReq && levelReq !== '0') {
-            lines.push(`| ${STAT_DISPLAY['levelrequire']} | ${levelReq} |`);
+        const { wield, attackRate } = page.worn!;
+        const levels = Object.entries(wield?.levels ?? {}).filter(([, level]) => level > 1);
+        if (levels.length > 0) {
+            const named = levels.map(([skill, level]) => `${skill[0]!.toUpperCase()}${skill.slice(1)} ${level}`);
+            lines.push(`| Level to Wield | ${named.join(', ')} |`);
         }
-
-        // Attack speed
-        const attackRate = config.params.get('attackrate');
-        if (attackRate) {
-            lines.push(`| ${STAT_DISPLAY['attackrate']} | ${attackRate} |`);
-        }
+        for (const varp of wield?.quests ?? []) lines.push(`| Quest to Wield | ${questToken(varp)} |`);
+        // Ammunition: the bow's own level must reach it (skill_combat/scripts/player/player_ranged.rs2:82).
+        const ammoLevel = config.params.get('levelrequire');
+        if (!wield && ammoLevel) lines.push(`| Bow Level Needed | ${ammoLevel} |`);
+        if (config.wearpos === 'righthand') lines.push(`| Ticks per Attack | ${attackRate} |`);
 
         lines.push('');
     }

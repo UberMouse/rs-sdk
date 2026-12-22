@@ -21,7 +21,9 @@
 | Slash Defence | +4 |
 | Crush Defence | +5 |
 | Strength Bonus | +89 |
-| Attack Speed | 7 |
+| Level to Wield | Attack 60, Strength 30 |
+| Quest to Wield | quest:regicide |
+| Ticks per Attack | 7 |
 
 ## Sources
 

@@ -19,7 +19,7 @@
 | Crush Attack | +6 |
 | Strength Bonus | +5 |
 | Prayer Bonus | +1 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Spawn Locations
 

@@ -24,4 +24,5 @@
 | Magic Defence | +5 |
 | Range Defence | +5 |
 | Strength Bonus | +60 |
-| Attack Speed | 6 |
+| Level to Wield | Attack 60 |
+| Ticks per Attack | 6 |

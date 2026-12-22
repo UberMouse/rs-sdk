@@ -21,6 +21,7 @@
 | Crush Defence | +16 |
 | Magic Defence | -1 |
 | Range Defence | +19 |
+| Level to Wield | Defence 30 |
 
 ## Sources
 

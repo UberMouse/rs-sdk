@@ -19,7 +19,8 @@
 | Crush Attack | +11 |
 | Range Defence | -1 |
 | Strength Bonus | +20 |
-| Attack Speed | 6 |
+| Level to Wield | Attack 5 |
+| Ticks per Attack | 6 |
 
 ## Sources
 

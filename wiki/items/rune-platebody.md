@@ -19,6 +19,8 @@
 | Crush Defence | +72 |
 | Magic Defence | -6 |
 | Range Defence | +80 |
+| Level to Wield | Defence 40 |
+| Quest to Wield | quest:dragon |
 
 ## Sources
 

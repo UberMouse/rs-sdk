@@ -17,4 +17,4 @@
 | Stab Attack | +12 |
 | Slash Attack | +12 |
 | Crush Attack | +12 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |

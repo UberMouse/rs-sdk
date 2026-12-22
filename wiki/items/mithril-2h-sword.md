@@ -20,7 +20,8 @@
 | Magic Attack | -4 |
 | Range Defence | -1 |
 | Strength Bonus | +31 |
-| Attack Speed | 7 |
+| Level to Wield | Attack 20 |
+| Ticks per Attack | 7 |
 
 ## Sources
 

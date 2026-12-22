@@ -20,6 +20,7 @@
 | Slash Defence | +16 |
 | Crush Defence | +14 |
 | Range Defence | +15 |
+| Level to Wield | Defence 10 |
 
 ## Sources
 

@@ -21,6 +21,8 @@
 | Slash Defence | +21 |
 | Crush Defence | +16 |
 | Range Defence | +19 |
+| Level to Wield | Defence 30 |
+| Quest to Wield | quest:viking |
 
 ## Sources
 

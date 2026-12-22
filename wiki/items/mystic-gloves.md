@@ -16,6 +16,7 @@
 |------|-------|
 | Magic Attack | +3 |
 | Magic Defence | +3 |
+| Level to Wield | Magic 40, Defence 20 |
 
 ## Sources
 

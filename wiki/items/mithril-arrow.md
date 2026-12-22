@@ -16,7 +16,7 @@
 | Stat | Value |
 |------|-------|
 | Range Bonus | +22 |
-| Level Requirement | 20 |
+| Bow Level Needed | 20 |
 
 ## Spawn Locations
 

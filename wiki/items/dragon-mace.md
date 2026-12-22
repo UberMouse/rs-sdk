@@ -19,7 +19,9 @@
 | Crush Attack | +60 |
 | Strength Bonus | +55 |
 | Prayer Bonus | +5 |
-| Attack Speed | 5 |
+| Level to Wield | Attack 60 |
+| Quest to Wield | quest:hero |
+| Ticks per Attack | 5 |
 
 ## Sources
 

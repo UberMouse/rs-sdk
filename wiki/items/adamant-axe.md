@@ -19,8 +19,8 @@
 | Crush Attack | +15 |
 | Slash Defence | +1 |
 | Strength Bonus | +19 |
-| Level Requirement | 31 |
-| Attack Speed | 5 |
+| Level to Wield | Attack 30 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

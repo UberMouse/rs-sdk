@@ -27,3 +27,4 @@
 | Strength Bonus | +255 |
 | Range Bonus | +255 |
 | Prayer Bonus | +255 |
+| Ticks per Attack | 4 |

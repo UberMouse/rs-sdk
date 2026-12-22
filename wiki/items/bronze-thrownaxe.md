@@ -17,8 +17,7 @@
 |------|-------|
 | Range Attack | +4 |
 | Range Bonus | +5 |
-| Level Requirement | 1 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

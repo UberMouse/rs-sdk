@@ -17,7 +17,7 @@
 | Slash Attack | +6 |
 | Crush Attack | -2 |
 | Strength Bonus | +5 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Sources
 

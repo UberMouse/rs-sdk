@@ -20,3 +20,4 @@
 | Slash Defence | +11 |
 | Crush Defence | +12 |
 | Strength Bonus | +1 |
+| Level to Wield | Defence 30 |

@@ -19,7 +19,8 @@
 | Crush Attack | +22 |
 | Magic Attack | -4 |
 | Strength Bonus | +19 |
-| Attack Speed | 6 |
+| Level to Wield | Attack 10 |
+| Ticks per Attack | 6 |
 
 ## Sources
 

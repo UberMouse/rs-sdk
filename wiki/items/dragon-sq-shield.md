@@ -20,3 +20,5 @@
 | Slash Defence | +52 |
 | Crush Defence | +48 |
 | Range Defence | +50 |
+| Level to Wield | Defence 60 |
+| Quest to Wield | quest:legends |

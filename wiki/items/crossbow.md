@@ -15,8 +15,7 @@
 | Stat | Value |
 |------|-------|
 | Range Attack | +6 |
-| Level Requirement | 1 |
-| Attack Speed | 6 |
+| Ticks per Attack | 6 |
 
 ## Spawn Locations
 

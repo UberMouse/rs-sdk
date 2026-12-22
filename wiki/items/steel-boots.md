@@ -19,6 +19,7 @@
 | Stab Defence | +5 |
 | Slash Defence | +6 |
 | Crush Defence | +7 |
+| Level to Wield | Defence 5 |
 
 ## Sources
 

@@ -23,4 +23,5 @@
 | Crush Defence | +1 |
 | Magic Defence | +10 |
 | Strength Bonus | +50 |
-| Attack Speed | 5 |
+| Level to Wield | Magic 40, Attack 40 |
+| Ticks per Attack | 5 |

@@ -20,3 +20,6 @@
 | Magic Attack | +1 |
 | Magic Defence | +1 |
 | Strength Bonus | +40 |
+| Level to Wield | Attack 60 |
+| Quest to Wield | quest:zanaris |
+| Ticks per Attack | 4 |

@@ -20,3 +20,4 @@
 | Crush Attack | -4 |
 | Magic Attack | +1 |
 | Magic Defence | +1 |
+| Ticks per Attack | 4 |

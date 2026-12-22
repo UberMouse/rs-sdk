@@ -19,7 +19,9 @@
 | Crush Attack | +65 |
 | Range Defence | -1 |
 | Strength Bonus | +85 |
-| Attack Speed | 6 |
+| Level to Wield | Attack 60 |
+| Quest to Wield | quest:hero |
+| Ticks per Attack | 6 |
 
 ## Sources
 

@@ -20,6 +20,7 @@
 | Magic Attack | +1 |
 | Magic Defence | +1 |
 | Strength Bonus | +4 |
+| Ticks per Attack | 4 |
 
 ## Spawn Locations
 

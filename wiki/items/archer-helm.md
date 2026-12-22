@@ -24,6 +24,8 @@
 | Crush Defence | +10 |
 | Magic Defence | +6 |
 | Range Defence | +6 |
+| Level to Wield | Defence 45 |
+| Quest to Wield | quest:viking |
 
 ## Sources
 

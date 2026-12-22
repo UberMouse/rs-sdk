@@ -20,4 +20,5 @@
 | Stab Defence | +1 |
 | Slash Defence | +1 |
 | Strength Bonus | +42 |
-| Attack Speed | 6 |
+| Level to Wield | Attack 40 |
+| Ticks per Attack | 6 |

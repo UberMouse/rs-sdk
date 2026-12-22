@@ -19,7 +19,7 @@
 | Crush Attack | +2 |
 | Slash Defence | +1 |
 | Strength Bonus | +5 |
-| Attack Speed | 5 |
+| Ticks per Attack | 5 |
 
 ## Spawn Locations
 

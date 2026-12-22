@@ -20,6 +20,8 @@
 | Magic Attack | +1 |
 | Magic Defence | +1 |
 | Strength Bonus | +10 |
+| Level to Wield | Attack 20 |
+| Ticks per Attack | 4 |
 
 ## Sources
 
