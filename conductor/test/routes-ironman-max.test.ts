@@ -39,7 +39,7 @@ const SKILLS = [
     'Runecraft',
 ];
 
-const BLOCK_RUNES = { 'Law rune': 200, 'Air rune': 1000, 'Earth rune': 150, 'Water rune': 80 };
+const BLOCK_RUNES = { 'Law rune': 200, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 };
 const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
 const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({}));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
@@ -131,7 +131,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 999 })).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 699 })).toBe(false);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 179 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 180 }))).toBe(true);
@@ -211,7 +211,18 @@ test('the Law rune gate waits for the bank: a plan run that has not opened it go
 
 test('the sword already held still has its pack banked before the Slayer block', () => {
     const prep = legNamed('slayer-99').prep!;
-    expect(prep.map(p => p.name)).toEqual(['bank-pack', 'fetch-weapon', 'wield-weapon']);
+    expect(prep.map(p => p.name)).toEqual([
+        'bank-pack',
+        'fetch-weapon',
+        'wield-weapon',
+        'wear-full',
+        'wear-platebody',
+        'wear-platelegs',
+    ]);
+    // the armour part 4 left banked is fetched and worn again
+    const armed = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
+    expect(prep[1]!.until(view(armed, { 'Mithril platebody': 1 }))).toBe(false);
+    expect(prep[1]!.until(view(armed))).toBe(true);
     const held = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
     expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(true);
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);

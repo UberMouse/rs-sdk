@@ -54,8 +54,8 @@ export const AXE_COAL = 6;
 
 // --- Magic and Smithing: superheating iron ore ---
 const MAGIC_PER_CAST = 1325;
-/** Smithing XP one ore is worth (smelted by the cast, forged into platebodies), a little under the measured. */
-const SMITHING_PER_ORE = 850;
+/** Smithing XP one ore is worth (smelted by the cast, forged into platebodies): c5time5 made about 980. */
+const SMITHING_PER_ORE = 960;
 /** Spare ore: the superheat plan withdraws 25 a visit, and the estimate has no other margin. */
 const ORE_MARGIN = 60;
 export const magicSmithingDone = (v: PlanView) => v.level('Magic') >= 99 && v.level('Smithing') >= 99;
@@ -113,7 +113,7 @@ export const ROPES = 20;
 /** Law runes banked for the block's teleports (conductor/docs/route-joint.md); without them the legs take twice as long. */
 export const SLAYER_LAWS = 200;
 /** The other runes of the block's teleports. */
-export const SLAYER_RUNES = { 'Air rune': 1000, 'Earth rune': 150, 'Water rune': 80 } as const;
+export const SLAYER_RUNES = { 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 } as const;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

@@ -1,5 +1,6 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99. Chaeldar takes combat 70 and Lost City; the parts before give combat 126.
+import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import { findSkill } from '@conductor/lib/util';
@@ -11,6 +12,8 @@ import items from '@conductor/tasks/items';
 const LAWS_BEFORE_KILLS = 20;
 
 const WEAPON = 'Dragon longsword';
+/** Part 4's armour (waterfall-armour), which the glass and magic parts leave banked. */
+const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
 /** A hard spot's restock in HP: 14 Sharks, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 280;
 
@@ -67,8 +70,11 @@ export default defineRoute({
                 {
                     name: 'fetch-weapon',
                     task: bank,
-                    params: { depositAllExcept: ['Coins'], kit: [{ item: `^${WEAPON}$` }] },
-                    until: v => v.held(WEAPON) > 0,
+                    params: {
+                        depositAllExcept: ['Coins'],
+                        kit: [{ item: `^${WEAPON}$` }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
+                    },
+                    until: v => v.held(WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
                     maxTicks: 3_000,
                 },
                 {
@@ -78,6 +84,14 @@ export default defineRoute({
                     until: v => v.worn(WEAPON) > 0 || v.inv(WEAPON) === 0,
                     maxTicks: 100,
                 },
+                // one each: a piece the account does not own is skipped
+                ...ARMOUR.map(a => ({
+                    name: `wear-${a.split(' ')[1]}`,
+                    task: items,
+                    params: { equip: [`^${a}$`] },
+                    until: (v: PlanView) => v.worn(a) > 0 || v.inv(a) === 0,
+                    maxTicks: 100,
+                })),
             ],
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)

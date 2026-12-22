@@ -30,9 +30,9 @@ const PLATES = Math.floor(ORE / 5);
 /** `count` Law runes bought with the store `sold` short: one price curve for the whole route. */
 const lawCost = (sold: number, count: number) =>
     Array.from({ length: count }, (_, n) => runePrice(40, sold + n)).reduce((a, b) => a + b, 0);
-/** Law runes: part 6 buys 400, parts 7 and 8 spend some (assumed, not measured), part 9 buys the rest of its trips. */
+/** Law runes: part 6 buys 400, part 7 casts 105 to 140 and part 8 the 200 it banks, part 9 buys the rest of its trips. */
 const GUILD_LAWS = 400;
-const LAWS_SPENT = { herblore: 300, slayer: 50 };
+const LAWS_SPENT = { herblore: 140, slayer: 200 };
 const RC_LAWS = runecraftRunes(routeView(world().skill('Runecraft', 1, 0).build(), new Map()));
 const LAWS_BOUGHT_FOR_RC = RC_LAWS - (GUILD_LAWS - LAWS_SPENT.herblore - LAWS_SPENT.slayer);
 /** The store still 150 short at part 9 (one back in 300 ticks); water and air for the same trips are about 27,000. */
@@ -64,6 +64,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
     'guild-runes': { flow: { Coins: -166_000, 'Nature rune': GUILD_NATURES, 'Law rune': GUILD_LAWS } },
     'superheat-magic-smithing-99': { flow: { 'Nature rune': -ORE } },
     'alch-platebodies': { flow: { 'Nature rune': -PLATES, Coins: PLATES * 336 } },
+    // Ropes and Shantay passes; part 6's Law runes left over cover the 200 it wants, so none are bought
+    'slayer-supplies': { flow: { Coins: -1_000 } },
     // conductor5's block: 3,546 coins fell to 48, none looted
     'slayer-99': { flow: { Coins: -3_500, 'Law rune': -LAWS_SPENT.slayer } },
     'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -LAWS_SPENT.herblore } },
