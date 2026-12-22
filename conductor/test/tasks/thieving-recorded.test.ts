@@ -25,6 +25,7 @@ test('opens the shut castle door to the Men behind it, and stops on the late XP 
         stops: xpStop('Thieving')(200),
     });
     expect(r.result.reason).toBe('reached +200 Thieving xp');
-    expect(r.sends[0]).toBe('Open Large door');
-    expect(r.sends.filter(s => s === 'Pickpocket Man')).toHaveLength(1);
+    // The recording's bot stands three ticks behind the door before its attempt, so the click goes out once more
+    // (PICKPOCKET_RESEND_TICKS); nothing is picked after the success while its XP is still to come.
+    expect(r.sends).toEqual(['Open Large door', 'Pickpocket Man', 'Pickpocket Man']);
 });
