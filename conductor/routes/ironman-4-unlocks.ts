@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 6-7 and 20-28): the Waterfall quest, Firemaking and Woodcutting 99,
 // the unlock quests (Magic 66 on the way), Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
+import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
@@ -59,6 +60,14 @@ const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 export default defineRoute({
     name: 'ironman-4-unlocks',
     legs: [
+        // Only when the opening left less than part 4 spends before its yews pay.
+        {
+            name: 'opening-coins',
+            plan: 'knight-coins-opening',
+            // the Waterfall done, the coins are being spent
+            until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
+            maxTicks: 6_000, // about 2,500 from 22,000
+        },
         {
             name: 'waterfall',
             plan: 'waterfall-quest',

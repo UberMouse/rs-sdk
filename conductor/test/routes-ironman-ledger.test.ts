@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { routeView } from '../lib/route';
 import { IRONMAN_COINS } from '../plans/knight-coins';
+import { OPENING_COINS } from '../plans/knight-coins-opening';
 import {
     AXE_COAL,
     GUILD_LAWS,
@@ -104,8 +105,14 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4
     'elemental-workshop': { flow: { Coal: AXE_COAL }, run: 'conductor5' },
-    // net of everything before it, with the old opening: the new one leaves less (route-342k.md)
-    'lost-city': { flow: { Coins: 39_689 }, run: C5 },
+    'opening-coins': { topUp: { Coins: OPENING_COINS }, run: 'its plan target' },
+    // the Waterfall armour; then fire and Woodcutting, the quest preps and the Magic leg's staves and runes
+    waterfall: { flow: { Coins: -12_475 }, run: C5 },
+    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
+    // 72 at Lost City and 550 before it
+    'lost-city': { flow: { Coins: -622 }, run: C5 },
+    // the Guild visit for the quest legs' teleports, about 60 Law runes and elementals (model; its leg is not in yet)
+    'holy-grail': { flow: { Coins: -4_000 }, run: 'model' },
     'yew-kit': {
         flow: {
             'Nature rune': YEW_BOWS + EARLY_NATURES,
