@@ -13,6 +13,7 @@ import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from '../..
 import { managementPortFor } from '../../lib/instance';
 import { configName, objInfo, packFile } from '../../lib/packs';
 import { errMessage, fileStamp } from '../../lib/util';
+import { whileTimePasses } from '../../local/clock/stack';
 
 /** Newest save format the engine reads (PlayerLoading.SAV_VERSION). */
 const SAV_VERSION = 10;
@@ -235,7 +236,9 @@ export const isBackupLabel = (label: string) => WRITE_LABELS.some(l => backupLab
  */
 export async function kick(env: BotEnv): Promise<boolean> {
     const path = `/kick/${encodeURIComponent(env.username)}`;
-    const { res, isJson } = await managementFetch(env, path, { method: 'POST' }, KICK_FETCH_TIMEOUT_MS);
+    const { res, isJson } = await whileTimePasses(env.server, () =>
+        managementFetch(env, path, { method: 'POST' }, KICK_FETCH_TIMEOUT_MS),
+    );
     const body: unknown = isJson ? await res.json() : await res.text();
     if (res.status === 200) return true;
     if (res.status === 409) return false;

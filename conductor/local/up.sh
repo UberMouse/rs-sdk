@@ -6,32 +6,43 @@
 #   conductor/local/up.sh --rebuild  # re-pack content and rebuild the webclient first
 #   conductor/local/up.sh --instance 1   # an isolated second stack (see below); stop it with down.sh --instance 1
 #
-# --instance <n> (1..5) starts a separate stack for worker bots that must not share spots, shop
-# stock or NPCs with the shared one: gateway 7780+n*10000, engine web 8888+n*10000, management
-# web+10, node 43594+n, its own player saves, sqlite database and logs in conductor/runs/server-<n>/.
+#   conductor/local/up.sh --instance 6 --fast        # ... on a clock that runs as fast as the computer can
+#
+# --instance <n> (1..9) starts a separate stack for worker bots that must not share spots, shop
+# stock or NPCs with the shared one: gateway 7780+n*10000, engine web 8888+n*10000 (from 6 on:
+# +(n-5)*1000), management web+10, node 43594+n, its own player saves, sqlite database and logs in conductor/runs/server-<n>/.
 # The shared stack's saves and database are never opened. Point a worker at it with
 # `load.ts <worker> <source> --instance <n>`. Same flags and tick rate as the shared stack.
+#
+# --fast [<n>] (with --instance): the real server's 400 ms tick on a virtual clock that all of the
+# stack's processes, its clients and its runs share, at most <n> times real time (default: no limit).
+# No tick is ever lost to a slow computer. Same start for a worker (load.ts, run-task.ts find the
+# clock by themselves). See conductor/docs/fast-clock.md.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 REBUILD=false
 INSTANCE=0
+FAST=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rebuild) REBUILD=true ;;
     --instance) [[ $# -ge 2 ]] || { echo "--instance needs a value" >&2; exit 2; }; shift; INSTANCE="$1" ;;
     --instance=*) INSTANCE="${1#--instance=}" ;;
+    --fast) FAST=max; if [[ "${2:-}" =~ ^[0-9.]+$ ]]; then FAST="$2"; shift; fi ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
-[[ "$INSTANCE" =~ ^[0-5]$ ]] || { echo "--instance must be 0..5, got '$INSTANCE'" >&2; exit 2; }
+[[ "$INSTANCE" =~ ^[0-9]$ ]] || { echo "--instance must be 0..9, got '$INSTANCE'" >&2; exit 2; }
+[[ -z "$FAST" || "$INSTANCE" != 0 ]] || { echo "--fast needs --instance <1..9>: the shared stack keeps real time" >&2; exit 2; }
 
-GW_PORT=$((7780 + INSTANCE * 10000))
-WEB_PORT=$((8888 + INSTANCE * 10000))
+OFFSET=$((INSTANCE <= 5 ? INSTANCE * 10000 : (INSTANCE - 5) * 1000)) # lib/instance.ts has the same scheme
+GW_PORT=$((7780 + OFFSET))
+WEB_PORT=$((8888 + OFFSET))
 MGMT_PORT=$((WEB_PORT + 10))
 NODE_PORT=$((43594 + INSTANCE))
-HISCORES_PORT=$((8889 + INSTANCE * 10000))
+HISCORES_PORT=$((8889 + OFFSET))
 if [[ "$INSTANCE" == 0 ]]; then
   LOGS="$ROOT/conductor/runs/server"
   ENGINE_CWD="$ROOT/server/engine"
@@ -82,8 +93,24 @@ if [[ "$INSTANCE" != 0 ]]; then
 fi
 bun "$ROOT/conductor/local/migrate-sqlite.ts" "$ENGINE_CWD"
 
+# On a virtual clock the engine and gateway run with a preload that replaces their time; their code is the same.
+BUN_RUN=(bun run)
+if [[ -n "$FAST" ]] && ! listening $WEB_PORT && ! listening $GW_PORT; then
+  FAST_CLOCK=$(bun "$ROOT/conductor/local/clock/clock.ts" make "$INSTANCE" --speed "$FAST")
+  # The tick stays the real server's. The web worker thread would carry game packets the clock cannot count.
+  export FAST_CLOCK NODE_TICKRATE=400 WEB_TRANSPORT_WORKER=false
+  BUN_RUN=(bun --preload "$ROOT/conductor/local/clock/preload.ts")
+elif [[ -n "$FAST" ]]; then
+  echo "instance $INSTANCE is already running: stop it first (down.sh --instance $INSTANCE), --fast needs a fresh start" >&2
+  exit 1
+elif [[ "$INSTANCE" != 0 && -e "/dev/shm/rs-sdk-clock-$INSTANCE" ]] && ! { listening $WEB_PORT && listening $GW_PORT; } &&
+  bun "$ROOT/conductor/local/clock/clock.ts" live "$INSTANCE"; then
+  echo "instance $INSTANCE is a fast stack with one half gone: stop it first (down.sh --instance $INSTANCE)" >&2
+  exit 1
+fi
+
 if listening $GW_PORT; then echo "gateway already up"; else
-  (cd "$ROOT/server/gateway" && AGENT_PORT=$GW_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT nohup bun run gateway.ts > "$LOGS/gateway.log" 2>&1 &)
+  (cd "$ROOT/server/gateway" && CLOCK_ROLE=gateway AGENT_PORT=$GW_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT nohup "${BUN_RUN[@]}" gateway.ts > "$LOGS/gateway.log" 2>&1 &)
   echo "gateway starting (log: $LOGS/gateway.log)"
 fi
 if listening $WEB_PORT; then echo "engine already up"; else
@@ -104,7 +131,7 @@ if listening $WEB_PORT; then echo "engine already up"; else
   # NODE_TICKRATE: the engine's tick length in ms. The user chose 2x speed locally on 2026-12-20 (200);
   # upstream runs 400, so every conductor figure is kept in 400 ms game time and each run logs `tickMs`
   # (conductor/lib/tick-rate.ts measures it from the gateway's /status). Override: NODE_TICKRATE=400 up.sh.
-  (cd "$ENGINE_CWD" && AGENT_PORT=$GW_PORT GATEWAY_URL="http://localhost:$GW_PORT" WEB_PORT=$WEB_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT NODE_PORT=$NODE_PORT HISCORES_WEB_PORT=$HISCORES_PORT NODE_TICKRATE="${NODE_TICKRATE:-200}" GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true nohup bun run src/app.ts > "$LOGS/engine.log" 2>&1 &)
+  (cd "$ENGINE_CWD" && CLOCK_ROLE=engine AGENT_PORT=$GW_PORT GATEWAY_URL="http://localhost:$GW_PORT" WEB_PORT=$WEB_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT NODE_PORT=$NODE_PORT HISCORES_WEB_PORT=$HISCORES_PORT NODE_TICKRATE="${NODE_TICKRATE:-200}" GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true nohup "${BUN_RUN[@]}" src/app.ts > "$LOGS/engine.log" 2>&1 &)
   echo "engine starting (log: $LOGS/engine.log)"
 fi
 

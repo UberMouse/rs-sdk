@@ -28,6 +28,9 @@
 // other, in one controller connection: each leg ends with a `LEG <json>` line (and its journal line),
 // the last line is the route's RESULT (lib/route.ts RouteResult). Exit 0 only when every leg ended done
 // or was skipped. `--check` reads the state in observe mode and reports what each leg's plan gates on.
+// First, so a fast stack's clock is set before anything reads the time.
+// oxlint-disable-next-line import/no-unassigned-import -- run for its effect
+import './local/clock/run';
 import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import { waitForLiveClient, runScript } from '../sdk/runner';
@@ -978,6 +981,9 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 return rate.get()?.tickMsUnknown;
             },
             tickEnd,
+            get clock() {
+                return rate.get()?.clock;
+            },
             stops,
             ...(args.from !== undefined && { from: args.from }),
             plan: spec => {

@@ -197,7 +197,9 @@ export class RunsStore {
             if (!pidAlive(run.pid)) return false;
             // A pid alive under a process that started after the run is another process's.
             const started = processStartedAt(run.pid);
-            return started === null || started <= run.startedAt + PID_START_SLACK_MS;
+            // The later of the two: the log's times on a fast stack can be behind real time, which the runId's stamp is.
+            const since = Math.max(run.startedAt, stampTime(run.runId) ?? 0);
+            return started === null || started <= since + PID_START_SLACK_MS;
         }
         // A task run's log is its phase's; a plan's open phase has a log of its own.
         const open = openRun(run);

@@ -12,12 +12,18 @@ describe('instancePorts', () => {
         expect(instancePorts(5).web).toBe(58888);
     });
     test('refuses out-of-range instances', () => {
-        expect(() => instancePorts(6)).toThrow();
+        expect(() => instancePorts(10)).toThrow();
         expect(() => instancePorts(-1)).toThrow();
         expect(() => instancePorts(1.5)).toThrow();
     });
+    test('6 to 9 step by 1000, clear of the ports of 0 to 5', () => {
+        expect(instancePorts(6)).toMatchObject({ gateway: 8780, web: 9888 });
+        expect(instancePorts(9)).toMatchObject({ gateway: 11780, web: 12888 });
+        const ports = Array.from({ length: 10 }, (_, n) => Object.values(instancePorts(n))).flat();
+        expect(new Set(ports).size).toBe(ports.length);
+    });
     test('management is web + 10 for every instance', () => {
-        for (let n = 0; n <= 5; n++) expect(instancePorts(n).management).toBe(managementPortFor(instancePorts(n).web));
+        for (let n = 0; n <= 9; n++) expect(instancePorts(n).management).toBe(managementPortFor(instancePorts(n).web));
     });
 });
 
@@ -39,7 +45,7 @@ describe('parseInstance', () => {
         expect(parseInstance('3')).toBe(3);
     });
     test('rejects anything else', () => {
-        for (const bad of ['6', '10', '-1', 'x', '', '1.5']) expect(() => parseInstance(bad)).toThrow();
+        for (const bad of ['10', '-1', 'x', '', '1.5']) expect(() => parseInstance(bad)).toThrow();
     });
 });
 

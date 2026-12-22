@@ -2,6 +2,7 @@
 // (conductor/local/up.sh, NODE_TICKRATE). Every rate and threshold the tools report is in
 // 400 ms game time, so runs at different tick lengths compare; a log with no `tickMs` is a
 // 400 ms run, unless it says the length was not measured (`tickMsUnknown`, `tickMsAssumed`).
+import { type ClockInfo, processClock } from '../local/clock/info';
 
 /** The upstream tick length: the unit of "game time" in every figure the tools print. */
 export const BASE_TICK_MS = 400;
@@ -91,7 +92,11 @@ export function gameHours(run: TickRate & { durationMs: number; tickMsAssumed?: 
 /** Wall-clock milliseconds `gameMsSpan` of 400 ms game time takes at `tickMs` (a watchdog threshold on a log). */
 export const wallMs = (gameMsSpan: number, tickMs: number): number => (gameMsSpan * tickMs) / BASE_TICK_MS;
 
-/** What a run records of the engine's tick length: `tickMs`, or `tickMsUnknown` when it could not be measured, never a guess. */
+/**
+ * What a run records of the engine's tick length: `tickMs`, or `tickMsUnknown` when it could not be measured, never a
+ * guess. `clock` is set for a run on a rehearsal stack's virtual clock (`up.sh --fast`): its times are virtual, so
+ * `tickMs` is the real server's 400 and every rate reads as one on it.
+ */
 export interface TickRate {
     tickMs?: number;
     tickMsUnknown?: true;
@@ -100,6 +105,7 @@ export interface TickRate {
      * late for most of it. The same work takes fewer ticks with it, so compare ticks only between runs of one kind.
      */
     tickEnd?: true;
+    clock?: ClockInfo;
 }
 
 /** The record's fields as they sit in an event or a result (nothing when it is not known yet). */
@@ -107,6 +113,7 @@ export const tickRateFields = (r: TickRate | undefined): TickRate => ({
     ...(r?.tickMs !== undefined && { tickMs: r.tickMs }),
     ...(r?.tickMsUnknown && { tickMsUnknown: true as const }),
     ...(r?.tickEnd && { tickEnd: true as const }),
+    ...(r?.clock && { clock: r.clock }),
 });
 
 /** The record of a tick length that is either measured or not known. */
@@ -139,12 +146,14 @@ export function startTickRate(
     { tickEnd, ...opts }: MeasureOptions & Pick<TickRate, 'tickEnd'> = {},
 ): TickRateSource {
     let rate: TickRate | undefined;
+    const clock = processClock();
     const done = measureTickMs(webOrigin, bot, opts).then(ms => {
         if (ms === null) {
             warn("could not measure the engine's tick length from the gateway; recorded as unknown");
             rate = { tickMsUnknown: true };
         } else rate = { tickMs: ms };
         if (tickEnd) rate.tickEnd = true;
+        if (clock) rate.clock = clock;
         return rate;
     });
     return { get: () => rate, done };

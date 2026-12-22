@@ -266,11 +266,12 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 
 The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
 NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
-second stack. `conductor/local/up.sh --instance <n>` (n = 1..5, the last that fits in port range; detached with `setsid -f`) starts a gateway and engine
+second stack. `conductor/local/up.sh --instance <n>` (n = 1..9; detached with `setsid -f`) starts a gateway and engine
 with shifted ports and their own state; nothing of the shared stack is read or written. Workers use 1..4: instance 5 is
 reserved for the route runner's shadow lookahead, which `conductor/local/shadow.sh` starts at `NODE_TICKRATE=100` (its
 `SHADOW_TICK_MS`; the tick chosen in "Shadow tick spike" below), and `tools/shadow.ts` runs on no other instance without
 `--allow-instance`. Never load a worker onto instance 5 while a shadow runs.
+`--fast` puts the stack on a virtual clock: real 400 ms ticks, 10 to 15 times as fast ([`fast-clock.md`](fast-clock.md)).
 
 |                                       | shared (0)                                | instance n                                                                                                  |
 | ------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -279,6 +280,8 @@ reserved for the route runner's shadow lookahead, which `conductor/local/shadow.
 | engine management (saves, kick)       | 8898                                      | web + 10                                                                                                    |
 | node (game socket)                    | 43594                                     | 43594 + n                                                                                                   |
 | state                                 | `server/engine/data/players`, `db.sqlite` | `conductor/runs/server-<n>/engine/` (own `data/players`, `db.sqlite`), logs in `conductor/runs/server-<n>/` |
+
+The ports of instances 6 to 9 are those of the shared stack + (n-5)*1000, as n*10000 no longer fits.
 
 The engine takes its saves and database from its working directory, so an instance runs in a directory of links to
 `server/engine` with its own `data/players` and `db.sqlite` (no engine change). Same flags as the shared stack (tick

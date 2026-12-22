@@ -17,6 +17,7 @@ import type { WalkWorld } from './walk-graph';
 import type { Op, Outcome } from '../core/op';
 import type { Epilogue } from './epilogue';
 import type { AllowableGuard, TaskGuard } from './interrupts';
+import type { ClockInfo } from '../local/clock/info';
 import type { FailStreak } from './streak';
 import { TICK_MS } from './util';
 import { taskStuckWindowMs } from './watchdog';
@@ -270,6 +271,8 @@ export interface TaskResult {
     tickMsUnknown?: true;
     /** The client published at the end of each tick (TickRate.tickEnd): ticks compare only with runs that did too. */
     tickEnd?: true;
+    /** The run was a rehearsal on a virtual clock (conductor/local/clock/); absent in real time. Its `durationMs` is virtual. */
+    clock?: ClockInfo;
     status: TaskStatus;
     reason: string;
     /**

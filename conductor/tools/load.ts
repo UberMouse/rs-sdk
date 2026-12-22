@@ -17,7 +17,7 @@
 // conductor/runs/<worker>/loaded.json and prints one `LOADED <json>` line. Local server only,
 // with the Grand Exchange off.
 //
-// --instance <n> (0..5) points the worker's bot.env at the isolated stack `conductor/local/up.sh
+// --instance <n> (0..9) points the worker's bot.env at the isolated stack `conductor/local/up.sh
 // --instance <n>` runs (0: back to the shared stack), so the worker, its client and every later tool
 // (run-task.ts, save.ts, screenshot.ts, sdk/cli.ts) follow it there. The save is written into that
 // instance's own saves, whatever stack the source came from. Without the flag the worker stays where

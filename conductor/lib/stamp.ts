@@ -1,9 +1,13 @@
 // The run-artifact timestamp: what `fileStamp()` writes and `stampTime()` reads back. Free of Node
 // imports, so browser code (the plan viewer's page) can use it too.
+import { wallNow } from '../local/clock/info';
 
-/** Filename-safe UTC timestamp: the ISO string with `:` and `.` replaced by `-`. */
+/**
+ * Filename-safe UTC timestamp: the ISO string with `:` and `.` replaced by `-`. Real time also on a fast stack, whose
+ * dates run ahead: files are found newest by name, and a bot moves between fast and ordinary stacks.
+ */
 export function fileStamp(): string {
-    return new Date().toISOString().replace(/[:.]/g, '-');
+    return new Date(wallNow()).toISOString().replace(/[:.]/g, '-');
 }
 
 /** Matches the `fileStamp()` prefix, including its trailing `-`, of a filename. */

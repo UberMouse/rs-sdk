@@ -4,8 +4,9 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT, sleep } from '../../lib/env';
+import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
 import { readCmdline } from '../../lib/run-logs';
+import { clockOfServer, whileTimePasses } from '../../local/clock/stack';
 
 /** Printed by the lite runner once it is logged in and attached to the gateway. */
 const READY = 'Gateway connected';
@@ -79,8 +80,13 @@ export async function startLiteClient(
     mkdirSync(runDir, { recursive: true });
     const log = join(runDir, 'lite-client.log');
     const fd = openSync(log, 'w');
-    const proc = spawn(process.execPath, ['src/lite/runner.ts', botName], {
+    // On a fast stack (`up.sh --fast`) the same client runs on the stack's clock.
+    const { server } = loadBotEnv(botName);
+    const clock = clockOfServer(server);
+    const preload = clock ? ['--preload', join(REPO_ROOT, 'conductor/local/clock/preload.ts')] : [];
+    const proc = spawn(process.execPath, [...preload, 'src/lite/runner.ts', botName], {
         cwd: join(REPO_ROOT, 'server/webclient'),
+        env: { ...process.env, ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }) },
         stdio: ['ignore', fd, fd],
         detached: !attached,
     });
@@ -101,17 +107,22 @@ export async function startLiteClient(
         await terminate(proc, () => !exited(proc));
     };
 
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        if (readFileSync(log, 'utf8').includes(READY)) return { pid, log, stop };
-        if (spawnError) throw new Error(`could not start the lite client for ${botName}: ${spawnError.message}`);
-        if (exited(proc)) {
-            throw new Error(
-                `lite client for ${botName} exited (${proc.exitCode ?? proc.signalCode}) before connecting; see ${log}`,
-            );
+    // The login takes game time.
+    const ready = await whileTimePasses(server, async () => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+            if (readFileSync(log, 'utf8').includes(READY)) return true;
+            if (spawnError) throw new Error(`could not start the lite client for ${botName}: ${spawnError.message}`);
+            if (exited(proc)) {
+                throw new Error(
+                    `lite client for ${botName} exited (${proc.exitCode ?? proc.signalCode}) before connecting; see ${log}`,
+                );
+            }
+            await sleep(POLL_MS);
         }
-        await sleep(POLL_MS);
-    }
+        return false;
+    });
+    if (ready) return { pid, log, stop };
     await stop();
     throw new Error(`lite client for ${botName} did not connect within ${timeoutMs / 1000}s; see ${log}`);
 }

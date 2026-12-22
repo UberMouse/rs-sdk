@@ -33,6 +33,18 @@ export interface FloorCheck {
 
 export type FloorResult = FloorCheck | { method: string; skipped: string };
 
+/** The world model the check needs, loaded on the first call. */
+export async function loadFloorModel() {
+    return {
+        ...(await import('./world-index')),
+        ...(await import('../../wiki/world/model/families/index')),
+        ...(await import('../../wiki/world/model/items')),
+        ...(await import('../../wiki/world/model/method')),
+        ...(await import('../../wiki/world/model/profile')),
+        ...(await import('../tools/lib/methods')),
+    };
+}
+
 /** The floor check of a finished plan run; undefined when the plan names no method or the run was too short. */
 export async function floorCheck(input: {
     method: string | undefined;
@@ -50,12 +62,8 @@ export async function floorCheck(input: {
     if (input.ticks < FLOOR_MIN_TICKS)
         return { method, skipped: `run of ${input.ticks} ticks is under ${FLOOR_MIN_TICKS}` };
     try {
-        const { WORLD } = await import('./world-index');
-        const { readGameData } = await import('../../wiki/world/model/families/index');
-        const { readObjNames } = await import('../../wiki/world/model/items');
-        const { methodModel, wornRead } = await import('../../wiki/world/model/method');
-        const { bestTool, toolKindOfSkill } = await import('../../wiki/world/model/profile');
-        const { measuredFloor, runStart } = await import('../tools/lib/methods');
+        const { WORLD, readGameData, readObjNames, methodModel, wornRead, bestTool, ...rest } = await loadFloorModel();
+        const { toolKindOfSkill, measuredFloor, runStart } = rest;
         const def = WORLD.methods.find(m => m.id === method);
         if (!def) return { method, skipped: `world.json has no method ${method}` };
         const data = readGameData();
