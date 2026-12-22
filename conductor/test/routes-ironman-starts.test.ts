@@ -103,12 +103,13 @@ function apply(phase: Phase, params: Params, h: Held): Held | undefined {
         const goes = kept ? h.pack.filter(s => !kept.some(k => anchored(k, s[0]))) : [];
         let next: Held = { ...h, pack: h.pack.filter(s => !goes.includes(s)), bank: add(h.bank, goes) };
         for (const e of params.withdraw ?? []) {
-            // an `upTo` withdrawal stops at a full pack; a stack takes one slot, so this only ever takes too little
+            // an `upTo` withdrawal stops at a full pack; a stack takes one slot
             const room = 28 - slots(next.pack);
+            const stack = next.bank.find(b => anchored(e.item, b[0]))?.[3] === true;
             const [bank, got] = take(
                 next.bank,
                 e.item,
-                e.upTo ? Math.min(e.count ?? 1, Math.max(0, room)) : (e.count ?? 1),
+                e.upTo ? Math.min(e.count ?? 1, stack && room > 0 ? Infinity : Math.max(0, room)) : (e.count ?? 1),
             );
             next = { ...next, bank, pack: add(next.pack, got) };
         }
@@ -184,7 +185,7 @@ test('no leg stalls on its first phases from what the leg before really left', a
         quests.push(...questsOf(leg));
     }
     // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
-    expect(walked.length).toBeGreaterThanOrEqual(18);
+    expect(walked.length).toBeGreaterThanOrEqual(19);
     expect(stalls).toEqual([]);
 }, 120_000);
 

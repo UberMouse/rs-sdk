@@ -7,6 +7,8 @@ import woodcutting from '@conductor/tasks/woodcutting';
 
 const UNSTRUNG_MAGIC_SHORTBOW = 72;
 const SEERS_BANK = { x: 2726, z: 3495, radius: 3, level: 0 };
+/** Best first. fm-wc-99 banks a Steel one only when it bought it; yew-kit's is Adamant. */
+const AXES = ['Rune', 'Adamant', 'Mithril', 'Black', 'Steel', 'Iron', 'Bronze'].map(tier => `${tier} axe`);
 const unstrung = (v: PlanView) =>
     v.state.inventory.filter(i => i.id === UNSTRUNG_MAGIC_SHORTBOW).reduce((n, i) => n + i.count, 0);
 /** The bow is made once it is held strung: `held` skips the unstrung bow that shares its name. */
@@ -36,11 +38,11 @@ export default definePlan({
             bank,
             {
                 area: SEERS_BANK,
-                depositAllExcept: ['Knife', 'Bow string', 'Steel axe', 'Dusty key'],
+                depositAllExcept: ['Knife', 'Bow string', ...AXES, 'Dusty key'],
                 withdraw: [
                     { item: 'Knife', count: 1, upTo: true },
                     { item: 'Bow string', count: 1, upTo: true },
-                    { item: 'Steel axe', count: 1, upTo: true },
+                    ...AXES.map(item => ({ item, count: 1, upTo: true, fillTo: { items: AXES, count: 1 } })),
                 ],
             },
             {
