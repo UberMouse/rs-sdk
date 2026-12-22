@@ -102,6 +102,23 @@ A monster's ticks run from its assignment to the next one, so travel, restocks a
 Where the ticks went, 1 to 90 (these overlap the table): low-rate monsters taken ~7,300; assignment and reroll travel ~6,260; death and rebuild ~8,100; flee legs and a
 finishing loop on dead wild dogs ~4,700; restocks ~3,000.
 
+### 90 to 94 (100 ms ticks, state one tick late)
+
+A `slayer-chaeldar` draft reached 94 in 18,996 ticks: 171,240 Slayer XP, **9.0 a tick (81k a game hour)**, 10.6 in fights, no death. One run.
+
+| Task | XP/tick whole task | XP/tick in fights |
+|---|---:|---:|
+| Hellhounds | 11.4 | 12.6 |
+| Pyrefiends | 10.3 | 14.7 |
+| Blue dragons (babies) | 10.0 | 10.6 |
+| Ghosts (reroll) | 6.6 | 9.6 |
+| Bears (reroll) | 4.5 | 5.3 |
+| Goblins (reroll) | 1.6 | 2.3 |
+
+2,855 ticks were outside fights: five assignments at Chaeldar 883, six restocks 658, three Turael rerolls 435, two walks to the pyrefiends 401, leaving Zanaris
+six times 163, the rest about 315. The three rerolls were abyssal demons (the Tower's second floor, not fought), basilisks (no
+Mirror shield owned) and fire giants (72 coins, too few for the Brimhaven way in).
+
 ### Where it loses, and what is reachable (2026-12-22, scripts in `.durable-state/slayerrate/`)
 
 - **Swing timing, not damage or monsters.** On hellhounds conductor5 hit as hard as a bench at 200 ms (9.05 against 9.07 a hit) but swung every 8.0 ticks against 5.4: 92 ticks a kill against 68.5, which is 16.9 XP a tick. The missed prayer switches also cost its food (87 HP per 1,000 ticks against about 7). Slayer rates from a 100 ms stack are a floor.
@@ -118,7 +135,7 @@ finishing loop on dead wild dogs ~4,700; restocks ~3,000.
 | 1 | Flick fix (swing 6.73 to 5.95) | 8.2k | **on main** |
 | 2 | Pray before a fight begun without points | 0 normally, up to 8.5k if every hellhound task began at 0 | **on main**; a death avoided |
 | 3 | Attack and Strength potions, drunk between kills | 5.4k super, at the boost measured | **built**, branch `slayer-rate`; Super strength needs limpwurt roots |
-| 4 | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) | at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials, before two weapon swaps each. The Dragon longsword's own: 0.7k |
+| 4 | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) | at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials. The two weapon swaps each cost no attack tick (`equip.rs2`), but the price (~1.8k ticks, model) eats the gain over the Dragon longsword's own special (0.7k) |
 | 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 1.0k at the 100 ticks a kill measured, nothing past ~108 | not built: not worth fetching a Dragonfire shield for Slayer alone. With one already owned, the ~128 blue dragon kills of 1 to 99 also pay ~230k Prayer XP (1,800 a bone) and a hide each. M: 32 kills in 3,213 ticks, bone buried and hide taken, conductor4w6, another bot in the room |
 | 6 | Overhead per task, 100 ticks less | 2-3k | the shed walk is not it: 177 tiles is the shortest way from the teleport landing (88 ticks, 108 taken) |
 | 7 | Amulet of power | 2.5k | dropped for now: no shop stocks one, and the enchant's cosmic rune is a rare drop |
