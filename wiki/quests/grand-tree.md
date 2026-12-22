@@ -62,6 +62,10 @@ The varp `grandtree` runs 10, 20, ... 150 (`quest_grandtree.constant`); 160 = do
 - Karamja exit: a flee `travel` to (2850,3050) crosses the log; Brimhaven to Ardougne goes via the Customs officer and a gangplank; Femi's cart costs 1000 coins if the boxes were declined, and the plan tries paying first. [v 2026-10-31 questw6 local]
 - Library saves: `grand-tree-start` (TGV done, Att/Str/Def 80, HP 85, Prayer 43, Agility 30, rune scimitar and rune armour, 20 swordfish each in its own slot, 3000 coins, inside the tree at (2465,3495)) and `grand-tree-stage90` (grandtree=90, femi_help=1, lumber order held, outside the gate at (2459,3374)).
 
+- Low-level run from the end of `ironman-opening` (Attack 92, Strength 84, Defence 1, Hitpoints 33, Prayer 47, Agility 25, no armour, no food): the Black Demon did no damage in a 282-tick fight with Protect from Melee flicked and Gulluck's Adamant 2h sword (6,400 gp, (2468,3487) level 2). It hit 14 once with the prayer off. The combat task needs `maxLevelGap` above 100 for it. [v 2026-12-22 simplify1 local]
+- That run took about 3,130 ticks in three stitched pieces, two reloads included: walking 1,709, dialog 439, demon 282, roots 140 (13 searched), and 301 resting after Karamja. Jogres (53) at the glider crash (2917,3058) and jungle spiders (44) took 17 of 31 Hitpoints there, so the prayer has to be on from the landing. The walk to Hazelmere stood 140 ticks at (2516,3356). Agility 25 -> 76, Magic 1 -> 57, Attack 92 -> 99. [v 2026-12-22 simplify1 local]
+- The trapdoor opens again after a first visit without the kill, and the demon comes back. [v 2026-12-22 simplify1 local]
+
 ## After the quest
 
 - Gnome gliders: any gnome pilot asked "Can you take me on the glider?" opens the glider map once the quest is done, on
