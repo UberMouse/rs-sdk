@@ -11,6 +11,7 @@ import { xpOf, yewXp } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
 import fletching, { stringing } from '@conductor/tasks/fletching';
 import spellItems, { alching } from '@conductor/tasks/spell-items';
+import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const YEW_LONGBOW = 855;
@@ -44,6 +45,9 @@ const noNatures = (v: PlanView) => v.inv(NATURE) === 0 && v.bank(NATURE) === 0;
 const spent = (v: PlanView) => noNatures(v) || (outOfStrings(v) && bows(v) === 0);
 /** `count` bows since Fletching 70, by XP. */
 const made = (v: PlanView, count: number) => xpOf(v, 'Fletching') >= yewXp(count);
+/** Plain trees by Seers bank, for the 3-tick knife's logs. */
+const BEAT_TREES = { x: 2723, z: 3487, radius: 8, partOf: 'tree:seers-village:1' };
+
 /** The level reached and, with a bow count, that many made and alched, or nothing left to make or alch. */
 export const yewsDone = (v: PlanView, level: number, count?: number) =>
     v.level('fletching') >= level && (count === undefined || (made(v, count) && bows(v) === 0) || spent(v));
@@ -81,9 +85,9 @@ export interface Goal {
      */
     bows?: number;
     /**
-     * Chop on the 3-tick beat (woodcutting `tick3`): 20 ticks a log with an Adamant axe against 27. Needs a plain Logs,
-     * which the plan then takes and keeps beside the Knife; the walks still alch, the chopping does not. Off by default,
-     * not measured on these trees.
+     * Chop on the 3-tick beat (woodcutting `tick3`): at Woodcutting 99 with an Adamant axe, 19.7 ticks a yew log against
+     * 33.2, and 52 logs against 36 in 1,500 ticks of the whole plan. Plain Logs are kept beside the Knife, cut by the
+     * bank when there are none; the walks still alch, the chopping does not. Off by default.
      */
     tick3?: boolean;
     name?: string;
@@ -97,12 +101,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
         ...(name === 'yew-alch' && { method: 'yew-seers-longbow-alch' }),
         description: `Seers yews -> Yew longbows, strung and High Alched on the walks, to Fletching ${level}${coins ? ` or ${coins} coins` : ''}${count ? ` and ${count} bows` : ''}`,
         until: v => yewsDone(v, level, count) || (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
-        kit: [
-            { item: AXE, label: 'axe' },
-            { item: 'Knife' },
-            { item: 'Staff of fire' },
-            ...(tick3 ? [{ item: 'Logs' }] : []),
-        ],
+        kit: [{ item: AXE, label: 'axe' }, { item: 'Knife' }, { item: 'Staff of fire' }],
         requires: {
             ...levelAtLeast('woodcutting', 60),
             ...levelAtLeast('fletching', 70),
@@ -193,6 +192,8 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                     carry: [...strung, ...alch],
                 },
             ),
+            // none banked and none brought: cut by the bank (the knife's logs are otherwise kept from trip to trip)
+            ...(tick3 ? [beatLogs(BEAT_TREES)] : []),
             phase(
                 woodcutting,
                 { tree: 'yew', area: TREES, onFull: 'stop', tick3 },

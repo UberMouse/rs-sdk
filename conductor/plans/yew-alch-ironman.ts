@@ -2,4 +2,4 @@
 import { YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { yewAlch } from '@conductor/plans/yew-alch';
 
-export default yewAlch({ bows: YEW_BOWS, name: 'yew-alch-ironman' });
+export default yewAlch({ bows: YEW_BOWS, tick3: true, name: 'yew-alch-ironman' });

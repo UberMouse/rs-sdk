@@ -33,7 +33,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | fletch-40 and fletch-70 | 3,657 | measured: c5time5 before-fletch-99 |
 | entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
-| yews to Fletching 99, alched on the spot | 8,383 | measured: c5time5 before-yew-alch, 9,182 less 799 lost to a fault since fixed |
+| yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
 | knight-coins (71,500 coins, to 250,000) | 4,134 | model: 17.3 coins a tick |
@@ -63,7 +63,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
-| **Total** | **280,851** | 152,502 measured, 128,349 modelled |
+| **Total** | **278,268** | 144,119 measured, 134,149 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -72,9 +72,9 @@ Planned and not in the route yet (modelled):
 | Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
 | One shopping leg after the opening: armour, runes, Bronze bars, Shantay passes (HoldingsAudit; covers most of the Slayer prep merge) | -3,400 |
 | Herblore with White berries, Serum 207, split round Slayer, Slayer's herbs (HerbOrder, 19,600: 19,200 to 20,400) | -3,883 |
-| **Total with these** | **268,168** |
+| **Total with these** | **265,585** |
 
-Against 342,000: 280,851 leaves 61,149 (18%) for failures and idle, 268,168 leaves 73,832 (22%). At conductor5's 11% overhead they are 311,700 and 297,700.
+Against 342,000: 278,268 leaves 63,732 (19%) for failures and idle, 265,585 leaves 76,415 (22%). At conductor5's 11% overhead they are 308,900 and 294,800.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

@@ -193,8 +193,8 @@ describe('yew-alch: the axe', () => {
 describe('yew-alch: tick3', () => {
     const target = yewAlch({ tick3: true });
     const chop = target.phases.find(p => p.name === 'chop')!;
-    test('takes plain Logs, keeps them, and chops on the beat without casting', () => {
-        expect(target.kit!.map(k => k.item)).toContain('Logs');
+    test('cuts its plain Logs, keeps them, and chops on the beat without casting', () => {
+        expect(target.phases.map(p => p.name)).toContain('beat-logs');
         expect(typeof chop.params === 'function' ? null : chop.params).toMatchObject({ tick3: true });
         expect(chop.carry).toBeUndefined();
         const v = view({ last: null, extra: ['Logs'] });
