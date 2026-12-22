@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../actions/approach';
-import { EAT_ATTEMPT_TICKS, sendEat } from '../actions/eat';
+import { EAT_ATTEMPT_TICKS, eatDelayLeft, sendEat } from '../actions/eat';
 import {
     PICKPOCKET_APPROACH_TICKS,
     PICKPOCKET_OPTION,
@@ -254,6 +254,8 @@ function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
         }
     }
     if (s.tick < ctx.memory.stunnedUntil + EAT_AFTER_STUN_TICKS || !wantsToEat(s, ctx.params)) return;
+    // Sent inside the delay of the last eat (the low-HP guard's too) it would be dropped, and counted as a failure.
+    if (eatDelayLeft(s) > 0) return;
     const food = foodInInventory(s, ctx.params)!;
     const held = countItemId(s, food.id);
     const sent = yield* sendEat(food);

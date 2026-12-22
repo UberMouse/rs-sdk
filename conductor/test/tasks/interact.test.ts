@@ -776,6 +776,38 @@ describe('interact: an item used on an NPC', () => {
         expect(r.driver.ticksElapsed).toBeLessThan(10);
     });
 
+    test('a bite is not sent inside the delay of the last one', async () => {
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .message('You eat the swordfish.')
+                .series(60),
+            react: (a, s) =>
+                a.type === 'useInventoryItem' && s.tick >= 2
+                    ? st => ({ ...st, inventory: st.inventory.slice(1) })
+                    : undefined,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(1);
+    });
+
+    test('a bite with an expected message waits the delay out too, and takes the slot the pack then shows', async () => {
+        const fish = world()
+            .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+            .message('You eat the swordfish.');
+        const sent: BotAction[] = [];
+        await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$', expect: 'You eat' },
+            timeline: fish.series(40).map((s, i) => (i ? { ...s, inventory: s.inventory.slice(1) } : s)),
+            react: (a, s) => {
+                sent.push({ ...a, reason: `${s.tick}` });
+                return undefined;
+            },
+        });
+        expect(sent[0]).toMatchObject({ slot: 1, reason: '2' });
+    });
+
     test('a bite taken without the expected message is not taken twice', async () => {
         const r = await simulate(interact, {
             params: { target: 'item', name: '^Swordfish$', option: '^Eat$', expect: 'never said' },

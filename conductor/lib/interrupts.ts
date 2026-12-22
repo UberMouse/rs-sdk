@@ -5,7 +5,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
 import type { ActionContext } from '../actions/context';
 import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } from '../actions/dismiss';
-import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
+import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
 import { sureFirst } from './food';
@@ -27,7 +27,7 @@ const DEATH_REASON_MESSAGES = 3;
 const MAX_EATS_PER_EPISODE = 8;
 /** Eats re-sent within one low-HP episode after the server ignored one while the player was held. */
 const MAX_HELD_RETRIES = 3;
-/** Eats re-sent within one low-HP episode when an eat under fire showed no effect (the server's 2-tick eat delay); not counted against MAX_EATS_PER_EPISODE. */
+/** Eats re-sent when one under fire, or right after another, showed no effect; not counted against MAX_EATS_PER_EPISODE. */
 const MAX_FIRE_RETRIES = 3;
 /** Eats re-sent after the client refused the send (a slot the last eat just emptied, seen through a lagging state), each after a tick for the state to catch up. */
 const MAX_REFUSED_RETRIES = 2;
@@ -208,6 +208,12 @@ function* closeBoxes(run: GuardRun): Op<string | null> {
     return r.ok ? null : r.message;
 }
 
+/** The state now, or with food held the first one on which the server takes an eat (eatDelayLeft). */
+function* eatable(run: GuardRun): Op<BotWorldState> {
+    const s = run.state();
+    return yield* ticks(findFood(s) ? eatDelayLeft(s) : 0);
+}
+
 interface LowHpEpisode {
     /** HP when the guard last ran, to tell whether the bot is still losing HP. */
     lastHp: number | null;
@@ -237,8 +243,9 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
     episode: () => ({ lastHp: null, startHp: null, eats: 0, regenTicks: 0, blocked: null }),
     when: s => lowForAttackers(s),
     *run(_fired, run, episode) {
-        // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now.
-        const s = yield* ticks(0);
+        // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now, or, with food,
+        // on the first one the server takes an eat on.
+        const s = yield* eatable(run);
         if (!lowForAttackers(s)) return;
         const p = s.player;
         const where = `hp ${p?.hp}/${p?.maxHp} at (${p?.worldX},${p?.worldZ})`;
@@ -281,50 +288,52 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
             };
         let eaten = food;
         let from = p;
-        // Under fire a dead 13-tick wait is the worst case: try short and send again (an eat within 2 ticks of the last is ignored).
-        // The same holds for a second eat of the episode, sent right after one that landed with HP still under the line.
-        const fire = underFire(s);
-        const quick = fire || episode.eats > 1;
-        const maxTries = quick ? MAX_FIRE_RETRIES : 0;
-        let r = yield* eat(run, food, quick ? EAT_ATTEMPT_TICKS : undefined);
-        for (let tries = 0; !r.ok && r.reason === 'timeout' && tries < maxTries; tries++) {
-            const now = run.state();
-            const f = findFood(now);
-            if (!f || !lowForAttackers(now)) break;
-            eaten = f;
-            r = yield* eat(run, f, EAT_ATTEMPT_TICKS);
-        }
-        // A refused send (client_rejected) means the slot was already emptied by an eat the state has not shown yet:
-        // look again a tick later and eat from the food the state then shows.
-        for (let tries = 0; !r.ok && r.reason === 'send-failed' && tries < MAX_REFUSED_RETRIES; tries++) {
-            const now = yield* ticks(1);
-            if (!lowForAttackers(now)) {
-                yield* log(`low hp: ${where}: refused eat, HP recovered`);
-                return;
-            }
-            const f = findFood(now);
-            if (!f) return { fail: `${where}, no food`, code: 'low-hp' };
-            eaten = f;
-            r = yield* eat(run, f, EAT_ATTEMPT_TICKS);
-        }
-        // The server ignores an eat while a movement script holds the player (an agility obstacle): when
-        // the eat showed no effect and the player moved or animated during that attempt, wait the hold
-        // out and retry. Never under fire: a fight animates the player, and waiting there only costs HP.
-        // These retries are bounded by MAX_HELD_RETRIES, apart from MAX_EATS_PER_EPISODE.
+        // Under fire a dead 13-tick wait is the worst case: try short and send again. The same for a second eat of the
+        // episode, and for one after a refused send (client_rejected: the slot was emptied by an eat the state had not
+        // shown yet; a tick later it does). Fire that starts during a long wait ends it.
+        let quick = episode.eats > 1;
+        const bite = (f: InventoryItem) =>
+            quick || underFire(run.state()) ? eat(run, f, EAT_ATTEMPT_TICKS) : eat(run, f, undefined, underFire);
+        let r = yield* bite(food);
+        let ignored = 0;
+        let refused = 0;
         let retries = 0;
-        for (; !r.ok && r.reason === 'timeout' && retries < MAX_HELD_RETRIES; retries++) {
-            const now = run.state();
-            if (!lowForAttackers(now) || underFire(now) || !wasHeld(from, now.player)) break;
+        while (!r.ok) {
+            const seen = run.state();
+            if (r.reason === 'send-failed' && refused < MAX_REFUSED_RETRIES) {
+                refused++;
+                quick = true;
+                yield* ticks(1);
+            } else if (r.reason !== 'timeout' || !lowForAttackers(seen)) break;
+            else if ((quick || underFire(seen)) && ignored < MAX_FIRE_RETRIES) ignored++;
+            // The server ignores an eat while a movement script holds the player (an agility obstacle): when the eat
+            // showed no effect and the player moved or animated during that attempt, wait the hold out and retry.
+            // Never under fire: a fight animates the player, and waiting there only costs HP.
+            // These retries are bounded by MAX_HELD_RETRIES, apart from MAX_EATS_PER_EPISODE.
+            else if (!underFire(seen) && retries < MAX_HELD_RETRIES && wasHeld(from, seen.player)) {
+                retries++;
+                yield* log(
+                    `low hp: eat ignored while held at (${seen.player?.worldX},${seen.player?.worldZ}); waiting`,
+                );
+                const ended = yield* waitHoldEnd();
+                yield* log(`low hp: hold ${ended ? 'ended' : 'still going'}; eating again (retry ${retries})`);
+                quick = false;
+                from = run.state().player;
+            } else break;
+            const now = yield* eatable(run);
+            if (!lowForAttackers(now)) break;
             const f = findFood(now);
-            if (!f) break;
-            yield* log(`low hp: eat ignored while held at (${now.player?.worldX},${now.player?.worldZ}); waiting`);
-            const ended = yield* waitHoldEnd();
-            yield* log(`low hp: hold ${ended ? 'ended' : 'still going'}; eating again (retry ${retries + 1})`);
+            // The last food is gone: the guard's next run says what a bot without any does.
+            if (!f) return;
             eaten = f;
-            from = run.state().player;
-            r = yield* eat(run, f);
+            r = yield* bite(f);
         }
         if (!r.ok) {
+            // The line falls when an attacker drops off, and HP may rise by itself: an eat no longer needed is no failure.
+            if (!lowForAttackers(run.state())) {
+                yield* log(`low hp: ${where}: eat of ${eaten.name} did not land, HP no longer low`);
+                return;
+            }
             const after = retries > 0 ? ` (after ${retries} held retries)` : '';
             return { fail: `${where}: could not eat ${eaten.name}: ${r.message}${after}`, code: 'low-hp' };
         }
