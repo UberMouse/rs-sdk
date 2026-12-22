@@ -354,6 +354,8 @@ export interface SaveSummary {
     position: { x: number; z: number; level: number };
     /** Base levels from XP, for skills above 1. */
     levels: Record<string, number>;
+    /** Current (boosted or drained) levels: the hit points left and the prayer points among them. */
+    current: Record<string, number>;
     inventory: SaveItem[];
     worn: SaveItem[];
     bank: SaveItem[];
@@ -407,9 +409,11 @@ export function decodeSave(bytes: Uint8Array): SaveSummary {
     const position = { x: g2(), z: g2(), level: g1() };
     pos += APPEARANCE_AND_ENERGY_BYTES;
     const levels: Record<string, number> = {};
+    const current: Record<string, number> = {};
     for (const skill of STATS) {
         const level = levelForXp(g4s());
-        g1(); // current (boosted or drained) level
+        const now = g1();
+        if (skill) current[skill] = now;
         if (skill && level > 1) levels[skill] = level;
     }
     const varps: Record<number, number> = {};
@@ -451,6 +455,7 @@ export function decodeSave(bytes: Uint8Array): SaveSummary {
         saveVersion,
         position,
         levels,
+        current,
         inventory: invs.get(INV.inv) ?? [],
         worn: invs.get(INV.worn) ?? [],
         bank: invs.get(INV.bank) ?? [],

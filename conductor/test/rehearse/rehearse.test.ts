@@ -1,32 +1,36 @@
 // One quick rehearsal, so that the model keeps up with the runner and the tasks' params; the real sets run through
 // tools/rehearse.ts (`--check` holds the model against recorded runs).
 import { expect, test } from 'bun:test';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import zanaris from '../../../wiki/quest-facts/zanaris.json';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
+import { REPO_ROOT } from '../../lib/env';
+import type { Leg, RouteDef } from '../../lib/route';
 import lostCity from '../../plans/lost-city';
-import { questOf, rehearseCase } from '../../rehearse/cases';
+import { kindOf, questOf, restartCases } from '../../rehearse/cases';
 import { holds } from '../../rehearse/conditions';
 import { Game } from '../../rehearse/game';
-import { heardAt } from '../../rehearse/heard';
+import { asksFor, heardAt } from '../../rehearse/heard';
+import { learn } from '../../rehearse/learned';
+import type { RecordedPhase, Snap } from '../../rehearse/recorded';
+import { legsWithSaves } from '../../rehearse/route';
 import { startsOf } from '../../rehearse/starts';
 
 const facts = zanaris as unknown as QuestFacts;
 
-// From the Dramen tree on: a plain case of the whole quest plans walks over half the map.
-test('Lost City rehearses to done from the Dramen tree', async () => {
-    expect(questOf(lostCity)).toBe('zanaris');
+/** The account of the plan's first start, at the Dramen tree. */
+const atTree = () => {
     const [packed] = startsOf(lostCity, facts);
-    const start = {
+    return {
         ...packed!,
         at: { x: 2860, z: 9736, level: 0 },
         stage: facts.stages.zanaris_spirit_defeated!,
         held: { ...packed!.held, bronze_axe: 1 },
         said: ['With the Tree Spirit defeated you can now chop the tree.'],
     };
-    const c = await rehearseCase(lostCity, facts, [start], 1, []);
-    expect(c.failure).toBeNull();
-    expect(c.game.stage).toBe(facts.complete);
-});
+};
 
 test('a script condition reads as it holds, and as null when it cannot be read', () => {
     const game = {
@@ -47,25 +51,81 @@ test('a script condition reads as it holds, and as null when it cannot be read',
 
 const SHAMUS = 'quests/quest_zanaris/scripts/shamus.rs2:46';
 
-test('what a talk shows before the server saves the stage leaves out what it shows after', () => {
-    expect(heardAt(SHAMUS, true).at(-1)).toContain('running a ship from Port Sarim');
+test('what a talk shows is read from the script up to its end', () => {
     expect(heardAt(SHAMUS).at(-1)).toBe('The leprechaun magically disappears.');
 });
 
-test('a talk cut short is read and makes no step; the next one makes it', () => {
-    const [start] = startsOf(lostCity, facts);
-    const game = new Game(
-        facts,
-        { ...start!, at: { x: 3148, z: 3203, level: 0 }, stage: 1, held: { bronze_axe: 1 } },
-        () => 0.5,
-    );
-    const talk = () => game.run('talk', { npc: '^Shamus$', choices: ['How does it fit'] });
-    expect(game.run('interact', { target: 'loc', name: '^Tree$', option: '^Chop$' })).toBeNull();
-    game.cuts = true;
-    talk();
-    expect([game.cut, game.stage]).toEqual([true, 1]);
-    expect(game.said.join(' ')).toContain('Port Sarim');
-    game.cuts = false;
-    expect(talk()).toBeNull();
-    expect([game.cut, game.stage]).toEqual([false, 2]);
+// From the Dramen tree on: the whole quest plans walks over half the map.
+test('the plan killed at each phase boundary comes to the same end', async () => {
+    expect(questOf(lostCity)).toBe('zanaris');
+    const [plain, ...restarts] = await restartCases(lostCity, facts, atTree());
+    expect(plain!.failure).toBeNull();
+    expect(plain!.game.stage).toBe(facts.complete);
+    expect(restarts.length).toBe(plain!.result.phases.length - 1);
+    expect(restarts.map(c => c.failure)).toEqual(restarts.map(() => null));
+});
+
+const stuck = (tile: number, stage: number) => kindOf({ phase: 'walk', reason: `stuck at ${tile} (stage ${stage})` });
+
+test('failures of one kind differ in their numbers, not in their stage', () => {
+    expect(stuck(3200, 2)).toBe(stuck(3201, 2));
+    expect(stuck(3200, 2)).not.toBe(stuck(3200, 3));
+});
+
+test('an answer the script asks for somewhere is found, another is not', () => {
+    const door = ['quests/quest_elena/scripts/doors.rs2:1'];
+    expect(asksFor(door, [/check anyway/i])).toBe(true);
+    expect(asksFor(door, [/check anyway/i, /no such answer/])).toBe(false);
+});
+
+const snap = (held: Record<string, number>, x: number): Snap => ({
+    ...atTree(),
+    at: { x, z: 3235, level: 0 },
+    held,
+    worn: [],
+    tab: 'started',
+    xp: 0,
+    talks: false,
+    asks: false,
+    said: [],
+});
+
+const blow = (run: string, whistles: number, to: number): RecordedPhase => ({
+    run,
+    phase: 'blow-in',
+    task: 'interact',
+    params: {},
+    status: 'done',
+    reason: '',
+    start: snap({ magic_whistle: whistles }, 2741),
+    ends: [snap({ magic_whistle: whistles }, to)],
+    unsettled: false,
+    raised: [],
+});
+
+test('of recorded runs of one act, the one that held what the bot holds answers', () => {
+    const runs = [blow('a', 2, 2806), blow('b', 1, 2678)];
+    const lands = (whistles: number, except?: string) => {
+        const game = new Game(facts, snap({ magic_whistle: whistles }, 2741), () => 0);
+        return learn(runs, except)('interact', {}, game)?.at.x;
+    };
+    expect([lands(2), lands(1)]).toEqual([2806, 2678]);
+    expect(lands(2, 'a')).toBe(2678);
+});
+
+test('a leg starts from its own save, with the quests before it done and its own not begun', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rehearse-'));
+    try {
+        cpSync(
+            join(REPO_ROOT, 'conductor/saves/agility-gnome.sav'),
+            join(dir, '2026-01-01T00-00-00-000Z-before-b.sav'),
+        );
+        const legs = ['a', 'b', 'c'].map(name => ({ name })) as Leg[];
+        const quest = { a: 'zanaris', b: 'elena', c: 'arthur' } as Record<string, string>;
+        const found = legsWithSaves({ name: 'r', legs } as RouteDef, dir, leg => quest[leg.name]);
+        expect(found.map(f => f.leg.name)).toEqual(['b']);
+        expect(found[0]!.start.quests).toMatchObject({ zanaris: 'done', elena: 'none' });
+    } finally {
+        rmSync(dir, { recursive: true });
+    }
 });

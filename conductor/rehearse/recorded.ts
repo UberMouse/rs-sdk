@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
-import { readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
+import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { loadTask } from '../lib/catalog';
 import { configName } from '../lib/packs';
 import { seededRng } from '../lib/plan-equiv';
@@ -12,13 +12,18 @@ import { type QuestProgress, questProgress } from '../lib/quests';
 import type { TaskDef } from '../lib/task';
 import { botRunDirs } from '../tools/lib/history';
 import { type At, isFood, near, objName } from './data';
-import { Game, type Shape } from './game';
+import { Game, type Learned, type Shape } from './game';
 
 type Bag = Record<string, number>;
-interface Snap extends Shape {
+export interface Snap extends Shape {
     held: Bag;
     worn: string[];
     tab: QuestProgress | null;
+    /** All experience together. */
+    xp: number;
+    /** A dialog is open, and it is a question. */
+    talks: boolean;
+    asks: boolean;
 }
 export interface RecordedPhase {
     run: string;
@@ -53,6 +58,9 @@ const snap = (s: BotWorldState, quest: string, name: string): Snap => ({
     worn: Object.keys(bag(s.equipment)),
     said: s.recentDialogs.flatMap(d => d.text),
     tab: questProgress(s, quest),
+    xp: s.skills.reduce((n, k) => n + k.experience, 0),
+    talks: s.dialog.isOpen,
+    asks: s.dialog.isOpen && s.dialog.options.length > 1,
 });
 
 /** The runner keeps the plan's kit through every bank visit (lib/plan/kit.ts keepKit); old headers have the plan's own list. */
@@ -61,6 +69,16 @@ function withKit(params: Record<string, unknown>, kit: readonly RegExp[], start:
     if (!keep) return params;
     const held = Object.keys(start.held).map(objName);
     return { ...params, depositAllExcept: [...keep, ...held.filter(n => kit.some(k => k.test(n)))] };
+}
+
+/** A recording, or null for one a live run has only just begun or a clean-up has removed. */
+function whole(file: string): ReturnType<typeof readRecording> | null {
+    try {
+        return readRecording(file);
+    } catch (e) {
+        if (e instanceof EmptyRecordingError || (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw e;
+    }
 }
 
 /** Every phase run of `plan` under `root` whose recording is still there, the oldest run first; `unread` counts those whose params no longer parse. */
@@ -103,7 +121,9 @@ export async function recordedPhases(
             for (const e of events.filter(x => x.type === 'phase-start')) {
                 const file = recordingFile(join(dir, `${e.runId}.ndjson`));
                 if (!existsSync(file)) continue;
-                const { header, records } = readRecording(file);
+                const read = whole(file);
+                if (!read) continue;
+                const { header, records } = read;
                 const decoder = new StateDecoder();
                 let first: BotWorldState | undefined;
                 let last: BotWorldState | undefined;
@@ -153,16 +173,6 @@ export async function recordedPhases(
     return { runs: out, unread };
 }
 
-/** The accounts the plan's recorded runs that began the quest started from. */
-export function recordedStarts(runs: readonly RecordedPhase[]): Shape[] {
-    const first = runs.filter((r, i) => runs[i - 1]?.run !== r.run && r.start.tab === 'none');
-    // The bank is known from the first phase that opened it.
-    return first.map(({ start: { tab: _t, ...shape }, run }) => ({
-        ...shape,
-        bank: runs.find(r => r.run === run && Object.keys(r.start.bank ?? {}).length)?.start.bank ?? {},
-    }));
-}
-
 const apart = (a: At, b: At) => (a.level === b.level ? near(a, b) : Infinity);
 const loose = (o: string) => o === 'coins' || isFood(o);
 /** What of a state the model must come to: the pack without food and coins, what is worn, the quest tab. */
@@ -180,7 +190,7 @@ export const UNSEEN = 'unseen';
 const SEEDS = 12;
 const ARRIVED = 16;
 /** Why the model cannot come to what a recorded phase run came to, null when it can, UNSEEN when the run shows nothing. Throws NotModelled for a task it lacks. */
-export function refuted(r: RecordedPhase, facts: QuestFacts): string | null {
+export function refuted(r: RecordedPhase, facts: QuestFacts, learned?: Learned): string | null {
     const wants = r.ends.map(e => ({ is: outcome(e), at: e.at }));
     // A run that did not end done, or that was run again, may have ended with nothing yet to see.
     if ((r.status !== 'done' || r.unsettled) && outcome(r.start) === wants[0]!.is) return UNSEEN;
@@ -192,7 +202,7 @@ export function refuted(r: RecordedPhase, facts: QuestFacts): string | null {
     const seen = new Set<string>();
     for (const stage of stages)
         for (let seed = 1; seed <= SEEDS; seed++) {
-            const g = new Game(facts, { ...r.start, stage }, seededRng(seed));
+            const g = new Game(facts, { ...r.start, stage }, seededRng(seed), learned);
             for (const npc of r.raised) {
                 const kills = Object.values(facts.steps).some(s => s.act.k === 'kill' && s.act.npc === npc);
                 g.live.push({ npc, at: { ...g.at }, until: 1000, fights: kills });

@@ -4,6 +4,7 @@
 import type { BotAction, BotWorldState } from '../../sdk/types';
 
 import type { Act, QuestFacts, Raise, Step, Way } from '../../wiki/world/quest-facts/types';
+import { prayerIndex, PRAYERS } from '../actions/prayer';
 import { TELEPORTS, type TeleportName } from '../actions/teleport';
 import { type Account, accountOf, meetsToken } from '../lib/account';
 import { nearestBank } from '../lib/banks';
@@ -13,7 +14,7 @@ import { JOURNAL_INTERFACE } from '../lib/journal-memory';
 import { configId, objInfo } from '../lib/packs';
 import { isSlotName, WORN_SLOTS } from '../tasks/items';
 import { baseState } from '../lib/plan-coverage';
-import { QUESTS } from '../lib/quests';
+import { QUESTS, type QuestProgress } from '../lib/quests';
 import { planWay } from '../lib/walk-graph';
 import { WORLD } from '../lib/world-index';
 import { holds, value } from './conditions';
@@ -21,6 +22,7 @@ import {
     allMoves,
     type At,
     dropChance,
+    dropOf,
     forbidden,
     isFood,
     locName,
@@ -35,7 +37,7 @@ import {
     optionsOf,
     placed,
 } from './data';
-import { heardAt, npcLeaves } from './heard';
+import { asksFor, dropsAtDeath, heardAt, madeAt, npcLeaves, scriptOf } from './heard';
 
 interface Live {
     npc: string;
@@ -57,6 +59,10 @@ export interface Shape {
     worn?: string[];
     bank?: Record<string, number>;
     hp?: number;
+    /** Current levels where they are not the base ones: drained Prayer. */
+    current?: Record<string, number>;
+    /** The other quests as the tab shows them; default done. */
+    quests?: Record<string, QuestProgress>;
     /** Dialog lines the client still shows. */
     said?: string[];
 }
@@ -64,18 +70,61 @@ export interface Shape {
 type Did =
     | { k: 'npc'; npc: string; op: number; at: At }
     | { k: 'loc'; loc: string; op: number; at: At }
-    | { k: 'item'; obj: string }
+    | { k: 'item'; obj: string; op: number }
     | { k: 'ground'; obj: string }
     | { k: 'kill'; npc: string }
     | { k: 'use'; item: string; on: { npc: string } | { loc: string; at: At } | { obj: string } };
 /** A task's params, already through its own schema; the tasks do not export their types. */
 type Params = Record<string, any>;
 
+/** What a recorded run of a task with the same params came to, for what no quest fact knows (rehearse/learned.ts). */
+export interface Effect {
+    loses: Record<string, number>;
+    gains: Record<string, number>;
+    off: string[];
+    on: string[];
+    /** Levels gained, by skill; `trains` when any experience was. */
+    levels: Record<string, number>;
+    trains: boolean;
+    at: At;
+    /** A dialog was open at the end, and it was a question. */
+    talks: boolean;
+    asks: boolean;
+    /** Why the run failed, if it did. */
+    fails: string | null;
+    said: string[];
+}
+export type Learned = (task: string, params: unknown, game: Game, phase?: string) => Effect | null;
+
+/** Facts of no quest: a plan whose goal is a level or a bank count. */
+export const NO_QUEST = {
+    id: '',
+    varp: '',
+    complete: Infinity,
+    stages: {},
+    steps: {},
+    flags: {},
+    items: {},
+    notRead: [],
+} as unknown as QuestFacts;
+
 /** A task the model does not play: the plan cannot be rehearsed past it. */
 export class NotModelled extends Error {}
 
 const DEFAULT_LEVEL = 70;
+/** What a fight under a protection prayer takes of the prayer points, about. */
+const PRAYER_A_FIGHT = 10;
+const COLOURS = { none: 0xff0000, started: 0xffff00, done: 0x00ff00 } as const;
 const VIEW = 14;
+/** The Drop option of a held item. */
+const DROP = 5;
+/** Ticks a waited-for npc stands before it walks on. */
+const STROLL = 10;
+/** How far an npc is from its spawn after its nth walk: 0 at first, then anything up to 4 tiles, the same each time. */
+const stroll = (npc: string, n: number) =>
+    n === 0 ? 0 : (([...npc].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) + (n + 100) * 7919) % 9) - 4;
+/** Game time a killed npc of the map is gone for. */
+const RESPAWN = 60;
 /** Kills after which a hunt for a drop is given up. */
 const MAX_KILLS = 200;
 const re = (s: unknown) => new RegExp(String(s), 'i');
@@ -94,26 +143,39 @@ const isOf = (configs: typeof npcs, fact: string, name: string) =>
 const opOf = (n: Live, option: unknown) =>
     optionsOf(npcs.get(n.npc)).find(o => re(option ?? '^Talk').test(o.text))?.opIndex ?? 0;
 
+/** A script may name the tile a door opens onto (Baxtorian's second door): a loc of the same config a tile off is it. */
+const beside = (a: At, b: At) => a.level === b.level && near(a, b) <= 1;
+
 /** Whether what was done is the act a fact names. */
 function fits(a: Act, d: Did): boolean {
     if (a.k !== d.k) return false;
     if (a.k === 'npc' && d.k === 'npc') return isOf(npcs, a.npc, d.npc) && a.op === d.op;
     if (a.k === 'kill' && d.k === 'kill') return isOf(npcs, a.npc, d.npc);
     if (a.k === 'loc' && d.k === 'loc')
-        return isOf(locs, a.loc, d.loc) && a.op === d.op && (!a.at || near(a.at, d.at) === 0);
-    if (a.k === 'item' && d.k === 'item') return isOf(objs, a.obj, d.obj);
+        return isOf(locs, a.loc, d.loc) && a.op === d.op && (!a.at || beside(a.at, d.at));
+    if (a.k === 'item' && d.k === 'item') return isOf(objs, a.obj, d.obj) && a.op === d.op;
     if (a.k === 'ground' && d.k === 'ground') return a.obj === d.obj;
     if (a.k !== 'use' || d.k !== 'use' || (a.items && !a.items.includes(d.item))) return false;
     if ('npc' in a.on) return 'npc' in d.on && isOf(npcs, a.on.npc, d.on.npc);
-    if ('loc' in a.on)
-        return 'loc' in d.on && isOf(locs, a.on.loc, d.on.loc) && (!a.on.at || near(a.on.at, d.on.at) === 0);
+    if ('loc' in a.on) return 'loc' in d.on && isOf(locs, a.on.loc, d.on.loc) && (!a.on.at || beside(a.on.at, d.on.at));
     return 'obj' in a.on && 'obj' in d.on && a.on.obj === d.on.obj;
 }
-/** Whether the act of a fact is on the same target, whatever the option or item. */
+/** Whether the act of a fact is on the same target, whatever the option. */
 const about = (a: Act, d: Did): boolean =>
+    (d.k !== 'npc' && d.k !== 'loc' && fits(a, d)) ||
     (d.k === 'npc' && a.k === 'npc' && isOf(npcs, a.npc, d.npc)) ||
     (d.k === 'loc' && a.k === 'loc' && isOf(locs, a.loc, d.loc));
 
+/** The open form of a closed cupboard, chest, drawer or manhole: as its config names it, or as they are named. */
+const otherOf = (loc: string): string | undefined => {
+    // A door is gone through, not looked into (see wentThrough).
+    if (/^(door|gate)$/i.test(locName(loc))) return undefined;
+    if (locs.has(`${loc}_open`)) return `${loc}_open`;
+    if (!/closed|shut/.test(`${loc} ${locs.get(loc)?.category?.[0] ?? ''}`)) return undefined;
+    const named = locs.get(loc)?.param?.flatMap(p => /_other,(\w+)$/.exec(p)?.[1] ?? [])[0];
+    const guess = loc.replace(/closed|shut/, 'open');
+    return named ?? (guess !== loc && locs.has(guess) ? guess : undefined);
+};
 const slot = (o: string) => objs.get(o)?.wearpos?.[0];
 /** The worn slot of an obj, by the config's name for it. */
 const SLOTS: Record<string, number> = {
@@ -142,15 +204,19 @@ export class Game {
     bank: Map<string, number>;
     hp: number;
     live: Live[] = [];
+    /** Npcs of the map killed a moment ago, until they are back. */
+    private dead: Live[] = [];
     ground: { obj: string; at: At }[] = [];
+    /** Where the bot lit a fire. */
+    private fire: At | null = null;
+    private readonly praying = new Set<number | undefined>();
     clock = 0;
     lastHit = -1;
     deaths = 0;
-    /** Set for one act: a talk that would make a step stops just before it. `cut`: it did. */
-    cuts = false;
-    cut = false;
     said: string[];
     readonly levels: Record<string, number>;
+    readonly current: Record<string, number>;
+    private readonly quests: Record<string, QuestProgress>;
     /** The quest's other vars, as its steps have set them. */
     readonly vars = new Map<string, number>();
     /** What the model took for granted: conditions it cannot read, acts no fact knows. */
@@ -158,11 +224,29 @@ export class Game {
     /** What the published state shows besides the world: an open bank or journal, a dialog left open. */
     shows: 'bank' | 'journal' | 'dialog' | null = null;
     private readonly fresh: boolean;
+    /** What was done to open the dialog that waits for an answer. */
+    private waiting: Did | null = null;
+    /** The open dialog is a question. */
+    private asked = false;
+    /** Experience of runs that came to no level: it only shows that some was gained. */
+    private xp = 0;
+    /** The run has more of the same to do: run it again a tick later. */
+    unfinished = false;
+    /** Cupboards, chests and drawers opened, by their closed form. */
+    private readonly opened = new Set<string>();
+    /** How often the npcs in view have walked since the bot came, and the ticks of the wait under way. */
+    private strolls = 0;
+    private waited = 0;
+    /** The act under way has done all it does: it has put the bot elsewhere, or opened something. */
+    private went = false;
+    /** The act under way is one no fact knows: a recorded run may. */
+    private unknown = false;
 
     constructor(
         readonly facts: QuestFacts,
         shape: Shape,
         readonly rng: () => number,
+        private readonly learned: Learned = () => null,
     ) {
         this.said = [...(shape.said ?? [])];
         this.at = { ...shape.at };
@@ -171,6 +255,8 @@ export class Game {
         this.levels = Object.fromEntries(
             baseState(1).skills.map(s => [s.name, shape.levels?.[s.name] ?? DEFAULT_LEVEL]),
         );
+        this.current = { ...shape.current };
+        this.quests = shape.quests ?? {};
         this.held = new Map(Object.entries(shape.held ?? {}));
         this.worn = [...(shape.worn ?? [])];
         this.bank = new Map(Object.entries(shape.bank ?? {}));
@@ -231,14 +317,31 @@ export class Game {
     /** Npcs in view: those a script raised or that are on the bot, and the map's spawns. */
     around(): Live[] {
         this.live = this.live.filter(n => n.until > this.clock);
+        this.dead = this.dead.filter(d => d.until > this.clock);
+        const down = [...this.dead];
         const spawns = WORLD.npcSpawns
             .filter(s => s.centre.level === this.at.level && near(s.centre, this.at) <= VIEW)
+            .filter(s => {
+                const i = down.findIndex(d => d.npc === s.config && d.at === s.centre);
+                if (i >= 0) down.splice(i, 1);
+                return i < 0;
+            })
             .map(s => ({ npc: s.config, at: s.centre as At, until: Infinity, fights: false }));
         const raised = this.live.filter(l => l.fights || (l.at.level === this.at.level && near(l.at, this.at) <= VIEW));
         return [...raised, ...spawns];
     }
+    /** The tile an npc is on now: beside the bot it fights, else as far from its spawn as it has walked. */
+    private stands(n: Live): { x: number; z: number } {
+        if (n.fights) return { x: this.at.x + 1, z: this.at.z };
+        return { x: n.at.x + stroll(n.npc, this.strolls), z: n.at.z + stroll(n.npc, -this.strolls) };
+    }
     foes(): Live[] {
         return this.live.filter(n => n.fights && n.until > this.clock);
+    }
+
+    /** The floor of a spot that names none: the bot's own when it is there, else the ground. */
+    private floorOf(a: { x: number; z: number; level?: number; radius?: number }): number {
+        return a.level ?? (near(this.at, a) <= (a.radius ?? 0) + VIEW ? this.at.level : 0);
     }
 
     /** Walks as the live walker plans it; the reason when there is no way. */
@@ -266,12 +369,31 @@ export class Game {
             if (way === null) return `no way from (${this.at.x},${this.at.z}) to (${dest.x},${dest.z})`;
             this.clock += way.ticks;
             const from = this.at;
+            if (near(from, dest) > VIEW) this.strolls = 0;
             // What was on the bot is outrun.
             if (near(from, dest) > 10) this.live = this.live.filter(l => !l.fights);
             this.at = { ...way.at };
+            this.wentThrough(from);
             this.hunt(from, this.at);
         }
         return null;
+    }
+    /** A door the walker opens on its way makes the quest's step, too: one that puts the player where the walk ended. */
+    private wentThrough(from: At): void {
+        const s = Object.values(this.facts.steps).find(
+            ({ from: at, act, say, does, needs }) =>
+                act.k === 'loc' &&
+                act.opName === 'Open' &&
+                !say.length &&
+                at.includes(this.stage) &&
+                does.lands?.level === this.at.level &&
+                near(does.lands, this.at) <= 3 &&
+                near(does.lands, from) > 3 &&
+                this.meets(needs),
+        );
+        if (!s) return;
+        this.effects(s);
+        this.stage = s.to;
     }
     /** Npcs that hunt 3 tiles or further get on a bot that passes them, half of the time. */
     private hunt(a: At, b: At): void {
@@ -326,8 +448,20 @@ export class Game {
     }
     private kill(f: Live): void {
         this.live = this.live.filter(l => l !== f);
+        this.dead.push({ ...f, until: this.clock + RESPAWN });
         const did: Did = { k: 'kill', npc: f.npc };
-        if (!this.made(did, [])) this.source(did, []);
+        if (this.made(did, []) || this.source(did, []) !== false) return;
+        if (!this.asks(did)) {
+            // What such a fight ends in, only a recorded one knows (the Titan's: it throws the bot out).
+            this.unknown = this.ways().some(w => w.act.k === 'kill' && w.act.npc === f.npc);
+            return;
+        }
+        // The fight ends in a question of somebody's, for a later run to answer (`continue`).
+        this.waiting = did;
+        this.asked = true;
+        this.shows = 'dialog';
+        const [ends] = Object.values(this.facts.steps).filter(e => e.from.includes(this.stage) && fits(e.act, did));
+        for (const s of ends?.does.spawns ?? []) this.raise(s.npc, s, false);
     }
 
     // ---- the quest ----
@@ -335,12 +469,12 @@ export class Game {
         const a = accountOf(this.state(0));
         return { ...a, met: new Set([...(a.met ?? []), `quest:${this.facts.id}>=${this.stage}`]) };
     }
-    private holds(text: string): boolean | null {
+    private holds(text: string, stage = this.stage): boolean | null {
         return holds(text, {
-            varp: name => (name === this.facts.varp ? this.stage : (this.vars.get(name) ?? (this.fresh ? 0 : null))),
+            varp: name => (name === this.facts.varp ? stage : (this.vars.get(name) ?? (this.fresh ? 0 : null))),
             held: obj => this.held.get(obj) ?? 0,
             free: () => this.free(),
-            npc: name => this.around().some(n => n.npc === name),
+            npc: (name, r = VIEW) => this.around().some(n => n.npc === name && near(this.stands(n), this.at) <= r),
         });
     }
     private meets(n: Step['needs']): boolean {
@@ -379,13 +513,12 @@ export class Game {
         }
         return next;
     }
+    /** The way is open but for the answers. */
+    private opensBut(way: Way, d: Did): boolean {
+        return way.from.includes(this.stage) && fits(way.act, d) && this.meets(way.needs);
+    }
     private open(way: Way, d: Did, say: readonly RegExp[]): boolean {
-        return (
-            way.from.includes(this.stage) &&
-            fits(way.act, d) &&
-            this.answers(way, say) !== null &&
-            this.meets(way.needs)
-        );
+        return this.opensBut(way, d) && this.answers(way, say) !== null;
     }
     /**
      * Makes the step the act fits at this stage, if what it needs holds; whether one was made. Of several, the one with
@@ -396,26 +529,30 @@ export class Game {
             .filter(e => this.open(e, d, say))
             .sort((a, b) => b.say.length - a.say.length);
         if (!s) return false;
-        if (this.cuts && d.k === 'npc') {
-            this.cut = true;
-            this.said.push(...heardAt(s.src, true));
-            return true;
-        }
         const left = say.slice(this.answers(s, say)!);
         this.effects(s);
         this.stage = s.to;
         if (d.k === 'npc' && left.length) this.made(d, left);
         return true;
     }
-    private effects({ does, act, src }: Pick<Step, 'does' | 'act' | 'src'>): void {
+    private effects(s: Pick<Step, 'does' | 'act' | 'src'> & Partial<Pick<Step, 'to' | 'trigger'>>): void {
+        const { does, act } = s;
+        const src = this.srcOf(s);
         for (const [o, n] of Object.entries(does.takes ?? {})) this.take(o, n);
         for (const [o, n] of Object.entries(does.gives ?? {})) this.give(o, n);
         for (const d of does.drops ?? []) this.ground.push({ obj: d.obj, at: d.at ?? this.at });
-        for (const s of does.spawns ?? []) this.raise(s.npc, s, false);
+        for (const up of does.spawns ?? []) this.raise(up.npc, up, false);
         for (const [v, to] of Object.entries(does.sets ?? {})) this.set(v, to);
         if (does.lands) this.at = { ...does.lands };
-        this.said.push(...heardAt(src));
+        this.went ||= does.lands !== undefined;
+        // The stage is written by now: the branches after it are asked of the new one.
+        this.said.push(...heardAt(src, t => this.holds(t, s.to) === false));
         if (act.k === 'npc' && npcLeaves(src)) this.live = this.live.filter(l => l.npc !== act.npc);
+    }
+    /** The script line that makes a step. */
+    private srcOf({ src, trigger, to }: Pick<Step, 'src'> & Partial<Pick<Step, 'to' | 'trigger'>>): string {
+        const stage = Object.entries(this.facts.stages).find(([, n]) => n === to)?.[0];
+        return madeAt(src, trigger, stage);
     }
     private set(name: string, to: string): void {
         const n = value(to, {
@@ -475,14 +612,24 @@ export class Game {
         if (!found.length) return false;
         const asked = found.filter(answered);
         if (!asked.length) return 'the dialog was not answered';
-        const open = asked.find(m => m.requires.some(reqs => this.meets({ reqs: [...reqs] })));
+        // A stile is there both ways: the one that leads to the other side.
+        const [open] = asked
+            .filter(m => m.requires.some(reqs => this.meets({ reqs: [...reqs] })))
+            .sort((a, b) => near(b.lands, this.at) - near(a.lands, this.at));
         if (!open) return `refused: needs ${asked[0]!.requires.map(r => r.join(' + ')).join(' or ')}`;
         this.at = { ...open.lands };
+        this.went = true;
         this.live = [];
         return true;
     }
 
     /** What an act on a target the bot stands at does. Returns why it failed, or null. */
+    /** The act would do something, once what it asks is answered. */
+    private asks(d: Did): boolean {
+        return this.ways().some(
+            w => w.say.length > 0 && w.from.includes(this.stage) && fits(w.act, d) && this.meets(w.needs),
+        );
+    }
     private act(d: Did, say: readonly RegExp[]): string | null {
         if (this.made(d, say)) return null;
         const flag = Object.values(this.facts.flags).find(f => this.open(f, d, say));
@@ -492,34 +639,125 @@ export class Game {
         if (this.raised(d, say)) return null;
         const moved = this.moved(d, say);
         if (moved !== false) return moved === true ? null : moved;
-        if (d.k !== 'npc' && d.k !== 'loc') return 'nothing interesting happens';
+        // Nobody has answered yet: the dialog stays open, for a later run to answer (`continue`).
+        if (d.k === 'loc' && !say.length && this.asks(d)) {
+            this.waiting = d;
+            this.asked = true;
+            this.shows = 'dialog';
+            return null;
+        }
         const known = this.ways().some(w => about(w.act, d));
+        // Asked again, he says what he said when the quest came to this stage (a clue, an errand).
+        // Answers the facts do not list, in the act's own script: another way to the same place.
+        const other = Object.values(this.facts.steps).find(
+            e => e.say.length > 0 && this.opensBut(e, d) && asksFor([e.trigger.split('] ')[1] ?? e.src], say),
+        );
+        if (say.length && other) {
+            this.assumed.add(`these answers lead on, too: ${say.map(r => r.source).join(', ')}`);
+            this.effects(other);
+            this.stage = other.to;
+            return null;
+        }
+        const srcs = known ? this.ways().map(w => w.src) : [];
+        if (d.k === 'npc' && say.length && asksFor([...srcs, ...scriptOf(d.npc)], say)) {
+            const [told] = Object.values(this.facts.steps)
+                .filter(e => e.to <= this.stage && e.act.k === 'npc' && isOf(npcs, e.act.npc, d.npc))
+                .sort((a, b) => b.to - a.to);
+            this.assumed.add(`says it again: ${d.npc}`);
+            this.said.push(...(told ? heardAt(this.srcOf(told)) : scriptOf(d.npc).flatMap(src => heardAt(src))));
+            // What he hands over for it, only a recorded run knows.
+            this.unknown = !told;
+            return null;
+        }
         // A shopkeeper asks what to buy when the quest has no part for him: a menu, and no answer fits it.
+        this.unknown = !known;
         if (d.k === 'npc' && optionsOf(npcs.get(d.npc), 'op').some(o => o.text === 'Trade'))
             return 'no answer for his shop menu';
+        // The quest's own book opens again whatever the stage.
+        if (d.k === 'item' && this.ways().some(w => fits(w.act, d))) return null;
+        if (d.k !== 'npc' && d.k !== 'loc') return 'nothing interesting happens';
         // A conversation or a door the quest has no part in ends as any does, unless answers were left over.
         if (known) return say.length || d.k === 'loc' ? 'nothing interesting happens' : null;
         this.assumed.add(`does nothing to the quest: ${JSON.stringify(d.k === 'npc' ? d.npc : d.loc)}`);
         return null;
     }
 
-    /** Takes away a held quest item that the quest gives again at this stage; whether there was one. */
-    lose(): boolean {
-        const again = Object.entries(this.facts.items).find(
-            ([o, ways]) => this.held.has(o) && ways.some(w => w.from.includes(this.stage)),
-        );
-        if (again) this.held.delete(again[0]);
-        return again !== undefined;
-    }
-
     // ---- the tasks ----
-    /** Does what a run of the catalog task would. `null` is done, a string why it failed. */
-    run(task: string, p: Params): string | null {
-        this.cut = false;
-        const say = ((p.choices as string[] | undefined) ?? []).map(re);
+    /**
+     * Does what a run of the catalog task would. `null` is done, a string why it failed. What neither the model nor a
+     * fact knows is done as a recorded run of the same task did it.
+     */
+    run(task: string, p: Params, phase?: string): string | null {
+        this.unfinished = false;
+        // Training is what the recordings show; a quest's fight is the model's.
+        this.unknown = task === 'combat' && this.facts === NO_QUEST;
+        let why: string | null = null;
+        let lacks: unknown = null;
+        this.went = false;
+        const before = new Map(this.held);
+        try {
+            if (!this.unknown || !this.learned(task, p, this, phase)) why = this.play(task, p);
+        } catch (e) {
+            if (!(e instanceof NotModelled)) throw e;
+            lacks = e;
+        }
+        const effect =
+            lacks ||
+            this.unknown ||
+            (!this.went &&
+                this.shows !== 'dialog' &&
+                ((task === 'interact' && p.target === 'loc') || (task === 'talk' && (p.use?.onLoc || p.onLoc))))
+                ? this.learned(task, p, this, phase)
+                : null;
+        if (!lacks && !this.unknown) {
+            // A loc no fact lets the bot past, or one whose step says nothing of where it leads: the way as recorded.
+            if ([...before].join() !== [...this.held].join()) {
+                // What a door's step does is the facts' to say, and that the bot walks through it is the recorded run's.
+                const past = !this.went && task === 'interact' && p.target === 'loc' && why === null;
+                const now = this.held;
+                this.held = before;
+                const done = past ? this.learned(task, p, this, phase) : null;
+                this.held = now;
+                if (done && near(done.at, this.at) <= VIEW) this.at = { ...done.at };
+                return why;
+            }
+            if (!effect || !this.foreign(effect)) return why;
+        }
+        if (!effect) {
+            if (lacks) throw lacks;
+            return why;
+        }
+        this.assumed.add(`as recorded: ${task} ${p.name ?? p.npc ?? p.item ?? ''}`.trim());
+        for (const [o, n] of Object.entries(effect.loses)) this.take(o, n);
+        for (const [o, n] of Object.entries(effect.gains)) this.give(o, n);
+        this.worn = [...this.worn.filter(o => !effect.off.includes(o)), ...effect.on];
+        for (const [skill, n] of Object.entries(effect.levels))
+            this.levels[skill] = Math.min(99, (this.levels[skill] ?? 1) + n);
+        if (effect.trains) this.xp++;
+        if (task !== 'items') this.at = { ...effect.at };
+        this.said.push(...effect.said);
+        this.asked = effect.asks;
+        this.shows = effect.talks ? 'dialog' : null;
+        return effect.fails;
+    }
+    /** A recorded run changed nothing the quest's facts speak of: only where the bot is, or items of no quest. */
+    private foreign({ gains, loses, on, off }: Effect): boolean {
+        const own = new Set(Object.keys(this.facts.items));
+        for (const { does, needs } of Object.values(this.facts.steps))
+            for (const bag of [does.gives, does.takes, needs.held]) for (const o of Object.keys(bag ?? {})) own.add(o);
+        return ![...Object.keys(gains), ...Object.keys(loses), ...on, ...off].some(o => own.has(o));
+    }
+    private play(task: string, p: Params): string | null {
         const s = p.at as { x: number; z: number; level?: number; tolerance?: number } | undefined;
+        const say = ((p.choices as string[] | undefined) ?? []).map(re);
         if (task === 'talk' && p.continue) {
             this.shows = null;
+            const asked = this.waiting;
+            this.waiting = null;
+            this.asked = false;
+            if (asked && this.made(asked, say)) return null;
+            // No fact says what the rest of any other conversation does.
+            this.unknown = true;
             return null;
         }
         if (s && ['talk', 'interact', 'shop'].includes(task)) {
@@ -558,10 +796,33 @@ export class Game {
                 this.live = [];
                 return null;
             }
+            case 'prayer':
+                for (const n of p.on ?? []) this.praying.add(prayerIndex(n));
+                for (const n of p.off ?? []) this.praying.delete(prayerIndex(n));
+                return null;
+            case 'eat':
+                while (this.hp < this.maxHp * p.to && this.eat());
+                return null;
+            case 'goutweed':
+                return this.interact({ target: 'loc', name: '^Goutweed Crate$', option: '^Search$' }, []);
+            case 'firemaking': {
+                const why =
+                    p.area && this.walk({ x: p.area.x, z: p.area.z, level: this.floorOf(p.area) }, p.area.radius);
+                const logs = this.heldLike(pat(p.logs));
+                if (why || !logs) return why || `no ${p.logs} held`;
+                this.take(logs);
+                this.fire = { ...this.at };
+                return null;
+            }
             case 'journal':
                 this.shows = 'journal';
                 return null;
             case 'wait':
+                // Whoever stood there walks on now and then.
+                this.waited++;
+                if (this.waited % STROLL === 0) this.strolls++;
+                this.unfinished = this.waited < p.ticks;
+                if (!this.unfinished) this.waited = 0;
                 return null;
             default:
                 throw new NotModelled(`the rehearsal has no "${task}" task`);
@@ -590,12 +851,43 @@ export class Game {
     /** Acts on the nearest npc of the name that has a part in it, as a plan that picks the wrong one of two is caught by live runs, not here. */
     private withNpc(name: unknown, say: readonly RegExp[], did: (n: Live) => Did): string | null {
         let why: string | null = `no ${name} in view`;
-        for (const n of this.npcsLike(name)) {
+        let there = this.npcsLike(name);
+        // Brought by a door the walker opens on its way to him.
+        if (!there.length && this.raisedByDoor(name)) there = this.npcsLike(name);
+        if (!there.length) {
+            // One the facts have acts of and nobody's script or spawn brings: it is there when the plan looks for it.
+            const lost = Object.values(this.facts.steps).find(
+                s => s.act.k === 'npc' && re(name).test(npcName(s.act.npc)) && !s.npc?.placed && !s.npc?.raisedBy,
+            )?.act;
+            if (lost?.k === 'npc') {
+                this.assumed.add(`stands there, though nothing the facts know brings it: ${lost.npc}`);
+                there.push({ npc: lost.npc, at: this.at, until: Infinity, fights: false });
+            } else this.unknown = true;
+        }
+        for (const n of there) {
             const before = [this.stage, this.assumed.size];
             why = this.act(did(n), say);
             if (why === null && (this.stage !== before[0] || this.assumed.size === before[1])) return null;
         }
         return why;
+    }
+    /** Raises the npc a closed door in view brings when it is opened, if the quest has one of this name. */
+    private raisedByDoor(name: unknown): boolean {
+        for (const { act, npc } of Object.values(this.facts.steps)) {
+            if (act.k !== 'npc' || !re(name).test(npcName(act.npc))) continue;
+            const r = npc?.raisedBy?.find(
+                ({ act: a, from, needs }) =>
+                    a.k === 'loc' &&
+                    a.opName === 'Open' &&
+                    from.includes(this.stage) &&
+                    this.meets(needs) &&
+                    placed('locs', this.at, VIEW).some(l => l.name === a.loc),
+            );
+            if (!r) continue;
+            this.raise(act.npc, { ...r, at: this.at }, false);
+            return true;
+        }
+        return false;
     }
     private interact(p: Params, say: readonly RegExp[]): string | null {
         const item = p.use && this.heldLike(pat(p.use.item));
@@ -612,7 +904,8 @@ export class Game {
                 this.consume(o);
                 return null;
             }
-            return this.act({ k: 'item', obj: o }, say);
+            const op = optionsOf(objs.get(o), 'iop').find(x => re(p.option).test(x.text))?.opIndex;
+            return op === undefined ? `no "${p.option}" on ${objName(o)}` : this.act({ k: 'item', obj: o, op }, say);
         }
         if (p.target === 'npc')
             return this.withNpc(p.name, say, n =>
@@ -622,6 +915,36 @@ export class Game {
             );
         const option = (loc: string) => optionsOf(locs.get(loc)).find(o => p.option && re(p.option).test(o.text));
         const wanted = (loc: string) => re(p.name).test(locName(loc)) && (!!item || !!option(loc));
+        // A cupboard or chest: opened, it is another loc, which the search is of.
+        const shut = placed('locs', this.at, VIEW).find(
+            l =>
+                otherOf(l.name) &&
+                !this.ways().some(w => w.act.k === 'loc' && w.act.loc === l.name) &&
+                re(p.name).test(locName(l.name)) &&
+                (!p.tile || near(l.at, p.tile) === 0),
+        );
+        if (shut && !item && !this.opened.has(shut.name) && option(shut.name)) {
+            // Nothing for a recorded run to say.
+            this.went = true;
+            this.opened.add(shut.name);
+            return null;
+        }
+        if (shut && this.opened.has(shut.name)) {
+            const open = otherOf(shut.name)!;
+            const op = option(open);
+            // The world index has a way down by the closed one.
+            const down = allMoves().find(m => 'loc' in m.act && m.act.loc === shut.name && beside(m.at, shut.at));
+            if (op && down && /climb/i.test(op.text)) {
+                this.at = { ...down.lands };
+                this.went = true;
+                return null;
+            }
+            if (!item) {
+                if (op) return this.act({ k: 'loc', loc: open, op: op.opIndex, at: shut.at }, say);
+                this.went = true;
+                return `no ${p.name} to open`;
+            }
+        }
         const act = (loc: { name: string; at: At }) =>
             this.act(
                 item
@@ -629,14 +952,21 @@ export class Game {
                     : { k: 'loc', loc: loc.name, op: option(loc.name)!.opIndex, at: loc.at },
                 say,
             );
+        const altar = !item && /pray/i.test(String(p.option));
         const seen = placed('locs', this.at, VIEW).find(l => wanted(l.name) && (!p.tile || near(l.at, p.tile) === 0));
         const why = seen ? act(seen) : `no ${p.name} with "${p.option ?? 'use'}" near (${this.at.x},${this.at.z})`;
-        if (seen && why === null) return null;
+        if (seen && why === null) {
+            if (altar) this.current.Prayer = this.levels.Prayer!;
+            return null;
+        }
         // A loc a script puts there (a chest or coffin once opened) is on no map: the facts name it.
         const name = this.ways()
             .flatMap(({ act: a }) => (a.k === 'loc' ? [a.loc] : a.k === 'use' && 'loc' in a.on ? [a.on.loc] : []))
             .find(l => wanted(l) && l !== seen?.name && !this.mapped(l));
-        if (!name) return why;
+        if (!name) {
+            this.unknown ||= !seen;
+            return why;
+        }
         this.assumed.add(`stands there, though on no map: ${name}`);
         return act({ name, at: p.tile ? { ...p.tile, level: this.at.level } : this.at });
     }
@@ -654,7 +984,9 @@ export class Game {
             if (!a || !b) return 'not held';
             // The scripts have one trigger for a pair, either way round.
             const why = this.act({ k: 'use', item: a, on: { obj: b } }, []);
-            return why && this.act({ k: 'use', item: b, on: { obj: a } }, []);
+            const other = why && this.act({ k: 'use', item: b, on: { obj: a } }, []);
+            this.unknown = other !== null;
+            return other;
         }
         if (p.unequip) {
             const off = this.worn.filter(o =>
@@ -677,9 +1009,16 @@ export class Game {
             this.take(o);
             this.wear(o);
         }
+        if (p.at && p.drop) {
+            const why = this.walk({ ...p.at, level: p.at.level ?? this.floorOf(p.at) }, p.at.tolerance ?? 1);
+            if (why) return why;
+        }
         for (const d of p.drop ?? []) {
             const o = this.heldLike(pat(d.item));
             if (!o) return 'nothing to drop';
+            // A script may take the drop over (bat bones on the symbol): the item then stays in the pack.
+            if (this.made({ k: 'item', obj: o, op: DROP }, ((p.choices as string[] | undefined) ?? []).map(re)))
+                continue;
             this.take(o, d.count ?? Infinity);
             this.ground.push({ obj: o, at: { ...this.at } });
         }
@@ -696,7 +1035,7 @@ export class Game {
     }
     private pickup(p: Params): string | null {
         const { area } = p;
-        const why = this.walk({ x: area.x, z: area.z, level: area.level ?? this.at.level }, area.radius);
+        const why = this.walk({ x: area.x, z: area.z, level: this.floorOf(area) }, area.radius);
         if (why) return why;
         for (const { item, count } of p.items as { item: string; count: number }[]) {
             const is = (o: string) => same(objName(o), item);
@@ -708,7 +1047,10 @@ export class Game {
                 )?.name;
                 const scripted = this.ways().find(w => w.act.k === 'ground' && is(w.act.obj))?.act;
                 const obj = lies?.obj ?? spawn ?? (scripted?.k === 'ground' ? scripted.obj : undefined);
-                if (!obj) return `no ${item} in the area`;
+                if (!obj) {
+                    this.unknown = true;
+                    return `no ${item} in the area`;
+                }
                 if (this.free() < 1 && !(objInfo(obj)?.stackable && this.held.has(obj))) return 'the inventory is full';
                 const before = have();
                 // One whose taking the quest's scripts decide on is taken as they have it.
@@ -721,7 +1063,7 @@ export class Game {
         return null;
     }
     private pick(p: Params): string | null {
-        const why = p.area && this.walk({ x: p.area.x, z: p.area.z, level: this.at.level }, p.area.radius);
+        const why = p.area && this.walk({ x: p.area.x, z: p.area.z, level: this.floorOf(p.area) }, p.area.radius);
         if (why) return why;
         const obj = objNamed(p.item);
         if (!obj || !placed('locs', this.at, VIEW).some(l => same(locName(l.name), p.loc)))
@@ -753,9 +1095,9 @@ export class Game {
         return null;
     }
     private combat(p: Params): string | null {
-        const is = (n: Live) => same(npcName(n.npc), p.target);
+        const is = (n: Pick<Live, 'npc'>) => same(npcName(n.npc), p.target);
         if (!p.onlyAttackers && !this.foes().some(is)) {
-            const why = this.walk({ x: p.area.x, z: p.area.z, level: this.at.level }, p.area.radius);
+            const why = this.walk({ x: p.area.x, z: p.area.z, level: this.floorOf(p.area) }, p.area.radius);
             if (why) return why;
         }
         const want = ((p.loot as string[] | undefined) ?? []).flatMap(l =>
@@ -763,22 +1105,48 @@ export class Game {
         );
         let looted = false;
         for (let kills = 1; kills <= MAX_KILLS; kills++) {
-            const foe = this.around().find(is);
-            if (!foe) return p.onlyAttackers || kills > 1 ? null : `no free reachable ${p.target}`;
+            // Of several kinds of one name (one of which has the key), whichever is free.
+            const foes = this.foes().filter(is);
+            // A hunt goes on once one is back.
+            if (!p.onlyAttackers && !foes.length && this.dead.some(is) && !this.around().some(is))
+                this.clock += RESPAWN;
+            const any = foes.length ? foes : this.around().filter(is);
+            const foe = any[Math.floor(this.rng() * any.length)];
+            if (!foe) {
+                if (p.onlyAttackers || kills > 1) return null;
+                // On another floor or raised by what no fact knows: a recorded fight tells.
+                this.unknown = true;
+                return `no free reachable ${p.target}`;
+            }
             this.clock += 25;
             // Hit by hit, the bot eating at half of its hit points as the task does.
             for (let hits = Math.floor(this.rng() * 5); hits > 0; hits--) {
+                // Armour and Defence turn most of a weak npc's blows.
+                if (this.rng() * this.levels.Defence! > npcLevel(foe.npc)) continue;
                 this.hp -= Math.floor(this.rng() * (npcLevel(foe.npc) / 10 + 1));
                 if (this.hp <= 0) return (this.die(), 'died');
                 while (this.hp < this.maxHp / 2 && this.eat());
             }
+            if (p.prayers?.length) {
+                const points = (this.current.Prayer ?? this.levels.Prayer!) - PRAYER_A_FIGHT;
+                this.current.Prayer = Math.max(0, points);
+                if (points <= 0) this.praying.clear();
+            }
             this.kill(foe);
+            const scripted = dropsAtDeath(
+                foe.npc,
+                this.ways().map(w => w.src),
+            );
+            for (const obj of scripted) this.ground.push({ obj, at: { ...this.at } });
             const lies = this.ground.find(g => want.includes(g.obj) && near(g.at, this.at) <= VIEW);
-            const drops = lies !== undefined || (want.length > 0 && this.rng() < dropChance(foe.npc, want));
+            const drops =
+                lies !== undefined || (want.length > 0 && !scripted.length && this.rng() < dropChance(foe.npc, want));
             if (lies) this.ground = this.ground.filter(g => g !== lies);
             if (drops && this.free() < 1) this.eat();
-            if (drops) this.give(lies?.obj ?? want[0]!);
+            if (drops) this.give(lies?.obj ?? dropOf(foe.npc, want, this.rng())!);
             looted ||= drops;
+            // With nothing to end it, a fight goes on until the phase's own end holds.
+            this.unfinished = p.kills === undefined && !want.length && !p.onlyAttackers && this.shows !== 'dialog';
             if (p.kills === undefined ? looted || !want.length : kills >= p.kills) return null;
         }
         return `stopped after ${MAX_KILLS} kills`;
@@ -803,12 +1171,15 @@ export class Game {
             deposit(o, d.count ?? this.held.get(o)!);
         }
         const keep = p.depositAllExcept as string[] | undefined;
-        for (const [o, n] of keep ? [...this.held] : [])
-            if (!keep!.some(k => same(k, objName(o)))) {
-                deposit(o, n);
-            }
-        const fetch = (is: (name: string) => boolean, want: number): number => {
-            const o = [...this.bank].filter(([b, n]) => n > 0 && is(objName(b))).sort((a, b) => b[1] - a[1])[0]?.[0];
+        for (const [o, n] of keep ? [...this.held] : []) {
+            if (keep!.some(k => same(k, objName(o)))) continue;
+            deposit(o, n);
+            // One name a tick, as the task does: the plan's goal, met half way, ends the run there.
+            this.unfinished = [...this.held.keys()].some(h => !keep!.some(k => same(k, objName(h))));
+            if (this.unfinished) return null;
+        }
+        const fetch = (is: (name: string, obj: string) => boolean, want: number): number => {
+            const o = [...this.bank].filter(([b, n]) => n > 0 && is(objName(b), b)).sort((a, b) => b[1] - a[1])[0]?.[0];
             if (!o) return 0;
             const room = !objInfo(o)?.stackable ? this.free() : this.held.has(o) || this.free() > 0 ? Infinity : 0;
             const n = Math.max(0, Math.min(want, this.bank.get(o)!, room));
@@ -822,7 +1193,8 @@ export class Game {
             const short = w.fillTo
                 ? w.fillTo.count - count(n => w.fillTo.items.some((i: string) => same(i, n)))
                 : Infinity;
-            const got = fetch(n => same(n, w.item), Math.min(w.count, short));
+            const mine = (n: string, o: string) => same(n, w.item) && (w.ids?.includes(configId('obj', o)) ?? true);
+            const got = fetch(mine, Math.min(w.count, short));
             if (!w.upTo && got < w.count) return `bank holds too few ${w.item}`;
         }
         const kept = [...(p.kit ?? []).map((k: { item: string }) => k.item), ...(p.keep ?? [])].map(re);
@@ -855,14 +1227,16 @@ export class Game {
         s.equipment = this.worn.map((o, i) => row(o, 1, slotOf(o) ?? i));
         s.skills = Object.entries(this.levels).map(([name, n]) => ({
             name,
-            level: name === 'Hitpoints' ? this.hp : n,
+            level: name === 'Hitpoints' ? this.hp : (this.current[name] ?? n),
             baseLevel: n,
-            experience: n * 1000,
+            experience: n * 1000 + (name === 'Hitpoints' ? this.xp : 0),
         }));
+        s.prayers.activePrayers = PRAYERS.map((_, i) => this.praying.has(i));
+        s.prayers.prayerLevel = this.levels.Prayer!;
+        s.prayers.prayerPoints = this.current.Prayer ?? this.levels.Prayer!;
         const { complete, id: quest, journal } = this.facts;
-        // Every other quest is done: what the plan requires of them is the caller's to have.
-        const colour = (id: string) =>
-            id !== quest || this.stage >= complete ? 0x00ff00 : this.stage === 0 ? 0xff0000 : 0xffff00;
+        const own = this.stage >= complete ? 'done' : this.stage === 0 ? 'none' : 'started';
+        const colour = (id: string) => COLOURS[id === quest ? own : (this.quests[id] ?? 'done')];
         s.questTab = Object.entries(QUESTS).map(([id, q]) => ({ name: q.name, colour: colour(id) }));
         const hit = this.lastHit >= 0 ? tick - (this.clock - this.lastHit) : -1;
         const inCombat = this.foes().length > 0 || (hit >= 0 && tick - hit <= 10);
@@ -879,7 +1253,7 @@ export class Game {
         };
         s.autoRetaliateEnabled = true;
         s.nearbyNpcs = this.around().map((n, index) => {
-            const at = n.fights ? { x: this.at.x + 1, z: this.at.z } : n.at;
+            const at = this.stands(n);
             const offered = optionsOf(npcs.get(n.npc));
             return {
                 kind: 'npc',
@@ -903,6 +1277,17 @@ export class Game {
                 reachable: true,
             };
         });
+        s.nearbyLocs = this.locsInView();
+        s.groundItems = this.ground
+            .filter(({ at }) => at.level === this.at.level && near(at, this.at) <= VIEW)
+            .map(({ obj, at }) => ({
+                id: configId('obj', obj)!,
+                name: objName(obj),
+                count: 1,
+                x: at.x,
+                z: at.z,
+                distance: near(at, this.at),
+            }));
         if (this.shows === 'bank')
             s.bank = {
                 isOpen: true,
@@ -916,8 +1301,12 @@ export class Game {
                     (l.shown ?? []).every(c => this.holds(c)) &&
                     !(l.hidden?.length && l.hidden.every(c => this.holds(c))),
             );
-            const text = [...(page?.lines ?? []), ...extra.map(l => l.line)].join('|');
-            const debugInfo = [dumpLine(8144, journal?.title ?? ''), dumpLine(8145, text)];
+            // One component a line, as the client shows them (journal-memory.ts).
+            const lines = [...(page?.lines ?? []), ...extra.map(l => l.line)];
+            const debugInfo = [
+                dumpLine(8144, journal?.title ?? ''),
+                ...lines.map((l, i) => dumpLine(i ? 8146 + i : 8145, l)),
+            ];
             s.interface = {
                 isOpen: true,
                 interfaceId: JOURNAL_INTERFACE,
@@ -925,14 +1314,48 @@ export class Game {
                 debugInfo,
             } as typeof s.interface;
         }
-        s.recentDialogs = this.said.map(text => ({ text: [text], tick, interfaceId: 4882 }));
-        if (this.shows === 'dialog') s.dialog = { isOpen: true, options: [], isWaiting: false, text: 'Hello.' };
+        s.recentDialogs = this.said.map((text, i) => ({
+            text: [text],
+            tick: tick - this.said.length + i,
+            interfaceId: 4882,
+        }));
+        if (this.shows === 'dialog')
+            s.dialog = {
+                isOpen: true,
+                // A question: the engine clicks a dialog without options away.
+                options: this.asked ? [{ index: 1, text: 'Yes.' }] : [],
+                isWaiting: false,
+                text: 'Hello.',
+            } as typeof s.dialog;
         return s;
+    }
+    /** What plans look at: cupboards and chests in view, open or shut, and the fire the bot lit. */
+    private locsInView(): BotWorldState['nearbyLocs'] {
+        const seen = placed('locs', this.at, VIEW).flatMap(({ name, at }) => {
+            const open = otherOf(name);
+            return open ? [{ config: this.opened.has(name) ? open : name, at }] : [];
+        });
+        if (this.fire?.level === this.at.level && near(this.fire, this.at) <= VIEW)
+            seen.push({ config: 'fire', at: this.fire });
+        return seen.map(({ config, at }) => {
+            const offered = optionsOf(locs.get(config));
+            return {
+                id: configId('loc', config)!,
+                name: locName(config),
+                x: at.x,
+                z: at.z,
+                level: at.level,
+                distance: near(at, this.at),
+                optionsWithIndex: offered,
+                options: offered.map(o => o.text),
+                reachable: true,
+            };
+        });
     }
     /** What a send of the engine's guards does: an eat, a dialog clicked away. */
     sent(a: BotAction): void {
         if (a.type === 'useInventoryItem') this.eat();
-        else if (this.shows === 'dialog') this.shows = null;
+        else if (this.shows === 'dialog' && !this.asked) this.shows = null;
     }
 }
 

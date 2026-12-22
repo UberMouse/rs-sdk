@@ -7,7 +7,8 @@ export interface Asked {
     varp(name: string): number | null;
     held(obj: string): number;
     free(): number;
-    npc(name: string): boolean;
+    /** Whether one is in reach; `within` tiles of the player where the script says how near. */
+    npc(name: string, within?: number): boolean;
 }
 let constants: Map<string, Constant> | undefined;
 const constant = (name: string) => constantInt((constants ??= readConstants()), name) ?? null;
@@ -36,7 +37,7 @@ export function value(text: string, game: Asked): number | null {
     if (/^\^\w+$/.test(s)) return constant(s);
     if (/^%\w+$/.test(s)) return game.varp(s.slice(1));
     const plus = /^(%\w+) ([+-]) (\d+)$/.exec(s);
-    const call = /^~?(\w+)\((.*)\)$/.exec(s);
+    const call = /^[~.]?(\w+)\((.*)\)$/.exec(s);
     if (plus) {
         const was = value(plus[1]!, game);
         return was === null ? null : was + Number(plus[3]) * (plus[2] === '+' ? 1 : -1);
@@ -48,7 +49,11 @@ export function value(text: string, game: Asked): number | null {
     if (f === 'inv_total' && a[0] === 'inv') return game.held(a[1]!);
     if (f === 'obj_gettotal') return game.held(a[0]!);
     if (f === 'inv_freespace' && a[0] === 'inv') return game.free();
-    if (f === 'npc_find') return game.npc(a[1]!) ? 1 : 0;
+    if (f === 'npc_find') return game.npc(a[1]!, a[0] === 'coord' ? Number(a[2]) : undefined) ? 1 : 0;
+    if (f === 'clearbit_range') {
+        const [was, from, to] = a.map(x => value(x, game));
+        return was == null || from == null || to == null ? null : was & ~((2 << to) - (1 << from));
+    }
     if (f !== 'testbit' && f !== 'setbit' && f !== 'clearbit') return null;
     const [bits, bit] = [value(a[0]!, game), value(a[1]!, game)];
     if (bits === null || bit === null) return null;

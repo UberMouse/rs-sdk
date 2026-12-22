@@ -94,10 +94,22 @@ export function placed(kind: keyof Placed, at: At, r: number): { name: string; a
 
 // ---- drops ----
 let table: ReturnType<typeof readDropTables> | undefined;
+/** The tables ask of a few quests, as for a mould only the Observatory Quest's end brings: read as for an account with none,
+ * above ground. */
+const NEW_ACCOUNT = {
+    varps: new Proxy<Record<string, number>>({}, { get: () => 0 }),
+    coord: { level: 0, x: 3200, z: 3200 },
+};
 /** The chance that a kill of `npc` drops one of `wanted`. Reading the tables takes a second, so on first use. */
 export function dropChance(npc: string, wanted: readonly string[]): number {
     table ??= readDropTables(readGameData());
-    return 1 - table(npc).pNone(new Set(wanted));
+    return 1 - table(npc, NEW_ACCOUNT).pNone(new Set(wanted));
+}
+/** One of `wanted` as a kill of `npc` that drops any drops it: each as often as the tables have it. `roll` is 0 to 1. */
+export function dropOf(npc: string, wanted: readonly string[], roll: number): string | undefined {
+    const chances = wanted.map(o => dropChance(npc, [o]));
+    let left = roll * chances.reduce((a, b) => a + b, 0);
+    return wanted.find((_, i) => (left -= chances[i]!) < 0) ?? wanted[0];
 }
 
 // ---- moves ----
