@@ -3,7 +3,6 @@ import type { BotWorldState, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { approach, APPROACH_MAX_ROUTE_TILES, locTarget, npcTarget } from '../actions/approach';
 import {
     BURST_DEFAULT,
-    CLICKS_PER_TICK,
     CONVERSE_MAX_TICKS,
     converse,
     TALK_OPEN_TICKS,
@@ -20,7 +19,7 @@ import {
     resolveComponent,
 } from '../actions/press';
 import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
-import { log, type Op, send, ticks, wait } from '../core/op';
+import { log, type Op, send, ticks, wait, PACKETS_A_TICK } from '../core/op';
 import { openConversation } from '../lib/preflight';
 import {
     AtSchema,
@@ -133,7 +132,7 @@ const Params = z
             .boolean()
             .optional()
             .describe(
-                `Send a conversation's "continue" clicks ahead, up to ${CLICKS_PER_TICK} clicks a tick, so a run of pages takes one tick. Choices are still read off their own page. Default ${BURST_DEFAULT}.`,
+                `Send a conversation's "continue" clicks ahead, up to ${PACKETS_A_TICK} clicks a tick, so a run of pages takes one tick. Choices are still read off their own page. Default ${BURST_DEFAULT}.`,
             ),
         amount: z
             .number()

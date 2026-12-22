@@ -11,7 +11,7 @@
 // paused (ResumePauseButtonHandler.ts), so one sent too many does nothing, and no choice is ever sent ahead: each is
 // read off its own page.
 import type { BotAction, BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
-import { log, type Op, send, sendAll, wait } from '../core/op';
+import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
 import { isLevelUp } from '../lib/interrupts';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
@@ -32,8 +32,6 @@ export const REOPEN_GRACE_TICKS = 4;
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
 export const PAGE_STALL_LIMIT = 3;
-/** The click packets the engine reads from a player in one tick (ClientGameProtCategory.USER_EVENT). */
-export const CLICKS_PER_TICK = 5;
 /** Whether a conversation sends its continues ahead when its caller does not say. */
 export const BURST_DEFAULT: boolean = false;
 const CONTINUE_OPTION = /continue/i;
@@ -112,7 +110,7 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
  * `progress.answered` is the count of choices answered, updated at each click so a cancelled call can
  * be resumed on the dialog still open. With `burst` each click is followed in the same tick by continues up to
- * CLICKS_PER_TICK in all (not on a level-up box); the pages passed that way are never seen.
+ * PACKETS_A_TICK in all (not on a level-up box); the pages passed that way are never seen.
  */
 export function* converse(
     ctx: ActionContext,
@@ -183,7 +181,7 @@ export function* converse(
         };
         const more = burst && !isLevelUp(s) && (chose || d.options.some(o => CONTINUE_OPTION.test(o.text)));
         const sent = more
-            ? (yield* sendAll([click, ...Array.from({ length: CLICKS_PER_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
+            ? (yield* sendAll([click, ...Array.from({ length: PACKETS_A_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
             : yield* send(click);
         if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
         clicks++;

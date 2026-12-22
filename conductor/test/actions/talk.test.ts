@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import {
-    CLICKS_PER_TICK,
     converse,
     MAX_CLICKS,
     PAGE_STALL_LIMIT,
@@ -12,6 +11,7 @@ import {
     type TalkProgress,
 } from '../../actions/talk';
 import { type Page, dialogScript } from '../dialog-script';
+import { PACKETS_A_TICK } from '../../core/op';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -226,7 +226,7 @@ describe('converse with burst', () => {
         const { result, sends, pressed } = await bursting([GO, GO, GO, GO, GO, GO, GO, null], []);
         expect(result).toEqual({ ok: true, answered: 0 });
         expect(pressed).toEqual([0, 1, 2, 3, 4, 5, 6]);
-        expect(sends.filter(a => a.type === 'clickDialogOption')).toHaveLength(2 * CLICKS_PER_TICK);
+        expect(sends.filter(a => a.type === 'clickDialogOption')).toHaveLength(2 * PACKETS_A_TICK);
     });
     test('a choice is never pressed ahead: it is read off its page, and continues follow it', async () => {
         const { result, pressed, sends } = await bursting([GO, GO, ['A', 'B'], GO, ['C', 'D'], null], [/^B/, /^C/]);
