@@ -96,6 +96,7 @@ const SUPPLIES: Record<string, Supply> = {
         source: 'its until; Ranged 99 alone pays 4.3M Hitpoints XP',
     },
     'dusty-key': { items: { 'Dusty key': 1 }, source: "Velrak's key, plan dusty-key" },
+    'fm-wc-99': { levels: { Woodcutting: 90 }, source: 'Firemaking 99 on chopped willows leaves about 775,000 XP' },
     'guild-runes': {
         upTo: {
             'Nature rune': 800,
