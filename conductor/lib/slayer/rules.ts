@@ -1169,8 +1169,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
         const task = spotOf(v);
         const needed = task ? gearOf(task) : [];
-        // The Dragonfire shield too gives the slot back once the task is no dragon's (the fight wears it: phases.ts).
-        if (!DRAGON_TASK.test(v.slayer?.key ?? '')) {
+        // The Dragonfire shield too gives the slot back, once the next task is known and no dragon's (the fight wears it:
+        // phases.ts). Not as a dragon task ends: the bot may still stand among the adults.
+        if (v.slayer && !DRAGON_TASK.test(v.slayer.key)) {
             slayerGear.push(SHIELD_GEAR);
             used.add(SHIELD_GEAR.item);
         }

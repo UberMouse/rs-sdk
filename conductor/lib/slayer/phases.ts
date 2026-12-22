@@ -865,7 +865,6 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 // Tried once: an errand for a few potions must not be what ends the plan.
                 counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',
-                maxFails: 2,
             },
         ),
         // Before the way in: a pack above the spot's minimum but short of its target is topped up while the bank holds fish.

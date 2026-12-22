@@ -2544,6 +2544,8 @@ describe('adult blue dragons with the Dragonfire shield', () => {
         const own = { worn: [SHIELD], pack: ['Rune kiteshield'] };
         expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune (kiteshield|sq shield)$']);
         expect(slayerRegear(view({ ...TASK, ...own }))).toEqual([]);
+        // Just finished, the bot may still be among the adults.
+        expect(slayerRegear(view({ ...TASK, task: null, at: ROOM, ...own }))).toEqual([]);
         // Worn, it is not fetched again.
         expect(chosen(chaeldar, view({ ...TASK, at: ROOM, worn: [SHIELD] }))).toMatch(/^fight/);
     });

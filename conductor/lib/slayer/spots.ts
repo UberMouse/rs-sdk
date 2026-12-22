@@ -284,7 +284,8 @@ const ardougneVia = (x: number, z: number, radius: number): Via => ({
 });
 /**
  * The combat level from which the spots near Ardougne are taken: without the teleport's runes the way there from Asgarnia
- * crosses White Wolf Mountain, whose level-25 wolves hunt anyone at 50 or below (learnings/hazards.md).
+ * crosses White Wolf Mountain, whose level-25 wolves hunt anyone at 50 or below (learnings/hazards.md). Its level-38 ones hunt up
+ * to 76: the trip's fish cover those.
  */
 const KANDARIN_COMBAT = 51;
 /** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
