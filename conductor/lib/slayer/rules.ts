@@ -345,7 +345,7 @@ const EXTRAS = [
 export const extrasWearable = (v: PlanView) => EXTRAS.filter(e => e.wearable(v)).map(e => e.item);
 /**
  * What a whole run of Slayer takes, for a route to bank first (`bankNeeds`, optional: a plan with less goes on and says so):
- * the teleport runes, the super potions of the long fights and the boots.
+ * the teleport runes, the super potions, the boots and the amulet.
  */
 export const SLAYER_SUPPLIES: PlanNeed[] = [
     ...TELEPORT_RUNES.map(r => ({ item: r.item, count: r.block, optional: true })),
@@ -1088,7 +1088,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
         // The potions take only what the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
         const floor = Math.max(REROLL_FOOD, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
-        // Potions for the long fights only: the others bank them.
+        // With no task the pack's potions are banked: the restock after the next assignment takes them out again.
         const fit = potionTask(v) ? potionsPerBoost(room - floor) : 0;
         const per = potionSlots(v, fit) > 0 ? fit : 0;
         if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0) return { fish: wanted, potions: 0 };

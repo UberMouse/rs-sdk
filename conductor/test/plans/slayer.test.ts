@@ -3351,7 +3351,7 @@ describe('spiders: the deadly red ones pay seven times the XP', () => {
     });
 });
 
-describe('potions are spent on the long fights only', () => {
+describe('potions are spent on every task', () => {
     const at = {
         combat: 100,
         fish: 20,
@@ -3359,11 +3359,15 @@ describe('potions are spent on the long fights only', () => {
         pack: ['Super attack(3)', 'Super strength(2)'],
         boost: { Attack: 0, Strength: 0 },
     };
-    test('a pyrefiend fight is not stopped to drink', () => {
+    test('a pyrefiend fight drinks too', () => {
         const v = view({ ...at, task: 'pyrefiends', at: [2761, 10005] });
-        expect(chosen(chaeldar, v)).not.toBe('drink');
+        expect(chosen(chaeldar, v)).toBe('drink');
     });
-    test('a restock for another task banks them; for a long fight it takes part-used doses first', () => {
+    test('a short fight makes no trip for a banked one', () => {
+        const away = { ...at, pack: [], at: [2946, 3368] as [number, number], bankItems: { 'Super strength(3)': 5 } };
+        expect(chosen(chaeldar, view({ ...away, task: 'pyrefiends' }))).not.toBe('restock');
+    });
+    test('a restock takes part-used doses first, whatever the task', () => {
         const away = { fish: 0, bankFish: 90, combat: 100, key: true, at: [2946, 3368] as [number, number] };
         const store = { 'Super strength(1)': 2, 'Super strength(3)': 3 };
         const withdrawn = (task: string) =>
@@ -3373,7 +3377,7 @@ describe('potions are spent on the long fights only', () => {
         const hounds = withdrawn('hellhounds');
         expect(hounds.indexOf('Super strength(1)')).toBeGreaterThanOrEqual(0);
         expect(hounds.indexOf('Super strength(1)')).toBeLessThan(hounds.indexOf('Super strength(3)'));
-        expect(withdrawn('black demons')).not.toContain('Super strength(3)');
+        expect(withdrawn('black demons')).toContain('Super strength(3)');
         // Before the run has seen the bank they are asked for too (skipped if it holds none).
         const unseen = view({ ...away, task: 'hellhounds' });
         const asked = paramsOf(chaeldar, { ...unseen, bank: () => undefined }) as { withdraw: { item: string }[] };
@@ -3554,7 +3558,7 @@ describe('with one of the two boosts missing, the other is used', () => {
     test('Super attack alone: one warning a run, for Super strength', async () => {
         const stocked: [string, number][] = [
             ...TELEPORT_RUNES.map(r => [r.item, r.block] as [string, number]),
-            ['Super attack(4)', 11],
+            ['Super attack(4)', 17],
             [CLIMBING_BOOTS, 1],
             [AMULET, 1],
         ];
@@ -3572,7 +3576,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.result.warnings).toEqual([
-            'short for the whole run: 11 Super strength vials (any dose) (held 0, bank 0)',
+            'short for the whole run: 17 Super strength vials (any dose) (held 0, bank 0)',
         ]);
     });
 

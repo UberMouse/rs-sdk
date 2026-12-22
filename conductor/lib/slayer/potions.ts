@@ -31,17 +31,15 @@ const BOOSTS: Boost[] = [
         ],
     },
 ];
+/** The long fights: only for these is a restock made for want of a potion. Every other task drinks what is held. */
+const LONG_FIGHTS = ['hellhounds', 'fire giants', 'blue dragons', 'infernal mages'];
+/** Any task: a dose lasts by the tick, not by the kill, so it saves about as much on short fights as on long ones. */
+export const potionTask = (v: PlanView) => v.slayer?.key !== undefined;
 /**
- * The tasks the potions are spent on: the long fights, where they save the most ticks (13.8% on hellhounds, measured). The
- * supply is limited (limpwurt roots).
+ * Three-dose potions of each boost (the brews make those) to stock the bank with for Slayer 1 to 99: about 50 doses at
+ * ~1,000 fight ticks each (conductor/tools/damage.ts: 45,000 to 50,000 fight ticks).
  */
-const POTION_TASKS = ['hellhounds', 'fire giants', 'blue dragons', 'infernal mages'];
-export const potionTask = (v: PlanView) => POTION_TASKS.includes(v.slayer?.key ?? '');
-/**
- * Four-dose potions of each boost to stock the bank with for Slayer 1 to 99 on these tasks: an estimate, not derived in any
- * doc (44 doses are about 44,000 fight ticks at the ~1,000 a dose of docs/slayer-rate.md, whose ~70 doses are for every fight).
- */
-export const POTIONS_PER_BLOCK = 11;
+export const POTIONS_PER_BLOCK = 17;
 /** A boost falls by 1 about every 100 ticks: drinking again at half of it keeps three quarters on average, for one dose per ~1,000 ticks. */
 const REDRINK_SHARE = 0.5;
 /** A task with fewer kills left is finished on the boost it has. */
@@ -94,9 +92,9 @@ export const strengthBrewable = (v: PlanView) =>
     potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL && v.count(BREW_FAILED) === 0
         ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0))
         : 0;
-/** No Strength potion is held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
+/** A long fight, no Strength potion held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
-    potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
+    LONG_FIGHTS.includes(v.slayer?.key ?? '') && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
 /**
  * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
  * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.
