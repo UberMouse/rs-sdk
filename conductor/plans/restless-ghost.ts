@@ -81,6 +81,10 @@ export default questSteps('priest', {
         get('fetch-skull', [SKULL_SPOT.x, SKULL_SPOT.z, 3], ['Skull'], [wearing, told]),
         talk('ghost-talk', ghost, just('open-coffin'), { skip: true, ch: ['now tell me what the problem is'] }),
         open('open-coffin', 'Coffin', COFFIN_SPOT, [wearing, not(just('ghost-talk'))], { skip: true }),
+        // A death takes the amulet; he gives a spare for as long as the account has none.
+        talk('urhney-again', urhney, [written('priest', /I found Father Urhney/), lacks(AMULET), not(wearing)], {
+            ch: ["I've lost the amulet"],
+        }),
         talk('urhney', urhney, sent, {
             ch: ['Father Aereck sent me', 'ghost haunting his graveyard'],
         }),
