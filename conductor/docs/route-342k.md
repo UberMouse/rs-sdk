@@ -45,7 +45,6 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
 | to Canifis | 204 | measured: c5time5 before-to-canifis |
 | ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
-| Bone Yard to 938,000 Prayer XP | 14,900 | model: 28.4 XP a tick, c5time5 ranged-99-replay (17,048 to 99) |
 | **Part 6** | | |
 | pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
 | **Part 7** | | |
@@ -57,13 +56,14 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
 | Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
-| prayer-top-up | 0 | model: Slayer buries what is short |
+| burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
+| Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
 | **Part 9** | | |
 | body-talisman | 3,159 | measured: the run the route comment cites |
 | plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
-| **Total** | **283,044** | 153,554 measured, 129,490 modelled |
+| **Total** | **281,903** | 153,554 measured, 128,349 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -72,9 +72,9 @@ Planned and not in the route yet (modelled):
 | Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
 | Slayer's prep errands merged into the rune visits | -1,503 |
 | Herblore split round Slayer (in review; worked out before the goutweed leg began at 81) | -3,000 |
-| **Total with these** | **273,141** |
+| **Total with these** | **272,000** |
 
-Against 342,000: 283,044 leaves 58,956 (17%) for failures and idle, 273,141 leaves 68,859 (20%). At conductor5's 11% overhead they are 314,200 and 303,200.
+Against 342,000: 281,903 leaves 60,097 (18%) for failures and idle, 272,000 leaves 70,000 (20%). At conductor5's 11% overhead they are 312,900 and 301,900.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

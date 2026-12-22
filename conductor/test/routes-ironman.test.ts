@@ -148,12 +148,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
         // quest-food and slayer-food are met by the fish parts 2 and 5 leave banked: they run only when an account is short.
-        // rc-coins and prayer-top-up are backstops: they run only when the coins or Slayer's bones came up short.
+        // rc-coins is a backstop: it runs only when the coins came up short.
         expect(
             walk.unrun.filter(
-                id =>
-                    !id.includes('/') &&
-                    !['skip-tutorial', 'quest-food', 'rc-coins', 'prayer-top-up', 'slayer-food'].includes(id),
+                id => !id.includes('/') && !['skip-tutorial', 'quest-food', 'rc-coins', 'slayer-food'].includes(id),
             ),
         ).toEqual([]);
         expect(walk.unnamed).toEqual([]);
