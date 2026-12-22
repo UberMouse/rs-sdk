@@ -155,7 +155,17 @@ export default questSteps(ID, {
             bank,
             {
                 deposit: [{ item: 'Swordfish', count: 7 }],
-                depositAllExcept: [...PICKAXES, 'Swordfish', 'Coins', 'Pot', 'Bucket'],
+                // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
+                depositAllExcept: [
+                    ...PICKAXES,
+                    'Swordfish',
+                    'Coins',
+                    'Pot',
+                    'Bucket',
+                    'Law rune',
+                    'Air rune',
+                    'Fire rune',
+                ],
             },
             [begun(ID), v => v.free < 20, inv('Swordfish').ge(7)],
             { skip: true },

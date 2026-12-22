@@ -1,5 +1,6 @@
 // Merlin's Crystal prep: Bread, Tinderbox, Bucket. Banked ones first (upTo skips what the bank lacks), then the default
 // shops: Lumbridge general store (Tinderbox, Bucket), Ardougne baker's stall (Bread).
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { buy } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -30,6 +31,7 @@ export default definePlan({
                     'Black candle',
                     'Lit black candle',
                     'Bat bones',
+                    ...TELEPORT_KIT,
                 ],
                 withdraw: [
                     { item: 'Bucket', count: 1, upTo: true },

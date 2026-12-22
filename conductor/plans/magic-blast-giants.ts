@@ -2,6 +2,7 @@
 // of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
 // Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
 // The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -111,7 +112,7 @@ export default definePlan({
         bankAt(
             'restock',
             edgeBank,
-            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air'], take: fish },
+            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', ...TELEPORT_KIT], take: fish },
             v => ready(v) && (foodN(v) < MIN_FOOD || (v.inv('Staff of air') > 0 && v.free < 1)),
         ),
         buy(
@@ -154,7 +155,7 @@ export default definePlan({
             'bank-east',
             eastBank,
             {
-                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire'],
+                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire', ...TELEPORT_KIT],
                 take: [upTo('Coins', MAGIC_COINS), ...fish],
             },
             v => v.runs('bank-east') === 0 && !farFromEast(v),

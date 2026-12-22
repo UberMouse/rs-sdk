@@ -1,6 +1,7 @@
 // Druidic Ritual from any account: kill/loot the four raw meats, Kaqemeex (start), Sanfew (start),
 // Cauldron of Thunder in Taverley Dungeon (use the four meats), Sanfew (enchanted meats), Kaqemeex (finish).
 // Phases are chosen from the held items and the quest tab. Needs ~3 food (Salmon/Trout/Lobster/Tuna/Swordfish).
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import {
     all,
     any,
@@ -36,7 +37,7 @@ const anyRaw = any(...RAW);
 const allRaw = all(...RAW);
 const anyEnchanted = any(...ENCHANTED);
 /** What the quest uses; anything else in a crowded pack is banked first. */
-const KEEP = [...FOOD, ...RAW, ...ENCHANTED, 'Coins'];
+const KEEP = [...FOOD, ...RAW, ...ENCHANTED, 'Coins', ...TELEPORT_KIT];
 /** Free slots under this leave no room for the four meats beside the food. */
 const ROOM = 6;
 const crowded: Cond = v => v.free < ROOM && v.state.inventory.some(i => !KEEP.includes(i.name));
