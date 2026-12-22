@@ -460,6 +460,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
                 const last = yield* walkOnPlane(ctx, dest.x, dest.z, tolerance, {
                     maxTicks: deadline - s.tick,
                     reserveTicks: reserve,
+                    met: rec.met,
                     ...(opts.maxRouteTiles === undefined ? {} : { maxRouteTiles: opts.maxRouteTiles }),
                 });
                 if (last.ok) {
@@ -487,6 +488,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         const walked = yield* walkOnPlane(ctx, stand.x, stand.z, next.kind === 'bank' ? BANK_STAND_RADIUS - 1 : 0, {
             maxTicks: deadline - s.tick,
             reserveTicks: reserve + hopTicks(next),
+            met: rec.met,
         });
         const now = ctx.state().player;
         const progressed = hop > 0 || (!!now && chebyshev(posOf(now), stand) < chebyshev(here, stand));

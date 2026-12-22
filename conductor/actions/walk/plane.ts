@@ -1,6 +1,7 @@
 // The walk on one plane: walkOnPlane, its routes (route, npcTiles, routeTiles) and legs (walkLeg), its budget (walkBudget, walkBudgetTicks), and the WalkResult and WalkOptions types with their tick constants.
 import type { BotWorldState } from '../../../sdk/types';
-import type { Op } from '../../core/op';
+import { log, type Op } from '../../core/op';
+import { barredDoors } from '../../lib/barred-doors';
 import { chebyshev } from '../../lib/connectors';
 import { npcBlocksPlayers } from '../../lib/packs';
 import { isInWilderness } from '../../lib/wilderness';
@@ -11,6 +12,7 @@ import {
     awaitLeg,
     DOOR_OPEN_TICKS,
     DOOR_REACH,
+    doorKey,
     knownLocked,
     openDoorBy,
     outOfTime,
@@ -225,6 +227,13 @@ export function* walkOnPlane(
     const { maxTicks, noTime } = walkBudget(ctx, opts, `(${x}, ${z})`);
     if (noTime) return noTime;
     const avoided = knownLocked(start);
+    const remembered = new Set(avoided.keys());
+    // Doors whose script turns this account away, by tile: never opened, and walled once a route runs through one.
+    const barred = new Map(
+        barredDoors(start, opts.met)
+            .filter(d => d.level === start.player!.level)
+            .map(d => [tileKey(d), d]),
+    );
     const w: Walk = {
         ctx,
         paths: ctx.pathfinder ?? collisionPaths,
@@ -232,7 +241,8 @@ export function* walkOnPlane(
         startTick: start.tick,
         deadline: start.tick + maxTicks,
         avoided,
-        remembered: new Set(avoided.keys()),
+        remembered,
+        barred,
         doorFails: new Map(),
         doorRetries: 0,
     };
@@ -284,6 +294,17 @@ export function* walkOnPlane(
             }
         }
         const { waypoints } = path;
+        // Doors the route crosses, opened as the bot comes within reach of them.
+        const doors = w.paths.doorsAlong(waypoints);
+        let walled = false;
+        for (const d of doors) {
+            const key = doorKey(d);
+            if (!barred.has(tileKey(d)) || w.avoided.has(key)) continue;
+            w.avoided.set(key, d);
+            walled = true;
+            yield* log(`walk: the account may not pass the door at (${d.x}, ${d.z}); routing around it`);
+        }
+        if (walled) continue;
         const routeStart = pos;
         const wild = destinationTame ? waypoints.find(wp => isInWilderness(wp.level, wp.x, wp.z)) : undefined;
         if (wild)
@@ -327,8 +348,6 @@ export function* walkOnPlane(
         }
         lastPartialEnd = partial ? { x: end.x, z: end.z } : null;
 
-        // Doors the route crosses, opened as the bot comes within reach of them.
-        const doors = w.paths.doorsAlong(waypoints);
         const shut = new Set(doors.map(tileKey));
         let stuckInARow = 0;
         // A run carrying a make or a cast (a walk click cancels a make, and one sent during a cast's delay is

@@ -64,6 +64,8 @@ export interface Walk {
     avoided: Map<string, DoorInfo>;
     /** The keys of `avoided` that came from the memory of earlier walks (lockedDoors), not this walk's own finds. */
     remembered: Set<string>;
+    /** The doors on this level the account may not pass (lib/barred-doors.ts), by tileKey: never opened. */
+    barred: ReadonlyMap<string, DoorInfo>;
     /** Failed opens per door. */
     doorFails: Map<string, number>;
     /** Blocking-door opens tried so far. */
@@ -74,7 +76,7 @@ export interface Walk {
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
 export const tileKey = (p: Point) => `${p.x},${p.z}`;
-const doorKey = (d: DoorInfo) => `${d.level},${d.x},${d.z}`;
+export const doorKey = (d: DoorInfo) => `${d.level},${d.x},${d.z}`;
 const hasOpen = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text));
 /** A closed door, gate or web: it has an Open or Slash option (an open one has neither). */
 const isShut = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text) || SLASH.test(o.text));
@@ -162,6 +164,7 @@ export function* openDoorBy(
     wp: Point,
 ): Op<DoorInfo | undefined> {
     for (const door of doors) {
+        if (w.barred.has(tileKey(door))) continue;
         if (w.avoided.has(doorKey(door))) return undefined;
         if (Math.abs(door.x - wp.x) + Math.abs(door.z - wp.z) > 1) continue;
         const key = tileKey(door);
@@ -215,7 +218,7 @@ export function* openDoorBy(
  */
 export function* tryOpenDoor(w: Walk): Op<boolean> {
     if (w.doorRetries >= MAX_DOOR_RETRIES) return false;
-    const nearest = openables(w.ctx.state())[0];
+    const nearest = openables(w)[0];
     if (nearest) {
         const r = yield* openDoorAt(w, nearest);
         if (r === 'no-blade') {
@@ -230,7 +233,7 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
     }
     // Upstream looks again after the failed open: the nearest may have changed as the bot moved.
     const s = w.ctx.state();
-    const blocking = openables(s)[0];
+    const blocking = openables(w)[0];
     if (blocking) {
         const level = s.player?.level ?? 0;
         const key = tileKey(blocking);
@@ -245,9 +248,12 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
     return false;
 }
 
-/** Locs with an Open or Slash option within DOOR_REACH, nearest first. */
-const openables = (s: BotWorldState) =>
-    s.nearbyLocs.filter(l => isShut(l) && l.distance <= DOOR_REACH).sort((a, b) => a.distance - b.distance);
+/** Locs with an Open or Slash option within DOOR_REACH, nearest first, the barred doors left out. */
+const openables = (w: Walk) =>
+    w.ctx
+        .state()
+        .nearbyLocs.filter(l => isShut(l) && l.distance <= DOOR_REACH && !w.barred.has(tileKey(l)))
+        .sort((a, b) => a.distance - b.distance);
 
 /**
  * Opens the door at `at`: Open on it, letting the server walk the bot there; if that neither opens it

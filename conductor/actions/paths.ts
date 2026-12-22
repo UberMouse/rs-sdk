@@ -97,6 +97,9 @@ export const SLASH_WEBS: readonly DoorInfo[] = [
     slashWeb(0, 3210, 9898, 1),
 ];
 
+/** A gate row's door as the pathfinder lists one. */
+export const gateDoor = (g: Gate): DoorInfo => ({ ...g.tile, shape: g.shape, angle: g.angle, blockrange: true });
+
 /** The walker doors among `gates` (isWalkerDoor) not in `listed` (`level,x,z` keys of the SDK's door list), once each. */
 export function deriveUnindexedDoors(
     gates: readonly Gate[],
@@ -108,7 +111,7 @@ export function deriveUnindexedDoors(
         const { level, x, z } = g.tile;
         const key = `${level},${x},${z}`;
         if (listed.has(key) || found.has(key) || !isWalkerDoor(g, opName)) continue;
-        found.set(key, { level, x, z, shape: g.shape, angle: g.angle, blockrange: true });
+        found.set(key, gateDoor(g));
     }
     return [...found.values()];
 }

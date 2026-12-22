@@ -1588,21 +1588,41 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'oploc1,hauntedmine_rewarddoor_l',
         'quests/quest_hauntedmine/scripts/hauntedmine_crystals.rs2:8',
         'item:hauntedmine_reward_key:held',
+        {
+            from: 'loc',
+            why: 'The script refuses only a player coming in ($entering, hauntedmine_crystals.rs2:8); the way out is free, which the scan does not read.',
+            scan: '95ffc4d9',
+        },
     ),
     gate(
         'oploc1,hauntedmine_rewarddoor_r',
         'quests/quest_hauntedmine/scripts/hauntedmine_crystals.rs2:23',
         'item:hauntedmine_reward_key:held',
+        {
+            from: 'loc',
+            why: 'The script refuses only a player coming in ($entering, hauntedmine_crystals.rs2:23); the way out is free, which the scan does not read.',
+            scan: '95ffc4d9',
+        },
     ),
     gate(
         'oplocu,hauntedmine_rewarddoor_r',
         'quests/quest_hauntedmine/scripts/hauntedmine_crystals.rs2:18',
         'item:hauntedmine_reward_key:held',
+        {
+            from: 'loc',
+            why: 'The script refuses only a player coming in ($entering, hauntedmine_crystals.rs2:23); the way out is free, which the scan does not read.',
+            scan: '95ffc4d9',
+        },
     ),
     gate(
         'oplocu,hauntedmine_rewarddoor_l',
         'quests/quest_hauntedmine/scripts/hauntedmine_crystals.rs2:3',
         'item:hauntedmine_reward_key:held',
+        {
+            from: 'loc',
+            why: 'The script refuses only a player coming in ($entering, hauntedmine_crystals.rs2:8); the way out is free, which the scan does not read.',
+            scan: '95ffc4d9',
+        },
     ),
     gate(
         'oploc1,hauntedmine_dark_stairs_top',
@@ -2353,6 +2373,11 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'oploc1,_sheepherder_gate',
         'quests/quest_sheepherder/scripts/locs/sheepherder_gate.rs2:3',
         'item:plague_jacket:worn item:plague_trousers:worn quest:sheepherder>=1',
+        {
+            from: 'loc',
+            why: 'The script checks only the way in (~check_axis true, sheepherder_gate.rs2:3); the way out is free, which the scan does not read.',
+            scan: '10e6b83e',
+        },
     ),
     gate('oploc1,tbwt_bamboo_door', 'quests/quest_tbwt/scripts/quest_tbwt.rs2:69', 'quest:tbwt'),
     gate(

@@ -221,6 +221,7 @@ function* leaveGnomeStronghold(
     const walked = yield* walkOnPlane(ctx, stand.x, stand.z, GATE_STAND_TOLERANCE, {
         maxTicks: opts.maxTicks,
         reserveTicks: reserve + GATE_OUT_TICKS,
+        met: opts.met,
     });
     if (!walked.ok) {
         const now = ctx.state().player;
