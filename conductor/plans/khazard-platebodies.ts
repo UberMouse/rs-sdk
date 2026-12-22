@@ -14,6 +14,7 @@ import { GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@co
 import { upTo, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
+import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
@@ -160,7 +161,8 @@ export default definePlan({
                 area: yanilleBank,
                 depositAllExcept: shopping(v) ? [...KIT, 'Coins'] : KIT,
                 withdraw: [
-                    ...[PICK, HAMMER, STAFF].map(item => upTo(item, 1)),
+                    // `upTo` does not count what is held: a second Hammer would keep the last ore's slot
+                    ...[PICK, HAMMER, STAFF].filter(item => v.held(item) === 0).map(item => upTo(item, 1)),
                     upTo(NATURE, 2000),
                     ...(shopping(v) ? [upTo('Coins', shopping(v))] : []),
                 ],
@@ -174,6 +176,11 @@ export default definePlan({
                     (v.coins < shopping(v) && v.bank('Coins') !== 0),
             },
         ),
+        // The bank may hold several Hammers; with two in the pack the load never fits and nothing is left to do.
+        phase(items, v => ({ drop: [{ item: `^${HAMMER}$`, count: v.inv(HAMMER) - 1 }] }), {
+            name: 'drop-spare-hammer',
+            when: v => v.inv(HAMMER) > 1,
+        }),
         phase(
             travel,
             { to: GUILD_STORE, tolerance: 3 },
