@@ -481,6 +481,10 @@
                 "type": "string",
                 "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
             },
+            "special": {
+                "default": false,
+                "type": "boolean"
+            },
             "keepPrayersOn": {
                 "default": false,
                 "type": "boolean"
@@ -882,6 +886,17 @@
             }
         },
         "required": ["product"]
+    },
+    "gem-amulet": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "gem": {
+                "type": "string",
+                "enum": ["Sapphire", "Emerald", "Ruby", "Diamond"]
+            }
+        },
+        "required": ["gem"]
     },
     "ghasts": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
