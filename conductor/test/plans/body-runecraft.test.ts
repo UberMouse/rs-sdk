@@ -1,12 +1,30 @@
 // The teleport Runecraft plan: which phase runs for a state.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import plan from '../../plans/body-runecraft';
+import { xpForLevel } from '../../lib/xp';
+import plan, { lawNext } from '../../plans/body-runecraft';
 
 const PICK = 'Rune pickaxe';
 const RUNES = { 'Law rune': 9, 'Water rune': 9, 'Air rune': 9 };
-const view = (inv: Record<string, number>, runecraft = 60, worn = [PICK], runs = 1) =>
+interface At {
+    x: number;
+    z: number;
+}
+const ARDOUGNE = { x: 2661, z: 3302 };
+/** `bank` undefined is a bank no phase of the run has opened yet. By default its Laws pay for every trip left. */
+const view = (
+    inv: Record<string, number>,
+    runecraft = 60,
+    worn = [PICK],
+    runs = 1,
+    { bank = { 'Law rune': 900 }, at = ARDOUGNE }: { bank?: Record<string, number> | null; at?: At } = {},
+) =>
     ({
+        x: at.x,
+        z: at.z,
+        within: (a: { x: number; z: number; radius: number }) =>
+            Math.max(Math.abs(at.x - a.x), Math.abs(at.z - a.z)) <= a.radius,
+        bank: (n: string) => (bank ? (bank[n] ?? 0) : undefined),
         inv: (n: string) => inv[n] ?? 0,
         held: (n: string) => (inv[n] ?? 0) + (worn.includes(n) ? 1 : 0),
         worn: (n: string) => (worn.includes(n) ? 1 : 0),
@@ -16,7 +34,9 @@ const view = (inv: Record<string, number>, runecraft = 60, worn = [PICK], runs =
             inventory: Object.keys(inv)
                 .filter(name => inv[name]! > 0)
                 .map(name => ({ name })),
-            skills: [{ name: 'Runecraft', experience: 1234 }],
+            skills: [{ name: 'Runecraft', experience: xpForLevel(runecraft) }],
+            equipment: worn.map((name, i) => ({ name, slot: i === 0 ? 3 : 4 })),
+            player: { worldX: at.x, worldZ: at.z },
         },
     }) as unknown as PlanView;
 /** What the bank phase withdraws plainly: a bank without it fails the plan. */
@@ -71,12 +91,95 @@ describe('body-runecraft', () => {
     });
 
     test('its progress is the Runecraft XP, so teleport trips are not a stall', () => {
-        expect(plan.progress!(view({}))).toBe(1234);
+        expect(plan.progress!(view({}))).toBe(xpForLevel(60));
     });
 
     test('runes short of a trip send it to the bank, but not with essence held', () => {
         const short = { ...RUNES, 'Law rune': 2, 'Body talisman': 1 };
         expect(first(view(short))).toBe('bank');
         expect(first(view({ ...short, 'Rune essence': 24 }))).toBe('body');
+    });
+});
+
+describe('body-runecraft: law trips', () => {
+    const LAW = 'Law talisman';
+    // At level 92 the body trips left cost 258 Laws.
+    const NEED = 258;
+    const banked = (laws: number) => ({
+        'Law rune': laws,
+        [LAW]: 1,
+        'Fire rune': 60,
+        'Air rune': 600,
+        'Water rune': 600,
+    });
+    const pack = { 'Law rune': 9, 'Water rune': 9, 'Air rune': 9, 'Body talisman': 1 };
+    const bare = { 'Law rune': 9, 'Air rune': 9, 'Fire rune': 1 };
+    const VARROCK = { x: 3213, z: 3424 };
+    const at = (inv: Record<string, number>, laws: number, where: At = ARDOUGNE, level = 92, worn = [PICK]) =>
+        view(inv, level, worn, 1, { bank: banked(laws), at: where });
+
+    test('short of Laws from level 54 it banks for the cast to Varrock, then makes them', () => {
+        expect(first(at(pack, 100))).toBe('law-kit');
+        expect(first(at({ ...pack, 'Fire rune': 1 }, 100))).toBe('law');
+        expect(first(at(pack, 0, ARDOUGNE, 53))).toBe('body');
+    });
+
+    test('the Laws held and banked decide: enough for the trips left is body, one short is law', () => {
+        expect(lawNext(at(pack, NEED - 9))).toBe(false);
+        expect(lawNext(at(pack, NEED - 10))).toBe(true);
+    });
+
+    test('once begun it goes on to the margin, and stops there', () => {
+        expect(lawNext(at(bare, NEED - 9 + 5, VARROCK))).toBe(true);
+        expect(lawNext(at(bare, NEED - 9 + 6, VARROCK))).toBe(false);
+    });
+
+    test('a trip under way is finished, whatever the Laws', () => {
+        const plenty = 900;
+        expect(
+            first(at({ 'Rune essence': 25, [LAW]: 1, 'Fire rune': 1, 'Air rune': 3 }, plenty, { x: 3044, z: 3236 })),
+        ).toBe('law');
+        expect(first(at({ 'Law rune': 1, 'Air rune': 6 }, plenty, { x: 2907, z: 4836 }))).toBe('law');
+        expect(first(at({ 'Law rune': 25, [LAW]: 1 }, plenty, { x: 2464, z: 4830 }))).toBe('law');
+        expect(first(at({ ...pack, 'Rune essence': 24 }, 0, { x: 2965, z: 3378 }))).toBe('body');
+        expect(first(at(pack, 0, { x: 2907, z: 4836 }))).toBe('body');
+        expect(first(at(pack, 0, { x: 2523, z: 4837 }))).toBe('body');
+    });
+
+    test('the law phase ends only on landing at Varrock: mid-bank-stop the talisman is in neither count', () => {
+        const until = plan.phases.find(p => p.name === 'law')!.until!;
+        const moving = view(bare, 92, [PICK], 1, { bank: { ...banked(900), [LAW]: 0 }, at: VARROCK });
+        expect(until(moving)).toBe(false);
+        expect(until(at({ ...bare, [LAW]: 1 }, 900, VARROCK))).toBe(true);
+        expect(until(at({ ...bare, [LAW]: 1 }, 10, VARROCK))).toBe(false);
+        // Restarted in the temple: the bank is unseen until the next trip's stop.
+        expect(until(view({ ...bare, [LAW]: 1 }, 92, [PICK], 1, { bank: null, at: VARROCK }))).toBe(false);
+    });
+
+    test('without a Law talisman or a Fire rune it stays on body runes', () => {
+        for (const gone of [LAW, 'Fire rune']) {
+            const v = view(pack, 92, [PICK], 1, { bank: { ...banked(0), [gone]: 0 } });
+            expect(first(v)).toBe('body');
+        }
+    });
+
+    test('a bank not seen yet is opened before the Laws are judged short', () => {
+        expect(first(view(pack, 92, [PICK], 1, { bank: null }))).toBe('bank');
+        expect(first(view({ ...pack, 'Law rune': NEED }, 92, [PICK], 1, { bank: null }))).toBe('body');
+    });
+
+    test('worn armour comes off before the first trip', () => {
+        expect(first(at(pack, 100, ARDOUGNE, 92, [PICK, 'Mithril chainbody']))).toBe('strip');
+        const params = plan.phases.find(p => p.name === 'strip')!.params as (v: PlanView) => { unequip: string[] };
+        const [selector] = params(at(pack, 100, ARDOUGNE, 92, [PICK, 'Mithril chainbody'])).unequip;
+        expect(new RegExp(selector!, 'i').test('Mithril chainbody')).toBe(true);
+    });
+
+    test('back from the law trips it banks at Varrock East for the body kit', () => {
+        const v = at({ ...bare, [LAW]: 1 }, 900, VARROCK);
+        expect(first(v)).toBe('bank');
+        const params = plan.phases.find(p => p.name === 'bank')!.params as (v: PlanView) => { area: At };
+        expect(params(v).area.x).toBeGreaterThan(3200);
+        expect(params(at(pack, 900)).area.x).toBeLessThan(2700);
     });
 });

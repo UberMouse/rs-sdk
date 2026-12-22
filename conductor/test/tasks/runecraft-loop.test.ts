@@ -202,7 +202,7 @@ describe('runecraft-loop: ends', () => {
         [
             'a wizard who gives no teleport',
             script([wizard(base.player({ at: { x: 2683, z: 3325 } })), 3]),
-            'to-mine: 3 tries at Wizard Cromperty in a row failed (last: no teleport beside him)',
+            'to-mine: 3 tries at the wizard in a row failed (last: no teleport beside him)',
         ],
         [
             'a wizard without the option',
@@ -263,8 +263,8 @@ describe('runecraft-loop: geography', () => {
         expect(tilesToRock({ x: 2907, z: 4836 }, rock)).toBe(12);
     });
 
-    test('the way to each altar starts in Falador and ends by its ruins, no gap wider than the scene can hold', () => {
-        for (const a of Object.values(LOOP_ALTARS)) {
+    test('the way to the air and body altars starts in Falador and ends by its ruins, no gap wider than the scene can hold', () => {
+        for (const a of [LOOP_ALTARS.air, LOOP_ALTARS.body]) {
             const way = [{ x: 2965, z: 3378 }, ...a.hops, a.ruins];
             for (const [i, t] of way.slice(1).entries())
                 expect(Math.max(Math.abs(t.x - way[i]!.x), Math.abs(t.z - way[i]!.z))).toBeLessThanOrEqual(20);

@@ -219,7 +219,7 @@ The 64 herbs of this run give 623, 940 and 1,125 XP a herb (13.2, 18.1, 21.0 XP 
 
 | Question | Verdict |
 | --- | --- |
-| A. Adult blue dragons for the Prayer top-up | **DEAD with today's `combat` task** (13.6 XP/tick before banking). With a drop wait added it is **not a PASS**: 17.4 XP/tick with banking, or about **+4.2k** ticks saved with the hides (bars: 20 XP/tick or 6,000). Not worth building ahead of the other gaps. |
+| A. Adult blue dragons for the Prayer top-up | **DEAD with today's `combat` task** (13.6 XP/tick before banking). With a drop wait added it is **not a PASS**: 17.4 XP/tick with banking, or about **+4.2k** ticks saved with the hides (bars: 20 XP/tick or 6,000). Not worth building ahead of the other gaps. This left out what the hides alch for: 303 make 101 bodies at 5,616 gp, about 567k gp (server data, computed 2026-12-23), so it is worth a new look if coins run short. |
 | B. Bury every Slayer bone | **DEAD.** A regular bone costs 7.7 ticks and is worth 7.0. The model's −6.6k is at most −3.3k if every bury were free, and about +0.4k (a loss) when a target is always waiting. |
 
 **Setup chosen for A.** Taverley Dungeon adults (3 spawns, 2900,9800), Dusty key. The Ogre Enclave (Watchtower) and the one dragon in the Heroes' Guild mine need unlocks the route does not have. Account as at step 11: Att/Str/Def/HP 99, Ranged 99, Prayer 83, Magic 66. Dragon longsword (aggressive), anti-dragon shield, mithril body and legs, Protect from Melee + Ultimate Strength flicked, sharks, Falador Teleport to Falador West. The shield needs QP 32 and the start of Dragon Slayer (2,500 ticks, modelled, not run).
@@ -300,7 +300,7 @@ The master walks its list in order and each allowed row rolls 1/weight (`slayer_
 
 | Idea                                  | Why                                                                                                                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Law altar Runecraft                   | Entrana refuses pickaxes, so essence must be banked first: about 15.0-18.3 XP/tick against body's 25.3                                                                   |
+| Law altar Runecraft as the way to 99 | 19.2 XP/tick against body's 25.3 (about 310 ticks and 5,937 XP a trip, measured, c5quest2 2026-12-23). It is used to make the Laws of the body trips, +23 a trip at 2.8 ticks a Law, not for its XP |
 | Nature, chaos, cosmic Runecraft       | their talismans are rare drops only                                                                                                                                      |
 | Battlestaves                          | 10 staves in stock across two shops, about 100 ticks each to restock; orbs need cosmic runes that no practical shop sells                                                |
 | Bought arrowheads                     | stock is 400-600 and price climbs; normal logs are the limit, so the solver used none even with free assembly                                                            |

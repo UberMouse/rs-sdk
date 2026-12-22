@@ -1727,7 +1727,7 @@
         "properties": {
             "altar": {
                 "type": "string",
-                "enum": ["air", "body"]
+                "enum": ["air", "body", "law"]
             },
             "keepRunes": {
                 "default": false,

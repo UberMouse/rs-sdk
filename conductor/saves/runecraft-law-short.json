@@ -1,0 +1,163 @@
+{
+    "name": "runecraft-law-short",
+    "purpose": "Runecraft 92 with 40 Laws banked, about 9 law trips short of the body trips to 99: body-runecraft at the Ardougne South bank, Mithril chainbody worn, talismans, Rune pickaxe and Fire, Air and Water runes banked",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2655,
+                "z": 3286
+            },
+            "skills": {
+                "Attack": 60,
+                "Strength": 60,
+                "Defence": 60,
+                "Hitpoints": 60,
+                "Magic": 66,
+                "Mining": 85,
+                "Runecraft": 92,
+                "Prayer": 43,
+                "Agility": 99
+            },
+            "equipment": [
+                {
+                    "id": 1109,
+                    "count": 1,
+                    "slot": 4
+                }
+            ],
+            "bank": [
+                {
+                    "id": 1275,
+                    "count": 1
+                },
+                {
+                    "id": 1446,
+                    "count": 1
+                },
+                {
+                    "id": 1458,
+                    "count": 1
+                },
+                {
+                    "id": 563,
+                    "count": 40
+                },
+                {
+                    "id": 555,
+                    "count": 600
+                },
+                {
+                    "id": 556,
+                    "count": 600
+                },
+                {
+                    "id": 554,
+                    "count": 60
+                }
+            ],
+            "varps": {
+                "63": 6,
+                "165": 30
+            }
+        }
+    },
+    "sha1": "3097ea5f7263d6c12b0226d875fad54beb8f7305",
+    "createdAt": "2026-12-22T15:58:32.303Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2655,
+            "z": 3286,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 60,
+            "Defence": 60,
+            "Strength": 60,
+            "Hitpoints": 60,
+            "Prayer": 43,
+            "Magic": 66,
+            "Mining": 85,
+            "Agility": 99,
+            "Runecraft": 92
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1109,
+                "name": "mithril_chainbody",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1275,
+                "name": "rune_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1446,
+                "name": "body_talisman",
+                "count": 1
+            },
+            {
+                "id": 1458,
+                "name": "law_talisman",
+                "count": 1
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 40
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 600
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 600
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 60
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "63": 6,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "165": 30,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

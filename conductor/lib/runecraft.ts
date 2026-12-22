@@ -48,7 +48,7 @@ export const ALTARS = {
 export type AltarName = keyof typeof ALTARS;
 
 /** The bot stands in the 64x64 map square (sx, 75), the altar temples' and essence mine's row. */
-const inSquare = (s: BotWorldState, sx: number): boolean =>
+export const inTempleSquare = (s: BotWorldState, sx: number): boolean =>
     !!s.player &&
     s.player.worldX >= sx * 64 &&
     s.player.worldX < sx * 64 + 64 &&
@@ -56,8 +56,8 @@ const inSquare = (s: BotWorldState, sx: number): boolean =>
     s.player.worldZ < 4864;
 
 /** The Rune Essence Mine is map square 45_75 (every essence_mine_teleports entry is 0_45_75_*). */
-export const inEssenceMine = (s: BotWorldState): boolean => inSquare(s, 45);
-export const inTemple = (s: BotWorldState, altar: AltarName): boolean => inSquare(s, ALTARS[altar].square);
+export const inEssenceMine = (s: BotWorldState): boolean => inTempleSquare(s, 45);
+export const inTemple = (s: BotWorldState, altar: AltarName): boolean => inTempleSquare(s, ALTARS[altar].square);
 
 /** Rune essence as the game names it in this revision (no pure essence). */
 export const ESSENCE = /^rune essence$/i;
