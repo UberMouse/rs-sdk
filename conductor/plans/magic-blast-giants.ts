@@ -79,7 +79,10 @@ export default definePlan({
         'Magic 66 from 1: Wind Strike, then Wind Blast from 41, with a Staff of air on the Edgeville Dungeon giants; buys staves and runes in Varrock',
     // The combat task refuses the level-28 giants below combat 23.
     requires: combatAtLeast(23),
-    bankNeeds: [{ item: 'Coins', count: MAGIC_COINS }],
+    bankNeeds: [
+        { item: 'Coins', count: MAGIC_COINS },
+        { item: /^(salmon|trout|tuna|swordfish)$/i, count: MIN_FOOD, label: 'Salmon, Trout, Tuna or Swordfish' },
+    ],
     // With the staff held part of the coins is spent: a restart buys what it can with the rest.
     needsUnless: hasStaff,
     // Not met among the giants: a run that ended there would leave the bot standing in the fight.
