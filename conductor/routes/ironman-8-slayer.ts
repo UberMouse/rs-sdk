@@ -212,7 +212,8 @@ export default defineRoute({
                 },
             ],
             until: rangedDone,
-            // from Ranged 40 about 12,000 of fighting (82 XP a tick measured with the Magic shortbow) and the trips for food
+            // from Ranged 40 at most about 17,000 of fighting (57 XP a tick measured from 40 to 73: 33 with the Shortbow to 58,
+            // then 82 with the Magic shortbow) and the trips for food
             maxTicks: 30_000,
         },
         // The rest of Prayer, at the Wilderness Bone Yard. It comes after Slayer so that the bones Slayer buries (about

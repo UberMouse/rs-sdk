@@ -510,6 +510,17 @@ describe('an account that lost its Druid pouch', () => {
         expect(await met(PART5, 'ghast-ranged', pouch, { 'Druid pouch': 0 })).toBe(false);
     });
 
+    test('changes nothing for an account the ghasts took to Ranged 99, whose bank need not be read', async () => {
+        const view = routeView(weak().skill('Ranged', 99).build(), null);
+        for (const [route, name] of [
+            [PART5, 'ghast-ranged'],
+            ['ironman-8-slayer', 'ranged-dragons'],
+        ] as const) {
+            const leg = (await loadRoute(route, REPO_ROOT)).def.legs.find(l => l.name === name)!;
+            expect(nextLeg([leg], view).pending).toEqual([]);
+        }
+    });
+
     test('trains Ranged on the dragons after Slayer, before the Bone Yard, and fetches a lost Dusty key first', async () => {
         const legs = await legNames('ironman-8-slayer');
         const at = legs.indexOf('ranged-dragons');
