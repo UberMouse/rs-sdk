@@ -5,10 +5,13 @@
 // Needs Druidic Ritual done, Herblore 3, 30+ coins and some food. The quest tab shows none/started/done only, so the
 // herb being fetched is read from Trufitus' clue text in the dialog history; after a restart (or with the history
 // rolled over) the "Not yet, what's the clue again?" talk puts it back. The server lets only the current stage's loc
-// give a counted herb, so each search phase is gated on its clue.
+// give a counted herb, so each search phase is gated on its clue. Only the herb that clue asks for counts: an earlier
+// one left over (a search can give two) is ignored by Trufitus and by the plan.
+import { foodCount } from '@conductor/lib/interrupts';
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
+    any,
     floor,
     go,
     inBox,
@@ -37,9 +40,9 @@ const karamja = all(surface, posZ.lt(3190), posX.lt(2990));
 const portSarim = all(surface, inBox(2990, 3060, 3190, Infinity));
 const onDeck = inBox(2940, 2975, 3130, 3160, 1);
 
-const herbs = inv(/^(Snake weed|Ardrigal|Sito foil|Volencia moss|Rogues purse)$/i);
+// the herb of each stage, in quest order
+const HERB_NAMES = ['Snake weed', 'Ardrigal', 'Sito foil', 'Volencia moss', 'Rogues purse'];
 const unidentified = inv(/^Unidentified herb$/i);
-const noHerb = all(on, herbs.none, unidentified.none);
 // one clue phrase per herb, in quest order (Trufitus' hand-in and clue dialogs)
 const CLUES = [/kisses/i, /profusion/i, /blackened/i, /clings to rocks/i, /darkness/i];
 /** 0..4 = the herb Trufitus last asked for, -1 = none seen */
@@ -47,6 +50,17 @@ const asked = tally(v => {
     const pages = [...v.state.recentDialogs].sort((a, b) => b.tick - a.tick).map(p => p.text.join(' '));
     return CLUES.findIndex(c => c.test(pages.find(t => CLUES.some(k => k.test(t))) ?? ''));
 });
+/** The herb Trufitus last asked for is in the pack; false with no clue in the history (the `clue` talk gets one). */
+const holds = (v: PlanView) => {
+    const k = asked(v);
+    return k >= 0 && v.inv(HERB_NAMES[k]!) > 0;
+};
+const noHerb = all(on, not(holds), unidentified.none);
+/** The clue stage of the fifth herb, Rogues purse, found in the pothole cave. */
+const CAVE_HERB_STAGE = 4;
+const needCaveHerb = all(noHerb, asked.is(CAVE_HERB_STAGE));
+/** Fit to search among the Jogres: food to eat, or over half HP without it. */
+const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max / 2;
 
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
 const herb = (name: string, n: number, x: number, z: number, loc: string) =>
@@ -55,23 +69,42 @@ const herb = (name: string, n: number, x: number, z: number, loc: string) =>
 export default questSteps(ID, {
     name: 'jungle-potion',
     description: 'Jungle Potion: boat to Karamja, Trufitus, five herbs searched, identified and handed in one by one.',
-    // The clue stage Trufitus reached and whether a herb is held; the herb searches do not count.
-    progress: v => [v.quest(ID), asked(v), herbs.some(v), unidentified.some(v)].join('|'),
+    // The clue stage Trufitus reached and whether its herb is held; the herb searches do not count.
+    progress: v => [v.quest(ID), asked(v), holds(v), unidentified.some(v)].join('|'),
     steps: [
         // Anywhere else on the mainland: walk to Captain Tobias at the Port Sarim quay first.
         go('to-port-sarim', { x: 3028, z: 3216, level: 0 }, [notStarted, not(karamja), not(portSarim), not(onDeck)], {
             tol: 3,
         }),
-        item('identify', 'Unidentified herb', 'Identify', unidentified.some),
-        op('cave-out', 'Hand holds', 'Climb', [2830, 9522, 2, 0], [underground, herbs.some]),
-        talk('hand-in', TRUFITUS, [on, herbs.some, not(underground)], { ch: ['Of course'] }),
+        // Jogres hit in the pothole dungeon and Identify refuses to start in combat: identify outside.
+        item('identify', 'Unidentified herb', 'Identify', [unidentified.some, not(underground)]),
+        // Out as soon as there is nothing to search for down there (a herb held, or no clue to go by after a restart)
+        // or the bot is not fit to stay among the Jogres. An escape, so it starts under attack.
+        op('cave-out', 'Hand holds', 'Climb', [2830, 9522, 2, 0], [underground, any(not(needCaveHerb), not(fit))], {
+            escape: true,
+            retry: 4,
+        }),
+        talk('hand-in', TRUFITUS, [on, holds, not(underground)], { ch: ['Of course'] }),
         // --- the herbs ---
         herb('vine', 0, 2761, 3016, 'Marshy jungle vine'),
         herb('palm', 1, 2874, 3120, 'Palm tree'),
         herb('scorched', 2, 2790, 3048, 'Scorched earth'),
         herb('rock', 3, 2851, 3035, 'Rock'),
-        search('cave-herb', 'Fungus covered Cavern wall', [2866, 9517, 4, 0], [noHerb, asked.is(4), underground]),
-        op('cave-in', 'Rocks', 'Search', [2824, 3117, 3], [noHerb, asked.is(4), karamja], { ch: ['enter the cave'] }),
+        // An escape too: a Jogre may be attacking when it starts.
+        op(
+            'cave-herb',
+            'Fungus covered Cavern wall',
+            '^Search$',
+            [2866, 9517, 4, 0],
+            [needCaveHerb, underground, fit],
+            {
+                escape: true,
+                // Only the find counts: a Jogre hit animates the player (the block) before the search does anything.
+                expect: 'You find a herb|no place to store',
+                retry: 4,
+            },
+        ),
+        op('cave-in', 'Rocks', 'Search', [2824, 3117, 3], [needCaveHerb, karamja, fit], { ch: ['enter the cave'] }),
         // --- the clue, when none is in the history ---
         talk('clue', TRUFITUS, [noHerb, asked.lt(0), karamja], { ch: ['Not yet'] }),
         talk('start', TRUFITUS, [notStarted, karamja], {

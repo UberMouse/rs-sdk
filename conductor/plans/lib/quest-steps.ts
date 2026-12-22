@@ -361,14 +361,15 @@ const dropOf = (list: readonly (string | { item: string; count?: number })[], an
 // Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
 // name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
 type OnTile = O & { on?: TileIn };
-type LocO = O & { on?: TileIn; ch?: string[]; expect?: string; unreachable?: boolean };
+type LocO = O & { on?: TileIn; ch?: string[]; expect?: string; unreachable?: boolean; escape?: boolean };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable
+    x.on || x.ch || x.expect || x.unreachable || x.escape
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
+              ...(x.escape ? { escape: true } : {}),
           }
         : undefined;
 

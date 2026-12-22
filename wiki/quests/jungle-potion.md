@@ -39,6 +39,7 @@ A live account run (conductor4: HP 99, 12 Swordfish, started at Hetty's house in
 - Only the current stage's loc gives a counted herb; earlier stages' locs still hand out a wasted herb. [v 2026-10-24 questw3 local, from `trufitus.rs2`, `quest_junglepotion.rs2`]
 - Herbs arrive as "Unidentified herb" (op Identify, Herblore 3). Trufitus refuses an unidentified one ("so dirty"). Identified names: Snake weed, Ardrigal, Sito foil, Volencia moss, Rogues purse. [v 2026-10-24 questw3 local]
 - One rock search gave 2 Volencia moss (probably a re-sent op); harmless. [v 2026-10-24 questw3 local]
+- Trufitus looks only at the herb he asked for; a surplus one does not hurt. One not picked at its stage (a Jogre drop) is "not fresh" to him and the plan repeats the hand-in: drop that herb by hand. [server data, unverified in game 2026-10-24]
 
 ## Quest locs
 
@@ -54,7 +55,7 @@ Loc ids 2575-2585, from map data (m43_47, m44_47, m44_48, m44_148). [server data
 
 - Cave entrance: "Rocks", op Search at (2824,3118); asks "Would you like to enter the caves?" (choice "enter the cave"); lands at (2830,9520).
 - Cave exit: "Hand holds", Climb at (2830,9522); lands at (2823,3120).
-- The Jogres in the Rogues-purse cave caused no trouble. [v 2026-10-24 questw3 local]
+- The Jogres in the Rogues-purse cave hit a low account hard (combat ~49, HP 44 died there), and Identify is refused in combat: climb out first (`interact` with `escape:true`) and identify above ground. [v 2026-12-22 c5fresh local]
 
 ## Key NPCs
 
