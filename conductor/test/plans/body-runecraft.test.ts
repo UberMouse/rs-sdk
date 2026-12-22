@@ -1,8 +1,10 @@
 // The teleport Runecraft plan: which phase runs for a state.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { loadRoute } from '../../lib/run-cli';
+import { REPO_ROOT } from '../../lib/env';
 import { xpForLevel } from '../../lib/xp';
-import plan, { lawNext } from '../../plans/body-runecraft';
+import plan, { lawNext, midTrip } from '../../plans/body-runecraft';
 
 const PICK = 'Rune pickaxe';
 const RUNES = { 'Law rune': 9, 'Water rune': 9, 'Air rune': 9 };
@@ -39,6 +41,9 @@ const view = (
             player: { worldX: at.x, worldZ: at.z },
         },
     }) as unknown as PlanView;
+/** A restart in the middle of the leg: no bank seen yet. */
+const unread = (inv: Record<string, number>, where: At, level = 92) =>
+    view(inv, level, [PICK], 1, { bank: null, at: where });
 /** What the bank phase withdraws plainly: a bank without it fails the plan. */
 const mustHave = (v: PlanView) => {
     const params = plan.phases.find(p => p.name === 'bank')!.params as (v: PlanView) => {
@@ -166,6 +171,20 @@ describe('body-runecraft: law trips', () => {
         // on the ship's way no cast is needed, and in the mine a bank is no walk away
         expect(first(at(laden, 0, { x: 2965, z: 3378 }))).toBe('law');
         expect(first(at(laden, 0, { x: 2907, z: 4836 }))).toBe('law');
+    });
+
+    test('mid-trip, a restart opens no bank first; between trips, and before this leg, it does', async () => {
+        const { def } = await loadRoute('ironman-9-runecraft', REPO_ROOT);
+        expect(def.legs.find(l => l.name === 'body-runecraft-99')!.bankOnDemand).toBe(midTrip);
+        const MINE = { x: 2907, z: 4836 };
+        expect(midTrip(unread({ 'Law rune': 24, 'Air rune': 555, 'Water rune': 1 }, MINE))).toBe(true);
+        expect(midTrip(unread({ 'Rune essence': 25, 'Law rune': 23 }, { x: 2655, z: 3283 }))).toBe(true);
+        expect(midTrip(unread(pack, MINE))).toBe(true);
+        expect(midTrip(unread(pack, ARDOUGNE))).toBe(false);
+        expect(midTrip(unread(bare, VARROCK))).toBe(false);
+        // Entrana for the glass and the balloon, and the mine for the quest, at Runecraft 1
+        expect(midTrip(unread({ Bucket: 10 }, { x: 2834, z: 3335 }, 1))).toBe(false);
+        expect(midTrip(unread({}, MINE, 1))).toBe(false);
     });
 
     test('the law phase ends only on landing at Varrock: mid-bank-stop the talisman is in neither count', () => {
