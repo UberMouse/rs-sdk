@@ -378,5 +378,11 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(names(grain, 2897, 3531)).toContain('to-hut');
         expect(names(grain, 2897, 3531)).not.toContain('to-stile');
         expect(names({ ...grain, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
+        // the hut sells them while the pack still has the five slots the chickens take
+        const first = (held: Record<string, number>, x: number, z: number) => names(held, x, z)[0];
+        expect(first(grain, 2825, 3555)).toBe('hut-door');
+        expect(first(grain, 2818, 3555)).toBe('boots-buy');
+        expect(first(grain, 2817, 3561)).toBe('yard-to-hut');
+        expect(first({ ...grain, 'Climbing boots': 1 }, 2817, 3561)).toBe('boots-wear');
     });
 });

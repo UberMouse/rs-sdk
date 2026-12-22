@@ -564,6 +564,9 @@ export default questSteps(ID, {
                 { skip: 3, optionalItems: PACK_FILLERS },
             ),
         ),
+        // New Climbing boots after a death, before the chickens behind the hut and the rocks past them.
+        ...bootsAtHut(any(north, toYard)),
+        toHut(any(north, toYard)),
         ...tale.steps,
 
         // --- the way down: teleported, or on foot from where the Stronghold lets out ---
@@ -621,9 +624,7 @@ export default questSteps(ID, {
             rocks: all(north, boots),
             stile: all(north, boots),
             toStile: all(any(north, toYard), boots),
-            atHut: bootsAtHut(any(north, toYard)),
         }),
-        toHut(any(north, toYard)),
         ...pathSouth(all(southward, not(hasTele))),
         go(
             'to-taverley',
