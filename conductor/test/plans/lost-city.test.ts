@@ -210,6 +210,8 @@ describe('lost-city out by the Magic door', () => {
         });
         // the door is the only way out of the dungeon: no food may be left
         expect(phase(lostCity, 'magic-door').params).toMatchObject({ wilderness: true, escape: true });
+        // the walk up to it can open it, and then the run fails for the way back in: the plan goes on outside
+        expect(phase(lostCity, 'magic-door').onFail).toBe('continue');
         expect(pick(carved({ x: 3250, z: 3519, inv: ['Knife', 'Dramen staff', 'Shark'] }))).toBe('wear-staff');
     });
 });

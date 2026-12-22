@@ -20,7 +20,7 @@
 import { attackers } from '@conductor/lib/interrupts';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { locOp, unequipAll } from '@conductor/plans/lib/phases';
+import { F, locOp, unequipAll } from '@conductor/plans/lib/phases';
 import {
     all,
     bank,
@@ -165,7 +165,8 @@ export default questSteps(ID, {
                     '^Open$',
                     { ...DOOR },
                     staged(c, v => extras(v).length === 0),
-                    {},
+                    // The walk up to it may open it: the bot is out, and the run fails for the way back in.
+                    F(3),
                     // `escape`: the only way out, so it starts with no food left and under attack.
                     { wilderness: true, escape: true },
                 ),
