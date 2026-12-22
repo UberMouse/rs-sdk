@@ -3958,3 +3958,25 @@ describe('combat: a target that refuses', () => {
         expect(indexes(m, onMe)).toEqual([CHICKEN]);
     });
 });
+
+describe('combat: the special attack', () => {
+    const tough = base.equipment({ name: 'Dragon dagger', id: 1215 }).npc('Chicken', COOP.x + 1, COOP.z, {
+        index: CHICKEN,
+        options: ['Attack'],
+        hp: 100,
+    });
+    const specials = async (special: boolean) => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, special },
+            timeline: kill(tough, 20, 15).map(s => ({ ...s, specialEnergy: 100, specialActive: false })),
+            react: a =>
+                a.type === 'setSpecialAttack' ? (s: BotWorldState) => ({ ...s, specialActive: true }) : undefined,
+        });
+        return r.driver.commands.filter(c => c.type === 'send' && c.action.type === 'setSpecialAttack').length;
+    };
+
+    test('switches the special on in the fight with `special`, and never without', async () => {
+        expect(await specials(true)).toBeGreaterThan(0);
+        expect(await specials(false)).toBe(0);
+    });
+});

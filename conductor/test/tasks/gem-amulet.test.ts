@@ -57,3 +57,24 @@ describe('gem-amulet', () => {
         expect(r.sends).toEqual([]);
     });
 });
+
+describe('gem-amulet: what stops it', () => {
+    test('no furnace in reach', async () => {
+        const bare = ['Gold bar', 'Diamond', 'Amulet mould'].reduce(
+            (w, item) => hold(w, item, 1),
+            world().skill('Crafting', 70),
+        );
+        const r = await simulate(gemAmulet, { params, timeline: bare.series(3) });
+        expect(r.result.reason).toBe('craft: no furnace in reach');
+        expect(r.sends).toEqual([]);
+    });
+
+    test('a click that makes nothing fails after three tries, with what the game said', async () => {
+        const refused = ready().series(200, (w, i) =>
+            i < 2 ? w : w.modal(JEWELRY).message('You need a Diamond to make this.'),
+        );
+        const r = await simulate(gemAmulet, { params, timeline: refused });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('no Diamond amulet made');
+    });
+});
