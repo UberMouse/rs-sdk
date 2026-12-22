@@ -280,6 +280,18 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met(route, prep, questStarted(quest).inv('Oak logs'))).toBe(true);
     });
 
+    test('waterfall-armour: not without the Mithril scimitar, whatever other one is worn', async () => {
+        const prep = 'waterfall/waterfall-armour';
+        const bought = world()
+            .quests({})
+            .inv('Adamant full helm', 1, { id: 1161 })
+            .inv('Mithril platebody', 1, { id: 1121 })
+            .inv('Mithril platelegs', 1, { id: 1071 })
+            .inv('Steel scimitar', 1, { id: 1325 });
+        expect(await met('ironman-4-unlocks', prep, bought)).toBe(false);
+        expect(await met('ironman-4-unlocks', prep, bought.inv('Mithril scimitar', 1, { id: 1329 }))).toBe(true);
+    });
+
     test('knights-sword/clear-pack leaves what ks-prep has made, and still banks the leg before', async () => {
         const prep = 'knights-sword/clear-pack';
         const made = world().quests({}).inv('Redberry pie', 1, { id: 2325 }).inv('Iron bar', 1, { id: 2351 });

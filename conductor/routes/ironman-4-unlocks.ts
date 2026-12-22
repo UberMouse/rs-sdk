@@ -9,12 +9,15 @@ import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
 
 const held = (v: PlanView, item: string) => v.inv(item) + v.worn(item) > 0;
-/** waterfall-armour's own end: the scimitar and the three armour pieces held or worn. */
+/**
+ * waterfall-armour's own end: the Mithril scimitar and the three armour pieces held or worn. Not any scimitar: the Steel
+ * one worn since the chickens would end the shopping after a restart, and the quest plan asks for the Mithril one.
+ */
 const armour = (v: PlanView) =>
     held(v, 'Adamant full helm') &&
     held(v, 'Mithril platebody') &&
     held(v, 'Mithril platelegs') &&
-    v.inv(/scimitar$/i) + v.worn(/scimitar$/i) > 0;
+    held(v, 'Mithril scimitar');
 
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
