@@ -161,6 +161,8 @@ drops (see section 6 C4); no coin leg is sized to them.
 
 ### Why this order (what each placement buys)
 
+Superseded: this is the order planned on 2026-12-21. The order played is in `conductor/routes/ironman*.ts` (parts 1 to 9); read it there. There, Herblore (part 7) comes before Slayer (part 8).
+
 - Combat skills are carried, not trained: Waterfall (leg 7, 687k Att/Str in 2.4k ticks) and Grail (leg 25, Def 382k) get 83/83/85 for the quest gates (KS combat 55, Lost City 70, Chaeldar 70);
   prayer-99 (leg 36) then trains Att/Str/Def to 99 at ~1.5M/wh (1.5M x 2.2 wh = 3.3M for the 1.9M needed) and HP ~250k/gh; Slayer finishes HP. No dedicated melee hour after leg 3.
 - Digsite is dropped. Mining ore (leg 45, 595k) + essence mining (leg 47, ~105k/gh x 61.9k ticks = ~720k) reach 99 without it; Digsite's 0.39 gh for 382k Mining + 50k Herblore is a wash against that and Herblore time.
