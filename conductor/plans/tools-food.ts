@@ -47,7 +47,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Man', area: { x: 3222, z: 3218, radius: 6 } },
+            { npc: 'Man', area: { x: 3222, z: 3218, radius: 13 } },
             {
                 name: 'coins',
                 when: v => v.inv('Fly fishing rod') === 0 && v.inv('Coins') < 10 && v.runs('buy-rod') === 0,

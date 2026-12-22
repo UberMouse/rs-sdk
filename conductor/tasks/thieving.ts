@@ -229,7 +229,9 @@ export default defineTask({
             .map(([npc, { level }]) => `${npc} ${level}`)
             .join(', ')}.`,
     ],
-    spots: ['Men around Lumbridge castle: `area` {x:3222,z:3218,radius:6} at Thieving 1.'],
+    spots: [
+        'Men around Lumbridge castle: `area` {x:3222,z:3218,radius:13} at Thieving 1 (two spawns indoors and one east, all wandering).',
+    ],
     params: Params,
     diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
     memory: (): ThievingMemory => ({ stunnedUntil: -Infinity, areaWatch: newAreaWatch() }),

@@ -85,7 +85,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Man', area: { x: 3222, z: 3218, radius: 6 }, food },
+            { npc: 'Man', area: { x: 3222, z: 3218, radius: 13 }, food },
             {
                 name: 'men',
                 when: v => v.level('Thieving') < 25,
