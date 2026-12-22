@@ -1,18 +1,22 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon longsword, Nature
-// Spirit and Ranged 99 on its ghasts (Prayer 89 with them; the rest comes after Slayer, part 8). The yews of part 4 made
+// Spirit and Ranged 99 on its ghasts (Prayer 89 with them; the rest comes after Slayer, part 8), then Crafting
+// 99 on Entrana glass. The yews of part 4 made
 // most of the coins; knights make up the rest. maxTicks about 1.5-2x the measured or estimated figure.
 import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
 import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
+import { inEntranaBounds } from '@conductor/tasks/crafting';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import travel from '@conductor/tasks/travel';
 
+const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const haveDL = (v: PlanView) => v.inv(MELEE_WEAPON.name) + v.worn(MELEE_WEAPON.name) + bankOf(v, MELEE_WEAPON.name) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
@@ -37,9 +41,19 @@ export default defineRoute({
             // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
             prep: [
                 {
+                    // Lost City ends in Zanaris: its ladder asks the Dramen staff worn, as the quest leaves it
+                    name: 'leave-zanaris',
+                    task: travel,
+                    params: { to: { x: 3202, z: 3173, level: 0 }, tolerance: 3 },
+                    until: v => v.z < 9000,
+                    maxTicks: 500,
+                },
+                {
                     name: 'bow-string',
                     task: bank,
                     params: {
+                        // a Camelot Teleport saves about 330 ticks of the walk from there
+                        spells: true,
                         area: { x: 2726, z: 3495, radius: 3 },
                         depositAllExcept: [
                             'Dusty key',
@@ -183,6 +197,33 @@ export default defineRoute({
             plan: 'ghast-ranged',
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99,
             maxTicks: 20_000,
+        },
+        // The fallback for Crafting 99: the temple of Shades of Mort'ton pays more, and stands met by it. The account leaves
+        // Morytania for part 6 here, so the island is about 190 ticks out of the way; it cannot wait for Slayer, whose
+        // Amulet of power asks Crafting 70.
+        {
+            name: 'entrana-glass',
+            plan: 'entrana-glass-ironman',
+            prep: [
+                {
+                    // the plan starts by taking everything off: not among the ghasts
+                    name: 'leave-morytania',
+                    task: travel,
+                    params: { to: { x: 3093, z: 3243, level: 0 }, tolerance: 4, flee: true },
+                    until: v => ironmanGlassDone(v) || (v.z < 6400 && v.x < 3380),
+                    maxTicks: 1_500,
+                },
+                {
+                    // bought at Catherby in part 2; only an account without them walks back there
+                    name: 'entrana-buckets',
+                    plan: 'entrana-buckets',
+                    until: v => v.level('Crafting') >= 99 || bucketsOwned(v) >= BUCKET_STOCK || onEntrana(v),
+                    maxTicks: 3_000,
+                },
+            ],
+            // ashore again: a resume on the island or the boat's deck at 99 runs the rest of the plan's way home
+            until: ironmanGlassDone,
+            maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
         },
     ],
 });

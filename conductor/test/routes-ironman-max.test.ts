@@ -120,11 +120,47 @@ describe('what is still needed', () => {
 const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
 const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
 
-test('the glass leg leaves Zanaris before its plan takes the Dramen staff off', () => {
-    const [first] = legNamed('entrana-glass').prep!;
-    const w = at(afterPart5(), 'Crafting', 80);
-    expect(first!.until(view(w.player({ at: { x: 3220, z: 9592 } })))).toBe(false);
-    expect(first!.until(view(w.player({ at: { x: 3202, z: 3173 } })))).toBe(true);
+test("the bow leg leaves Zanaris, where Lost City ends, before its walk to Seers' Village", () => {
+    const [first] = legNamed('ranged-bow').prep!;
+    expect(first!.until(standing(3220, 9592))).toBe(false);
+    expect(first!.until(standing(3202, 3173))).toBe(true);
+});
+
+/** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */
+const pickaxePrep = (n: string, x: number, z: number) =>
+    legNamed('buy-pickaxe')
+        .prep!.find(p => p.name === n)!
+        .until(standing(x, z));
+
+describe('the glass, last in part 5', () => {
+    const names = def.legs.map(l => l.name);
+    test('after the ghasts, before the coins of part 6 and the Slayer kit', () => {
+        expect(names.indexOf('entrana-glass')).toBe(names.indexOf('ghast-ranged') + 1);
+        expect(names.indexOf('buy-pickaxe')).toBe(names.indexOf('entrana-glass') + 1);
+    });
+    test('Crafting 99 made any other way leaves nothing to do', () => {
+        const temple = afterPart5().player({ at: { x: 3503, z: 3316 } });
+        expect(met('entrana-glass', at(temple, 'Crafting', 99))).toBe(true);
+        expect(met('entrana-glass', at(temple, 'Crafting', 98))).toBe(false);
+    });
+    test('its plan strips only west of the Salve', () => {
+        const [first] = legNamed('entrana-glass').prep!;
+        const from = (x: number, z: number) =>
+            first!.until(view(at(afterPart5(), 'Crafting', 80).player({ at: { x, z } })));
+        expect([from(3462, 3382), from(3425, 9890), from(3253, 3420), from(2807, 3383)]).toEqual([
+            false,
+            false,
+            true,
+            true,
+        ]);
+    });
+    test('part 6 goes by Varrock only from Morytania, and round the Wilderness only from north of Falador', () => {
+        expect([pickaxePrep('to-varrock', 3462, 3382), pickaxePrep('to-varrock', 3047, 3236)]).toEqual([false, true]);
+        expect([pickaxePrep('round-wilderness', 3253, 3420), pickaxePrep('round-wilderness', 3093, 3243)]).toEqual([
+            false,
+            true,
+        ]);
+    });
 });
 
 describe('the Law talisman', () => {
