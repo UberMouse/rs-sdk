@@ -19,6 +19,7 @@
 import {
     all,
     any,
+    bank,
     begun,
     buy,
     type Cond,
@@ -54,13 +55,15 @@ import {
     use,
     who,
     wear,
+    wieldBest,
     worn,
     within,
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
-import { bestWeapon, nearNpc } from '@conductor/plans/lib/view';
+import { takeBestWeapon } from '@conductor/plans/lib/phases';
+import { bestWeapon, MELEE_WEAPONS, nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
@@ -183,6 +186,13 @@ export default questSteps(ID, {
             ],
             [begun(ID), west, sickleLost],
         ),
+        bank(
+            'arm',
+            undefined,
+            { take: takeBestWeapon },
+            [begun(ID), west, v => bestWeapon(v) === undefined, v => v.runs('arm') === 0],
+            { optionalItems: MELEE_WEAPONS },
+        ),
         talk('amulet', who('Father Urhney', { x: 3235, z: 3153, tolerance: 2 }), [west, noAmulet], {
             ch: ["I've lost the amulet"],
         }),
@@ -229,9 +239,9 @@ export default questSteps(ID, {
         // ---- the ghasts: a filled pouch makes the one that attacks visible ----
         stage(
             blessed.some,
+            // `reveal` starts the fight, which the bot answers with what it wields
+            wieldBest('wield', undefined, { max: 2 }),
             fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
-                // a death leaves the hand empty, ranged-prep a bow in it
-                weapon: bestWeapon,
                 p: {
                     level: 30,
                     skill: 'Strength',
