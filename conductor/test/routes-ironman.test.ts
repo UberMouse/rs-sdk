@@ -95,7 +95,7 @@ const SUPPLIES: Record<string, Supply> = {
     'serum-diary': { begins: ['mortton'], source: "the diary's last page starts Shades of Mort'ton" },
     'ghast-ranged': {
         levels: { Ranged: 99, Hitpoints: 85 },
-        source: 'its until; Ranged 99 alone pays 4.3M Hitpoints XP',
+        source: 'its until; Ranged 40 to 99 pays about 327,000 Hitpoints XP (c5time5: Hitpoints 68 to 87)',
     },
     'troll-stronghold': { items: { 'Law talisman': 1 }, source: 'quest_troll.rs2, troll_quest_complete' },
     'dusty-key': { items: { 'Dusty key': 1 }, source: "Velrak's key, plan dusty-key" },
@@ -166,6 +166,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'rc-coins',
                         // Lost City's spares are banked
                         'dramen-staff',
+                        // for an account that lost its Druid pouch: the ghasts train Ranged otherwise
+                        'ranged-dragons',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',
@@ -270,6 +272,7 @@ const ID: Record<string, number> = {
     'Dramen staff': 772,
     'Steel scimitar': 1325,
 };
+const WIELD = [{ text: 'Wield', opIndex: 2 }];
 const held = (w: World, name: string, count = 1) => w.inv(name, count, { id: ID[name] });
 /** A bot with the levels the route's predicates read. */
 const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing', 1).skill('Cooking', 1);
@@ -491,6 +494,78 @@ test('a restart after the carving finishes the way out before Slayer goes on', a
         [2900, 9750],
     ] as const)
         expect(await met(...leg, staffed.player({ at: { x, z } }))).toBe(true);
+});
+
+describe('an account that lost its Druid pouch', () => {
+    test('ends the quest that cannot be finished, and the ghasts', async () => {
+        const quest = (await loadRoute(PART5, REPO_ROOT)).def.legs.find(l => l.name === 'nature-spirit') as Leg;
+        const enough = (w: World, banked: Record<string, number> = {}) =>
+            quest.enough!(routeView(w.build(), new Map(Object.entries({ 'Druid pouch': 0, ...banked }))));
+        const lost = questStarted('druidspirit').skill('Ranged', 40).skill('Prayer', 60);
+        const pouch = lost.inv('Druid pouch', 1, { id: 2958 });
+        expect(enough(lost)).toBe(true);
+        expect(enough(pouch)).toBe(false);
+        expect(await met(PART5, 'ghast-ranged', lost, { 'Druid pouch': 0 })).toBe(true);
+        expect(await met(PART5, 'ghast-ranged', lost, { 'Druid pouch': 1 })).toBe(false);
+        expect(await met(PART5, 'ghast-ranged', pouch, { 'Druid pouch': 0 })).toBe(false);
+    });
+
+    test('trains Ranged on the dragons after Slayer, before the Bone Yard, and fetches a lost Dusty key first', async () => {
+        const legs = await legNames('ironman-8-slayer');
+        const at = legs.indexOf('ranged-dragons');
+        expect([legs[at - 1], legs[at + 1]]).toEqual(['slayer-99', 'bone-yard-prayer']);
+        const key = ['ironman-8-slayer', 'ranged-dragons/dragons-key'] as const;
+        expect(await met(...key, weak())).toBe(false);
+        expect(await met(...key, weak(), { 'Dusty key': 1 })).toBe(true);
+        expect(await met(...key, weak().skill('Ranged', 99))).toBe(true);
+        // the Jailer cannot be fought with the bow the ghasts left wielded
+        const kit = ['ironman-8-slayer', 'ranged-dragons/dragons-key-kit'] as const;
+        const bow = weak().equipment({ name: 'Magic shortbow', id: 861 });
+        expect(await met(...kit, bow, { 'Dragon longsword': 1, Swordfish: 20 })).toBe(false);
+        expect(await met(...kit, bow, { 'Dusty key': 1 })).toBe(true);
+        // a restart among the dragons is not teleported out
+        const out = ['ironman-8-slayer', 'ranged-dragons/walk-out'] as const;
+        const there = weak().player({ at: { x: 2898, z: 9768 } });
+        expect(await met(...out, there)).toBe(false);
+        expect(await met(...out, held(there, 'Dusty key'))).toBe(true);
+    });
+
+    test('the restock takes the Dusty key the Slayer block left banked, and no second one', async () => {
+        const phases = (await import('../plans/ranged-dragons')).default.phases;
+        const restock = phases.find(p => p.name === 'restock')!;
+        const stock = [
+            { name: 'Dusty key', count: 1, id: ID['Dusty key'] },
+            { name: 'Oak shortbow', count: 1, id: 843 },
+            { name: 'Iron arrow', count: 300, id: 884 },
+            { name: 'Swordfish', count: 30, id: ID.Swordfish },
+            { name: 'Coins', count: 500, id: 995 },
+        ];
+        const banked = new Map(stock.map(s => [s.name, s.count]));
+        const play = async (start: World) => {
+            const w = start
+                .player({ at: { x: 2946, z: 3367 } })
+                .loc('Bank booth', 2946, 3366, { options: ['Use-quickly'] })
+                .bank(stock);
+            const params = (restock.params as (v: ReturnType<typeof routeView>) => Record<string, unknown>)(
+                routeView(w.build(), banked),
+            );
+            return (await simulate(bank, { params, timeline: w.series(60), react: bankReact(stock) })).result;
+        };
+        const fetched = await play(weak());
+        expect(fetched.status).toBe('done');
+        expect(fetched.inventoryDelta).toMatchObject({ 'Dusty key': 1, 'Oak shortbow': 1, 'Iron arrow': 300 });
+        expect((await play(held(weak(), 'Dusty key'))).inventoryDelta).not.toHaveProperty('Dusty key');
+    });
+
+    test('a Magic shortbow alone is no bow at Ranged 40: Lowe sells one', async () => {
+        const phases = (await import('../plans/ranged-dragons')).default.phases;
+        const toDragons = phases.find(p => p.name === 'to-dragons')!;
+        const w = held(weak(), 'Swordfish', 12).inv('Iron arrow', 300, { id: 884 });
+        const go = (x: World) => toDragons.when!(routeView(x.build(), new Map()));
+        expect(go(w.inv('Magic shortbow', 1, { id: 861, options: WIELD }))).toBe(false);
+        expect(go(w.inv('Magic shortbow', 1, { id: 861, options: WIELD }).skill('Ranged', 50))).toBe(true);
+        expect(go(w.inv('Oak shortbow', 1, { id: 843, options: WIELD }))).toBe(true);
+    });
 });
 
 // A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).

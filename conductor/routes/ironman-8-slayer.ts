@@ -6,6 +6,8 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
+import { dkReady } from '@conductor/plans/dk-prep';
+import { inCell } from '@conductor/plans/dusty-key';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
@@ -42,6 +44,9 @@ const KEPT_AT_SLAYER_1 = 0.75;
 /** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 140;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
+const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
+/** Among the baby blue dragons with their gate's key: a restart there goes on. */
+const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) && v.inv('Dusty key') > 0;
 /**
  * Fish HP for the Bone Yard: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
  * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
@@ -184,6 +189,31 @@ export default defineRoute({
             ],
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)
+        },
+        // Only for an account that lost its Druid pouch (part 5): the ghasts have trained Ranged otherwise. After Slayer, whose
+        // Hitpoints and Defence make the dragons' hits small, and before the Bone Yard, as the plan buries their bones.
+        {
+            name: 'ranged-dragons',
+            plan: 'ranged-dragons',
+            prep: [
+                ...outOfDungeon(v => rangedDone(v) || atDragons(v)),
+                {
+                    // the weapon and food for the Jailer, when a death in the block took the key
+                    name: 'dragons-key-kit',
+                    plan: 'dk-prep',
+                    until: v => rangedDone(v) || owned(v, 'Dusty key') > 0 || dkReady(v),
+                    maxTicks: 1_000,
+                },
+                {
+                    name: 'dragons-key',
+                    plan: 'dusty-key',
+                    until: v => rangedDone(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
+                    maxTicks: 3_500,
+                },
+            ],
+            until: rangedDone,
+            // from Ranged 40 about 12,000 of fighting (82 XP a tick measured with the Magic shortbow) and the trips for food
+            maxTicks: 30_000,
         },
         // The rest of Prayer, at the Wilderness Bone Yard. It comes after Slayer so that the bones Slayer buries (about
         // 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could leave them) all count. Nothing is
