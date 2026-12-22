@@ -251,7 +251,7 @@ const changeCount = (c: Changes) => c.plan.length + c.task.length + c.shared.len
 
 export interface LegPlanned {
     save: LegSave;
-    was: Then;
+    was: Was;
     /** Absent when no route under conductor/routes/ has a leg of the save's name. */
     found?: RouteLeg;
     changes: Changes;
