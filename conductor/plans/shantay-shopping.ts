@@ -4,6 +4,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { xpForLevel } from '@conductor/lib/xp';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned, ROPES as PASSES, xpOf } from '@conductor/plans/lib/ironman';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
@@ -15,7 +16,6 @@ const SMITHING = 15;
 const XP_PER_BAR = 312.5;
 /** The shopping costs about 200. */
 const COINS = 300;
-const RUNES = ['Law rune', 'Air rune', 'Earth rune', 'Water rune', 'Fire rune'];
 
 /** Bars to forge until Smithing 15: 6 from none, of the 10 Shantay stocks. */
 const barsLeft = (v: PlanView) => Math.max(0, Math.ceil((xpForLevel(SMITHING) - xpOf(v, 'Smithing')) / XP_PER_BAR));
@@ -40,7 +40,7 @@ export default definePlan({
         bankAt(
             'kit',
             place('bank:al-kharid-bank').area(5),
-            { keep: ['Coins', 'Hammer', BAR, ...RUNES], take: [upTo('Coins', COINS)] },
+            { keep: ['Coins', 'Hammer', BAR, ...TELEPORT_KIT], take: [upTo('Coins', COINS)] },
             v =>
                 v.runs('kit') === 0 &&
                 (v.bank('Coins') === undefined || (short(v).length > 0 && (v.coins < COINS || v.free < room(v)))),

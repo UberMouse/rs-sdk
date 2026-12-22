@@ -19,18 +19,20 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | harpoon-99, Fishing 85 to 99 | 5,900 | measured: c5tick, Tick3's figure by FlyReview (its last part: 2026-12-22T17-08-39-769Z, 3,670 ticks from Fishing 92) |
 | agility-99 | 7,961 | measured: AgilityLap |
 | rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
+| shantay-shopping | 420 | measured: conductor5s 2026-12-22T17-00-30-924Z |
 | priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
 | druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
 | jungle-potion | 2,638 | measured: c5time5 before-jungle-potion |
 | crafting80, stopped at 310 strings | 4,600 | model: replay 5,166 less the strings not made |
+| gnome-errands | 410 | measured: conductor5s 2026-12-22T17-29-56-345Z |
 | opening-coins (knights, 7,000 to 65,000) | 3,355 | model: 17.3 coins a tick |
 | fm-wc-99 | 10,129 | measured: c5time5 replay |
-| knights-sword and prep | 4,103 | measured: c5time5 before-knights-sword |
+| knights-sword and prep | 3,048 | model: 4,103 (c5time5) less the 1,055 its Smithing 15 took |
 | elemental-workshop and prep | 1,211 | measured: c5time5 before-elemental-workshop |
 | merlins-crystal and prep | 2,924 | measured: c5time5 before-merlins-crystal |
 | holy-grail and prep | 3,234 | measured: c5time5 replay |
 | magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
-| lost-city | 2,085 | measured: c5time5 before-lost-city |
+| lost-city | 1,591 | model: 2,085 (c5time5) less 494 for the banked Knife and axe (conductor5s 2026-12-22T17-31-22-338Z against its replay) |
 | entrana-buckets and entrana-glass, to 76,250 short of 99 | 11,400 | model: 679,700 XP after 310 strings and the workshop, at 64.7 a tick measured, and 900 of errand; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
@@ -48,35 +50,34 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | **Part 6** | | |
 | pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
 | **Part 7** | | |
-| death-plateau, troll-stronghold, eadgars-ruse | 7,000 | measured: c5time5, 9,107 less a ~2,100 Ranarr hunt that is being fixed (4,662 on a worker whose bank held the errands) |
+| death-plateau, troll-stronghold, eadgars-ruse | 6,050 | model: c5time5's 9,107 less a ~2,100 Ranarr hunt that is being fixed and the 950 of the parrot, vial and grain |
 | dusty-key and pestle | 1,400 | model: estimate |
 | herblore-99, Herblore 81 to 99 (Eadgar's Ruse pays 275,000 XP) | 23,483 | measured: c5time5 live, 403 of them fish |
 | **Part 8** | | |
 | slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
-| slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
+| slayer-supplies and preps | 1,004 | model: 1,839 (c5time5) less the 835 to Shantay |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
 | Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
 | burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
 | Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
 | **Part 9** | | |
 | body-talisman | 3,159 | measured: the run the route comment cites |
-| plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
+| plague-kit, plague-city, scroll | 3,249 | model: the quest measured 2,668, the kit estimated without the 451 to Funch |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | the quest legs' teleports, with the Magic leg and a Guild visit after the catherby legs | -5,400 | model: TeleReview and LegReplay, net of the visit |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **270,373** | 143,151 measured, 127,222 modelled |
+| **Total** | **267,418** | 128,954 measured, 138,464 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
-| One shopping leg after the opening: armour, runes, Bronze bars, Shantay passes (HoldingsAudit; covers most of the Slayer prep merge) | -3,400 |
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **266,090** |
+| **Total with these** | **266,535** |
 
-Against 342,000: 270,373 leaves 71,627 (21%) for failures and idle, 266,090 leaves 75,910 (22%). At conductor5's 11% overhead they are 300,100 and 295,400.
+Against 342,000: 267,418 leaves 74,582 (22%) for failures and idle, 266,535 leaves 75,465 (22%). At conductor5's 11% overhead they are 296,800 and 295,900.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

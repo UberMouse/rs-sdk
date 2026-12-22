@@ -3,6 +3,7 @@
 // milk and Chocolate dust (Funch's five: the Herblore leg brews with the rest). The next leg banks them, and those plans
 // take them from the bank. What is owned already is not fetched.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
@@ -14,7 +15,6 @@ const PETE = { npc: '^Parroty Pete$', at: at(2611, 3285, 3) };
 const PARROT = 'Drunk parrot';
 const [ALCO, CHUNKS] = ['Alco-chunks', 'Pineapple chunks'];
 const GRAIN = 10;
-const RUNES = ['Law rune', 'Air rune', 'Earth rune', 'Water rune', 'Fire rune'];
 const FETCHED = [
     PARROT,
     ALCO,
@@ -61,7 +61,7 @@ export default definePlan({
         bankAt(
             'kit',
             undefined,
-            { keep: ['Coins', ...RUNES, ...FETCHED], take: [upTo('Coins', 300), upTo('Knife', 1)] },
+            { keep: ['Coins', ...TELEPORT_KIT, ...FETCHED], take: [upTo('Coins', 300), upTo('Knife', 1)] },
             v => v.runs('kit') === 0,
             { optionalItems: ['Knife'] },
         ),
