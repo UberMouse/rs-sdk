@@ -54,7 +54,7 @@ const spokeToSanfew = any(underground, within(2897, 3426, 6, 1));
  */
 const meatsDue = all(ran('sanfew-turnin').none, written(ID, /need me to place|speak to Sanfew/i));
 
-const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(n.name));
+const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(n.name) && n.reachable !== false);
 
 const hunt = (name: string, target: string, meat: string, area: [number, number, number]) =>
     fight(name, target, area, [`!${meat}`, not(anyEnchanted), food.ge(3), v => !v.questDone(ID)], {
@@ -82,8 +82,8 @@ export default questSteps(ID, {
             food.lt(3),
         ]),
         // The animated suit at the cauldron door: fight it before anything else underground. With nothing raw left to dip
-        // there is no door to pass, and the suits standing behind it are not reachable.
-        fight('suit', 'Suit of armour', [2887, 9830, 6], [underground, any(inCombat, all(suitNear, anyRaw))], {
+        // there is no door to pass, and one behind it cannot be reached: the combat flag outlasts the way out.
+        fight('suit', 'Suit of armour', [2887, 9830, 6], [underground, suitNear, any(inCombat, anyRaw)], {
             p: FIGHT,
             skip: true,
         }),

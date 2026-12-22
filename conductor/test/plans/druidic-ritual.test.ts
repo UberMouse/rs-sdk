@@ -19,6 +19,12 @@ const viewOf = (w: World, journal: unknown = noJournal) =>
 const says = (text: string) => ({ text: () => text, age: () => 1 });
 const picks = (v: PlanView) => plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
 const fed = world().inv('Swordfish', 3, { id: 373 });
+/** Every meat dipped, at the cauldron door, with a suit attacking. */
+const attacked = (reachable: boolean) =>
+    fed
+        .inv('Enchanted beef', 1, { id: 522 })
+        .player({ at: { x: 2892, z: 9831, level: 0 }, inCombat: true })
+        .npc('Suit of armour', 2891, 9831, { attacking: true, reachable });
 
 describe('druidic-ritual: a crowded pack', () => {
     test('leftover essence filling the pack is banked first, keeping what the quest uses', () => {
@@ -40,6 +46,11 @@ describe('druidic-ritual: the suits at the cauldron door', () => {
 
     test('they are fought on the way in, with meat still to dip', () => {
         expect(picks(viewOf(suit.inv('Raw beef', 1, { id: 2132 })))).toBe('suit');
+    });
+
+    test('one still attacking is fought back while in reach, and left alone behind the shut door', () => {
+        expect(picks(viewOf(attacked(true)))).toBe('suit');
+        expect(picks(viewOf(attacked(false)))).not.toBe('suit');
     });
 
     test('with every meat dipped they are left standing behind the door', () => {
