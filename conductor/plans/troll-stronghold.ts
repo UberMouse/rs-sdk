@@ -120,7 +120,8 @@ const FIGHT = {
 const PRAY = { prayers: [MELEE], flick: MELEE };
 const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
     fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
-const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
+// The Generals never stop: a fight with one ends as its key drops and is not waited out (`handOver` needs the `maxTicks`).
+const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true, handOver: true, maxTicks: 600 };
 
 // --- Dad's end-of-fight choice ---
 // Open after a restart that lost the fight's history.
@@ -233,7 +234,7 @@ export default questSteps(ID, {
         defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
         defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
-        defend('troll-defend-room', [2835, 10091, 6, 2], floor(2), true),
+        defend('troll-defend-room', [2835, 10091, 6, 2], all(floor(2), noKeyYet), true),
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
         fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
             p: { ...FIGHT, ...PRAY, stopOnDialog: true },
@@ -283,22 +284,32 @@ export default questSteps(ID, {
         }),
 
         // --- the Generals' hall ---
-        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
-            on: [2843, 10108],
-            retry: 6,
-        }),
-        fight('general-defend', 'Troll General', [2831, 10090, 12, 2], [floor(2), generalOnMe, not(dialogOpen)], {
-            p: fightGeneral,
-            until: not(generalOnMe),
-            skip: true,
-        }),
         // Protect from Melee stops all of a General's hit, and nothing in the hall is safe without it: on from the moment
         // the bot is in there until it is down the stairs.
-        task('prayer-hall', prayer, { on: [MELEE] }, [
-            generals,
+        task('prayer-hall', prayer, { on: [MELEE], handOver: true }, [
+            dungeon,
+            floor(2),
             v => !prayerActive(v.state, prayerIndex(MELEE) ?? -1),
             v => v.level('Prayer') >= 43 && prayerPoints(v) > 0,
         ]),
+        // With a General still on the bot: a refused start would disengage, which switches the prayer off.
+        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
+            on: [2843, 10108],
+            retry: 6,
+            escape: true,
+            flick: MELEE,
+        }),
+        fight(
+            'general-defend',
+            'Troll General',
+            [2831, 10090, 12, 2],
+            [floor(2), generalOnMe, noKeyYet, not(dialogOpen)],
+            {
+                p: fightGeneral,
+                until: any(not(generalOnMe), not(noKeyYet)),
+                skip: true,
+            },
+        ),
         ...['key-pickup', 'key-pickup-b'].map(name =>
             task(
                 name,
@@ -308,6 +319,7 @@ export default questSteps(ID, {
                     items: [{ item: 'Prison key', count: 1 }],
                     // the other Generals are on the bot while it takes the key: `prayer-hall` has Protect from Melee on
                     ignoreAttackers: true,
+                    leaveAtOnce: true,
                 },
                 [generals, '!Prison key', not(noKeyYet)],
                 { skip: 6 },
