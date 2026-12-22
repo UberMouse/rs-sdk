@@ -85,7 +85,8 @@ const banked: Cond = v => v.runs('start-bank') > 0;
 const readBook = any(just('read-book'), v => v.runs('read-book') > 0);
 
 const TOMBSTONE = [2560, 3444] as const;
-const drinkIn = (name: string, x: number, z: number, when: If) => op(name, 'Altar', '^Pray', [x, z], when, { skip: 2 });
+const drinkIn = (name: string, x: number, z: number, when: If) =>
+    op(name, 'Altar', '^Pray', [x, z], when, { skip: 2, flick: PROTECT });
 
 /** Protect from Melee as the hostile place is entered; off once out of it. */
 const protect = (name: string, on: boolean, when: If) =>
@@ -169,12 +170,14 @@ export default questSteps(ID, {
                 expect: 'large key',
             }),
         ),
-        protect('surface-off', false, [surface, praying, not(onLedge), not(onMountain)]),
+        // From the book to the falls it stays on, flicked on the walks: hill giants (28) stand by the cellar's ladder and
+        // moss giants (42) by the tombstone, and two hits kill 10 Hitpoints.
+        protect('surface-on', true, [readBook, surface, not(finished(ID)), not(praying)]),
+        protect('surface-off', false, [surface, praying, banked, not(readBook), not(onMountain)]),
         stage(
             [AMULET, URN],
             stage(
                 onLedge,
-                protect('ledge-on', true, not(praying)),
                 op('ledge', 'Ledge', '^Open$', undefined, undefined, { on: [2511, 3464], expect: 'walk through' }),
             ),
             use('rope-tree', 'Rope', 'Dead tree', [2512, 3466], onIslet, { on: [2512, 3465], unreachable: true }),
@@ -193,7 +196,7 @@ export default questSteps(ID, {
             ),
             go('to-raft', { x: 2512, z: 3478, level: 0 }, [surface, not(onIsland), not(onIslet), not(onLedge)], {
                 tol: 1,
-                p: { met: [`quest:${ID}>=1`] },
+                p: { flee: true, flick: PROTECT, met: [`quest:${ID}>=1`] },
             }),
         ),
         // --- Glarial's tomb ---
@@ -230,7 +233,7 @@ export default questSteps(ID, {
                 [anyRune, inBox(2558, 2562, 3442, 3446)],
             ),
             drinkIn('altar-ardougne', 2616, 3309, [drained, not(just('to-tomb')), inBox(2505, 2660, 3100, 3322)]),
-            go('to-tomb', { x: 2560, z: 3444, level: 0 }, undefined, { tol: 1 }),
+            go('to-tomb', { x: 2560, z: 3444, level: 0 }, undefined, { tol: 1, p: { flee: true, flick: PROTECT } }),
         ),
         // --- Golrie's cellar ---
         stage(
@@ -257,7 +260,7 @@ export default questSteps(ID, {
                 expect: 'large key',
             }),
         ),
-        stage([readBook, surface], down('cellar-down', [2533, 3156], undefined)),
+        stage([readBook, surface], down('cellar-down', [2533, 3156], undefined, { ...RUN })),
         // --- Hadley's house ---
         item('read-book', BOOK, '^Read$', [BOOK, surface, not(readBook)]),
         stage(
@@ -303,6 +306,12 @@ export default questSteps(ID, {
             buy('buy-runes', 'Betty', { x: 3012, z: 3259 }, [{ item: 'Earth rune', count: 2 }], [banked, 'Rope']),
             talk('rope', who('Ned', [3100, 3258, 3, 0]), [banked, '!Rope'], {
                 ch: ['some rope', 'sell me some rope'],
+            }),
+            // the walk to the bank passes the jail, whose guards (26) took 4 of the 10 Hitpoints
+            protect('jail-on', true, [not(praying), posX.gt(3110)]),
+            go('past-jail', { x: 3098, z: 3246, level: 0 }, posX.gt(3104), {
+                tol: 3,
+                p: { flee: true, flick: PROTECT },
             }),
             bank('start-bank', place('bank:draynor-bank').area(4), {
                 keep: ['Earth rune', 'Water rune', 'Coins', 'Shrimps', 'Bread'],

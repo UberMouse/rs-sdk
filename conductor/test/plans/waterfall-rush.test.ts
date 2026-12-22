@@ -13,7 +13,6 @@ describe('waterfall-rush', () => {
     test('Protect from Melee goes on first in the cellar, the tomb, the falls and on the mountain', () => {
         before('cellar-on', 'cellar-crate');
         before('tomb-on', 'tomb-lid');
-        before('ledge-on', 'ledge');
         before('mountain-on', 'mountain');
         expect(phaseOf('tomb-on').params).toMatchObject({ on: ['Protect from Melee'] });
     });
@@ -32,10 +31,18 @@ describe('waterfall-rush', () => {
             expect(phaseOf(name).params).toMatchObject({ flick: 'Protect from Melee' });
     });
 
-    test('it goes off on the surface ahead of the walks with the amulet, which would drain it', () => {
-        before('surface-off', 'take-runes');
-        before('surface-off', 'to-raft');
-        before('surface-off', 'altar-ardougne');
+    test('from the book to the falls it stays on: giants stand by the ladder and the tombstone', () => {
+        before('surface-on', 'to-tomb');
+        before('surface-on', 'cellar-down');
+        before('surface-on', 'to-raft');
+        for (const name of ['cellar-down', 'to-tomb', 'to-raft'])
+            expect(phaseOf(name).params).toMatchObject({ flick: 'Protect from Melee' });
+    });
+
+    test('the walk to the Draynor bank passes the jail guards behind it', () => {
+        before('jail-on', 'past-jail');
+        before('past-jail', 'start-bank');
+        expect(phaseOf('past-jail').params).toMatchObject({ flick: 'Protect from Melee' });
     });
 
     test('it goes on again in the chalice room, before the walk out: that walk is a single phase', () => {
