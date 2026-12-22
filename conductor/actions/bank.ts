@@ -94,6 +94,26 @@ const boothOption = (booth: NearbyLoc) =>
     booth.optionsWithIndex.find(o => /use/i.test(o.text)) ??
     (SHANTAY_CHEST.test(booth.name) ? booth.optionsWithIndex.find(o => /^open$/i.test(o.text)) : undefined);
 
+/**
+ * Ticks the bot stands still after an open was sent before it is sent again: the server drops one that arrives while a
+ * script still holds the player (the smithing just done), and a banker out of reach ends the walk with no answer.
+ */
+const OPEN_STILL_TICKS = 4;
+
+/** Whether the bot has stood on one tile for `n` ticks, asked once a state. */
+function stillFor(n: number): (s: BotWorldState) => boolean {
+    let tile = '';
+    let since = 0;
+    return s => {
+        const now = `${s.player?.worldX},${s.player?.worldZ}`;
+        if (now !== tile) {
+            tile = now;
+            since = s.tick;
+        }
+        return s.tick - since >= n;
+    };
+}
+
 /** What openBank can use: the booth or chest and the banker in view, each with its option that opens the bank. */
 function bankTargets(s: BotWorldState) {
     const booth = findUsableBooth(s);
@@ -116,11 +136,22 @@ export function bankInView(s: BotWorldState): boolean {
  * Opens the bank by its booth (preferred: stationary) or a banker, and waits for the bank to open.
  * `no-bank-found` is no booth or banker in view with a usable option (bank booths only publish within
  * a few tiles: walk to the bank first); `cant-reach` the client finding no route or the server's "I
- * can't reach that!". Already open is success without sending anything.
+ * can't reach that!". Already open is success without sending anything. An open that comes to nothing with the bot
+ * standing still (OPEN_STILL_TICKS) is sent again, by what is then in view, all within OPEN_BANK_WAIT_TICKS.
  */
 export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
+    const start = ctx.state();
+    if (start.bank.isOpen) return { ok: true, message: 'Bank already open' };
+    const deadline = start.tick + OPEN_BANK_WAIT_TICKS;
+    while (true) {
+        const r = yield* sendOpen(ctx, deadline);
+        if (r !== 'stalled') return r;
+    }
+}
+
+/** One send of openBank; `stalled` when the bot then stood still with nothing opening, and `deadline` is yet to come. */
+function* sendOpen(ctx: ActionContext, deadline: number): Op<OpenBankResult | 'stalled'> {
     const before = ctx.state();
-    if (before.bank.isOpen) return { ok: true, message: 'Bank already open' };
     const { booth, boothOp, banker, bankerOp } = bankTargets(before);
     const cursor = messageCursor(before);
 
@@ -154,11 +185,10 @@ export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
     }
 
     const cantReach = (s: BotWorldState) => messageSince(s, cursor, CANT_REACH) !== null;
-    let w = yield* wait(
-        'bank open',
-        s => s.bank.isOpen || cantReach(s) || (messageBox && s.dialog.isOpen),
-        OPEN_BANK_WAIT_TICKS,
-    );
+    const stood = stillFor(OPEN_STILL_TICKS);
+    const answered = (s: BotWorldState) => s.bank.isOpen || cantReach(s) || (messageBox && s.dialog.isOpen);
+    let w = yield* wait('bank open', s => answered(s) || stood(s), Math.max(1, deadline - before.tick));
+    if (!answered(w.state) && w.state.tick < deadline) return 'stalled';
     if (messageBox && !w.state.bank.isOpen && w.state.dialog.isOpen) {
         const clicked = yield* send({
             type: 'clickDialogOption',

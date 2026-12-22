@@ -420,7 +420,14 @@ describe('bank: failures', () => {
         });
         expect(r.result.reason).toBe('operate: cannot open bank (timeout): Timeout waiting for bank interface to open');
         // Each timed-out open waits a while for a late open, then sends a close anyway.
-        expect(r.sends).toEqual([OPEN, CLOSE_UNCONFIRMED, OPEN, CLOSE_UNCONFIRMED, OPEN, CLOSE_UNCONFIRMED]);
+        expect(r.sends.filter((s, i) => s !== r.sends[i - 1])).toEqual([
+            OPEN,
+            CLOSE_UNCONFIRMED,
+            OPEN,
+            CLOSE_UNCONFIRMED,
+            OPEN,
+            CLOSE_UNCONFIRMED,
+        ]);
         const ticks = r.driver.state().tick;
         expect(ticks).toBe(3 * (OPEN_BANK_WAIT_TICKS + CLEANUP_CLOSE_WAIT_TICKS));
         expect(ticks * TICK_MS).toBeLessThan(bank.stuckAfterMs ?? 0);
