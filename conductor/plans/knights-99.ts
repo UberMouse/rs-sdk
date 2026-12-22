@@ -50,6 +50,9 @@ export default definePlan({
             { npc: 'Knight of Ardougne', area: KNIGHTS, food: FOODS, eatBelow: 0.35 },
             {
                 name: 'knights',
+                // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
+                onFail: 'retry',
+                maxFails: 5,
                 until: v => v.level('Thieving') >= 99 || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
             },
         ),

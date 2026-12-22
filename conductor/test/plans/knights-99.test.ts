@@ -34,4 +34,8 @@ describe('knights-99', () => {
         expect(knights.until!(hurt(16))).toBe(true);
         expect(knights.until!(hurt(31))).toBe(false);
     });
+
+    test('runs the knights again after an eat that a stun discarded failed the run', () => {
+        expect(plan.phases.find(p => p.name === 'knights')).toMatchObject({ onFail: 'retry', maxFails: 5 });
+    });
 });
