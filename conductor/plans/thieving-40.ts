@@ -49,7 +49,7 @@ export default definePlan({
         }),
         phase(
             thieving,
-            { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 6 }, food },
+            { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 11 }, food },
             {
                 name: 'warriors',
                 when: v => v.level('Thieving') >= 25 && v.runs('bank') > 0 && v.inv('Shrimps') >= 8 && !robbed(v),
@@ -85,7 +85,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Man', area: { x: 3222, z: 3218, radius: 13 }, food },
+            { npc: 'Man', area: { x: 3222, z: 3218, radius: 15 }, food },
             {
                 name: 'men',
                 when: v => v.level('Thieving') < 25,

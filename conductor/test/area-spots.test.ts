@@ -7,7 +7,7 @@ import { isPlan } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { WORLD } from '../lib/world-index';
 import type { World } from '../../wiki/world/types';
-import { type Checked, checkAreas, partHeld, spotsFor } from '../tools/lib/area-spots';
+import { type Checked, checkAreas, partHeld, SPOT_OPTIONS, spotsFor } from '../tools/lib/area-spots';
 
 const tile = (x: number, z: number, level = 0) => ({ level, x, z });
 const rock = (x: number, z: number) => ({ kind: 'rock', source: 'loc', id: 2092, name: 'Rocks', tile: tile(x, z) });
@@ -57,6 +57,12 @@ describe('the area check', () => {
             'here: leftOut rock:a:0 has no reason',
         ]);
     });
+});
+
+test('every fishing movement subtype in the world index has its options', () => {
+    const subtypes = new Set(WORLD.sites.flatMap(s => Object.keys(s.movement ?? {})));
+    expect(subtypes.size).toBeGreaterThan(0);
+    expect([...subtypes].filter(t => !(t in SPOT_OPTIONS))).toEqual([]);
 });
 
 const files = (dir: string) =>

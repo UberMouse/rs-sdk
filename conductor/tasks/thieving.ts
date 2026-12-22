@@ -230,7 +230,7 @@ export default defineTask({
             .join(', ')}.`,
     ],
     spots: [
-        'Men around Lumbridge castle: `area` {x:3222,z:3218,radius:13} at Thieving 1 (two spawns indoors and one east, all wandering).',
+        'Men around Lumbridge castle: `area` {x:3222,z:3218,radius:15} at Thieving 1 (holds four spawns, two of them to the east, all wandering).',
     ],
     params: Params,
     diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
@@ -279,8 +279,10 @@ export default defineTask({
         {
             name: 'stunned',
             // Any pickpocket sent inside the stun is dropped silently, so wait it out (memory survives an
-            // aborting guard, which resumes here). Food is not refused by a stun (consume.rs2 has no stun check, and
-            // its own delay ends inside one), so the wait ends as soon as the eat step wants to run.
+            // aborting guard, which resumes here). Food is not refused by a stun (consume.rs2 has no stun check), so
+            // the wait ends as soon as the eat step wants to run. An eat's 3-tick skill delay is added to the stun
+            // (`%action_delay + $skill_delay`): eating in it neither gains nor loses against eating after it, as the
+            // next attempt is at the stun's end + 3 either way.
             when: ctx => ctx.memory.stunnedUntil > ctx.state().tick,
             *run(ctx) {
                 const left = ctx.memory.stunnedUntil - ctx.state().tick;

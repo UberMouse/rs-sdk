@@ -13,7 +13,7 @@ test(
                 const run = await runTask(
                     name,
                     'thieving',
-                    { npc: 'Man', area: { x: CASTLE.x, z: CASTLE.z, radius: 6 } },
+                    { npc: 'Man', area: { x: CASTLE.x, z: CASTLE.z, radius: 15 } },
                     ['xp:Thieving:400', 'minutes:3'],
                 );
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;

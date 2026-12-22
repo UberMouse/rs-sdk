@@ -23,8 +23,9 @@ export const STUN_TICKS = 8;
  */
 export const STUN_MARGIN_TICKS = 1;
 /**
- * How long a success waits for its XP, which the client publishes just after the message, in the same tick (61 of 61
- * successes of a recorded leg). A caller's `until` on the level it brings is then judged before the next send.
+ * How long a success waits for its XP. On the default publish the state shows it one tick after the message
+ * (lib/state-lag.ts), so the wait costs a tick a success there; under LITE_PUBLISH=tick-end message and XP are one
+ * state and it returns at once. A caller's `until` on the level or coins is then judged before the next send.
  */
 export const PICKPOCKET_XP_TICKS = 1;
 

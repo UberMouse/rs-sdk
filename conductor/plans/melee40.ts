@@ -76,7 +76,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 6 }, food: ['Shrimps', 'Bread'] },
+            { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 11 }, food: ['Shrimps', 'Bread'] },
             {
                 name: 'coins',
                 when: v => !hasScim(v) && v.inv('Coins') < 400,

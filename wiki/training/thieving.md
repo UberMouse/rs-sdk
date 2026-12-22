@@ -20,7 +20,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: none. Levels: Thieving 1. Tools: none. Food: Shrimps.
   - **Sink**: bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 6 + 6 run ticks.
   - **Supplies/hr** at 99: 69.3 Shrimps; 347 gp.
-- `man-lumbridge-pickpocket`: Pickpocketing the men in the Lumbridge castle courtyard, food from Draynor. The men thieving-40 picks (area 3222,3218 r6), beside the spawn; about 10% under the Catherby floor for the 83-tick walk to Draynor bank. thieving-40 also fights chickens and picks Al-Kharid warriors, so it names no method; unmeasured.
+- `man-lumbridge-pickpocket`: Pickpocketing the men in the Lumbridge castle courtyard, food from Draynor. The men thieving-40 picks (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for the 83-tick walk to Draynor bank. thieving-40 also fights chickens and picks Al-Kharid warriors, so it names no method; unmeasured.
   - **Requires**: Reach: none. Levels: Thieving 1. Tools: none. Food: Shrimps.
   - **Sink**: bank at [Draynor bank (Draynor Village)](../places/draynor-bank.md) `bank:draynor-bank:0`; legs 83 + 83 run ticks.
   - **Supplies/hr** at 99: 66.4 Shrimps; 332 gp.

@@ -787,7 +787,7 @@ export const METHODS: MethodDef[] = [
         food: 'shrimp',
         sink: { mode: 'bank' },
         notes:
-            'The men thieving-40 picks (area 3222,3218 r6), beside the spawn; about 10% under the Catherby floor for ' +
+            'The men thieving-40 picks (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for ' +
             'the 83-tick walk to Draynor bank. thieving-40 also fights chickens and picks Al-Kharid warriors, so it ' +
             'names no method; unmeasured.',
         source: 'research-economy 2026-10-23',

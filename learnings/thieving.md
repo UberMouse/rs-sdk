@@ -57,6 +57,13 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   After a catch, the stun ends 8 ticks after "You've been stunned!", which follows "You fail to
   pick" by 2. At Thieving 99 on knights: 240 successes in 700 ticks against 180 when waiting for
   XP. [v 2026-12-22 conductor4w5 local, 200 ms]
+- Food is accepted during a stun, but its 3-tick delay is added to the stun (`consume.rs2`,
+  `%action_delay + $skill_delay`), so eating in it neither gains nor loses against eating after
+  it. [v 2026-12-22 conductor4w3 local; read from content]
+- Lumbridge castle Men: four spawns lie within 15 tiles of (3222, 3218): (3216, 3219),
+  (3221, 3219), (3231, 3207) and (3235, 3219); each wanders up to 5 tiles. Radius 6 left a run idle with Men
+  just outside, and some stand behind shut doors (the `thieving` task opens them).
+  [v 2026-12-22 conductor4w3 local; map data]
 - A full pack with no Coins stack loses every coin payout, silently: the reward goes through
   `inv_add` (`thieving.rs2:182`), which drops it when no slot is free, and the success message and
   XP still come. One knight run started 28/28 full of tools and logs and banked 1,650 gp for 502
@@ -141,7 +148,7 @@ Al Kharid is excellent for sustained thieving because kebabs cost only 1gp and c
 ### Location
 | Target | Coordinates | Notes |
 |--------|-------------|-------|
-| Al-Kharid warriors near palace | ~(3293, 3170) | Good density. NPC name is `Al-Kharid warrior` (id 18) — **not** "Man". Has a Pickpocket option |
+| Al-Kharid warriors near palace | ~(3293, 3170) | Area (3292, 3172) radius 11 holds all 9 spawns, with no other NPC to pickpocket or fear there but Osman (harmless). Good density. NPC name is `Al-Kharid warrior` (id 18) — **not** "Man". Has a Pickpocket option |
 | Al Kharid men | ~(3277, 3187), (3294, 3196) | NPC name `Man` (id 16), also pickpocketable, but scattered — 15+ tiles north of the warriors |
 | Kebab seller (kebabs) | (3273, 3180) | 1gp per kebab (dialog shop).
 
