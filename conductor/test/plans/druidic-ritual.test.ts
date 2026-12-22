@@ -63,4 +63,10 @@ describe('druidic-ritual: begun, with no meat held', () => {
             'kaqemeex-finish',
         );
     });
+
+    test('handed in since the journal was read: Kaqemeex, not a second hunt', () => {
+        const due = says('Sanfew told me for the ritual they would need me to place raw bear meat, raw chicken');
+        const v = viewOf(begun, due);
+        expect(picks({ ...v, runs: name => (name === 'sanfew-turnin' ? 1 : v.runs(name)) })).toBe('kaqemeex-finish');
+    });
 });

@@ -47,8 +47,11 @@ const underground = posZ.gt(9000);
 // in Taverley Dungeon (it only goes there from Sanfew with the raws).
 const spokeToSanfew = any(underground, within(2897, 3426, 6, 1));
 
-/** The journal still asks for the meats: with none held they were lost (a death drops them all), not handed in. */
-const meatsDue = written(ID, /need me to place|speak to Sanfew/i);
+/**
+ * The journal still asks for the meats: with none held they were lost (a death drops them all), not handed in. It is
+ * read as the plan starts, so a hand-in since then has the last word.
+ */
+const meatsDue = all(ran('sanfew-turnin').none, written(ID, /need me to place|speak to Sanfew/i));
 
 const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(n.name));
 
