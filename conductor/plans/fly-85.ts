@@ -64,7 +64,8 @@ export default definePlan({
     name: 'fly-85',
     description:
         'Buy a fly rod and feathers, net shrimps to Fishing 20, then 3-tick fly fish and cook at Lumbridge to Fishing 85',
-    until: v => fishingDone(v) && cookingDone(v) && (v.inv('Logs') >= HARPOON_LOGS || v.runs('harpoon-logs') > 0),
+    // banked: harpoon-99 takes 3 to a trip, so the rest take no room from its fish
+    until: v => fishingDone(v) && cookingDone(v) && (v.runs('bank-logs') > 0 || (v.bank('Logs') ?? 0) >= 10),
     bankNeeds: [{ item: 'Coins' }],
     phases: [
         bankAt(
@@ -109,6 +110,16 @@ export default definePlan({
                 obtains: ['Logs'],
                 onFail: 'continue',
             },
+        ),
+        bankAt(
+            'bank-logs',
+            place('bank:al-kharid-bank').area(3),
+            { keep: keep.filter(i => i !== 'Logs') },
+            v =>
+                fishingDone(v) &&
+                cookingDone(v) &&
+                v.inv('Logs') > 0 &&
+                (v.inv('Logs') >= HARPOON_LOGS || v.full || v.runs('harpoon-logs') > 0),
         ),
         cook('cook-shrimps', 'Raw shrimps', 1),
         cook('cook-anchovies', 'Raw anchovies', 1),
