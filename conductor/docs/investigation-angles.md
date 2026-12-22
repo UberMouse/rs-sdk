@@ -25,14 +25,16 @@ Taken from what the user had to point out on the conductor4 run.
 | Spend ledger (12-23) | Where did each coin go? Inventory and shop deltas in conductor4/5 tick recordings | c4 spent 291k, c5 312k: Dragon longsword 100k (6k ticks at the route's 0.06/coin, 10k at recorded knight gp), natures 73-76k, law 48k, rune pickaxe 32k. The longsword's value is still "prove first" in `speedrun-route.md` and was bought twice | after each full run |
 | Server floor (12-23) | Ticks between XP drops against the server script's delay | Harpoon catches land every 6 ticks (2,100 intervals), the script's own floor. Standing stringing ran 2-3 ticks a bow and mixing 2 a potion against a cap of 5 sends a tick; today's held queue gets about 1. Gathering rolls on `%action_delay = map_clock`, shared with other actions (tick manipulation, untested here) | when a method or op changes |
 | Run energy (12-23) | Moving ticks at walking pace with no energy, conductor4/5/c5fresh recordings | Nothing: no walking tick had energy under 1; one-tile steps are agility obstacles | only if agility order moves late |
+| Best against usual (12-23) | Repeats of one activity compared, 11,190 runs (`.durable-state/spreadhunt/`) | Flicked swings slip at 100 ms ticks (16.4-17.2 per 100 ticks against 19.1-19.4), so 100 ms Slayer rates read low; Slayer without law runes walks legs of 323-595 ticks instead of 134-204; the Taverley prison door waits out 20 ticks in 114 of 154 crossings; Dramen staff left wielded | after each full run |
+| Claim debt (12-23) | Every unproven number the route leans on, against the recordings (`.durable-state/claimdebt/`) | The route is about 366k clean, not 335.7k: Eadgar's Ruse 10,550 not 4,500, Slayer 86.6-92.6k/gh not 100k, overhead 11% not 2.5% (`route-joint.md`) | before the route is re-solved |
+| XP source sweep (12-23) | Every `stat_advance` against the route's methods (`.durable-state/sourcesweep/`) | Nothing large: Edgeville monkeybars from Agility 16 to 52 save ~475 ticks (0 with an early Tourist Trap); wine, skullball, gnomeball, arena spikes, `watchshortcut` rejected with their arithmetic | when upstream content changes |
+| No-delay census (12-23) | Every held, use and button script with no `p_delay` | A second held use per tick saves 0.5 a use, only while standing: likely under 500 ticks on the route | if a recording shows thousands of standing uses |
 
 ## Untried
 
 | Angle | Question, data, hit | Likely prize |
 |---|---|---|
 | Tick manipulation trial | Does a needle-on-leather (+2) or an eat, then the resource click, roll early? One worker, harpoon then yew | large: every fish, log, ore, essence |
-| No-delay census | Every `opheld`/`if_button` script with no `p_delay`; which are XP or coins | medium |
-| Claim debt | Every "unproven", "estimate", "prove first" note we then acted on; rank by ticks riding on it | large |
 | Rival's splits | What per-skill rates does a 38 h run imply; which skill are we furthest from | large: says where to look |
 | Luck budget | P90, not mean, of drop-gated steps (talismans, keys, seeds) in the runs | failures, hours of tail |
 | Stops per 10k ticks | Unattended stops per route-length and the cost of each recovery (reliability engineering) | 42k overhead |
@@ -42,7 +44,6 @@ Taken from what the user had to point out on the conductor4 run.
 | Never-run code | Task params and branches no recording ever took | code to delete, latent failures |
 | Counterfactual replay | `replay.ts` with a changed rule over old recordings: ticks where it decides otherwise | medium |
 | Order constraints | Which route orderings the server scripts really require | medium |
-| XP source sweep | Every `stat_advance` with its cost; sources no plan lists | medium |
 | Real-server premortem | 400 ms, lag, other players, shared shop stock: what breaks | failures |
 | Agent economy | Tokens per tick saved, by dispatch type | tokens |
 | Hand-off loss | What a brief or report dropped that the next agent had to find again | waste |
