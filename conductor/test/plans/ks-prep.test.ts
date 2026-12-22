@@ -55,3 +55,19 @@ test('mining stops with a slot each left for the flour and redberries, which are
     expect(mined(atMine(arrived, 7))).toBe(false);
     expect(mined(atMine(arrived, 8))).toBe(true);
 });
+
+test('a batch that smelts into one bar is followed by another, which fills the slots the smelted ore left', () => {
+    const short = tooled
+        .inv('Bucket', 0)
+        .inv('Jug', 0)
+        .inv('Bucket of water', 1, { id: 1929 })
+        .inv('Jug of water', 1, { id: 1937 })
+        .inv('Clay', 1, { id: 434 })
+        .inv('Pot of flour', 1, { id: 1933 })
+        .inv('Redberries', 1, { id: 1951 })
+        .inv('Iron bar', 1, { id: 2351 });
+    expect(picks(short)).toBe('mine-iron');
+    expect(mined(short.inv('Iron ore', 2, { id: 440 }))).toBe(false);
+    const room = 28 - short.build().inventory.length;
+    expect(mined(short.inv('Iron ore', room, { id: 440 }))).toBe(true);
+});
