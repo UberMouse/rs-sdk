@@ -91,17 +91,16 @@ export default defineRoute({
             until: haveDL,
             maxTicks: 4_000, // est 1,500
         },
-        // Bought on the way to the chickens: Lowe sells them, and ranged-prep buys its bow there.
+        // fletch-arrows (part 4) made them: Lowe's, on the way to the chickens, only when Hickton's shelf was too short for it.
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
             // not once the quest has begun: the stock plan banks the pack, the quest's items with it
             until: v =>
                 natureBegun(v) ||
-                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL ||
+                // the Iron arrows of ranged-prep make up the rest
+                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL * (2 / 3) ||
                 v.level('Ranged') >= 50,
-            // a short shelf: the Iron arrows of ranged-prep make up the rest
-            enough: v => owned(v, 'Steel arrow') >= GHAST_STEEL * (2 / 3),
             maxTicks: 3_000,
         },
         {

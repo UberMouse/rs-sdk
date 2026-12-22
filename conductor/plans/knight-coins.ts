@@ -171,9 +171,8 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
         ],
     });
 
-// The fresh Iron Man's part 5 target: what the yews (part 4, about 245k held after them) do not cover of the weapon, the
-// arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching and what
-// Slayer earns, with under 20k over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
-// The Law altar's trips save the Runecraft runes' coins.
-export const IRONMAN_COINS = (LAW_TRIPS ? 150_000 : 220_000) + MELEE_WEAPON.price;
+// The fresh Iron Man's part 5 target: what the yews (part 4) do not cover of the weapon, the pickaxe,
+// the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching, with about 20k over.
+// test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases. The Law altar's trips save the Runecraft runes' coins.
+export const IRONMAN_COINS = (LAW_TRIPS ? 123_000 : 193_000) + MELEE_WEAPON.price;
 export default knightCoins(IRONMAN_COINS);

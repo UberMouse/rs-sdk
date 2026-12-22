@@ -79,6 +79,7 @@ const SUPPLIES: Record<string, Supply> = {
         upTo: { 'Nature rune': 300 },
         source: 'plan yew-kit: the axe smithed, a rune a bow bought',
     },
+    'fletch-arrows': { items: { 'Steel arrow': 600 }, source: 'plan fletch-arrows: STEEL_ARROWS tipped first' },
     'yew-alch': {
         levels: { Fletching: 99 },
         upTo: { Coins: 177_000 },
@@ -87,7 +88,6 @@ const SUPPLIES: Record<string, Supply> = {
     'restless-ghost': { items: { 'Ghostspeak amulet': 1 }, source: "Father Aereck's quest amulet, kept" },
     'priest-in-peril': { items: { Wolfbane: 1 }, source: "quest_priestperil: Drezel's reward" },
     'ranged-bow': { items: { 'Magic shortbow': 1 }, source: 'plan ranged-bow: chopped, cut and strung' },
-    'ghast-arrows': { upTo: { 'Steel arrow': 600 }, source: 'plan ghast-arrows: GHAST_STEEL banked' },
     'nature-spirit': {
         items: { 'Silver sickle(b)': 1, 'Druid pouch': 1 },
         source: 'the quest blesses the sickle and gives the pouch (plans/nature-spirit.ts)',
@@ -137,7 +137,7 @@ const KNOWN_GAPS: Record<string, string> = {
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
     // The walk models one log left of the woodcutting legs; c5time5 held 17. No leg chops for Eadgar's two.
     'eadgars-ruse: bankNeeds 2 Willow logs (held 1, bank 0)':
-        'fm-wc-99 and fletch-99 leave their spare Willow logs banked',
+        'fm-wc-99 leaves its spare Willow logs, which the next bank stop banks',
 };
 
 describe('a fresh account is supplied for every leg of the route', async () => {
@@ -150,12 +150,20 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
         // quest-food and slayer-food are met by the fish parts 2 and 5 leave banked: they run only when an account is short.
-        // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost.
+        // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost,
+        // ghast-arrows only when Hickton was short for fletch-arrows.
         expect(
             walk.unrun.filter(
                 id =>
                     !id.includes('/') &&
-                    !['skip-tutorial', 'quest-food', 'rc-coins', 'slayer-food', 'law-talisman'].includes(id),
+                    ![
+                        'skip-tutorial',
+                        'quest-food',
+                        'rc-coins',
+                        'slayer-food',
+                        'law-talisman',
+                        'ghast-arrows',
+                    ].includes(id),
             ),
         ).toEqual([]);
         expect(walk.unnamed).toEqual([]);

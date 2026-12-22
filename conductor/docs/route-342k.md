@@ -22,7 +22,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
 | jungle-potion | 2,638 | measured: c5time5 before-jungle-potion |
 | crafting80, stopped at 310 strings | 4,600 | model: replay 5,166 less the strings not made |
-| opening-coins (knights, 22,000 to 65,000) | 2,490 | model: 17.3 coins a tick |
+| opening-coins (knights, 22,000 to 90,000) | 3,930 | model: 17.3 coins a tick |
 | fm-wc-99 | 10,129 | measured: c5time5 replay |
 | knights-sword and prep | 4,103 | measured: c5time5 before-knights-sword |
 | elemental-workshop and prep | 1,211 | measured: c5time5 before-elemental-workshop |
@@ -30,15 +30,14 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | holy-grail and prep | 3,234 | measured: c5time5 replay |
 | magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
 | lost-city | 2,085 | measured: c5time5 before-lost-city |
-| fletch-40 and fletch-70 | 3,657 | measured: c5time5 before-fletch-99 |
 | entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
+| fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
-| knight-coins (71,500 coins, to 250,000) | 4,134 | model: 17.3 coins a tick |
+| knight-coins (40,000 coins, to 223,000) | 2,312 | model: 17.3 coins a tick |
 | buy-dragon-longsword | 440 | measured: c5time5 before-buy-dragon-longsword |
-| ghast-arrows | 290 | measured: c5time5 before-to-lowe and before-steel-arrows |
 | ranged-prep | 865 | measured: c5time5 before-ranged-prep |
 | Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
@@ -63,7 +62,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
-| **Total** | **278,268** | 144,119 measured, 134,149 modelled |
+| **Total** | **274,956** | 141,189 measured, 133,767 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -72,13 +71,13 @@ Planned and not in the route yet (modelled):
 | Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
 | One shopping leg after the opening: armour, runes, Bronze bars, Shantay passes (HoldingsAudit; covers most of the Slayer prep merge) | -3,400 |
 | Herblore with White berries, Serum 207, split round Slayer, Slayer's herbs (HerbOrder, 19,600: 19,200 to 20,400) | -3,883 |
-| **Total with these** | **265,585** |
+| **Total with these** | **262,273** |
 
-Against 342,000: 278,268 leaves 63,732 (19%) for failures and idle, 265,585 leaves 76,415 (22%). At conductor5's 11% overhead they are 308,900 and 294,800.
+Against 342,000: 274,956 leaves 67,044 (20%) for failures and idle, 262,273 leaves 79,727 (23%). At conductor5's 11% overhead they are 305,200 and 291,100.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
-- The Law altar lowers the knights' target from 320,000 to 250,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
+- The Law altar lowers the knights' target by 70,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
 - The `magic-to-66` to yews order and the coins: the Waterfall armour is assumed bought inside the opening.
 
 ## 0. Verdict first

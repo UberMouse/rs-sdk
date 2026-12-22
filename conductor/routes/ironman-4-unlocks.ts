@@ -67,7 +67,7 @@ export default defineRoute({
             // With the Waterfall armour bought or begun the coins are being spent: a top-up on a restart in a later quest
             // would bank that quest's items.
             until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
-            maxTicks: 6_000, // about 2,500 from 22,000
+            maxTicks: 8_000, // about 3,930 from 22,000
         },
         {
             name: 'waterfall',
@@ -225,6 +225,14 @@ export default defineRoute({
             plan: 'entrana-glass-ironman',
             prep: [
                 {
+                    // Lost City ends in Zanaris, whose ladder out asks the Dramen staff worn: the plan strips first
+                    name: 'leave-zanaris',
+                    task: travel,
+                    params: { to: { x: 3202, z: 3173, level: 0 }, tolerance: 3 },
+                    until: v => v.z < 9000 || ironmanGlassDone(v),
+                    maxTicks: 500,
+                },
+                {
                     // bought at Catherby in part 2; only an account without them walks back there
                     name: 'entrana-buckets',
                     plan: 'entrana-buckets',
@@ -246,7 +254,8 @@ export default defineRoute({
             enough: axeOwned,
             maxTicks: 4_000,
         },
-        // Arrows at Seers and Catherby, Fletching 1 to 70; its Steel arrows are the ghasts' (part 5)
+        // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
+        // (part 5), and willows make up what a short shop or purse leaves
         { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
         {
             name: 'yew-alch',

@@ -128,7 +128,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         },
         run: 'model: the store price curve',
     },
-    'fletch-70': { flow: { 'Bow string': -57 }, run: C5 },
+    // 600 Steel and 159 Mithril arrowtips measured at 18,300; the 759 Feathers at 6,360 with none banked, by the price curve
+    'fletch-arrows': { flow: { Coins: -25_000 }, run: 'c5quest2 2026-12-23' },
     // 768 coins a High Alch
     'yew-alch': {
         flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 },
@@ -137,8 +138,6 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
     'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
     'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
-    // 550 cost c5time5 24,237
-    'ghast-arrows': { flow: { Coins: -27_500 }, run: C5 },
     // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
     'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },
     'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
@@ -251,12 +250,7 @@ describe('the Iron Man route ledger', () => {
 
     // the yews' coins cover them: what is left of earlier visits' runes has restocked in the store
     test('the Runecraft coin leg is skipped with the ledger coins and the runes left over', () => {
-        const before = world()
-            .skill('Runecraft', 1, 0)
-            .inv('Coins', 98_000)
-            .inv('Law rune', 200)
-            .inv('Water rune', 250)
-            .build();
+        const before = world().skill('Runecraft', 1, 0).inv('Coins', 47_000).inv('Law rune', 71).build();
         const leg = route.legs.find(l => l.name === 'rc-coins')!;
         expect(leg.until(routeView(before, new Map()))).toBe(true);
     });

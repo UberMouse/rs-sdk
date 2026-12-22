@@ -6,6 +6,7 @@ import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
+import { OPENING_COINS } from '../plans/knight-coins-opening';
 import alch from '../plans/alch-platebodies';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import {
@@ -19,6 +20,8 @@ import {
     SLAYER_FOOD_HP,
     slayerHp,
 } from '../plans/lib/ironman';
+import { STEEL_ARROWS } from '../plans/fletch-arrows';
+import { GHAST_STEEL } from '../plans/ghast-arrows';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
@@ -116,6 +119,13 @@ describe('what is still needed', () => {
 const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
 const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
 
+test('the glass leg leaves Zanaris before its plan takes the Dramen staff off', () => {
+    const [first] = legNamed('entrana-glass').prep!;
+    const w = at(afterPart5(), 'Crafting', 80);
+    expect(first!.until(view(w.player({ at: { x: 3220, z: 9592 } })))).toBe(false);
+    expect(first!.until(view(w.player({ at: { x: 3202, z: 3173 } })))).toBe(true);
+});
+
 describe('the Law talisman', () => {
     const [leg, preps] = [legNamed('law-talisman'), legNamed('law-talisman').prep!];
     test("Troll Stronghold's, held or banked, leaves nothing to do", () => {
@@ -150,8 +160,8 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     // a knights top-up on a restart in a later quest would bank that quest's items
     test('the opening coin top-up once the Waterfall has begun, however few coins are left', () => {
-        expect(met('opening-coins', world(), { Coins: 64_999 })).toBe(false);
-        expect(met('opening-coins', world(), { Coins: 65_000 })).toBe(true);
+        expect(met('opening-coins', world(), { Coins: OPENING_COINS - 1 })).toBe(false);
+        expect(met('opening-coins', world(), { Coins: OPENING_COINS })).toBe(true);
         expect(met('opening-coins', world().quests({ waterfall: 'done' }))).toBe(true);
     });
     test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
@@ -324,14 +334,18 @@ test('Death Plateau starts with no more coins than it was written for: its dice 
     expect(prep.until(view(rich.quests({ death: 'started' })))).toBe(true);
 });
 
-/** A view at 400 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
+/** A view at 399 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
 const shortOfSteel = (stage: string) =>
-    ({ quest: () => stage, inv: () => 400, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
+    ({ quest: () => stage, inv: () => 399, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
 
 describe('ghast arrows', () => {
     test('a restart in Nature Spirit does not shop: the stock plan would bank the quest items', () => {
         expect(specs.get('ghast-arrows')!.until(shortOfSteel('started'))).toBe(true);
         expect(specs.get('ghast-arrows')!.until(shortOfSteel('none'))).toBe(false);
+    });
+    test("fletch-arrows' own leave nothing to buy", () => {
+        expect(met('ghast-arrows', at(afterPart5(), 'Ranged', 1), { 'Steel arrow': GHAST_STEEL })).toBe(true);
+        expect(STEEL_ARROWS).toBe(GHAST_STEEL);
     });
 });
 
