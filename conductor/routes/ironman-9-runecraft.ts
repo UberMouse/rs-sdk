@@ -2,14 +2,21 @@
 // Teleport, then the teleport loop to Runecraft 99 (plans/body-runecraft.ts), whose essence also ends Mining. It is last
 // because it takes two thirds of the law runes, which the Magic Guild needs the Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute, type PrepLeg } from '@conductor/lib/route';
-import { owned, runecraftDone as done, runecraftLaws, SPARE_CASTS, xpOf } from '@conductor/plans/lib/ironman';
+import { defineRoute } from '@conductor/lib/route';
+import {
+    LAW_TRIPS,
+    owned,
+    runecraftDone as done,
+    runecraftLaws,
+    SPARE_CASTS,
+    xpOf,
+} from '@conductor/plans/lib/ironman';
+import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
 import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
-import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 
 const SCROLL = 'A magic scroll';
@@ -19,33 +26,7 @@ const lawBought = (v: PlanView) =>
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
     (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
 const TRIP_LAWS = 3;
-/**
- * A walk finds its way from here. Not underground (z over 4000, Zanaris included), Morytania, or Karamja and Brimhaven,
- * where the last Slayer kill can leave the bot.
- */
-const canWalkOut = (v: PlanView) => v.z < 4000 && v.x < 3400 && !(v.x >= 2720 && v.x <= 2970 && v.z < 3250);
-/** The Falador Teleport's runes are in the pack. */
-const canTeleport = (v: PlanView) => v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && v.inv('Air rune') >= 3;
-
-/** The last Slayer kill can leave the bot where no walk starts: the rune and coin legs begin here. */
-const outOfDungeon: PrepLeg[] = [
-    {
-        // With the runes the Slayer block leaves in the pack.
-        name: 'teleport-out',
-        task: teleport,
-        params: { spell: 'falador' },
-        until: v => lawBought(v) || canWalkOut(v) || !canTeleport(v),
-        maxTicks: 100,
-    },
-    {
-        // Short of a rune: a walk still finds its way out of an ordinary dungeon.
-        name: 'walk-out',
-        task: travel,
-        params: { to: { x: 2657, z: 3285, level: 0 }, tolerance: 4, flee: true },
-        until: v => lawBought(v) || canWalkOut(v),
-        maxTicks: 2_000,
-    },
-];
+const outOfDungeonForRunes = outOfDungeon(lawBought);
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -54,20 +35,22 @@ export default defineRoute({
             name: 'rc-coins',
             plan: 'knight-coins-rc',
             // only when what the yews left is short of the runes
-            prep: outOfDungeon,
+            prep: outOfDungeonForRunes,
             until: v => lawBought(v) || owned(v, 'Coins') >= runesCost(v, RC_VISIT),
             maxTicks: 20_000,
         },
         {
             name: 'rc-runes',
             plan: 'guild-runes-rc',
-            prep: outOfDungeon,
+            prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
             // a short shelf: the loop starts on what there is, and a rerun buys the restocked rest
             enough: v =>
                 owned(v, 'Law rune') >= Math.min(100, runecraftLaws(v)) &&
                 owned(v, 'Water rune') >= 100 &&
-                owned(v, 'Air rune') >= 100,
+                owned(v, 'Air rune') >= 100 &&
+                // one a Law altar trip: without them the loop runs out of Law runes
+                owned(v, 'Fire rune') >= LAW_TRIPS,
             maxTicks: 3_000,
         },
         {

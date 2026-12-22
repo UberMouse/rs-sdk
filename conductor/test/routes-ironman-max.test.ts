@@ -119,6 +119,12 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('the pickaxe, runes and ore once superheating is done', () => {
         for (const leg of ['buy-pickaxe', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, done())).toBe(true);
     });
+    // a knights top-up on a restart in a later quest would bank that quest's items
+    test('the opening coin top-up once the Waterfall has begun, however few coins are left', () => {
+        expect(met('opening-coins', world(), { Coins: 64_999 })).toBe(false);
+        expect(met('opening-coins', world(), { Coins: 65_000 })).toBe(true);
+        expect(met('opening-coins', world().quests({ waterfall: 'done' }))).toBe(true);
+    });
     test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
         const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
         const w = afterPart5();
@@ -139,9 +145,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-food', mid, { Tuna: 14 })).toBe(true);
         expect(met('slayer-food', mid, { Tuna: 13 })).toBe(false);
         // at the start the goutweed trips' 2,400 HP of fish are left to them
-        expect(met('slayer-food', afterPart5(), { Tuna: 284 })).toBe(true);
-        expect(met('slayer-food', afterPart5(), { Tuna: 283 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 41 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 320 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 319 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 75 })).toBe(true);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);

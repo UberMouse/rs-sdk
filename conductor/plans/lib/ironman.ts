@@ -172,9 +172,10 @@ export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hit
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
  * Food HP for the whole Slayer block: c5time5 ate 3 fish from 1 to 80 and 29 from 80 to 99, 26 of them for the Cave
- * Crawlers' poison. This is 40 kebabs' worth, which also covers the most one trip takes along (28).
+ * Crawlers' poison, and a hard spot's trip does not start under 14. This covers both at a Swordfish's heal: a block short
+ * of food ends the route.
  */
-export const SLAYER_FOOD_HP = 440;
+export const SLAYER_FOOD_HP = 800;
 export const slayerHp = (v: PlanView) => (slayerDone(v) ? 0 : SLAYER_FOOD_HP);
 
 // --- Runecraft: the teleport loop (plans/body-runecraft.ts) ---

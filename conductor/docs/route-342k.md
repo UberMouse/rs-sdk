@@ -53,7 +53,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | dusty-key and pestle | 1,400 | model: estimate |
 | herblore-99, Herblore 81 to 99 (Eadgar's Ruse pays 275,000 XP) | 24,535 | measured: HerbReview |
 | **Part 8** | | |
-| slayer-food: none if the banked fish cover 440 HP, else at most 41 kebabs | 0 | model |
+| slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
 | slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
 | Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |

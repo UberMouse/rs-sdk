@@ -64,8 +64,9 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
-            // past the yew visit they are spent as planned
-            until: v => owned(v, 'Coins') >= OPENING_COINS || axeOwned(v) || yewsDone(v, 99, YEW_BOWS),
+            // With the Waterfall armour bought or begun the coins are being spent: a top-up on a restart in a later quest
+            // would bank that quest's items.
+            until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
             maxTicks: 6_000, // about 2,500 from 22,000
         },
         {

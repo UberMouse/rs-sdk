@@ -4,6 +4,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { spareFishHp } from '@conductor/plans/slayer-food';
+import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { findSkill } from '@conductor/lib/util';
 import {
     ARMOUR,
@@ -45,7 +46,7 @@ export default defineRoute({
             until: v =>
                 slayerDone(v) ||
                 (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
-            maxTicks: 2_000, // 41 kebabs at most, about 2 ticks each and the trip
+            maxTicks: 2_000, // 75 kebabs at most, about 2 ticks each and the trip
         },
         {
             name: 'slayer-supplies',
@@ -124,6 +125,8 @@ export default defineRoute({
         {
             name: 'prayer-top-up',
             plan: 'bone-yard-prayer',
+            // the last Slayer kill can be where the plan's walk to Edgeville does not start
+            prep: outOfDungeon(v => v.level('Prayer') >= 99),
             restartsOnDeath: 3,
             until: v => v.level('Prayer') >= 99,
             maxTicks: 5_000,
