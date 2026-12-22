@@ -69,6 +69,18 @@ describe('useItemOnItem', () => {
         expect(driver.state().tick).toBe(3);
     });
 
+    test('one the server dropped in a delay is sent again a few ticks later', async () => {
+        let n = 0;
+        const { result, sends, driver } = await runOp(
+            fletcher.series(1),
+            ctx => useItemOnItem(ctx, feathers!, shafts!),
+            { react: () => (++n === 2 ? s => ({ ...s, inventory: [] }) : undefined) },
+        );
+        expect(result).toEqual({ ok: true });
+        expect(sends).toHaveLength(2);
+        expect(driver.state().tick).toBeLessThan(8);
+    });
+
     test('no evidence within the wait is a timeout; a refused send is send-failed', async () => {
         const quiet = await runOp(fletcher.series(1), ctx => useItemOnItem(ctx, feathers!, shafts!));
         expect(quiet.result).toEqual({
