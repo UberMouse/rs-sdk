@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     PICKPOCKET_ACK_TICKS,
+    PICKPOCKET_APPROACH_TICKS,
     PICKPOCKET_RESOLVE_TICKS,
     PICKPOCKET_XP_TICKS,
     pickpocket,
@@ -62,6 +63,27 @@ describe('pickpocket', () => {
             ctx => pickpocket(ctx, man),
         );
         expect(result).toEqual({ ok: true, outcome: 'caught' });
+    });
+
+    test('the wait for the attempt runs on while the bot is still walking after the NPC', async () => {
+        const { result, driver } = await runOp(
+            street.series(20, (w, i) => {
+                if (i >= 11) return w.message(attempt).message("You pick the man's pocket.");
+                return w.player({ at: { x: at.x + Math.min(i, 9), z: at.z } });
+            }),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toEqual({ ok: true, outcome: 'success' });
+        expect(driver.state().tick).toBeGreaterThan(PICKPOCKET_ACK_TICKS);
+    });
+
+    test('an NPC never caught up with ends not-started at the approach cap', async () => {
+        const { result, driver } = await runOp(
+            street.series(40, (w, i) => w.player({ at: { x: at.x + i, z: at.z } })),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toMatchObject({ ok: false, reason: 'not-started' });
+        expect(driver.state().tick).toBe(PICKPOCKET_APPROACH_TICKS);
     });
 
     test('"You fail to pick" alone also reads as caught', async () => {

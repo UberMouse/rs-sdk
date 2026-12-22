@@ -6,8 +6,14 @@ import { CANT_REACH, messageCursor, messageSince } from './messages';
 
 /** The option that picks an NPC's pocket. */
 export const PICKPOCKET_OPTION = /^pickpocket$/i;
-/** How long the server gets to print "You attempt to pick ..." (2.4 s): the client may walk a tile or two first. */
+/**
+ * How long the server gets to print "You attempt to pick ..." (2.4 s) while the bot stands still. The op is sent to an
+ * NPC at any distance: the client routes to it and the server follows it (Player.processInteraction repaths to a
+ * pathing target and tries the op again after the move), so the wait runs on while the bot is still moving.
+ */
 export const PICKPOCKET_ACK_TICKS = 6;
+/** The most the wait for the attempt takes in all, however long the bot keeps moving after a fleeing NPC. */
+export const PICKPOCKET_APPROACH_TICKS = 20;
 /** After the attempt message, how long the result message gets to land (the script's p_delay is a tick or two). */
 export const PICKPOCKET_RESOLVE_TICKS = 10;
 /**
@@ -46,7 +52,8 @@ export type PickpocketResult =
  * own success. A success is read on the message too, then waits up to PICKPOCKET_XP_TICKS for the XP, so that a stop
  * on the new level or coins cuts in before the caller sends again. `in-combat` is the server's refusal within 8 ticks
  * of any combat; `not-started` is no sign the
- * op ran within PICKPOCKET_ACK_TICKS (stunned, mid-action, a modal open, the NPC out of range).
+ * op ran within PICKPOCKET_ACK_TICKS of the bot standing still (stunned, mid-action, a modal open) or within
+ * PICKPOCKET_APPROACH_TICKS in all (the NPC not caught up with).
  */
 export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketResult> {
     const option = npc.optionsWithIndex.find(o => PICKPOCKET_OPTION.test(o.text));
@@ -83,9 +90,18 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
             return { ok: false, reason: 'in-combat', message: `Cannot pickpocket ${npc.name} during combat` };
         return null;
     };
-    const stop = (s: BotWorldState) => !!decided(s) || attempted(s) || !visible(s);
+    let movedAt = before.tick;
+    let at = before.player;
+    const stoodStill = (s: BotWorldState) => {
+        if (s.player && (s.player.worldX !== at?.worldX || s.player.worldZ !== at?.worldZ)) {
+            movedAt = s.tick;
+            at = s.player;
+        }
+        return s.tick - movedAt >= PICKPOCKET_ACK_TICKS;
+    };
+    const stop = (s: BotWorldState) => !!decided(s) || attempted(s) || !visible(s) || stoodStill(s);
 
-    const acked = yield* wait(`pickpocket ${npc.name}`, stop, PICKPOCKET_ACK_TICKS);
+    const acked = yield* wait(`pickpocket ${npc.name}`, stop, PICKPOCKET_APPROACH_TICKS);
     const early = decided(acked.state);
     if (early) return yield* withXp(early, xpBefore);
     if (!attempted(acked.state)) {
@@ -94,7 +110,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
         return {
             ok: false,
             reason: 'not-started',
-            message: `Pickpocket never started on ${npc.name} (no attempt message within ${PICKPOCKET_ACK_TICKS} ticks)`,
+            message: `Pickpocket never started on ${npc.name} (no attempt message in ${acked.state.tick - before.tick} ticks)`,
         };
     }
     const resolved = yield* wait(`pickpocket result ${npc.name}`, s => !!decided(s), PICKPOCKET_RESOLVE_TICKS);

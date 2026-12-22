@@ -100,8 +100,8 @@ describe('thieving: pickpocketing', () => {
         expect(logged(r)).toEqual([]);
     });
 
-    test('a Man further than two tiles is walked to first', async () => {
-        const t = thief(['success'], walking());
+    test('a Man a few tiles off gets the op at once: the server walks the bot after him', async () => {
+        const t = thief(['success']);
         const r = await simulate(thieving, {
             params: PARAMS,
             timeline: manAt(base, SPOT.x + 5, SPOT.z).series(1),
@@ -109,7 +109,20 @@ describe('thieving: pickpocketing', () => {
             stops: xp(8),
         });
         expect(r.result.reason).toBe('reached +8 Thieving xp');
-        expect(r.sends).toEqual([`walk to (${SPOT.x + 5}, ${SPOT.z})`, PICK]);
+        expect(r.sends).toEqual([PICK]);
+    });
+
+    test('a Man past the view is walked to first', async () => {
+        const t = thief(['success'], walking());
+        const r = await simulate(thieving, {
+            params: { npc: 'Man' },
+            timeline: manAt(base, SPOT.x + 20, SPOT.z).series(1),
+            react: t.react,
+            stops: xp(8),
+        });
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(r.sends[0]).toStartWith('walk to (');
+        expect(r.sends.at(-1)).toBe(PICK);
     });
 
     test('a caught attempt waits out the stun before the next send', async () => {
@@ -407,8 +420,8 @@ describe('thieving: failure streaks', () => {
 
     test('a failed walk to the Man is a failed attempt', async () => {
         const r = await simulate(thieving, {
-            params: PARAMS,
-            timeline: manAt(base, SPOT.x + 5, SPOT.z).series(1),
+            params: { npc: 'Man' },
+            timeline: manAt(base, SPOT.x + 20, SPOT.z).series(1),
             pathfinder: noRoute,
         });
         expect(r.result.reason).toMatch(/^pickpocket: 6 pickpockets in a row failed \(last: Cannot reach Man: No path/);

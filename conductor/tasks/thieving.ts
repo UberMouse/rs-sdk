@@ -3,7 +3,7 @@ import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../actions/approach';
 import { EAT_WAIT_TICKS } from '../actions/eat';
 import {
-    PICKPOCKET_ACK_TICKS,
+    PICKPOCKET_APPROACH_TICKS,
     PICKPOCKET_OPTION,
     PICKPOCKET_RESOLVE_TICKS,
     PICKPOCKET_XP_TICKS,
@@ -74,13 +74,17 @@ const PICK_RETRY_TICKS = 1;
 /** Attempts the server ignored (stunned, mid-action) or refused for combat, in a row. */
 const BLOCKED_LIMIT = 4;
 const EAT_FAIL_LIMIT = 3;
-/** An NPC further than this is walked to first (the walkTo op opens the doors on the way). */
-const PICK_WALK_BEYOND = 2;
+/**
+ * An NPC further than this is walked to first (the walkTo op opens the doors on the way). Nearer ones get the
+ * pickpocket op at once: the server walks the bot after them, so a knight that wandered off costs no tick of its own.
+ * Past the client's view, so in practice only a target behind a shut door is walked to.
+ */
+const PICK_WALK_BEYOND = 16;
 /** The op's own send takes a tick; walkTo's reserveTicks must count it. */
 const SEND_TICKS = 1;
 /** What the pickpocket step does after its walk: the send, then the op's three waits. */
 export const AFTER_WALK_TICKS =
-    SEND_TICKS + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS + PICKPOCKET_XP_TICKS + PICK_RETRY_TICKS;
+    SEND_TICKS + PICKPOCKET_APPROACH_TICKS + PICKPOCKET_RESOLVE_TICKS + PICKPOCKET_XP_TICKS + PICK_RETRY_TICKS;
 const NO_PLAYER_WAIT_TICKS = 1;
 /** Without food, the bot waits for HP to regenerate in slices of this many ticks... */
 const REGEN_SLICE_TICKS = 5;
