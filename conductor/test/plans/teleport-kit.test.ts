@@ -45,12 +45,13 @@ describe('teleport kit', () => {
 
     test('a pack too full for the coal banks the junk and the runes Camelot does not take', () => {
         const kept = keeps(ewPrep, 'make-room');
-        expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'bronze pickaxe', 'Swordfish']));
-        for (const gone of ['Water rune', 'Earth rune', 'Fire rune', 'Pot']) expect(kept).not.toContain(gone);
+        expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'bronze pickaxe']));
+        for (const gone of ['Water rune', 'Earth rune', 'Fire rune', 'Pot', 'Swordfish'])
+            expect(kept).not.toContain(gone);
 
         const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
-        expect(makeRoom.when!(coalPack(4))).toBe(true);
-        expect(makeRoom.when!(coalPack(5))).toBe(false);
+        expect(makeRoom.when!(coalPack(7))).toBe(true);
+        expect(makeRoom.when!(coalPack(8))).toBe(false);
     });
 
     test('the essence trips keep the Varrock runes alone', () => {

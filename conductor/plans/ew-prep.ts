@@ -4,7 +4,7 @@
 // The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, buy, one, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, orShark, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
@@ -14,6 +14,10 @@ import { AXE_COAL } from '@conductor/plans/lib/ironman';
 const COAL_WANTED = 4 + AXE_COAL;
 const COAL = { x: 2582, z: 3480, radius: 13 };
 const seersBank = place('bank:seers-village-bank').area(3);
+// The pack the quest starts with keeps room for the book, the weapon taken off for the cut and the key.
+const SPARE = 3;
+/** Food the quest is started with when the pack is crowded: its own kit asks as much. */
+const CROWDED_FOOD = 8;
 /** What the way to the coal needs: the junk, and the Earth, Fire and Water runes, give way to it (Camelot takes Air and Law). */
 const PACK = [
     'Coins',
@@ -21,14 +25,12 @@ const PACK = [
     'Needle',
     'Thread',
     'Coal',
-    'Swordfish',
-    'Shark',
     'Law rune',
     'Air rune',
     ...Object.keys(PICKAXE_LEVELS).map(tier => `${tier} pickaxe`),
 ];
 const crowded = (v: PlanView) =>
-    v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal');
+    v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal') + SPARE;
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
 export const ewPrepDone = (v: PlanView) =>
@@ -59,7 +61,12 @@ export default definePlan({
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
             { maxFails: 3 },
         ),
-        bankAt('make-room', seersBank, { keep: PACK }, v => v.inv('Coal') < COAL_WANTED && crowded(v)),
+        bankAt(
+            'make-room',
+            seersBank,
+            { keep: PACK, take: orShark('Swordfish', CROWDED_FOOD) },
+            v => v.inv('Coal') < COAL_WANTED && crowded(v),
+        ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
         ...['Jug', 'Pot', 'Swordfish', 'Bucket'].map(item =>
