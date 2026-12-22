@@ -19,6 +19,10 @@ const keeps = (plan: PlanDef, name: string) => {
 };
 
 describe('teleport kit', () => {
+    test('the plans that keep the kit let their walks cast with it', () => {
+        for (const plan of [agility, druidic, fm, prep, grail, lost, merlins, priest]) expect(plan.spells).toBe(true);
+    });
+
     test.each([
         [agility, 'bank-draynor'],
         [agility, 'bank-edge'],

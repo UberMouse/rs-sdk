@@ -462,6 +462,8 @@ export interface LiveRunOptions extends ResultBase {
     tickRate?: TickRateSource;
     print(line: string): void;
     warn(msg: string): void;
+    /** The plan's `spells`, recorded with the run's inputs (RunInputs.walkSpells). */
+    walkSpells?: boolean;
 }
 
 /**
@@ -492,6 +494,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd }),
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
+            ...(o.walkSpells && { walkSpells: true as const }),
         },
         o.warn,
     );

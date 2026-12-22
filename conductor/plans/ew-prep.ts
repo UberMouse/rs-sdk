@@ -19,6 +19,7 @@ export const ewPrepDone = (v: PlanView) =>
 
 export default definePlan({
     name: 'ew-prep',
+    spells: true,
     description: `Elemental Workshop prep: hammer, needle, thread and ${COAL_WANTED} coal`,
     until: ewPrepDone,
     progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),

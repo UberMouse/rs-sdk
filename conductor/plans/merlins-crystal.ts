@@ -98,6 +98,7 @@ const WILD = { wilderness: true, minFood: 3 };
 
 export default questSteps(ID, {
     name: 'merlins-crystal',
+    spells: true,
     description:
         "Merlin's Crystal: Arthur, Gawain, Lancelot, crate to Keep Le Faye, Mordred/Morgan, crate back, Chaos altar words, wax -> black candle, bat bones, Excalibur via the Lady and the beggar, Thrantax chant, crystal, Arthur.",
     requires: {

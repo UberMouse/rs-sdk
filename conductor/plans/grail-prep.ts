@@ -11,6 +11,7 @@ const packed = (v: { state: { inventory: { name: string }[] } }) =>
     v.state.inventory.filter(i => !isTeleportRune(i.name)).length;
 export default definePlan({
     name: 'grail-prep',
+    spells: true,
     description: 'Holy Grail prep: unequip, bank everything, hold 300 coins.',
     until: v => worn(v) === 0 && v.inv('Coins') >= 290 && v.inv('Coins') <= 300 && packed(v) === 1,
     progress: v => [worn(v), v.inv('Coins'), packed(v)].join('|'),

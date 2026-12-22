@@ -57,6 +57,8 @@ export interface RunInputs {
     bank?: Record<string, number>;
     /** The item actions the run did while it walked (ExecuteOptions.carry). */
     carry?: readonly HeldRecipe[];
+    /** The plan's walks may cast teleports (ExecuteOptions.walkSpells). */
+    walkSpells?: true;
 }
 
 /** A command as the driver (or the screenshot sink) received it. */

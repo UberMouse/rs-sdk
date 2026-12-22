@@ -8,6 +8,7 @@ import bank from '@conductor/tasks/bank';
 const bread = (v: { inv(i: string): number }) => v.inv('Bread');
 export default definePlan({
     name: 'merlins-prep',
+    spells: true,
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
     until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
     // No phase gets the swordfish but the bank.
