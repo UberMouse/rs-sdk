@@ -282,9 +282,10 @@ requirement in `requires` not holding (`failed`, `plan requires <key>`), a phase
 `onFail: 'fail'` or `maxFails` times in a row, a predicate throwing (`error`), a phase ending
 `error`, a death (`failed`, `<phase>: died ...`, also between two phases; whatever `onFail` says),
 and the idle rail (3 phases in a row with no XP, each ending where it started or in a state
-already seen: the plan ends `done` with `nothing left to do: ...` when they all ended `done` (also
-at the first instant repeat of a done phase), and `failed` with `phases make no progress` when any
-failed or stalled). A params key the task does not take ends the plan `error` at load, naming phase and key (a single run: `failed`). An `until`
+already seen, or the first instant repeat of a done phase: the plan ends with `nothing left to do: ...`,
+`done` when its `until` holds or it has none, else `failed` with code `plan-idle`: a phase is missing or a
+`when` is wrong; and `failed` with `phases make no progress` when any failed or stalled). A phase refused
+under attack makes the plan get out of the fight and choose again. A params key the task does not take ends the plan `error` at load, naming phase and key (a single run: `failed`). An `until`
 that holds in combat waits for the fight to end.
 
 **Where plans live.** Reuse a promoted plan in `conductor/plans/` as it is when it fits. Write a
