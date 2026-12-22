@@ -28,7 +28,14 @@ const worn = ['Khazard armour', 'Khazard helmet'];
 describe('fight-arena begun again', () => {
     test.each([
         ['nothing read yet', CELL, PACK, [], undefined, 'journal-read'],
-        ['the guard wants a brew', GUARD, { Coins: 100 }, [], DRUNK, 'buy-brew'],
+        [
+            "the guard wants a brew: the road's prayer goes off first",
+            GUARD,
+            { Coins: 100 },
+            [],
+            DRUNK,
+            'again-road-off',
+        ],
         ['the keys are held', GUARD, PACK, [], KEYS, 'free-jeremy'],
         ['the ogre is out', ARENA, PACK, ['Khazard Ogre'], OGRE, 'ogre'],
         ['the ogre is gone, not killed', ARENA, PACK, [], OGRE, 'nudge'],
@@ -141,5 +148,45 @@ describe('fight-arena begun again', () => {
         ['back in the arena after that', [DIED, LAST_PAGE, REFUSED], { last: 'back-in' }, 'nudge'],
     ])('%s', (_name, pages, more, next) => {
         expect(after(pages, more)).toBe(next);
+    });
+});
+
+/** The step picked in Lumbridge or on the way back, the prayer off. */
+const back = (
+    at: { x: number; z: number },
+    journal: string,
+    held: Record<string, number> = {},
+    dressed: string[] = [],
+) => resumed(fightArena, { quest: 'arena', at, held, worn: dressed, journal });
+
+describe('fight-arena after a death', () => {
+    const LUMBRIDGE = { x: 3222, z: 3218 };
+    const ROAD = { x: 2700, z: 3300 };
+    const WEST_DOOR = { x: 2582, z: 3141 };
+    const BLOCK = { x: 2610, z: 3147 };
+    const wentIn = `${KEYS} ${OGRE}`;
+
+    test("the brew's coins from the Men first, when it is still to buy", () => {
+        expect(back(LUMBRIDGE, DRUNK)).toBe('again-coins');
+        expect(back(LUMBRIDGE, DRUNK, { Coins: 9 })).toBe('again-road-on');
+        expect(back(LUMBRIDGE, KEYS)).toBe('again-road-on');
+        expect(back(GUARD, DRUNK, { Coins: 9 }, worn)).toBe('buy-brew');
+    });
+
+    test("locked up before: the west door's guard takes the bot to the arena, prayer on, no armour", () => {
+        expect(back(ROAD, CELLS)).toBe('again-door');
+        expect(back(WEST_DOOR, CELLS)).toBe('again-ring-on');
+        expect(resumed(fightArena, { quest: 'arena', at: WEST_DOOR, journal: CELLS, prayer: PROTECT })).toBe(
+            'again-in',
+        );
+    });
+
+    test('before that: the armour again, the spare keys, or the inner door once Jeremy is out', () => {
+        expect(back(ROAD, KEYS)).toStartWith('chest-');
+        expect(back(BLOCK, KEYS, {}, worn)).toBe('drunk-guard');
+        expect(back(BLOCK, wentIn, {}, worn)).toBe('again-ring-on');
+        expect(resumed(fightArena, { quest: 'arena', at: BLOCK, journal: wentIn, worn, prayer: PROTECT })).toBe(
+            'again-ring',
+        );
     });
 });

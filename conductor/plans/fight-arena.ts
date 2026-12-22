@@ -14,6 +14,8 @@ import {
     cont,
     dialogOpen,
     fight,
+    finished,
+    go,
     type If,
     inBox,
     inCombat,
@@ -23,6 +25,8 @@ import {
     not,
     op,
     open,
+    posX,
+    posZ,
     questSteps,
     readJournal,
     saidPage as seen,
@@ -37,6 +41,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
 import prayer from '@conductor/tasks/prayer';
+import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 import { px, pz } from '@conductor/plans/lib/view';
 
@@ -114,6 +119,19 @@ const beastNear = any(near('Khazard Ogre', RING_EAST), near('Khazard Scorpion', 
 const PROTECT = 'Protect from Melee';
 /** An interact that goes on under attack. */
 const RUN = { escape: true, handOver: true } as const;
+
+// ---- after a death: Lumbridge, with the quest's stage and hardly an item ----
+const stoleKeys = says(/able to steal his keys/);
+/** Jeremy was let out: his cell is empty, and the arena's inner door lets a player in Khazard armour through. */
+const wentIn = all(says(/We went to the arena to save him/), not(lockedUp));
+const outside = all(not(inArena), not(inJail));
+/** The guard at the west door takes a player the General has locked up straight to the arena, whatever they wear. */
+const backToRing = all(begun(ID), lockedUp, not(freed), outside);
+const atWestDoor = inBox(2578, 2584, 3137, 3145);
+const throughBlock = all(wentIn, outside, armourWorn, inBlock);
+const farEast = all(begun(ID), not(finished(ID)), posX.ge(2816), posZ.lt(6400));
+/** The Khali brew's 5 coins, when it is still to buy. */
+const needsBrew = all(not(stoleKeys), keys.none, brew.none);
 const beast = (name: string, target: string, when: If) =>
     fight(name, target, [2595, 3161, 20], when, {
         p: {
@@ -181,6 +199,40 @@ export default questSteps(ID, {
         // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
         open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { max: 4, on: [2585, 3141] }),
         talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
+        // --- the way back after a death ---
+        stage(
+            farEast,
+            task(
+                'again-coins',
+                thieving,
+                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: ['Shrimps', 'Bread'] },
+                [needsBrew, inv('Coins').lt(5), posX.gt(3104)],
+                { until: inv('Coins').ge(8) },
+            ),
+            // Draynor's jail guards and the wolves of White Wolf Mountain kill 10 Hitpoints
+            task('again-road-on', prayer, { on: [PROTECT], handOver: true }, not(protectOn), { skip: 3 }),
+            go('again-road', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
+        ),
+        task(
+            'again-ring-on',
+            prayer,
+            { on: [PROTECT], handOver: true },
+            [not(protectOn), any(all(backToRing, atWestDoor), throughBlock)],
+            { skip: 3 },
+        ),
+        stage(
+            backToRing,
+            go('again-door', { x: 2582, z: 3141, level: 0 }, not(atWestDoor), { tol: 1 }),
+            open('again-in', 'Door', [2584, 3141], undefined, { max: 4, on: [2585, 3141] }),
+        ),
+        open('again-ring', 'Door', [2607, 3151], throughBlock, { max: 4, on: [2606, 3152] }),
+        task(
+            'again-road-off',
+            prayer,
+            { off: [PROTECT] },
+            [begun(ID), protectOn, outside, keys.none, not(throughBlock), not(all(backToRing, atWestDoor))],
+            { skip: 3 },
+        ),
         // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
         // stage by then, so out by the arena door, which opens under attack.
         task(
@@ -260,15 +312,18 @@ export default questSteps(ID, {
                 'block-door',
                 'Door',
                 [2584, 3141],
-                [armourWorn, not(inBlock), not(inArena), any(brew.some, not(sawDrunk))],
+                [armourWorn, not(inBlock), not(inArena), any(brew.some, not(sawDrunk), stoleKeys)],
                 {
                     max: 4,
                     on: [2585, 3141],
                 },
             ),
             talk('give-brew', guard, [armourWorn, brew.some]),
-            talk('buy-brew', who('Khazard barman', [2566, 3140, 3]), [sawDrunk, brew.none], { ch: ['Khali brew'] }),
-            talk('drunk-guard', guard, [armourWorn, not(sawDrunk), brew.none]),
+            talk('buy-brew', who('Khazard barman', [2566, 3140, 3]), [sawDrunk, brew.none, not(stoleKeys)], {
+                ch: ['Khali brew'],
+            }),
+            // he has a spare set of the keys a death took
+            talk('drunk-guard', guard, [armourWorn, any(all(not(sawDrunk), brew.none), all(stoleKeys, not(wentIn)))]),
         ),
         // --- the armour ---
         item('wear-armour', 'Khazard armour', 'Wear', 'Khazard armour', { max: 3 }),
