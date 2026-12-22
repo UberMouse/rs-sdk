@@ -227,6 +227,32 @@ describe('what a learned way out is given to', () => {
     });
 });
 
+describe('whether a run left the bot walking', () => {
+    const BANK = phase(bankTask, { deposit: [{ item: 'Logs' }] }, { name: 'bank' });
+    const s = world().build();
+
+    /** A bank run given its own `walkOut`, which sent `sends` and ended `status`. */
+    function ran(sends: BotAction[], status: TaskResult['status'] = 'done') {
+        const memory = walkOuts();
+        memory.begin(BANK, { walkOut: east(10) }, s);
+        for (const action of sends) memory.sent(action, s.player);
+        return memory.ran(BANK, { status } as TaskResult);
+    }
+
+    test('a done bank run whose walk-out click went out', () => {
+        expect(ran([CLICK, walk(east(10))])).toBe(true);
+    });
+
+    test('not one that never sent it, or only walked elsewhere', () => {
+        expect(ran([])).toBe(false);
+        expect(ran([CLICK, walk(east(5))])).toBe(false);
+    });
+
+    test('not one that failed', () => {
+        expect(ran([walk(east(10))], 'failed')).toBe(false);
+    });
+});
+
 /** Reads taken after a run that returned here, the bot a tile further east at each. */
 async function reads(walking: boolean) {
     let taken = 0;

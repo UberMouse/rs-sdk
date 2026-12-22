@@ -74,9 +74,12 @@ decision, a plan stop or `until`, a death, an error), when no `nextTick` was giv
 
 **The way out of a bank.** No plan names it. The runner notes the first walk click of the phase run that follows a done
 `bank` run, and hands it to that bank phase's next run as `walkOut`, which goes out in the same tick as the last bank
-click (`lib/plan/walk-out.ts`). It holds while the same phase follows with the same params and walks; a miss costs one
-wrong step, and the phase must then follow twice before the tile is used again. After a run that walked out the settle
-leaves position out, so it does not wait for the bot to stop. A plan's own `walkOut` is never replaced.
+click (`lib/plan/walk-out.ts`). It holds while the same phase follows with the same params and walks. A miss (another
+phase or params, or a first action that is neither a walk click nor a click near the tile) costs one wrong step, and the
+phase must then follow twice before the tile is used again. Any walk click from that phase keeps the tile, so a phase
+that picks its destination from state can be walked the wrong way for up to `RELEARN_AFTER` (10) trips. After a bank run
+that ended done and sent the walk-out click, the settle leaves position out, so it does not wait for the bot to stop. A
+plan's own `walkOut` is never replaced.
 
 A phase's `when` is checked only at step 1, between phase runs, never during one: a phase without its own `until` keeps running past the level or count at which a later phase's `when` would hold. Put an `until` on an open-ended training phase when a later stage starts at a level. [v 2026-10-23 conductor3 local]
 

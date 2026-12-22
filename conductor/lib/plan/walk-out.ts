@@ -2,7 +2,10 @@
 // bank phase's next run as its `walkOut` (tasks/bank.ts), which sends it behind the last bank click. No plan names it.
 // The learned tile holds while the same phase follows, with the same params, and walks. It is never moved on from a
 // trip that walked out, whose clicks are sent from further along; every RELEARN_AFTER walk-outs one trip goes without,
-// and learns afresh. A wrong tile costs one wrong step.
+// and learns afresh. Another phase or other params following, or a first action that is neither a walk click nor a
+// click near the tile, drops it after one wrong step. Any walk click from the same next phase keeps it, so a phase
+// that picks its destination from state can be walked the wrong way for up to RELEARN_AFTER trips.
+import type { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 // The one task whose params the runner adds to.
 import bankTask, { WALK_OUT_MAX_TILES } from '../../tasks/bank';
@@ -63,6 +66,9 @@ interface Watched {
     injected: boolean;
     /** The plan named its own `walkOut`: nothing to learn. */
     own: boolean;
+    /** The `walkOut` a bank run was given, the plan's or a learned one; its walk click may not go out. */
+    walkOut: { x: number; z: number } | null;
+    walkedOut: boolean;
 }
 
 export interface WalkOuts {
@@ -70,14 +76,11 @@ export interface WalkOuts {
     begin(phase: Phase, params: unknown, s: BotWorldState): unknown;
     /** A send of the run in progress, with the bot as last seen. */
     sent(action: BotAction, player: BotWorldState['player']): void;
-    /** Returns whether the run was a bank run with a way out, which leaves the bot walking. */
+    /** Returns whether the run left the bot walking: a done bank run that sent the walk click to its `walkOut`. */
     ran(phase: Phase, result: TaskResult): boolean;
 }
 
-interface BankParams {
-    area?: { x: number; z: number; level?: number };
-    walkOut?: unknown;
-}
+type BankParams = Pick<z.input<typeof bankTask.params>, 'area' | 'walkOut'>;
 
 /**
  * Whether the bank task takes the learned tile without refusing the run, on the bank's floor. Without `area` the bank is
@@ -131,18 +134,24 @@ export function walkOuts(): WalkOuts {
 
     return {
         begin(phase, params, s) {
-            watched = { key: `${phase.name} ${JSON.stringify(params)}`, first: null, injected: false, own: false };
+            const key = `${phase.name} ${JSON.stringify(params)}`;
+            watched = { key, first: null, injected: false, own: false, walkOut: null, walkedOut: false };
             if (phase.task.name !== bankTask.name) return params;
             const given = (params ?? {}) as BankParams;
             watched.own = given.walkOut !== undefined;
+            watched.walkOut = given.walkOut ?? null;
             const known = learned.get(phase.name);
             if (watched.own || !known?.sure || known.uses >= RELEARN_AFTER || !fits(known, given, s)) return params;
             known.uses++;
             watched.injected = true;
-            return { ...given, walkOut: { x: known.tile.x, z: known.tile.z } };
+            watched.walkOut = { x: known.tile.x, z: known.tile.z };
+            return { ...given, walkOut: watched.walkOut };
         },
         sent(action, player) {
-            if (!watched || watched.first || NOT_ACTIONS.has(action.type)) return;
+            if (!watched) return;
+            const out = watched.walkOut;
+            if (out && action.type === 'walkTo' && action.x === out.x && action.z === out.z) watched.walkedOut = true;
+            if (watched.first || NOT_ACTIONS.has(action.type)) return;
             watched.first = clickOf(action, player);
         },
         ran(phase, result) {
@@ -155,7 +164,7 @@ export function walkOuts(): WalkOuts {
                 phase.task.name === bankTask.name && result.status === 'done' && !run.own
                     ? { bank: phase.name, injected: run.injected }
                     : null;
-            return run.own || run.injected;
+            return result.status === 'done' && run.walkedOut;
         },
     };
 }
