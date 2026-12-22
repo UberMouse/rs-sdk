@@ -209,6 +209,17 @@ describe('agility: failures and falls', () => {
         expect(logged(r)).toHaveLength(6);
     });
 
+    test('an obstacle gone for a few ticks, as a door just used, is waited for', async () => {
+        const bare = startAt(world().skill('Agility', 1, 0), { x: 2474, z: 3428, level: 0 });
+        const back = startAt(course, { x: 2474, z: 3428, level: 0 });
+        const r = await simulate(agility, {
+            params: { laps: 1 },
+            timeline: bare.series(100, (w, i) => (i < 4 ? w : back)),
+            react: courseReact(),
+        });
+        expect(r.sends[0]).toBe(NET_UP);
+    });
+
     test('an obstacle the scene lacks but a scan finds is used', async () => {
         const net = course.build().nearbyLocs.find(l => l.x === 2473 && l.z === 3425)!;
         const r = await simulate(agility, {

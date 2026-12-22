@@ -29,8 +29,11 @@ import { chebyshev } from '../lib/util';
 const OBSTACLE_FAIL_LIMIT = 6;
 /** Falls or displacements (moved without XP) in a row: a failable course is expected to drop the bot now and then. */
 const FALL_LIMIT = 10;
-/** Ticks to wait after a refusal before trying the obstacle again. */
-const REFUSED_RETRY_TICKS = 3;
+/**
+ * Ticks to wait after a refusal, or with the obstacle's loc missing where it stands, before trying again: the
+ * Wilderness ridge's door is taken out of the map for 3 ticks after a crossing from its north side.
+ */
+const RETRY_TICKS = 3;
 // worstTicks is one failed obstacle attempt: its wait and settle, and a refusal's retry pause. The walks toward a stand
 // tile or a loc that count a miss are not in it: a walk that closes in moves the bot (visible), one that cannot ends
 // `stuck` within tens of ticks (its legs stop after STOPPED_TICKS without a move), so the failed walks of one streak
@@ -38,7 +41,7 @@ const REFUSED_RETRY_TICKS = 3;
 const OBSTACLE_FAILS = failStreak({
     name: 'obstacleFails',
     limit: OBSTACLE_FAIL_LIMIT,
-    worstTicks: OBSTACLE_WAIT_TICKS + OBSTACLE_SETTLE_TICKS + REFUSED_RETRY_TICKS,
+    worstTicks: OBSTACLE_WAIT_TICKS + OBSTACLE_SETTLE_TICKS + RETRY_TICKS,
     what: 'obstacles',
 });
 /**
@@ -156,7 +159,9 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
             const walked = yield* walkToward(ctx, o, o.near);
             return walked === 'arrived' ? undefined : walked; // there: the next loop finds the loc
         }
-        return OBSTACLE_FAILS.missWith(ctx, `${o.label} not found ${OBSTACLE_FAIL_LIMIT} times in a row`);
+        const missing = OBSTACLE_FAILS.missWith(ctx, `${o.label} not found ${OBSTACLE_FAIL_LIMIT} times in a row`);
+        if (!missing) yield* ticks(RETRY_TICKS);
+        return missing;
     }
     if (r.ok) {
         OBSTACLE_FAILS.clear(ctx);
@@ -183,7 +188,7 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
     const failed = OBSTACLE_FAILS.miss(ctx, r.message);
     if (failed) return failed;
     // Refused at once: another player may be on the obstacle ("being used"); give them time to leave.
-    if (r.reason === 'refused') yield* ticks(REFUSED_RETRY_TICKS);
+    if (r.reason === 'refused') yield* ticks(RETRY_TICKS);
 }
 
 export default defineTask({
