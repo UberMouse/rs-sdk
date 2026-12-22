@@ -14,6 +14,8 @@ export const dropDeaths = (path: string): void => rmSync(path, { force: true });
 
 /** How long before a respawn is seen what was carried still counts: the pack may be shown empty some ticks sooner. */
 const CARRIED_TICKS = 10;
+/** Whether `now` is at most that long after `then`; a new client's ticks start from 0 again. */
+const soonAfter = (then: number, now: number) => now >= then && now - then <= CARRIED_TICKS;
 
 interface DeathsFile {
     /** The code `legs` holds for. */
@@ -77,7 +79,7 @@ export function deathBook(
         if (respawns !== undefined && s.player.respawnCount > respawns) {
             before ??= file.lost;
             had = had.union(new Set(recent.flatMap(carried)));
-            if (told === null || s.tick - told > CARRIED_TICKS) file.count++;
+            if (told === null || !soonAfter(told, s.tick)) file.count++;
             told = null;
             // written now, in case the process does not live to be told; `died` takes out what was kept
             file.lost = [...new Set([...before, ...had])];
@@ -85,7 +87,7 @@ export function deathBook(
             recent = [];
         }
         respawns = s.player.respawnCount;
-        recent = [...recent.filter(r => s.tick - r.tick <= CARRIED_TICKS), s];
+        recent = [...recent.filter(r => soonAfter(r.tick, s.tick)), s];
     });
     return {
         get count() {

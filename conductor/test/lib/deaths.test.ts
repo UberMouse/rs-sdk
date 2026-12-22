@@ -75,3 +75,11 @@ test('a death told of before its respawn shows counts once, and a later one coun
     see(world().tick(400), 2);
     expect(book.count).toBe(2);
 });
+
+test("a new client's ticks start again: a death after that is one of its own", () => {
+    const { book, see } = follow(GEAR.tick(9000));
+    book.died('slayer');
+    see(world().inv('Rope', 1, { id: 954 }).tick(5));
+    see(world().tick(8), 1);
+    expect(book).toMatchObject({ count: 2, lost: ['Rope'] });
+});
