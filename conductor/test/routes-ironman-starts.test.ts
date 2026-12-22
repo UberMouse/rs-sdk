@@ -137,6 +137,7 @@ async function walk(
     begun: readonly string[] = [],
 ): Promise<string | undefined> {
     let h = start;
+    const ran: string[] = [];
     for (let step = 0; step < 10; step++) {
         let w: BotWorldState;
         try {
@@ -144,10 +145,14 @@ async function walk(
         } catch (e) {
             return (e as Error).message;
         }
-        const v = view(w, h);
-        if (def.until?.(v)) return undefined;
-        // a run not begun: no phase has run
-        const fresh = { ...v, runs: () => 0, lastDone: () => false, lastFailed: () => false };
+        // a run just begun: only the phases walked here have run
+        const fresh = {
+            ...view(w, h),
+            runs: (name: string) => ran.filter(n => n === name).length,
+            lastDone: () => false,
+            lastFailed: () => false,
+        };
+        if (def.until?.(fresh)) return undefined;
         const phase = def.phases.find(p => !p.when || p.when(fresh));
         if (!phase) return 'no phase applies';
         const params = resolve(phase, fresh);
@@ -157,6 +162,7 @@ async function walk(
             stops: [{ kind: 'ticks', ticks: 1 }],
         });
         if (r.result.reason.startsWith('preflight: ')) return `${phase.name}: ${r.result.reason}`;
+        ran.push(phase.name);
         const next = apply(phase, params, h);
         if (!next || JSON.stringify(next) === JSON.stringify(h)) return undefined;
         h = next;
@@ -281,6 +287,7 @@ describe("the temple's kit from a real account without Ashes", async () => {
     const shot = { ...maxed, levels: { ...maxed.levels, Ranged: 99, Hitpoints: 85 } };
     const before = def.legs.slice(0, def.legs.indexOf(leg('nature-spirit')) + 1).flatMap(questsOf);
     test.each([
+        ['ghast-arrows', s, { ...s, bank }, [], []],
         ['serum-diary', s, quest, [], []],
         ['mortton-temple', s, inTown, [], ['mortton']],
         ['ghast-ranged', maxed, trained, ['mortton'], []],

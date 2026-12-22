@@ -90,6 +90,8 @@ export const MELEE_WEAPONS = [
     'Mithril scimitar',
     'Steel scimitar',
 ];
+/** The best of them held or worn. */
+export const bestWeapon = (v: PlanView) => MELEE_WEAPONS.find(w => v.held(w) > 0);
 
 /** The Karamja surface, which only the ferry leaves eastward of: no walk or bank trip starts from it. */
 export const onKaramja = (v: PlanView): boolean => px(v) >= 2720 && px(v) <= 2970 && pz(v) >= 2870 && pz(v) < 3200;

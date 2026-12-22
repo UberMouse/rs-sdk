@@ -56,4 +56,13 @@ describe('nature-spirit after a death', () => {
         expect(plan.until!(viewOf(dead, [], 'I need to look for Filliman Tarlock'))).toBe(false);
         expect(plan.until!(viewOf(dead))).toBe(false);
     });
+
+    test('the ghasts are fought with the best weapon held, a bow in the hand or none', () => {
+        const { params } = plan.phases.find(p => p.name === 'ghasts')!;
+        const weapon = (w: World) => (typeof params === 'function' ? params(viewOf(w)) : params).weapon;
+        const armed = dead.inv('Mithril scimitar', 1, { id: 1329 }).inv('Dragon dagger', 1, { id: 1215 });
+        expect(weapon(armed)).toBe('Dragon dagger');
+        expect(weapon(armed.equipment({ name: 'Shortbow', id: 841 }))).toBe('Dragon dagger');
+        expect(weapon(dead)).toBeUndefined();
+    });
 });

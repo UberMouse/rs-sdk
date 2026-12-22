@@ -184,6 +184,12 @@ export const TO_MONKS: readonly Tile[] = [
     { x: 3040, z: 3248 },
     { x: 3044, z: 3236 },
 ];
+/** The surface within this many tiles of a way's hops is on the way; further off the bot teleports to its start. */
+const ON_WAY_TILES = 14;
+export const onWay = (at: Tile, tiles: readonly Tile[]): boolean =>
+    tiles.some(t => Math.max(Math.abs(t.x - at.x), Math.abs(t.z - at.z)) <= ON_WAY_TILES);
+/** A law trip's way from the Falador Teleport's landing to the ship. */
+export const SHIP_WAY: readonly Tile[] = [OUT_SPELL.dest, ...FALADOR_STOP.hops, ...TO_MONKS];
 export const ENTRANA_MONK = /^monk of entrana$/i;
 
 /** The gangplank down from the ship at Entrana (ship_from_entrana_off), on its deck, level 1. */

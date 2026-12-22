@@ -163,7 +163,7 @@ const PACK_FILLERS = ['Grain', 'Raw chicken'];
 const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...FOOD, ...ERRAND_ITEMS];
 const shortOfRoom: Cond = v =>
     v.free < Math.max(0, 10 - v.inv('Grain')) + Math.max(0, 5 - v.inv('Raw chicken')) &&
-    v.state.inventory.some(i => !LATE_KEEP.includes(i.name));
+    v.state.inventory.some(i => !LATE_KEEP.includes(i.name) && (i.name !== 'Coins' || boots(v)));
 // Up to `count` held in all: the supplies bank runs again after a restart, and must not take as much again.
 const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
@@ -543,18 +543,31 @@ export default questSteps(ID, {
             { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS].filter(i => !PACK_FILLERS.includes(i)), take: [] },
             [isNext('druids'), v => v.free === 0 || PACK_FILLERS.some(i => v.inv(i) > 0)],
         ),
+        // New Climbing boots after a death, before the chickens behind the hut and the rocks past them; worn before the
+        // junk is banked, which would take them out of the pack.
+        ...bootsAtHut(any(north, toYard)),
         // Ten grain and five chickens need fifteen slots less what is held: the herbs, the knife and the coins have done
         // their work by then. Asked before the grain, so the chicken loot never stops on a full pack.
-        bank(
-            'junk-pack',
-            undefined,
-            { keep: LATE_KEEP, take: [topUp('Grain', 10), topUp('Raw chicken', 5)] },
-            any(
-                all(isNext('wheat', 'chickens'), shortOfRoom),
-                all(isNext('wheat'), v => v.inv('Grain') + (v.bank('Grain') ?? 0) >= 10),
+        // Without the Climbing boots, which a death takes, the coins are Tenzing's.
+        ...[true, false].map(shod =>
+            bank(
+                shod ? 'junk-pack' : 'junk-pack-coins',
+                undefined,
+                {
+                    keep: shod ? LATE_KEEP : [...LATE_KEEP, 'Coins'],
+                    take: [topUp('Grain', 10), topUp('Raw chicken', 5)],
+                },
+                all(
+                    shod ? boots : not(boots),
+                    any(
+                        all(isNext('wheat', 'chickens'), shortOfRoom),
+                        all(isNext('wheat'), v => v.inv('Grain') + (v.bank('Grain') ?? 0) >= 10),
+                    ),
+                ),
+                { skip: 3, optionalItems: PACK_FILLERS },
             ),
-            { skip: 3, optionalItems: PACK_FILLERS },
         ),
+        toHut(any(north, toYard)),
         ...tale.steps,
 
         // --- the way down: teleported, or on foot from where the Stronghold lets out ---
@@ -610,10 +623,9 @@ export default questSteps(ID, {
         }),
         ...pathNorth(north, {
             rocks: all(north, boots),
-            toStile: any(all(north, boots), toYard),
-            atHut: bootsAtHut(north),
+            stile: all(north, boots),
+            toStile: all(any(north, toYard), boots),
         }),
-        toHut(north),
         ...pathSouth(all(southward, not(hasTele))),
         go(
             'to-taverley',

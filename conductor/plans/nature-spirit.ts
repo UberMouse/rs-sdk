@@ -60,7 +60,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
-import { nearNpc } from '@conductor/plans/lib/view';
+import { bestWeapon, nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
@@ -230,6 +230,8 @@ export default questSteps(ID, {
         stage(
             blessed.some,
             fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
+                // a death leaves the hand empty, ranged-prep a bow in it
+                weapon: bestWeapon,
                 p: {
                     level: 30,
                     skill: 'Strength',

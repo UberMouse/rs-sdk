@@ -612,7 +612,11 @@ export const flee = (
     );
 
 type CombatIn = z.input<typeof combat.params>;
-type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
+type FightO = O & {
+    p?: Omit<CombatIn, 'target' | 'area'>;
+    /** The weapon to wield, picked as the fight starts; undefined fights with what is worn. */
+    weapon?: (v: PlanView) => string | undefined;
+};
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
 export const fight = (
     name: string,
@@ -625,7 +629,13 @@ export const fight = (
         const a = Array.isArray(area)
             ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
             : area;
-        return phase(combat, { target, area: a, ...x.p } as CombatIn, { ...opts, name, ...(when ? { when } : {}) });
+        const params = { target, area: a, ...x.p } as CombatIn;
+        const { weapon } = x;
+        return phase(combat, weapon ? v => ({ ...params, weapon: weapon(v) }) : params, {
+            ...opts,
+            name,
+            ...(when ? { when } : {}),
+        });
     });
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>

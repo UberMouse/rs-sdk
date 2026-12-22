@@ -37,11 +37,13 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 865 | measured: c6fresh1 live, 2026-12-22T18-18-41-317Z |
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 7,242 | measured: c6fresh1 live, 2026-12-22T18-19-07-426Z |
 | **Part 5** | | |
-| ranged-bow | 136 | measured: c5time5 before-ranged-bow |
+| ranged-bow and preps | 454 | measured: c6fresh1 live, 2026-12-22T21-35-07-084Z to 21-35-22-640Z |
+| silver-bar | 109 | measured: c6fresh1 live, 2026-12-22T21-35-25-280Z |
 | knight-coins (173,000; the yews leave more, so the leg is met) | 0 | model: was 2,262 to 223,000 with the longsword |
-| buy-dragon-dagger | 440 | measured: c5time5 buying the longsword, the same walk |
-| ranged-prep | 865 | measured: c5time5 before-ranged-prep |
-| Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
+| buy-dragon-dagger | 342 | measured: c6fresh1 live, 2026-12-22T21-35-28-854Z |
+| ranged-prep and the way out of Taverley | 1,019 | measured: c6fresh1 live, 2026-12-22T21-35-41-913Z and 21-35-43-163Z |
+| ghast-arrows, Iron at Lowe's | 150 | model: a shop and a bank stop in Varrock on the way to the barrier |
+| sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit, its own bar included |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
 | to Canifis | 204 | measured: c5time5 before-to-canifis |
@@ -68,16 +70,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **247,706** | 136,048 measured, 111,658 modelled |
+| **Total** | **248,339** | 136,531 measured, 111,808 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **246,823** |
+| **Total with these** | **247,456** |
 
-Against 342,000: 247,706 leaves 94,294 (28%) for failures and idle, 246,823 leaves 95,177 (28%). At conductor5's 11% overhead they are 275,000 and 274,000.
+Against 342,000: 248,339 leaves 93,661 (27%) for failures and idle, 247,456 leaves 94,544 (28%). At conductor5's 11% overhead they are 275,700 and 274,700.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
