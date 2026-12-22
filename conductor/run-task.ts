@@ -1058,9 +1058,6 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     }
 }
 
-/** The way out of the Wilderness before a bank open: Edgeville bank, by a `travel` that asks for no food. */
-const WILDERNESS_EXIT = { to: { x: 3094, z: 3494, level: 0 }, tolerance: 3, wilderness: true, flee: true };
-
 /**
  * One of the route's bank opens (lib/route-bank.ts: before selection, and again before a later leg that needs it) as a
  * live task run of its own, with its log, recording and journal line; the epilogue follows a run that stops the route.
@@ -1125,7 +1122,10 @@ async function openBankOnce(
             await withEpilogue(sdk, refused, safe, e => bankRun?.append(e), print, false, false);
         },
         leaveWilderness: async () => {
-            const left = await runTask(await loadTask('travel'), WILDERNESS_EXIT, routeStops);
+            // Edgeville bank, by a `travel` that asks for no food. Inline: a const beside this function is not yet
+            // assigned when the route, run at the module's top level, gets here.
+            const out = { to: { x: 3094, z: 3494, level: 0 }, tolerance: 3, wilderness: true, flee: true };
+            const left = await runTask(await loadTask('travel'), out, routeStops);
             journalLeg('bank open way out', left);
             return left;
         },
