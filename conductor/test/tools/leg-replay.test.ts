@@ -83,10 +83,10 @@ describe('what the account played', () => {
     test('a leg took every run of it and its preps since its save', () => {
         const runs = planRuns(run);
         const was = Object.fromEntries(legSaves(run).map(s => [s.label, thenOf(s, runs)]));
-        expect(was.alpha).toEqual({ ticks: 105, status: 'done', runs: 2, mode: 'old' });
-        expect(was.beta).toEqual({ ticks: 70, status: 'done', runs: 1, mode: 'tick-end' });
-        expect(was.gamma).toEqual({ ticks: null, status: 'unfinished', runs: 1, mode: 'old' });
-        expect(was.gone).toEqual({ ticks: null, status: 'no run found', runs: 0, mode: null });
+        expect(was.alpha).toEqual({ ticks: 60, extra: 45, status: 'done', runs: 2, failed: 1, mode: 'old' });
+        expect(was.beta).toEqual({ ticks: 70, extra: 0, status: 'done', runs: 1, failed: 0, mode: 'tick-end' });
+        expect(was.gamma).toEqual({ ticks: null, extra: null, status: 'unfinished', runs: 1, failed: 1, mode: 'old' });
+        expect(was.gone).toEqual({ ticks: null, extra: null, status: 'no run found', runs: 0, failed: 0, mode: null });
     });
 });
 
@@ -151,13 +151,14 @@ describe('changed detection', () => {
 
 const planned = (label: string, o: Partial<LegPlanned> = {}): LegPlanned => ({
     save: { label, file: `${label}.sav`, path: `/s/${label}.sav`, mtimeMs: 0 },
-    was: { ticks: 100, status: 'done', runs: 1, mode: 'tick-end' },
+    was: { ticks: 100, extra: 0, status: 'done', runs: 1, failed: 0, mode: 'tick-end' },
     found: { routeFile: '/r.ts', leg: leg(label) },
     changes: { plan: [], task: [], shared: [] },
     ...o,
 });
 const now = (o: Partial<Now> = {}): Now => ({
     ticks: 80,
+    prepTicks: 0,
     status: 'done',
     mode: 'tick-end',
     xp: {},
@@ -202,10 +203,11 @@ test('a route RESULT: ticks of the legs run, the bank open apart, and its mode',
         ticks: 70,
         tickEnd: true,
         stop: { kind: 'complete', reason: 'every leg done' },
-        legs: [{ ...row, leg: 'a/kit', logFile: '/l' }, row, { status: 'skipped', ticks: 0, xpGained: {} }],
+        legs: [{ ...row, leg: 'a/kit', logFile: '/l' }, row, { leg: 'b', status: 'skipped', ticks: 0, xpGained: {} }],
     } as unknown as RouteResult;
     expect(nowOf(result)).toMatchObject({
-        ticks: 100,
+        ticks: 50,
+        prepTicks: 50,
         status: 'done',
         mode: 'tick-end',
         xp: { Mining: 6 },
@@ -220,7 +222,9 @@ test('the table: regressions first, sum over comparable legs only', () => {
     const rows: Row[] = [
         { ...planned('faster'), now: now() },
         {
-            ...planned('othermode', { was: { ticks: 100, status: 'done', runs: 2, mode: 'old' } }),
+            ...planned('othermode', {
+                was: { ticks: 100, extra: 30, status: 'done', runs: 2, failed: 1, mode: 'old' },
+            }),
             now: now(),
         },
         { ...planned('broke'), now: now({ status: 'cap', reason: 'reached ticks:200' }) },
@@ -240,7 +244,9 @@ test('the table: regressions first, sum over comparable legs only', () => {
     expect(lines[4]).toContain('-20 (mode changed too)');
     expect(lines[6]).toBe('sum, same mode (1 legs): then 100, now 80, difference -20');
     expect(lines[7]).toBe('sum, all (2 legs): then 200, now 160, difference -40');
-    expect(lines[8]).toBe('broke: reached ticks:200');
+    expect(lines[4]).toContain('-20 (mode changed too) *');
+    expect(lines[8]).toBe('outside those sums, same legs: then fails+preps 30, preps now 0');
+    expect(lines[10]).toBe('broke: reached ticks:200');
 });
 
 const rec = (...samples: [number, number | null][]) =>

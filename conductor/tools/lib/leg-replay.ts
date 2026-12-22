@@ -81,28 +81,40 @@ export function planRuns(runDir: string): PlanRun[] {
     return out.sort((a, b) => a.mtimeMs - b.mtimeMs);
 }
 
-/** What a leg took when it was last played: every run of it and of its preps since its save. */
-export interface Then {
+/**
+ * What a leg took when it was last played. `ticks` are the leg's own plan in its runs that ended done: what the code
+ * costs. `extra` is the rest since the save, its failed or unfinished runs and its preps.
+ */
+export interface Was {
     ticks: number | null;
+    extra: number | null;
     /** The last leg run's (a prep's when the leg never started). */
     status: string;
     runs: number;
+    /** Leg runs that did not end done: a done run after one may have resumed with part of the work behind it. */
+    failed: number;
     mode: Mode | null;
 }
 
-export function thenOf(save: LegSave, runs: readonly PlanRun[]): Then {
+const sumTicks = (runs: readonly PlanRun[]): number | null =>
+    runs.every(r => r.ticks !== undefined) ? runs.reduce((n, r) => n + r.ticks!, 0) : null;
+
+export function thenOf(save: LegSave, runs: readonly PlanRun[]): Was {
     const mine = runs.filter(r => r.label === save.label && r.mtimeMs >= save.mtimeMs);
-    if (!mine.length) return { ticks: null, status: 'no run found', runs: 0, mode: null };
-    const last = mine.findLast(r => !r.prep) ?? mine.at(-1)!;
-    const whole = mine.every(r => r.ticks !== undefined);
-    const modes = new Set(mine.map(r => r.mode));
+    if (!mine.length) return { ticks: null, extra: null, status: 'no run found', runs: 0, failed: 0, mode: null };
+    const own = mine.filter(r => !r.prep);
+    const done = own.filter(r => r.status === 'done');
+    const last = own.at(-1) ?? mine.at(-1)!;
+    const modes = new Set((done.length ? done : mine).map(r => r.mode));
     return {
-        ticks: whole ? mine.reduce((n, r) => n + r.ticks!, 0) : null,
+        ticks: done.length ? sumTicks(done) : null,
+        extra: sumTicks(mine.filter(r => !done.includes(r))),
         // a prep that ended done says nothing about its leg
         status: last.prep && last.status === 'done' ? 'leg not started' : (last.status ?? 'unfinished'),
         // a prep is part of the one attempt
-        runs: mine.filter(r => !r.prep).length,
-        mode: modes.size === 1 ? mine[0]!.mode : 'mixed',
+        runs: own.length,
+        failed: own.length - done.length,
+        mode: modes.size === 1 ? [...modes][0]! : 'mixed',
     };
 }
 
@@ -271,7 +283,10 @@ export function selectLegs(legs: readonly LegPlanned[], changed: boolean): { leg
 
 /** What one replay of a leg measured. */
 export interface Now {
+    /** The leg's own plan. */
     ticks: number | null;
+    /** Its preps. */
+    prepTicks: number;
     status: string;
     mode: Mode | null;
     tickMs?: number;
@@ -288,12 +303,15 @@ export interface Now {
 /** A route RESULT of a one-leg route as a Now, the vitals not yet read. */
 export function nowOf(result: RouteResult): Now {
     const ran = result.legs.filter(r => r.status !== 'skipped');
-    const ticks = ran.reduce((n, r) => n + (r.timeShare?.total ?? r.ticks), 0);
+    const sum = (rows: typeof ran) => rows.reduce((n, r) => n + (r.timeShare?.total ?? r.ticks), 0);
+    // a prep's row is named <leg>/<prep>
+    const own = ran.filter(r => !r.leg.includes('/'));
     const xp: Record<string, number> = {};
     for (const r of ran) for (const [k, v] of Object.entries(r.xpGained)) xp[k] = (xp[k] ?? 0) + v;
     const done = result.stop.kind === 'complete';
     return {
-        ticks: ran.length ? ticks : null,
+        ticks: own.length ? sum(own) : null,
+        prepTicks: sum(ran.filter(r => !own.includes(r))),
         status: done ? (ran.length ? 'done' : 'until already met') : result.stop.kind,
         mode: result.tickEnd ? 'tick-end' : 'old',
         ...(result.tickMs !== undefined && { tickMs: result.tickMs }),
@@ -308,6 +326,7 @@ export function nowOf(result: RouteResult): Now {
 
 export const failedNow = (reason: string): Now => ({
     ticks: null,
+    prepTicks: 0,
     status: 'replay-error',
     mode: null,
     xp: {},
@@ -415,12 +434,28 @@ function statusCell(r: Row): string {
 const signed = (n: number | string) => (typeof n === 'number' && n > 0 ? `+${n}` : String(n));
 
 export function formatTable(rows: readonly Row[], notes: readonly string[] = []): string {
-    const head = ['leg', 'ticks then', 'ticks now', 'difference', 'status', 'mode then/now', 'deaths', 'low hp', 'xp'];
+    const head = [
+        'leg',
+        'plan then',
+        'plan now',
+        'difference',
+        'then fails+preps',
+        'preps now',
+        'status',
+        'mode then/now',
+        'deaths',
+        'low hp',
+        'xp',
+    ];
     const body = listed(rows).map(r => [
         r.save.label,
         String(r.was.ticks ?? '-'),
         String(r.now?.ticks ?? '-'),
-        signed(difference(r)) + (typeof difference(r) === 'number' && modeChanged(r) ? ' (mode changed too)' : ''),
+        signed(difference(r)) +
+            (typeof difference(r) === 'number' && modeChanged(r) ? ' (mode changed too)' : '') +
+            (typeof difference(r) === 'number' && r.was.failed > 0 ? ' *' : ''),
+        String(r.was.extra ?? '-'),
+        String(r.now?.prepTicks ?? '-'),
         statusCell(r),
         `${r.was.mode ?? '-'}/${r.now?.mode ?? '-'}`,
         String(r.now?.deaths ?? '-'),
@@ -441,6 +476,13 @@ export function formatTable(rows: readonly Row[], notes: readonly string[] = [])
         ['all', totals(rows)],
     ] as const)
         lines.push(`sum, ${label} (${t.legs} legs): then ${t.was}, now ${t.now}, difference ${signed(t.difference)}`);
+    const compared = rows.filter(r => typeof difference(r) === 'number');
+    lines.push(
+        `outside those sums, same legs: then fails+preps ${compared.reduce((n, r) => n + (r.was.extra ?? 0), 0)}, ` +
+            `preps now ${compared.reduce((n, r) => n + r.now!.prepTicks, 0)}`,
+    );
+    if (compared.some(r => r.was.failed > 0))
+        lines.push('* a run failed first then: the done run may have resumed with part of the work behind it');
     for (const r of listed(rows)) if (r.now?.reason) lines.push(`${r.save.label}: ${r.now.reason}`);
     return [...notes, ...lines].join('\n');
 }
