@@ -1,7 +1,7 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, routeView } from '../lib/route';
+import { type LegSpec, predicateReadsBank, routeView } from '../lib/route';
 import type { PlanDef } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
@@ -199,6 +199,15 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('magic-to-66-blast', afterPart5())).toBe(true);
         expect(met('coins', afterPart5())).toBe(false);
     });
+});
+
+test('the Law rune gate waits for the bank: a plan run that has not opened it goes on', () => {
+    const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
+    const unseen = routeView(afterPart5().build(), null);
+    expect(gate(unseen)).toBe(true);
+    // the route still opens the bank before it judges the leg
+    expect(predicateReadsBank(gate)).toBe(true);
+    expect(gate({ ...unseen, bank: () => 0 })).toBe(false);
 });
 
 test('the sword already held still has its pack banked before the Slayer block', () => {
