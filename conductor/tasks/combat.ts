@@ -1,12 +1,20 @@
 import { PRAYER_LEVELS, type BotWorldState, type GroundItem, type InventoryItem } from '../../sdk/types';
 import { APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
-import { CAST_DELAY_TICKS, cast } from '../actions/cast';
+import { CAST_RESEND_TICKS, cast } from '../actions/cast';
+import { setAutoRetaliate } from '../actions/retaliate';
 import { drop } from '../actions/drop';
 import { eat, EAT_ATTEMPT_TICKS } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, flickAhead, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
+import {
+    FLICK_END_PASSES,
+    FLICK_SETTLE_TICKS,
+    flickAhead,
+    prayerFlickGuard,
+    withoutFlick,
+    withRetake,
+} from '../lib/prayer-flick';
 import { specialGuard } from '../lib/special';
 import { pickup } from '../actions/pickup';
 import { log, type Op, rethrowIfCancelled, send, ticks, wait } from '../core/op';
@@ -57,6 +65,7 @@ import {
     NOTHING_REACHED,
     Params,
     PRAYER_FAILS,
+    RETALIATE_FAILS,
     SILENT,
     STALL_TICKS,
     STEP_TIMEOUT_MS,
@@ -168,6 +177,21 @@ const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
  * has picked something up since the last give-up; otherwise its loot is not coming and it fails, so a run made for the
  * loot does not fight on for nothing.
  */
+/**
+ * Auto-retaliate on again after a Magic run. Not over a dialog `stopOnDialog` keeps, which the click would close:
+ * the next combat run turns it on.
+ */
+function* restoreRetaliate(ctx: Ctx): Op<void> {
+    const s = ctx.state();
+    if (ctx.params.skill !== 'Magic' || s.autoRetaliateEnabled !== false) return;
+    if (ctx.params.stopOnDialog && keptDialog(s, isUnlockPage(s))) {
+        yield* log('dialog open, leaving auto retaliate off');
+        return;
+    }
+    const r = yield* setAutoRetaliate(true);
+    if (!r.ok) yield* log(r.message);
+}
+
 function* takeLoot(ctx: Ctx, item: GroundItem): Op<Outcome> {
     const m = ctx.memory;
     // Run-scoped, not a streak: loot stops applying between failures (skipped items), which would reset a streak;
@@ -219,6 +243,7 @@ export default defineTask({
         `With no target reachable, a melee run opens the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); a bow and Magic stay put.`,
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         '`overFence` needs `skill` Ranged: a target with no route is shot (the server walks in as far as the shot needs) and one with no line of fire is passed over for a while.',
+        "A Magic run turns auto-retaliate off (a melee swing would take the next cast's turn) and on again as it ends; every other run turns it on if it finds it off.",
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
             .map(([rune, n]) => `${n} ${rune}`)
             .join(' and ')}.`,
@@ -317,6 +342,7 @@ export default defineTask({
         lootSkipped: new Map(),
         lootSkipLogged: new Map(),
         castTarget: null,
+        lastCast: null,
         fought: false,
         refusals: noRefusals(),
         levelUpClickedAtTick: null,
@@ -346,6 +372,9 @@ export default defineTask({
     // guard would click through it or answer a choice with its decline pattern ("No. He deserves to die.").
     allowGuards: p => (p.stopOnDialog ? ['dialog'] : []),
 
+    // A Magic run that ends in a fight would wait it out without ever hitting back.
+    beforeSettle: restoreRetaliate,
+
     /**
      * The prayers this run turned on, off again, whatever ended the run (done, a stop, a failure); the points
      * drain while one is on. Not with `stopOnDialog`'s quest dialog open: every prayer click starts with
@@ -354,6 +383,7 @@ export default defineTask({
      * `keepPrayersOn` leaves them on whatever ended the run (the plan's explicit choice).
      */
     *onEnd(ctx) {
+        yield* restoreRetaliate(ctx);
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
         // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
         // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
@@ -487,6 +517,17 @@ export default defineTask({
                 );
                 if (failed) return failed;
                 yield* ticks(1);
+            },
+        },
+        {
+            // A Magic run trains by manual casts, and a hit with auto-retaliate on starts a melee swing that takes the
+            // next cast's turn. Every other run needs it on, also after a Magic run that was killed before its cleanup.
+            name: 'retaliate',
+            when: ctx => ctx.state().autoRetaliateEnabled === (ctx.params.skill === 'Magic'),
+            *run(ctx) {
+                const r = yield* setAutoRetaliate(ctx.params.skill !== 'Magic');
+                if (r.ok) RETALIATE_FAILS.clear(ctx);
+                else return RETALIATE_FAILS.miss(ctx, r.message);
             },
         },
         {
@@ -859,6 +900,17 @@ export default defineTask({
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
                 forgetGoneCastTarget(ctx, state);
+                // The wait is here, not after the cast, so what the steps above do falls inside the server's delay.
+                const last = ctx.memory.lastCast;
+                const early = last ? last.tick + CAST_RESEND_TICKS - state.tick : 0;
+                if (last && early > 0 && state.nearbyNpcs.some(n => n.index === last.index)) {
+                    yield* wait(
+                        'cast delay',
+                        s => !observed(ctx, s).nearbyNpcs.some(n => n.index === last.index),
+                        early,
+                    );
+                    return;
+                }
                 // Keep casting at the NPC the bot is already fighting; else pick a free one.
                 const engaged =
                     p.combat.targetType === 'npc'
@@ -872,19 +924,17 @@ export default defineTask({
 
                 ctx.memory.fought = true;
                 noteAttack(ctx.memory.refusals, ctx.state(), target);
-                const r = yield* cast(ctx, target, COMBAT_SPELLS[name].component, name);
+                // A prayer click drops a cast that waits (out of range, or sent after its target died early): none
+                // while it is on, one just before it.
+                const attempt = cast(ctx, target, COMBAT_SPELLS[name].component, name);
+                const r = yield* ctx.params.flick ? withoutFlick(ctx.params, ctx.state(), attempt) : attempt;
                 yield* judgeRefusals(ctx, !r.ok && r.reason === 'cant-reach');
                 if (r.ok) {
                     CAST_FAILS.clear(ctx);
                     const casts = countCast(ctx, target);
                     if (casts >= CASTS_PER_TARGET_LIMIT)
                         return { fail: `${casts} casts did not kill ${target.name} at (${target.x},${target.z})` };
-                    // The server holds the next cast back this long; waking early when the target is gone.
-                    yield* wait(
-                        'cast delay',
-                        s => !observed(ctx, s).nearbyNpcs.some(n => n.index === target.index),
-                        CAST_DELAY_TICKS,
-                    );
+                    ctx.memory.lastCast = { tick: ctx.state().tick, index: target.index };
                     return;
                 }
                 if (r.reason === 'no-runes') return { fail: `out of runes for ${name}: ${r.message}` };

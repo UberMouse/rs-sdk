@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
+import { RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../actions/retaliate';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
@@ -34,9 +35,6 @@ const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
 const NO_PRAYER = 'With `protect`: no prayer points left, or the Prayer level is too low.';
-/** The `combat_controls` Auto retaliate buttons (`player_controls.rs2`). */
-const RETALIATE_ON = 150;
-const RETALIATE_OFF = 151;
 const STEP_TIMEOUT_MS = 300_000;
 /** The walk out goes in legs this long, with a look at HP between them, and gives up after this many. */
 const LEAVE_LEG_TICKS = 8;
@@ -48,7 +46,7 @@ const SKULL = 1;
 const RETALIATE_FAILS = failStreak({
     name: 'retaliateFails',
     limit: 3,
-    worstTicks: 5,
+    worstTicks: RETALIATE_WAIT_TICKS + 1,
     what: 'clicks to turn auto retaliate off',
 });
 /** With no food held, the run ends below this share of max HP, before the low-HP guard would rest it where it stands. */
@@ -374,8 +372,8 @@ export default defineTask({
         yield* leave(ctx);
         yield* protectOff(ctx);
         if (ctx.memory.retaliateWasOn) {
-            yield* send({ type: 'clickComponent', componentId: RETALIATE_ON, reason: 'auto retaliate on' });
-            yield* ticks(1);
+            const r = yield* setAutoRetaliate(true);
+            if (!r.ok) yield* log(r.message);
         }
     },
 
@@ -422,9 +420,8 @@ export default defineTask({
             when: ctx => ctx.state().autoRetaliateEnabled === true,
             *run(ctx) {
                 ctx.memory.retaliateWasOn = true;
-                yield* send({ type: 'clickComponent', componentId: RETALIATE_OFF, reason: 'auto retaliate off' });
-                const off = yield* wait('auto retaliate off', s => s.autoRetaliateEnabled === false, 4);
-                if (off.kind !== 'met') return RETALIATE_FAILS.miss(ctx);
+                const off = yield* setAutoRetaliate(false);
+                if (!off.ok) return RETALIATE_FAILS.miss(ctx);
                 RETALIATE_FAILS.clear(ctx);
             },
         },

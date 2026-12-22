@@ -4,6 +4,7 @@ import { z } from 'zod/v4';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { CAST_WAIT_TICKS } from '../../actions/cast';
 import { EAT_ATTEMPT_TICKS, EAT_WAIT_TICKS } from '../../actions/eat';
+import { RETALIATE_WAIT_TICKS } from '../../actions/retaliate';
 import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
@@ -159,6 +160,13 @@ export const CAST_FAILS = failStreak({
     worstTicks: CAST_WAIT_TICKS + 1,
     what: 'casts',
 });
+/** One auto-retaliate click that did not take. */
+export const RETALIATE_FAILS = failStreak({
+    name: 'retaliateFails',
+    limit: 3,
+    worstTicks: RETALIATE_WAIT_TICKS + 1,
+    what: 'clicks to set auto retaliate',
+});
 /** One unanswered level-up click: its send, the wait for the next page and the retry tick. */
 export const LEVEL_UP_FAILS = failStreak({
     name: 'levelUpFails',
@@ -213,6 +221,7 @@ export const SILENT = [
     MAKE_ROOM_FAILS,
     ATTACK_FAILS,
     CAST_FAILS,
+    RETALIATE_FAILS,
     LEVEL_UP_FAILS,
     EQUIP_FAILS,
     FINISH_FAILS,
@@ -663,6 +672,8 @@ export interface CombatMemory {
     ground: GroundWatch;
     /** The NPC the Magic step is casting at, and the casts so far. */
     castTarget: { index: number; casts: number } | null;
+    /** The tick the last cast's XP showed and the NPC it was at: the next is not sent before the server may cast. */
+    lastCast: { tick: number; index: number } | null;
     /** An attack or cast has been sent this run (or a fight was found on): a dialog after that may be the fight's. */
     fought: boolean;
     /** NPCs whose attacks were refused (./refusals.ts): passed over for another while there is one. */

@@ -493,12 +493,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * The task's `onEnd` cleanup, once, best effort: under no guards and no stops (the stop that ended the run
      * would fire again). Skipped when the params never parsed. Never throws; a failure is logged.
      */
-    const runOnEnd = async () => {
-        if (!def.onEnd || !parsed.success) return;
+    const runCleanup = async (hook: 'beforeSettle' | 'onEnd') => {
+        const cleanup = def[hook];
+        if (!cleanup || !parsed.success) return;
         try {
-            await interpret(def.onEnd(ctx), { driver: view });
+            await interpret(cleanup(ctx), { driver: view });
         } catch (e) {
-            say(`onEnd failed: ${errMessage(e)}`);
+            say(`${hook} failed: ${errMessage(e)}`);
         }
     };
 
@@ -559,14 +560,15 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
-        const { status, reason, by, code } =
-            fightOn && !def.handsOver?.(ctx) && !opts.handsOver?.() ? await settle(asked) : asked;
+        const settles = fightOn && !def.handsOver?.(ctx) && !opts.handsOver?.();
+        if (settles) await runCleanup('beforeSettle');
+        const { status, reason, by, code } = settles ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
         // result or a plan's next phase. It joins `screenshots` when it lands; the process settles it before it exits.
         const shot = status !== 'done' ? takeScreenshot(status) : undefined;
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
-        await runOnEnd();
+        await runCleanup('onEnd');
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
         const urgent = status !== 'done' && !!left && inDanger(left);

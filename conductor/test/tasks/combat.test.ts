@@ -1919,7 +1919,8 @@ describe('combat: Magic', () => {
             },
             stops: xp(55 * 60, 'Magic'),
         });
-        expect(r.result.reason).toBe(`reached +${55 * 60} Magic xp`);
+        // The stop may land mid-fight, which adds the settle to the reason.
+        expect(r.result.reason).toStartWith(`reached +${55 * 60} Magic xp`);
     });
 
     test('with no chicken in the area it fails after twenty looks', async () => {
@@ -3994,5 +3995,143 @@ describe('combat: an NPC that changes name in the fight', () => {
         });
         expect(r.result.reason).toBe('kills-reached: 1 kills of Loar Shadow');
         expect(r.sends.filter(s => s.startsWith('Attack'))).toEqual(['Attack Loar Shadow']);
+    });
+});
+
+/** The buttons set the value; a cast pays Magic XP on the first tick the server may cast (every 5th). */
+const magicServer = () => {
+    const casts: number[] = [];
+    let next = 0;
+    const react = (a: BotAction, sentOn: BotWorldState): Effect | undefined => {
+        if (a.type === 'clickComponent' && (a.componentId === 150 || a.componentId === 151)) {
+            const on = a.componentId === 150;
+            return s => (s.autoRetaliateEnabled === on ? s : { ...s, autoRetaliateEnabled: on });
+        }
+        if (a.type !== 'spellOnNpc') return undefined;
+        // It lands on the tick after the send, or waits out the server's delay.
+        const at = Math.max(next, sentOn.tick + 1);
+        next = at + 5;
+        casts.push(at);
+        const total = casts.length * 55;
+        return s => {
+            if (s.tick < at) return { ...s };
+            if (s.skills.some(k => k.name === 'Magic' && k.experience >= total)) return s;
+            return {
+                ...s,
+                skills: s.skills.map(k => (k.name === 'Magic' ? { ...k, experience: total } : k)),
+            };
+        };
+    };
+    return { react, casts };
+};
+const castGaps = (ticks: number[]) => ticks.slice(1).map((t, i) => t - ticks[i]!);
+
+const runMage = async (start: World, params: object, casts: number) => {
+    const srv = magicServer();
+    const r = await simulate(combat, {
+        params,
+        timeline: start.series(200, w => w),
+        react: srv.react,
+        stops: xp(55 * casts, 'Magic'),
+    });
+    return { ...r, casts: srv.casts };
+};
+
+describe('combat: auto-retaliate and the cast rate', () => {
+    const AUTO = ['auto retaliate off', 'auto retaliate on'];
+
+    test('casts every five ticks, the next one sent only when the server may cast it', async () => {
+        const r = await runMage(mage, MAGIC_PARAMS, 4);
+        expect(castGaps(r.casts)).toEqual([5, 5, 5]);
+    });
+
+    test('a Magic run turns it off before the first cast and on again as it ends', async () => {
+        const r = await runMage(mage.autoRetaliate(true), MAGIC_PARAMS, 3);
+        expect(r.sends[0]).toBe('auto retaliate off');
+        expect(r.sends.at(-1)).toBe('auto retaliate on');
+        expect(r.sends.filter(s => AUTO.includes(s))).toHaveLength(2);
+    });
+
+    test('a run started again after one that was killed leaves it off, and turns it on at the end', async () => {
+        const r = await runMage(mage.autoRetaliate(false), MAGIC_PARAMS, 3);
+        expect(r.sends[0]).toBe(CAST);
+        expect(r.sends.filter(s => AUTO.includes(s))).toEqual(['auto retaliate on']);
+    });
+
+    test('a Magic run that ends in a fight turns it on before the engine waits the fight out', async () => {
+        const srv = magicServer();
+        const r = await simulate(combat, {
+            params: { ...MAGIC_PARAMS, maxTicks: 12 },
+            // The fight ends only once the bot hits back.
+            timeline: mage
+                .autoRetaliate(true)
+                .fighting(CHICKEN)
+                .series(200, w => w),
+            react: (a, s) => {
+                const paid = srv.react(a, s);
+                if (a.type !== 'clickComponent' || a.componentId !== 150) return paid;
+                return st => {
+                    const on = paid!(st);
+                    if (!on.player?.combat.inCombat) return on;
+                    return {
+                        ...on,
+                        player: { ...on.player, combat: { ...on.player.combat, inCombat: false, targetIndex: -1 } },
+                    };
+                };
+            },
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toContain('fight settled in');
+        expect(r.sends.filter(s => AUTO.includes(s))).toEqual(['auto retaliate off', 'auto retaliate on']);
+    });
+
+    test('a melee run that finds it off turns it on before it attacks', async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.autoRetaliate(false).series(6, w => w),
+            react: magicServer().react,
+        });
+        expect(r.sends[0]).toBe('auto retaliate on');
+        expect(r.sends).toContain(ATTACK);
+    });
+
+    test('three clicks that do not take fail the run', async () => {
+        const r = await simulate(combat, { params: MAGIC_PARAMS, timeline: mage.autoRetaliate(true).series(40) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('clicks to set auto retaliate');
+        expect(r.sends).not.toContain(CAST);
+    });
+});
+
+describe('combat: Magic under a flicked prayer', () => {
+    test('no prayer is clicked while a cast waits to reach its target', async () => {
+        let magic = 0;
+        const clicks: number[] = [];
+        const casts: { sent: number; paid: number }[] = [];
+        const flicked = flickReact()!;
+        const r = await simulate(combat, {
+            params: { ...MAGIC_PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee' },
+            timeline: tab(mage.fighting(CHICKEN).series(200, w => w)),
+            react: (a, s) => {
+                if (a.type === 'togglePrayer') clicks.push(s.tick);
+                if (a.type !== 'spellOnNpc') return flicked(a, s);
+                // The walk into range takes six ticks.
+                const paid = s.tick + 6;
+                casts.push({ sent: s.tick, paid });
+                const total = (magic += 55);
+                return st => {
+                    if (st.tick < paid) return { ...st };
+                    if (st.skills.some(k => k.name === 'Magic' && k.experience >= total)) return st;
+                    return {
+                        ...st,
+                        skills: st.skills.map(k => (k.name === 'Magic' ? { ...k, experience: total } : k)),
+                    };
+                };
+            },
+            stops: xp(55 * 4, 'Magic'),
+        });
+        expect(r.result.status).toBe('done');
+        expect(casts.length).toBeGreaterThanOrEqual(4);
+        for (const c of casts) expect(clicks.filter(t => t > c.sent && t < c.paid)).toEqual([]);
     });
 });

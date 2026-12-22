@@ -190,6 +190,11 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     holdsDialog?(params: z.infer<S>, state: BotWorldState): boolean;
     /**
+     * Runs before the engine waits out the fight a `done` run ends in (not when it hands over), on the same terms as
+     * `onEnd`: for state the run changed that the fight needs back (combat's auto-retaliate after Magic).
+     */
+    beforeSettle?(ctx: TaskContext<z.infer<S>, M>): Op<void>;
+    /**
      * Best-effort cleanup once as the run ends, whatever ended it (done, fail, a stop, the watchdog), after any
      * fight has settled and the low-HP eat before leaving has run: for state the task changed that would outlast
      * it (combat's prayers). An op like a step's, under no guards and no stops; it should cost a few ticks and

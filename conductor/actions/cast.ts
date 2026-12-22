@@ -13,11 +13,14 @@ import { CANT_REACH, messageCursor, messageSince } from './messages';
 
 /** bot.castSpell's default 3s wait for the cast's XP or the server's refusal, in ticks. */
 export const CAST_WAIT_TICKS = Math.ceil(3000 / TICK_MS);
-/**
- * Ticks the server holds the next cast back after one (%action_delay = map_clock + 5): a cast sent
- * earlier is queued until then, so a loop gains nothing by sending sooner.
- */
+/** Ticks the server holds the next cast back after one (%action_delay = map_clock + 5). */
 export const CAST_DELAY_TICKS = 5;
+/**
+ * Ticks after the cast's XP shows before the next is sent: it then reaches the server on the first tick that may cast.
+ * One sent earlier is queued by the server (player_magic.rs2 pvm_combat_spell_checks) and gains nothing, while the
+ * loop's other sends (a bury, a pickup) or a prayer click (p_clearpendingaction) would drop it.
+ */
+export const CAST_RESEND_TICKS = CAST_DELAY_TICKS - 1;
 
 const NO_RUNES = /do not have enough|don't have enough/i;
 const LOW_LEVEL = /magic level is not high enough/i;
