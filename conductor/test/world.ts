@@ -185,6 +185,8 @@ export class World {
         lastDamageTick?: number;
         /** The animation the player is playing (default: unchanged, -1 idle). */
         animId?: number;
+        /** The spot animation on the player (default: unchanged, -1 none). */
+        spotanimId?: number;
     }): World {
         const cur = this.s.player;
         if (!cur) throw new Error('world: the base state has no player');
@@ -199,6 +201,7 @@ export class World {
             level: p.at?.level ?? cur.level,
             combatLevel: p.combatLevel ?? cur.combatLevel,
             animId: p.animId ?? cur.animId,
+            spotanimId: p.spotanimId ?? cur.spotanimId,
             combat: {
                 ...cur.combat,
                 inCombat: p.inCombat ?? cur.combat.inCombat,

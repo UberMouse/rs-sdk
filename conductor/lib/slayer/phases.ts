@@ -248,8 +248,8 @@ const ISLE_EXIT_TOLERANCE = 2;
 /** Ticks an entry's teleport is waited for (the loc's `p_delay` and the landing). */
 const ENTRY_TICKS = 6;
 const AWAIT_PHASE = 'await-entry';
-/** Ticks the bot waits for the combat flag to drop when nothing it can fight is on it (poison keeps it set between hits). */
-const SETTLE_TICKS = 40;
+/** Ticks the bot waits for the combat flag to drop when nothing it can fight is on it: more than the three poison hits (up to 96 ticks) a poison no message announced takes to prove (lib/poison.ts). */
+const SETTLE_TICKS = 100;
 
 /** The phase that takes a bot off a ship's deck. */
 const DISEMBARK_PHASE = 'disembark';

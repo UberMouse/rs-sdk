@@ -56,7 +56,7 @@ import {
 } from './interrupts';
 import { nearestBank } from './banks';
 import { type Attack, attackWatch } from './exposure';
-import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt } from './poison';
+import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt, poisonPin } from './poison';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
@@ -847,7 +847,8 @@ export interface SafeTracker {
  * run back to. Null until it has seen one. It also carries the last evidence of a poison (poisonedAt) across states,
  * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player that could have dealt them
  * (facingFoes), POISON_HIT_TICKS apart. A
- * lone such hit (a monster's last blow before it died) does not.
+ * lone such hit (a monster's last blow before it died) does not. A poison no message announced is read from its hits
+ * as the drivers read it (poisonPin).
  */
 export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;
@@ -855,10 +856,11 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
     // The last fresh hit taken with none of facingFoes about, since the poisoning.
     let unfaced: number | null = null;
     const watch = attackWatch();
+    const pin = poisonPin();
     return {
         observe(raw) {
             // out of combat as the run's own states say it (lib/combat-flag.ts)
-            const s = settleCombatFlags(raw);
+            const s = pin(settleCombatFlags(raw));
             watch.observe(s);
             poisoned = poisonedAt(s, poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
