@@ -146,7 +146,15 @@ export default questSteps(ID, {
             },
             [notStarted, any(coins.lt(5000), inv('Trout').lt(10), '!Iron bar')],
         ),
-        // The ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp, stock 10).
+        // The bread Thieving 99 banked, when it is all there.
+        task(
+            'banked-bread',
+            bank,
+            { withdraw: [{ item: 'Bread', count: 10 }] },
+            [notStarted, '!Bread', (v: PlanView) => (v.bank('Bread') ?? 0) >= 10],
+            { optionalItems: ['Bread'] },
+        ),
+        // Else the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp, stock 10).
         buy(
             'buy-bread',
             'Baker',
