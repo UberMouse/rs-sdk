@@ -26,7 +26,8 @@ export function newAccountBank(s: BotWorldState | null): ReadonlyMap<string, num
 }
 
 /** The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited. */
-export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[] } => ({
+export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[]; toRead: true } => ({
+    toRead: true,
     depositAllExcept: [...new Set((s?.inventory ?? []).map(i => i.name))],
 });
 

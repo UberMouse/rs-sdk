@@ -457,6 +457,16 @@ describe('slayer-master: check (the gem)', () => {
             ...(respond ? { respond } : {}),
         });
 
+    test('at low HP with no food it reads the gem and does not rest', async () => {
+        const r = await gemRun(gem.player({ hp: 23, maxHp: 99 }), [
+            cont("You need something new to hunt. Come and see me when you can and I'll give you a new task."),
+            pick('Who are you?', 'Where are you?', 'Got any tips for me?', "That's all thanks."),
+            null,
+        ]);
+        expect(r.result.code).toBe('no-task');
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+    });
+
     test('a gem without Activate fails', async () => {
         const noActivate = world()
             .player({ combatLevel: 50 })

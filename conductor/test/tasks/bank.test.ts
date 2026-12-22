@@ -714,6 +714,16 @@ describe('bank: guards', () => {
         expect(r.sends.slice(0, 2)).toEqual([OPEN, 'withdraw Shrimps']);
     });
 
+    test('a trip to see what the bank holds does not rest either', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, depositAllExcept: [], toRead: true },
+            timeline: hurt.series(40, w => w.player({ hp: 3 })),
+            react: bankReact(food),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+    });
+
     test('a deposit-only trip at low HP with no food still lets the guard act', async () => {
         const r = await simulate(bank, {
             params: { area: AREA, deposit: [{ item: 'Logs' }] },

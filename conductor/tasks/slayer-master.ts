@@ -228,6 +228,8 @@ export default defineTask({
     allow: ['dialog'],
     stepTimeoutMs: 480_000,
     silent: SILENT,
+    // The gem is read where the bot stands, and the plan goes for food next: a rest at low HP would come before both.
+    keepGoingWithoutFood: params => params.mode === 'check',
     preflight(ctx) {
         const { master, mode } = ctx.params;
         const s = ctx.state();

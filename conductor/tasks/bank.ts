@@ -75,6 +75,12 @@ const Params = z.object({
         .describe(
             'Names to keep: deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
         ),
+    toRead: z
+        .boolean()
+        .default(false)
+        .describe(
+            'The bank is opened to see what it holds: at low HP with no food the trip goes on, as it does for a withdrawal.',
+        ),
     withdraw: z
         .array(
             z.object({
@@ -642,8 +648,9 @@ export default defineTask({
     silent: SILENT,
     // A withdrawal or kit may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
     // The cost: with any withdrawal or kit (food or not) and no food held the guard stands down in combat as well as out of it;
-    // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard.
-    keepGoingWithoutFood: params => params.withdraw.length > 0 || params.kit.length > 0,
+    // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard;
+    // a route's bank open does not, or a restart at low HP would rest out the whole regeneration first.
+    keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
 
     preflight(ctx) {
         const { deposit: deposits, depositAllExcept, withdraw: withdrawals, kit, area } = ctx.params;

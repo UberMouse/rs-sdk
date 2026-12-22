@@ -54,9 +54,9 @@ describe('bankOpenParams', () => {
     test('keeps every pack name once; an empty pack keeps none', () => {
         const s = atBooth.inv('Logs', 2).inv('Bronze axe', 1).build();
         const dup = { ...s, inventory: [...s.inventory, { ...s.inventory[0]!, slot: 9 }] };
-        expect(bankOpenParams(dup)).toEqual({ depositAllExcept: ['Logs', 'Bronze axe'] });
-        expect(bankOpenParams(atBooth.build())).toEqual({ depositAllExcept: [] });
-        expect(bankOpenParams(null)).toEqual({ depositAllExcept: [] });
+        expect(bankOpenParams(dup)).toEqual({ depositAllExcept: ['Logs', 'Bronze axe'], toRead: true });
+        expect(bankOpenParams(atBooth.build())).toEqual({ depositAllExcept: [], toRead: true });
+        expect(bankOpenParams(null)).toEqual({ depositAllExcept: [], toRead: true });
     });
 });
 
