@@ -36,6 +36,10 @@ Taken from what the user had to point out on the conductor4 run.
 | Orphan methods (12-23) | Every plan no `routes/ironman*` reaches, against the methods the budget assumes | 74 of 139; `yew-alch` and `entrana-glass` proven live and unused (~18k and ~5k ticks) | when a plan is proven or a route part lands |
 | Estate audit (12-23) | What is left in bank and pack at a run's end or now, priced in ticks to gather (tick recordings); eats against HP missing | 280-440 cooked fish unused (tuna no gate counts), 42.7k coins (conductor4); overheal negligible | after each full run |
 | Counted against eaten (12-23) | For each consumable, the item list each gate counts against the list each consumer takes | `food-stock`, goutweed, `dk-prep` count or eat Swordfish/Shark only | when a supply gate or eater is added |
+| Known and unused (12-23) | Measured rates in `learnings/`, `wiki/skills/`, `route-joint.md` against the methods the route legs run | At 14:10Z on 12-22: Bone Yard Prayer (~11k ticks) and tick3 (~5-7k) built and measured, on no route leg (both are in route plans since) | when a method is measured |
+| Promise audit (12-23) | Each tick saving landed since 12-21 against later recordings and fresh-account legs | Per-op promises held where a later run exists; grind estimates sum right (-1%), quest legs +21%, mostly failed runs; most perf commits had no later fresh-account leg | after each fresh run |
+| Stale plays (12-23) | Plans committed after the fresh account last played them | 15 of 37 at 14:10Z on 12-22 | while a fresh run exists |
+| Leftover processes (12-23) | Background commands of subagents still writing after their report (805 reported agents) | 18 of 204 that used them; 16 of 22 commands are idle wait loops, one CPU hog (6-shard scan, 35 min); `pgrep -f verify` waits ran 43 min to 8 h | if slot waits grow |
 
 ## Untried
 
@@ -57,3 +61,5 @@ Taken from what the user had to point out on the conductor4 run.
 | Route ledger | Simulate parts 1-9 as supply and demand from measured use; where does a balance go negative or end in surplus | medium, and catches stalls |
 | Errand adjacency | For each buy or gather, which earlier leg passes within 100 tiles of the source (the bread case) | small to medium |
 | Constant audit | Every numeric target in plans and routes (coins, fish, runes) against the recorded use it was meant to cover | medium |
+| Quest-leg anatomy | For each quest leg over estimate, split ticks into walking, fighting, dialog and failed runs | medium: quest legs are +21% |
+| Unused params | Task params that save ticks (`tick3`, `carry`, `takeDrop`, `flick`) against the plan phases that could pass them and do not | medium |

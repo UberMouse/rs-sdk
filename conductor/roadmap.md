@@ -8,6 +8,12 @@ Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the 
 
 ## Now
 
+**Retro #18 (2026-12-22 14:10Z; known and unused, promised against delivered, waiting).**
+
+1. **Estimates.** Grind legs on c5time5 sum to 67.1k against 67.6k estimated (-1%; single legs -31% to +58%). Quest legs 29.5k against 24.3k (+21%): grail 5.9k/2.0k (2.4k in failed runs), priest 3.3k/1.8k, jungle 2.1k/1.0k (1.8k failed), waterfall 3.4k/5.7k. Per-op savings held where a later run exists (pickpocket on message, yew bow, bank clicks on 3 visits); at 14:10Z tick-end, the flick retime, batched drops and lights had no fresh-account leg after them.
+2. **Finished work waited for a replay.** Commit to main took a median 9 min (code commits, p90 44). At 14:10Z c5time5 had played each leg once: 15 of its 37 plans had feat/fix/perf commits since their last play, and its parts 1-4 ran before tick-end (agility 11,060 against 11,029; flax spin median 98 = 98 ticks).
+3. **Habits since retro #17** (window 13:40Z-14:12Z, short): stops per 100k: assumed account 6.1 -> 23.9, quiet end 6.6 -> 11.5, under attack 0.9 -> 2.8, reach 6.6 -> 2.8. Sites: settle/flee 41 (41), under-attack opt-ins 17 (17), dialog-history 79 (79), supply warnings 30/52 (31/53).
+
 **Retro #17 (2026-12-22 13:40Z; window from 12:27Z): supplies the route does not budget.** Ticks are for the fresh route still to come; "measured" is from recordings, the rest is arithmetic on measured rates.
 
 1. **Two proven methods are on no route (~18k + ~5k).** 74 of 139 plans are unreferenced by `routes/ironman*` (d51e32034), among them `yew-alch` and `entrana-glass`, built and run live (`dd243d923`, `00acad627`) and assumed by `route-joint.md`'s totals. The route strings willows to Fletching 99 (13.7k) and pickpockets every coin at 11 a tick.
@@ -262,6 +268,8 @@ gang). Order traps: Ned won't help with Prince Ali Rescue while hired for Dragon
 Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon Slayer, Fremennik Trials.
 
 ## Backlog
+
+- **Retro #18 (1) Every route leg names its method (task-author).** One table of skill -> method -> XP/tick with its source; the route test fails when a leg's method is beaten by a listed one with no written reason.
 
 - **Retro #17 (1) Put `yew-alch` and `entrana-glass` on the route (task-author).** Parts 4/5: `fletch-99` to 70, a Guild natures visit, adamant axe, then `yew-alch`; `entrana-glass` after `crafting80`; then lower the three coin targets. A worker run of the new legs from a part-4 save first (yew rate is 100 bows on one worker). Add a test that lists every plan marked proven in `route-joint.md` and fails if no route or an explicit "not used, why" names it.
 - **Retro #17 (2) One food list (task-author), before c5time5 reaches `food-stock`.** `lib/food.ts`: fish with heal values; stocks and `until`s count HP (`slayer/rules.ts` `FOOD` is the start), eaters take any of it, lowest heal first. Sites: `food-stock`, `goutweed-food`, `goutweed`, `goutweed-potions`, `dk-prep`, `dusty-key`, `lib/ironman.ts`, `ironman-5-ranged-prayer.ts`.
