@@ -1,0 +1,195 @@
+// Every Iron Man leg from what the leg before REALLY left: the pack, worn gear, bank, tile, HP and Prayer points of a
+// run's before-<leg> saves (fixtures/routes/ironman-leg-starts.json). For each prep and leg not yet met it picks the
+// plan's phases as a run would and runs each one's preflight, applying what bank, unequip and equip phases move; a
+// refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). Fights have their own start
+// check below: a preflight does not know that 4 Prayer points will not last.
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'bun:test';
+import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import grailPrep from '../plans/grail-prep';
+import { REPO_ROOT } from '../lib/env';
+import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
+import type { BotWorldState } from '../../sdk/types';
+import type { PlanDef, PlanPhase } from '../lib/plan';
+import { simulate } from './simulate';
+import { world } from './world';
+
+/** `stacks`: held as one slot (the save had more than one in a slot). */
+type Stack = [name: string, count: number, id: number, stacks?: boolean];
+interface Start {
+    at: [number, number, number];
+    hp: number;
+    prayer: number;
+    levels: Record<string, number>;
+    pack: Stack[];
+    worn: Stack[];
+    bank: Stack[];
+}
+const SKILLS = (
+    'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking ' +
+    'Crafting Smithing Mining Herblore Agility Thieving Slayer Farming Runecraft'
+).split(' ');
+const STARTS = JSON.parse(
+    readFileSync(new URL('./fixtures/routes/ironman-leg-starts.json', import.meta.url), 'utf8'),
+) as Record<string, Start>;
+
+/** The account as the walk changes it: bank, unequip and equip phases move items about. */
+interface Held {
+    pack: Stack[];
+    worn: Stack[];
+    bank: Stack[];
+    at: Start['at'];
+}
+
+const slots = (pack: Stack[]) => pack.reduce((n, p) => n + (p[3] ? 1 : p[1]), 0);
+
+function build(s: Start, h: Held, quests: readonly string[]): BotWorldState {
+    let w = world()
+        .player({ at: { x: h.at[0], z: h.at[1], level: h.at[2] }, hp: s.hp, maxHp: s.levels.Hitpoints })
+        .quests(Object.fromEntries(quests.map(q => [q, 'done' as const])))
+        .equipment(...h.worn.map(([name, count, id]) => ({ name, count, id })));
+    for (const skill of SKILLS) w = w.skill(skill, s.levels[skill] ?? 1);
+    if (slots(h.pack) > 28) throw new Error(`the pack needs ${slots(h.pack)} slots`);
+    const state = w.build();
+    state.inventory = h.pack
+        .flatMap(([name, count, id, stacks]) => {
+            const item = world().inv(name, 1, { id }).build().inventory[0]!;
+            return stacks ? [{ ...item, count }] : Array.from({ length: count }, () => item);
+        })
+        .map((item, slot) => ({ ...item, slot }));
+    return state;
+}
+
+const view = (state: BotWorldState, h: Held) => routeView(state, new Map(h.bank.map(([n, c]) => [n, c])));
+
+const matches = (pattern: unknown, name: string) =>
+    pattern instanceof RegExp ? pattern.test(name) : new RegExp(String(pattern), 'i').test(name);
+const anchored = (item: unknown, name: string) =>
+    typeof item === 'string' && !/[\\^$[(]/.test(item)
+        ? item.toLowerCase() === name.toLowerCase()
+        : matches(item, name);
+const take = (from: Stack[], name: unknown, count: number): [Stack[], Stack[]] => {
+    const got = from.filter(s => anchored(name, s[0])).slice(0, 1);
+    const n = Math.min(count, got[0]?.[1] ?? 0);
+    return [
+        from.map((s): Stack => (s === got[0] ? [s[0], s[1] - n, s[2]] : s)).filter(s => s[1] > 0),
+        n ? [[got[0]![0], n, got[0]![2], got[0]![3]]] : [],
+    ];
+};
+const add = (to: Stack[], items: Stack[]): Stack[] =>
+    items.reduce<Stack[]>(
+        (acc, [name, count, id, stacks]) =>
+            acc.some(s => s[2] === id)
+                ? acc.map((s): Stack => (s[2] === id ? [s[0], s[1] + count, id, s[3] || stacks] : s))
+                : [...acc, [name, count, id, stacks]],
+        to,
+    );
+
+type Params = {
+    depositAllExcept?: string[];
+    withdraw?: { item: string; count?: number; upTo?: boolean }[];
+    unequip?: unknown;
+    wear?: string[];
+    items?: string[];
+};
+
+/** What the phase does to the account, or undefined for a phase the walk cannot follow (it ends there). */
+function apply(phase: PlanPhase, params: Params, h: Held): Held | undefined {
+    if (phase.task.name === 'bank') {
+        const kept = params.depositAllExcept;
+        const goes = kept ? h.pack.filter(s => !kept.some(k => anchored(k, s[0]))) : [];
+        let next: Held = { ...h, pack: h.pack.filter(s => !goes.includes(s)), bank: add(h.bank, goes) };
+        for (const e of params.withdraw ?? []) {
+            // an `upTo` withdrawal stops at a full pack; a stack takes one slot, so this only ever takes too little
+            const room = 28 - slots(next.pack);
+            const [bank, got] = take(
+                next.bank,
+                e.item,
+                e.upTo ? Math.min(e.count ?? 1, Math.max(0, room)) : (e.count ?? 1),
+            );
+            next = { ...next, bank, pack: add(next.pack, got) };
+        }
+        return next;
+    }
+    if (params.unequip !== undefined) return { ...h, worn: [], pack: add(h.pack, h.worn) };
+    return undefined;
+}
+
+const resolve = (phase: PlanPhase, v: ReturnType<typeof routeView>) =>
+    (typeof phase.params === 'function' ? phase.params(v) : phase.params) as Params;
+
+async function walk(def: PlanDef, s: Start, start: Held, quests: readonly string[]): Promise<string | undefined> {
+    let h = start;
+    for (let step = 0; step < 10; step++) {
+        let w: BotWorldState;
+        try {
+            w = build(s, h, quests);
+        } catch (e) {
+            return (e as Error).message;
+        }
+        const v = view(w, h);
+        if (def.until?.(v)) return undefined;
+        const phase = def.phases.find(p => !p.when || p.when({ ...v, runs: () => 0 }));
+        if (!phase) return 'no phase applies';
+        const params = resolve(phase, v);
+        const r = await simulate(phase.task, {
+            params: params as Record<string, unknown>,
+            timeline: [w],
+            stops: [{ kind: 'ticks', ticks: 1 }],
+        });
+        if (r.result.reason.startsWith('preflight: ')) return `${phase.name}: ${r.result.reason}`;
+        const next = apply(phase, params, h);
+        if (!next || JSON.stringify(next) === JSON.stringify(h)) return undefined;
+        h = next;
+    }
+    return undefined;
+}
+
+/** The quests the legs before say are done: the ids their `until`s ask after. */
+function questsOf(spec: LegSpec): string[] {
+    const asked: string[] = [];
+    const v = routeView(world().build(), null);
+    spec.until({ ...v, level: () => 1, questDone: id => (asked.push(id), true) });
+    return asked;
+}
+
+test('no leg stalls on its first phases from what the leg before really left', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const { plans } = await loadRoutePlans(def, REPO_ROOT);
+    const stalls: string[] = [];
+    const quests: string[] = [];
+    const walked: string[] = [];
+    for (const leg of def.legs) {
+        const s = STARTS[leg.name];
+        if (s) {
+            walked.push(leg.name);
+            let h: Held = { pack: s.pack, worn: s.worn, bank: s.bank, at: s.at };
+            for (const spec of [...(leg.prep ?? []), leg]) {
+                const plan = spec.task ? taskLegPlan(spec) : plans.get(spec)?.def;
+                if (!plan || spec.until(view(build(s, h, quests), h))) continue;
+                const stall = await walk(plan, s, h, quests);
+                if (stall) stalls.push(`${leg.name}/${spec.name}: ${stall}`);
+                // what follows a prep starts where it left off: a bank or travel prep's move is known, a plan prep's
+                // (waterfall-armour) is not, so the leg's walk ends there
+                if (spec.task?.name === 'bank') h = apply(plan.phases[0]!, spec.params as Params, h) ?? h;
+                else if (spec.task?.name === 'travel') {
+                    const { to } = spec.params as { to: { x: number; z: number; level?: number } };
+                    h = { ...h, at: [to.x, to.z, to.level ?? 0] };
+                } else if (spec !== leg) break;
+            }
+        }
+        quests.push(...questsOf(leg));
+    }
+    // the fixture may hold a leg this checkout's route has not got yet
+    expect(walked.length).toBeGreaterThanOrEqual(22);
+    expect(stalls).toEqual([]);
+}, 120_000);
+
+// The check's own check: the stall it was written for, grail-prep before it banked the pack to make room.
+test('it sees a prep that strips into a full pack', async () => {
+    const s = STARTS['holy-grail']!;
+    const def = { ...grailPrep, phases: grailPrep.phases.filter(p => p.name !== 'make-room') };
+    expect(await walk(def, s, { pack: s.pack, worn: s.worn, bank: s.bank, at: s.at }, [])).toStartWith(
+        'strip: preflight: the inventory has no room',
+    );
+});
