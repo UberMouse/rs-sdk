@@ -275,6 +275,10 @@
                     "type": "string"
                 }
             },
+            "takeDrop": {
+                "default": true,
+                "type": "boolean"
+            },
             "maxLevelGap": {
                 "default": 5,
                 "type": "number",
@@ -317,7 +321,7 @@
                 "type": "boolean"
             },
             "respawnWaitTicks": {
-                "default": 0,
+                "default": 120,
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 600

@@ -8,6 +8,7 @@ import {
     type CombatParams,
     type Ctx,
     type GroundWatch,
+    DROP_LAG_TICKS,
     KILL_LOOT_WINDOW_TICKS,
     LOOT_RADIUS,
     LOOT_SKIP_TICKS,
@@ -90,6 +91,7 @@ export function observeGround(ctx: Ctx, state: BotWorldState) {
     const e = w.engaged;
     if (e && !state.nearbyNpcs.some(n => n.index === e.index && n.name === e.name && !npcDead(n))) {
         addSite(w, state, e);
+        w.lastKill = { ...e, tick: state.tick };
         w.engaged = null;
     }
     // A fight that broke off with the NPC alive: its tile counts for the usual window, then no longer.
@@ -194,9 +196,32 @@ const stacks = (id: number) => {
 const addsToStack = (ctx: Ctx, i: { id: number }) => stacks(i.id) && ctx.state().inventory.some(h => h.id === i.id);
 
 /** Reachable wanted ground items near the fight spot, nearest first (a full pack takes only what stacks onto a held stack). */
-export function wantedGroundItems(ctx: Ctx) {
-    if (ctx.inventoryFull()) return lootItems(ctx).filter(i => addsToStack(ctx, i));
-    return lootItems(ctx);
+export function wantedGroundItems(ctx: Ctx, state: BotWorldState = ctx.state()) {
+    const items = lootItems(ctx, true, state);
+    if (ctx.inventoryFull()) return items.filter(i => addsToStack(ctx, i));
+    return items;
+}
+
+/** The wanted items of the last kill's drop: owned, on the tile it died on. */
+export function killDropItems(ctx: Ctx, state: BotWorldState = ctx.state()) {
+    const kill = ctx.memory.ground.lastKill;
+    return kill ? wantedGroundItems(ctx, state).filter(i => beside(kill, i)) : [];
+}
+
+/** The NPC is still in the list: its drop spawns the tick it leaves. */
+export const stillListed = (s: BotWorldState, e: { index: number; name: string }) =>
+    s.nearbyNpcs.some(n => n.index === e.index && n.name === e.name);
+
+/**
+ * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
+ * within DROP_LAG_TICKS of the kill). A pure read.
+ */
+export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
+    const kill = ctx.memory.ground.lastKill;
+    if (!ctx.params.takeDrop || !kill || lootNames(ctx.params).length === 0) return false;
+    const age = state.tick - kill.tick;
+    if (age > KILL_LOOT_WINDOW_TICKS) return false;
+    return killDropItems(ctx, state).length > 0 || (age <= DROP_LAG_TICKS && stillListed(state, kill));
 }
 
 /**
@@ -239,10 +264,9 @@ export function packSummary(s: BotWorldState): string {
 }
 
 /** Wanted ground items in reach whatever the pack holds, nearest first (`bones` false: only `loot`, not the bones to bury). */
-export function lootItems(ctx: Ctx, bones = true) {
+export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.state()) {
     const names = lootNames(ctx.params, bones);
     if (names.length === 0) return [];
-    const state = ctx.state();
     const sites = currentSites(ctx.memory.ground, state);
     const { skill, ammo } = ctx.params;
     const ammoName = skill === 'Ranged' && ammo ? ammo : null;
@@ -250,6 +274,7 @@ export function lootItems(ctx: Ctx, bones = true) {
         .filter(i => names.some(n => exactName(n).test(i.name)))
         .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
         .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
+        .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
         .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
         .sort((a, b) => a.distance - b.distance);
 }

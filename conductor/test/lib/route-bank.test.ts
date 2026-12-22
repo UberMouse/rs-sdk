@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
-import { bankOpenParams, bankOpenStopped, openRouteBank } from '../../lib/route-bank';
+import { bankOpenParams, bankOpenStopped, newAccountBank, onTutorialIsland, openRouteBank } from '../../lib/route-bank';
 import type { StopCondition } from '../../lib/stop';
 import bank from '../../tasks/bank';
 import { bankReact } from '../react';
@@ -57,6 +57,23 @@ describe('bankOpenParams', () => {
         expect(bankOpenParams(dup)).toEqual({ depositAllExcept: ['Logs', 'Bronze axe'] });
         expect(bankOpenParams(atBooth.build())).toEqual({ depositAllExcept: [] });
         expect(bankOpenParams(null)).toEqual({ depositAllExcept: [] });
+    });
+});
+
+describe('newAccountBank', () => {
+    test('a bot on Tutorial Island (surface or its mine) has an empty bank; anywhere else it is unknown', () => {
+        expect(
+            newAccountBank(
+                world()
+                    .player({ at: { x: 3094, z: 3107 } })
+                    .build(),
+            ),
+        ).toEqual(new Map());
+        expect(onTutorialIsland(3080, 9505)).toBe(true);
+        expect(newAccountBank(world().build())).toBeNull();
+        expect(newAccountBank(null)).toBeNull();
+        // The Wizards' Tower, just north of the island.
+        expect(onTutorialIsland(3110, 3160)).toBe(false);
     });
 });
 

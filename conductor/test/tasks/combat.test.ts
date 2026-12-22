@@ -15,7 +15,9 @@ import combat, {
     startsInCombat,
 } from '../../tasks/combat';
 import { DROP_LAG_TICKS } from '../../tasks/combat/params';
+import { settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
+import type { Ctx } from '../../tasks/combat/params';
 import { consume, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -179,7 +181,7 @@ describe('combat: fighting', () => {
         expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
         // Nothing was attacked or killed: the code a plan leaves the spot on.
         expect(r.result.code).toBe('nothing-reached');
-        expect(r.driver.state().tick).toBe(19 * 3);
+        expect(r.driver.state().tick).toBe(39 * 3);
         expect(r.sends).toEqual([]);
     });
 
@@ -847,6 +849,143 @@ describe('combat: loot failure limits', () => {
             respond: a => (a.type === 'pickupItem' ? { success: false, message: 'not connected' } : undefined),
         });
         expect(r.sends.filter(s => s === 'take Feather').length).toBeGreaterThanOrEqual(2);
+    });
+});
+
+/** Chicken 5 is fought on ticks 2-5; on tick 6 it is gone, its feathers lie on its tile, and the bot is already fighting chicken 6. */
+const attackingNeighbour = (w: World) =>
+    w.npc('Chicken', COOP.x, COOP.z + 1, { index: 6, options: ['Attack'], attacking: true });
+const retaliated = () =>
+    base.series(40, (w, i) => {
+        if (i < 2) return chickenAt(w);
+        if (i < 6) return attackingNeighbour(chickenAt(w.fighting(CHICKEN)));
+        return feathersDropped(attackingNeighbour(w.fighting(6).player({ hp: 10 - (i % 2) })));
+    });
+
+/**
+ * Chicken 5 shows 0 HP on ticks 6-8 while the bot already fights chicken 6, then leaves the list on tick 9, leaving
+ * `drop`; `hp` is the bot's from tick 7 on.
+ */
+const lateDrop = (drop: (w: World) => World, hp = 10) =>
+    base.inv('Shrimps', 1).series(40, (w, i) => {
+        if (i < 2) return chickenAt(w);
+        if (i < 6) return chickenAt(w.fighting(CHICKEN));
+        const next = attackingNeighbour(w.fighting(6).player({ hp: i < 7 ? 10 : hp - (i % 2) }));
+        if (i < 9) return chickenAt(next, COOP.x + 1, COOP.z, { healthPercent: 0 });
+        // The XP the stop waits for, long after the step is over.
+        return drop(i < 20 ? next : next.skill('Attack', 1, 25));
+    });
+const runLate = (timeline: BotWorldState[]) =>
+    simulate(combat, {
+        params: { ...PARAMS, loot: ['Feather'], food: ['Shrimps'], eatBelow: 0.6 },
+        timeline,
+        react: healing(3),
+        stops: xp(25),
+    });
+const firstSendOf = (r: Simulation, type: string) =>
+    r.commands.flatMap((c, i) => (c.type === 'send' && c.action.type === type ? [i] : []))[0];
+
+describe('combat: takeDrop', () => {
+    const stops = [{ kind: 'ticks', amount: 30 }] as unknown as StopCondition[];
+
+    test("takes the kill's drop while the bot is already fighting the next NPC", async () => {
+        const r = await simulate(combat, { params: { ...PARAMS, loot: ['Feather'] }, timeline: retaliated(), stops });
+        expect(r.sends).toContain('take Feather');
+        expect(r.steps).toContain('kill-drop');
+    });
+
+    test('off: the drop waits until nothing fights', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], takeDrop: false },
+            timeline: retaliated(),
+            stops,
+        });
+        expect(r.sends).not.toContain('take Feather');
+    });
+
+    test('waits for a drop that has not shown yet while another NPC attacks, and takes it from kill-drop', async () => {
+        const r = await runLate(lateDrop(feathersDropped));
+        expect(r.sends).toContain('take Feather');
+        // The bot fights throughout, so `loot` cannot be what took it.
+        expect(r.steps).toContain('kill-drop');
+        expect(r.steps).not.toContain('loot');
+        expect(r.steps.filter(s => s === 'kill-drop')).toHaveLength(1);
+    });
+
+    test('a kill that drops nothing wanted ends the step and the fight goes on', async () => {
+        const r = await runLate(lateDrop(w => w));
+        expect(r.sends).not.toContain('take Feather');
+        expect(r.steps.filter(s => s === 'kill-drop')).toHaveLength(1);
+        expect(r.steps.at(-1)).toBe('fight');
+        expect(r.result).toMatchObject({ status: 'done' });
+    });
+
+    test('HP falling to eatBelow during the wait is eaten for, and the drop still taken', async () => {
+        const r = await runLate(lateDrop(feathersDropped, 5));
+        expect(firstSendOf(r, 'useInventoryItem')).toBeDefined();
+        expect(firstSendOf(r, 'pickupItem')).toBeDefined();
+    });
+});
+
+/** One kill per PERIOD ticks as in `spaced`, but every pile stays; `name(k)` is what kill `k` drops. */
+const piling = (kills: number, name: (k: number) => string, length: number) =>
+    base.series(length, (w, i) => {
+        const k = Math.floor(i / PERIOD);
+        let out = i > 9 ? w.inv('Feather', 1, { id: FEATHER }) : w;
+        for (let j = 0; j <= Math.min(k, kills - 1); j++) {
+            if (j === k && i % PERIOD < 5) break;
+            const t = tile(j);
+            if (j > 0) out = out.ground(name(j), t.x, t.z, 1, { id: name(j) === 'Feather' ? FEATHER : 995 });
+            else if (i <= 9) out = out.ground(name(j), t.x, t.z, 1, { id: FEATHER });
+        }
+        if (k < kills && i % PERIOD < 5) {
+            const c = chickenSpot(k);
+            return chickenAt(i % PERIOD >= 1 ? out.fighting(CHICKEN) : out, c.x, c.z);
+        }
+        return out;
+    });
+
+/** The first pickup lands, every later one is refused. */
+const refuseAfterFirst = () => {
+    let takes = 0;
+    return (a: { type: string }) =>
+        a.type === 'pickupItem' && ++takes > 1 ? { success: false, message: 'not connected' } : undefined;
+};
+
+describe('combat: a failing item is given up', () => {
+    test('after nine failures the fight goes on and the RESULT says which item was left', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: piling(13, () => 'Feather', 180),
+            react: walking(),
+            respond: refuseAfterFirst(),
+        });
+        expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
+        expect(r.sends.filter(s => s === 'take Feather')).toHaveLength(10);
+        expect(r.result.diagnostics?.lootGivenUp).toEqual({ Feather: 1 });
+        expect(r.result.warnings?.join()).toContain('lootGivenUp');
+        expect(logged(r)).toContainEqual(expect.stringContaining('9 pickups in a row failed'));
+    });
+
+    test('nine more failures with nothing picked up since end the run loot-failing', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather', 'Coins'] },
+            timeline: piling(19, k => (k < 10 ? 'Feather' : 'Coins'), 250),
+            react: walking(),
+            respond: refuseAfterFirst(),
+        });
+        expect(r.result.code).toBe('loot-failing');
+        expect(r.result.reason).toContain('looting keeps failing (last: not connected)');
+    });
+});
+
+describe('combat: the fight clock', () => {
+    test('a counted kill ends the clock, so a fight auto-retaliate starts next is timed afresh', () => {
+        // Chicken 5 is gone and the bot is out of combat: settled with no look at the next fight in between.
+        const state = base.build();
+        const memory = { fightTarget: { index: CHICKEN, name: 'Chicken' }, fightStartedAtTick: 1, kills: 0 };
+        settleKill({ memory, params: PARAMS, state: () => state } as unknown as Ctx);
+        expect(memory).toEqual({ fightTarget: null as never, fightStartedAtTick: null as never, kills: 1 });
     });
 });
 
@@ -2279,10 +2418,22 @@ describe('combat: level params', () => {
 });
 
 describe('combat: respawnWaitTicks', () => {
-    test('by default a target that returns after 100 ticks is too late: the run fails after the usual looks', async () => {
-        const r = await simulate(combat, { params: PARAMS, timeline: respawns(100) });
+    test('by default a target that returns after 100 ticks (the server default respawn) is waited for', async () => {
+        const r = await simulate(combat, { params: PARAMS, timeline: kills(100), stops: xp(25) });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+    });
+
+    test('by default a target that never returns fails the run after the default wait', async () => {
+        const r = await simulate(combat, { params: PARAMS, timeline: respawns(400) });
         expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
-        expect(r.driver.state().tick).toBeLessThan(100);
+        expect(r.driver.state().tick).toBeGreaterThanOrEqual(110);
+        expect(r.driver.state().tick).toBeLessThan(140);
+    });
+
+    test('a respawnWaitTicks under the shortest wait still takes the usual looks', async () => {
+        const r = await simulate(combat, { params: { ...PARAMS, respawnWaitTicks: 2 }, timeline: respawns(400) });
+        expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
+        expect(r.driver.state().tick).toBeLessThan(70);
     });
 
     test('with respawnWaitTicks the loop waits for the target and then fights it', async () => {
@@ -2626,8 +2777,8 @@ describe('combat: loot with a full pack', () => {
 describe('combat: seenOutsideArea diagnostic', () => {
     /** The only chicken stands 12 tiles out, beyond the area (radius 8). */
     const outside = chickenAt(base, COOP.x + 12, COOP.z);
-    /** Twenty looks of three ticks, the last one ends the run. */
-    const IDLE = 19 * 3;
+    /** Forty looks of three ticks (the default respawnWaitTicks), the last one ends the run. */
+    const IDLE = 39 * 3;
 
     test('a free chicken in view outside the area while idle warns, naming its tile', async () => {
         const r = await simulate(combat, { params: PARAMS, timeline: outside.series(1) });
@@ -2648,7 +2799,7 @@ describe('combat: seenOutsideArea diagnostic', () => {
     });
 
     test('the warning needs more than a tenth of the idle ticks', async () => {
-        // Seen for the first 3 of 57 idle ticks (one look, 5%), then gone.
+        // Seen for the first 3 of 117 idle ticks (one look, 3%), then gone.
         const r = await simulate(combat, {
             params: PARAMS,
             timeline: base.series(30, (w, i) => (i < 3 ? chickenAt(w, COOP.x + 12, COOP.z) : w)),
@@ -2656,12 +2807,12 @@ describe('combat: seenOutsideArea diagnostic', () => {
         expect(r.result.diagnostics?.idleTicks).toBe(IDLE);
         expect(r.result.diagnostics?.seenOutsideAreaTicks).toBe(3);
         expect(r.result.warnings).toBeUndefined();
-        // Two looks (6 of 57 idle ticks, 10.5%) cross the line.
+        // Four looks (12 of 117 idle ticks, 10.3%) cross the line.
         const more = await simulate(combat, {
             params: PARAMS,
-            timeline: base.series(30, (w, i) => (i < 6 ? chickenAt(w, COOP.x + 12, COOP.z) : w)),
+            timeline: base.series(30, (w, i) => (i < 12 ? chickenAt(w, COOP.x + 12, COOP.z) : w)),
         });
-        expect(more.result.diagnostics?.seenOutsideAreaTicks).toBe(6);
+        expect(more.result.diagnostics?.seenOutsideAreaTicks).toBe(12);
         expect(more.result.warnings).toHaveLength(1);
     });
 

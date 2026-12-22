@@ -75,6 +75,8 @@ export const NO_FREE_REACHABLE = 'no free reachable';
 export const NOTHING_REACHED = 'nothing-reached';
 /** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
 export const MAX_RESPAWN_WAIT_TICKS = 600;
+/** The `respawnWaitTicks` default: over the server's default NPC respawn (100 ticks), which covers most monsters. */
+export const DEFAULT_RESPAWN_WAIT_TICKS = 120;
 const ATTACK_FAIL_LIMIT = 6;
 export const ATTACK_RETRY_TICKS = 1;
 /** The attack's own send takes a tick; walkTo's reserveTicks must count it (WALK_RESERVE_TICKS). */
@@ -97,6 +99,8 @@ const CAST_FAIL_LIMIT = 6;
 /** Casts at one target before the run gives up on it: a chicken takes two or three, a level-gap cow ten. */
 export const CASTS_PER_TARGET_LIMIT = 40;
 export const LOOT_FAIL_LIMIT = 9;
+/** How long an item name is left on the ground after LOOT_FAIL_LIMIT failed pickups in a row, before it is tried again. */
+export const LOOT_GIVE_UP_COOLDOWN_TICKS = 500;
 const EAT_FAIL_LIMIT = 3;
 /**
  * How long a ground item a pickup failed on is left alone (20 s): long enough not to retry in a tight
@@ -351,6 +355,13 @@ export const Params = z
                     `appear beside an NPC the bot is fighting, or one it killed in the last ${KILL_LOOT_WINDOW_TICKS} ticks, ` +
                     'are taken (Iron Man safe); items already on the ground are never picked up.',
             ),
+        takeDrop: z
+            .boolean()
+            .default(true)
+            .describe(
+                "With `loot` or `buryBones`: take a kill's drop as soon as it shows, before the next fight, even while " +
+                    'another NPC attacks (auto-retaliate would otherwise start the next fight and leave it lying).',
+            ),
         maxLevelGap: z
             .number()
             .min(0)
@@ -421,10 +432,10 @@ export const Params = z
             .int()
             .min(0)
             .max(MAX_RESPAWN_WAIT_TICKS)
-            .default(0)
+            .default(DEFAULT_RESPAWN_WAIT_TICKS)
             .describe(
-                'How long to keep waiting for a target to appear (a single imp or boss respawns in 50-100 ticks) before ' +
-                    `failing "no free reachable ...". The default wait is ${NO_TARGET_LIMIT} looks, about ` +
+                'How long to keep waiting for a target to appear before failing "no free reachable ..."; raise it for a ' +
+                    `slower respawn (a boss). The shortest wait is ${NO_TARGET_LIMIT} looks, about ` +
                     `${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks; a value under that changes nothing.`,
             ),
         prayers: z
@@ -567,6 +578,12 @@ export interface CombatMemory {
     /** Run totals for the RESULT's diagnostics. */
     kills: number;
     lootPicked: number;
+    /** Item names (the game's spelling) whose pickups failed since the last success. */
+    lootFailing: Set<string>;
+    /** Item names given up after LOOT_FAIL_LIMIT failures in a row: left alone until `until`, `times` given up so far. */
+    lootGivenUp: Map<string, { name: string; until: number; times: number }>;
+    /** `lootPicked` at the last give-up: nothing picked up since then means the loot is not coming. */
+    lootPickedAtGiveUp: number;
     fullPackTicks: number;
     /** The tick the full-pack count was last brought up to date, or null when the pack was not blocking loot then. */
     fullPackNotedAt: number | null;
@@ -586,7 +603,15 @@ export interface Site {
     radius: number;
     tick: number;
 }
+/** The last NPC the bot was fighting that died (or left view), for `takeDrop`. */
+export interface KillSite extends Omit<Site, 'tick'> {
+    index: number;
+    name: string;
+    tick: number;
+}
+
 export interface GroundWatch {
+    lastKill: KillSite | null;
     /** Item key to the tick it was last in view. */
     seen: Map<string, number>;
     /** Item key to the stack size and the number of ground entries it had when it became ours. */
@@ -601,6 +626,7 @@ export interface GroundWatch {
     tainted: Set<string>;
 }
 export const newGroundWatch = (): GroundWatch => ({
+    lastKill: null,
     seen: new Map(),
     owned: new Map(),
     sites: [],

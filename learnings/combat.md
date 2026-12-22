@@ -129,6 +129,8 @@ async function findTarget(pattern) {
 
 - A combat loot hunt needs a free pack slot, or `onFull: "stop"`: with `onFull: "continue"` and a full pack, wanted loot stays on the ground (200 Man kills, 3 Earth talismans dropped, 0 picked up). [v 2026-12-21 conductor4 local]
 
+- A kill's drop spawns as the NPC leaves the list, a few ticks after it shows 0 HP, and auto-retaliate can turn to another attacker before then, so looting only when nothing fights leaves drops lying. `combat` `takeDrop` (on by default) takes the drop first. A/B, 2 runs a side of 1,500 ticks each, total XP and pickups: adult blue dragons +6%, bones and hides taken for 30 of 32 kills against 21-26 of 30 without; hill giants +4.5% XP. [v 2026-12-22 conductor4w8 local]
+
 **CRITICAL**: Use `sdk.scanGroundItems()` NOT `state.nearbyLocs` for dropped items!
 
 ```typescript

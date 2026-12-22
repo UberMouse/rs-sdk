@@ -45,9 +45,14 @@ const { values: flags, positionals } = parseCli(
         spec: { type: 'string' },
         purpose: { type: 'string' },
         replace: { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
     },
     usage,
 );
+if (flags.help) {
+    console.log(usage);
+    process.exit(0);
+}
 const [cmd, name] = positionals;
 if (positionals.length > (cmd === 'list' ? 1 : 2)) fail(usage, 2);
 

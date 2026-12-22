@@ -82,7 +82,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
 
     test('every leg is walked, with every item its until reads', () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
-        expect(walk.unrun.filter(id => !id.includes('/'))).toEqual([]);
+        // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
+        expect(walk.unrun.filter(id => !id.includes('/') && id !== 'skip-tutorial')).toEqual([]);
         expect(walk.unnamed).toEqual([]);
     });
 
@@ -124,7 +125,10 @@ describe.each([...PARTS, 'ironman'])('%s', async name => {
     test('a check from a fresh account with an empty bank names the first leg as next', () => {
         const check = routeCheck(def, {
             bot: 'fresh',
-            state: world().build(),
+            // where a brand-new account starts, Tutorial Island
+            state: world()
+                .player({ at: { x: 3094, z: 3107 } })
+                .build(),
             plan: spec => plans.get(spec)!.def,
             shortOf: shortNeeds,
         });
@@ -134,6 +138,11 @@ describe.each([...PARTS, 'ironman'])('%s', async name => {
 
 const legNames = async (name: string): Promise<string[]> =>
     (await loadRoute(name, REPO_ROOT)).def.legs.map((l: Leg) => l.name);
+
+test('the tutorial leg is met anywhere off Tutorial Island', async () => {
+    expect(await met('ironman-1-start', 'skip-tutorial', world())).toBe(true);
+    expect(await met('ironman-1-start', 'skip-tutorial', world().player({ at: { x: 3094, z: 3107 } }))).toBe(false);
+});
 
 test('ironman is the five parts in order', async () => {
     expect(await legNames('ironman')).toEqual((await Promise.all(PARTS.map(legNames))).flat());

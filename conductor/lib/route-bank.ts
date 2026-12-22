@@ -8,6 +8,19 @@ import type { StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';
 import { type TickRate, tickRateFields } from './tick-rate';
 
+/** Tutorial Island's surface and, 6400 tiles north, its mine. A brand-new account starts there. */
+export const onTutorialIsland = (x: number, z: number): boolean =>
+    x >= 3050 && x <= 3160 && z % 6400 >= 3055 && z % 6400 <= 3140;
+
+/**
+ * The bank of a bot that needs no bank open: on Tutorial Island it is a new account's, empty, and no bank can be
+ * walked to from there, so a route starting there (its skip-tutorial leg) must not try. Null anywhere else.
+ */
+export function newAccountBank(s: BotWorldState | null): ReadonlyMap<string, number> | null {
+    const p = s?.player;
+    return p && onTutorialIsland(p.worldX, p.worldZ) ? new Map() : null;
+}
+
 /** The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited. */
 export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[] } => ({
     depositAllExcept: [...new Set((s?.inventory ?? []).map(i => i.name))],

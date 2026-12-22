@@ -2,12 +2,22 @@
 // banked food. Starts in Lumbridge with a fresh account's kit. maxTicks about twice the measured leg.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
+import { onTutorialIsland } from '@conductor/lib/route-bank';
+import talk from '@conductor/tasks/talk';
 
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 
 export default defineRoute({
     name: 'ironman-1-start',
     legs: [
+        // The RuneScape Guide's skip (to Lumbridge, with the starting kit). Met, so skipped, anywhere off the island.
+        {
+            name: 'skip-tutorial',
+            task: talk,
+            params: { npc: 'RuneScape Guide', choices: ['Yes'] },
+            until: v => !onTutorialIsland(v.x, v.z),
+            maxTicks: 200,
+        },
         {
             name: 'melee-chickens',
             plan: 'melee-chickens',

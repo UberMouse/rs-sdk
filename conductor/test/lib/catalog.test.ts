@@ -119,6 +119,7 @@ describe('catalogEntry', () => {
             'dialog',
             'died',
             'kills',
+            'loot-failing',
             'losing-fight',
             'no-attackers',
             'no-finisher',

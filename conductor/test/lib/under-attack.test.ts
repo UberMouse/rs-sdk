@@ -115,6 +115,18 @@ describe('underAttackGuard', () => {
         expect(r.result.reason ?? '').not.toContain('under-attack');
     });
 
+    test("a foe's damage is not counted against an unknown attacker once it is gone and the combat flag lingers", async () => {
+        const r = await simulate(woodcutting, {
+            timeline: forest.autoRetaliate(true).series(40, (w, i) => {
+                if (i < 3 || i >= 30) return chopped(w, i >= 35 ? 1 : 0);
+                const hit = w.player({ inCombat: true, hp: i >= 6 ? 6 : 10, lastDamageTick: Math.min(i, 9) });
+                return i < 10 ? hit.npcBeside('Goblin', { attacking: true, combatLevel: 2 }) : hit;
+            }),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Woodcutting xp');
+    });
+
     test('a hit from an unknown attacker that costs 3 hp fails at once', async () => {
         const r = await simulate(woodcutting, {
             timeline: forest

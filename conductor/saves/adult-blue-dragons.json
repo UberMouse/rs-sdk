@@ -1,0 +1,251 @@
+{
+    "name": "adult-blue-dragons",
+    "purpose": "Att/Str/Def/HP 99, Prayer 83, Dragon longsword, anti-dragon shield, mithril body and legs, 14 sharks, Dusty key, in the Taverley Dungeon adult blue dragon room (2901,9801), where the dragons are aggressive. For the combat takeDrop A/B.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2901,
+                "z": 9801
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Prayer": 83
+            },
+            "inventory": [
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 1590,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1540,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1121,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1071,
+                    "count": 1,
+                    "slot": 7
+                }
+            ]
+        }
+    },
+    "sha1": "3b6a5f5e3146f12d0e854ee29547f7fc70d4b934",
+    "createdAt": "2026-12-22T00:20:16.993Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2901,
+            "z": 9801,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Prayer": 83
+        },
+        "inventory": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 1590,
+                "name": "dusty_key",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 1540,
+                "name": "antidragonbreathshield",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

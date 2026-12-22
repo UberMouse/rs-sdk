@@ -32,7 +32,7 @@ import {
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
 } from './params';
-import { ammoLeft, lootNames, observed, observeGround, wantedGroundItems } from './loot';
+import { ammoLeft, dropDue, lootNames, observed, observeGround, stillListed, wantedGroundItems } from './loot';
 import {
     cappedWithoutFood,
     finishDue,
@@ -117,6 +117,8 @@ export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd =
     if (!e || (!atEnd && fighting(state)) || !targetEnded(state, e)) return;
     if (isTarget(ctx, e)) ctx.memory.kills++;
     ctx.memory.fightTarget = null;
+    // The clock bounds one fight: auto-retaliate may start the next before any step sees the bot out of combat.
+    ctx.memory.fightStartedAtTick = null;
 }
 
 /** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
@@ -179,6 +181,8 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
         'kill',
         s =>
             !fighting(observed(ctx, s)) ||
+            // `takeDrop`: auto-retaliate may carry the fight on to another NPC the tick this one dies.
+            dropDue(ctx, s) ||
             wantsToEat(s, ctx.params) ||
             !!finishDue(ctx, s) ||
             (stopOnDialog && s.dialog.isOpen),
@@ -193,11 +197,7 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
     const dying = ended && w.state.nearbyNpcs.find(n => n.index === ended.index && n.name === ended.name);
     if (dying && npcDead(dying) && !fighting(w.state) && lootNames(ctx.params).length > 0) {
-        const gone = yield* wait(
-            'drop after the kill',
-            s => !observed(ctx, s).nearbyNpcs.some(n => n.index === ended.index && n.name === ended.name),
-            DROP_LAG_TICKS,
-        );
+        const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
         observeGround(ctx, gone.state);
     }
     // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack

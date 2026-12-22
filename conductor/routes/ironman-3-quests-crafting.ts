@@ -1,4 +1,5 @@
-// Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80.
+// Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
+// a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
@@ -9,7 +10,7 @@ import travel from '@conductor/tasks/travel';
 export default defineRoute({
     name: 'ironman-3-quests-crafting',
     legs: [
-        { name: 'agility-99', plan: 'agility-99', until: v => v.level('Agility') >= 99, maxTicks: 18_000 },
+        { name: 'agility-99', plan: 'agility-99', until: v => v.level('Agility') >= 99, maxTicks: 22_000 }, // est 10,740, measured 11,042
         {
             name: 'rune-mysteries',
             plan: 'rune-mysteries',
@@ -24,9 +25,10 @@ export default defineRoute({
                 },
             ],
             until: v => v.questDone('runemysteries'),
-            maxTicks: 1_400,
+            maxTicks: 3_000, // est 800, measured 1,023-1,931
         },
-        { name: 'restless-ghost', plan: 'restless-ghost', until: v => v.questDone('priest'), maxTicks: 1_300 },
+        // est 750, measured 880-1,633
+        { name: 'restless-ghost', plan: 'restless-ghost', until: v => v.questDone('priest'), maxTicks: 3_000 },
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
@@ -53,10 +55,10 @@ export default defineRoute({
                 },
             ],
             until: v => v.questDone('priestperil'),
-            maxTicks: 3_500, // measured 2,998
+            maxTicks: 6_000, // est 1,800, measured 2,998
         },
-        { name: 'druidic-ritual', plan: 'druidic-ritual', until: v => v.questDone('druid'), maxTicks: 2_300 },
-        { name: 'jungle-potion', plan: 'jungle-potion', until: v => v.questDone('junglepotion'), maxTicks: 1_700 },
+        { name: 'druidic-ritual', plan: 'druidic-ritual', until: v => v.questDone('druid'), maxTicks: 3_000 }, // est 1,350
+        { name: 'jungle-potion', plan: 'jungle-potion', until: v => v.questDone('junglepotion'), maxTicks: 2_500 }, // est 985
         {
             name: 'observatory',
             plan: 'observatory',
@@ -85,6 +87,6 @@ export default defineRoute({
             until: v => v.questDone('murder'),
             maxTicks: 1_500,
         },
-        { name: 'crafting80', plan: 'crafting80', until: v => v.level('Crafting') >= 80, maxTicks: 14_300 },
+        { name: 'crafting80', plan: 'crafting80', until: v => v.level('Crafting') >= 80, maxTicks: 20_000 }, // est 8,400
     ],
 });

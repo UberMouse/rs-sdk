@@ -7,7 +7,7 @@ import { phase } from '../plan';
 import { guardLabel, isAttacked, ownFight } from '../interrupts';
 import { SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
-import combat from '../../tasks/combat';
+import combat, { DEFAULT_RESPAWN_WAIT_TICKS } from '../../tasks/combat';
 import drink from '../../tasks/drink';
 import interact from '../../tasks/interact';
 import items from '../../tasks/items';
@@ -219,7 +219,7 @@ const toFalador = (due: (v: PlanView) => boolean) =>
         },
     );
 
-/** A spot with a long respawn wait: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
+/** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
 /** A dragon task: a Dragonfire shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
@@ -782,7 +782,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             area: s.area,
             maxLevelGap: s.gap ?? 60,
             fightBack: s.ladder?.fightBack === true,
-            respawnWaitTicks: s.respawn ?? 0,
+            respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
             ...prayerParams(s.attack, v),
@@ -806,7 +806,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         }),
         phase(combat, fightParams, {
             name: 'fight',
-            // A spot with no long respawn wait; the sparse ones are `fight-sparse`.
+            // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.
             when: v => {
                 const s = r.spotOf(v);
                 return s !== undefined && !sparse(s) && fightHere(s, v);

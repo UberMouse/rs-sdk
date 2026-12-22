@@ -490,7 +490,9 @@ export const underAttackGuard: TaskGuard<UnderAttackEpisode> = {
             ? { hp: p.hp, foePercent: foe ? foe.healthPercent : (prev?.foePercent ?? null), damageTick, tick: s.tick }
             : { ...prev, damageTick, foePercent: foe ? foe.healthPercent : prev.foePercent };
         episode.last = last;
-        episode.startHp = Math.max(episode.startHp ?? p.hp, p.hp);
+        // With the foe in sight its damage is this fight's: the unknown-attacker loss counts from the last such tick, or
+        // the hits of a foe the bot has just killed (the combat flag outlasts it) would read as a second, unseen one.
+        episode.startHp = foe ? p.hp : Math.max(episode.startHp ?? p.hp, p.hp);
         const stalled = s.tick - last.tick;
         episode.unknownSince = foe ? null : (episode.unknownSince ?? s.tick);
         if (foe) {

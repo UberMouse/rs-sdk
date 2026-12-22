@@ -1,4 +1,4 @@
-import { PRAYER_LEVELS, type BotWorldState, type InventoryItem } from '../../sdk/types';
+import { PRAYER_LEVELS, type BotWorldState, type GroundItem, type InventoryItem } from '../../sdk/types';
 import { CAST_DELAY_TICKS, cast } from '../actions/cast';
 import { drop } from '../actions/drop';
 import { eat } from '../actions/eat';
@@ -7,7 +7,7 @@ import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, flickAhead, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
-import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
+import { log, type Op, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
 import { refuseArea } from '../lib/area';
 import {
@@ -43,7 +43,9 @@ import {
     KILL_LOOT_WINDOW_TICKS,
     LEVEL_UP_FAILS,
     LEVEL_UP_WAIT_TICKS,
+    DROP_LAG_TICKS,
     LOOT_FAIL_LIMIT,
+    LOOT_GIVE_UP_COOLDOWN_TICKS,
     LOOT_SKIP_TICKS,
     newGroundWatch,
     NO_ATTACKER_GRACE_TICKS,
@@ -65,7 +67,10 @@ import type { Ctx } from './combat/params';
 import {
     BURY_OPTION,
     countBones,
+    dropDue,
     isBones,
+    killDropItems,
+    stillListed,
     ammoLeft,
     LOOT_SKIP_TAG,
     packFullLine,
@@ -113,6 +118,7 @@ import {
 export {
     AFTER_WALK_TICKS,
     ATTACK_RETRY_TICKS,
+    DEFAULT_RESPAWN_WAIT_TICKS,
     FINISH_COOLDOWN_TICKS,
     FINISHERS,
     KILL_LOOT_WINDOW_TICKS,
@@ -147,20 +153,58 @@ const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
     nothingFighting(ctx) &&
     unlootable(ctx).length > 0;
 
+/**
+ * Picks up one wanted item. A failed pickup leaves it alone for LOOT_SKIP_TICKS. LOOT_FAIL_LIMIT failures with no
+ * success between give the failing names up for LOOT_GIVE_UP_COOLDOWN_TICKS and the fight goes on, as long as the run
+ * has picked something up since the last give-up; otherwise its loot is not coming and it fails, so a run made for the
+ * loot does not fight on for nothing.
+ */
+function* takeLoot(ctx: Ctx, item: GroundItem): Op<Outcome> {
+    const m = ctx.memory;
+    // Run-scoped, not a streak: loot stops applying between failures (skipped items), which would reset a streak;
+    // only a successful pickup clears it.
+    const lootFails = ctx.counter('lootFails');
+    settleKill(ctx);
+    const r = yield* withRetake(ctx.params, item, pickup(ctx, item));
+    if (r.ok) {
+        m.lootPicked++;
+        lootFails.reset();
+        m.lootFailing.clear();
+        return;
+    }
+    const tick = ctx.state().tick;
+    m.lootSkipped.set(lootKey(item), tick + LOOT_SKIP_TICKS);
+    m.lootFailing.add(item.name);
+    yield* log(`${LOOT_SKIP_TAG} ${item.name}: pickup failed: ${r.message}`);
+    if (lootFails.add() < LOOT_FAIL_LIMIT) return;
+    if (m.lootPicked === m.lootPickedAtGiveUp)
+        return { fail: `looting keeps failing (last: ${r.message})`, code: 'loot-failing' };
+    for (const name of m.lootFailing) {
+        const times = (m.lootGivenUp.get(name.toLowerCase())?.times ?? 0) + 1;
+        m.lootGivenUp.set(name.toLowerCase(), { name, until: tick + LOOT_GIVE_UP_COOLDOWN_TICKS, times });
+        yield* log(
+            `${LOOT_SKIP_TAG} ${name}: ${LOOT_FAIL_LIMIT} pickups in a row failed, leaving it for ${LOOT_GIVE_UP_COOLDOWN_TICKS} ticks`,
+        );
+    }
+    m.lootPickedAtGiveUp = m.lootPicked;
+    m.lootFailing.clear();
+    lootFails.reset();
+}
+
 export default defineTask({
     name: 'combat',
     description:
         'Trains a combat skill by fighting one kind of NPC. It wields the given weapon and shield, sets the attack ' +
         'style for `skill`, attacks the nearest reachable matching NPC not fighting someone else, waits for the ' +
         'kill, and repeats; an NPC already attacking the bot is fought first. ' +
-        `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Ranged fails ` +
-        'when out of ammo, Magic when out of runes. Ends done after `kills` kills or, with ' +
-        '`stopOnTaskComplete`, on the Slayer task-complete message; `finisher` uses a Rock hammer (gargoyle) or ' +
+        `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Fails ` +
+        'out of ammo or runes. Ends done after `kills` kills or, with ' +
+        '`stopOnTaskComplete`, on the Slayer completion message; `finisher` uses a Rock hammer (gargoyle) or ' +
         'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. ' +
-        'Refuses an area reaching the Wilderness unless `wilderness`. ' +
-        'A full pack leaves wanted loot down: `lootMakeRoom` ignores, fails (`pack-full-loot`) or makes room. ' +
+        'Refuses a Wilderness area unless `wilderness`. ' +
+        'With a full pack, `lootMakeRoom` ignores wanted loot, fails (`pack-full-loot`) or makes room. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
-        '`flick` keeps the prayers free.',
+        'Failing loot is left a while, or the run fails `loot-failing` if nothing has been picked up since.',
     rules: [
         `\`wilderness\` needs \`targetRange\` "area" with an \`area\` that reaches no surface Wilderness and nothing deeper than Wilderness level ${WILDERNESS_MAX_WORK_LEVEL} (z ${WILDERNESS_MAX_WORK_Z}), and food held at the start; the Wilderness guard stands down, so PvP and aggressive NPCs there are the plan's risk (carry only food and worn gear). A fight with no XP for ${STALL_TICKS} ticks steps back to the area centre, and attackers casting from range are fought first.`,
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
@@ -185,6 +229,7 @@ export default defineTask({
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
         [NOTHING_REACHED]:
             'No free reachable target stood in the area for the whole run, and nothing was attacked or killed (failed).',
+        'loot-failing': `${LOOT_FAIL_LIMIT} pickups in a row failed and none has succeeded since the run began or the last give-up (failed).`,
         'pack-full-loot':
             'Wanted loot lies in reach, the pack has no room for it and `lootMakeRoom` cannot make any (failed).',
         'too-strong':
@@ -214,13 +259,20 @@ export default defineTask({
                     `fullPackTicks ${fullPackTicks}); set onFull: "stop" to end the run for a bank phase, or free slots first`,
             );
         }
-        const { setupWarnings } = ctx.memory;
+        const { setupWarnings, lootGivenUp } = ctx.memory;
+        const givenUp = [...lootGivenUp.values()];
+        if (givenUp.length > 0)
+            warnings.push(
+                `lootGivenUp: pickups kept failing, so it was left on the ground for ${LOOT_GIVE_UP_COOLDOWN_TICKS} ticks: ` +
+                    givenUp.map(g => `${g.name} x${g.times}`).join(', '),
+            );
         return {
             diagnostics: {
                 ...area.diagnostics,
                 kills,
                 lootPicked,
                 fullPackTicks,
+                ...(givenUp.length > 0 && { lootGivenUp: Object.fromEntries(givenUp.map(g => [g.name, g.times])) }),
                 ...(setupWarnings.length > 0 && { setupWarnings }),
             },
             warnings,
@@ -251,6 +303,9 @@ export default defineTask({
         finishedUse: null,
         kills: 0,
         lootPicked: 0,
+        lootFailing: new Set(),
+        lootGivenUp: new Map(),
+        lootPickedAtGiveUp: 0,
         fullPackTicks: 0,
         fullPackNotedAt: null,
         skippedLoot: new Map(),
@@ -631,6 +686,29 @@ export default defineTask({
             },
         },
         {
+            name: 'kill-drop',
+            // `takeDrop`: this kill's drop before anything else, attacked or not: left to `loot`, an NPC that
+            // auto-retaliate has turned to would keep it on the ground.
+            // With nothing fighting and the drop already in view, `loot` takes it.
+            when: ctx => dropDue(ctx) && !(nothingFighting(ctx) && wantedGroundItems(ctx).length > 0),
+            *run(ctx) {
+                const kill = ctx.memory.ground.lastKill!;
+                // Before choosing, as `loot` does: a pile another entry joined since the last look is no longer ours.
+                observeGround(ctx, ctx.state());
+                if (killDropItems(ctx).length === 0) {
+                    // The drop spawns as the NPC leaves the list, a few ticks after it shows 0 HP.
+                    const w = yield* wait(
+                        'drop after the kill',
+                        s => killDropItems(ctx, observed(ctx, s)).length > 0 || !stillListed(s, kill),
+                        Math.max(1, DROP_LAG_TICKS - (ctx.state().tick - kill.tick)),
+                    );
+                    observeGround(ctx, w.state);
+                }
+                const item = killDropItems(ctx)[0];
+                return item ? yield* takeLoot(ctx, item) : undefined;
+            },
+        },
+        {
             name: 'loot',
             // Never walk off to loot while fighting, or while another NPC is attacking the bot.
             when: ctx => nothingFighting(ctx) && wantedGroundItems(ctx).length > 0,
@@ -642,19 +720,7 @@ export default defineTask({
                 observeGround(ctx, ctx.state());
                 const item = wantedGroundItems(ctx)[0];
                 if (!item) return;
-                // Run-scoped, not a streak: loot stops applying between failures (skipped items), which
-                // would reset a streak; only a successful pickup clears it.
-                const lootFails = ctx.counter('lootFails');
-                settleKill(ctx);
-                const r = yield* withRetake(ctx.params, item, pickup(ctx, item));
-                if (r.ok) {
-                    ctx.memory.lootPicked++;
-                    lootFails.reset();
-                    return;
-                }
-                ctx.memory.lootSkipped.set(lootKey(item), ctx.state().tick + LOOT_SKIP_TICKS);
-                yield* log(`${LOOT_SKIP_TAG} ${item.name}: pickup failed: ${r.message}`);
-                if (lootFails.add() >= LOOT_FAIL_LIMIT) return { fail: `looting keeps failing (last: ${r.message})` };
+                return yield* takeLoot(ctx, item);
             },
         },
         {

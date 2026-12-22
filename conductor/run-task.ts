@@ -92,7 +92,7 @@ import {
 } from './lib/route';
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
-import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
+import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from './lib/route-bank';
 import { legFingerprint, routeFailureLedger, routeFailuresPath } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { sampleStateAge } from './lib/shadow';
@@ -809,8 +809,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             return;
         }
     }
-    let bank: ReadonlyMap<string, number> | null = null;
-    if (routeReadsBank(r.def, routeView(first, null), args.from)) {
+    let bank = newAccountBank(sdk.getState());
+    if (!bank && routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe);
         if (!('bank' in opened)) {
             r.result = bankOpenStopped(r.def.name, botName, opened, rate.get());

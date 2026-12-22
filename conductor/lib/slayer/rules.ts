@@ -515,7 +515,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) && v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
     /**
-     * A fight run at a spot with no respawn wait that found no target and gained no XP: the targets are caged, behind a gate
+     * A fight run at a spot with no respawn wait of its own (the default) that found no target and gained no XP: the targets are caged, behind a gate
      * the walker does not open or gone, which more runs will not change. Fails the plan, except one that ended
      * `nothing-reached` at a spot whose task is rerolled (that is parked).
      */
