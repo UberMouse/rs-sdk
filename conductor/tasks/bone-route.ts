@@ -277,7 +277,7 @@ export default defineTask({
     silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS, RETALIATE_FAILS],
     allowWilderness: () => true,
     startInCombat: () => true,
-    keepsFight: true,
+    handsOver: () => true,
     // With no food the `low-hp` step ends the run; the shared guard would rest where the bot stands.
     keepGoingWithoutFood: () => true,
 
