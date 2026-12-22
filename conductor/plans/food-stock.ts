@@ -34,8 +34,10 @@ export const foodStock = (
     name = 'food-stock',
     stock: (v: PlanView) => number = v => bankHp(v),
     banks = 'fish',
+    // something else the fishing is for (a level): it goes on until this holds too
+    also: (v: PlanView) => boolean = () => true,
 ) => {
-    const short = (v: PlanView) => stock(v) < (typeof target === 'number' ? target : target(v));
+    const short = (v: PlanView) => stock(v) < (typeof target === 'number' ? target : target(v)) || !also(v);
     return definePlan({
         name,
         description: `Cook the banked raw fish, then Catherby harpoon fishing and range cooking, until the banked ${banks} heal the target HP`,
@@ -45,10 +47,12 @@ export const foodStock = (
             'fishing 50+': v => v.level('Fishing') >= 50,
         },
         phases: [
+            // from the east (Lumbridge) the route planner finds its own way; the waypoints are for Ardougne and Seers
+            walk('from-east', { x: 2812, z: 3441 }, v => v.runs('prep') === 0 && v.x >= 2860),
             walk(
                 'to-catherby',
                 { x: 2812, z: 3441 },
-                v => v.runs('prep') === 0 && !v.within({ x: 2812, z: 3441, radius: 15 }),
+                v => v.runs('prep') === 0 && v.x < 2860 && !v.within({ x: 2812, z: 3441, radius: 15 }),
                 undefined,
                 {
                     waypoints: [
