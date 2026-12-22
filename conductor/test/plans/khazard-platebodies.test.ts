@@ -115,6 +115,25 @@ describe('khazard-platebodies: a restart', () => {
     });
 });
 
+describe('khazard-platebodies: one Hammer', () => {
+    test('a second bank visit takes only the tools that are not held', () => {
+        // wielding the staff put the bow in the pack, so the bank is opened again (c6fresh1, 2026-12-23)
+        const o: Opts = { inv: { 'Magic shortbow': 1 }, bank: { Hammer: 1 }, at: BANK };
+        expect(phaseOf(o)).toBe('fetch');
+        const names = (paramsOf('fetch', o) as { withdraw: { item: string }[] }).withdraw.map(w => w.item);
+        expect(names).toEqual(['Nature rune']);
+        const none = paramsOf('fetch', { inv: { Hammer: 0 }, bank: { Hammer: 2 }, at: BANK });
+        expect(none).toMatchObject({ withdraw: [{ item: 'Hammer', count: 1, upTo: true }, { item: 'Nature rune' }] });
+    });
+
+    test('a spare one is dropped, and its slot takes the last ore', () => {
+        const stuck = { Hammer: 2, 'Iron ore': 5, 'Iron bar': 19 };
+        expect(phaseOf({ inv: stuck })).toBe('drop-spare-hammer');
+        expect(paramsOf('drop-spare-hammer', { inv: stuck })).toEqual({ drop: [{ item: '^Hammer$', count: 1 }] });
+        expect(phaseOf({ inv: { ...stuck, Hammer: 1 } })).toBe('mine');
+    });
+});
+
 describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
     const GUILD = { x: 2595, z: 3088 };
     test('the staff is bought at the Guild, with coins from the bank first', () => {
