@@ -1,14 +1,29 @@
 import { z } from 'zod/v4';
-import type { BankItem } from '../../sdk/types';
+import { shortestNameMatch } from '../../sdk/action-quantity';
+import type { BankItem, InventoryItem } from '../../sdk/types';
 import { workQueue } from '../actions/held-queue';
-import { bankInView, deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw, type WithdrawResult } from '../actions/bank';
+import {
+    bankInView,
+    combineDeposits,
+    deposit,
+    type DepositResult,
+    type Move,
+    type MoveResult,
+    OPEN_BANK_WAIT_TICKS,
+    onePerId,
+    rowShares,
+    transfer,
+    withBank,
+    withdraw,
+    type WithdrawResult,
+} from '../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
-import { configName, objInfo } from '../lib/packs';
 import { heldCount } from '../lib/items';
+import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
@@ -122,8 +137,8 @@ interface BankMemory {
     /** How many of the task's operations (see `operationsOf`) have gone through, in order. */
     opsMade: number;
     /**
-     * The deposit or withdrawal under way: its index and how many of its item the inventory held before
-     * its first send. An abort can land after the transfer did, so a resumed step counts what moved
+     * The deposits and withdrawals under way, by operation index: how many of its item the inventory held before
+     * the first send. An abort can land after the transfer did, so a resumed step counts what moved
      * since then and sends only the rest.
      *
      * The baseline is the inventory count, so it is approximate when a guard's eat consumes the very
@@ -133,7 +148,7 @@ interface BankMemory {
      * amount. Comparing against the bank-side count would not see the eat, but it is only published
      * while the bank is open and noted withdrawals change it by name, so the inventory count is kept.
      */
-    inFlight: { opIndex: number; heldBefore: number } | null;
+    inFlight: Record<number, number>;
     /** Without `area`: the bank picked at the first walk, kept so the choice cannot flip mid-walk. */
     chosen: BankSite | null;
     /** `upTo` entries that came up short or were skipped, for the done reason. Pushed when an entry ends, so an abort never records one twice. */
@@ -168,20 +183,19 @@ const nextOp = (ctx: Ctx): Operation | undefined => operationsOf(ctx.params)[ctx
 const isItem = (op: { item: string; ids?: number[] }, i: { name: string; id: number }): boolean =>
     exactName(op.item).test(i.name) && (op.ids?.includes(i.id) ?? true);
 
+const heldOf = (inventory: readonly InventoryItem[], op: { item: string; ids?: number[] }): number =>
+    inventory.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
+
 /**
- * Records the inventory count of `item` as the current operation's baseline on its first run (returning
- * null), and on a later run returns how many an earlier, aborted run already moved (out of the
- * inventory for a deposit, into it for a withdrawal). Never negative: an eat between the abort
- * and the resume (the item is food) must not make the resumed step ask for more than the operation.
+ * How many of operation `index` an earlier, aborted run already moved (out of the inventory for a deposit, into it
+ * for a withdrawal) since the baseline it recorded before its first send; undefined when it recorded none. Never
+ * negative: an eat between the abort and the resume (the item is food) must not make the resumed step ask for more
+ * than the operation.
  */
-function recordOrMoved(ctx: Ctx, op: { kind: 'deposit' | 'withdraw'; item: string; ids?: number[] }): number | null {
-    const held = ctx.state().inventory.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
-    const { inFlight, opsMade } = ctx.memory;
-    if (inFlight?.opIndex !== opsMade) {
-        ctx.memory.inFlight = { opIndex: opsMade, heldBefore: held };
-        return null;
-    }
-    return Math.max(0, op.kind === 'deposit' ? inFlight.heldBefore - held : held - inFlight.heldBefore);
+function movedBefore(ctx: Ctx, index: number, kind: 'deposit' | 'withdraw', held: number): number | undefined {
+    const before = ctx.memory.inFlight[index];
+    if (before === undefined) return undefined;
+    return Math.max(0, kind === 'deposit' ? before - held : held - before);
 }
 
 /**
@@ -192,10 +206,10 @@ function noteUpToShort(ctx: Ctx, op: { item: string; count: number }, got: numbe
     ctx.memory.upToShort.push(got > 0 ? `${op.item} ${got}/${op.count}` : `${op.item} skipped (${why})`);
 }
 
-/** Whether the obj configs say an item stacks (one slot whatever the count); false for an id they do not list. */
-function stacks(id: number): boolean {
-    const obj = configName('obj', id);
-    return obj !== undefined && objInfo(obj)?.stackable === true;
+/** The pack and the bank as the moves of a round leave them: what the next operation of the round is worked out on. */
+interface View {
+    inventory: InventoryItem[];
+    bank: readonly BankItem[];
 }
 
 /**
@@ -203,99 +217,214 @@ function stacks(id: number): boolean {
  * or a slot is free (one slot whatever the count); otherwise its free slots. Stackability is the obj config's,
  * read from the id of the banked or carried rows of that name.
  */
-function inventoryRoom(ctx: Ctx, pattern: RegExp): number {
-    const s = ctx.state();
+function inventoryRoom(s: View, pattern: RegExp): number {
     const free = Math.max(0, INVENTORY_SLOTS - s.inventory.length);
-    const rows = [...s.inventory, ...s.bank.items].filter(i => pattern.test(i.name));
+    const rows = [...s.inventory, ...s.bank].filter(i => pattern.test(i.name));
     if (!rows.some(i => stacks(i.id))) return free;
     const held = s.inventory.some(i => pattern.test(i.name) && stacks(i.id));
     return held || free > 0 ? Infinity : 0;
 }
 
-/** `amount` of the listed bank rows, in order, each by its own id. */
-function* withdrawRows(ctx: Ctx, rows: BankItem[], amount: number): Op<WithdrawResult> {
-    let got = 0;
-    for (const row of rows) {
-        const r = yield* withdraw(ctx, row, Math.min(amount - got, row.count));
-        got += r.amountWithdrawn;
-        if (!r.ok || got >= amount) {
-            return { ...r, amountWithdrawn: got, message: `Withdrew ${got} of ${amount} (last row: ${r.message})` };
-        }
-    }
-    return { ok: false, reason: 'partial-fill', amountWithdrawn: got, message: `Withdrew ${got} of ${amount}` };
+/** One operation worked out: the moves it sends (none for one already made or skipped) and what it makes of them. */
+interface Planned {
+    /** The item names (lower case) its moves change: a round names each once. */
+    names: string[];
+    moves: Move[];
+    /** Logs the operation; a failure message, or null when it went through. */
+    finish(results: MoveResult[]): Op<string | null>;
 }
 
-/** Returns a failure message, or null when the operation went through. */
-function* perform(ctx: Ctx, op: Operation): Op<string | null> {
-    if (op.kind === 'deposit') {
-        const moved = recordOrMoved(ctx, op);
-        // A resumed deposit-all is done once none is left; a counted one sends only the remainder.
-        const amount = op.count === undefined ? 'all' : op.count - (moved ?? 0);
-        const left = countItems(ctx.state(), exactName(op.item));
-        if (moved !== null && (amount === 'all' ? left === 0 : amount <= 0)) {
-            yield* log(`deposit ${op.item}: ${moved} already deposited before the step was cut off`);
-            return null;
-        }
-        const r = yield* deposit(ctx, exactName(op.item), amount);
-        yield* log(`deposit ${op.item}: ${r.message}`);
-        return r.ok ? null : `deposit ${op.item} failed (${r.reason}): ${r.message}`;
-    }
-    if (op.kind === 'depositAllExcept') {
-        // Resumes by itself: a name already deposited is no longer in the inventory.
-        const names = new Set<string>();
-        for (const i of ctx.state().inventory) {
-            if (!op.keep.some(k => exactName(k).test(i.name))) names.add(i.name);
-        }
-        for (const name of names) {
-            const r = yield* deposit(ctx, exactName(name));
-            yield* log(`deposit ${name}: ${r.message}`);
-            if (!r.ok) return `deposit ${name} failed (${r.reason}): ${r.message}`;
-        }
+const nothingToSend = (message: string, after?: () => void): Planned => ({
+    names: [],
+    moves: [],
+    *finish() {
+        yield* log(message);
+        after?.();
         return null;
-    }
-    if (op.kind === 'kit') return yield* performKit(ctx, op);
-    const moved = recordOrMoved(ctx, op) ?? 0;
-    const want = op.count - moved;
-    if (want <= 0) {
-        yield* log(`withdraw ${op.item} x${op.count}: ${moved} already withdrawn before the step was cut off`);
-        return null;
-    }
+    },
+});
+
+/** A deposit of all of each item id named `name`: one move an id. */
+const allOfEach = (view: View, pattern: RegExp): InventoryItem[] =>
+    onePerId(view.inventory.filter(i => pattern.test(i.name)));
+
+function planDeposit(
+    ctx: Ctx,
+    index: number,
+    op: Extract<Operation, { kind: 'deposit' }>,
+    view: View,
+): Planned | string {
+    const moved = movedBefore(ctx, index, 'deposit', heldOf(ctx.state().inventory, op));
+    // A resumed deposit-all is done once none is left; a counted one sends only the remainder.
+    const amount = op.count === undefined ? 'all' : op.count - (moved ?? 0);
     const pattern = exactName(op.item);
-    const banked = ctx.state().bank.items.filter(i => isItem(op, i));
-    const have = banked.reduce((n, i) => n + i.count, 0);
+    const left = countItems(view, pattern);
+    if (moved !== undefined && (amount === 'all' ? left === 0 : amount <= 0))
+        return nothingToSend(`deposit ${op.item}: ${moved} already deposited before the step was cut off`);
+    const one = shortestNameMatch(view.inventory, pattern);
+    const items = amount === 'all' ? allOfEach(view, pattern) : one ? [one] : [];
+    if (items.length === 0)
+        return `deposit ${op.item} failed (item-not-found): Item not found in inventory: ${pattern}`;
+    return {
+        names: [op.item.toLowerCase()],
+        moves: items.map(i => ({ deposit: i, amount })),
+        *finish(results) {
+            const r = combineDeposits(items, results as DepositResult[]);
+            yield* log(`deposit ${op.item}: ${r.message}`);
+            return r.ok ? null : `deposit ${op.item} failed (${r.reason}): ${r.message}`;
+        },
+    };
+}
+
+/** Resumes by itself: a name already deposited is no longer in the inventory. */
+function planDepositAllExcept(op: Extract<Operation, { kind: 'depositAllExcept' }>, view: View): Planned {
+    const names = [...new Set(view.inventory.map(i => i.name))].filter(
+        name => !op.keep.some(k => exactName(k).test(name)),
+    );
+    const groups = names.map(name => ({ name, items: allOfEach(view, exactName(name)) }));
+    return {
+        names: names.map(n => n.toLowerCase()),
+        moves: groups.flatMap(g => g.items.map(i => ({ deposit: i, amount: 'all' as const }))),
+        *finish(results) {
+            let at = 0;
+            for (const { name, items } of groups) {
+                const r = combineDeposits(items, results.slice(at, (at += items.length)) as DepositResult[]);
+                yield* log(`deposit ${name}: ${r.message}`);
+                if (!r.ok) return `deposit ${name} failed (${r.reason}): ${r.message}`;
+            }
+            return null;
+        },
+    };
+}
+
+/**
+ * The bank rows a withdrawal of `amount` takes from, in order: with `ids` each listed row, else one row for each
+ * item id that carries the name (every grimy herb is "Herb").
+ */
+function withdrawalRows(op: { item: string; ids?: number[] }, view: View, amount: number): Move[] {
+    const banked = view.bank.filter(i => isItem(op, i));
+    return rowShares(op.ids ? banked : onePerId(banked), amount);
+}
+
+function planWithdraw(
+    ctx: Ctx,
+    index: number,
+    op: Extract<Operation, { kind: 'withdraw' }>,
+    view: View,
+): Planned | string {
+    const moved = movedBefore(ctx, index, 'withdraw', heldOf(ctx.state().inventory, op)) ?? 0;
+    const want = op.count - moved;
+    if (want <= 0)
+        return nothingToSend(
+            `withdraw ${op.item} x${op.count}: ${moved} already withdrawn before the step was cut off`,
+        );
+    const pattern = exactName(op.item);
+    const have = view.bank.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
     if (op.upTo && have === 0) {
-        yield* log(
+        return nothingToSend(
             moved > 0
                 ? `withdraw ${op.item} x${op.count} (up to): ${moved} already withdrawn, the bank holds no more`
                 : `withdraw ${op.item} x${want} (up to): skipped, the bank holds none`,
+            () => noteUpToShort(ctx, op, moved, 'bank held none'),
         );
-        noteUpToShort(ctx, op, moved, 'bank held none');
-        return null;
     }
     if (have < want && !op.upTo) return `bank holds ${have} ${op.item}, need ${want}`;
-    const room = op.upTo ? inventoryRoom(ctx, pattern) : Infinity;
+    const room = op.upTo ? inventoryRoom(view, pattern) : Infinity;
     // A shared total (`fillTo`): what the inventory holds of the kinds counts, including this run's earlier entries.
     const short = op.fillTo
-        ? op.fillTo.count - op.fillTo.items.reduce((n, k) => n + countItems(ctx.state(), exactName(k)), 0)
+        ? op.fillTo.count - op.fillTo.items.reduce((n, k) => n + countItems(view, exactName(k)), 0)
         : Infinity;
-    if (short <= 0) {
-        yield* log(`withdraw ${op.item} x${want} (up to): skipped, the shared total of ${op.fillTo!.count} is held`);
-        noteUpToShort(ctx, op, moved, 'total held');
-        return null;
-    }
+    if (short <= 0)
+        return nothingToSend(
+            `withdraw ${op.item} x${want} (up to): skipped, the shared total of ${op.fillTo!.count} is held`,
+            () => noteUpToShort(ctx, op, moved, 'total held'),
+        );
     const amount = Math.min(want, have, room, short);
-    if (amount === 0) {
-        yield* log(`withdraw ${op.item} x${want} (up to): skipped, no free inventory slot`);
-        noteUpToShort(ctx, op, moved, 'no free inventory slot');
-        return null;
+    if (amount === 0)
+        return nothingToSend(`withdraw ${op.item} x${want} (up to): skipped, no free inventory slot`, () =>
+            noteUpToShort(ctx, op, moved, 'no free inventory slot'),
+        );
+    const moves = withdrawalRows(op, view, amount);
+    return {
+        names: [op.item.toLowerCase()],
+        moves,
+        *finish(results) {
+            const rows = results as WithdrawResult[];
+            const got = rows.reduce((n, r) => n + r.amountWithdrawn, 0);
+            const failed = rows.find(r => !r.ok);
+            const message =
+                rows.length === 1
+                    ? rows[0]!.message
+                    : `Withdrew ${op.item} x${got} across ${rows.length} bank slots${failed ? `; ${failed.message}` : ''}`;
+            yield* log(`withdraw ${op.item} x${amount}: ${message}`);
+            if (failed) return `withdraw ${op.item} x${amount} failed (${failed.reason}, got ${got}): ${message}`;
+            if (moved + amount < op.count) noteUpToShort(ctx, op, moved + amount);
+            return null;
+        },
+    };
+}
+
+/** The view once `moves` have gone through. */
+function applyMoves(view: View, moves: readonly Move[]): void {
+    for (const m of moves) {
+        if ('deposit' in m) {
+            const { id } = m.deposit;
+            let left = m.amount === 'all' ? Infinity : m.amount;
+            view.inventory = view.inventory.flatMap(i => {
+                if (i.id !== id || left <= 0) return [i];
+                const taken = Math.min(left, i.count);
+                left -= taken;
+                return taken < i.count ? [{ ...i, count: i.count - taken }] : [];
+            });
+            continue;
+        }
+        const { id, name, count } = m.withdraw;
+        const amount = m.amount === 'all' ? count : m.amount;
+        const held = view.inventory.find(i => i.id === id);
+        const added = (n: number, at: number): InventoryItem => ({
+            id,
+            name,
+            count: n,
+            slot: at,
+            optionsWithIndex: [],
+        });
+        if (!stacks(id)) {
+            for (let n = 0; n < amount; n++) view.inventory = [...view.inventory, added(1, view.inventory.length)];
+        } else if (held) view.inventory = view.inventory.map(i => (i === held ? { ...i, count: i.count + amount } : i));
+        else view.inventory = [...view.inventory, added(amount, view.inventory.length)];
     }
-    const r = op.ids ? yield* withdrawRows(ctx, banked, amount) : yield* withdraw(ctx, pattern, amount);
-    yield* log(`withdraw ${op.item} x${amount}: ${r.message}`);
-    if (r.ok) {
-        if (moved + amount < op.count) noteUpToShort(ctx, op, moved + amount);
-        return null;
+}
+
+/**
+ * The operations whose moves can go in one send, from the next one on: up to the kit, one that would fail, or one
+ * that changes an item an earlier one of the round does (its count could not be told apart). `failure` is the next
+ * operation's own, with nothing before it left to send.
+ */
+function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
+    const ops = operationsOf(ctx.params);
+    const s = ctx.state();
+    const view: View = { inventory: [...s.inventory], bank: s.bank.items };
+    const touched = new Set<string>();
+    const round: Planned[] = [];
+    const first = ctx.memory.opsMade;
+    for (let index = first; index < ops.length; index++) {
+        const op = ops[index]!;
+        if (op.kind === 'kit') break;
+        // Before it is planned: what an earlier one deposits is not listed in the bank yet, so it would be skipped.
+        if (op.kind !== 'depositAllExcept' && touched.has(op.item.toLowerCase())) break;
+        const planned =
+            op.kind === 'deposit'
+                ? planDeposit(ctx, index, op, view)
+                : op.kind === 'depositAllExcept'
+                  ? planDepositAllExcept(op, view)
+                  : planWithdraw(ctx, index, op, view);
+        if (typeof planned === 'string') return index === first ? { round, failure: planned } : { round };
+        if (planned.names.some(n => touched.has(n))) break;
+        for (const n of planned.names) touched.add(n);
+        applyMoves(view, planned.moves);
+        round.push(planned);
     }
-    return `withdraw ${op.item} x${amount} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
+    return { round };
 }
 
 /**
@@ -322,7 +451,11 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
             return `kit: bank holds ${row?.count ?? 0} ${entry.item}, need ${lacks} more (held ${entry.count - lacks})`;
         const exact = exactName(row.name);
         let lastMessage = 'nothing deposited';
-        for (let made = 0; inventoryRoom(ctx, exact) < 1; made++) {
+        for (
+            let made = 0;
+            inventoryRoom({ inventory: ctx.state().inventory, bank: ctx.state().bank.items }, exact) < 1;
+            made++
+        ) {
             if (made >= INVENTORY_SLOTS)
                 return `kit: no free inventory slot for ${row.name} after ${made} deposits (last: ${lastMessage})`;
             const extra = ctx.state().inventory.findLast(i => !protectedBy.some(p => p.test(i.name)));
@@ -339,13 +472,38 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
     return null;
 }
 
-/** The operations still to make, in order, with the bank open; the first failure message ends them. */
+/**
+ * The operations still to make, in order, with the bank open; the first failure message ends them. Each round
+ * sends every move it can at once (actions/bank.ts `transfer`), and the last one shuts the bank behind them.
+ */
 function* performRemaining(ctx: Ctx): Op<string | null> {
+    const total = operationsOf(ctx.params).length;
     for (let op = nextOp(ctx); op; op = nextOp(ctx)) {
-        const failure = yield* perform(ctx, op);
+        if (op.kind === 'kit') {
+            const failure = yield* performKit(ctx, op);
+            if (failure) return failure;
+            ctx.memory.opsMade++;
+            continue;
+        }
+        const { round, failure } = planRound(ctx);
         if (failure) return failure;
-        ctx.memory.opsMade++;
-        ctx.memory.inFlight = null;
+        // The baselines are kept before the sends: an abort can land after they did.
+        const first = ctx.memory.opsMade;
+        const ops = operationsOf(ctx.params);
+        for (const [n, planned] of round.entries()) {
+            const made = ops[first + n]!;
+            if (planned.moves.length > 0 && (made.kind === 'deposit' || made.kind === 'withdraw'))
+                ctx.memory.inFlight[first + n] ??= heldOf(ctx.state().inventory, made);
+        }
+        const moves = round.flatMap(p => p.moves);
+        const results = moves.length ? yield* transfer(ctx, moves, { close: first + round.length === total }) : [];
+        let at = 0;
+        for (const planned of round) {
+            const failed = yield* planned.finish(results.slice(at, (at += planned.moves.length)));
+            if (failed) return failed;
+            delete ctx.memory.inFlight[ctx.memory.opsMade];
+            ctx.memory.opsMade++;
+        }
     }
     return null;
 }
@@ -391,7 +549,7 @@ export default defineTask({
         'No bank in Lumbridge castle or anywhere in Lumbridge on this server: its map data has no booth or banker on any floor (learnings/banking.md).',
     ],
     params: Params,
-    memory: (): BankMemory => ({ opsMade: 0, inFlight: null, chosen: null, upToShort: [] }),
+    memory: (): BankMemory => ({ opsMade: 0, inFlight: {}, chosen: null, upToShort: [] }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     // A withdrawal or kit may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
@@ -466,7 +624,7 @@ export default defineTask({
             when: ctx =>
                 !ctx.state().bank.isOpen &&
                 ctx.memory.opsMade === 0 &&
-                !ctx.memory.inFlight &&
+                Object.keys(ctx.memory.inFlight).length === 0 &&
                 !!ctx.carry?.hasWork(ctx.state()),
             *run(ctx) {
                 if (ctx.carry) yield* workQueue(ctx, ctx.carry);

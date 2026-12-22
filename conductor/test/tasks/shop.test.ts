@@ -343,7 +343,9 @@ describe('shop: failures', () => {
         expect(r.result.reason).toBe(
             'trade: buy Hammer x2 failed (timeout, got 0): Failed to buy Hammer (no coins, out of stock, or full inventory?); 100 coins left',
         );
-        expect(r.sends).toEqual([OPEN, 'buy Hammer', CLOSE]);
+        // Two Buy-1s and the close together; nothing arrived and the game said nothing, so it is all sent once more.
+        const round = ['buy Hammer', 'buy Hammer', CLOSE];
+        expect(r.sends).toEqual([OPEN, ...round, OPEN, ...round]);
     });
 
     test('an item out of stock, one not stocked, and a short fill each fail the run', async () => {
@@ -765,7 +767,8 @@ describe('shop: an abort on the tick the packet lands resumes without repeating 
 
 describe('shop: the shop closing between trades', () => {
     test('a shop that is gone when the next trade starts is reopened and the run resumes', async () => {
-        // The first purchase lands on the tick the shop closes under the bot, so the second trade finds it shut.
+        // The first purchase (price-limited, so on its own) lands on the tick the shop closes under the bot, so the
+        // second trade finds it shut.
         let buys = 0;
         const closesAfterFirstBuy: TimelineOptions['react'] = (a: BotAction, s) => {
             const effect = react(a, s);
@@ -779,7 +782,7 @@ describe('shop: the shop closing between trades', () => {
             params: {
                 ...NPC,
                 buy: [
-                    { item: 'Hammer', count: 1 },
+                    { item: 'Hammer', count: 1, minCount: 1, maxUnitPrice: 5 },
                     { item: 'Pot', count: 1 },
                 ],
             },
@@ -993,7 +996,11 @@ describe('shop: a long trip', () => {
             return t => (++waited <= 10 ? { ...t } : effect(t));
         };
         const r = await simulate(shop, {
-            params: { ...NPC, buy: Array.from({ length: 8 }, () => ({ item: 'Air rune', count: 100 })) },
+            // Price-limited, so bought a lot at a time: an unlimited buy sends all its packets together.
+            params: {
+                ...NPC,
+                buy: Array.from({ length: 8 }, () => ({ item: 'Air rune', count: 100, minCount: 1, maxUnitPrice: 5 })),
+            },
             timeline: carrying.series(1),
             react: slow,
         });
@@ -1001,8 +1008,94 @@ describe('shop: a long trip', () => {
         expect(r.result.inventoryDelta).toEqual({ 'Air rune': 800 });
         // One run of the step could not have held the trip: it took longer than the step's budget.
         expect(r.driver.state().tick).toBeGreaterThan(Math.ceil((shop.stepTimeoutMs ?? 0) / TICK_MS));
-        expect(r.result.stepRuns).toEqual({ trade: 2, finish: 1 });
-        expect(logged(r)).toContain('4 trades made; the step runs again for the rest');
+        expect(r.result.stepRuns).toEqual({ trade: 3, finish: 1 });
+        expect(logged(r).some(m => m.endsWith('the step runs again for the rest'))).toBe(true);
         // About 900 scripted ticks under ~80 effect overlays: ~1.5 s, which a loaded machine can push past bun's 5 s.
     }, 20_000);
+});
+
+describe('shop: purchases sent together', () => {
+    test('every item goes in one send with the close behind it', async () => {
+        const r = await simulate(shop, {
+            params: {
+                ...NPC,
+                buy: [
+                    { item: 'Hammer', count: 5 },
+                    { item: 'Pot', count: 12 },
+                ],
+            },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'buy Hammer', 'buy Pot', 'buy Pot', 'buy Pot', CLOSE]);
+        expect(r.result.inventoryDelta).toEqual({ Hammer: 5, Pot: 12, Coins: -22 });
+        expect(r.result.reason).toBe('finish: all 2 trades made; coins received 0, spent 22');
+    });
+
+    test('nothing is bought past the first item the shop runs short of', async () => {
+        const r = await simulate(shop, {
+            params: {
+                ...NPC,
+                buy: [
+                    { item: 'Hammer', count: 8 },
+                    { item: 'Pot', count: 1 },
+                ],
+            },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.reason).toBe(
+            'trade: buy Hammer x8 failed (partial-fill, got 5): Bought Hammer x5 of 8 requested; 90 coins left',
+        );
+        expect(r.sends).not.toContain('buy Pot');
+    });
+});
+
+describe('shop: purchases sent together, cut off', () => {
+    const params = {
+        ...NPC,
+        buy: [
+            { item: 'Hammer', count: 5 },
+            { item: 'Pot', count: 12 },
+        ],
+    };
+
+    // What is left after the batch landed (no Hammers on the shelf, fewer coins and slots) would make a shorter batch.
+    for (const [short, coins] of [
+        ['stock', 100],
+        ['coins', 22],
+    ] as const) {
+        test(`a resume with too little ${short} left for the first estimate buys nothing twice`, async () => {
+            const r = await simulate(shop, {
+                params,
+                timeline: hurtOnLanding(carrying.inv('Coins', coins)),
+                react,
+            });
+            expect(r.result.status).toBe('done');
+            expect(r.sends.filter(s => s.startsWith('buy'))).toEqual(['buy Hammer', 'buy Pot', 'buy Pot', 'buy Pot']);
+            expect(r.result.inventoryDelta).toEqual({ Hammer: 5, Pot: 12, Shrimps: -1, Coins: -22 });
+            expect(r.result.reason).toBe('finish: all 2 trades made; coins received 0, spent 22');
+        });
+    }
+
+    test('a resumed purchase of which nothing arrived is checked at the price the shop asks now', async () => {
+        let opens = 0;
+        const dearPot = LINES.map(l => (l.name === 'Pot' ? { ...l, buyPrice: 5 } : l));
+        // The Pot packets never land, and the shop asks 5 for a pot from its second opening.
+        const dearer: TimelineOptions['react'] = (a, s) => {
+            if (a.type === 'interactNpc') return shopReact(++opens === 1 ? LINES : dearPot, PAYS)(a, s);
+            if (a.type === 'shopBuy' && a.reason === 'buy Pot') return undefined;
+            return react(a, s);
+        };
+        const r = await simulate(shop, {
+            params: { ...NPC, buy: [params.buy[0]!, { item: 'Pot', count: 12, maxUnitPrice: 1 }] },
+            timeline: hurtOnLanding(carrying),
+            react: dearer,
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('trade: shop asks 5 gp each for Pot, above maxUnitPrice 1');
+        expect(r.sends.filter(s => s === 'buy Pot')).toHaveLength(3);
+        expect(r.result.inventoryDelta).toEqual({ Hammer: 5, Shrimps: -1, Coins: -10 });
+    });
 });

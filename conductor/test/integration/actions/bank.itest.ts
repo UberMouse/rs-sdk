@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { BotActions } from '../../../../sdk/actions';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
-import { closeBank, deposit, openBank, withBank, withdraw } from '../../../actions/bank';
+import { closeBank, deposit, openBank, transfer, withBank, withdraw } from '../../../actions/bank';
 import { log } from '../../../core/op';
 import { countItems } from '../../../lib/util';
 import { withFixtureBot } from '../harness';
@@ -159,6 +159,39 @@ test(
             expect(method).toMatchObject({ success: false, reason: 'no_bank_found' });
             const op = await runLive(sdk, openBank);
             expect(op).toEqual({ ok: false, reason: 'no-bank-found', message: method.message });
+        });
+    },
+    TIMEOUT_MS,
+);
+
+// The server takes five packets a tick and refuses one whose slot no longer holds its item: the counted deposits of
+// unstackables must name the slot that empties last, and an X must be answered before the packets behind it are read.
+test(
+    'transfer sends a whole trip at once, X included, and closes behind it',
+    async () => {
+        const fixture = {
+            position: DRAYNOR,
+            inventory: [...[1, 2, 3].map(() => ({ id: Items.LOGS, count: 1 })), { id: 995, count: 5000 }],
+            bank: [{ id: Items.BONES, count: 50 }],
+        };
+        await withFixtureBot(fixture, async ({ sdk }) => {
+            expect((await runLive(sdk, openBank)).ok).toBe(true);
+            const s = sdk.getState()!;
+            const results = await runLive(sdk, ctx =>
+                transfer(
+                    ctx,
+                    [
+                        { deposit: s.inventory.find(i => LOGS.test(i.name))!, amount: 2 },
+                        { deposit: s.inventory.find(i => i.name === 'Coins')!, amount: 777 },
+                        { withdraw: s.bank.items.find(i => BONES.test(i.name))!, amount: 17 },
+                    ],
+                    { close: true },
+                ),
+            );
+            expect(results.map(r => r.ok)).toEqual([true, true, true]);
+            const end = sdk.getState()!;
+            expect(end.bank.isOpen).toBe(false);
+            expect([countItems(end, LOGS), countItems(end, /^coins$/i), countItems(end, BONES)]).toEqual([1, 4223, 17]);
         });
     },
     TIMEOUT_MS,

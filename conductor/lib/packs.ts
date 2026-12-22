@@ -67,6 +67,12 @@ export function objInfo(obj: string): ObjInfo | undefined {
     return objs.get(obj);
 }
 
+/** Whether the obj configs say an item stacks; false for an id they do not list. */
+export function stacks(id: number): boolean {
+    const obj = configName('obj', id);
+    return obj !== undefined && objInfo(obj)?.stackable === true;
+}
+
 let blockers: Set<number> | undefined;
 
 /**

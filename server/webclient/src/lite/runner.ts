@@ -218,11 +218,16 @@ class LiteGatewayRunner {
             return;
         }
 
-        if (this.actionQueue.active) return;
+        // Every action already queued runs in this tick, so their packets leave together and the server reads
+        // them in one game tick. It stops at one that takes time (a wait, a count dialog), which holds the rest.
+        while (!this.actionQueue.active) {
+            const queued = this.actionQueue.startNext();
+            if (!queued) return;
+            this.runAction(queued);
+        }
+    }
 
-        const queued = this.actionQueue.startNext();
-        if (!queued) return;
-
+    private runAction(queued: QueuedBotAction): void {
         const action = queued.action;
         const resultOrPromise = this.client.executeBotAction(action);
 

@@ -20,6 +20,8 @@ export interface Driver {
     scan(radius?: number): Promise<NearbyLoc[]>;
     log(msg: string, data?: Record<string, unknown>): void;
     screenshot(label: string): Promise<string | null>;
+    /** The bank's contents as an op worked them out (ActionContext.noteBank); absent with no bank record. */
+    noteBank?(counts: ReadonlyMap<string, number>): void;
     /** Milliseconds, for the engine's watchdog and `minutes:` stops; ops use `state.tick`. */
     now(): number;
 }
@@ -103,7 +105,7 @@ const SETTLE_HOPS = 20;
 type Interrupt = { guard: Guard; state: BotWorldState } | { cancel: string };
 type Resume = { value: unknown } | { error: unknown };
 type Wait = Extract<Command, { type: 'wait' }>;
-type Forwarded = Extract<Command, { type: 'send' | 'scan' | 'log' | 'screenshot' }>;
+type Forwarded = Extract<Command, { type: 'send' | 'send-all' | 'scan' | 'log' | 'screenshot' }>;
 /** Looks at each state while a command runs; non-null stops watching. */
 type Watch<S> = (state: BotWorldState) => S | null;
 /** A forwarded command settled, or a watch stopped it while still pending. */
@@ -141,9 +143,14 @@ export function guardsUnder(guards: readonly Guard[], guard: Guard): Guard[] {
     );
 }
 
+const sendLabel = (action: BotAction) => `send ${action.type} (${action.reason})`;
+
 /** A forwarded command as logs name it: a send by its action, as many sends may be in flight in one op. */
-const labelOf = (cmd: Forwarded): string =>
-    cmd.type === 'send' ? `send ${cmd.action.type} (${cmd.action.reason})` : cmd.type;
+const labelOf = (cmd: Forwarded): string => {
+    if (cmd.type === 'send') return sendLabel(cmd.action);
+    if (cmd.type === 'send-all') return `${cmd.actions.length} sends (${cmd.actions[0]?.reason ?? 'none'}, ...)`;
+    return cmd.type;
+};
 
 const describe = (i: Interrupt) => ('cancel' in i ? `stop "${i.cancel}"` : `guard ${i.guard.name}`);
 
@@ -167,6 +174,9 @@ export function interpret<T>(op: Op<T>, opts: InterpretOptions): Promise<Interpr
         switch (cmd.type) {
             case 'send':
                 return driver.send(cmd.action);
+            case 'send-all':
+                // Each send is issued before any is awaited: they reach the client in this order.
+                return Promise.all(cmd.actions.map(a => driver.send(a)));
             case 'scan':
                 return driver.scan(cmd.radius);
             case 'log':

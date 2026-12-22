@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import { FLETCH_CLOSE_TICKS, FLETCH_MAKE_TICKS, FLETCH_MENU_TICKS, fletch } from '../actions/fletch';
-import { HELD_PER_ROUND, HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
+import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
 import { refuseSkillLevel } from '../lib/preflight';
@@ -101,7 +101,7 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            `After the logs are cut, use a Bow string on every unstrung bow of that kind in the inventory (${HELD_PER_ROUND} at a time, about one a tick, for about the same XP as the cut, never more than 0.1 off). With no logs left in the inventory it strings the unstrung bows already held.`,
+            `After the logs are cut, use a Bow string on every unstrung bow of that kind in the inventory (all sent at once, five a tick, for about the same XP as the cut, never more than 0.1 off). With no logs left in the inventory it strings the unstrung bows already held.`,
         ),
 });
 
@@ -281,7 +281,7 @@ export default defineTask({
             },
         },
         {
-            // A round of uses at a time (about one a tick) once the logs are cut. When the game takes none of them the
+            // Every use at once, after the logs are cut. When the game takes none of them the
             // queue stops, and the steps below do the rest one at a time and fail with the game's own message.
             name: 'work',
             when: ctx => !cutsLogs(ctx) && queueOf(ctx).hasWork(ctx.state()),

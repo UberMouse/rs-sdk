@@ -85,7 +85,7 @@ export function loadFixture(name: string): BotWorldState {
 const ITEM_IDS = new Map(Object.entries(Items).map(([key, id]) => [key.toLowerCase().replaceAll('_', ' '), id]));
 /** The options the live client publishes for the item kinds a task acts on (opIndex as captured). */
 const FOOD = /^(shrimps|bread|trout|salmon|lobster|swordfish|cooked .*)$/i;
-const stackable = (name: string) =>
+export const stackable = (name: string) =>
     /^(coins|.* rune|.* arrow|.* arrows|.* arrowtips|arrow shafts?|feathers?|nails)$/i.test(name);
 
 export interface ItemOptions {

@@ -6,7 +6,7 @@ export function exactName(name: string): RegExp {
 }
 
 /** How many items matching `pattern` the inventory holds, counting a stack as its size. By name alone, so an unstrung bow counts under the strung one's name. */
-export function countItems(state: BotWorldState, pattern: RegExp): number {
+export function countItems(state: Pick<BotWorldState, 'inventory'>, pattern: RegExp): number {
     return state.inventory.filter(i => pattern.test(i.name)).reduce((n, i) => n + i.count, 0);
 }
 

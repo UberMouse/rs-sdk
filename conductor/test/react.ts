@@ -5,7 +5,7 @@ import { ITEM_COMPONENT, NOTE_COMPONENT } from '../actions/bank';
 import { SMITHING_INTERFACE } from '../actions/dismiss';
 import { SMELT_OPTION } from '../actions/smith';
 import type { Effect } from '../core/drivers/timeline';
-import { type BankContents, type ShopContents, world } from './world';
+import { type BankContents, type ShopContents, stackable, world } from './world';
 
 /**
  * One fewer of item `id`, taken from `slot` when it holds it; other slots keep their places, as in the
@@ -107,7 +107,10 @@ export function bankWorld(action: BotAction, state: BotWorldState): Effect | und
             return s => {
                 const banked = s.bank.items.find(b => b.id === item.id)?.count ?? 0;
                 if (banked === 0) return s;
-                const moved = action.amount === -1 ? banked : Math.min(action.amount, banked);
+                const asked = action.amount === -1 ? banked : Math.min(action.amount, banked);
+                // The server gives no more than the pack takes.
+                const moved = stackable(item.name) ? asked : Math.min(asked, 28 - s.inventory.length);
+                if (moved === 0) return s;
                 const held = s.inventory.filter(i => i.id === item.id).reduce((n, i) => n + i.count, 0);
                 return restock(s, item, held + moved, banked - moved);
             };
@@ -160,13 +163,25 @@ export function shopWorld(action: BotAction, state: BotWorldState): Effect | und
         case 'shopBuy': {
             const line = state.shop.shopItems.find(i => i.slot === action.slot);
             if (!line) return undefined;
+            // The server's refusal, said once: on the tick this packet was first found short.
+            let at: number | undefined;
+            const told = (s: BotWorldState, text: string): BotWorldState => {
+                at ??= s.tick;
+                const message = { type: 0, text, sender: '', tick: at, fromSelf: false };
+                return { ...s, gameMessages: [...s.gameMessages, message] };
+            };
+            let took = false;
             return s => {
                 const stock = s.shop.shopItems.find(i => i.id === line.id);
-                if (!stock || stock.count === 0) return s;
+                if (!stock) return s;
                 const coins = heldOf(s, COINS_ID);
                 const affordable = stock.buyPrice > 0 ? Math.floor(coins / stock.buyPrice) : action.amount;
                 const moved = Math.min(action.amount, stock.count, affordable);
-                if (moved <= 0) return s;
+                const why =
+                    stock.count < action.amount ? 'The shop has run out of stock.' : "You don't have enough coins.";
+                // A packet that could never buy anything is only refused; one that bought retires once the script has it.
+                if (moved <= 0) return took ? s : told(s, why);
+                took = true;
                 const bought = world(s)
                     .inv(COINS, coins - stock.buyPrice * moved)
                     .inv(line.name, heldOf(s, line.id) + moved, { id: line.id })
@@ -174,7 +189,8 @@ export function shopWorld(action: BotAction, state: BotWorldState): Effect | und
                 const shopItems = bought.shop.shopItems.map(i =>
                     i.id === line.id ? { ...i, count: i.count - moved } : i,
                 );
-                return { ...bought, shop: { ...bought.shop, shopItems } };
+                const after = { ...bought, shop: { ...bought.shop, shopItems } };
+                return moved < action.amount ? told(after, why) : after;
             };
         }
         case 'shopSell': {

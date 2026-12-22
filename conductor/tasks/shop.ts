@@ -9,15 +9,17 @@ import {
     pickShopkeeper,
     SHOP_DEADLINE_TICKS,
     sell,
+    buyAll,
     withShop,
 } from '../actions/shop';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
+import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { countItems, exactName, TICK_MS } from '../lib/util';
+import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 
 const COINS = /^coins$/i;
 const WALK_TOLERANCE = 3;
@@ -147,8 +149,11 @@ const Params = z.object({
 });
 
 type ShopParams = z.infer<typeof Params>;
-/** A trade's baseline: its index, and the coins and the item's count the inventory held before its first send. */
-type Baseline = { tradeIndex: number; coins: number; held: number };
+/**
+ * The baseline of the trades under way: the first one's index, the coins the inventory held before their first
+ * send, and each one's item count then, in trade order (one trade, or the purchases sent together).
+ */
+type Baseline = { tradeIndex: number; coins: number; held: number[] };
 interface ShopMemory {
     /** How many of the task's trades (see `tradesOf`) have gone through, in order. */
     tradesMade: number;
@@ -156,7 +161,7 @@ interface ShopMemory {
     coinsReceived: number;
     coinsSpent: number;
     /**
-     * The trade under way, by its baseline. An abort can land after packets did, so a resumed step
+     * The trades under way, by their baseline. An abort can land after packets did, so a resumed step
      * counts what moved since then and trades only the rest, and settles the coins against the same start.
      *
      * The baseline is the inventory count, so it is approximate when a guard's eat consumes the very item
@@ -170,6 +175,10 @@ interface ShopMemory {
     short: string[];
 }
 type Ctx = TaskContext<ShopParams, ShopMemory>;
+
+/** The baseline of the trade at `index` that a cut-off run left in flight. */
+const inFlightAt = (ctx: Ctx, index: number) =>
+    ctx.memory.inFlight?.tradeIndex === index ? ctx.memory.inFlight : null;
 type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
@@ -224,7 +233,8 @@ const cutOff = (t: Trade, message: string): Ending => ({ kind: 'cut-off', what: 
 /** Sells what of `t` has not left the inventory since `start`; `resumed` says an earlier run began it. */
 function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean): Op<Ending | null> {
     const pattern = exactName(t.item);
-    const sold = Math.max(0, start.held - countItems(ctx.state(), pattern));
+    const held0 = start.held[0]!;
+    const sold = Math.max(0, held0 - countItems(ctx.state(), pattern));
     // A resumed sale of all is done once none is left, a counted one once its count has left.
     if (resumed && (t.count === undefined ? countItems(ctx.state(), pattern) === 0 : sold >= t.count)) {
         yield* log(`sell ${t.item}: ${sold} already sold before the step was cut off`);
@@ -237,7 +247,7 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
     if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
     // The op counts from the shop's list of the inventory; the trade is made only once the inventory
     // agrees, else the step's next run sells what is still held.
-    if (r.ok && (t.count === undefined ? held > 0 : start.held - held < t.count))
+    if (r.ok && (t.count === undefined ? held > 0 : held0 - held < t.count))
         return cutOff(t, `shop reported "${r.message}" but the inventory still holds ${held} ${t.item}`);
     settle(ctx, t, start);
     if (r.ok) return null;
@@ -271,7 +281,7 @@ function* shortBuy(ctx: Ctx, t: BuyTrade, got: number, why: string, note: string
  */
 function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number): Op<Ending | null> {
     const pattern = exactName(t.item);
-    const arrived = () => Math.max(0, countItems(ctx.state(), pattern) - start.held);
+    const arrived = () => Math.max(0, countItems(ctx.state(), pattern) - start.held[0]!);
     if (arrived() >= t.count) {
         yield* log(`buy ${t.item}: ${arrived()} already bought before the step was cut off`);
         settle(ctx, t, start);
@@ -335,16 +345,104 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
     return null;
 }
 
+/** A purchase that goes in one `buy` of its whole count: not one stopped at a price (PRICE_CHUNK lots). */
+const unlimited = (t: Trade): t is BuyTrade =>
+    t.kind === 'buy' && (t.minCount === undefined || t.maxUnitPrice === undefined);
+
+/** How much over the opening quote a purchase is taken to cost at most: prices rise as the shelf empties. */
+const PRICE_MARGIN = 1.5;
+
+/**
+ * The purchases from the next trade on that can be sent together: all of them unlimited, each of another item and
+ * within its price, up to and including the first that may come up short (stock, coins or room), so that nothing is
+ * bought past a trade that fails. The coins are only an estimate (below base stock the shop raises the price with
+ * each unit, so a large buy can cost over PRICE_MARGIN times the quote): where it is wrong, a later listed buy sent
+ * with the short one still goes through on the coins left, then the run fails.
+ */
+function purchasesTogether(ctx: Ctx): BuyTrade[] {
+    const state = ctx.state();
+    const out: BuyTrade[] = [];
+    const names = new Set<string>();
+    let coins = countItems(state, COINS);
+    let free = INVENTORY_SLOTS - state.inventory.length;
+    for (const t of tradesOf(ctx.params).slice(ctx.memory.tradesMade)) {
+        if (!unlimited(t) || names.has(t.item.toLowerCase()) || priceRefusal(state, t)) break;
+        names.add(t.item.toLowerCase());
+        const line = state.shop.shopItems.find(i => exactName(t.item).test(i.name));
+        out.push(t);
+        if (!line || line.count < t.count) break;
+        const slots = stacks(line.id) ? 1 : t.count;
+        coins -= Math.ceil(line.buyPrice * t.count * PRICE_MARGIN);
+        free -= slots;
+        if (coins < 0 || free < 0) break;
+    }
+    return out;
+}
+
+/**
+ * Buys several items together (buyAll), the shop closed behind them when they are the last trades. On a resume
+ * `trades` are the ones the cut-off run sent, each counted from its baseline.
+ */
+function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
+    const index = ctx.memory.tradesMade;
+    const state = ctx.state();
+    const resumed = inFlightAt(ctx, index);
+    const held = trades.map((t, n) => resumed?.held[n] ?? countItems(state, exactName(t.item)));
+    const start: Baseline = { tradeIndex: index, coins: resumed?.coins ?? countItems(state, COINS), held };
+    ctx.memory.inFlight = start;
+    const arrived = (n: number) => Math.max(0, countItems(ctx.state(), exactName(trades[n]!.item)) - held[n]!);
+    // A resumed purchase of which nothing arrived is checked at what the shop asks now, as performTrade does; one
+    // over its price ends the trades before it is ordered.
+    const refusals = trades.map((t, n) => (resumed && arrived(n) === 0 ? priceRefusal(state, t) : null));
+    const over = refusals.findIndex(r => r !== null);
+    const ordered = over < 0 ? trades : trades.slice(0, over);
+    const wanted = ordered.map((t, n) => ({ n, target: exactName(t.item), amount: t.count - arrived(n) }));
+    const orders = wanted.filter(o => o.amount > 0);
+    const last = over < 0 && index + trades.length === tradesOf(ctx.params).length;
+    const before = countItems(state, COINS);
+    const results = yield* buyAll(ctx, orders, last ? { close: { target: exactName(ctx.params.npc) } } : {});
+    const coins = countItems(ctx.state(), COINS);
+    let failed: Ending | null = null;
+    for (const [n, t] of ordered.entries()) {
+        const r = results[orders.findIndex(o => o.n === n)];
+        if (!r) {
+            yield* log(`buy ${t.item}: ${arrived(n)} already bought before the step was cut off`);
+        } else {
+            yield* log(`bought ${t.item}: ${r.message}; coins ${before} -> ${coins}`);
+            if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
+            if (!r.ok) {
+                const short = yield* shortBuy(
+                    ctx,
+                    t,
+                    arrived(n),
+                    r.message,
+                    '',
+                    `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
+                );
+                failed ??= short;
+            }
+        }
+        if (failed) break;
+    }
+    ctx.memory.coinsSpent += Math.max(0, start.coins - coins);
+    if (over >= 0) failed ??= { kind: 'fail', message: refusals[over]! };
+    if (failed) return failed;
+    ctx.memory.tradesMade += trades.length;
+    ctx.memory.inFlight = null;
+    CUT_OFFS.clear(ctx);
+    return null;
+}
+
 /** Makes the next trade with the shop open; null when it went through. */
 function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null> {
     const state = ctx.state();
     const index = ctx.memory.tradesMade;
-    const resumed = ctx.memory.inFlight?.tradeIndex === index ? ctx.memory.inFlight : null;
+    const resumed = inFlightAt(ctx, index);
     const held = countItems(state, exactName(t.item));
-    const start = resumed ?? { tradeIndex: index, coins: countItems(state, COINS), held };
+    const start = resumed ?? { tradeIndex: index, coins: countItems(state, COINS), held: [held] };
     // The price is checked while nothing of the trade has moved: on its first run, or on a resume cut off
     // before its first packet landed. Once packets landed, the shop's prices have moved with its stock.
-    const moved = t.kind === 'sell' ? start.held - held : held - start.held;
+    const moved = t.kind === 'sell' ? start.held[0]! - held : held - start.held[0]!;
     if (moved <= 0) {
         const refusal = priceRefusal(state, t);
         if (refusal) return { kind: 'fail', message: refusal };
@@ -368,7 +466,17 @@ function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null>
  */
 function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null> {
     for (let t = nextTrade(ctx); t; t = nextTrade(ctx)) {
-        const ending = yield* performTrade(ctx, t, stepStart);
+        const made = ctx.memory.tradesMade;
+        const flight = inFlightAt(ctx, made);
+        // Trades cut off are resumed as they were sent: worked out again from what is left of coins, room and stock
+        // they could be fewer, and the baselines dropped with them would be bought a second time. One baseline is
+        // performTrade's, which knows what to check on a resume.
+        const together = flight
+            ? (tradesOf(ctx.params).slice(made, made + flight.held.length) as BuyTrade[])
+            : purchasesTogether(ctx);
+        const batched =
+            together.length > 1 || (!flight && together.length === 1 && made + 1 === tradesOf(ctx.params).length);
+        const ending = batched ? yield* performPurchases(ctx, together) : yield* performTrade(ctx, t, stepStart);
         if (ending) return ending;
         if (nextTrade(ctx) && ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) {
             yield* log(`${ctx.memory.tradesMade} trades made; the step runs again for the rest`);

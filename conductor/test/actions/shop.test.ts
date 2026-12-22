@@ -8,6 +8,7 @@ import {
     OPEN_SHOP_WAIT_TICKS,
     openShop,
     SELL_ALL_PACKET_WAIT_TICKS,
+    SHOP_ATTEMPTS,
     SHOP_PACKET_WAIT_TICKS,
     sell,
     withShop,
@@ -281,7 +282,8 @@ describe('buy', () => {
             amountBought: 0,
             message: 'Failed to buy Hammer (no coins, out of stock, or full inventory?)',
         });
-        expect(driver.state().tick).toBe(SHOP_PACKET_WAIT_TICKS);
+        // Sent once more before it is given up.
+        expect(driver.state().tick).toBe(SHOP_ATTEMPTS * SHOP_PACKET_WAIT_TICKS);
     });
 
     test('a later packet that never lands leaves a partial-fill, not a timeout', async () => {
@@ -304,8 +306,8 @@ describe('buy', () => {
             amountBought: 10,
             message: 'Shop closed with Pot x10 of 12 bought',
         });
-        // The close ends the wait at once instead of waiting it out.
-        expect(sends).toHaveLength(2);
+        // 10, 1 and 1 went together; the close ends the wait at once and nothing more is sent.
+        expect(sends).toHaveLength(3);
     });
 
     test('a shop that closes as the last packet lands is still a full purchase', async () => {
@@ -341,7 +343,7 @@ describe('buy', () => {
             filler(23).inv('Hammer', 1).series(1),
             ctx => buy(ctx, HAMMER),
         );
-        expect(stacked.sends).toHaveLength(1);
+        expect(stacked.sends).toHaveLength(SHOP_ATTEMPTS);
     });
 
     test('no match, a bad amount and a closed shop fail before any send', async () => {
@@ -376,6 +378,18 @@ describe('buy', () => {
             respond: () => (++n > 1 ? refuse() : undefined),
         });
         expect(later.result).toMatchObject({ ok: false, reason: 'partial-fill', amountBought: 10 });
+    });
+});
+
+describe('buyAll over BATCH_PACKETS packets', () => {
+    test('the next send goes once the first has landed, not after a settle wait', async () => {
+        const stocked = idle.inv('Coins', 1000).shop([{ name: 'Feather', id: 314, count: 400, buyPrice: 1 }]);
+        const { result, sends, driver } = await runOp(stocked.series(1), ctx => buy(ctx, 'Feather', 230), {
+            react: shopWorld,
+        });
+        expect(result).toMatchObject({ ok: true, amountBought: 230 });
+        expect(sendsOfType(sends, 'shopBuy')).toHaveLength(23);
+        expect(driver.ticksElapsed).toBe(2);
     });
 });
 

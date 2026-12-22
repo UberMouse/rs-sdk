@@ -7,6 +7,8 @@
 // tick, what the recording did, what the code does now). Exit 0 for no divergence, 1 for one, 2 for
 // a usage error or a recording or task that can't be read. `--task-dir` loads the task from another
 // directory (a variant under test); `--verbose` prints the replayed run's own output.
+// Recordings of bank, shop and item-on-item runs made before their clicks were sent in batches (core/op sendAll)
+// are expected to diverge.
 import { parseArgs } from 'node:util';
 import { readRecording, type Recording } from '../core/drivers/recording';
 import { loadTask, TASKS_DIR } from '../lib/catalog';

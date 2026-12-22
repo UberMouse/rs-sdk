@@ -307,7 +307,8 @@ describe('herblore: failures and guards', () => {
         const r = await run(pack([GUAM, GUAM, GUAM]).inv('Shrimps', 1), { mode: 'clean' }, 100, (w, i) =>
             w.player({ hp: i === 1 ? 4 : 10 }),
         );
-        expect(r.sends).toEqual([CLEAN, CLEAN, 'Eat Shrimps', CLEAN]);
+        // The three cleans go together, before HP is seen low.
+        expect(r.sends).toEqual([CLEAN, CLEAN, CLEAN, 'Eat Shrimps']);
         expect(r.result.status).toBe('done');
     });
 
@@ -317,7 +318,7 @@ describe('herblore: failures and guards', () => {
         );
         expect(r.result.status).toBe('done');
         expect(r.sends.filter(s => s === CLEAN)).toHaveLength(4);
-        expect(r.sends.slice(0, 3)).toEqual([CLEAN, CLEAN, 'continue dialog']);
+        expect(r.sends.slice(0, 5)).toEqual([CLEAN, CLEAN, CLEAN, CLEAN, 'continue dialog']);
         expect(r.result.stepRuns['interrupt:dialog']).toBe(1);
     });
 });

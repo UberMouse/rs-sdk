@@ -1,7 +1,7 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
 import { heldCount } from '../../lib/items';
-import { configName, objInfo } from '../../lib/packs';
+import { stacks } from '../../lib/packs';
 import { chebyshev, exactName } from '../../lib/util';
 import {
     BONE_NAMES,
@@ -185,12 +185,6 @@ export function observed(ctx: Ctx, state: BotWorldState) {
     observeGround(ctx, state);
     return state;
 }
-
-/** Whether the obj configs say an item stacks. */
-const stacks = (id: number) => {
-    const obj = configName('obj', id);
-    return obj !== undefined && objInfo(obj)?.stackable === true;
-};
 
 /** The ground item adds to a stack the pack holds, so it needs no free slot. */
 const addsToStack = (ctx: Ctx, i: { id: number }) => stacks(i.id) && ctx.state().inventory.some(h => h.id === i.id);

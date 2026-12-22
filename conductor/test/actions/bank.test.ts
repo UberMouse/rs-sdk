@@ -11,6 +11,9 @@ import {
     NOTE_TOGGLE_WAIT_TICKS,
     OPEN_BANK_WAIT_TICKS,
     openBank,
+    packetAmounts,
+    TRANSFER_ATTEMPTS,
+    transfer,
     withBank,
     withdraw,
 } from '../../actions/bank';
@@ -49,8 +52,9 @@ const lowHp: Guard = {
 /** The bank world, but a deposit never lands: its wait is still running when an abort comes. */
 const ignoresDeposits: TimelineOptions['react'] = (a, s) => (a.type === 'bankDeposit' ? undefined : bankWorld(a, s));
 
+/** The bank world, but the second bank row never delivers. */
 const firstOnly: TimelineOptions['react'] = (a, s) =>
-    a.type === 'bankWithdraw' && a.slot === 0 && s.bank.items[0]?.id !== 199 ? undefined : bankWorld(a, s);
+    a.type === 'bankWithdraw' && s.bank.items.find(i => i.slot === a.slot)?.id === 201 ? undefined : bankWorld(a, s);
 
 describe('openBank', () => {
     test('uses the booth Bank option and succeeds once the bank is open', async () => {
@@ -237,14 +241,14 @@ describe('deposit', () => {
         expect(sends).toEqual([{ type: 'bankDeposit', slot: 0, amount: -1, reason: 'deposit Logs' }]);
     });
 
-    test('a number deposits that many, and a stack counts by size', async () => {
+    test('a number is made up of 10s, 5s and 1s, and a stack counts by size', async () => {
         const { result, sends } = await runOp(
             [carrying.build(), carrying.inv('Coins', 40).tick(1).build()],
             ctx => deposit(ctx, /^coins$/i, 60),
             {},
         );
         expect(result).toEqual({ ok: true, amountDeposited: 60, message: 'Deposited Coins x60' });
-        expect(sends[0]).toMatchObject({ amount: 60 });
+        expect(sends.map(a => (a.type === 'bankDeposit' ? a.amount : null))).toEqual([10, 10, 10, 10, 10, 10]);
     });
 
     test('an inventory item is deposited as given', async () => {
@@ -284,19 +288,12 @@ describe('deposit', () => {
         expect(sends.map(s => s.reason)).toEqual(['deposit Logs', 'deposit Oak logs']);
     });
 
-    test('one id failing does not stop the rest, and the total and failures are reported', async () => {
-        const stuck = carrying.inv('Logs', 0).inv('Oak logs', 0);
-        const { result, sends } = await runOp(
-            [carrying.build(), carrying.tick(1).build()],
-            ctx => deposit(ctx, /logs/i),
-            {
-                react: (a, s) =>
-                    a.type === 'bankDeposit' && s.inventory[a.slot]?.name === 'Oak logs'
-                        ? () => stuck.tick(2).build()
-                        : undefined,
-            },
-        );
-        expect(sends).toHaveLength(2);
+    test('one id failing does not stop the rest, is sent again once, and the total and failures are reported', async () => {
+        const { result, sends } = await runOp(carrying.series(1), ctx => deposit(ctx, /logs/i), {
+            react: (a, s) =>
+                a.type === 'bankDeposit' && s.inventory[a.slot]?.name === 'Oak logs' ? bankWorld(a, s) : undefined,
+        });
+        expect(sends.map(a => a.reason)).toEqual(['deposit Logs', 'deposit Oak logs', 'deposit Logs']);
         expect(result).toEqual({
             ok: false,
             reason: 'timeout',
@@ -335,7 +332,7 @@ describe('deposit', () => {
             amountDeposited: 0,
             message: 'Timeout waiting for Logs to be deposited',
         });
-        expect(driver.state().tick).toBe(BANK_TRANSFER_WAIT_TICKS);
+        expect(driver.state().tick).toBe(TRANSFER_ATTEMPTS * BANK_TRANSFER_WAIT_TICKS);
     });
 
     test('a refused send is send-failed', async () => {
@@ -350,7 +347,9 @@ describe('withdraw', () => {
         const { result, sends } = await runOp([opened.build(), got(opened, 3)], ctx => withdraw(ctx, /^bones$/i, 3));
         expect(result).toMatchObject({ ok: true, amountWithdrawn: 3, message: 'Withdrew Bones x3' });
         expect(result.ok && result.item?.name).toBe('Bones');
-        expect(sends).toEqual([{ type: 'bankWithdraw', slot: 0, amount: 3, reason: 'withdraw Bones' }]);
+        expect(sends).toEqual(
+            Array.from({ length: 3 }, () => ({ type: 'bankWithdraw', slot: 0, amount: 1, reason: 'withdraw Bones' })),
+        );
     });
 
     test("'all' asks for the whole stack; a slot number and a bank item work as targets", async () => {
@@ -378,10 +377,14 @@ describe('withdraw', () => {
             const { result, sends } = await run(25);
             expect(result).toMatchObject({ ok: true, amountWithdrawn: 25 });
             expect(sends.map(a => (a.type === 'bankWithdraw' ? [a.slot, a.amount] : null))).toEqual([
-                // The bank closes the gap when a slot empties, so each next slot is looked up afresh.
-                [0, 6],
-                [0, 10],
-                [0, 9],
+                // Every row's packets go together: all of the first two, then 9 of the third.
+                [0, -1],
+                [1, 10],
+                [2, 5],
+                [2, 1],
+                [2, 1],
+                [2, 1],
+                [2, 1],
             ]);
         });
 
@@ -412,7 +415,7 @@ describe('withdraw', () => {
                 ctx => withdraw(ctx, /^herb$/i, 25),
                 { react: firstOnly },
             );
-            expect(result).toMatchObject({ ok: false, reason: 'timeout', amountWithdrawn: 6 });
+            expect(result).toMatchObject({ ok: false, reason: 'timeout', amountWithdrawn: 15 });
         });
 
         test('a note withdrawal runs across the slots too', async () => {
@@ -429,7 +432,8 @@ describe('withdraw', () => {
                 { react: bankWorld },
             );
             expect(result).toMatchObject({ ok: true, amountWithdrawn: 12 });
-            expect(sends.filter(a => a.type === 'bankWithdraw')).toHaveLength(2);
+            // Notes of both ids are counted by one name, so the rows go one at a time: all 6, then 5 and 1.
+            expect(sends.filter(a => a.type === 'bankWithdraw')).toHaveLength(3);
         });
     });
 
@@ -451,7 +455,7 @@ describe('withdraw', () => {
             amountWithdrawn: 0,
             message: 'Timeout waiting for Bones to be withdrawn',
         });
-        expect(driver.state().tick).toBe(BANK_TRANSFER_WAIT_TICKS);
+        expect(driver.state().tick).toBe(TRANSFER_ATTEMPTS * BANK_TRANSFER_WAIT_TICKS);
     });
 
     test('a note withdrawal flips the toggle first and counts the note by name', async () => {
@@ -461,7 +465,7 @@ describe('withdraw', () => {
             withdraw(ctx, /bones/i, 3, { asNote: true }),
         );
         expect(result).toMatchObject({ ok: true, amountWithdrawn: 3 });
-        expect(sends.map(s => s.type)).toEqual(['clickComponent', 'bankWithdraw']);
+        expect(sends.map(s => s.type)).toEqual(['clickComponent', 'bankWithdraw', 'bankWithdraw', 'bankWithdraw']);
         expect(sends[0]).toMatchObject({ componentId: NOTE_COMPONENT });
     });
 
@@ -644,5 +648,147 @@ describe('withBank', () => {
         expect(r).toMatchObject({ kind: 'returned', value: { ok: false, reason: 'timeout' } });
         expect(sendsOf(driver)).toEqual(['Bank Bank booth', 'close bank']);
         expect(driver.state().bank.isOpen).toBe(false);
+    });
+});
+
+describe('packetAmounts', () => {
+    test('one press for a button amount, All for everything, else 10s, 5s and 1s, and X past ten packets', () => {
+        expect(packetAmounts(5, 100)).toEqual([5]);
+        expect(packetAmounts(7, 7)).toEqual([-1]);
+        expect(packetAmounts(17, 100)).toEqual([10, 5, 1, 1]);
+        expect(packetAmounts(700, 1000)).toEqual([700]);
+    });
+});
+
+const tripMoves = (w: World) => {
+    const s = w.build();
+    return [
+        { deposit: s.inventory.find(i => i.name === 'Logs')!, amount: 'all' as const },
+        { deposit: s.inventory.find(i => i.name === 'Oak logs')!, amount: 'all' as const },
+        { withdraw: s.bank.items.find(i => i.name === 'Bones')!, amount: 3 },
+    ];
+};
+
+const fourOfEach = (w: World) => w.build().bank.items.map(row => ({ withdraw: row, amount: 4 }));
+
+/** bankWorld, noting how many packets each tick was sent. */
+const counting = (perTick: Map<number, number>, react = bankWorld): TimelineOptions['react'] => {
+    return (a, st) => {
+        perTick.set(st.tick, (perTick.get(st.tick) ?? 0) + 1);
+        return react(a, st);
+    };
+};
+
+describe('transfer', () => {
+    test('a counted deposit over ten packets is one X press, which the client answers itself', async () => {
+        const pack = idle.bank([]).inv('Coins', 5000);
+        const coins = pack.build().inventory.find(i => i.name === 'Coins')!;
+        const { sends } = await runOp(pack.series(1), ctx => transfer(ctx, [{ deposit: coins, amount: 777 }]), {
+            react: bankWorld,
+        });
+        expect(sends[0]).toEqual({ type: 'bankDeposit', slot: coins.slot, amount: 777, reason: 'deposit Coins' });
+        expect(sends.every(a => a.type === 'bankDeposit')).toBe(true);
+    });
+    test('a withdrawal that fills the pack is one All, deposits ahead of it making the room', async () => {
+        const full = idle.bank([{ name: 'Copper ore', count: 100 }]);
+        let pack = full.inv('Logs', 2);
+        for (let i = 0; i < 4; i++) pack = pack.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        const s = pack.build();
+        const logs = s.inventory.find(i => i.name === 'Logs')!;
+        const { sends } = await runOp(
+            pack.series(1),
+            ctx =>
+                transfer(ctx, [
+                    { deposit: logs, amount: 'all' },
+                    { withdraw: s.bank.items[0]!, amount: 24 },
+                ]),
+            { react: bankWorld },
+        );
+        expect(sends.map(a => (a.type === 'bankWithdraw' || a.type === 'bankDeposit' ? a.amount : null))).toEqual([
+            -1, -1,
+        ]);
+    });
+
+    const trip = opened.inv('Logs', 3).inv('Oak logs', 1);
+    test('sends every move and the close together, confirms once and records the bank', async () => {
+        const noted: ReadonlyMap<string, number>[] = [];
+        const { result, sends, driver } = await runOp(
+            trip.series(1),
+            ctx =>
+                transfer({ ...ctx, state: ctx.state.bind(ctx), noteBank: c => noted.push(c) }, tripMoves(trip), {
+                    close: true,
+                }),
+            { react: bankWorld },
+        );
+        expect(result.map(r => r.ok)).toEqual([true, true, true]);
+        expect(sends.map(a => a.type)).toEqual([
+            'bankDeposit',
+            'bankDeposit',
+            'bankWithdraw',
+            'bankWithdraw',
+            'bankWithdraw',
+            'closeModal',
+        ]);
+        expect(driver.state().tick).toBe(1);
+        expect(driver.state().bank.isOpen).toBe(false);
+        expect(Object.fromEntries(noted[0]!)).toEqual({ Bones: 2, 'Copper ore': 20, Logs: 3, 'Oak logs': 1 });
+    });
+
+    test('only what is missing is sent again, once the inventory stands still', async () => {
+        let dropped = false;
+        const { result, sends } = await runOp(trip.series(1), ctx => transfer(ctx, tripMoves(trip)), {
+            react: (a, s) => {
+                if (a.type === 'bankWithdraw' && !dropped) {
+                    dropped = true;
+                    return undefined;
+                }
+                return bankWorld(a, s);
+            },
+        });
+        expect(result.map(r => r.ok)).toEqual([true, true, true]);
+        expect(sends.slice(5).map(a => a.reason)).toEqual(['withdraw Bones']);
+    });
+
+    // Six withdrawals of four ones: 24 packets, so five moves in the first send and the sixth with the close.
+    const rows = Array.from({ length: 6 }, (_, i) => ({ name: `Ore ${i}`, id: 30_000 + i, count: 100 }));
+    const many = idle.bank(rows);
+    test('over BATCH_PACKETS packets go in two sends, the close only with the last', async () => {
+        const perTick = new Map<number, number>();
+        const { result, sends, driver } = await runOp(
+            many.series(1),
+            ctx => transfer(ctx, fourOfEach(many), { close: true }),
+            { react: counting(perTick) },
+        );
+        expect(result.map(r => r.ok)).toEqual(Array(6).fill(true));
+        expect(sends).toHaveLength(25);
+        expect(sends.findIndex(a => a.type === 'closeModal')).toBe(24);
+        expect([...perTick.values()]).toEqual([20, 5]);
+        expect(driver.state().tick).toBe(2);
+    });
+
+    test('a send of what had not gone yet is not a resend: a lost packet is still sent once more', async () => {
+        let dropped = false;
+        const perTick = new Map<number, number>();
+        const { result } = await runOp(many.series(1), ctx => transfer(ctx, fourOfEach(many)), {
+            react: counting(perTick, (a, s) => {
+                if (a.type === 'bankWithdraw' && !dropped) {
+                    dropped = true;
+                    return undefined;
+                }
+                return bankWorld(a, s);
+            }),
+        });
+        expect(result.map(r => r.ok)).toEqual(Array(6).fill(true));
+        expect([...perTick.values()]).toEqual([20, 4, 1]);
+    });
+
+    test('a move the game refuses is not sent again', async () => {
+        const full = trip.tick(1).message("You don't have enough inventory space.");
+        const { result, sends, driver } = await runOp([trip.build(), full.build()], ctx =>
+            transfer(ctx, tripMoves(trip)),
+        );
+        expect(result.every(r => !r.ok && r.reason === 'timeout')).toBe(true);
+        expect(sends).toHaveLength(5);
+        expect(driver.state().tick).toBeLessThan(BANK_TRANSFER_WAIT_TICKS);
     });
 });

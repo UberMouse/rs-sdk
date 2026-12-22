@@ -9,6 +9,8 @@ export interface BankMemory {
     observe(s: BotWorldState): BotWorldState;
     /** Item name -> count as last seen open; null before the bank has been seen open (or a record given). */
     counts(): ReadonlyMap<string, number> | null;
+    /** Takes `counts` as the bank's contents: an op that shut the bank behind its moves worked them out. */
+    note(counts: ReadonlyMap<string, number>): void;
 }
 
 /** A bank memory, starting from `record` (the counts as last seen open before), or from nothing. */
@@ -45,7 +47,10 @@ export function bankMemory(record: ReadonlyMap<string, number> | null = null): B
         counts = next;
         return s;
     };
-    return { observe, counts: () => counts };
+    const note = (next: ReadonlyMap<string, number>) => {
+        counts = next;
+    };
+    return { observe, counts: () => counts, note };
 }
 
 /** `d` with every state it hands out observed by `memory`. */
@@ -56,5 +61,9 @@ export const watchBank = (d: Driver, memory: BankMemory): Driver => ({
     scan: radius => d.scan(radius),
     log: (msg, data) => d.log(msg, data),
     screenshot: label => d.screenshot(label),
+    noteBank: counts => {
+        memory.note(counts);
+        d.noteBank?.(counts);
+    },
     now: () => d.now(),
 });

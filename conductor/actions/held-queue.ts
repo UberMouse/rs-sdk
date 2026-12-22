@@ -1,7 +1,7 @@
 // Not ported: sdk/actions.ts has no held-item queue method; closest upstream is useItemOnLoc @ d898a7f39.
 // Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, a herb
-// into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent a few together
-// instead of one op waiting for each: about one use a tick. A HeldQueue is worked in two places: while the bot runs
+// into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent together instead of
+// one op waiting for each: a whole pack at once standing still, a few a round on a walk. A HeldQueue is worked in two places: while the bot runs
 // (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
 // ticks: learnings/walking.md) and standing still (`workQueue`).
 //
@@ -27,7 +27,7 @@
 // walk's new click restarts it (`walked`), and a walk asks for long legs (`wantsLongLegs`).
 import { resolveSkillDialogProduct } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
-import { log, type Op, send, wait } from '../core/op';
+import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
 import { findSkill } from '../lib/util';
 import type { ActionContext } from './context';
 import { isSkillMenu } from './dismiss';
@@ -61,12 +61,18 @@ export interface HeldRecipe {
 }
 
 /**
- * Uses sent a round, all on one tick. The next round waits for the inventory to change: 2 ticks after the sends where the
- * state is a tick late (lib/state-lag.ts), so about one use a tick, standing or walking (200 ms ticks; 400 ms untested),
+ * Uses sent a round walking, all on one tick. The next round waits for the inventory to change: 2 ticks after the sends
+ * where the state is a tick late (lib/state-lag.ts), so about one use a tick (200 ms ticks; 400 ms untested),
  * and by the same count two a tick where it is not (unmeasured). The server itself took two a tick for every kind
  * measured; five is its cap on a player's packets a tick, which the walk's own sends share (learnings/walking.md).
  */
 export const HELD_PER_ROUND = 2;
+/**
+ * Uses sent a round standing still out of combat: all the pack allows, together. No walk click shares the server's
+ * five a tick, so it reads five a tick in order and the rest wait their turn: 14 potions in three ticks. In combat a
+ * round is PACKETS_A_TICK, so a guard's eat, prayer or walk waits at most a tick behind it.
+ */
+export const HELD_STANDING_PER_ROUND = 28;
 /**
  * Ticks the inventory gets to show the last sends before they count as missed: the server handles them on its next
  * tick, and the state shows that then or a tick later (lib/state-lag.ts).
@@ -158,8 +164,11 @@ function clean(herb: InventoryItem): BotAction | undefined {
 
 /** The recipes one run works, and whether the game still takes them. */
 export class HeldQueue {
-    /** The last sends not yet seen to change the inventory. */
-    private sent: { tick: number; signature: string } | null = null;
+    /**
+     * The last sends not yet seen to change the inventory, or (standing, a round read over several ticks) still
+     * changing it: `last` follows the changes.
+     */
+    private sent: { tick: number; signature: string; last: string } | null = null;
     private misses = 0;
     /** The last send the client refused since the inventory last changed, for the stop log. */
     private refused: string | null = null;
@@ -215,8 +224,14 @@ export class HeldQueue {
         if (this.making && (yield* this.stepMaking(s))) return;
         const now = signature(s);
         if (this.sent) {
-            // Any change counts as the round landed. A state can show only its first use: the second is then sent
-            // again, and the client or the server refuses it (each slot is checked by obj id). Harmless: no item moves.
+            // A standing round takes the server several ticks: it has landed once the inventory stands a tick.
+            if (now !== this.sent.last) {
+                this.sent.last = now;
+                if (!leg) return;
+            }
+            // Any change counts as the round landed (on a walk at once, standing once it stands a tick). A state can
+            // show only part of the round: the rest is then sent again, and the client or the server refuses it (each
+            // slot is checked by obj id). Harmless: no item moves.
             if (now !== this.sent.signature) {
                 this.misses = 0;
                 this.refused = null;
@@ -227,14 +242,13 @@ export class HeldQueue {
         }
         const make = this.canMake(s) ? ready(s, this.recipes, 'make') : undefined;
         // A drop would end a make: it waits for the make to be done.
-        const uses = nextUses(s, make ? this.recipes.filter(r => !r.drop) : this.recipes, HELD_PER_ROUND);
+        const usable = make ? this.recipes.filter(r => !r.drop) : this.recipes;
+        const standing = s.player?.combat.inCombat ? PACKETS_A_TICK : HELD_STANDING_PER_ROUND;
+        const uses = nextUses(s, usable, leg ? HELD_PER_ROUND : standing);
         // Noted before the sends, so a run cancelled between them does not send the same uses again at once.
         if (uses.length > 0) {
-            this.sent = { tick: s.tick, signature: now };
-            for (const use of uses) {
-                const r = yield* send(use);
-                if (!r.success) this.refused = r.message;
-            }
+            this.sent = { tick: s.tick, signature: now, last: now };
+            for (const r of yield* sendAll(uses)) if (!r.success) this.refused = r.message;
             return;
         }
         if (make) {
@@ -246,7 +260,7 @@ export class HeldQueue {
         if (!cast?.cast) return;
         const item = held(s, cast.use)!;
         this.busyUntil = s.tick + cast.cast.hold;
-        this.sent = { tick: s.tick, signature: now };
+        this.sent = { tick: s.tick, signature: now, last: now };
         yield* send({
             type: 'spellOnItem',
             slot: item.slot,

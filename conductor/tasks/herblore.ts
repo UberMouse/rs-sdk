@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { HELD_PER_ROUND, HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
+import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../actions/herblore';
 import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
@@ -353,7 +353,7 @@ export default defineTask({
     description:
         'Trains Herblore on herbs and secondaries the pack already holds; a plan around it banks and withdraws. ' +
         'It cleans grimy herbs, puts clean herbs on Vials of water and adds secondaries to unfinished potions, as `mode` says. ' +
-        `Uses are sent ${HELD_PER_ROUND} at a time, about one a tick, with no make menu. ` +
+        'Uses are all sent at once (the server takes five a tick), with no make menu. ' +
         'Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
     rules: [
         '`pairs` belongs to `mode` "finish" or "all".',
@@ -383,7 +383,7 @@ export default defineTask({
 
     steps: [
         {
-            // A round of uses at a time, about one a tick. When the game takes none of them the queue stops, and the
+            // Every use the pack allows, sent together. When the game takes none of them the queue stops, and the
             // steps below do the rest one at a time, each reading the game's refusal, which the run then ends with.
             name: 'work',
             when: ctx => queueOf(ctx).hasWork(ctx.state()),

@@ -74,6 +74,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
      * open.
      */
     bank?(item: string): number;
+    /** Records the bank's contents as an op worked them out (ActionContext.noteBank). */
+    noteBank?(counts: ReadonlyMap<string, number>): void;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
     readonly carry?: HeldQueue;
     /**

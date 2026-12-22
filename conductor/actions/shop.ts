@@ -1,6 +1,9 @@
 // Ported from sdk/actions.ts openShop, closeShop, buyFromShop, sellToShop @ 4c2069cc0
 // withShop is withModal (modal.ts) over openShop and closeShop, so an abort closes the shop before the guard's
 // work runs. closeShop takes its per-attempt wait as a parameter so that close fits the interpreter's cleanup cap.
+// buy is buyAll of one order: upstream waits for each Buy-10/5/1 packet; here the packets of any number of items
+// go together, at most BATCH_PACKETS a send (the server reads five a tick), each send is confirmed from the
+// inventory, only what is missing is sent again, and the shop can be closed with the last send.
 // sell 'all' is the counted sale with the amount the shop lists at the start (Sell-10/5/1 packets).
 import {
     classifyQuantity,
@@ -11,10 +14,11 @@ import {
     shortestNameMatch,
     validateActionQuantity,
 } from '../../sdk/action-quantity';
-import type { BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
+import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
-import { send, ticks, wait } from '../core/op';
-import { countItemId, TICK_MS } from '../lib/util';
+import { BATCH_PACKETS, send, sendAll, ticks, wait } from '../core/op';
+import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
+import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from './modal';
@@ -31,7 +35,6 @@ export const SELL_ALL_PACKET_WAIT_TICKS = Math.ceil(3000 / TICK_MS);
 export const SHOP_DEADLINE_TICKS = Math.ceil(SHOP_ACTION_DEADLINE_MS / TICK_MS);
 
 const CANT_SELL = /can't sell this item/i;
-const INVENTORY_SLOTS = 28;
 
 export type OpenShopResult =
     | { ok: true; message: string }
@@ -178,19 +181,41 @@ const resolveShopItem = (target: ShopItem | InventoryItem | string | RegExp, ite
         ? (items.find(i => i.id === target.id) ?? null)
         : shortestNameMatch(items, target);
 
-/**
- * Buys `amount` of a shop item (a shop item, or the shortest-named match of a name or pattern) in
- * Buy-10/5/1 packets, each waiting for the inventory count to rise. Success needs the full amount: a
- * short fill (out of stock, out of coins, a full inventory) is `partial-fill`, or `timeout` when none
- * arrived; a shop that closes before the full amount arrived is `shop-not-open`, with what had. A line
- * with no stock on the shelf is `out-of-stock` and a full inventory with no stack of the item
- * `no-inventory-space`, both before any send.
- */
-export function* buy(ctx: ActionContext, target: ShopItem | string | RegExp, amount = 1): Op<BuyResult> {
+/** Sends in a row that bought nothing before the purchase is given up: the first, and one more. */
+export const SHOP_ATTEMPTS = 2;
+/** shop.rs2 buy_item: why less was bought than asked. Sending it again would get the same answer. */
+const BUY_REFUSED = /enough coins|run out of stock|enough inventory space/i;
+
+/** One line of a purchase: a shop item (or the shortest-named match of a name or pattern) and how many. */
+export interface Order {
+    target: ShopItem | string | RegExp;
+    amount: number;
+}
+
+export interface BuyOptions {
+    /**
+     * Close the shop behind the last packet, in the same tick, and confirm with it shut. `target` is withShop's, to
+     * open it again should something be missing.
+     */
+    close?: { target: NearbyNpc | string | RegExp | undefined };
+}
+
+/** An order being bought. */
+interface Buying {
+    id: number;
+    name: string;
+    requested: number;
+    before: number;
+    /** Why the last packet did not leave the client. */
+    refusedSend: string | null;
+}
+
+const boughtIn = (s: BotWorldState, b: Buying) => Math.max(0, countItemId(s, b.id) - b.before);
+
+/** The order's line in the open shop, or the failure that stops it before anything is sent. */
+function prepareOrder(s: BotWorldState, { target, amount }: Order): Buying | Extract<BuyResult, { ok: false }> {
     const valid = validateActionQuantity(amount, { max: MAX_SHOP_ACTION_QUANTITY });
     if (!valid.valid) return { ok: false, reason: 'invalid-amount', amountBought: 0, message: valid.message };
-    const requested = valid.amount;
-    let s = ctx.state();
     if (!s.shop.isOpen) return { ok: false, ...SHOP_NOT_OPEN, amountBought: 0 };
     const shopItem = resolveShopItem(target, s.shop.shopItems);
     if (!shopItem) {
@@ -216,54 +241,130 @@ export function* buy(ctx: ActionContext, target: ShopItem | string | RegExp, amo
             message: `No inventory space to buy ${name}`,
         };
     }
+    return { id, name, requested: valid.amount, before: countItemId(s, id), refusedSend: null };
+}
 
-    // Counted from the inventory, which a closed shop still publishes.
-    const totalBefore = countItemId(s, id);
-    const deadline = s.tick + SHOP_DEADLINE_TICKS;
-    // What the trade came to as of `st`; `idle` says why nothing arrived, if nothing did.
-    const outcome = (st: BotWorldState, idle: { reason: 'send-failed' | 'timeout'; message: string }): BuyResult => {
-        const amountBought = Math.max(0, countItemId(st, id) - totalBefore);
-        const quantity = classifyQuantity(requested, amountBought);
-        if (quantity.complete) {
-            return {
-                ok: true,
-                amountBought,
-                item: st.inventory.find(i => i.id === id),
-                message: `Bought ${name} x${amountBought}`,
-            };
+/** The next round's packets: what is missing of each order in turn, as 10s, 5s and 1s, up to `limit`. */
+function buyPackets(s: BotWorldState, buying: readonly Buying[], limit: number): { b: Buying; action: BotAction }[] {
+    const out: { b: Buying; action: BotAction }[] = [];
+    for (const b of buying) {
+        const line = s.shop.shopItems.find(i => i.id === b.id);
+        if (!line) continue;
+        for (let left = b.requested - boughtIn(s, b); left > 0 && out.length < limit;) {
+            const step = nextShopStep(left);
+            out.push({ b, action: { type: 'shopBuy', slot: line.slot, amount: step, reason: `buy ${b.name}` } });
+            left -= step;
         }
-        if (!st.shop.isOpen) {
-            const closed = `Shop closed with ${name} x${amountBought} of ${requested} bought`;
-            return { ok: false, reason: 'shop-not-open', amountBought, message: closed };
-        }
-        const short = `Bought ${name} x${amountBought} of ${requested} requested`;
-        if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short };
-        return { ok: false, reason: idle.reason, amountBought, message: idle.message };
-    };
-    const noPackets = { reason: 'timeout', message: `Bought ${name} x0 of ${requested} requested` } as const;
-
-    let remaining = requested;
-    let packets = 0;
-    while (remaining > 0 && packets < MAX_SHOP_ACTION_PACKETS && s.tick < deadline) {
-        const step = nextShopStep(remaining);
-        const countBefore = countItemId(s, id);
-        const sent = yield* send({ type: 'shopBuy', slot: shopItem.slot, amount: step, reason: `buy ${name}` });
-        if (!sent.success) return outcome(s, { reason: 'send-failed', message: sent.message });
-        packets++;
-        const w = yield* wait(
-            `buy ${name}`,
-            st => countItemId(st, id) > countBefore || !st.shop.isOpen,
-            SHOP_PACKET_WAIT_TICKS,
-        );
-        s = w.state;
-        if (!s.shop.isOpen) return outcome(s, noPackets);
-        if (w.kind === 'timeout') {
-            const why = `Failed to buy ${name} (no coins, out of stock, or full inventory?)`;
-            return outcome(s, { reason: 'timeout', message: why });
-        }
-        remaining -= step;
     }
-    return outcome(s, noPackets);
+    return out;
+}
+
+/** What an order came to as of `s`. */
+function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
+    const amountBought = boughtIn(s, b);
+    const quantity = classifyQuantity(b.requested, amountBought);
+    if (quantity.complete) {
+        return {
+            ok: true,
+            amountBought,
+            item: s.inventory.find(i => i.id === b.id),
+            message: `Bought ${b.name} x${amountBought}`,
+        };
+    }
+    if (shut) {
+        const closed = `Shop closed with ${b.name} x${amountBought} of ${b.requested} bought`;
+        return { ok: false, reason: 'shop-not-open', amountBought, message: closed };
+    }
+    const short = `Bought ${b.name} x${amountBought} of ${b.requested} requested`;
+    if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short };
+    if (b.refusedSend !== null) return { ok: false, reason: 'send-failed', amountBought, message: b.refusedSend };
+    const why = `Failed to buy ${b.name} (no coins, out of stock, or full inventory?)`;
+    return { ok: false, reason: 'timeout', amountBought, message: why };
+}
+
+/**
+ * Buys every order with the shop open, sending their Buy-10/5/1 packets together, at most BATCH_PACKETS at a time,
+ * and confirming each send from the inventory; what is missing when nothing more arrives is sent again,
+ * unless the game said why not. Each order names a different item. The results are buy's, in the order of `orders`;
+ * an order with nothing to send (not stocked, out of stock, no room) is answered at once and the rest still go.
+ */
+export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyOptions = {}): Op<BuyResult[]> {
+    let s = ctx.state();
+    const lines = orders.map(o => prepareOrder(s, o));
+    const buying = lines.filter((l): l is Buying => 'id' in l);
+    const cursor = messageCursor(s);
+    const refused = (st: BotWorldState) => messageSince(st, cursor, BUY_REFUSED) !== null;
+    const complete = (st: BotWorldState) => buying.every(b => boughtIn(st, b) >= b.requested);
+    const deadline = s.tick + SHOP_DEADLINE_TICKS;
+    /** The shop shut under us: not by a close of our own. */
+    let shut = false;
+    let closing = false;
+    let empty = 0;
+    let packets = 0;
+    while (!complete(s) && packets < MAX_SHOP_ACTION_PACKETS && s.tick < deadline) {
+        if (!s.shop.isOpen) {
+            if (!closing) break;
+            const again = yield* openShop(ctx, opts.close?.target);
+            if (!again.ok) break;
+            s = ctx.state();
+        }
+        const limit = Math.min(BATCH_PACKETS, MAX_SHOP_ACTION_PACKETS - packets);
+        const round = buyPackets(s, buying, limit);
+        if (round.length === 0) break;
+        packets += round.length;
+        /** What each order holds once this send has landed. */
+        const due = buying.map(b => {
+            const steps = round.filter(p => p.b === b);
+            const amount = steps.reduce((n, p) => n + (p.action.type === 'shopBuy' ? p.action.amount : 0), 0);
+            return { b, held: boughtIn(s, b) + amount };
+        });
+        const landed = (st: BotWorldState) => due.every(d => boughtIn(st, d.b) >= d.held);
+        // The close goes behind the send that asks for the last of it.
+        closing = !!opts.close && due.every(d => d.held >= d.b.requested);
+        const close: BotAction[] = closing ? [{ type: 'closeShop', reason: 'close shop' }] : [];
+        const results = yield* sendAll([...round.map(p => p.action), ...close]);
+        for (const [i, p] of round.entries()) if (!results[i]!.success) p.b.refusedSend = results[i]!.message;
+        if (round.every((_, i) => !results[i]!.success)) {
+            s = ctx.state();
+            break;
+        }
+
+        const progress = (st: BotWorldState) => buying.map(b => boughtIn(st, b)).join();
+        const unmoved = progress(s);
+        const w = yield* confirmBatch(ctx, {
+            label: `buy ${buying.map(b => b.name).join(', ')}`,
+            packets: round.length,
+            before: s,
+            progress,
+            done: (st, moved) =>
+                closing
+                    ? complete(st) && shopClosed(st)
+                    : landed(st) ||
+                      !st.shop.isOpen ||
+                      // One packet buys what it can at once: nothing more of it is coming.
+                      (round.length === 1 && moved),
+            refused,
+            packetWait: SHOP_PACKET_WAIT_TICKS,
+        });
+        s = w.state;
+        if (refused(s) || (round.length === 1 && progress(s) !== unmoved && !complete(s))) break;
+        empty = progress(s) === unmoved ? empty + 1 : 0;
+        if (empty >= SHOP_ATTEMPTS) break;
+    }
+    if (!closing && !s.shop.isOpen) shut = true;
+    return lines.map(l => ('id' in l ? buyResult(s, l, shut) : l));
+}
+
+/**
+ * Buys `amount` of a shop item (a shop item, or the shortest-named match of a name or pattern): buyAll of one order.
+ * Success needs the full amount: a short fill (out of stock, out of coins, a full inventory) is `partial-fill`, or
+ * `timeout` when none arrived; a shop that closes before the full amount arrived is `shop-not-open`, with what had.
+ * A line with no stock on the shelf is `out-of-stock` and a full inventory with no stack of the item
+ * `no-inventory-space`, both before any send.
+ */
+export function* buy(ctx: ActionContext, target: ShopItem | string | RegExp, amount = 1): Op<BuyResult> {
+    const [result] = yield* buyAll(ctx, [{ target, amount }]);
+    return result!;
 }
 
 /** How a "can't sell" game message reads for an item, in upstream's (sellToShop's) wording. */

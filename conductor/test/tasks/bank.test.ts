@@ -114,7 +114,8 @@ describe('bank: the trip', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe('finish: all 2 bank operations made');
-        expect(r.sends).toEqual([OPEN, 'deposit Logs', 'withdraw Bones', CLOSE]);
+        // Everything goes in one send: three Withdraw-1s make the 3, and the close is behind them.
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', ...Array(3).fill('withdraw Bones'), CLOSE]);
         expect(r.steps).toEqual(['operate', 'finish']);
         expect(r.result.inventoryDelta).toEqual({ Logs: -2, Bones: 3 });
         expect(logged(r)).toEqual(['deposit Logs: Deposited Logs x2', 'withdraw Bones x3: Withdrew Bones x3']);
@@ -452,7 +453,8 @@ describe('bank: failures', () => {
         expect(r.result.reason).toBe(
             'operate: deposit Logs failed (timeout): Timeout waiting for Logs to be deposited',
         );
-        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE]);
+        // Nothing moved, so the bank is opened again and it is sent once more.
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE, OPEN, 'deposit Logs', CLOSE]);
     });
 
     test('a depositAllExcept item that does not land fails the run naming it', async () => {
@@ -464,7 +466,8 @@ describe('bank: failures', () => {
         expect(r.result.reason).toBe(
             'operate: deposit Logs failed (timeout): Timeout waiting for Logs to be deposited',
         );
-        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE]);
+        const round = ['deposit Logs', 'deposit Shrimps', CLOSE];
+        expect(r.sends).toEqual([OPEN, ...round, OPEN, ...round]);
     });
 
     test('asking for more than the bank holds fails before withdrawing, with the bank closed', async () => {
@@ -501,7 +504,7 @@ describe('bank: failures', () => {
             react,
         });
         expect(r.result.status).toBe('done');
-        expect(sentAs(r, 'withdraw Bones')).toMatchObject([{ amount: 3 }]);
+        expect(sentAs(r, 'withdraw Bones')).toMatchObject(Array.from({ length: 3 }, () => ({ amount: 1 })));
         expect(sentAs(r, 'withdraw Copper ore')).toEqual([]);
         expect(logged(r)).toContain('withdraw Copper ore x9 (up to): skipped, the shared total of 3 is held');
     });
@@ -560,7 +563,7 @@ describe('bank: failures', () => {
             react,
         });
         expect(r.result.status).toBe('done');
-        expect(sentAs(r, 'withdraw Copper ore')).toMatchObject([{ amount: 3 }]);
+        expect(sentAs(r, 'withdraw Copper ore')).toMatchObject([{ amount: -1 }]);
         expect(r.result.reason).toBe('finish: all 1 bank operations made; up to: Copper ore 3/8');
     });
 
@@ -611,7 +614,7 @@ describe('bank: failures', () => {
                 timeline: standing.inv('Logs', 25).series(1),
                 react,
             });
-            expect(sentAs(r, 'withdraw Copper ore')).toMatchObject([{ amount: 3 }]);
+            expect(sentAs(r, 'withdraw Copper ore')).toMatchObject([{ amount: -1 }]);
         });
     });
 
@@ -633,7 +636,8 @@ describe('bank: failures', () => {
         expect(r.result.reason).toBe(
             'operate: withdraw Bones x3 failed (timeout, got 0): Timeout waiting for Bones to be withdrawn',
         );
-        expect(r.sends).toEqual([OPEN, 'withdraw Bones', CLOSE]);
+        const round = [...Array(3).fill('withdraw Bones'), CLOSE];
+        expect(r.sends).toEqual([OPEN, ...round, OPEN, ...round]);
     });
 
     test('a bank that will not close once the operations are made fails the run', async () => {
@@ -743,7 +747,8 @@ describe('bank: guards', () => {
             'deposit Bones',
             CLOSE,
         ]);
-        expect(r.result.stepRuns).toEqual({ operate: 2, 'interrupt:low-hp': 1, finish: 1 });
+        // The bank is already shut when HP is seen low, so the guard looks a second time while the eat lands.
+        expect(r.result.stepRuns).toEqual({ operate: 2, 'interrupt:low-hp': 2, finish: 1 });
         expect(r.result.inventoryDelta).toEqual({ Logs: -2, Bones: -1, Shrimps: -1 });
     });
 
@@ -757,7 +762,7 @@ describe('bank: guards', () => {
                 react,
             });
             expect(r.result.status).toBe('done');
-            expect(r.sends).toEqual(RESUMED.toSpliced(1, 0, 'deposit Logs'));
+            expect(r.sends).toEqual(RESUMED.toSpliced(1, 0, 'deposit Logs', 'deposit Logs'));
             expect(r.result.inventoryDelta).toEqual({ Logs: -2, Shrimps: -1 });
             expect(logged(r)).toContain('deposit Logs: 2 already deposited before the step was cut off');
         });
@@ -781,7 +786,7 @@ describe('bank: guards', () => {
             });
             expect(r.result.status).toBe('done');
             expect(r.result.reason).toBe('finish: all 1 bank operations made');
-            expect(r.sends).toEqual(RESUMED.toSpliced(1, 0, 'withdraw Bones'));
+            expect(r.sends).toEqual(RESUMED.toSpliced(1, 0, ...Array(3).fill('withdraw Bones')));
             expect(r.result.inventoryDelta).toEqual({ Bones: 3, Shrimps: -1 });
             expect(logged(r)).toContain('withdraw Bones x3: 3 already withdrawn before the step was cut off');
         });
@@ -815,13 +820,17 @@ describe('bank: guards', () => {
                     ? react({ ...action, amount: 1 }, state)
                     : react(action, state);
             const r = await simulate(bank, {
-                params: { withdraw: [{ item: 'Bones', count: 3 }] },
-                timeline: hurtOnLanding(carrying),
+                params: { withdraw: [{ item: 'Bones', count: 5, upTo: true }] },
+                timeline: hurtOnLanding(carrying.bank(false)),
                 react: firstMovesOne,
             });
             expect(r.result.status).toBe('done');
-            expect(sentAs(r, 'withdraw Bones')).toMatchObject([{ amount: 3 }, { amount: 2 }]);
-            expect(r.result.inventoryDelta).toEqual({ Bones: 3, Shrimps: -1 });
+            // Withdraw-5 moves one before the abort; the rest is then made up of 1s.
+            expect(sentAs(r, 'withdraw Bones')).toMatchObject([
+                { amount: 5 },
+                ...Array.from({ length: 4 }, () => ({ amount: 1 })),
+            ]);
+            expect(r.result.inventoryDelta).toEqual({ Bones: 5, Shrimps: -1 });
         });
     });
 
@@ -834,7 +843,7 @@ describe('bank: guards', () => {
             react,
         });
         expect(r.result.status).toBe('done');
-        expect(r.sends).toEqual([OPEN, 'deposit Logs', 'continue dialog', CLOSE]);
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE, 'continue dialog']);
         expect(r.result.stepRuns).toEqual({ operate: 1, 'interrupt:dialog': 1, finish: 1 });
     });
 
@@ -915,7 +924,7 @@ describe('bank: kit', () => {
             standing.inv('Coins', 120, { id: 995 }).inv('Knife', 1),
         );
         expect(r.result.status).toBe('done');
-        expect(r.sends).toEqual([OPEN, 'withdraw Coins', 'withdraw Steel axe', CLOSE]);
+        expect(r.sends).toEqual([OPEN, ...Array(8).fill('withdraw Coins'), 'withdraw Steel axe', CLOSE]);
         expect(r.result.inventoryDelta).toEqual({ Coins: 80, 'Steel axe': 1 });
     });
 
@@ -989,7 +998,7 @@ describe('bank: kit', () => {
         let full = standing;
         for (let i = 0; i < 28; i++) full = full.inv(`Junk ${i}`, 1, { id: 20_000 + i });
         const r = await run([{ item: '^Coins$', count: 100 }], full);
-        expect(r.sends).toEqual([OPEN, 'deposit Junk 27', 'withdraw Coins', CLOSE]);
+        expect(r.sends).toEqual([OPEN, 'deposit Junk 27', ...Array(10).fill('withdraw Coins'), CLOSE]);
     });
 
     test('kit alone is an operation: the empty-params refusal names it', async () => {
@@ -1055,7 +1064,7 @@ describe('bank: withdraw by id', () => {
         expect(r.result.status).toBe('done');
         expect(held(r)).toEqual({ 99: 2, 103: 3 });
         // The whole amount over the rows, not the last row's alone.
-        expect(logged(r)[0]).toStartWith(`withdraw ${UNF} x5: Withdrew 5 of 5 (last row: `);
+        expect(logged(r)[0]).toBe(`withdraw ${UNF} x5: Withdrew ${UNF} x5 across 2 bank slots`);
     });
 
     test('counts only those ids as banked: short fails, up to takes what there is', async () => {
@@ -1065,5 +1074,18 @@ describe('bank: withdraw by id', () => {
         const none = await take({ ids: [111], count: 5, upTo: true });
         expect(none.result.reason).toContain('skipped (bank held none)');
         expect(held(none)).toEqual({});
+    });
+});
+
+describe('bank: a trip in one send', () => {
+    test('a deposit and a withdrawal of one item go in two sends, so the bank has the deposit before it is taken', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, deposit: [{ item: 'Logs' }], withdraw: [{ item: 'Logs', count: 1, upTo: true }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', 'withdraw Logs', CLOSE]);
+        expect(r.result.inventoryDelta).toEqual({ Logs: -1 });
     });
 });

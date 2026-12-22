@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { BotActions } from '../../../../sdk/actions';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
-import { buy, closeShop, openShop, sell, withShop } from '../../../actions/shop';
+import { buy, buyAll, closeShop, openShop, sell, withShop } from '../../../actions/shop';
 import { log } from '../../../core/op';
 import { countItems } from '../../../lib/util';
 import { withFixtureBot } from '../harness';
@@ -173,6 +173,32 @@ test(
             expect(method).toMatchObject({ success: false });
             const op = await runLive(sdk, ctx => openShop(ctx, /^aubury$/i));
             expect(op).toEqual({ ok: false, reason: 'npc-not-found', message: method.message });
+        });
+    },
+    TIMEOUT_MS,
+);
+
+// Both orders go in one send, the close behind them: the server takes five packets a tick, and the second order's
+// refusal ("You don't have enough coins.") must come back as that order's partial fill, not the first's.
+test(
+    'buyAll buys several kinds in one send, reports the short one and closes the shop',
+    async () => {
+        await withFixtureBot(FIXTURE, async ({ sdk }) => {
+            expect((await runLive(sdk, ctx => openShop(ctx, BOB_NAME))).ok).toBe(true);
+            const [axes, dear] = await runLive(sdk, ctx =>
+                buyAll(
+                    ctx,
+                    [
+                        { target: AXE, amount: 2 },
+                        { target: /^mithril battleaxe$/i, amount: 5 },
+                    ],
+                    { close: { target: BOB_NAME } },
+                ),
+            );
+            expect(axes).toMatchObject({ ok: true, amountBought: 2 });
+            expect(dear).toMatchObject({ ok: false, amountBought: 0 });
+            expect(shopOpen(sdk)).toBe(false);
+            expect(countItems(sdk.getState()!, AXE)).toBe(2);
         });
     },
     TIMEOUT_MS,

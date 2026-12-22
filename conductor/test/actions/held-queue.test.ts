@@ -18,7 +18,7 @@ import { seenOpen } from '../../actions/walk/doors';
 import { longLegs } from '../../actions/walk/plane';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
-import { wait } from '../../core/op';
+import { PACKETS_A_TICK, wait } from '../../core/op';
 import { door, fakePaths, straightPaths } from '../paths';
 import { consume, walking } from '../react';
 import { world } from '../world';
@@ -152,21 +152,32 @@ const assemble = (action: BotAction): Effect | undefined => {
         return { ...s, inventory };
     };
 };
-const stacks = () =>
+const stacks = (n = 6000) =>
     pack([
-        [FEATHER, 6000],
-        [SHAFT, 6000],
+        [FEATHER, n],
+        [SHAFT, n],
     ]);
 
 describe('workQueue', () => {
-    test('makes everything two a round, both stages, losing nothing', async () => {
+    test('sends every use the pack allows at once, both stages, losing nothing', async () => {
         const s = pack([HERB, HERB, HERB, HERB, WATER, WATER, WATER, WATER, GRASS, GRASS, GRASS, GRASS, JUNK]);
         const r = await standing([s], [FINISH, MIX]);
         expect(ids(r.driver.state())).toEqual([POTION, POTION, POTION, POTION, JUNK]);
         expect(r.sentAt).toHaveLength(8);
-        // Two uses in each of four rounds, a tick apart here: this scripted world shows a use the next tick.
-        expect(new Set(r.sentAt).size).toBe(4);
+        // One round a stage: the herbs into water, then the grass into what that made.
+        expect(new Set(r.sentAt).size).toBe(2);
         expect(r.logs).toEqual([]);
+    });
+
+    test('in combat a round is one tick of the server reading, so a guard waits at most a tick behind it', async () => {
+        const ids6 = [...Array<number>(6).fill(HERB), ...Array<number>(6).fill(WATER)];
+        const perTick = async (inCombat: boolean) => {
+            const r = await standing([pack(ids6, 50, world().player({ inCombat }))], [MIX]);
+            expect(ids(r.driver.state())).toEqual(Array(6).fill(UNF));
+            return [...new Set(r.sentAt)].map(t => r.sentAt.filter(x => x === t).length);
+        };
+        expect(await perTick(false)).toEqual([6]);
+        expect(await perTick(true)).toEqual([PACKETS_A_TICK, 1]);
     });
 
     test('stops with a log when the game takes nothing, the items still held', async () => {
@@ -187,8 +198,8 @@ describe('workQueue', () => {
     });
 
     test('works stacks that need hundreds of uses to the end, past the stall bound', async () => {
-        const r = await standing([stacks()], [FEATHERS], assemble);
-        expect(r.sentAt).toHaveLength(400);
+        const r = await standing([stacks(90_000)], [FEATHERS], assemble);
+        expect(r.sentAt).toHaveLength(6000);
         expect(r.sentAt.at(-1)! - r.sentAt[0]!).toBeGreaterThan(HELD_STALL_TICKS);
         expect(ids(r.driver.state())).toEqual([POTION]);
         expect(r.logs).toEqual([]);
@@ -196,7 +207,7 @@ describe('workQueue', () => {
 
     test('returns with the queue still going when the step budget runs low, and the next call finishes', async () => {
         const queue = new HeldQueue([FEATHERS]);
-        const driver: TimelineDriver = new TimelineDriver([stacks()], { react: assemble });
+        const driver: TimelineDriver = new TimelineDriver([stacks(60_000)], { react: assemble });
         const budget = 50;
         const ctx = { state: () => driver.state(), stepTicksLeft: () => budget - driver.state().tick };
         await interpret(workQueue(ctx, queue), { driver });

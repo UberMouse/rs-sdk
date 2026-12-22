@@ -27,8 +27,18 @@ const EXIT: CriticalMarker = { type: 'critical', [critical]: -1 };
 /** +1 entering an `uninterruptible` section, -1 leaving one, 0 for a marker not made here. */
 export const criticalDelta = (m: CriticalMarker): number => (m === ENTER || m === EXIT ? m[critical] : 0);
 
+/** Player packets the server reads from one client in one tick (ClientGameProtCategory.USER_EVENT); the rest wait. */
+export const PACKETS_A_TICK = 5;
+/**
+ * The most packets a bank transfer or a purchase sends before it reads what they did: four ticks of the server's
+ * reading, so a guard's eat, walk or close queued behind them is read on the fifth, inside the cleanup close wait.
+ * Also well under the lite runner's 64-action queue.
+ */
+export const BATCH_PACKETS = 20;
+
 export type Command =
     | { type: 'send'; action: BotAction }
+    | { type: 'send-all'; actions: readonly BotAction[] }
     | { type: 'wait'; label: string; until: Pred; ticks: number }
     | { type: 'scan'; radius?: number }
     | { type: 'log'; msg: string; data?: Record<string, unknown> }
@@ -58,6 +68,15 @@ export function rethrowIfCancelled(e: unknown): void {
 
 export function* send(action: BotAction): Op<ActionResult> {
     return (yield { type: 'send', action }) as ActionResult;
+}
+
+/**
+ * Sends `actions` in order without waiting for one before the next, so the client writes them together and the
+ * server reads as many in one tick as it takes (5 player packets; the rest wait in order for the next tick). The
+ * results come back in the order of `actions`. Confirm the whole batch from the state afterwards.
+ */
+export function* sendAll(actions: readonly BotAction[]): Op<ActionResult[]> {
+    return (yield { type: 'send-all', actions }) as ActionResult[];
 }
 
 /**

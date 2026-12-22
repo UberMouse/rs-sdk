@@ -41,6 +41,17 @@ if (!ore.success) {
 
 
 
+## Several operations in one tick
+
+- The server reads up to 5 click packets a tick (`ClientGameProtCategory.USER_EVENT`) and runs each at once, so
+  bank and shop clicks and item-on-item uses can be sent together; the rest wait their turn on later ticks. 21
+  deposit, withdraw and close packets take 5 ticks. [v 2026-12-23 conductor5s local]
+- Withdraw with amounts of 1, 5, 10 and All. X opens a count dialog that costs at least one more tick with the lite
+  client.
+- Close Window only asks for the close: the bank shuts later in the same tick, so a wield or eat sent behind it in
+  that tick is refused. A walk click shuts it at once.
+- The conductor's ops do this (`conductor/actions/bank.ts` `transfer`, `shop.ts` `buyAll`).
+
 ## Depositing Items
 
 ```typescript

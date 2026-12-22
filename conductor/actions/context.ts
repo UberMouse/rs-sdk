@@ -30,6 +30,11 @@ export interface ActionContext {
      */
     bank?(item: string): number;
     /**
+     * Records the bank's whole contents (name -> count) as an op knows them when no open bank will show them: a
+     * transfer that closes the bank behind itself. Absent where nothing keeps a bank record.
+     */
+    noteBank?(counts: ReadonlyMap<string, number>): void;
+    /**
      * Item actions the run does on the way: walkTo steps the queue on every tick of its legs, and the bank task works
      * what is left before it opens the bank. Absent when the run carries none (a plan phase's `carry`).
      */
