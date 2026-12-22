@@ -2,7 +2,7 @@
 // ones heal N HP (lib/food.ts: every fish counts, whatever kind).
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankHp, FISH, fishPattern, packFish } from '@conductor/lib/food';
+import { bankHp, FISH, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -50,20 +50,12 @@ export const foodStock = (
             'fishing 50+': v => v.level('Fishing') >= 50,
         },
         phases: [
-            // The walk west from the east side crosses White Wolf Mountain (learnings/hazards.md): banked fish go along.
-            // Salmon first: the cooked Trout banked for Death Plateau stay.
-            bankAt(
-                'walk-food',
-                undefined,
-                {
-                    take: [
-                        upTo('Salmon', WALK_FOOD),
-                        { ...upTo('Trout', WALK_FOOD), fillTo: { items: ['Salmon', 'Trout'], count: WALK_FOOD } },
-                    ],
-                },
-                v => v.runs('prep') === 0 && v.runs('walk-food') === 0 && v.x >= 2860 && packFish(v) < WALK_FOOD,
-                { optionalItems: ['Salmon', 'Trout'] },
-            ),
+            // The walk west from the east side crosses White Wolf Mountain (learnings/hazards.md): banked fish go along,
+            // the weakest first and never the Trout Death Plateau takes.
+            phase(bank, v => ({ withdraw: takeFish(v, WALK_FOOD, { first: 'weak' }) }), {
+                name: 'walk-food',
+                when: v => v.runs('prep') === 0 && v.runs('walk-food') === 0 && v.x >= 2860 && packFish(v) < WALK_FOOD,
+            }),
             // from the east (Lumbridge) the route planner finds its own way; the waypoints are for Ardougne and Seers
             walk('from-east', { x: 2812, z: 3441 }, v => v.runs('prep') === 0 && v.x >= 2860),
             walk(
