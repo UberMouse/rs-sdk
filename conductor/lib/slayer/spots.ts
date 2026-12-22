@@ -1134,14 +1134,23 @@ export const HERBLORE_LOOT: readonly string[] = [
  */
 const NATURE_TALISMAN = 'Nature talisman';
 /**
+ * Every kill of these leaves Ashes, one Serum 207 each with the leftover Tarromin (1,250 Herblore XP). They do not stack, so only a
+ * free slot takes them, and only from beside the bot.
+ */
+const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater demons', 'black demons'];
+/**
  * The loot of a kind at this Herblore level. Below 99 a herb is worth the 42 ticks a goutweed one costs (wiki/skills/herblore.md), so
  * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
  */
 export const slayerLoot = (
     { key, area }: { key: string; area: { z: number } },
     herblore: number,
-): { loot: string[]; lootMakeRoom?: 'eat' } => {
+): { loot: string[]; lootNear?: string[]; lootMakeRoom?: 'eat' } => {
     const all = [...(SLAYER_LOOT[key] ?? []), ...(area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [])];
     if (herblore >= 99) return { loot: all.filter(i => !HERBLORE_LOOT.includes(i)) };
-    return { loot: all, ...(all.includes('Herb') && { lootMakeRoom: 'eat' as const }) };
+    return {
+        loot: all,
+        ...(ASH_KINDS.includes(key) && { lootNear: ['Ashes'] }),
+        ...(all.includes('Herb') && { lootMakeRoom: 'eat' as const }),
+    };
 };

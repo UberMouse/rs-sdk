@@ -99,6 +99,34 @@ const besideDying = (after: (w: World, i: number) => World) =>
     });
 /** From tick 7 the bot fights the next chicken (`besideDying`). */
 const nextOne = (w: World, i: number) => (i >= 7 ? w.fighting(6) : w);
+/** Whether a run picks up Ashes a kill leaves `dx` tiles off, as `lootNear`, with `pack` slots full. */
+const takesAshes = async (dx: number, pack: number) => {
+    const full = base.inv('Lobster', pack, { id: 379 }).build().inventory;
+    const r = await simulate(combat, {
+        params: {
+            ...PARAMS,
+            lootNear: ['Ashes'],
+            food: ['Lobster'],
+            lootMakeRoom: 'eat',
+            handOver: true,
+            maxTicks: 14,
+        },
+        timeline: besideDying((w, i) => {
+            const next = nextOne(world({ ...w.build(), inventory: full }), i);
+            return i >= 9 ? next.ground('Ashes', COOP.x + dx, COOP.z, 1, { id: 592 }) : next;
+        }),
+    });
+    return r.sends.some(x => /ashes/i.test(x));
+};
+/** What of Ashes `dx` tiles off, beside a kill just made there, a `lootNear` run would take. */
+const lootNearAt = (dx: number) => {
+    const x = COOP.x + dx;
+    const state = base.ground('Ashes', x, COOP.z, 1, { id: 592 }).build();
+    const memory = { ...combat.memory!(), lootSkipped: new Map() };
+    memory.ground.sites.push({ x, z: COOP.z, radius: 1, tick: state.tick });
+    const params = { ...PARAMS, loot: [], lootNear: ['Ashes'], buryBones: false, skill: 'Attack', wilderness: false };
+    return lootItems({ params, memory, state: () => state, inventoryFull: () => false } as never).map(i => i.name);
+};
 /** Every attack a run sends, as [NPC index, tick since the start]. */
 const attacksSent = async (params: object, timeline: BotWorldState[]) => {
     const sent: [number, number][] = [];
@@ -198,6 +226,14 @@ describe('combat: fighting', () => {
             expect((await attacksSent({ ...loot, handOver: true }, besideDying(nextOne)))[1]).toEqual([6, 6]);
             const waited = (await attacksSent(loot, besideDying(nextOne)))[1];
             expect(waited === undefined || waited[1] > 6).toBe(true);
+        });
+
+        test('`lootNear` is taken from beside the bot with a slot free, and never else', async () => {
+            expect(await takesAshes(1, 5)).toBe(true);
+            expect(await takesAshes(1, 28)).toBe(false);
+            // Within the kill's own reach but three tiles from the bot.
+            expect(lootNearAt(3)).toEqual([]);
+            expect(lootNearAt(2)).toEqual(['Ashes']);
         });
 
         test('a `handOver` run turns back for the drop once it shows', async () => {
@@ -1630,7 +1666,7 @@ describe('combat: Ranged', () => {
             .build();
         const memory = { ...combat.memory!(), lootSkipped: new Map() };
         memory.ground.sites.push({ x: at, z: COOP.z, radius: 1, tick: state.tick });
-        const params = { ...BOW_PARAMS, loot: [ARROW, 'Feather'] };
+        const params = { ...BOW_PARAMS, loot: [ARROW, 'Feather'], lootNear: [] };
         const ctx = { params, memory, state: () => state, inventoryFull: () => false } as never;
         expect(lootItems(ctx).map(i => i.name)).toEqual(['Feather']);
     });

@@ -2,7 +2,7 @@
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
 import { heldCount } from '../../lib/items';
 import { stacks } from '../../lib/packs';
-import { chebyshev, exactName } from '../../lib/util';
+import { chebyshev, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import {
     BONE_NAMES,
     type CombatParams,
@@ -10,6 +10,7 @@ import {
     type GroundWatch,
     DROP_LAG_TICKS,
     KILL_LOOT_WINDOW_TICKS,
+    LOOT_NEAR_TILES,
     LOOT_RADIUS,
     LOOT_SKIP_TICKS,
     type Site,
@@ -32,8 +33,11 @@ export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactNa
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
 
 /** The wanted names: `loot`, plus the bones when `buryBones` is set and `bones` is not turned off. */
-export const lootNames = (p: CombatParams, bones = true) =>
-    p.buryBones && bones ? [...p.loot, ...BONE_NAMES] : p.loot;
+export const lootNames = (p: CombatParams, bones = true) => [
+    ...p.loot,
+    ...p.lootNear,
+    ...(p.buryBones && bones ? BONE_NAMES : []),
+];
 
 /** NPC drops spawn on its route tile (`tileX`/`tileZ`; `x`/`z` is the render position); a bigger NPC's drop may be a little off it. */
 const npcSpot = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z, radius: Math.max(1, n.size ?? 1) });
@@ -277,13 +281,21 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     if (names.length === 0) return [];
     const sites = currentSites(ctx.memory.ground, state);
     const ammoName = firedAmmo(ctx.params);
-    return state.groundItems
-        .filter(i => names.some(n => exactName(n).test(i.name)))
-        .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
-        .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
-        .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
-        .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
-        .sort((a, b) => a.distance - b.distance);
+    return (
+        state.groundItems
+            .filter(i => names.some(n => exactName(n).test(i.name)))
+            // `lootNear` is seen only with a slot free and close by, so a full pack never makes room for it nor reports it.
+            .filter(
+                i =>
+                    !ctx.params.lootNear.some(n => exactName(n).test(i.name)) ||
+                    (state.inventory.length < INVENTORY_SLOTS && i.distance <= LOOT_NEAR_TILES),
+            )
+            .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
+            .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
+            .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
+            .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
+            .sort((a, b) => a.distance - b.distance)
+    );
 }
 
 /** A wanted item (bones too) lies in reach and the full pack cannot take it: the pickup is skipped for want of a slot. */

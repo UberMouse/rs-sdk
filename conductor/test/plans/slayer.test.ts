@@ -2341,7 +2341,10 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         expect(lootOf('cockatrice', 99)).toEqual({ loot: [] });
         expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
         // No herb in the table: a full pack leaves coins and runes.
-        expect(lootOf('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends! });
+        expect(lootOf('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends!, lootNear: ['Ashes'] });
+        // Ashes: from beside the bot and with a slot free only, and none once Herblore is 99.
+        expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes'] });
+        expect(lootOf('lesser demons', 99)).toEqual({ loot: [] });
         expect(lootOf('hellhounds', 80)).toEqual({ loot: [] });
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
         // The Nature talisman of the gem table: on the surface only.

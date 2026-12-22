@@ -122,6 +122,8 @@ const FIGHT_GIVE_UP_TICKS = FIGHT_TIMEOUT_TICKS + FIGHT_SLICE_TICKS;
  * longer the window, the likelier such a drop lands in it by coincidence on a kill tile.
  */
 export const KILL_LOOT_WINDOW_TICKS = 30;
+/** How far from the bot a `lootNear` item is still taken. */
+export const LOOT_NEAR_TILES = 2;
 
 /** The loot give-up: LOOT_FAIL_LIMIT pickups each waiting out a full timeout and grace. */
 const LOOT_GIVE_UP_TICKS = LOOT_FAIL_LIMIT * (PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS);
@@ -242,6 +244,7 @@ export const BONE_NAMES = [
 function overlap(p: {
     lootJunk: string[];
     loot: string[];
+    lootNear: string[];
     food: string[];
     buryBones: boolean;
     weapon?: string;
@@ -249,7 +252,16 @@ function overlap(p: {
     ammo?: string;
     wear: string[];
 }) {
-    const kept = [...p.loot, ...(p.buryBones ? BONE_NAMES : []), ...p.food, ...p.wear, p.weapon, p.shield, p.ammo]
+    const kept = [
+        ...p.loot,
+        ...p.lootNear,
+        ...(p.buryBones ? BONE_NAMES : []),
+        ...p.food,
+        ...p.wear,
+        p.weapon,
+        p.shield,
+        p.ammo,
+    ]
         .filter((n): n is string => !!n)
         .map(n => n.toLowerCase());
     return p.lootJunk.filter(j => kept.includes(j.toLowerCase()));
@@ -365,6 +377,12 @@ export const Params = z
                 'Ground items to pick up, by exact name (case-insensitive), e.g. ["Feather", "Cowhide"]. Only items that first ' +
                     `appear beside an NPC the bot is fighting, or one it killed in the last ${KILL_LOOT_WINDOW_TICKS} ticks, ` +
                     'are taken (Iron Man safe); items already on the ground are never picked up.',
+            ),
+        lootNear: z
+            .array(z.string().trim().min(1))
+            .default([])
+            .describe(
+                `Like \`loot\`, for items worth no detour: taken only within ${LOOT_NEAR_TILES} tiles and with a pack slot free. No room is ever made for one.`,
             ),
         takeDrop: z
             .boolean()
