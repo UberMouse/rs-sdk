@@ -55,7 +55,7 @@ const SKILLS = [
 ];
 
 const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80, 'Fire rune': 40 };
-const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
+const SUPPLIED = { Rope: 20, 'Shantay pass': 20, 'Ball of wool': 1, ...BLOCK_RUNES };
 const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({ druidspirit: 'done' }));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
 const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpForLevel(level));
@@ -275,6 +275,10 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         // runes cast while Slayer is still 1 do not send it back to the Guild; most of them gone does
         expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 200 })).toBe(true);
         expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 187 })).toBe(false);
+        // the amulet made has used the wool up
+        const { 'Ball of wool': _, ...strung } = SUPPLIED;
+        expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 59 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 60 }))).toBe(true);
@@ -441,7 +445,11 @@ describe('stock plans', () => {
     });
     test('nothing banked twice: a banked count is never bought again', () => {
         expect(
-            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { ...BLOCK_RUNES, Rope: 20 })[0],
+            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), {
+                ...BLOCK_RUNES,
+                Rope: 20,
+                'Ball of wool': 1,
+            })[0],
         ).toBe('buy-shantay-pass');
     });
     test('a shop that sold short is not asked again, and the plan ends with what is banked', () => {

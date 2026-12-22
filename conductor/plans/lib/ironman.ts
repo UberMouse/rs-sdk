@@ -2,6 +2,7 @@
 // plans that gather or buy something and the route legs that wait on them share these, so their untils agree.
 import { bankedFish, fishHealing, fishPattern, foodHeal, ownedHp, packFish } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
+import { AMULET } from '@conductor/lib/slayer/rules';
 import { findSkill } from '@conductor/lib/util';
 import { MAX_XP, xpForLevel } from '@conductor/lib/xp';
 
@@ -167,7 +168,15 @@ export const SLAYER_LAWS = 80;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
 /** The other runes of the block's teleports. */
-export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 40, 'Water rune': 14, 'Fire rune': 40 } as const;
+/** The amulet's enchant (plans/power-amulet.ts) takes 10 of the Earth runes. */
+export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
+/** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
+export const amuletWool = (v: PlanView) =>
+    v.level('Slayer') >= 2 ||
+    v.worn(AMULET) + owned(v, AMULET) > 0 ||
+    v.state.inventory.some(i => i.name === 'Diamond amulet')
+        ? 0
+        : 1;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

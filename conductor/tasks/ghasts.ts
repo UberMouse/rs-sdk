@@ -119,7 +119,7 @@ const Params = z.object({
         .boolean()
         .default(true)
         .describe(
-            'Pick up the bot\'s own Herb drops while the pack has room, and with "Ranged" the arrows it shot; never another player\'s.',
+            'Pick up the bot\'s own Herb drops while the pack has room, a Cosmic rune drop while it holds none, and with "Ranged" the arrows it shot; never another player\'s.',
         ),
     weapon: z.string().optional().describe('Exact item name of the weapon, wielded from the pack when it is not worn.'),
     ammo: z
@@ -362,17 +362,21 @@ function looked(ctx: Ctx, s: BotWorldState) {
 const herbReach = (ctx: Ctx) =>
     ghasts(ctx, GHAST_VISIBLE_ID).length || ghasts(ctx, GHAST_INVISIBLE_ID).length ? LOOT_BETWEEN_REACH : LOOT_REACH;
 
-/** The bot's nearest drop to pick up: a Herb within `reach` that the pack has room for, and (`arrows`) its arrows. */
+/** No shop a bot can reach stocks one, and the Amulet of power's enchant takes one (plans/power-amulet.ts). */
+const COSMIC = 'Cosmic rune';
+
+/** The bot's nearest drop to pick up: a Herb or its first Cosmic rune within `reach` that the pack has room for, and (`arrows`) its arrows. */
 function lootToTake(ctx: Ctx, s: BotWorldState, reach: number, arrows: boolean): GroundItem | undefined {
     if (!ctx.params.loot || s.tick < ctx.memory.skipLoot) return undefined;
     const ammo = arrows && ctx.params.skill === 'Ranged' ? ctx.params.ammo : undefined;
     const herbRoom = freeSlots(s) > PLANT_SLOTS;
+    const cosmicRoom = herbRoom && !s.inventory.some(i => i.name === COSMIC);
     const stacked = !!ammo && s.inventory.some(i => exactName(ammo).test(i.name));
     return ownGroundItems(ctx, s)
         .filter(g => g.reachable !== false)
         .filter(g =>
-            g.name === 'Herb'
-                ? herbRoom && g.distance <= reach
+            g.name === 'Herb' || g.name === COSMIC
+                ? (g.name === COSMIC ? cosmicRoom : herbRoom) && g.distance <= reach
                 : !!ammo && exactName(ammo).test(g.name) && g.distance <= LOOT_REACH && (stacked || freeSlots(s) > 0),
         )
         .sort((a, b) => a.distance - b.distance)[0];

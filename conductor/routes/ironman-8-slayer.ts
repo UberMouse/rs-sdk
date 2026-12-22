@@ -8,6 +8,7 @@ import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { findSkill } from '@conductor/lib/util';
 import {
+    amuletWool,
     ARMOUR,
     GOUTWEED_EATEN,
     goutweedHp,
@@ -21,6 +22,7 @@ import {
     slayerDone,
     slayerHp,
 } from '@conductor/plans/lib/ironman';
+import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 
@@ -67,6 +69,7 @@ export default defineRoute({
                     ? owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1
                     : owned(v, 'Rope') >= ROPES &&
                       owned(v, 'Shantay pass') >= ROPES &&
+                      owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
             // a short shelf: the block starts with what there is, down to what its own gate asks
@@ -75,6 +78,13 @@ export default defineRoute({
                 owned(v, 'Shantay pass') >= 1 &&
                 owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
             maxTicks: 4_000,
+        },
+        {
+            // Beside the Shantay passes' shop. Skipped without a piece (a Cosmic rune is a drop): the fights go on without it.
+            name: 'power-amulet',
+            plan: 'power-amulet',
+            until: v => slayerDone(v) || !amuletWanted(v),
+            maxTicks: 3_000,
         },
         {
             name: 'slayer-99',

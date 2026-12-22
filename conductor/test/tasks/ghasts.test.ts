@@ -53,6 +53,8 @@ interface SwampSpec {
     litter?: boolean;
     /** Rotten food in the pack. */
     rot?: number;
+    /** What each ghast drops: a Herb unless given. */
+    drop?: 'Cosmic rune';
 }
 
 const HERE = { x: 3460, z: 3382 };
@@ -97,6 +99,7 @@ function swamp(spec: SwampSpec = {}) {
         food: spec.food ?? 0,
         points: spec.points ?? 40,
         kills: 0,
+        cosmics: 0,
         ghasts: (spec.ghasts ?? [ghast(1)]).map(g => ({ ...g })),
         bloomed: [] as Tile[],
         ground: (spec.litter
@@ -138,6 +141,7 @@ function swamp(spec: SwampSpec = {}) {
         if (sim.food) w = w.inv('Shark', sim.food, { id: 385, options: [{ text: 'Eat', opIndex: 1 }] });
         if (sim.plants) w = w.inv('Mort myre pear', sim.plants, { id: 2974 });
         if (sim.herbs) w = w.inv('Herb', sim.herbs, { id: 199 });
+        if (sim.cosmics) w = w.inv('Cosmic rune', sim.cosmics, { id: 564 });
         if (sim.rot) w = w.inv('Rotten food', sim.rot, { id: 2959 });
         for (const g of sim.ghasts)
             w = w.npc('Ghast', g.x, g.z, {
@@ -157,7 +161,10 @@ function swamp(spec: SwampSpec = {}) {
             w = w.loc('Bridge', 3440, 3330, { options: ['Jump'] });
             w = w.loc('Grotto', 3440, 3337, { options: ['Enter'] });
         }
-        for (const g of sim.ground) w = w.ground(g.name, g.x, g.z, g.count, { id: g.name === 'Herb' ? 199 : 886 });
+        for (const g of sim.ground)
+            w = w.ground(g.name, g.x, g.z, g.count, {
+                id: g.name === 'Herb' ? 199 : g.name === 'Cosmic rune' ? 564 : 886,
+            });
         if (spec.arrows !== undefined) {
             if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
             if (sim.picked) w = w.inv('Steel arrow', sim.picked, ARROWS);
@@ -245,10 +252,10 @@ function swamp(spec: SwampSpec = {}) {
         }
         if (a.type === 'dropItem' && !ignored('drop')) sim.rot--;
         if (a.type === 'pickupItem') {
-            const here = (g: (typeof sim.ground)[number]) =>
-                g.x === a.x && g.z === a.z && (g.name === 'Herb') === a.reason.endsWith('Herb');
+            const here = (g: (typeof sim.ground)[number]) => g.x === a.x && g.z === a.z && a.reason.endsWith(g.name);
             for (const g of sim.ground.filter(here))
                 if (g.name === 'Herb') sim.herbs++;
+                else if (g.name === 'Cosmic rune') sim.cosmics++;
                 else sim.picked += g.count;
             sim.ground = sim.ground.filter(g => !here(g));
         }
@@ -267,7 +274,7 @@ function swamp(spec: SwampSpec = {}) {
             fought.hp -= Math.ceil(45 / (spec.swings ?? 3));
             if (fought.hp <= 0) {
                 sim.ghasts = sim.ghasts.filter(g => g !== fought);
-                sim.ground.push({ name: 'Herb', x: fought.x, z: fought.z, count: 1 });
+                sim.ground.push({ name: spec.drop ?? 'Herb', x: fought.x, z: fought.z, count: 1 });
                 sim.kills++;
                 sim.target = null;
             }
@@ -336,6 +343,12 @@ describe('ghasts: hunting', () => {
         ]);
         expect(r.sim.kills).toBe(2);
         expect(r.result.diagnostics).toMatchObject({ kills: 2, reveals: 2, herbs: 2, chargesLeft: 3 });
+    });
+
+    test('takes the first Cosmic rune drop and leaves the next while it holds one', async () => {
+        const r = await run({ ghasts: [ghast(1), ghast(2, HERE.x + 4)], drop: 'Cosmic rune' });
+        expect(r.sim.kills).toBe(2);
+        expect(r.sends.filter(s => s === 'take Cosmic rune')).toHaveLength(1);
     });
 
     test('a ghast already visible is attacked without spending a charge', async () => {
