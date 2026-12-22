@@ -244,7 +244,9 @@ describe('goutweed-potions: trips', () => {
     test('teleports back from Sanfew after the swap, with the runes for it', () => {
         const at = { x: 2897, z: 3427 };
         const held = { Herb: 22, 'Law rune': 3, 'Water rune': 1 };
-        expect(next(view({ at, held, last: { phase: 'exchange' } }))).toBe('exchange-home');
+        const bank = { 'Law rune': 40, 'Water rune': 20 };
+        expect(next(view({ at, held, bank, last: { phase: 'exchange' } }))).toBe('exchange-home');
+        expect(next(view({ at, held, bank: { 'Law rune': 40 }, last: { phase: 'exchange' } }))).toBe('stash');
         expect(next(view({ at, held: { Herb: 22 }, last: { phase: 'exchange' } }))).toBe('stash');
     });
 

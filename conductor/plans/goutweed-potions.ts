@@ -53,6 +53,9 @@ const DRAGONS = { x: 2906, z: 9803, radius: 9 };
 const FOUNTAIN = { x: 2891, z: 3438, radius: 3 };
 /** Sanfew's floor of the Taverley herblore house and the ground under it. */
 const SANFEW = { x: 2898, z: 3427, radius: 6 };
+/** Runes owned under which the teleport from Sanfew is not cast: the walk is slow, but the trips need the rest. */
+const SPARE_LAW = 40;
+const SPARE_WATER = 20;
 
 const SCALE_TRIP = 22;
 const GRASS_TRIP = 27;
@@ -448,8 +451,10 @@ export default definePlan({
                 when: v =>
                     v.lastDone('exchange') &&
                     v.within(SANFEW) &&
-                    v.inv('Law rune') > 0 &&
+                    have(v, 'Law rune') >= SPARE_LAW &&
+                    have(v, 'Water rune') >= SPARE_WATER &&
                     v.inv('Water rune') > 0 &&
+                    v.inv('Law rune') > 0 &&
                     v.inv('Goutweed') === 0,
                 onFail: 'continue',
             },
