@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stop one isolated instance started by `up.sh --instance <n>`: only the processes listening on that
 # instance's gateway, web and management ports (and a fast stack's clients). Its saves and database stay in
-# conductor/runs/server-<n>/ for the next up. The shared stack (instance 0) is never touched.
+# conductor/runs/server-<n>/ for the next up; a claim on the instance (up.sh --owner) is removed. The shared stack (instance 0) is never touched.
 #
 #   conductor/local/down.sh --instance 1
 set -euo pipefail
@@ -30,8 +30,13 @@ done
 CLOCK=("$(dirname "${BASH_SOURCE[0]}")/clock/clock.ts" shutdown "$INSTANCE")
 fast=false
 [[ -e "/dev/shm/rs-sdk-clock-$INSTANCE" ]] && fast=true
+release_claim() {
+  bun "$(dirname "${BASH_SOURCE[0]}")/claims.ts" release "$INSTANCE" ||
+    echo "could not remove the claim on instance $INSTANCE" >&2
+}
 if [[ ${#pids[@]} -eq 0 ]]; then
   [[ "$fast" == true ]] && bun "${CLOCK[@]}"
+  release_claim
   echo "instance $INSTANCE is not running"
   exit 0
 fi
@@ -49,4 +54,5 @@ for pid in "${uniq_pids[@]}"; do kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>
 if [[ -n "$clock_pid" ]] && ! wait "$clock_pid"; then
   echo "clock.ts shutdown failed: players who were logged in may not be saved" >&2
 fi
+release_claim
 echo "instance $INSTANCE stopped (pids ${uniq_pids[*]})"

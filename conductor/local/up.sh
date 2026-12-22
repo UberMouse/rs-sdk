@@ -14,6 +14,12 @@
 # The shared stack's saves and database are never opened. Point a worker at it with
 # `load.ts <worker> <source> --instance <n>`. Same flags and tick rate as the shared stack.
 #
+# --owner <name> claims the instance, so agents don't collide (claims.ts; down.sh removes the claim):
+#   conductor/local/up.sh --instance auto --owner me   # the lowest of 1..9 that nobody claims and nothing answers on
+#   conductor/local/up.sh --instance 3 --owner me      # refused if claimed by another, or answering with no claim
+#   conductor/local/up.sh --list                       # instance, ports, up or down, owner
+#   ... --owner me --dry-run                           # only say which instance it would take
+#
 # --fast [<n>] (with --instance): the real server's 400 ms tick on a virtual clock that all of the
 # stack's processes, its clients and its runs share, at most <n> times real time (default: no limit).
 # No tick is ever lost to a slow computer. Same start for a worker (load.ts, run-task.ts find the
@@ -24,16 +30,41 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 REBUILD=false
 INSTANCE=0
 FAST=""
+OWNER=""
+DRY_RUN=false
+LIST=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rebuild) REBUILD=true ;;
     --instance) [[ $# -ge 2 ]] || { echo "--instance needs a value" >&2; exit 2; }; shift; INSTANCE="$1" ;;
     --instance=*) INSTANCE="${1#--instance=}" ;;
+    --owner) [[ $# -ge 2 && -n "$2" ]] || { echo "--owner needs a value" >&2; exit 2; }; shift; OWNER="$1" ;;
+    --owner=?*) OWNER="${1#--owner=}" ;;
+    --dry-run) DRY_RUN=true ;;
+    --list) LIST=true ;;
     --fast) FAST=max; if [[ "${2:-}" =~ ^[0-9.]+$ ]]; then FAST="$2"; shift; fi ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
+[[ "$DRY_RUN" == false || -n "$OWNER" ]] || { echo "--dry-run needs --owner" >&2; exit 2; }
+[[ "$INSTANCE" != auto || -n "$OWNER" ]] || { echo "--instance auto needs --owner <name>" >&2; exit 2; }
+CLAIMS="$ROOT/conductor/local/claims.ts"
+CLAIM=""
+if [[ "$LIST" == true || -n "$OWNER" ]]; then
+  # claims.ts needs the root packages, which a new worktree lacks.
+  [[ -d "$ROOT/node_modules" ]] || (cd "$ROOT" && bun install >&2)
+fi
+[[ "$LIST" == false ]] || exec bun "$CLAIMS" list
+if [[ -n "$OWNER" ]]; then
+  [[ -z "$FAST" || "$INSTANCE" != 0 ]] || { echo "--fast needs --instance <1..9>: the shared stack keeps real time" >&2; exit 2; }
+  dry=()
+  [[ "$DRY_RUN" == false ]] || dry=(--dry-run)
+  taken=$(bun "$CLAIMS" take "$INSTANCE" "$OWNER" ${dry[@]+"${dry[@]}"})
+  read -r INSTANCE CLAIM <<< "$taken"
+  if [[ "$DRY_RUN" == true ]]; then echo "would take instance $INSTANCE for $OWNER"; exit 0; fi
+  echo "instance $INSTANCE is claimed by $OWNER (stop it with: down.sh --instance $INSTANCE)"
+fi
 [[ "$INSTANCE" =~ ^[0-9]$ ]] || { echo "--instance must be 0..9, got '$INSTANCE'" >&2; exit 2; }
 [[ -z "$FAST" || "$INSTANCE" != 0 ]] || { echo "--fast needs --instance <1..9>: the shared stack keeps real time" >&2; exit 2; }
 
@@ -53,6 +84,15 @@ fi
 mkdir -p "$LOGS"
 
 listening() { ss -ltn "sport = :$1" | grep -q LISTEN; }
+
+# A start that fails with nothing left running gives back the claim it made.
+release_failed_claim() {
+  local code=$?
+  if [[ $code -ne 0 && "$CLAIM" == new ]] && ! listening $GW_PORT && ! listening $WEB_PORT; then
+    bun "$CLAIMS" release "$INSTANCE" || true
+  fi
+}
+trap release_failed_claim EXIT
 
 # Always install: a merge that bumps a dependency (e.g. the runescript compiler) otherwise leaves
 # a stale node_modules that fails the content pack. A no-op install takes milliseconds.

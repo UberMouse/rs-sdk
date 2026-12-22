@@ -84,6 +84,8 @@ out server-side. MCP `execute_code` keeps a bot's control lease between calls un
 ```bash
 conductor/local/up.sh                              # gateway :7780 + engine :8888, builds on first run
 conductor/local/up.sh --instance 1                 # an isolated stack (gateway :17780, engine :18888); stop: down.sh --instance 1
+conductor/local/up.sh --instance auto --owner me   # claim and start a free one (never by number from memory)
+conductor/local/up.sh --list                       # which instances are up, and whose
 bun conductor/tools/client.ts conductor1           # Chrome window running the bot: watch it play
 bun conductor/tools/client.ts conductor1 --headless
 #   GPU is off by default (--gpu to opt in) and frames are capped (--fps=<n>, default 15/10):
