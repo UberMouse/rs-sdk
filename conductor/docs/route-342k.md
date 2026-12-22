@@ -64,7 +64,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
 | slayer-supplies and preps | 1,004 | model: 1,839 (c5time5) less the 835 to Shantay |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
-| Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
+| Slayer 80 to 99 | 52,000 | model on a measured base: 54,017 for 731,400 XP, 13.5 a tick (c5time5, by the play time of its saves slayer-80 and slayer-99; Dragon longsword, no amulet, no potions). Off it: about 1,600 for the Dragon dagger and Amulet of power (4% of the swinging, from `slayer-rate.md`'s bench of one run each, whose own error is 3 to 4%), about 290 for teleports cast inside Zanaris (estimate, not rerun), 0 to 900 for Super attack (model): 51,200 to 52,100. Task luck is about 2,500 either way, one standard deviation, from this one run's 17 tasks |
 | ranged-dragons, only when a death took the Druid pouch (from Ranged 40 at most about 17,000 of fighting) | 0 | model: met by the ghasts |
 | burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
 | Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
@@ -75,16 +75,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **241,058** | 135,540 measured, 105,518 modelled |
+| **Total** | **244,658** | 135,540 measured, 109,118 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **240,175** |
+| **Total with these** | **243,775** |
 
-Against 342,000: 241,058 leaves 100,942 (30%) for failures and idle, 240,175 leaves 101,825 (30%). At conductor5's 11% overhead they are 267,600 and 266,600.
+Against 342,000: 244,658 leaves 97,342 (28%) for failures and idle, 243,775 leaves 98,225 (29%). At conductor5's 11% overhead they are 271,600 and 270,600.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
