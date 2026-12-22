@@ -3,9 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
-import type { PlanView } from '../../lib/plan';
+import { definePlan, type Phase, phase, type PlanView } from '../../lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '../../lib/quest-stage';
-import holyGrail, { MOVERS } from '../../plans/holy-grail';
+import holyGrail, { maidenNear, MOVERS, walkToMaiden } from '../../plans/holy-grail';
+import waitTask from '../../tasks/wait';
+import { walking } from '../react';
+import { simulatePlan } from '../simulate';
+import { world } from '../world';
 
 const FACTS = JSON.parse(
     readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/grail.json'), 'utf8'),
@@ -67,6 +71,7 @@ const view = (w: World): PlanView => {
 const next = (w: World) => holyGrail.phases.find(p => p.when?.(view(w)))?.name;
 const ARMED = { pack: { Coins: 290 }, worn: ['Excalibur', 'Mithril platebody', 'Mithril platelegs'] };
 
+const phaseOf = (name: string) => holyGrail.phases.find(p => p.name === name)!;
 const at = (w: World) => (c: (v: PlanView) => boolean) => c(view(w));
 
 describe('stageIs', () => {
@@ -180,7 +185,7 @@ describe('the grail bell', () => {
         age: 1,
         pack: { 'Grail bell': 1 },
         worn: ARMED.worn,
-        at: [2762, 4694],
+        at: [2764, 4693],
     };
     const params = (w: World) => {
         const p = holyGrail.phases.find(x => x.name === 'near-maiden')!.params as (v: PlanView) => unknown;
@@ -193,20 +198,37 @@ describe('the grail bell', () => {
         expect(wait.until!(view({ ...realm, npcs: MISSED }))).toBe(false);
         expect(wait.until!(view({ ...realm, npcs: [maiden(2762, 4690)] }))).toBe(true);
     });
+    test('from where the ring was missed, one tile off the row, steps onto it first', () => {
+        const missed: World = { ...realm, at: [2762, 4694], npcs: MISSED };
+        expect(next(missed)).toBe('near-maiden');
+        expect(params(missed)).toEqual({ to: { x: 2764, z: 4693 }, tolerance: 0 });
+    });
     test('rings once one is within 4, the engine radius, in either direction', () => {
         expect(next({ ...realm, npcs: [...MISSED, maiden(2762, 4690)] })).toBe('ring');
-        expect(next({ ...realm, npcs: [maiden(2758, 4698)] })).toBe('ring');
+        expect(next({ ...realm, npcs: [maiden(2760, 4697)] })).toBe('ring');
         expect(next({ ...realm, npcs: [maiden(2757, 4694)] })).toBe('maiden-wait');
     });
     test('walks along the row to a maiden who comes near it', () => {
         const npcs = [maiden(2771, 4689)];
         expect(next({ ...realm, npcs })).toBe('near-maiden');
-        expect(params({ ...realm, npcs })).toEqual({ to: { x: 2771, z: 4693 }, tolerance: 1 });
+        expect(params({ ...realm, npcs })).toEqual({ to: { x: 2771, z: 4693 }, tolerance: 0 });
     });
     test('from elsewhere in the realm walks to the ringing spot first', () => {
         const away: World = { ...realm, at: [2800, 4706] };
         expect(next(away)).toBe('near-maiden');
-        expect(params(away)).toEqual({ to: { x: 2764, z: 4693 }, tolerance: 1 });
+        expect(params(away)).toEqual({ to: { x: 2764, z: 4693 }, tolerance: 0 });
+    });
+    test('walks onto the row from a tile beside it, where the maiden is one tile too far', () => {
+        const npcs = [maiden(2764, 4689)];
+        const short: World = { ...realm, at: [2763, 4694], npcs };
+        expect(next(short)).toBe('near-maiden');
+        expect(params(short)).toEqual({ to: { x: 2764, z: 4693 }, tolerance: 0 });
+        expect(next({ ...realm, at: [2764, 4693], npcs })).toBe('ring');
+    });
+    test('the wait for a maiden fails naming itself, three times over', () => {
+        const wait = holyGrail.phases.find(p => p.name === 'maiden-wait')!;
+        expect(wait.params).toEqual({ ticks: 200, orFail: true });
+        expect([wait.onFail, wait.maxFails]).toEqual(['retry', 3]);
     });
     test('a ring that did nothing is tried again', () => {
         const ring = holyGrail.phases.find(x => x.name === 'ring')!;
@@ -214,11 +236,57 @@ describe('the grail bell', () => {
     });
 });
 
+// The plan's own walk and wait phases under the runner, with a maiden who keeps drawing the bot from one end of the row
+// to the other. The ring is a stand-in that does nothing ("Nothing happens."), retried like the real one.
+const followMaiden = (walk: Phase) =>
+    simulatePlan(
+        definePlan({
+            name: 'maidens',
+            phases: [
+                { ...walk, when: walkToMaiden },
+                { ...phaseOf('maiden-wait'), when: v => !maidenNear(v) },
+                phase(waitTask, { ticks: 2, orFail: true }, { name: 'ring', onFail: 'retry', maxFails: 100 }),
+            ],
+            until: v => v.runs('near-maiden') >= 6,
+        }),
+        {
+            timeline: world()
+                .player({ at: { x: 2767, z: 4693 } })
+                .series(600, (w, i) => w.npc('Grail Maiden', Math.floor(i / 30) % 2 ? 2774 : 2760, 4689)),
+            react: walking(),
+        },
+    );
+
+describe('following a maiden who comes and goes', () => {
+    test('the walks to and fro are no stall', async () => {
+        const r = await followMaiden(phaseOf('near-maiden'));
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+    test('as ordinary walks they would end the plan idle', async () => {
+        const r = await followMaiden({ ...phaseOf('near-maiden'), follows: undefined });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-idle' });
+    });
+});
+
 describe('the Titan', () => {
     const ready: World = { text: textAt('grail_spoken_crone'), age: 1, worn: ARMED.worn, at: [2792, 4722] };
-    test('fought praying while there is a point to switch a prayer on, else plain', () => {
+    test('fought with both prayers flicked, and again after a fight that ran over', () => {
         expect(next(ready)).toBe('titan');
+        expect(phaseOf('titan').params).toMatchObject({
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
+            flick: 'Protect from Melee',
+        });
+        expect([phaseOf('titan').onFail, phaseOf('titan').maxFails]).toEqual(['retry', 3]);
+    });
+    test('plain melee only with no point to switch a prayer on', () => {
+        expect(phaseOf('titan-melee').when!(view(ready))).toBe(false);
         expect(next({ ...ready, prayer: 0 })).toBe('titan-melee');
+    });
+    test('the altar on the way below 10 points, not at 10', () => {
+        const pack = { Coins: 230, Swordfish: 10, 'Holy table napkin': 1, 'Magic whistle': 2 };
+        const bound: World = { text: textAt('grail_spoken_crone'), age: 1, worn: ARMED.worn, pack };
+        expect(next({ ...bound, prayer: 9 })).toBe('titan-altar');
+        expect(next({ ...bound, prayer: 10 })).toBe('ship-karamja');
     });
 });
 

@@ -160,6 +160,11 @@ export interface Phase {
      * `defaults`, else DEFAULT_MAX_FAILS (plan/rails.ts).
      */
     maxFails?: number;
+    /**
+     * The phase walks after something that moves (an NPC), so its runs going to and fro are no stall: one that ends done
+     * is left out of the idle rail and counted as a wait (TaskDef.waits), bounded by the same maxWaits in a row.
+     */
+    follows?: true;
     /** Whether the runner settles after this phase's runs (see `PlanDef.settle`); default the plan's. */
     settle?: boolean;
     /**
@@ -198,6 +203,7 @@ export type PhaseOptions = Partial<
         | 'until'
         | 'onFail'
         | 'maxFails'
+        | 'follows'
         | 'settle'
         | 'obtains'
         | 'optionalItems'

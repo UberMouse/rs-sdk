@@ -171,7 +171,9 @@ export class Rails {
         }
         // A wait its phase's `until` ended (TaskDef.waits) is left out of the idle rail: what it waited on (an NPC moving)
         // can be outside the idle signature. The idle run built up so far is kept as it is: neither extended nor reset.
-        const waited = phase.task.waits === true && run.phaseUntil && result.status === 'done';
+        // Nor is a walk after something that moves (Phase.follows), whichever way it went.
+        const waited =
+            result.status === 'done' && (phase.follows === true || (phase.task.waits === true && run.phaseUntil));
         const tooManyWaits = this.waited(phase.name, waited);
         if (tooManyWaits) return tooManyWaits;
         // A retried failure is bounded by maxFails, not the idle rail: retrying in an unchanged state is its point.

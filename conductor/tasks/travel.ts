@@ -53,7 +53,12 @@ const Params = z.object({
                 '(e.g. `quest:priestperil>=4` for the Priest in Peril temple door, which the walk plans through only with it); ' +
                 'the same tokens as `met` on a spot (lib/spot.ts).',
         ),
-    tolerance: z.number().int().min(1).default(3).describe('Tiles from `to` that count as arrived.'),
+    tolerance: z
+        .number()
+        .int()
+        .min(0)
+        .default(3)
+        .describe('Tiles from `to` that count as arrived (0: the tile itself).'),
     waypoints: z
         .array(Point)
         .default([])

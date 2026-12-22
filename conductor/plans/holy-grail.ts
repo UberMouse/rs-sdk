@@ -179,22 +179,23 @@ const nearestMaiden = (v: PlanView): { x: number; z: number; far: number } | und
         .filter(n => n.name === 'Grail Maiden')
         .map(n => ({ x: n.x, z: n.z, far: Math.max(Math.abs(n.x - v.x), Math.abs(n.z - v.z)) }))
         .sort((a, b) => a.far - b.far)[0];
-const maidenNear: Cond = v => (nearestMaiden(v)?.far ?? Infinity) <= MAIDEN_REACH;
+export const maidenNear: Cond = v => (nearestMaiden(v)?.far ?? Infinity) <= MAIDEN_REACH;
 // They wander behind a wall (no path to them), so the bot stands on the row outside it and waits for one to come by.
 const ROW = { z: 4693, from: 2763, to: 2773 };
 const RING_SPOT = { x: 2764, z: ROW.z };
 const farFrom = (v: PlanView, t: { x: number; z: number }) => Math.max(Math.abs(t.x - v.x), Math.abs(t.z - v.z));
-/** The tile to walk to for the next ring: beside the nearest maiden within reach of the row, else the row when away. */
+/** The tile to walk to for the next ring: the row beside the nearest maiden in reach of it, else onto the row. */
 const standFor = (v: PlanView): { x: number; z: number } | undefined => {
     const [beside] = v.state.nearbyNpcs
-        .filter(n => n.name === 'Grail Maiden' && ROW.z - n.z <= MAIDEN_REACH)
+        .filter(n => n.name === 'Grail Maiden' && Math.abs(ROW.z - n.z) <= MAIDEN_REACH)
         .map(n => ({ x: Math.min(ROW.to, Math.max(ROW.from, n.x)), z: ROW.z, off: n.x }))
         .filter(t => Math.abs(t.x - t.off) <= MAIDEN_REACH)
         .sort((a, b) => farFrom(v, a) - farFrom(v, b));
-    const stand = beside ? { x: beside.x, z: beside.z } : farFrom(v, RING_SPOT) > 10 ? RING_SPOT : undefined;
-    return stand && farFrom(v, stand) > 1 ? stand : undefined;
+    if (beside) return { x: beside.x, z: beside.z };
+    const onRow = v.z === ROW.z && v.x >= ROW.from && v.x <= ROW.to;
+    return onRow ? undefined : RING_SPOT;
 };
-const walkToMaiden: Cond = v => !maidenNear(v) && standFor(v) !== undefined;
+export const walkToMaiden: Cond = v => !maidenNear(v) && standFor(v) !== undefined;
 
 export default questSteps(ID, {
     name: 'holy-grail',
@@ -271,16 +272,26 @@ export default questSteps(ID, {
                 ch: ["You don't look too well"],
             }),
             raw(c =>
-                phase(travel, v => ({ to: standFor(v) ?? RING_SPOT, tolerance: 1 }), {
+                // The tile itself: one short of the row can be one tile out of the maiden's reach.
+                phase(travel, v => ({ to: standFor(v) ?? RING_SPOT, tolerance: 0 }), {
                     name: 'near-maiden',
                     when: staged(c, bell.some, not(ringSeen), toKing, walkToMaiden),
                     onFail: 'continue',
                     maxFails: 4,
+                    follows: true,
                 }),
             ),
-            task('maiden-wait', wait, { ticks: 200 }, [bell.some, not(ringSeen), toKing, not(maidenNear)], {
-                until: any(maidenNear, walkToMaiden),
-            }),
+            // Fails naming the maiden rather than leaving the plan with nothing to do.
+            task(
+                'maiden-wait',
+                wait,
+                { ticks: 200, orFail: true },
+                [bell.some, not(ringSeen), toKing, not(maidenNear)],
+                {
+                    until: any(maidenNear, walkToMaiden),
+                    retry: 3,
+                },
+            ),
             // She can step away before the ring is judged (after its message box): then "Nothing happens.", ring again.
             item('ring', 'Grail bell', 'Ring', [bell.some, not(ringSeen), toKing, maidenNear], {
                 expect: 'inside the castle|Welcome to the Grail castle',
