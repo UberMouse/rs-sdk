@@ -1,9 +1,10 @@
 // The teleport runes stay in the pack through the quest legs' bank phases, and do not count as arms or junk.
 import { describe, expect, test } from 'bun:test';
-import { planParams, type PlanDef } from '../../lib/plan';
+import { planParams, type PlanDef, type PlanView } from '../../lib/plan';
 import { TELEPORT_KIT } from '../../lib/teleport-kit';
 import agility from '../../plans/agility-99';
 import druidic from '../../plans/druidic-ritual';
+import ewPrep from '../../plans/ew-prep';
 import fm from '../../plans/fm-wc-99';
 import prep from '../../plans/grail-prep';
 import grail from '../../plans/holy-grail';
@@ -17,6 +18,9 @@ const keeps = (plan: PlanDef, name: string) => {
     const params = planParams(plan).phases[i]?.params as { depositAllExcept?: string[] };
     return params.depositAllExcept ?? [];
 };
+
+// Five coal mined, the tools held.
+const coalPack = (free: number) => ({ free, inv: (item: string) => (item === 'Coal' ? 5 : 1) }) as unknown as PlanView;
 
 describe('teleport kit', () => {
     test('the plans that keep the kit let their walks cast with it', () => {
@@ -37,6 +41,16 @@ describe('teleport kit', () => {
         [merlins, 'bank-prep'],
     ] as [PlanDef, string][])('%# the bank phase keeps every teleport rune', (plan, name) => {
         expect(keeps(plan, name)).toEqual(expect.arrayContaining(TELEPORT_KIT));
+    });
+
+    test('a pack too full for the coal banks the junk and the runes Camelot does not take', () => {
+        const kept = keeps(ewPrep, 'make-room');
+        expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'bronze pickaxe', 'Swordfish']));
+        for (const gone of ['Water rune', 'Earth rune', 'Fire rune', 'Pot']) expect(kept).not.toContain(gone);
+
+        const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
+        expect(makeRoom.when!(coalPack(4))).toBe(true);
+        expect(makeRoom.when!(coalPack(5))).toBe(false);
     });
 
     test('the essence trips keep the Varrock runes alone', () => {
