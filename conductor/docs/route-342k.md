@@ -16,7 +16,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | Opening to Thieving 99, with Waterfall and Restless Ghost | 6,505 | measured: opening replay (run id not given to me) |
 | catherby-swordfish | 5,205 | measured: c5time5 replay |
 | catherby-shark | 3,322 | measured: c5time5 before-catherby-shark |
-| agility-99 | 10,042 | measured: c5time5 replay |
+| agility-99 | 7,961 | measured: AgilityLap |
 | rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
 | priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
 | druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
@@ -36,7 +36,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | yews to Fletching 99, alched on the spot | 8,383 | measured: c5time5 before-yew-alch, 9,182 less 799 lost to a fault since fixed |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
-| knight-coins (141,500 coins) | 8,180 | model: 17.3 coins a tick |
+| knight-coins (71,500 coins, to 250,000) | 4,134 | model: 17.3 coins a tick |
 | buy-dragon-longsword | 440 | measured: c5time5 before-buy-dragon-longsword |
 | ghast-arrows | 290 | measured: c5time5 before-to-lowe and before-steel-arrows |
 | ranged-prep | 865 | measured: c5time5 before-ranged-prep |
@@ -49,12 +49,11 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | **Part 6** | | |
 | pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
 | **Part 7** | | |
-| death-plateau | 2,285 | measured: conductor4 log |
-| troll-stronghold | 1,150 | model: estimate |
-| eadgars-ruse | 10,550 | measured: conductor4w1, 2026-12-22 |
+| death-plateau, troll-stronghold, eadgars-ruse | 7,000 | measured: c5time5, 9,107 less a ~2,100 Ranarr hunt that is being fixed (4,662 on a worker whose bank held the errands) |
 | dusty-key and pestle | 1,400 | model: estimate |
-| herblore-99, Herblore 46 to 99 | 42,000 | model: the faster goutweed plan (the older plan ran 15.6 XP a tick, about 62,000) |
+| herblore-99, Herblore 81 to 99 (Eadgar's Ruse pays 275,000 XP) | 24,535 | measured: HerbReview |
 | **Part 8** | | |
+| slayer-food: none if the banked fish cover 440 HP, else at most 41 kebabs | 0 | model |
 | slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
 | Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
@@ -62,24 +61,24 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | **Part 9** | | |
 | body-talisman | 3,159 | measured: the run the route comment cites |
 | plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
-| body-runecraft-99 | 39,250 | model: 221 trips at 177.6 ticks (c5rune, 16 trips) |
+| body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
-| **Total** | **312,075** | 136,935 measured, 175,140 modelled |
+| **Total** | **283,044** | 153,554 measured, 129,490 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
-| Law altar trips (branch `law-altar`, `LAW_TRIPS`) | -6,500 |
 | Slayer's prep errands merged into the rune visits | -1,503 |
-| **Total with these** | **298,672** |
+| Herblore split round Slayer (in review; worked out before the goutweed leg began at 81) | -3,000 |
+| **Total with these** | **273,141** |
 
-Against 342,000: 312,075 leaves 29,925 (9%) for failures and idle, 298,672 leaves 43,328 (13%). At conductor5's 11% overhead they are 346,400 and 331,500.
+Against 342,000: 283,044 leaves 58,956 (17%) for failures and idle, 273,141 leaves 68,859 (20%). At conductor5's 11% overhead they are 314,200 and 303,200.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
-- The `slayer-food` leg still asks for about 6,000 HP of fish where 3 were eaten in Slayer 1 to 80. As written it fishes for thousands of ticks that are not in the table.
+- The Law altar lowers the knights' target from 320,000 to 250,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
 - The `magic-to-66` to yews order and the coins: the Waterfall armour is assumed bought inside the opening.
 
 ## 0. Verdict first
