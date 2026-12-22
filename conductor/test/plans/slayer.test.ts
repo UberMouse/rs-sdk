@@ -3393,6 +3393,14 @@ describe('potions are spent on every task', () => {
         const asked = paramsOf(chaeldar, { ...unseen, bank: () => undefined }) as { withdraw: { item: string }[] };
         expect(asked.withdraw.map(w => w.item)).toContain('Super strength(3)');
     });
+    test('a restock with no task takes them for the next one, which makes none of its own', () => {
+        const away = { fish: 0, bankFish: 90, combat: 100, key: true, at: [2946, 3368] as [number, number] };
+        const bankItems = { 'Super strength(3)': 3, 'Super attack(3)': 3 };
+        const params = phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
+        const { withdraw } = params(view({ ...away, task: null, bankItems }));
+        expect(withdraw.map(w => w.item)).toContain('Super strength(3)');
+        expect(withdraw.map(w => w.item)).toContain('Super attack(3)');
+    });
 });
 
 const restockItems = (o: Opts) => {

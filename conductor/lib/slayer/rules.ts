@@ -27,7 +27,6 @@ import {
     potionSlots,
     potionsPerBoost,
     POTIONS_PER_BLOCK,
-    potionTask,
     SUPER_POTIONS,
     potionWithdrawals,
     strengthDue,
@@ -1088,8 +1087,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
         // The potions take only what the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
         const floor = Math.max(REROLL_FOOD, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
-        // With no task the pack's potions are banked: the restock after the next assignment takes them out again.
-        const fit = potionTask(v) ? potionsPerBoost(room - floor) : 0;
+        // With or without a task: the next one is most often assigned after this restock, and no other one is made for potions.
+        const fit = potionsPerBoost(room - floor);
         const per = potionSlots(v, fit) > 0 ? fit : 0;
         if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0) return { fish: wanted, potions: 0 };
         return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
@@ -1343,7 +1342,7 @@ export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<
     return {
         // The walk into Zanaris needs the Dramen staff worn, which takes the weapon slot: only a weapon the plan puts back may be there.
         ...(spec.master === 'Chaeldar' && {
-            'a metal sword, longsword or scimitar wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
+            'a metal sword, longsword, scimitar or Dragon dagger wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
                 r.staffWieldable,
         }),
         [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,
