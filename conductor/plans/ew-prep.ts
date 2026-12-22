@@ -47,6 +47,10 @@ const slimmable = (v: PlanView) =>
     v.state.inventory.some(i => !FOODS.includes(i.name) && !PACK.some(p => p.toLowerCase() === i.name.toLowerCase()));
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
+const TOOLS = ['Hammer', 'Needle', 'Thread'];
+/** A tool the pack lacks is banked. */
+const toolBanked = (v: PlanView) => TOOLS.some(t => v.inv(t) === 0 && (v.bank(t) ?? 0) > 0);
+
 export const ewPrepDone = (v: PlanView) =>
     v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= COAL_WANTED;
 
@@ -71,6 +75,14 @@ export default definePlan({
             { keep: undefined, take: [upTo('Bronze sword', 1)] },
             v => v.quest('elemental_workshop') === 'started' && v.runs('blade') === 0 && v.held(BLADE) === 0,
             { optionalItems: ['Bronze sword'] },
+        ),
+        // shantay-shopping's Hammer, and what ks-prep bought beside Rimmington's store; the last quest's empties stay there
+        bankAt(
+            'fetch-tools',
+            undefined,
+            { keep: [...PACK, ...TELEPORT_KIT, ...FOODS], take: TOOLS.map(t => upTo(t, 1)) },
+            toolBanked,
+            { maxFails: 2, optionalItems: TOOLS },
         ),
         buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {
             maxFails: 3,

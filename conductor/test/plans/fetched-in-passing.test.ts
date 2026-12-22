@@ -1,9 +1,10 @@
 // The Iron Man route's errands made in passing (shantay-shopping, gnome-errands) and the preps that take from the
-// bank first (knife-prep): nothing owned is fetched again, wherever a run starts.
+// bank first (knife-prep, ew-prep): nothing owned is fetched again, wherever a run starts.
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route';
 import { xpForLevel } from '../../lib/xp';
+import ewPrep from '../../plans/ew-prep';
 import gnomeErrands from '../../plans/gnome-errands';
 import knifePrep, { treeKitHeld } from '../../plans/knife-prep';
 import shantay from '../../plans/shantay-shopping';
@@ -85,4 +86,9 @@ describe('knife-prep', () => {
         expect(treeKitHeld(view({ pack: { Knife: 1, 'Steel axe': 1 } }))).toBe(true);
         expect(treeKitHeld(view({ pack: { Knife: 1 } }))).toBe(true);
     });
+});
+
+test('ew-prep takes banked tools before the shops', () => {
+    expect(next(ewPrep, view({ bank: { Hammer: 1 } }))).toBe('fetch-tools');
+    expect(next(ewPrep, view({}))).toBe('shop-hammer');
 });

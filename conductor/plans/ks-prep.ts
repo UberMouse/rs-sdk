@@ -4,6 +4,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
+import { owned } from '@conductor/plans/lib/ironman';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
@@ -28,6 +29,8 @@ const CONTAINERS = 2;
 const containers = (v: PlanView) => v.inv(/^(bucket|jug)( of water)?$/i);
 /** The dish the clay is for is made, or already part of the pie. */
 const dished = (v: PlanView) => v.inv(/^(unfired pie dish|pie dish|pie shell|uncooked berry pie|redberry pie)$/i) > 0;
+const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
+const sewing = (v: PlanView) => Math.min(1, owned(v, 'Needle')) + Math.min(1, owned(v, 'Thread'));
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
 
 export default definePlan({
@@ -118,6 +121,15 @@ export default definePlan({
             { x: 2947, z: 3217 },
             one('Bucket', 'Jug'),
             v => L15(v) && containers(v) < CONTAINERS,
+        ),
+        // Next door, for Elemental Workshop (ew-prep), which came back here for them.
+        buy(
+            'shop-needle-thread',
+            'Rommik',
+            { x: 2946, z: 3205 },
+            one('Needle', 'Thread'),
+            v => L15(v) && v.runs('shop-needle-thread') === 0 && nearRommik(v) && sewing(v) < 2 && v.free > 1,
+            { onFail: 'continue' },
         ),
         phase(
             fill,
