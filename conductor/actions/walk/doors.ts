@@ -72,7 +72,7 @@ export interface Walk {
     doorRetries: number;
     /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
     noBlade?: Point;
-    /** The caller's `WalkOptions.done`: a leg ends the tick it holds, as a run's leg is many ticks. */
+    /** The caller's `WalkOptions.done`: a waypoint leg ends the tick it holds, as a run's leg is many ticks. */
     done?: (s: BotWorldState) => boolean;
 }
 
@@ -404,7 +404,13 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
  * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
  */
-export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: boolean; state: BotWorldState }> {
+export function* awaitLeg(
+    w: Walk,
+    to: Point,
+    tolerance: number,
+    /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
+    cut?: (s: BotWorldState) => boolean,
+): Op<{ arrived: boolean; state: BotWorldState }> {
     const start = w.ctx.state();
     if (!start.player) return { arrived: false, state: start };
     let last = posOf(start.player);
@@ -428,7 +434,7 @@ export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: 
             last = posOf(p);
             lastMoveTick = s.tick;
         }
-        if (w.done?.(s) || s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
+        if (cut?.(s) || s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
             return { arrived: false, state: s };
     }
 }

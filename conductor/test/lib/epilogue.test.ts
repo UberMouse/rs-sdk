@@ -23,6 +23,7 @@ import {
 import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
 import { prayerIndex } from '../../actions/prayer';
+import { PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { type BankContents, type World, world } from '../world';
@@ -987,6 +988,15 @@ describe('epilogue: protection, legs that break off, and where the way out may n
         };
         const s = { ...state, prayers: PRAYING, combatEvents: [hit] };
         expect(protectionAgainst(s)).toBe(prayerIndex('Protect from Missiles')!);
+        // The same Thrower facing another listed player is not the bot's to pray against.
+        const theirs = {
+            ...s,
+            nearbyNpcs: s.nearbyNpcs.map(n =>
+                n.name === 'Thrower Troll' ? { ...n, targetIndex: PLAYER_TARGET_OFFSET + 7 } : n,
+            ),
+            nearbyPlayers: [{ index: 7 } as BotWorldState['nearbyPlayers'][number]],
+        };
+        expect(protectionAgainst(theirs)).toBe(prayerIndex('Protect from Melee')!);
     });
 
     test('a walk leg breaks off for the eat that falls due during it', async () => {

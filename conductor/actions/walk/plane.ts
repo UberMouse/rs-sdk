@@ -623,7 +623,7 @@ function* walkLeg(
             break;
         }
         yield* sendWalk(mid, wp);
-        const hop = yield* awaitLeg(w, mid, INTERIM_PASS);
+        const hop = yield* awaitLeg(w, mid, INTERIM_PASS, w.done);
         const q = hop.state.player;
         if (!q) return { status: 'stuck', pos: start };
         const at = posOf(q);
@@ -634,7 +634,7 @@ function* walkLeg(
         start = at;
     }
     yield* sendWalk(wp, undefined, noHopTile);
-    const moved = yield* awaitLeg(w, wp, tolerance);
+    const moved = yield* awaitLeg(w, wp, tolerance, w.done);
     const p = moved.state.player;
     if (!p) return { status: 'stuck', pos: start };
     // Every leg that did not arrive has stopped (or run out of ticks), so little movement is stuck.

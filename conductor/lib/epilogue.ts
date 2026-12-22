@@ -60,6 +60,7 @@ import {
     isFood,
     lowForAttackers,
     ownFight,
+    PLAYER_TARGET_OFFSET,
     RECENT_HIT_TICKS,
     recentlyHit,
 } from './interrupts';
@@ -348,7 +349,11 @@ export function protectionAgainst(s: BotWorldState): number | null {
         .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
         .sort((a, b) => b.tick - a.tick)
         .flatMap(hit => s.nearbyNpcs.filter(n => n.index === hit.sourceIndex));
-    const styles = [...hitters, ...facingPlayer(s).filter(n => n.distance <= RANGED_REACH)].flatMap(n => {
+    // One that faces another listed player is that player's fight, unless it has hit this bot.
+    const facing = facingPlayer(s).filter(
+        n => n.distance <= RANGED_REACH && !s.nearbyPlayers.some(p => n.targetIndex === PLAYER_TARGET_OFFSET + p.index),
+    );
+    const styles = [...hitters, ...facing].flatMap(n => {
         const all = npcAttack(n.name).styles;
         // An NPC with both hits in melee only beside the bot.
         return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
@@ -711,7 +716,8 @@ export function* epilogue(
                 }
                 continue;
             }
-            if (!bank || there || deeper) exitClosed = true;
+            // A bank that is deeper from here may not be from where the flee gets to.
+            if (!bank || there) exitClosed = true;
         }
         let goal = target;
         const onward = clearing || atHold;
@@ -755,6 +761,8 @@ export function* epilogue(
             actions.push('walked');
             // HP fell and the fight is still on: running does not shake it. A leg cut short has not been run.
             const after = ctx.state();
+            // Broken off to eat: that leg is not one of the MAX_FLEE_LEGS. Eats are bounded, so the legs still are.
+            if (eatDue(after)) legs--;
             if (!legCut(after) && endangered(after) && (after.player?.hp ?? hpMark) < hpMark) stalled = true;
         } else {
             // This way is closed: the next leg tries the next direction.
