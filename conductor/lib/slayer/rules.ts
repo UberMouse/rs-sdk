@@ -373,6 +373,10 @@ export const KEEP = [
     ...POTION_ITEMS,
     ...ANTIDOTE_ITEMS,
 ];
+/** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held. */
+const keepNow = (v: PlanView): string[] => (v.inv(DUSTY_KEY) > 0 ? KEEP.filter(i => i !== JAIL_KEY) : KEEP);
+/** Enchanted gems beyond the one a task needs: a restock banks them. */
+const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 const hasAxe = (v: PlanView) => AXES.some(a => held(v, a));
 /** Tiles around a ship's arrival tile that count as on its deck. */
@@ -993,9 +997,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
-        const kept = v.state.inventory.filter(
-            i => KEEP.includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
-        ).length;
+        const kept =
+            v.state.inventory.filter(
+                i => keepNow(v).includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
+            ).length - spareGems(v);
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
@@ -1028,9 +1033,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
             ...here.map(s => (s.isle ? roundTripFare(s.isle) : 0) + (s.ladder?.fee ? s.ladder.fee.carry : 0)),
         );
         const axe = here.some(s => s.ladder?.axe === true);
+        const keep = keepNow(v);
+        const gems = spareGems(v);
         return {
             area: bankArea(id),
-            depositAllExcept: potionsKept(v, potions) ? KEEP : KEEP.filter(i => !POTION_ITEMS.includes(i)),
+            ...(gems > 0 && { deposit: [{ item: GEM_ITEM, count: gems }] }),
+            depositAllExcept: potionsKept(v, potions) ? keep : keep.filter(i => !POTION_ITEMS.includes(i)),
             spells: true,
             // The shortfall of the first kind the bank holds, then the next.
             // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.

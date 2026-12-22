@@ -849,6 +849,19 @@ describe('Taverley: the Dusty key', () => {
         expect(chosen(vannaka, view({ ...inCell, key: false, pack: ['Jail key'] }))).not.toBe('leave-cell');
     });
 
+    test('a restock banks the used Jail key and a second Enchanted gem', () => {
+        const restock = phaseOf(vannaka, 'restock').params as (v: PlanView) => {
+            deposit?: unknown;
+            depositAllExcept: string[];
+        };
+        const spare = restock(view({ ...task, key: true, pack: ['Jail key', ['Enchanted gem', 2]] }));
+        expect(spare.deposit).toEqual([{ item: 'Enchanted gem', count: 1 }]);
+        expect(spare.depositAllExcept).not.toContain('Jail key');
+        const needed = restock(view({ ...task, pack: ['Jail key'] }));
+        expect(needed.deposit).toBeUndefined();
+        expect(needed.depositAllExcept).toContain('Jail key');
+    });
+
     test('a full pack makes room for both keys: a fish eaten for the Jail key, one dropped before Velrak', () => {
         expect(paramsOf(vannaka, view(task))).toMatchObject({ loot: ['Jail key'], lootMakeRoom: 'eat' });
         const full = view({ ...task, fish: 0, pack: ['Jail key', 'Swordfish', ...Array<string>(26).fill('Kebab')] });
