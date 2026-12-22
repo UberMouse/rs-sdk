@@ -2,14 +2,7 @@ import { z } from 'zod/v4';
 import type { NearbyNpc } from '../../sdk/types';
 import { FISH_WAIT_TICKS, countAny, fish, tileOf } from '../actions/fish';
 import { drop } from '../actions/drop';
-import {
-    BEAT_DRY_TICKS,
-    beatWith,
-    EVERY_TICK_DRY_TICKS,
-    type BeatMemory,
-    noteBeatsOver,
-    timedBeat,
-} from '../actions/tick3';
+import { BEAT_DRY_TICKS, beatWith, type BeatMemory, noteBeatsOver, timedBeat } from '../actions/tick3';
 import { log, type Op } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
@@ -18,7 +11,7 @@ import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { waitForRespawn } from '../lib/respawn';
-import { countItems, ticksToSeconds, TICK_MS } from '../lib/util';
+import { countItems, findSkill, ticksToSeconds, TICK_MS } from '../lib/util';
 
 interface Method {
     /** The spot option that starts this method. */
@@ -33,6 +26,8 @@ interface Method {
     level: number;
     /** What it catches, one exact name per fish, so dropping them never touches other raw food. */
     fish: readonly RegExp[];
+    /** Each fish's [success_low, success_high, level] (fishing.struct), for the methods `tick3` judges. */
+    rolls?: readonly (readonly [number, number, number])[];
 }
 
 // Levels, options and tools from server/content/scripts/skill_fishing (saltfish, freshfish and rarefish
@@ -82,6 +77,10 @@ export const METHODS = {
         toolName: 'harpoon',
         level: 35,
         fish: [/^raw tuna$/i, /^raw swordfish$/i],
+        rolls: [
+            [8, 64, 35],
+            [4, 48, 50],
+        ],
     },
     shark: {
         option: /^harpoon$/i,
@@ -90,6 +89,7 @@ export const METHODS = {
         toolName: 'harpoon',
         level: 76,
         fish: [/^raw shark$/i],
+        rolls: [[3, 40, 76]],
     },
     cage: {
         option: /^cage$/i,
@@ -102,6 +102,23 @@ export const METHODS = {
 } as const satisfies Record<string, Method>;
 type MethodName = keyof typeof METHODS;
 const METHOD_NAMES = Object.keys(METHODS) as [MethodName, ...MethodName[]];
+
+/**
+ * Plain fishing's catches a tick for each unit of a roll's chance: it rolls every 5 ticks, less the spot's hops and
+ * the drops. Measured 0.11 (shark) to 0.17 (harpoon) at Fishing 99.
+ */
+const PLAIN_PER_CHANCE = 0.14;
+
+/** The catches a tick plain fishing gets with `method` at `level`, or undefined for a method with no `rolls`. */
+export function plainCatches(method: MethodName, level: number): number | undefined {
+    const { rolls }: Method = METHODS[method];
+    if (!rolls) return undefined;
+    // stat_random: the chance runs from (low + 1)/256 at level 1 to (high + 1)/256 at 99.
+    const chance = ([low, high]: readonly [number, number, number]) =>
+        (Math.floor((low * (99 - level)) / 98) + Math.floor((high * (level - 1)) / 98) + 1) / 256;
+    const miss = rolls.filter(r => level >= r[2]).reduce((left, r) => left * (1 - chance(r)), 1);
+    return PLAIN_PER_CHANCE * (1 - miss);
+}
 
 const SPOT_NAME = /^fishing spot$/i;
 /**
@@ -310,11 +327,11 @@ export default defineTask({
     name: 'fishing',
     description:
         'Fishes at fishing spots with one `method`, repeating until stopped. ' +
-        'Spots hop between tiles every 112-212 s and it follows them. ' +
+        'Spots hop every 112-212 s and it follows them. ' +
         'With a small `area` the spot can be away from it for up to ~3.5 minutes per hop, and the task waits for it, failing ' +
         `("area depleted", naming a spot visible outside the area) only after ${ticksToSeconds(NO_SPOT_GIVE_UP_TICKS)} s with none. ` +
         'It also fails when the bait runs out. ' +
-        `With \`tick3\`, ${EVERY_TICK_DRY_TICKS} ticks (harpoon, shark) or ${BEAT_DRY_TICKS} (lure) of dry beats end them. ` +
+        `\`tick3\` beats end after ${BEAT_DRY_TICKS} dry ticks, or when harpoon or shark gain nothing. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
@@ -403,6 +420,10 @@ export default defineTask({
                     what: 'fish',
                     period,
                     items,
+                    plain:
+                        period === 1
+                            ? plainCatches(picked.kind, findSkill(ctx.state(), 'Fishing')?.baseLevel ?? 1)
+                            : undefined,
                     click: () => {
                         const now = pickKind(ctx);
                         if (!now) return null;

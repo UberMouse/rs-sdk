@@ -563,11 +563,13 @@ describe('fishing: tick3', () => {
         expect(logged(r)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
     });
 
-    test('every-tick beats with no fish are given up for the plain way after 300 ticks', async () => {
+    test('every-tick beats with no fish are given up for the plain way after 58 ticks', async () => {
         const timeline = pier.series(340, (w, i) => w.skill('Fishing', 99, i >= 320 ? 100 : 0));
         const r = await simulate(fishing, { params, timeline, stops: xp(100) });
         expect(r.result.status).toBe('done');
-        expect(logged(r)).toContain('tick3: no fish in 300 ticks of beats, going on the normal way');
+        expect(logged(r)).toContain(
+            'tick3: 0 fish in 58 ticks of beats, no clear gain over the plain way, going on the normal way',
+        );
         expect(r.sends.at(-1)).toBe('Harpoon Fishing spot');
     });
 

@@ -29,10 +29,40 @@ const KNIFE = /^knife$/i;
 export const BEAT_DRY_TICKS = 600;
 
 /**
- * The same for beats that go every tick: a link too slow for one tick a beat (a round trip of about 300 ms at
- * 400 ms ticks) gains next to nothing, and the fall back to the normal way should come sooner.
+ * Every-tick beats are held to a rate as well: one beat that reaches the server late shares a tick with the next
+ * and neither rolls, so a slow or jittery link gets little, not nothing. They must take `CLEARLY_BETTER` times the
+ * plain way's catches; once they are `BEHIND_CATCHES` catches short of that (a running total that a good spell
+ * pays back, never below 0) they are given up. With no catch at all that is about 60 ticks of harpoon at 99.
  */
-export const EVERY_TICK_DRY_TICKS = 300;
+export const CLEARLY_BETTER = 1.25;
+export const BEHIND_CATCHES = 4;
+
+/** Beats judged against the plain rate since they were last on it or ahead. */
+export interface BeatScore {
+    xp: number;
+    behind: number;
+    ticks: number;
+    catches: number;
+}
+
+/**
+ * Scores the `period` ticks since the last beat against `plain` catches a tick (one catch is one rise of `xp`) and
+ * returns the score once it is `BEHIND_CATCHES` short, else null.
+ */
+export function beatIsPoor(memory: { score?: BeatScore }, xp: number, plain: number, period: number): BeatScore | null {
+    const s = memory.score;
+    if (!s) {
+        memory.score = { xp, behind: 0, ticks: 0, catches: 0 };
+        return null;
+    }
+    const caught = xp > s.xp ? 1 : 0;
+    s.xp = xp;
+    s.behind += CLEARLY_BETTER * plain * period - caught;
+    s.ticks += period;
+    s.catches += caught;
+    if (s.behind <= 0) s.behind = s.ticks = s.catches = 0;
+    return s.behind >= BEHIND_CATCHES ? s : null;
+}
 
 /** The knife and the log a beat needs, or null when either is missing. */
 export function beatItems(s: BotWorldState): { knife: InventoryItem; log: InventoryItem } | null {
@@ -55,23 +85,19 @@ export interface BeatMemory {
     beats: BeatProgress | null;
     /** The run has logged that it beats no more. */
     beatsOver: boolean;
-    /** The beats went dry: the rest of the run goes the normal way. */
+    /** The beats were given up (dry, or no better than the plain way): the rest of the run goes the normal way. */
     beatsDry?: boolean;
+    score?: BeatScore;
 }
 
-/** What to beat with: null without a knife and Logs, and once the run's beats have gone dry. */
+/** What to beat with: null without a knife and Logs, and once the run's beats have been given up. */
 export const beatWith = (memory: BeatMemory, s: BotWorldState) => (memory.beatsDry ? null : beatItems(s));
 
 /**
- * Records a beat on `tick` and says whether the beats have gone `dryTicks` without XP. A gap between
+ * Records a beat on `tick` and says whether the beats have gone `BEAT_DRY_TICKS` without XP. A gap between
  * beats (a drop, a wait for a respawn) starts the count again.
  */
-export function beatIsDry(
-    memory: { beats: BeatProgress | null },
-    xp: number,
-    tick: number,
-    dryTicks: number = BEAT_DRY_TICKS,
-): boolean {
+export function beatIsDry(memory: { beats: BeatProgress | null }, xp: number, tick: number): boolean {
     const b = memory.beats;
     const fresh = !b || xp > b.xp || tick - b.beatTick > BEAT_GAP_TICKS;
     memory.beats = {
@@ -80,7 +106,7 @@ export function beatIsDry(
         beatTick: tick,
         ...(!fresh && b.refused !== undefined && { refused: b.refused }),
     };
-    return tick - memory.beats.gainTick >= dryTicks;
+    return tick - memory.beats.gainTick >= BEAT_DRY_TICKS;
 }
 /** Ticks between two beats beyond which they are not one run of beats. */
 const BEAT_GAP_TICKS = 10;
@@ -117,7 +143,8 @@ export function* beat(
 
 /**
  * One beat of a task's tick3 step: beats and waits out the `period` ticks to the next one. Once the beats have
- * gone dry it gives them up for the run instead (`beatWith` answers null), so the task goes on the normal way.
+ * gone dry, or fall short of `plain` (the plain way's catches a tick), it gives them up for the run instead
+ * (`beatWith` answers null), so the task goes on the normal way.
  */
 export function* timedBeat(
     ctx: ActionContext,
@@ -129,17 +156,23 @@ export function* timedBeat(
         period: number;
         items: { knife: InventoryItem; log: InventoryItem };
         click: () => BotAction | null;
+        plain?: number;
     },
 ): Op<undefined> {
     const { memory, period } = opts;
     const before = ctx.state();
     const at = before.tick;
-    const dryTicks = period === 1 ? EVERY_TICK_DRY_TICKS : BEAT_DRY_TICKS;
-    if (beatIsDry(memory, findSkill(before, opts.skill)?.experience ?? 0, at, dryTicks)) {
+    const xp = findSkill(before, opts.skill)?.experience ?? 0;
+    const poor = opts.plain === undefined ? null : beatIsPoor(memory, xp, opts.plain, period);
+    const dry = beatIsDry(memory, xp, at);
+    if (poor || dry) {
         const last = memory.beats?.refused;
         const why = last === undefined ? '' : ` (last refused: ${last})`;
+        const seen = poor
+            ? `${poor.catches} ${opts.what} in ${poor.ticks} ticks of beats, no clear gain over the plain way`
+            : `no ${opts.what} in ${BEAT_DRY_TICKS} ticks of beats`;
         memory.beatsDry = memory.beatsOver = true;
-        yield* log(`tick3: no ${opts.what} in ${dryTicks} ticks of beats${why}, going on the normal way`);
+        yield* log(`tick3: ${seen}${why}, going on the normal way`);
         return;
     }
     const cursor = messageCursor(before);

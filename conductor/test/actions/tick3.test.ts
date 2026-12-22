@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { BEAT_DRY_TICKS, beat, beatIsDry, beatItems, type BeatProgress, SHAFTS_MAKE_ONE } from '../../actions/tick3';
+import {
+    BEAT_DRY_TICKS,
+    beat,
+    beatIsDry,
+    beatIsPoor,
+    beatItems,
+    type BeatProgress,
+    type BeatScore,
+    SHAFTS_MAKE_ONE,
+} from '../../actions/tick3';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import type { BotAction } from '../../../sdk/types';
@@ -61,5 +70,30 @@ describe('beatIsDry', () => {
         const memory = { beats: { xp: 0, gainTick: 0, beatTick: 500 } };
         expect(beatIsDry(memory, 0, 900)).toBe(false);
         expect(memory.beats.gainTick).toBe(900);
+    });
+});
+
+/** The tick on which beats that catch every `gap` ticks are given up against `plain`, or null if never. */
+const givenUpAt = (gap: number, plain: number, until = 3000) => {
+    const memory: { score?: BeatScore } = {};
+    for (let tick = 0; tick <= until; tick++) if (beatIsPoor(memory, Math.floor(tick / gap), plain, 1)) return tick;
+    return null;
+};
+
+describe('beatIsPoor', () => {
+    const plain = 0.056; // harpoon at Fishing 99: a catch every 18 ticks
+
+    test('beats that catch nothing are given up in about 60 ticks', () => {
+        expect(givenUpAt(100_000, plain)).toBe(58);
+    });
+
+    test('beats at the plain rate are given up, later', () => {
+        const at = givenUpAt(18, plain)!;
+        expect(at).toBeGreaterThan(200);
+        expect(at).toBeLessThan(400);
+    });
+
+    test('beats at twice the plain rate are kept', () => {
+        expect(givenUpAt(9, plain)).toBeNull();
     });
 });
