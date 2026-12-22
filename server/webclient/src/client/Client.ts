@@ -561,8 +561,7 @@ export class Client extends GameShell {
     private nextMessageSequence: number = 0;
     // Dialog history storage (similar to message history)
     private dialogHistory: Array<{ text: string[]; tick: number; interfaceId: number }> = [];
-    private dialogHistoryMax: number = 10;
-    private lastCapturedDialogId: number = -1;
+    private dialogHistoryMax: number = 40;
     private chatPublicMode: number = 0;
     private chatPrivateMode: number = 0;
     private chatTradeMode: number = 0;
@@ -2760,12 +2759,15 @@ export class Client extends GameShell {
     /**
      * Capture the current dialog text to history
      */
-    captureDialogToHistory(): void {
+    captureDialogToHistory(opened: boolean = false): void {
+        // `opened`: the server has just opened the page (IF_OPENCHAT), so it is a page of its own whatever the
+        // last one said. Pages replaced within one tick (a continue sent ahead) are seen only there.
         if (this.chatModalId === -1) return;
-        if (this.chatModalId === this.lastCapturedDialogId) return;
 
         const texts = this.getDialogText();
         if (texts.length === 0) return;
+        const last = this.dialogHistory[0];
+        if (!opened && last && last.interfaceId === this.chatModalId && last.text.join('\n') === texts.join('\n')) return;
 
         this.dialogHistory.unshift({
             text: texts,
@@ -2776,8 +2778,6 @@ export class Client extends GameShell {
         if (this.dialogHistory.length > this.dialogHistoryMax) {
             this.dialogHistory.pop();
         }
-
-        this.lastCapturedDialogId = this.chatModalId;
     }
 
     /**
@@ -8614,6 +8614,7 @@ export class Client extends GameShell {
                 this.mainModalId = -1;
                 this.resumedPauseButton = false;
                 invalidateDialogPage(this);
+                this.captureDialogToHistory(true);
 
                 this.ptype = -1;
                 return true;

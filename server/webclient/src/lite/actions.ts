@@ -1123,20 +1123,31 @@ const levelExperienceTable: number[] = (() => {
 
 // ============================================================== dialog log
 
-export function captureDialogToHistory(c: LiteClient): void {
-    if (c.chatModalId === -1 || c.chatModalId === c.lastCapturedDialogId) {
+/** Pages kept: more than one long conversation, since a burst of clicks passes several a tick. */
+const DIALOG_HISTORY_MAX = 40;
+
+/**
+ * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its own
+ * whatever the last one said; otherwise it is recorded only when it differs from the last one recorded. Pages the
+ * server replaces within one tick (a continue sent ahead) are seen only by the `opened` capture.
+ */
+export function captureDialogToHistory(c: LiteClient, opened = false): void {
+    if (c.chatModalId === -1) {
         return;
     }
     const texts = getDialogText(c);
     if (texts.length === 0) {
         return;
     }
+    const last = c.dialogHistory[0];
+    if (!opened && last && last.interfaceId === c.chatModalId && last.text.join('\n') === texts.join('\n')) {
+        return;
+    }
 
     c.dialogHistory.unshift({ text: texts, tick: c.cycle.value, interfaceId: c.chatModalId });
-    if (c.dialogHistory.length > 20) {
+    if (c.dialogHistory.length > DIALOG_HISTORY_MAX) {
         c.dialogHistory.pop();
     }
-    c.lastCapturedDialogId = c.chatModalId;
 }
 
 export function findNpcByName(c: LiteClient, name: string): number {

@@ -158,7 +158,6 @@ export class LiteClient {
     tutComId = -1;
     hintType = 0;
     dialogHistory: Array<{ text: string[]; tick: number; interfaceId: number }> = [];
-    lastCapturedDialogId = -1;
     designGender = true;
     designKits: number[] = [0, 0, 0, 0, 0, 0, 0];
     designColours: number[] = [0, 0, 0, 0, 0];
@@ -911,8 +910,8 @@ export class LiteClient {
     getInterfaceDebugInfo(interfaceId: number): string[] {
         return A.getInterfaceDebugInfo(this, interfaceId);
     }
-    captureDialogToHistory(): void {
-        A.captureDialogToHistory(this);
+    captureDialogToHistory(opened = false): void {
+        A.captureDialogToHistory(this, opened);
     }
     getDialogHistory(): Array<{ text: string[]; tick: number; interfaceId: number }> {
         return this.dialogHistory;

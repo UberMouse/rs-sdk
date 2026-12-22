@@ -119,6 +119,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             c.mainModalId = -1;
             c.resumedPauseButton = false;
             invalidateDialogPage(c);
+            c.captureDialogToHistory(true);
             return;
         }
         case ServerProt.IF_OPENMAIN_SIDE: {

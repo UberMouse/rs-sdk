@@ -134,4 +134,30 @@ describe('per-client cycle counters', () => {
         expect(history.length).toBe(1);
         expect(history[0].tick).toBe(2);
     });
+
+    test('every chat page opened is kept, though only the last one is ever published', () => {
+        if (!available) {
+            return;
+        }
+
+        const a = makeClient('botc');
+        const DIALOG_ID = 210;
+        const line = a.ifMutable(DIALOG_ID)!;
+        line.type = ComponentType.TYPE_TEXT;
+        const open = (text: string) => {
+            line.text = text;
+            const buf = new Packet(new Uint8Array(2));
+            buf.p2(DIALOG_ID);
+            buf.pos = 0;
+            dispatch(a, ServerProt.IF_OPENCHAT, buf, 2);
+        };
+
+        // two pages on one component, as two lines from the same speaker are
+        open('first line');
+        open('second line');
+        // the publication's own capture of the page showing adds nothing
+        a.captureDialogToHistory();
+
+        expect(a.getDialogHistory().map(d => d.text)).toEqual([['second line'], ['first line']]);
+    });
 });
