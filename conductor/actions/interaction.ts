@@ -198,7 +198,8 @@ export function* interact(
                   ? interactLoc(target.loc, option)
                   : interactItem(target.item, option),
         opts,
-        bites(target, option),
+        // with `expect`, no answer may still be a bite taken
+        !opts.expect && bites(target, option),
     );
 }
 

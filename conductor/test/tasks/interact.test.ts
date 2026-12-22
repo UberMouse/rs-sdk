@@ -776,6 +776,18 @@ describe('interact: an item used on an NPC', () => {
         expect(r.driver.ticksElapsed).toBeLessThan(10);
     });
 
+    test('a bite taken without the expected message is not taken twice', async () => {
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$', expect: 'never said' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .series(60),
+            react: a => (a.type === 'useInventoryItem' ? s => ({ ...s, inventory: s.inventory.slice(1) }) : undefined),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.sends).toHaveLength(1);
+    });
+
     test('a discarded op is retried on another cow', async () => {
         const sent: BotAction[] = [];
         let n = 0;
