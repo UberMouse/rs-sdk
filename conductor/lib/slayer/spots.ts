@@ -45,12 +45,18 @@ export interface SlayerSpot {
     respawn?: number;
     /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
     ladder?: Ladder;
-    /** Items the way in uses up (a Rope for the Kalphite tunnel, the desert's Shantay pass): the restock at the spot's bank withdraws one of each. */
+    /**
+     * Items the restock at the spot's bank withdraws for it, one of each: what the way in uses up (a Rope for the Kalphite
+     * tunnel, the desert's Shantay pass) or the fight wears (a bow, the Dragonfire shield, both only for their own task);
+     * a shot spot's arrows are taken for all the kills left.
+     */
     carry?: string[];
     /** The monster is shot over a fence (combat `overFence`): the spot is taken only with the bow and enough arrows held or banked (rules.ts `bestSpot`). */
     shoot?: Shoot;
     /** Taken only with the Dragonfire shield held or banked (rules.ts `bestSpot`), which `carry` then fetches. */
     shield?: boolean;
+    /** The Prayer level the fight needs: its protection prayer is what makes it safe (`ready`). */
+    prayer?: number;
     /** The row of yield.ts, of the food figures and of the loot when it is not the task's: another monster of the same task. */
     kind?: string;
     /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk knows no quest (`met`). */
@@ -276,6 +282,11 @@ const ardougneVia = (x: number, z: number, radius: number): Via => ({
     level: 0,
     pending: v => !v.within({ x, z, radius, level: 0 }),
 });
+/**
+ * The combat level from which the spots near Ardougne are taken: without the teleport's runes the way there from Asgarnia
+ * crosses White Wolf Mountain, whose level-25 wolves hunt anyone at 50 or below (learnings/hazards.md).
+ */
+const KANDARIN_COMBAT = 51;
 /** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
 export const MAGIC_SHORTBOW: Shoot = { weapon: 'Magic shortbow', ammo: 'Iron arrow', level: 50, arrowsPerKill: 3 };
 const TOWER_GROUND_VIA: Via = {
@@ -578,6 +589,8 @@ const towerTop = (key: string, target: string, slayer: number, area: { x: number
     food: HARD,
     quest: 'priestperil',
     gear: [NOSE_PEG],
+    // Protect from Melee: unflicked, a nechryael fight ate 28 swordfish in 3 minutes (learnings/hazards.md).
+    prayer: 43,
     gap: 30,
     via: TOWER_TOP_VIA,
 });
@@ -1065,10 +1078,21 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         // west of the Goblin Village road are four, scattered over 40 tiles.
         area: { x: 2705, z: 3337, radius: 18 },
         bank: 'ardougne-north-bank',
-        minCombat: 30,
+        minCombat: KANDARIN_COMBAT,
         food: EASY,
         respawn: 100,
         via: ardougneVia(2700, 3336, 30),
+    },
+    // For a bot the wolves of the way to Kandarin would hunt: the four west of the Goblin Village road.
+    {
+        key: 'bears',
+        target: 'Bear',
+        area: { x: 2973, z: 3488, radius: 26 },
+        bank: 'falador-west-bank',
+        minCombat: 30,
+        food: EASY,
+        respawn: 100,
+        via: FALADOR_VIA,
     },
     // The Ardougne Zoo's pen (x 2599-2606, z 3275-3282): 15 monkeys against Karamja's three. Its railing (loc `railing`, blockrange=no) stops
     // the bot and not an arrow, so they are shot from the path west of it; the arrows stay in the pen.
@@ -1078,7 +1102,7 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         attack: 'none',
         area: { x: 2598, z: 3280, radius: 9 },
         bank: 'ardougne-south-bank',
-        minCombat: 30,
+        minCombat: KANDARIN_COMBAT,
         food: EASY,
         shoot: MAGIC_SHORTBOW,
         carry: [MAGIC_SHORTBOW.weapon, MAGIC_SHORTBOW.ammo],

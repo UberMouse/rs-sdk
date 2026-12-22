@@ -460,7 +460,7 @@ const trip = (name: string, when?: (v: PlanView, base: boolean) => boolean): Pha
 export default definePlan({
     name: 'goutweed-potions',
     description:
-        'Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought.',
+        "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
     requires: {
         ...goutweedPlan.requires,

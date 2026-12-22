@@ -24,7 +24,7 @@ import {
     slayerRules,
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
-import { potionWithdrawals } from '../../lib/slayer/potions';
+import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
@@ -1960,8 +1960,13 @@ describe('the spot tables against the content', () => {
     test('one spot per task in the Slayer plans, banks and keys named', () => {
         const keys = ALL_SPOTS.map(s => s.key);
         // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones. Monkeys: the zoo's with a bow, else Karamja's.
-        // Blue dragons: the adults with the Dragonfire shield, else the babies.
-        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual(['blue dragons', 'monkeys', 'spiders']);
+        // Blue dragons: the adults with the Dragonfire shield, else the babies. Bears: by Seers' Village, else west of the Goblin Village road.
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual([
+            'bears',
+            'blue dragons',
+            'monkeys',
+            'spiders',
+        ]);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
@@ -2489,7 +2494,7 @@ describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
     });
 
     test('without Priest in Peril, the Slayer level or the combat floor the task is rerolled', () => {
-        for (const lack of [{ pip: false }, { slayer: 79 }, { combat: 100 }])
+        for (const lack of [{ pip: false }, { slayer: 79 }, { combat: 100 }, { prayer: { points: 42, level: 42 } }])
             expect(chosen(chaeldar, view({ ...GEARED, task: 'Nechryael', pack: PEG, ...lack }))).toBe('reroll');
     });
 
@@ -2535,6 +2540,10 @@ describe('adult blue dragons with the Dragonfire shield', () => {
             loot: expect.arrayContaining(['Dragonhide']),
             flick: 'Protect from Melee',
         });
+        // Once the task is no dragon's, the bot's own shield goes back on.
+        const own = { worn: [SHIELD], pack: ['Rune kiteshield'] };
+        expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(view({ ...TASK, ...own }))).toEqual([]);
         // Worn, it is not fetched again.
         expect(chosen(chaeldar, view({ ...TASK, at: ROOM, worn: [SHIELD] }))).toMatch(/^fight/);
     });
@@ -2566,6 +2575,16 @@ describe("monkeys over the zoo's fence", () => {
         expect(spot({ ...banked, levels: { ...BOW.levels, Ranged: 49 } as Opts['levels'] })).toBe(karamja);
         // At the pen the last arrows are shot before the task moves.
         expect(spot({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 5]] })).toBe(ZOO);
+        // All shot there with more banked: the zoo's restock fetches them, not a voyage.
+        expect(spot({ ...banked, at: [2598, 3280], pack: ['Magic shortbow'] })).toBe(ZOO);
+        // A weapon `regear` cannot put back is not taken off for the bow.
+        expect(spot({ ...banked, worn: ['Dragon battleaxe'] })).toBe(karamja);
+    });
+
+    test('below the level the wolves leave alone, nothing near Ardougne is taken', () => {
+        expect(bestSpot(TURAEL_SPOTS, view({ ...banked, combat: 50 }))).toBe(spotOfKey('monkeys'));
+        expect(bestSpot(TURAEL_SPOTS, view({ task: 'Bears', combat: 50 }))!.bank).toBe('falador-west-bank');
+        expect(bestSpot(TURAEL_SPOTS, view({ task: 'Bears', combat: 51 }))!.bank).toBe('ardougne-north-bank');
     });
 
     test('the restock takes the bow and the arrows for the kills, only for this task', () => {
@@ -3483,6 +3502,10 @@ describe('with one of the two boosts missing, the other is used', () => {
             expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'strength-brew', status } }))).toBe(
                 status === 'done' ? 'strength-kit' : 'restock',
             );
+        // After a failed brew the ingredients are no reason for a trip: no restock for Strength alone, at full fish.
+        const full = { ...away, bankItems: store, pack: ['Super attack(3)'] };
+        expect(strengthDue(view(full))).toBe(true);
+        expect(strengthDue(view({ ...full, counts: { brewFailed: 1 } }))).toBe(false);
         const spent = { ...store, 'Limpwurt root': 0 };
         const last = { phase: 'strength-brew', status: 'done' as const };
         expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');

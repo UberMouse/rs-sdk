@@ -22,7 +22,7 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
-import { dosesDue, heldAntidote, STRENGTH_INPUTS, STRENGTH_PAIR, strengthBrewable } from './potions';
+import { BREW_FAILED, dosesDue, heldAntidote, STRENGTH_INPUTS, STRENGTH_PAIR, strengthBrewable } from './potions';
 import {
     bankArea,
     BARRIER,
@@ -78,6 +78,7 @@ import {
     RESTOCK_PHASE,
     RUNE_TRIP_FAILED,
     cureDue,
+    DRAGON_TASK,
     ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
@@ -262,17 +263,12 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
-/** A dragon task: a Dragonfire shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
-const DRAGON_TASK = /dragon/;
-
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
 /** Gem reads in a row that may fail before the plan ends. */
 const CHECK_MAX_FAILS = 4;
 const STRENGTH_KIT_PHASE = 'strength-kit';
-/** What the brew counts when it fails: not tried again that run. */
-const BREW_FAILED = 'brewFailed';
 /** Super strength potions one kit makes: a slot for each ingredient beside what the restock keeps, one slot left free. */
 const brewCount = (v: PlanView) => {
     const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
@@ -863,10 +859,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     !inCombat(v) &&
                     !inMorytania(v) &&
                     !inPaterdomusDungeon(v) &&
-                    v.count(BREW_FAILED) === 0 &&
                     !v.lastDone(STRENGTH_KIT_PHASE) &&
                     !v.lastFailed(STRENGTH_KIT_PHASE) &&
                     brewCount(v) > 0,
+                // Tried once: an errand for a few potions must not be what ends the plan.
+                counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',
                 maxFails: 2,
             },

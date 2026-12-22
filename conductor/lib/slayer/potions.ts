@@ -87,9 +87,13 @@ const STRENGTH_LEVEL = 55;
 export const STRENGTH_INPUTS = [STRENGTH_HERB, 'Vial of water', STRENGTH_PAIR.secondary];
 /** Kwuarm goutweed-potions leaves banked for them: Slayer 1 to 99 drops about 19 roots, 16 of them picked up. */
 export const STRENGTH_KWUARM = 16;
+/** What a failed brew or kit counts: neither is tried again that run, and nothing is counted as brewable. */
+export const BREW_FAILED = 'brewFailed';
 /** Super strength potions the bank can be brewed into now: each saves about 200 fight ticks for some 6 of brewing (modelled). */
 export const strengthBrewable = (v: PlanView) =>
-    potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0)) : 0;
+    potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL && v.count(BREW_FAILED) === 0
+        ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0))
+        : 0;
 /** No Strength potion is held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
     potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;

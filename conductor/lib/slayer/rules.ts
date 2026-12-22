@@ -191,6 +191,9 @@ export const GEM_ITEM = 'Enchanted gem';
 export const GEM_MAX_PRICE = 25;
 export const DRAMEN_STAFF = 'Dramen staff';
 const STAFF_GEAR: Gear = { item: DRAMEN_STAFF, cost: 0, slot: 'weapon' };
+const SHIELD_GEAR: Gear = { item: ANTI_DRAGON_SHIELD, cost: 0, slot: 'shield' };
+/** A dragon task: a Dragonfire shield in the pack is worn against the breath. */
+export const DRAGON_TASK = /dragon/;
 /** The bow of a shot spot, as the gear that takes the place of the kit's weapon and shield (nothing buys it). */
 const BOW_GEAR: Gear = { item: MAGIC_SHORTBOW.weapon, cost: 0, slot: 'weapon', twoHanded: true };
 /** Outside the shed door of Lumbridge Swamp (3202,3169): where the way out of Zanaris comes out. */
@@ -589,13 +592,15 @@ const canShoot = (s: SlayerSpot, shoot: Shoot, v: PlanView) => {
     const here = v.inv(shoot.ammo) + wornCount;
     return (
         v.level('Ranged') >= shoot.level &&
+        // The bow takes the weapon off: only for one `regear` puts back.
+        staffWieldable(v) &&
         (held(v, shoot.weapon) || (v.bank(shoot.weapon) ?? 1) > 0) &&
-        (v.within(s.area) ? here > 0 : here + (v.bank(shoot.ammo) ?? Infinity) >= arrowsFor(shoot, v))
+        ((v.within(s.area) && here > 0) || here + (v.bank(shoot.ammo) ?? Infinity) >= arrowsFor(shoot, v))
     );
 };
 /** The Dragonfire shield is the bot's: held, or banked (a bank not seen open yet may hold it). */
 const hasShield = (v: PlanView) => held(v, ANTI_DRAGON_SHIELD) || (v.bank(ANTI_DRAGON_SHIELD) ?? 1) > 0;
-/** The task's spot: of several for one kind, the first the bot's combat level (and bow) allows (listed best first), else the first that needs no bow. */
+/** The task's spot: of several for one kind whose bow or shield the bot has, the first its combat level allows (listed best first), else the first of them. */
 export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
     const own = spots.filter(
         s => s.key === v.slayer?.key && (!s.shoot || canShoot(s, s.shoot, v)) && (!s.shield || hasShield(v)),
@@ -834,6 +839,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         !parked(s, v) &&
         !lossParked(s, v) &&
         (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
+        (s.prayer === undefined || v.level('Prayer') >= s.prayer) &&
         (s.item === undefined || held(v, s.item) || keyGettable(s, v) || keyBanked(s, v)) &&
         (s.gear ?? []).every(g => gearGettable(g, v)) &&
         (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
@@ -1029,7 +1035,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && ready(s, v) && carryDue(s, v);
     };
-    /** The items the way into a spot banked at `id` uses up, one of each. */
+    /** The `carry` items of the spots banked at `id`. */
     const carryAt = (id: BankId, v: PlanView) => [
         // A bow or the shield only for its own task: the other spots banked there want the slots for fish.
         ...new Set(
@@ -1077,7 +1083,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
         return hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
     };
-    /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
+    /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and the `carry` items of the spots banked there. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
         const carry = carryAt(id, v);
@@ -1163,6 +1169,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
         const task = spotOf(v);
         const needed = task ? gearOf(task) : [];
+        // The Dragonfire shield too gives the slot back once the task is no dragon's (the fight wears it: phases.ts).
+        if (!DRAGON_TASK.test(v.slayer?.key ?? '')) {
+            slayerGear.push(SHIELD_GEAR);
+            used.add(SHIELD_GEAR.item);
+        }
         return KIT_SLOTS.flatMap(slot => {
             // A two-handed piece of Slayer gear takes the shield slot too.
             const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));
