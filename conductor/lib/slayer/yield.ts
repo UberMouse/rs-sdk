@@ -33,8 +33,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'lesser demons': { xp: 790, ticks: 42, overhead: 220 },
     // Four tasks, 47 to 51 a kill.
     'blue dragons': { xp: 500, ticks: 48, overhead: 160, prayer: 750 },
-    // With the Dragonfire shield: 19 kills at 90 (2026-12-22, bones and hides picked up), and a restock every 20 or so. Rerolled
-    // once Prayer is 99: the hides are not counted, as no plan sells them yet.
+    // With the Dragonfire shield: 19 kills at 90 (2026-12-22, bones and hides picked up), and a restock every 20 or so. Not taken
+    // once Prayer is 99 (rules.ts `bestSpot`: the babies are): the hides are not counted, as no plan sells them yet.
     'adult blue dragons': { xp: 1050, ticks: 101, overhead: 300, prayer: 1800 },
     basilisks: { xp: 750, ticks: 45, overhead: 200, loot: 6.5 },
     pyrefiends: { xp: 450, ticks: 25, overhead: 205, loot: 3 },

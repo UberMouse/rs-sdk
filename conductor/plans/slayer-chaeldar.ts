@@ -13,7 +13,7 @@
 // keeps it on inside, walks out when nothing is due there (`leave-zanaris`) and puts the bot's own weapon back (`regear`),
 // so no fight is fought with the staff. A weapon the kit names (a metal sword, longsword or scimitar) is the one put back.
 //
-// Fought (Chaeldar's list): hellhounds and blue dragons (Taverley, Dusty key; the adults with a Dragonfire shield held or banked, else the babies), basilisks, cockatrice, pyrefiends, jellies,
+// Fought (Chaeldar's list): hellhounds and blue dragons (Taverley, Dusty key; the adults with a Dragonfire shield held or banked and Prayer under 99, else the babies), basilisks, cockatrice, pyrefiends, jellies,
 // turoth, kurask, rockslugs and cave crawlers (Fremennik Slayer Dungeon, with the Slayer gear they need), black demons (Taverley,
 // Dusty key), lesser demons (under Karamja's volcano: the Port Sarim boat, 30 coins each way, no bank there, see below), and with Priest in Peril done the Slayer Tower: bloodveld, infernal mages, aberrant specters, banshees, crawling
 // hands (ground and first floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,

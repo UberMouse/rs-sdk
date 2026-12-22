@@ -603,7 +603,11 @@ const hasShield = (v: PlanView) => held(v, ANTI_DRAGON_SHIELD) || (v.bank(ANTI_D
 /** The task's spot: of several for one kind whose bow or shield the bot has, the first its combat level allows (listed best first), else the first of them. */
 export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
     const own = spots.filter(
-        s => s.key === v.slayer?.key && (!s.shoot || canShoot(s, s.shoot, v)) && (!s.shield || hasShield(v)),
+        s =>
+            s.key === v.slayer?.key &&
+            (!s.shoot || canShoot(s, s.shoot, v)) &&
+            // The adults pay for their bones: with Prayer 99 their task is rerolled and the babies' is not (yield.ts).
+            (!s.shield || (hasShield(v) && v.level('Prayer') < 99)),
     );
     return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
 };

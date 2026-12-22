@@ -2525,6 +2525,8 @@ describe('adult blue dragons with the Dragonfire shield', () => {
         expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 1 } })).toBe('Blue dragon');
         expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 0 } })).toBe('Baby blue dragon');
         expect(targetOf({ ...TASK, combat: 100, pack: [SHIELD] })).toBe('Baby blue dragon');
+        // With Prayer 99 the adults' task would be rerolled, so the babies are fought.
+        expect(targetOf({ ...TASK, pack: [SHIELD], prayer: { points: 99, level: 99 } })).toBe('Baby blue dragon');
     });
 
     test('a banked shield is fetched by the restock first, and worn in the fight', () => {
