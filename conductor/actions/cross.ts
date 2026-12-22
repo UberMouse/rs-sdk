@@ -4,8 +4,8 @@
 // npc or obj by its config (lib/packs.ts), sends the act, answers the row's dialogue choices as they are shown and
 // waits until the bot stands on one of the move's landings. A lock pick (a roll of Thieving) is sent again at once
 // until it opens, up to the attempts its odds call for. The walk to the move's approach is the caller's
-// (walkTo's); the client's own pathing covers the last tiles. Refusals are read as obstacle.ts reads them, and a
-// failed roll as obstacle.ts reads a fall: tried again while `retry` says the way through is still the better one.
+// (walkTo's); the client's own pathing covers the last tiles. Refusals are read as obstacle.ts reads them, and any
+// other failed roll as obstacle.ts reads a fall: tried again while `retry` says the way through is still the better one.
 import type { BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { CROSSING_TICKS } from '../../wiki/world/distance';
 import { actName } from '../../wiki/world/reach';
@@ -30,7 +30,7 @@ const CROSS_APPROACH_TICKS = 10;
  * first); the wait gives it this many times that.
  */
 const CROSS_SLACK = 4;
-/** Attempts of a rolled move however long `retry` holds: a bound, not a plan. */
+/** Attempts of a rolled move other than a lock pick however long `retry` holds: a bound, not a plan. */
 export const CROSS_MAX_ATTEMPTS = 10;
 /** How far from the row's tile a loc or npc may be found: a multi-tile loc reports one tile, an npc wanders. */
 const LOC_SLACK = 3;
@@ -194,7 +194,9 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
  * "I can't reach that!", a refusal message while the bot has not moved, a discarded op, a choice dialog the row has no answer for);
  * `fell` a failed roll of a rolled move (obstacle.ts's fall messages, or the bot moved to the roll's fail tile), which is tried again while
  * `opts.retry` holds and another attempt fits before `opts.deadline`, up to CROSS_MAX_ATTEMPTS; `no-move` nothing in
- * crossWaitTicks. The bot should stand on or near the move's approach (walkTo there first).
+ * crossWaitTicks. A lock pick's failed roll is sent again without `opts.retry`, `fell` only when no attempt fits
+ * before the deadline: `refused` after lockAttemptCap misses (or LOCK_MAX_ATTEMPTS sends), `hurt` when a sprung trap
+ * leaves the bot under the low-HP line. The bot should stand on or near the move's approach (walkTo there first).
  */
 export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op<CrossResult> {
     const lock = m.roll?.stat === 'thieving' ? m.roll : undefined;
@@ -276,9 +278,11 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
         if (slip && lock) {
             // The same pick again at once: nothing about the way has changed.
             if (TRAPPED.test(slip)) {
-                // `attempt` bounds a bot whose hitpoints regenerate as fast as the traps take them.
-                if (hpBelow(w.state, LOW_HP_FRACTION) || attempt >= LOCK_MAX_ATTEMPTS)
+                if (hpBelow(w.state, LOW_HP_FRACTION))
                     return { ok: false, reason: 'hurt', message: `${where(m)}: a trap, and hitpoints are low` };
+                // Bounds a bot whose hitpoints regenerate as fast as the traps take them.
+                if (attempt >= LOCK_MAX_ATTEMPTS)
+                    return { ok: false, reason: 'refused', message: `${where(m)}: not picked in ${attempt} attempts` };
             } else {
                 const level = findSkill(w.state, 'Thieving')?.level ?? 1;
                 const cap = lockAttemptCap(statRandomChance(level, lock.low, lock.high));

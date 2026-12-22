@@ -5,7 +5,7 @@ import { CAME_FROM, cameFrom } from '../../../wiki/world/requirements';
 import { log, type Op } from '../../core/op';
 import { type Account, accountOf, meetsOneOf } from '../../lib/account';
 import { BANK_STAND_RADIUS, BANKS } from '../../lib/banks';
-import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, type Tile } from '../../lib/connectors';
+import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, sameTile, type Tile } from '../../lib/connectors';
 import { configId, objInfo } from '../../lib/packs';
 import { countItems, findSkill, INVENTORY_SLOTS } from '../../lib/util';
 import {
@@ -484,12 +484,24 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         }
         const name = hopName(next);
         const stand = next.kind === 'climb' ? next.connector.stand : next.stand;
+        // A door beside the approach that the walk opens from its free side walks the bot through: the move is made, and
+        // walking back to the stand would send the door's op from the locked side.
+        const sides = next.kind === 'cross' && next.move.via === 'gate' ? next.move.landings : [];
+        const over = ({ player: me }: BotWorldState) =>
+            !!me && sides.some(t => sameTile(t, { level: me.level, x: me.worldX, z: me.worldZ }));
         // The stand tile exactly: a tile beside it can be across a wall (the Falador stairs are in a house).
         const walked = yield* walkOnPlane(ctx, stand.x, stand.z, next.kind === 'bank' ? BANK_STAND_RADIUS - 1 : 0, {
             maxTicks: deadline - s.tick,
             reserveTicks: reserve + hopTicks(next),
             met: rec.met,
+            ...(sides.length && !over(s) && { done: over }),
         });
+        if (walked.ok && !over(s) && over(ctx.state())) {
+            madeMove = true;
+            triedHop(ctx, `${name} (walked through)`);
+            yield* log(`walk: walked through ${name} on the way to it`);
+            continue;
+        }
         const now = ctx.state().player;
         const progressed = hop > 0 || (!!now && chebyshev(posOf(now), stand) < chebyshev(here, stand));
         if (!walked.ok) {
@@ -545,7 +557,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
 /**
  * Makes a move of the way (cross.ts; the Gnome Stronghold gate by gate.ts's passGate), noting what the walk learns:
  * the wizard it came in by (an npc the graph's came-from requirements name), a move refused (given up on for the rest
- * of the run; one that failed for want of a target or an item, for the rest of the walk). A failed roll is tried again where it leaves the bot while `stillBest` holds and another attempt ends
+ * of the run, as is a lock not picked in its cap; one that failed for want of a target or an item, or a trapped lock that
+ * left the bot hurt, for the rest of the walk). A failed roll is tried again where it leaves the bot while `stillBest` holds and another attempt ends
  * by `deadline`; one that leaves it elsewhere (or is not tried again) is planned again from there, until the move has
  * fallen MAX_FALLS times on the walk, when it is given up on and named as the hop that failed. Returns whether the
  * move was made.
@@ -598,7 +611,8 @@ function* crossHop(
         return false;
     }
     rec.failed = r.message;
-    // Only a refusal or a move that did nothing is certain; a target out of sight, a missing item or a failed send may not recur.
+    // A refusal (a lock missed its whole cap counts) or a move that did nothing is given up on for the run; a target out of
+    // sight, a missing item, low hitpoints or a failed send may not recur.
     if (r.reason === 'refused' || r.reason === 'no-move') rec.avoid.set(moveKey(m), r.message);
     else rec.skipped.add(moveKey(m));
     yield* log(`walk: ${r.reason}: ${r.message}; planning without it`);

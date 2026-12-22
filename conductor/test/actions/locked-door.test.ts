@@ -4,12 +4,14 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { statRandomChance } from '../../../wiki/world/roll';
 import { cross, lockAttemptCap } from '../../actions/cross';
+import { walkTo } from '../../actions/walk';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { CONNECTORS, MAX_HOPS } from '../../lib/connectors';
 import { configId } from '../../lib/packs';
 import { type Move, nearestWay } from '../../lib/walk-graph';
 import { WORLD } from '../../lib/world-index';
+import { walking } from '../react';
 import { world } from '../world';
 
 const DBROW = new URL(
@@ -79,9 +81,10 @@ describe('picking a locked door', () => {
     });
 
     test('a sprung trap is picked again while hitpoints hold, and spends no attempt', async () => {
-        const r = await pick(['trap', 'trap', 'manage']);
+        const traps = lockAttemptCap(statRandomChance(99, 4, 40)) + 1;
+        const r = await pick([...Array<'trap'>(traps).fill('trap'), 'manage']);
         expect(r.result).toMatchObject({ ok: true });
-        expect(r.picks).toBe(3);
+        expect(r.picks).toBe(traps + 1);
     });
 
     test('a sprung trap with hitpoints under the low-HP line stops the picking', async () => {
@@ -145,5 +148,40 @@ describe('the locked doors of the world index', () => {
 
     test('the free side is not rolled', () => {
         expect(picks(way(THROUGH, STAND, 1)).map(m => m.roll)).toEqual([undefined]);
+    });
+});
+
+describe('walking out past a locked door', () => {
+    test('the Open that walks the bot through is not followed by one from the locked side', async () => {
+        const opened: number[] = [];
+        // The door's edge is between z 3287 and 3288, shut to a walk.
+        const walk = walking(undefined, (from, to) => from.z >= STAND.z !== to.z >= STAND.z);
+        const driver = new TimelineDriver(
+            [
+                world()
+                    .player({ at: { ...STAND, z: 3285 } })
+                    .skill('Thieving', 99)
+                    .loc('Door', STAND.x, STAND.z, { id: configId('loc', DOOR)!, options: ['Open', 'Pick Lock'] })
+                    .build(),
+            ],
+            {
+                react: (action, state) => {
+                    if (action.type !== 'interactLoc') return walk(action, state);
+                    opened.push(state.player!.worldZ);
+                    if (state.player!.worldZ >= STAND.z) return s => world(s).message('This door is locked.').build();
+                    // open_and_close_door: the bot is put on the door's tile and the loc is gone for 3 ticks.
+                    return s => {
+                        if (s.tick > state.tick + 3) return s;
+                        return {
+                            ...world(s).player({ at: STAND }).message('You go through the door.').build(),
+                            nearbyLocs: [],
+                        };
+                    };
+                },
+            },
+        );
+        const run = await interpret(walkTo({ state: () => driver.state() }, STAND.x, 3290, 1), { driver });
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        expect(opened).toHaveLength(1);
     });
 });
