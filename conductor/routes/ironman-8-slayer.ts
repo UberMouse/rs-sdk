@@ -2,7 +2,8 @@
 // melee level still under 99. Chaeldar takes combat 70 and Lost City; the parts before give combat 126.
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
-import { owned, ROPES, SLAYER_LAWS, slayerDone, slayerHp } from '@conductor/plans/lib/ironman';
+import { findSkill } from '@conductor/lib/util';
+import { owned, ROPES, SLAYER_LAWS, SLAYER_RUNES, slayerDone, slayerHp } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 
@@ -31,7 +32,8 @@ export default defineRoute({
                     ? owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1
                     : owned(v, 'Rope') >= ROPES &&
                       owned(v, 'Shantay pass') >= ROPES &&
-                      owned(v, 'Law rune') >= SLAYER_LAWS),
+                      owned(v, 'Law rune') >= SLAYER_LAWS &&
+                      Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n)),
             maxTicks: 4_000,
         },
         {
@@ -43,6 +45,17 @@ export default defineRoute({
             },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [
+                {
+                    // The sword may already be held, which skips fetch-weapon: the pack is banked here, so the gem
+                    // purchase and the first task start with room.
+                    name: 'bank-pack',
+                    task: bank,
+                    params: { depositAllExcept: ['Coins', WEAPON] },
+                    until: v =>
+                        (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2 ||
+                        v.state.inventory.every(i => i.name === 'Coins' || i.name === WEAPON),
+                    maxTicks: 3_000,
+                },
                 {
                     name: 'fetch-weapon',
                     task: bank,

@@ -39,6 +39,8 @@ const SKILLS = [
     'Runecraft',
 ];
 
+const BLOCK_RUNES = { 'Law rune': 200, 'Air rune': 1000, 'Earth rune': 150, 'Water rune': 80 };
+const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
 const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({}));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
 const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpForLevel(level));
@@ -126,10 +128,11 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-food', afterPart5(), { Swordfish: 28 })).toBe(false);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
-        expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 })).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 999 })).toBe(false);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-        expect(gate(view(afterPart5(), { 'Law rune': 99 }))).toBe(false);
-        expect(gate(view(afterPart5(), { 'Law rune': 100 }))).toBe(true);
+        expect(gate(view(afterPart5(), { 'Law rune': 199 }))).toBe(false);
+        expect(gate(view(afterPart5(), { 'Law rune': 200 }))).toBe(true);
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);
@@ -170,6 +173,14 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
 });
 
+test('the sword already held still has its pack banked before the Slayer block', () => {
+    const prep = legNamed('slayer-99').prep!;
+    expect(prep.map(p => p.name)).toEqual(['bank-pack', 'fetch-weapon', 'wield-weapon']);
+    const held = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
+    expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(true);
+    expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
+});
+
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
     const prep = legNamed('death-plateau').prep![0]!;
     const rich = afterPart5().inv('Coins', 57_000, { id: 995 });
@@ -203,12 +214,12 @@ describe('stock plans', () => {
         const rich = w.inv('Coins', 2000, { id: 995 });
         expect(picks(slayerSupplies, rich)[0]).toBe('buy-rope');
         const bought = rich.inv('Rope', 1, { id: 954 });
-        expect(picks(slayerSupplies, bought, { Rope: 19, 'Shantay pass': 20, 'Law rune': 100 })).toContain('stash');
-        expect(slayerSupplies.until!(view(w, { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 }))).toBe(true);
+        expect(picks(slayerSupplies, bought, { ...SUPPLIED, Rope: 19 })).toContain('stash');
+        expect(slayerSupplies.until!(view(w, SUPPLIED))).toBe(true);
     });
     test('nothing banked twice: a banked count is never bought again', () => {
         expect(
-            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { Rope: 20, 'Law rune': 100 })[0],
+            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { ...BLOCK_RUNES, Rope: 20 })[0],
         ).toBe('buy-shantay-pass');
     });
 });
