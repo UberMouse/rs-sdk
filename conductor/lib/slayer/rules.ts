@@ -51,6 +51,8 @@ import {
     type Leg,
     MAINLAND_ALTARS,
     SLAYER_GEAR,
+    MAGIC_SHORTBOW,
+    type Shoot,
     type SlayerSpot,
     TURAEL_KINDS,
     UNFIGHTABLE_KINDS,
@@ -132,6 +134,8 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
     'infernal mages': { slow: MAGE_COST, quick: MAGE_COST },
     pyrefiends: { slow: { reserve: 50, kill: 1.5 }, quick: { reserve: 50, kill: 1 } },
     'blue dragons': { slow: { reserve: 90, kill: 1 }, quick: { reserve: 90, kill: 1 } },
+    // The breath no prayer stops, 5 a time with the shield (2026-12-22).
+    'adult blue dragons': { quick: { reserve: 90, kill: 15 } },
     trolls: { slow: TROLL_COST, quick: TROLL_COST },
     'lesser demons': { quick: { reserve: 80, kill: 1 } },
     'black demons': { quick: { reserve: 50, kill: 1 } },
@@ -139,6 +143,10 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
     cockatrice: { quick: { reserve: 50, kill: 1 } },
     jellies: { quick: { reserve: 50, kill: 1 } },
     rockslugs: { quick: { reserve: 50, kill: 1 } },
+    // 19 kills without a hit (2026-12-22); the reserve is for the walk up.
+    'abyssal demons': { quick: { reserve: 90, kill: 1 } },
+    // About 2 HP a kill, the summoned Undead spawns' (2026-12-22).
+    nechryael: { quick: { reserve: 90, kill: 3 } },
 };
 /** A fight whose ticks were at least this long counts `QUICK_TICKS` (ms; measured 200 ms stacks read 180 to 210). */
 const QUICK_TICK_MS = 150;
@@ -183,6 +191,11 @@ export const GEM_ITEM = 'Enchanted gem';
 export const GEM_MAX_PRICE = 25;
 export const DRAMEN_STAFF = 'Dramen staff';
 const STAFF_GEAR: Gear = { item: DRAMEN_STAFF, cost: 0, slot: 'weapon' };
+const SHIELD_GEAR: Gear = { item: ANTI_DRAGON_SHIELD, cost: 0, slot: 'shield' };
+/** A dragon task: a Dragonfire shield in the pack is worn against the breath. */
+export const DRAGON_TASK = /dragon/;
+/** The bow of a shot spot, as the gear that takes the place of the kit's weapon and shield (nothing buys it). */
+const BOW_GEAR: Gear = { item: MAGIC_SHORTBOW.weapon, cost: 0, slot: 'weapon', twoHanded: true };
 /** Outside the shed door of Lumbridge Swamp (3202,3169): where the way out of Zanaris comes out. */
 export const ZANARIS_EXIT = { x: 3202, z: 3173 };
 /** Phase names the rules read back through `v.last` and `v.runs`. */
@@ -471,11 +484,13 @@ const keyBanked = (s: SlayerSpot, v: PlanView) =>
     !v.lastDone(RESTOCK_PHASE, ...KEY_ERRAND_PHASES);
 /** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
 const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
-    s.ladder !== undefined &&
-    (insideLadder(s.ladder, v) ||
-        (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
-        // The rope just used on the entrance: the climb that follows needs none.
-        (item === s.ladder.down?.rope && v.lastDone('rope')));
+    // Worn for the fight (a bow, its arrows, the shield), not used up.
+    worn(v, item) ||
+    (s.ladder !== undefined &&
+        (insideLadder(s.ladder, v) ||
+            (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
+            // The rope just used on the entrance: the climb that follows needs none.
+            (item === s.ladder.down?.rope && v.lastDone('rope'))));
 const onIsle = (isle: Isle, v: PlanView) => isle.inside(v.x, v.z);
 /** Coins both boat legs of an island cost: there and back. */
 const roundTripFare = (isle: Isle) => isle.fare * 2;
@@ -553,7 +568,7 @@ const staffWieldable = (v: PlanView) => {
         occupant === undefined ||
         MAGE_STAFF.test(occupant.name) ||
         kitNames('weapon').some(n => exactName(n).test(occupant.name)) ||
-        [...SLAYER_GEAR, STAFF_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
+        [...SLAYER_GEAR, STAFF_GEAR, BOW_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
     );
 };
 
@@ -565,13 +580,40 @@ export const onMe = (v: PlanView, name: string, reach: number, flagged = false) 
     v.attackedBy(name) > 0 || ((!flagged || inCombat(v)) && v.npcs(name, reach) > 0);
 /** The spot's monster is on the bot (beside it, or attacking it). */
 const besideOrAttacking = (s: SlayerSpot, v: PlanView) => onMe(v, s.target, 3);
-/** The task's spot: of several for one kind, the first the bot's combat level allows (listed best first), else the first. */
+/** The arrows a restock takes for a shot spot's task. */
+const arrowsFor = (shoot: Shoot, v: PlanView) => shoot.arrowsPerKill * (v.slayer?.left ?? 0);
+/**
+ * The bow and the arrows for the kills left are the bot's (worn, held, or banked; a bank not seen
+ * open yet may hold them, and one look settles it). At the spot any arrow will do: the
+ * task is not moved elsewhere for the last few.
+ */
+const canShoot = (s: SlayerSpot, shoot: Shoot, v: PlanView) => {
+    const wornCount = v.state.equipment.find(i => exactName(shoot.ammo).test(i.name))?.count ?? 0;
+    const here = v.inv(shoot.ammo) + wornCount;
+    return (
+        v.level('Ranged') >= shoot.level &&
+        // The bow takes the weapon off: only for one `regear` puts back.
+        staffWieldable(v) &&
+        (held(v, shoot.weapon) || (v.bank(shoot.weapon) ?? 1) > 0) &&
+        ((v.within(s.area) && here > 0) || here + (v.bank(shoot.ammo) ?? Infinity) >= arrowsFor(shoot, v))
+    );
+};
+/** The Dragonfire shield is the bot's: held, or banked (a bank not seen open yet may hold it). */
+const hasShield = (v: PlanView) => held(v, ANTI_DRAGON_SHIELD) || (v.bank(ANTI_DRAGON_SHIELD) ?? 1) > 0;
+/** The task's spot: of several for one kind whose bow or shield the bot has, the first its combat level allows (listed best first), else the first of them. */
 export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
-    const own = spots.filter(s => s.key === v.slayer?.key);
+    const own = spots.filter(
+        s =>
+            s.key === v.slayer?.key &&
+            (!s.shoot || canShoot(s, s.shoot, v)) &&
+            // The adults pay for their bones: with Prayer 99 their task is rerolled and the babies' is not (yield.ts).
+            (!s.shield || (hasShield(v) && v.level('Prayer') < 99)),
+    );
     return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
-const flickedCost = (s: SlayerSpot, v: PlanView) => FLICKED_COST[s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
+const flickedCost = (s: SlayerSpot, v: PlanView) =>
+    FLICKED_COST[s.kind ?? s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
 /**
  * The HP the food of a flicked trip must cover for the kills left, or undefined where the trip takes the full amount: no
  * figure, unflicked, the prayer points low (the flick may run dry on the trip), or a fight lost to this monster before.
@@ -756,7 +798,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         v.count(missedKey(s.key)) === 0 &&
         v.count(rerollKey(s.key)) < 2 &&
         v.slayer.left > 0
-            ? skipVerdict(s.key, v.slayer.left)
+            ? skipVerdict(s.kind ?? s.key, v.slayer.left, {
+                  atSpot: v.within(s.area),
+                  prayerDone: v.level('Prayer') >= 99,
+              })
             : undefined;
     const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
     /** The log line of the skip of the current task, when that is why it is rerolled. It names the rate whenever the verdict says skip, even if another clause also parks the spot. */
@@ -798,6 +843,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         !parked(s, v) &&
         !lossParked(s, v) &&
         (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
+        (s.prayer === undefined || v.level('Prayer') >= s.prayer) &&
         (s.item === undefined || held(v, s.item) || keyGettable(s, v) || keyBanked(s, v)) &&
         (s.gear ?? []).every(g => gearGettable(g, v)) &&
         (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
@@ -993,8 +1039,15 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && ready(s, v) && carryDue(s, v);
     };
-    /** The items the way into a spot banked at `id` uses up, one of each. */
-    const carryAt = (id: BankId) => [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
+    /** The `carry` items of the spots banked at `id`. */
+    const carryAt = (id: BankId, v: PlanView) => [
+        // A bow or the shield only for its own task: the other spots banked there want the slots for fish.
+        ...new Set(
+            spec.spots
+                .filter(s => s.bank === id && (!(s.shoot || s.shield) || s === spotOf(v)))
+                .flatMap(s => s.carry ?? []),
+        ),
+    ];
     /**
      * The fish and the potions of each boost a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play
      * (held, or the bank holds one the pack lacks): they take slots before the fish do, and RESERVED_SLOTS stay free for the gem and
@@ -1002,7 +1055,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const fishRoom = (v: PlanView, id: BankId): { fish: number; potions: number } => {
         const wanted = takeAt(id);
-        const carry = carryAt(id);
+        const carry = carryAt(id, v);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
@@ -1034,10 +1087,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
         return hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
     };
-    /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
+    /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and the `carry` items of the spots banked there. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
-        const carry = carryAt(id);
+        const carry = carryAt(id, v);
         const { fish: full, potions } = fishRoom(v, id);
         const take = restockTake(v, id, full);
         const here = spec.spots.filter(s => s.bank === id);
@@ -1070,7 +1123,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...(bootsWearable(v)
                     ? [{ item: CLIMBING_BOOTS, count: 1, upTo: true, fillTo: { items: [CLIMBING_BOOTS], count: 1 } }]
                     : []),
-                ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+                ...carry.map(item => {
+                    const shoot = spotOf(v)?.shoot;
+                    const count = shoot?.ammo === item ? arrowsFor(shoot, v) : 1;
+                    return { item, count, upTo: true, fillTo: { items: [item], count } };
+                }),
                 // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.
                 ...(here.some(s => s.item === DUSTY_KEY)
                     ? [{ item: DUSTY_KEY, count: 1, upTo: true, fillTo: { items: [DUSTY_KEY], count: 1 } }]
@@ -1111,9 +1168,17 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best metal in the pack the bot can wield. */
     const regear = (v: PlanView): string[] => {
         const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
-        const slayerGear = [...SLAYER_GEAR, ...staff];
-        const used = new Set([...spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)), ...staff.map(g => g.item)]);
-        const needed = spotOf(v)?.gear ?? [];
+        const slayerGear = [...SLAYER_GEAR, BOW_GEAR, ...staff];
+        const gearOf = (s: SlayerSpot) => [...(s.gear ?? []), ...(s.shoot ? [BOW_GEAR] : [])];
+        const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
+        const task = spotOf(v);
+        const needed = task ? gearOf(task) : [];
+        // The Dragonfire shield too gives the slot back, once the next task is known and no dragon's (the fight wears it:
+        // phases.ts). Not as a dragon task ends: the bot may still stand among the adults.
+        if (v.slayer && !DRAGON_TASK.test(v.slayer.key)) {
+            slayerGear.push(SHIELD_GEAR);
+            used.add(SHIELD_GEAR.item);
+        }
         return KIT_SLOTS.flatMap(slot => {
             // A two-handed piece of Slayer gear takes the shield slot too.
             const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));

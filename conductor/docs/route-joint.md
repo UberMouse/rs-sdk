@@ -229,7 +229,7 @@ steal it and 15.0 for its vial, second ingredient and brewing. No run has played
 | Goutweed alone | 514 | 514 | 24.5k |
 | White berries (one Wilderness trip) | 473 | 473 | 23.35k |
 | Serum 207 of the tarromin | 449 | 449 | 22.05k |
-| **Herblore 130k XP short, Slayer, then its drops** (the route's order) | 487 | 418 | 21.65k |
+| **Herblore 110k XP short, Slayer, then its drops** (the route's order) | 487 | 418 | 21.65k |
 | Berries and serum | 416 | 416 | 21.3k |
 | **All of them** | 416 | 347 | **19.6k** (19.2k to 20.2k on the XP a herb) |
 
@@ -237,6 +237,10 @@ steal it and 15.0 for its vial, second ingredient and brewing. No run has played
   the berry trip covers the cadantine. The serum's 300 ticks of errands and its 70 Ashes are assumed. Herbs from part 5's ghasts are not counted.
 - Slayer before all of Herblore gets the same drops but fights without Super attack (0.75k to 1.25k, calculator).
 - Assumes 85% of the drops are picked up, which needs the fight to make room in a full pack; at half, all of them take 20.4k.
+- The roots go into Super strength, brewed at the restocks of the block (`strength-kit`, lib/slayer/phases.ts) on 16 Kwuarm that part 7
+  leaves banked. Nearly all come from cockatrices, so the gain is up to when that task falls: c5time5 had 20 of 21 roots before
+  24.8k of its 30.5k potion-fight ticks, conductor5 12 of 13 before 2.4k of 44.7k. At ~1,000 ticks a dose and ~200 saved a
+  potion that is about 1.6k ticks on the first and 0.2k on the second (model, no run); more if every task drinks them.
 - When Herblore stops matters little as long as what is left covers the drops, so it stops late (`SLAYER_HERB_XP`, plans/goutweed-potions-slayer.ts).
 - Super strength cannot be made before Slayer: nothing earlier in the route gathers Limpwurt roots.
 

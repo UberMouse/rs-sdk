@@ -90,9 +90,9 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
 const wantedFree = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
     matches(n, p) && !n.inCombat && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
 
-/** A matching NPC the bot may attack now, wherever it stands: free and reachable. */
+/** A matching NPC the bot may attack now, wherever it stands: free and reachable (or shot at over the fence). */
 const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
-    n.reachable !== false && wantedFree(n, p);
+    (p.overFence || n.reachable !== false) && wantedFree(n, p);
 
 /** The free in-limit targets in view and in range that the client cannot route to, nearest first: ones to approach. */
 export function cutOffTargets(state: BotWorldState, p: CombatParams): NearbyNpc[] {

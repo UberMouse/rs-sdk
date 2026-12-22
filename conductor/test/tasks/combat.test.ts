@@ -22,6 +22,7 @@ import {
     judgeAttack,
     noRefusals,
     noteAttack,
+    SHOT_BLOCKED_TICKS,
     passedOverLine,
     REFUSED_AVOID_TICKS,
     TARGET_REFUSALS,
@@ -1502,6 +1503,61 @@ const shot = (w: World, n = 20, killAt = 6, fightAt = 2) =>
     );
 
 describe('combat: Ranged', () => {
+    test('with overFence a target no path reaches is shot from where the bot stands; without it, or in melee, it is not', async () => {
+        const penned = archerAlone(50).npc('Chicken', COOP.x + 5, COOP.z, {
+            index: CHICKEN,
+            options: ['Attack'],
+            reachable: false,
+        });
+        const run = (over: object) =>
+            simulate(combat, { params: { ...BOW_PARAMS, ...over }, timeline: penned.series(3), react: walking() });
+        const shots = await run({ overFence: true });
+        expect(new Set(shots.sends)).toEqual(new Set(['Attack Chicken'])); // no walk
+        expect((await run({})).sends).not.toContain('Attack Chicken');
+        const melee = await simulate(combat, { params: { ...PARAMS, overFence: true }, timeline: penned.series(1) });
+        expect(melee.result.reason).toContain('overFence');
+        expect(melee.sends).toEqual([]);
+    });
+
+    test('with overFence a shot that never leaves (something in its way) is given up for another target', async () => {
+        const pen = (w: World) =>
+            w
+                .npc('Chicken', COOP.x + 3, COOP.z, { index: CHICKEN, options: ['Attack'], reachable: false })
+                .npc('Chicken', COOP.x + 5, COOP.z, { index: CHICKEN + 1, options: ['Attack'], reachable: false });
+        // The client shows a fight with the first from tick 2 on; no arrow leaves.
+        const timeline = pen(archerAlone(50)).series(20, (w, i) => (i >= 2 ? w.fighting(CHICKEN) : w));
+        const targets = async (overFence: boolean) =>
+            (
+                await simulate(combat, { params: { ...BOW_PARAMS, overFence }, timeline, react: walking() })
+            ).driver.commands.flatMap(c =>
+                c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : [],
+            );
+        expect((await targets(true)).slice(0, 2)).toEqual([CHICKEN, CHICKEN + 1]);
+        expect(await targets(false)).toEqual([]);
+    });
+
+    test('with overFence a blocked target alone is left soon after another appears', async () => {
+        const one = archerAlone(50).npc('Chicken', COOP.x + 3, COOP.z, {
+            index: CHICKEN,
+            options: ['Attack'],
+            reachable: false,
+        });
+        const other = { index: CHICKEN + 1, options: ['Attack'], reachable: false };
+        const timeline = one.series(60, (w, i) =>
+            i < 2 ? w : (i < 25 ? w : w.npc('Chicken', COOP.x + 5, COOP.z, other)).fighting(CHICKEN),
+        );
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, overFence: true },
+            timeline,
+            react: walking(),
+            stops: [{ kind: 'ticks', ticks: 25 + 2 * SHOT_BLOCKED_TICKS }],
+        });
+        const taken = r.driver.commands.findIndex(
+            c => c.type === 'send' && c.action.type === 'interactNpc' && c.action.npcIndex === CHICKEN + 1,
+        );
+        expect(taken).toBeGreaterThan(0);
+    });
+
     test('wields the bow and the arrows, then attacks as for melee', async () => {
         const carrying = chickenAt(base.skill('Ranged', 1, 0).combatStyle(1, BOW_STYLES))
             .inv('Shortbow', 1, wield)

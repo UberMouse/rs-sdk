@@ -194,10 +194,30 @@ describe('teleport: failures', () => {
         expect(r.sends).toEqual([CAST]);
     });
 
-    test('no effect at all: fails after the wait and casts only once', async () => {
-        const r = await simulate(teleport, { params, timeline: ready.series(TELEPORT_WAIT_TICKS + 8, w => w) });
+    test('a cast that takes nothing is sent once more, then the run fails', async () => {
+        const r = await simulate(teleport, { params, timeline: ready.series(2 * TELEPORT_WAIT_TICKS + 8, w => w) });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toContain('no-teleport: Lumbridge Teleport had no effect');
+        expect(r.sends).toEqual([CAST, CAST]);
+    });
+
+    test('the resend of a dropped cast takes the bot away', async () => {
+        const r = await simulate(teleport, {
+            params,
+            timeline: ready.series(TELEPORT_WAIT_TICKS + 12, (w, i) =>
+                i >= TELEPORT_WAIT_TICKS + 3 ? w.skill('Magic', 31, 410).player({ at: { x: 3222, z: 3219 } }) : w,
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([CAST, CAST]);
+    });
+
+    test('a cast that took a law rune without the jump is not sent again', async () => {
+        const r = await simulate(teleport, {
+            params,
+            timeline: ready.series(TELEPORT_WAIT_TICKS + 8, (w, i) => (i >= 2 ? w.inv('Law rune', 0) : w)),
+        });
+        expect(r.result.status).toBe('failed');
         expect(r.sends).toEqual([CAST]);
     });
 

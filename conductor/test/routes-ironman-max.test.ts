@@ -242,7 +242,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         );
     });
     test('the last Herblore leg fishes for the goutweed still to steal, not for what the banked herbs brew', () => {
-        const near = afterPart5().skill('Herblore', 98, MAX_XP - 130_000);
+        const near = afterPart5().skill('Herblore', 98, MAX_XP - 110_000);
         const food = (banked: Record<string, number>) => herblorePrep('herblore-food').until(view(near, banked));
         expect(food({ Tuna: 9 })).toBe(false);
         expect(food({ Tuna: 44 })).toBe(true);

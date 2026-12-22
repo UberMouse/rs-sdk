@@ -80,9 +80,23 @@ export const potionSlots = (v: PlanView, per: number) =>
         : BOOSTS.reduce((n, b) => n + Math.min(per, heldCount(b, v) + banked(b, v)), 0);
 /** Whether a restock to `per` of each keeps the pack's potions; with more than that held it banks them and takes `per` out again. */
 export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldCount(b, v) <= per);
-/** No Strength potion is held and the bank has one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
+/** What the block's own drops brew into Super strength: the roots Slayer drops, on Kwuarm goutweed-potions keeps for them. */
+export const STRENGTH_PAIR = { unf: 'kwuarm', secondary: 'Limpwurt root' };
+const STRENGTH_HERB = 'Kwuarm';
+const STRENGTH_LEVEL = 55;
+export const STRENGTH_INPUTS = [STRENGTH_HERB, 'Vial of water', STRENGTH_PAIR.secondary];
+/** Kwuarm goutweed-potions leaves banked for them: Slayer 1 to 99 drops about 19 roots, 16 of them picked up. */
+export const STRENGTH_KWUARM = 16;
+/** What a failed brew or kit counts: neither is tried again that run, and nothing is counted as brewable. */
+export const BREW_FAILED = 'brewFailed';
+/** Super strength potions the bank can be brewed into now: each saves about 200 fight ticks for some 6 of brewing (modelled). */
+export const strengthBrewable = (v: PlanView) =>
+    potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL && v.count(BREW_FAILED) === 0
+        ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0))
+        : 0;
+/** No Strength potion is held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
-    potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) > 0;
+    potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
 /**
  * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
  * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.

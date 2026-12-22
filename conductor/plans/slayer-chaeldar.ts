@@ -13,19 +13,21 @@
 // keeps it on inside, walks out when nothing is due there (`leave-zanaris`) and puts the bot's own weapon back (`regear`),
 // so no fight is fought with the staff. A weapon the kit names (a metal sword, longsword or scimitar) is the one put back.
 //
-// Fought (Chaeldar's list): hellhounds and baby blue dragons (Taverley, Dusty key), basilisks, cockatrice, pyrefiends, jellies,
+// Fought (Chaeldar's list): hellhounds and blue dragons (Taverley, Dusty key; the adults with a Dragonfire shield held or banked and Prayer under 99, else the babies), basilisks, cockatrice, pyrefiends, jellies,
 // turoth, kurask, rockslugs and cave crawlers (Fremennik Slayer Dungeon, with the Slayer gear they need), black demons (Taverley,
 // Dusty key), lesser demons (under Karamja's volcano: the Port Sarim boat, 30 coins each way, no bank there, see below), and with Priest in Peril done the Slayer Tower: bloodveld, infernal mages, aberrant specters, banshees, crawling
-// hands (ground floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
-// spiders, bats, ghosts, bears, wolves, werewolves, monkeys (Karamja). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
+// hands (ground and first floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
+// spiders, bats, ghosts, bears, wolves, werewolves, monkeys (shot over the Ardougne Zoo's fence, or on Karamja without the bow). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
 // (combat 100+): a Rope on the tunnel entrance and a Shantay pass for the desert gate are withdrawn at the Al Kharid bank, one of each a
 // trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Trolls (combat 110+)
 // are fought on Death Plateau's south-east corner, outside the Thrower Trolls' range (the walk in crosses it), restocking at Catherby. Fire giants (combat
 // 90+), greater demons and bronze dragons (100+; only with a Dragonfire shield in the pack or worn, else rerolled) are fought in the Brimhaven Dungeon (lib/slayer/spots.ts BRIMHAVEN_SPOTS): the restock at Ardougne's south
 // bank takes 1,000 coins and an axe (the vines), the ship from the dock (Captain Barnaby, 30 coins), Saniboch's 875 coins at every entry, the
 // entrance, and on the way back the customs officer's ship (30). East Ardougne's altar tops up the Prayer points when below 60%.
-// Not fought, replaced at Turael: nechryael and abyssal demons (the Tower's second floor: too costly in fish live), gargoyles (need a
-// crush weapon and more fish than the plan carries), iron and steel dragons (dragonfire; no spot), the quest
+// Nechryael (Slayer 80) and abyssal demons (85) are fought on the Tower's second floor (combat 110+), flicked against melee, with a
+// Nose peg worn on the way up past the aberrant specters (TOWER_TOP_SPOTS). A task whose kills would pay less than a reroll and the
+// plan's average rate is swapped at Turael even with a spot (`skipSlow`, lib/slayer/yield.ts: rockslugs, trolls, blue dragons once Prayer is 99).
+// Not fought, replaced at Turael: gargoyles (about 10 xp/tick with the longsword, under that line), iron and steel dragons (dragonfire; no spot), the quest
 // tasks, and any task whose Slayer level, combat floor or coins the bot lacks. Figures: wiki/skills/slayer.md, learnings/hazards.md.
 //
 // Islands (Karamja: lesser demons, monkeys; Brimhaven: fire giants, greater demons, bronze dragons): the walker takes no ship, so `sail-in` talks to the captain (Tobias at Port Sarim, Barnaby at Ardougne) and `disembark` crosses the
@@ -53,6 +55,7 @@ import {
     type SlayerPlanSpec,
     SPECTER_SPOTS,
     TOWER_SPOTS,
+    TOWER_TOP_SPOTS,
     TURAEL_SPOTS,
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
@@ -68,6 +71,7 @@ export const spec: SlayerPlanSpec = {
         ...CHAELDAR_SPOTS,
         ...TURAEL_SPOTS,
         ...TOWER_SPOTS,
+        ...TOWER_TOP_SPOTS,
         ...WEREWOLF_SPOTS,
         ...SPECTER_SPOTS,
         ...FREMENNIK_SPOTS,

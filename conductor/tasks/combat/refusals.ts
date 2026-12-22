@@ -11,17 +11,34 @@ export const TARGET_REFUSALS = 3;
 /** Ticks it is then passed over for. */
 export const REFUSED_AVOID_TICKS = 100;
 
+/** Ticks after an attack over a fence with no arrow gone: something stands in the shot's way, and the server only waits. */
+export const SHOT_BLOCKED_TICKS = 8;
+/** Ticks the NPC is then passed over for: it wanders, and the next look may be clear. */
+export const BLOCKED_AVOID_TICKS = 15;
+
 export interface Refusals {
     /** The attack not yet judged: whom, and the messages and XP it went out on. */
-    sent: { index: number; name: string; cursor: number; xp: number } | null;
+    sent: { index: number; name: string; cursor: number; xp: number; tick: number; ammo: number } | null;
     /** NPC index -> refusals in a row, and the tick it is passed over until. */
     targets: Map<number, { times: number; until: number }>;
 }
 
 export const noRefusals = (): Refusals => ({ sent: null, targets: new Map() });
 
-export function noteAttack(m: Refusals, s: BotWorldState, npc: { index: number; name: string }) {
-    m.sent = { index: npc.index, name: npc.name, cursor: messageCursor(s), xp: totalXp(s) };
+export function noteAttack(m: Refusals, s: BotWorldState, npc: { index: number; name: string }, ammo = 0) {
+    m.sent = { index: npc.index, name: npc.name, cursor: messageCursor(s), xp: totalXp(s), tick: s.tick, ammo };
+}
+
+/** The attack noted last has fired nothing for SHOT_BLOCKED_TICKS (`ammo`: the arrows left now). XP says nothing: the last kill's lands after the next attack. */
+export const shotBlocked = (m: Refusals, s: BotWorldState, ammo: number): boolean =>
+    m.sent !== null && s.tick - m.sent.tick >= SHOT_BLOCKED_TICKS && ammo >= m.sent.ammo;
+
+/**
+ * Passes over the NPC of a blocked shot for a while. The attack stays noted: with no other target yet the shot goes on
+ * reading as blocked, so the one that respawns next is taken at once.
+ */
+export function passOverBlocked(m: Refusals, s: BotWorldState) {
+    if (m.sent) m.targets.set(m.sent.index, { times: 0, until: s.tick + BLOCKED_AVOID_TICKS });
 }
 
 /**

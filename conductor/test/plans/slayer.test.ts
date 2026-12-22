@@ -24,9 +24,9 @@ import {
     slayerRules,
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
-import { potionWithdrawals } from '../../lib/slayer/potions';
+import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
-import { skipVerdict } from '../../lib/slayer/yield';
+import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
@@ -43,6 +43,7 @@ import {
     SPECTER_SPOTS,
     taskRequirement,
     TOWER_SPOTS,
+    TOWER_TOP_SPOTS,
     TURAEL_KINDS,
     TURAEL_SPOTS,
     UNFIGHTABLE_KINDS,
@@ -84,7 +85,7 @@ interface Opts {
     /** In a fight, with this NPC beside the bot. */
     fighting?: string;
     /** Base levels of the melee skills (default 80 each). */
-    levels?: { Attack?: number; Strength?: number; Defence?: number; Hitpoints?: number };
+    levels?: { Attack?: number; Strength?: number; Defence?: number; Hitpoints?: number; Herblore?: number };
     coins?: number;
     /** Items worn, and items in the pack besides fish (by name; a stack by `[name, count]`). */
     worn?: string[];
@@ -223,6 +224,7 @@ const ALL_SPOTS = [
     ...CHAELDAR_SPOTS,
     ...TURAEL_SPOTS,
     ...TOWER_SPOTS,
+    ...TOWER_TOP_SPOTS,
     ...WEREWOLF_SPOTS,
     ...SPECTER_SPOTS,
     ...FREMENNIK_SPOTS,
@@ -232,7 +234,10 @@ const ALL_SPOTS = [
 ];
 const spotsOf = (plan: PlanDef) =>
     (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
-const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k)!;
+const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k && !sp.shoot && !sp.shield)!;
+const spotOfKind = (k: string) => ALL_SPOTS.find(sp => sp.kind === k) ?? spotOfKey(k);
+/** The spot shot at over a fence. */
+const ZOO = ALL_SPOTS.find(sp => sp.key === 'monkeys' && sp.shoot)!;
 /** In Morytania (the Tower's first floor), with Priest in Peril done. */
 const TOWER = { at: [3422, 3564] as [number, number], level: 1, pip: true };
 
@@ -255,6 +260,9 @@ describe('choosing the phase', () => {
     test('a task not known is read from the gem, then asked of the master, with the gem bought first when there is none', () => {
         expect(chosen(vannaka, view({}))).toBe('slayer-check');
         expect(chosen(vannaka, view({ task: undefined, ran: { 'slayer-check': 1 } }))).not.toBe('slayer-check');
+        // A read cut short (a hit closes the gem's dialog) is asked again.
+        const cut = view({ ran: { 'slayer-check': 1 }, last: { phase: 'slayer-check', status: 'failed' } });
+        expect(chosen(vannaka, cut)).toBe('slayer-check');
         expect(chosen(vannaka, view({ task: null }))).toBe('slayer-assign');
         expect(chosen(vannaka, view({ gem: false, coins: 100 }))).toBe('slayer-gem');
         expect(chosen(vannaka, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
@@ -1733,11 +1741,11 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(flee.atStop!(view({ ...TROLL_TRIP, at: TROLL_BANK }))).toBe(false);
     });
 
-    test('a whole trolls task is rerolled at Turael for its rate; the last kills of one are fought', () => {
+    test('a short trolls task is not worth the way in; the last kills at the spot are fought', () => {
         const at = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK };
-        for (const kills of [55, 70, 85]) expect(skipVerdict('trolls', kills)!.skip, `${kills}`).toBe(true);
-        expect(chosen(chaeldar, view({ ...at, kills: 70 }))).toBe('reroll');
-        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).not.toBe('reroll');
+        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).toBe('reroll');
+        // Never thrown away once the bot stands among them.
+        expect(chosen(chaeldar, view({ ...at, at: [2872, 3584], kills: 20 }))).not.toBe('reroll');
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
@@ -1951,8 +1959,14 @@ describe('the spot tables against the content', () => {
 
     test('one spot per task in the Slayer plans, banks and keys named', () => {
         const keys = ALL_SPOTS.map(s => s.key);
-        // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones.
-        expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual(['spiders']);
+        // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones. Monkeys: the zoo's with a bow, else Karamja's.
+        // Blue dragons: the adults with the Dragonfire shield, else the babies. Bears: by Seers' Village, else west of the Goblin Village road.
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual([
+            'bears',
+            'blue dragons',
+            'monkeys',
+            'spiders',
+        ]);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
@@ -1980,16 +1994,7 @@ describe("slayer-chaeldar against the content's own list", () => {
     });
 
     test('the tasks the plan cannot fight are named: each is in her list with no spot, so it is rerolled (Kalphite, which Turael cannot take back, has its spot)', () => {
-        const unsupported = [
-            'gargoyles',
-            'nechryael',
-            'abyssal demons',
-            'iron dragons',
-            'steel dragons',
-            'dagannoth',
-            'elves',
-            'shadow warriors',
-        ];
+        const unsupported = ['gargoyles', 'iron dragons', 'steel dragons', 'dagannoth', 'elves', 'shadow warriors'];
         const spotKeys = new Set(herSpots.map(s => s.key));
         for (const k of unsupported) {
             expect(herKeys.has(k), `${k} is hers`).toBe(true);
@@ -2028,7 +2033,10 @@ describe('a combat flag with nothing to fight (poison)', () => {
 });
 
 const wear = (task: string, pack: string[]) =>
-    paramsOf(vannaka, view({ task, pack, key: true, combat: 126, at: [2946, 3368] })).wear;
+    paramsOf(
+        vannaka,
+        view({ task, pack, key: true, combat: 126, at: [2946, 3368], bankItems: { 'Dragonfire shield': 0 } }),
+    ).wear;
 
 describe('settling a poisoned login (fixture poisoned-login)', () => {
     test('it settles only while a hit is fresh, and no more once the hits prove the poison', async () => {
@@ -2096,7 +2104,9 @@ describe('banking is kept to what the fight needs', () => {
 describe('Karamja: monkeys and the lesser demons under the volcano (a boat from Port Sarim, no bank there)', () => {
     const PORT_SARIM: [number, number] = [3030, 3218];
     const MUSA: [number, number] = [2956, 3143];
-    const COINS60 = { coins: 60, combat: 120 };
+    /** No bow in the bank: the monkeys are Karamja's. */
+    const NO_BOW = { bankItems: { 'Magic shortbow': 0 } };
+    const COINS60 = { coins: 60, combat: 120, ...NO_BOW };
 
     test('every spot of the island is reached by the boat and its fare is carried: a pack short of both legs restocks coins first', () => {
         const v = view({ task: 'Monkeys', at: PORT_SARIM, coins: 30, combat: 120, bankFish: 40, bankCoins: 5000 });
@@ -2137,10 +2147,10 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
     });
 
     test('on Karamja the monkeys are walked to by a via, then fought as a sparse spot with their area', () => {
-        const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120 });
+        const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120, ...NO_BOW });
         expect(chosen(turael, far)).toBe('via');
         expect(paramsOf(turael, far)).toMatchObject({ to: { x: 2877, z: 3156 } });
-        const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120 });
+        const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120, ...NO_BOW });
         expect(chosen(turael, near)).toBe('fight-sparse');
         expect(paramsOf(turael, near)).toMatchObject({
             target: 'Monkey',
@@ -2355,15 +2365,16 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     });
 
     test('every kind is a spot the plans fight', () => {
-        const keys = new Set(ALL_SPOTS.map(sp => sp.key));
+        const keys = new Set(ALL_SPOTS.map(sp => sp.kind ?? sp.key));
         for (const k of Object.keys(SLAYER_LOOT)) expect(keys.has(k), k).toBe(true);
     });
 
     test("every wanted item is in the monster's drop table, with a real chance", () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
-            for (const item of items) {
+            const drops = dropsOf(spotOfKind(k).target);
+            // The hide is dropped by every one: not in the table of chances.
+            for (const item of items.filter(i => i !== 'Dragonhide')) {
                 const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
                 expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
             }
@@ -2386,7 +2397,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            for (const d of dropsOf(spotOfKey(k).target))
+            for (const d of dropsOf(spotOfKind(k).target))
                 if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
                     expect(items, `${k} ${d.name}`).toContain(d.name);
         }
@@ -2395,8 +2406,9 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
-            for (const item of items) {
+            const drops = dropsOf(spotOfKind(k).target);
+            // The hide is dropped by every one: not in the table of chances.
+            for (const item of items.filter(i => i !== 'Dragonhide')) {
                 const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
                 expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
             }
@@ -2414,7 +2426,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            for (const d of dropsOf(spotOfKey(k).target))
+            for (const d of dropsOf(spotOfKind(k).target))
                 if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
                     expect(items, `${k} ${d.name}`).toContain(d.name);
         }
@@ -2423,7 +2435,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
+            const drops = dropsOf(spotOfKind(k).target);
             for (const item of items) {
                 const n = need(item);
                 if (!n) continue;
@@ -2448,25 +2460,216 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
 
 const slugs = (o: Opts = {}) => view({ task: 'Rockslugs', kills: 67, coins: 5000, combat: 126, ...o });
 
+describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
+    const GEARED = { combat: 126, slayer: 90, pip: true, fish: 20, bankFish: 200, prayer: { points: 99, level: 99 } };
+    const PEG = [NOSE_PEG.item];
+
+    test.each([
+        ['Abyssal demons', 'Abyssal demon', [3419, 3566]],
+        ['Nechryael', 'Nechryael', [3440, 3566]],
+    ] as [string, string, [number, number]][])(
+        '%s: the peg goes on before the way up, then the flicked fight',
+        (task, target, at) => {
+            const outside = { ...GEARED, task, at: [3430, 3530] as [number, number], pack: PEG };
+            expect(chosen(chaeldar, view(outside))).toBe('wear-way');
+            expect(paramsOf(chaeldar, view(outside))).toMatchObject({ equip: [`^${NOSE_PEG.item}$`] });
+            const pegged = { ...outside, pack: [], worn: PEG };
+            expect(chosen(chaeldar, view(pegged))).toBe('via');
+            expect(paramsOf(chaeldar, view(pegged))).toMatchObject({ to: { x: 3430, z: 3560, level: 2 } });
+            const up = view({ ...pegged, at, level: 2 });
+            expect(chosen(chaeldar, up)).toBe('fight');
+            expect(paramsOf(chaeldar, up)).toMatchObject({
+                target,
+                area: { level: 2 },
+                flick: 'Protect from Melee',
+                wear: PEG,
+            });
+        },
+    );
+
+    test('the peg is bought before the trip, and nothing is worn twice', () => {
+        const bare = view({ ...GEARED, task: 'Nechryael', coins: 1000, at: [3202, 3173] });
+        expect(chosen(chaeldar, bare)).not.toBe('via');
+        expect(chosen(chaeldar, bare)).not.toBe('wear-way');
+    });
+
+    test('without Priest in Peril, the Slayer level or the combat floor the task is rerolled', () => {
+        for (const lack of [{ pip: false }, { slayer: 79 }, { combat: 100 }, { prayer: { points: 42, level: 42 } }])
+            expect(chosen(chaeldar, view({ ...GEARED, task: 'Nechryael', pack: PEG, ...lack }))).toBe('reroll');
+    });
+
+    test('their Slayer levels are those of the content, their areas hold the spawns', () => {
+        expect(spotOfKey('abyssal demons').slayer).toBe(85);
+        expect(spotOfKey('nechryael').slayer).toBe(80);
+    });
+});
+
+const targetOf = (o: Opts) => bestSpot(chaeldarSpec.spots, view(o))!.target;
+
+describe('adult blue dragons with the Dragonfire shield', () => {
+    const TASK = {
+        task: 'Blue Dragons',
+        kills: 60,
+        combat: 126,
+        key: true,
+        fish: 20,
+        bankFish: 100,
+        prayer: { points: 80, level: 80 },
+    };
+    const SHIELD = 'Dragonfire shield';
+    const ROOM: [number, number] = [2901, 9801];
+
+    test('the shield held or banked chooses the adults, else the babies', () => {
+        expect(targetOf({ ...TASK, pack: [SHIELD] })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, worn: [SHIELD] })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 1 } })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 0 } })).toBe('Baby blue dragon');
+        expect(targetOf({ ...TASK, combat: 100, pack: [SHIELD] })).toBe('Baby blue dragon');
+        // With Prayer 99 the adults' task would be rerolled, so the babies are fought.
+        expect(targetOf({ ...TASK, pack: [SHIELD], prayer: { points: 99, level: 99 } })).toBe('Baby blue dragon');
+    });
+
+    test('a banked shield is fetched by the restock first, and worn in the fight', () => {
+        const banked = view({ ...TASK, bankItems: { [SHIELD]: 1, Lobster: 100 }, at: [2946, 3368] });
+        expect(chosen(chaeldar, banked)).toBe('restock');
+        const { withdraw } = paramsOf(chaeldar, banked) as { withdraw: Withdraw[] };
+        expect(withdraw.some(w => w.item === SHIELD)).toBe(true);
+        const there = view({ ...TASK, at: ROOM, pack: [SHIELD] });
+        expect(paramsOf(chaeldar, there)).toMatchObject({
+            target: 'Blue dragon',
+            wear: [SHIELD],
+            buryBones: true,
+            loot: expect.arrayContaining(['Dragonhide']),
+            flick: 'Protect from Melee',
+        });
+        // Once the task is no dragon's, the bot's own shield goes back on.
+        const own = { worn: [SHIELD], pack: ['Rune kiteshield'] };
+        expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(view({ ...TASK, ...own }))).toEqual([]);
+        // Just finished, the bot may still be among the adults.
+        expect(slayerRegear(view({ ...TASK, task: null, at: ROOM, ...own }))).toEqual([]);
+        // Worn, it is not fetched again.
+        expect(chosen(chaeldar, view({ ...TASK, at: ROOM, worn: [SHIELD] }))).toMatch(/^fight/);
+    });
+});
+
+const restockWithdraw = (o: Opts) =>
+    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw;
+
+describe("monkeys over the zoo's fence", () => {
+    const BOW = {
+        task: 'Monkeys',
+        kills: 40,
+        combat: 126,
+        levels: { Attack: 99, Strength: 99, Defence: 99, Ranged: 99 },
+    };
+    const banked = { ...BOW, bankItems: { 'Magic shortbow': 1, 'Iron arrow': 380, Lobster: 100 } };
+    const IN_ARDOUGNE: [number, number] = [2653, 3283];
+
+    test('the bow and arrows held or banked choose the zoo; without them, or enough arrows, or the Ranged level, Karamja', () => {
+        const spot = (o: Opts) => bestSpot(TURAEL_SPOTS, view(o));
+        expect(spot(banked)).toBe(ZOO);
+        expect(spot({ ...BOW, pack: ['Magic shortbow', ['Iron arrow', 200]] })).toBe(ZOO);
+        const karamja = spotOfKey('monkeys');
+        expect(spot({ ...BOW, bankItems: { 'Magic shortbow': 0 } })).toBe(karamja);
+        // A bank not seen open yet may hold them.
+        expect(spot(BOW)).toBe(ZOO);
+        expect(spot({ ...banked, bankItems: { 'Magic shortbow': 1, 'Iron arrow': 50 } })).toBe(karamja);
+        expect(spot({ ...banked, bankItems: { 'Magic shortbow': 0, 'Iron arrow': 380 } })).toBe(karamja);
+        expect(spot({ ...banked, levels: { ...BOW.levels, Ranged: 49 } as Opts['levels'] })).toBe(karamja);
+        // At the pen the last arrows are shot before the task moves.
+        expect(spot({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 5]] })).toBe(ZOO);
+        // All shot there with more banked: the zoo's restock fetches them, not a voyage.
+        expect(spot({ ...banked, at: [2598, 3280], pack: ['Magic shortbow'] })).toBe(ZOO);
+        // A weapon `regear` cannot put back is not taken off for the bow.
+        expect(spot({ ...banked, worn: ['Dragon battleaxe'] })).toBe(karamja);
+    });
+
+    test('below the level the wolves leave alone, nothing near Ardougne is taken', () => {
+        expect(bestSpot(TURAEL_SPOTS, view({ ...banked, combat: 50 }))).toBe(spotOfKey('monkeys'));
+        expect(bestSpot(TURAEL_SPOTS, view({ task: 'Bears', combat: 50 }))!.bank).toBe('falador-west-bank');
+        expect(bestSpot(TURAEL_SPOTS, view({ task: 'Bears', combat: 51 }))!.bank).toBe('ardougne-north-bank');
+    });
+
+    test('the restock takes the bow and the arrows for the kills, only for this task', () => {
+        const got = restockWithdraw({ ...banked, at: IN_ARDOUGNE });
+        expect(got.find(w => w.item === 'Magic shortbow')).toMatchObject({ count: 1 });
+        expect(got.find(w => w.item === 'Iron arrow')).toMatchObject({ count: 40 * ZOO.shoot!.arrowsPerKill });
+        expect(
+            restockWithdraw({ ...banked, task: 'Fire Giants', at: IN_ARDOUGNE }).some(w => w.item === 'Magic shortbow'),
+        ).toBe(false);
+    });
+
+    test('at the pen the bow is shot over the fence', () => {
+        const v = view({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 });
+        expect(paramsOf(chaeldar, v)).toMatchObject({
+            target: 'Monkey',
+            skill: 'Ranged',
+            weapon: 'Magic shortbow',
+            ammo: 'Iron arrow',
+            overFence: true,
+            thenSkills: [],
+            loot: [],
+            lootNear: [],
+        });
+    });
+
+    test('the kit goes back on after it: the longsword, then the shield the bow held off', () => {
+        const v = view({
+            task: 'Hill Giants',
+            levels: { Attack: 99, Defence: 99 },
+            worn: ['Magic shortbow'],
+            pack: ['Dragon longsword', 'Rune kiteshield'],
+        });
+        expect(slayerRegear(v)).toEqual(['^Dragon (longsword)$', '^Rune (kiteshield|sq shield)$']);
+    });
+});
+
 describe('the slow-task skip (lib/slayer/yield.ts)', () => {
-    test('the verdict of the measured kinds: rockslugs of a long task are under the floor, the fast kinds never', () => {
+    test('the verdict of the measured kinds at the lengths Chaeldar gives', () => {
         const v = skipVerdict('rockslugs', 67)!;
-        expect(v.skip).toBe(true);
-        expect(v.rate).toBeCloseTo(4.09, 1);
-        expect(v.floor).toBeCloseTo(6.0, 1);
-        for (const kills of [55, 67, 85]) expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
-        // A short task never pays for the detour: the reroll and a Turael task cost more than the fight's shortfall.
-        expect(skipVerdict('rockslugs', 30)!.skip).toBe(false);
-        // Black demons (12.8 xp/tick) and the Brimhaven kinds are fought at any length Chaeldar gives: fire giants (7.7 over a whole task of 55-85) only just clear the floor.
-        for (const kind of ['cockatrice', 'pyrefiends', 'lesser demons', 'greater demons', 'black demons'])
-            for (const kills of [10, 40, 70, 120])
+        expect(v.rate).toBeCloseTo(3.96, 1);
+        expect(v.floor).toBeCloseTo(12.5, 1);
+        // On the line: which side depends on the length.
+        const close = ['trolls', 'black demons', 'abyssal demons', 'crawling hands'];
+        for (const kills of [55, 70, 85]) {
+            expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
+            for (const kind of Object.keys(KIND_YIELD).filter(k => k !== 'rockslugs' && !close.includes(k)))
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
-        for (const kills of [55, 70, 85])
-            expect(skipVerdict('fire giants', kills)!.skip, `fire giants ${kills}`).toBe(false);
-        expect(skipVerdict('fire giants', 85)!.rate).toBeCloseTo(11.2, 1);
-        for (const kills of [10, 70]) expect(skipVerdict('hellhounds', kills)!.skip).toBe(false);
-        expect(skipVerdict('basilisks', 70)).toBeUndefined();
+            for (const kind of close) {
+                const c = skipVerdict(kind, kills)!;
+                expect(Math.abs(c.rate - c.floor), `${kind} ${kills}`).toBeLessThan(1);
+            }
+        }
+        expect(skipVerdict('turoth', 70)).toBeUndefined();
         expect(skipVerdict('rockslugs', 0)).toBeUndefined();
+    });
+
+    test('the bones buried come off the ticks of a kill, until Prayer is 99', () => {
+        const y = KIND_YIELD['blue dragons']!;
+        const [fresh, done] = [
+            skipVerdict('blue dragons', 70)!,
+            skipVerdict('blue dragons', 70, { prayerDone: true })!,
+        ];
+        expect(done.ticks).toBe(y.overhead + 70 * y.ticks);
+        expect(done.ticks - fresh.ticks).toBeCloseTo((70 * y.prayer!) / PRAYER_XP_PER_TICK, -1);
+        expect([fresh.skip, done.skip]).toEqual([false, true]);
+        const babies = {
+            task: 'Blue Dragons',
+            kills: 70,
+            combat: 126,
+            key: true,
+            fish: 16,
+            bankItems: { 'Dragonfire shield': 0 },
+        };
+        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 80, level: 80 } }))).not.toBe('reroll');
+        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 99, level: 99 } }))).toBe('reroll');
+    });
+
+    test('the way in is not charged again to a bot at the spot: the last trolls are killed', () => {
+        expect(skipVerdict('trolls', 20)!.skip).toBe(true);
+        expect(skipVerdict('trolls', 20, { atSpot: true })!.skip).toBe(false);
+        expect(skipVerdict('hellhounds', 70, { atSpot: true })!.ticks).toBe(70 * KIND_YIELD.hellhounds!.ticks);
     });
 
     test('a long rockslug task is rerolled at Turael with a [slayer-skip] note, a short one is fought', () => {
@@ -2475,10 +2678,10 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const note = paramsOf(chaeldar, v);
         expect(note).toMatchObject({ master: 'Turael', reroll: true });
         expect(note.note).toMatch(
-            /^\[slayer-skip\] rockslugs x67: 4\.1 xp\/tick \(18090 xp in 4421 ticks\) under the 6\.0 floor/,
+            /^\[slayer-skip\] rockslugs x67: 4\.0 xp\/tick \(18090 xp in 4571 ticks\) under the 12\.5 floor \(reference 14\.3\/tick/,
         );
-        expect(chosen(chaeldar, slugs({ kills: 30, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
-        // The same long task at the spot with the salt, away from the master: still skipped (the decision does not depend on where the bot is).
+        expect(chosen(chaeldar, slugs({ kills: 10, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
+        // The same long task at the spot with the salt, away from the master: still skipped, though the walk in is no longer charged.
         expect(chosen(chaeldar, slugs({ at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('reroll');
     });
 
@@ -3033,12 +3236,13 @@ describe('setting out with the fish the kills eat', () => {
     test.each(['pyrefiends', 'blue dragons', 'greater demons'])(
         'a new %s task on a leftover tops up, once: the restock brings what the top-up asks for',
         task => {
+            const kills = 60;
             const start = {
                 ...HOUNDS,
                 ...quick,
                 task,
                 fish: 5,
-                kills: 60,
+                kills,
                 // The greater demons' fee, fares and axe in hand.
                 coins: 5000,
                 pack: ['Steel axe'],
@@ -3075,7 +3279,7 @@ describe("a flicked trip takes the food its kills can cost, not the spot's full 
         taken({
             ...hounds,
             task: 'black demons',
-            kills: 100,
+            kills: 40,
             bankFish: 200,
             bankItems: { Kebab: 100 },
             pack: [['Kebab', kebabs]],
@@ -3278,6 +3482,47 @@ describe('with one of the two boosts missing, the other is used', () => {
         const low = { ...away, fish: 0, bankFish: 90, bankItems: { 'Super attack(4)': 5 } };
         const { withdraw } = paramsOf(chaeldar, view(low)) as { withdraw: { item: string; upTo: boolean }[] };
         expect(withdraw.find(w => w.item === 'Super attack(4)')).toMatchObject({ upTo: true });
+    });
+
+    test('roots and Kwuarm banked: Super strength is brewed at a restock that is due, then the restock', () => {
+        const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50, 'Super attack(3)': 5 };
+        const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
+        const kit = view(low);
+        expect(chosen(chaeldar, kit)).toBe('strength-kit');
+        const { withdraw } = paramsOf(chaeldar, kit) as { withdraw: { item: string; count: number }[] };
+        expect(withdraw.map(w => w.item)).toEqual(['Kwuarm', 'Vial of water', 'Limpwurt root']);
+        const { count } = withdraw[0]!;
+        expect(withdraw.every(w => w.count === count)).toBe(true);
+        expect(count).toBeGreaterThan(6);
+        expect(count * 3).toBeLessThan(28);
+        const pack = ['Kwuarm', 'Vial of water', 'Limpwurt root'];
+        const kitted = { ...low, pack, last: { phase: 'strength-kit', status: 'done' as const } };
+        expect(chosen(chaeldar, view(kitted))).toBe('strength-brew');
+        const brewed = { ...low, pack: ['Super strength(3)'] };
+        for (const [status, counts] of [
+            ['done', {}],
+            ['failed', { brewFailed: 1 }],
+        ] as const)
+            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'strength-brew', status } }))).toBe(
+                status === 'done' ? 'strength-kit' : 'restock',
+            );
+        // After a failed brew the ingredients are no reason for a trip: no restock for Strength alone, at full fish.
+        const full = { ...away, bankItems: store, pack: ['Super attack(3)'] };
+        expect(strengthDue(view(full))).toBe(true);
+        expect(strengthDue(view({ ...full, counts: { brewFailed: 1 } }))).toBe(false);
+        const spent = { ...store, 'Limpwurt root': 0 };
+        const last = { phase: 'strength-brew', status: 'done' as const };
+        expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
+    });
+
+    test('no Super strength is brewed below Herblore 55, for a task that drinks none, or with an ingredient missing', () => {
+        const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50 };
+        const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
+        expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
+        // the bank not seen yet
+        expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');
     });
 
     test('Super attack alone: one warning a run, for Super strength', async () => {

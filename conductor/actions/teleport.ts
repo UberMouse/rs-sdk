@@ -3,7 +3,8 @@
 // magic tab (skill_magic/scripts/spells/teleport.rs2 `[if_button,magic:<name>_teleport]`), so the op is
 // a plain `clickComponent` and nothing is walked or targeted. castTeleport sends exactly one cast and never repeats it:
 // the script takes the runes and pays the XP before the player is moved (p_delay, then p_telejump), so a cast
-// that was sent cannot be told from a lost one by anything but the position, and a resend would burn runes.
+// that was sent cannot be told from a lost one by anything but the position, and a resend of an accepted cast would burn
+// runes (tasks/teleport.ts sends once more only when no law rune went and no XP was paid).
 // Evidence is Magic XP gained AND the bot standing within TELEPORT_TOLERANCE of the spell's destination
 // (map_findsquare puts it within 2 tiles of `tele_coord`); the server's refusal messages are read as the
 // reason, level and runes included. castWhenFree repeats the click, but only while no law rune has gone.
@@ -173,7 +174,7 @@ function refusalSince(
  * Casts `spell` once and waits until the bot stands at its destination with the Magic XP paid.
  * `level`, `no-runes`, `wilderness` ("A mysterious force blocks your teleport spell!", above Wilderness level 20)
  * and `refused` are the server's messages or dialog pages; `no-teleport` is XP without the jump, or neither, within the wait: the
- * runes may be gone, so the caller must not cast again.
+ * runes may be gone, so the caller must not cast again unless no law rune went and no Magic XP was paid.
  */
 export function* castTeleport(ctx: ActionContext, spell: TeleportSpell): Op<TeleportResult> {
     const before = ctx.state();

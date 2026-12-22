@@ -45,14 +45,35 @@ export interface SlayerSpot {
     respawn?: number;
     /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
     ladder?: Ladder;
-    /** Items the way in uses up (a Rope for the Kalphite tunnel, the desert's Shantay pass): the restock at the spot's bank withdraws one of each. */
+    /**
+     * Items the restock at the spot's bank withdraws for it, one of each: what the way in uses up (a Rope for the Kalphite
+     * tunnel, the desert's Shantay pass) or the fight wears (a bow, the Dragonfire shield, both only for their own task);
+     * a shot spot's arrows are taken for all the kills left.
+     */
     carry?: string[];
+    /** The monster is shot over a fence (combat `overFence`): the spot is taken only with the bow and enough arrows held or banked (rules.ts `bestSpot`). */
+    shoot?: Shoot;
+    /** Taken only with the Dragonfire shield held or banked (rules.ts `bestSpot`), which `carry` then fetches. */
+    shield?: boolean;
+    /** The Prayer level the fight needs: its protection prayer is what makes it safe (`ready`). */
+    prayer?: number;
+    /** The row of yield.ts, of the food figures and of the loot when it is not the task's: another monster of the same task. */
+    kind?: string;
     /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk knows no quest (`met`). */
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
     /** An island the spot is on, reached by a boat the walker does not take: the plan sails in, fights and sails back to the bank. */
     isle?: Isle;
+}
+
+/** A bow fight: what is worn for it and the arrows a kill takes. */
+export interface Shoot {
+    weapon: string;
+    ammo: string;
+    /** The Ranged level the bow asks. */
+    level: number;
+    arrowsPerKill: number;
 }
 
 /** One boat leg: the sailor to talk to, and where the ship lands (its deck on floor 1, and the gangplank that leads off it). */
@@ -101,6 +122,8 @@ export interface Via {
     met?: string[];
     /** The trip is still to make. */
     pending(v: PlanView): boolean;
+    /** Gear of the spot (`gear`) put on before the trip: the way there needs it, not only the fight. */
+    wear?: string;
     /** Close enough to go on from: the `via` phase ends here, short of the tile. Its `pending` must be false there. */
     near?(v: PlanView): boolean;
 }
@@ -252,6 +275,21 @@ const karamjaVia = (x: number, z: number, radius: number): Via => ({
     level: 0,
     pending: v => KARAMJA.inside(v.x, v.z) && v.floor === 0 && !v.within({ x, z, radius, level: 0 }),
 });
+/** A tile near Ardougne, walked to first by `travel`, which casts the Ardougne or Camelot Teleport where that is shorter. */
+const ardougneVia = (x: number, z: number, radius: number): Via => ({
+    x,
+    z,
+    level: 0,
+    pending: v => !v.within({ x, z, radius, level: 0 }),
+});
+/**
+ * The combat level from which the spots near Ardougne are taken: without the teleport's runes the way there from Asgarnia
+ * crosses White Wolf Mountain, whose level-25 wolves hunt anyone at 50 or below (learnings/hazards.md). Its level-38 ones hunt up
+ * to 76: the trip's fish cover those.
+ */
+const KANDARIN_COMBAT = 51;
+/** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
+export const MAGIC_SHORTBOW: Shoot = { weapon: 'Magic shortbow', ammo: 'Iron arrow', level: 50, arrowsPerKill: 3 };
 const TOWER_GROUND_VIA: Via = {
     x: 3420,
     z: 3556,
@@ -386,6 +424,23 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         bones: true,
         respawn: 60,
     },
+    // The three adults of the room north-west of the gate (wiki/npcs/blue-dragon.md), aggressive: twice the Slayer XP of a baby and
+    // Dragon bones (wiki/skills/prayer.md). Their breath asks the Dragonfire shield.
+    {
+        key: 'blue dragons',
+        kind: 'adult blue dragons',
+        target: 'Blue dragon',
+        area: { x: 2900, z: 9800, radius: 10 },
+        bank: 'falador-west-bank',
+        minCombat: 110,
+        food: HARD,
+        item: DUSTY_KEY,
+        shield: true,
+        carry: [ANTI_DRAGON_SHIELD],
+        bones: true,
+        respawn: 60,
+        via: FALADOR_VIA,
+    },
     {
         key: 'blue dragons',
         target: 'Baby blue dragon',
@@ -509,6 +564,40 @@ export const SPECTER_SPOTS: SlayerSpot[] = [
         gap: 30,
         via: TOWER_VIA,
     },
+];
+
+/**
+ * The Slayer Tower's second floor. Its monsters all hit in melee, which the flicked protection stops; its danger is the way up: the stairs
+ * (3417,3540) stand among the first floor's aberrant specters, whose goo without a Nose peg hits 14 through any prayer and takes 80% of
+ * the Attack and Strength left each time (aberrant_specter.rs2): a bot arrived with Attack 6 and hit nothing. So the peg is worn before the trip.
+ */
+const TOWER_TOP_COMBAT = 110;
+const TOWER_TOP_VIA: Via = {
+    x: 3430,
+    z: 3560,
+    level: 2,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3430, z: 3556, radius: 45, level: 2 }),
+    wear: NOSE_PEG.item,
+};
+const towerTop = (key: string, target: string, slayer: number, area: { x: number; z: number; radius: number }) => ({
+    key,
+    target,
+    slayer,
+    area: { ...area, level: 2 },
+    bank: 'canifis-bank' as const,
+    minCombat: TOWER_TOP_COMBAT,
+    food: HARD,
+    quest: 'priestperil',
+    gear: [NOSE_PEG],
+    // Protect from Melee: unflicked, a nechryael fight ate 28 swordfish in 3 minutes (learnings/hazards.md).
+    prayer: 43,
+    gap: 30,
+    via: TOWER_TOP_VIA,
+});
+export const TOWER_TOP_SPOTS: SlayerSpot[] = [
+    towerTop('abyssal demons', 'Abyssal demon', 85, { x: 3419, z: 3566, radius: 14 }),
+    towerTop('nechryael', 'Nechryael', 80, { x: 3440, z: 3566, radius: 12 }),
 ];
 
 /** Canifis, east of the Tower: its barrier is the same, the town is on the ground floor and walked to from the east side. */
@@ -692,7 +781,7 @@ const TROLL_TOLL = { hp: 90, zone: { x: 2867, z: 3592, radius: 24 } };
 /**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
- * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
+ * Not fought, and rerolled: gargoyles (plans/slayer-chaeldar.ts).
  */
 export const CHAELDAR_SPOTS: SlayerSpot[] = [
     {
@@ -986,12 +1075,39 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
     {
         key: 'bears',
         target: 'Bear',
+        // Nine spawns of wiki/npcs/bear.md between Ardougne and Seers' Village (x 2691-2718, z 3330-3344), four tiles of wander each; the ones
+        // west of the Goblin Village road are four, scattered over 40 tiles.
+        area: { x: 2705, z: 3337, radius: 18 },
+        bank: 'ardougne-north-bank',
+        minCombat: KANDARIN_COMBAT,
+        food: EASY,
+        respawn: 100,
+        via: ardougneVia(2700, 3336, 30),
+    },
+    // For a bot the wolves of the way to Kandarin would hunt: the four west of the Goblin Village road.
+    {
+        key: 'bears',
+        target: 'Bear',
         area: { x: 2973, z: 3488, radius: 26 },
         bank: 'falador-west-bank',
         minCombat: 30,
         food: EASY,
         respawn: 100,
         via: FALADOR_VIA,
+    },
+    // The Ardougne Zoo's pen (x 2599-2606, z 3275-3282): 15 monkeys against Karamja's three. Its railing (loc `railing`, blockrange=no) stops
+    // the bot and not an arrow, so they are shot from the path west of it; the arrows stay in the pen.
+    {
+        key: 'monkeys',
+        target: 'Monkey',
+        attack: 'none',
+        area: { x: 2598, z: 3280, radius: 9 },
+        bank: 'ardougne-south-bank',
+        minCombat: KANDARIN_COMBAT,
+        food: EASY,
+        shoot: MAGIC_SHORTBOW,
+        carry: [MAGIC_SHORTBOW.weapon, MAGIC_SHORTBOW.ammo],
+        via: ardougneVia(2598, 3280, 20),
     },
     // Karamja's monkeys (wiki/npcs/monkey.md): three spawns beside the volcano's road (x 2873-2877, z 3148-3154, and (2879,3161)), level 3,
     // roaming 11 tiles; reached from Musa Point on foot (the zoo pen of East Ardougne is fenced, and the jungle spawns east of the
@@ -1082,6 +1198,8 @@ export const TURAEL_KINDS: readonly string[] = [
 export const SLAYER_LOOT: Record<string, string[]> = {
     // Herb and secondary drops (the first herbs-only list), with the runes and coins of their tables.
     'black demons': ['Herb', 'Coins', 'Air rune', 'Chaos rune', 'Blood rune'],
+    // The hide of every one (three make a body, 5,250 Crafting XP), herbs, and runes in stacks (Nature x15).
+    'adult blue dragons': ['Dragonhide', 'Herb', 'Nature rune', 'Law rune'],
     basilisks: ['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune'],
     // The root (21/128) is the one ingredient of a Super strength potion that no shop sells.
     cockatrice: ['Herb', 'Limpwurt root'],
@@ -1143,9 +1261,10 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
  */
 export const slayerLoot = (
-    { key, area }: { key: string; area: { z: number } },
+    { key: task, kind, area }: { key: string; kind?: string; area: { z: number } },
     herblore: number,
 ): { loot: string[]; lootNear?: string[]; lootMakeRoom?: 'eat' } => {
+    const key = kind ?? task;
     const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
     const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
     // A fight waits for the drop of a kill for `loot`, never for `lootNear`: a kind with nothing else to take is not held up.

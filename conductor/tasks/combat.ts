@@ -217,6 +217,7 @@ export default defineTask({
         `\`wilderness\` needs \`targetRange\` "area" with an \`area\` that reaches no surface Wilderness and nothing deeper than Wilderness level ${WILDERNESS_MAX_WORK_LEVEL} (z ${WILDERNESS_MAX_WORK_Z}), and food held at the start; the Wilderness guard stands down, so PvP and aggressive NPCs there are the plan's risk (carry only food and worn gear). A fight with no XP for ${STALL_TICKS} ticks steps back to the area centre, and attackers casting from range are fought first.`,
         `With no target reachable, a melee run opens the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); a bow and Magic stay put.`,
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
+        '`overFence` needs `skill` Ranged: a target with no route is shot (the server walks in as far as the shot needs) and one with no line of fire is passed over for a while.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
             .map(([rune, n]) => `${n} ${rune}`)
             .join(' and ')}.`,
@@ -401,6 +402,7 @@ export default defineTask({
             if (!carried(s, fin.item)) return `${fin.item} (the finisher for ${p.target}) is not in the inventory`;
         }
         if (!s.player) return 'no player state';
+        if (p.overFence && p.skill !== 'Ranged') return '`overFence` needs Ranged: only a bow reaches over a fence';
         if (p.skill === 'Ranged' && (!p.weapon || !p.ammo)) return 'Ranged needs `weapon` (a bow) and `ammo`';
         if (p.skill !== 'Magic' && !p.allowMaxed) {
             const xp = findSkill(s, p.skill)?.experience ?? 0;
