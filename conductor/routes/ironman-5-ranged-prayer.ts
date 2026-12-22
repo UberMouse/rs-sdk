@@ -5,7 +5,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
-import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
+import { MELEE_WEAPON, IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -26,7 +26,7 @@ export default defineRoute({
             // shows the sword buy has begun
             until: v =>
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
-                (v.z > 9_000 && v.inv('Coins') >= 100_000 && v.held('Dramen staff') > 0) ||
+                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
                 haveDL(v),
             maxTicks: 20_000, // about 11,500: 133k more than the yews made, at 11.5 a tick
         },

@@ -135,6 +135,12 @@ export const YEW_KIT_LAWS = 150;
 export const GUILD_LAWS = 350;
 /** The block's and 200 of Runecraft's. */
 export const SLAYER_VISIT_LAWS = 400;
+/**
+ * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts) and
+ * test/routes-ironman-ledger.test.ts read it. A poisoned Dragon dagger (30,000 coins) with its special attack is being
+ * measured against it; the legs that buy and wield the weapon still name the longsword.
+ */
+export const MELEE_WEAPON = { name: 'Dragon longsword', price: 100_000 };
 /** Law runes banked for the block's teleports (conductor/docs/route-joint.md); without them the legs take twice as long. */
 export const SLAYER_LAWS = 200;
 /** The other runes of the block's teleports. */

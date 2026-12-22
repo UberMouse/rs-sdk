@@ -1,5 +1,6 @@
 // Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
 // at Ardougne South.
+import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
@@ -107,8 +108,8 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
         ],
     });
 
-// The fresh Iron Man's part 5 target: what the yews (part 4, about 245k held after them) do not cover of the Dragon
-// longsword, the arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching,
-// with under 20k over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
-export const IRONMAN_COINS = 390_000;
+// The fresh Iron Man's part 5 target: what the yews (part 4, about 245k held after them) do not cover of the weapon, the
+// arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching, with under 20k
+// over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
+export const IRONMAN_COINS = 260_000 + MELEE_WEAPON.price;
 export default knightCoins(IRONMAN_COINS);

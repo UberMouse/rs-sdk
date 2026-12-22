@@ -21,9 +21,9 @@ const at = (x: number, z: number) =>
 
 describe('knight-coins target', () => {
     const plan = knightCoins(190_000);
-    test("the default export is the fresh route's 390k", () => {
-        expect(defaultPlan.until!(view({ bank: 390_000 }))).toBe(true);
-        expect(defaultPlan.until!(view({ bank: 389_999 }))).toBe(false);
+    test("the default export is the fresh route's 360k", () => {
+        expect(defaultPlan.until!(view({ bank: 360_000 }))).toBe(true);
+        expect(defaultPlan.until!(view({ bank: 359_999 }))).toBe(false);
     });
     test('before the bank has been seen it is opened, so banked coins count before any thieving', () => {
         expect(names(plan, view({ food: 5 }))[0]).toBe('check-bank');

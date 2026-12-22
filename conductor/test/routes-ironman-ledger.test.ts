@@ -10,6 +10,7 @@ import { IRONMAN_COINS } from '../plans/knight-coins';
 import {
     AXE_COAL,
     GUILD_LAWS,
+    MELEE_WEAPON,
     naturesWanted,
     oreNeed,
     runecraftRunes,
@@ -95,7 +96,7 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
     // 768 coins a High Alch
     'yew-alch': { flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 } },
     'knight-coins': { topUp: { Coins: IRONMAN_COINS } },
-    'buy-dragon-longsword': { flow: { Coins: -100_000 } },
+    'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price } },
     // c5time5: 550 Steel and 433 Iron arrows
     'ranged-prep': { flow: { Coins: -29_300 } },
     'ranged-bow': { flow: { 'Bow string': -2 } },
@@ -120,7 +121,7 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
 };
 
 /** More left at the end than this was earned for nothing. */
-const SURPLUS: Record<Stock, number> = { Coins: 60_000, 'Nature rune': 80, 'Law rune': 50, 'Bow string': 300, Coal: 4 };
+const SURPLUS: Record<Stock, number> = { Coins: 30_000, 'Nature rune': 80, 'Law rune': 50, 'Bow string': 300, Coal: 4 };
 
 function walk() {
     const held: Record<Stock, number> = { Coins: 0, 'Nature rune': 0, 'Law rune': 0, 'Bow string': 0, Coal: 0 };
