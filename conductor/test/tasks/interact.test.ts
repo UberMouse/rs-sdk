@@ -740,6 +740,86 @@ describe('interact: an item used on an NPC', () => {
         expect(r.sends).toEqual(['use Bucket on Cow']);
     });
 
+    test('a sheep that gets away from the shears is tried again at once', async () => {
+        let n = 0;
+        const r = await simulate(interact, {
+            params: { target: 'npc', name: '^sheep$', use: { item: '^shears$' }, expect: 'you get some wool' },
+            timeline: world().inv('Shears', 1, { id: 1735 }).npc('Sheep', 3201, 3200, { index: 5 }).series(60),
+            react: a => {
+                if (a.type !== 'useItemOnNpc') return undefined;
+                n++;
+                return s =>
+                    world(s)
+                        .message(n === 1 ? 'The sheep manages to get away from you!' : 'You get some wool.')
+                        .build();
+            },
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(2);
+        expect(r.driver.ticksElapsed).toBeLessThan(12);
+    });
+
+    test('a bite the server ignored so soon after the last is taken again at once', async () => {
+        let n = 0;
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .series(60),
+            react: a =>
+                a.type === 'useInventoryItem' && ++n === 2
+                    ? s => ({ ...s, inventory: s.inventory.slice(1) })
+                    : undefined,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(2);
+        expect(r.driver.ticksElapsed).toBeLessThan(10);
+    });
+
+    test('a bite is not sent inside the delay of the last one', async () => {
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .message('You eat the swordfish.')
+                .series(60),
+            react: (a, s) =>
+                a.type === 'useInventoryItem' && s.tick >= 2
+                    ? st => ({ ...st, inventory: st.inventory.slice(1) })
+                    : undefined,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(1);
+    });
+
+    test('a bite with an expected message waits the delay out too, and takes the slot the pack then shows', async () => {
+        const fish = world()
+            .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+            .message('You eat the swordfish.');
+        const sent: BotAction[] = [];
+        await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$', expect: 'You eat' },
+            timeline: fish.series(40).map((s, i) => (i ? { ...s, inventory: s.inventory.slice(1) } : s)),
+            react: (a, s) => {
+                sent.push({ ...a, reason: `${s.tick}` });
+                return undefined;
+            },
+        });
+        expect(sent[0]).toMatchObject({ slot: 1, reason: '2' });
+    });
+
+    test('a bite taken without the expected message is not taken twice', async () => {
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$', expect: 'never said' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .series(60),
+            react: a => (a.type === 'useInventoryItem' ? s => ({ ...s, inventory: s.inventory.slice(1) }) : undefined),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.sends).toHaveLength(1);
+    });
+
     test('a discarded op is retried on another cow', async () => {
         const sent: BotAction[] = [];
         let n = 0;

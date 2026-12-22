@@ -30,10 +30,11 @@ const AMMO = ['Steel arrow', 'Iron arrow'] as const;
 const FOOD_MIN = 8;
 const MIN_ARROWS = 50;
 const arrowsHeld = (v: PlanView) => AMMO.reduce((n, a) => n + held(v, a), 0);
-const bowHeld = (v: PlanView) => BOWS.some(b => held(v, b.name) > 0);
 const ready = (v: PlanView) => below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0 && v.level('Ranged') < 99;
 /** The strongest bow in the pack or worn that the level wields: the one a fight phase names. */
 const bestBow = (v: PlanView) => BOWS.find(b => held(v, b.name) > 0 && v.level('Ranged') >= b.level)?.name;
+/** A Magic shortbow alone is no bow before Ranged 50. */
+const bowHeld = (v: PlanView) => bestBow(v) !== undefined;
 
 /**
  * The last finished phase was a bank or Lowe's errand: the stock is what those could fetch, so another restock right
@@ -105,6 +106,8 @@ export default definePlan({
                     'Iron arrow',
                 ],
                 withdraw: [
+                    // the Slayer block leaves it banked
+                    { item: 'Dusty key', count: 1, upTo: true, fillTo: { items: ['Dusty key'], count: 1 } },
                     { item: 'Magic shortbow', count: 1, upTo: true },
                     { item: 'Willow shortbow', count: 1, upTo: true },
                     { item: 'Oak shortbow', count: 1, upTo: true },
@@ -119,7 +122,7 @@ export default definePlan({
                 name: 'restock',
                 obtains: ['Coins'],
                 // whichever bows and arrows the bank has; with none, Lowe's sells an Oak shortbow and Iron arrows
-                optionalItems: ['Magic shortbow', 'Willow shortbow', 'Shortbow', 'Steel arrow'],
+                optionalItems: ['Dusty key', 'Magic shortbow', 'Willow shortbow', 'Shortbow', 'Steel arrow'],
                 when: v =>
                     !below(v) && (foodN(v) < FOOD_MIN || arrowsHeld(v) < MIN_ARROWS || !bowHeld(v)) && !fetchedLast(v),
             },
@@ -138,12 +141,7 @@ export default definePlan({
             {
                 name: 'lowes',
                 obtains: ['Oak shortbow', 'Iron arrow'],
-                when: v =>
-                    !below(v) &&
-                    !bowHeld(v) &&
-                    arrowsHeld(v) < MIN_ARROWS &&
-                    v.runs('restock') > 0 &&
-                    v.runs('lowes') === 0,
+                when: v => !below(v) && !bowHeld(v) && v.runs('restock') > 0 && v.runs('lowes') === 0,
             },
         ),
         phase(

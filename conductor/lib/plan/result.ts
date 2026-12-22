@@ -120,7 +120,10 @@ function build(
 }
 
 /** Ends the plan: its clock stops, a plan that ended done settles its XP, and its result is emitted and logged. */
-export async function finish(run: PlanRun, { status, reason, code, phase, ranOut }: PlanEnd): Promise<PlanResult> {
+export async function finish(
+    run: PlanRun,
+    { status, reason, code, phase, ranOut, deadEnd }: PlanEnd,
+): Promise<PlanResult> {
     // The plan's duration is up to its end; the settle's ticks are not the plan's work.
     run.endedAt = run.now();
     if (status === 'done') await settleXp(run);
@@ -133,6 +136,7 @@ export async function finish(run: PlanRun, { status, reason, code, phase, ranOut
         ...tickRateFields(rate),
         ...(phase && { failedPhase: phase }),
         ...(ranOut && { ranOut }),
+        ...(deadEnd && { deadEnd }),
     };
     run.emit({ type: 'result', ...result });
     run.say(`${status}: ${reason}`);

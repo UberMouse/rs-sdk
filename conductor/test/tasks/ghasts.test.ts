@@ -591,7 +591,9 @@ describe('ghasts: by bow', () => {
         }));
         expect(result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
         expect((result.diagnostics as { ticks: { fight: number } }).ticks.fight).toBeLessThan(5);
-        expect(sent.map(s => s.reason)).toEqual(['Attack Ghast']);
+        // The rest is the engine's wait for the fight to end, which protects the bot (lib/settle-protect.ts).
+        const own = sent.map(s => s.reason).filter(x => x !== 'Protect from Melee on' && !x.endsWith('(retarget)'));
+        expect(own).toEqual(['Attack Ghast']);
     });
 
     test('a dry quiver is refilled mid-fight and the ghast still dies', async () => {

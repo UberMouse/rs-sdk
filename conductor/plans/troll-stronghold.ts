@@ -49,6 +49,7 @@ const ID = 'troll';
 const FOOD = fishHealing(10);
 const FOOD_ITEM = fishPattern(FOOD);
 const MELEE = 'Protect from Melee' as const;
+const MISSILES = 'Protect from Missiles' as const;
 const TROLL = /^Mountain Troll$|^Thrower Troll$/;
 
 // --- what is behind: the quest journal's lines outlive a restart, the dialog and message history does not ---
@@ -118,9 +119,36 @@ const FIGHT = {
     maxLevelGap: 30,
 } as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
-const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
-    fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
-const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
+const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+/** Prayer points under which the Mountain Trolls are fought without: the Generals' hall is to have them. */
+const HALL_POINTS = 40;
+const canPray: Cond = v => v.level('Prayer') >= 43 && prayerPoints(v) >= HALL_POINTS;
+/**
+ * Not waited out: the next troll would come in the wait, where nothing prays and only the shared guard eats. It is fought
+ * by the next run, or left behind by the walk.
+ */
+const defend = (
+    name: string,
+    area: [number, number, number, number?],
+    where: Cond,
+    skip: number | true,
+    keepPrayersOn = false,
+) =>
+    [true, false].map(prayed =>
+        fight(
+            prayed ? name : `${name}-bare`,
+            'Mountain Troll',
+            area,
+            [where, trollOnMe, not(dialogOpen), prayed ? canPray : not(canPray)],
+            {
+                p: { ...FIGHT, handOver: true, maxTicks: 600, ...(prayed && { ...PRAY, keepPrayersOn }) },
+                until: not(trollOnMe),
+                skip,
+            },
+        ),
+    );
+// The Generals never stop: a fight with one ends as its key drops and is not waited out (`handOver` needs the `maxTicks`).
+const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true, handOver: true, maxTicks: 600 };
 
 // --- Dad's end-of-fight choice ---
 // Open after a restart that lost the fight's history.
@@ -137,7 +165,9 @@ const wantJournal: Cond = v => {
         (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'prison-door', 'cell-godric', 'cell-eadgar')(v)))
     );
 };
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+const missilesOn: Cond = v => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
+/** From the pass to the Stronghold's side: over the ridge the Thrower Trolls line. */
+const toDoor = all(on, inBox(2853, Infinity, 3650, 3700, 0));
 const pickpocket = (guard: string, x: number, z: number) =>
     ({
         target: 'npc',
@@ -210,6 +240,13 @@ export default questSteps(ID, {
             [arena, not(dialogOpen), dadBeaten, v => prayerActive(v.state, prayerIndex(MELEE) ?? -1)],
             { skip: 3 },
         ),
+        task(
+            'missiles-off',
+            prayer,
+            { off: [MISSILES], handOver: true },
+            [inBox(2830, 2852, 3650, 3700, 0), missilesOn],
+            { skip: 3 },
+        ),
         // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
         // GENERAL_HP_FLOOR.
         raw(
@@ -230,10 +267,10 @@ export default questSteps(ID, {
             ),
         ),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
-        defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
+        ...defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
-        defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
-        defend('troll-defend-room', [2835, 10091, 6, 2], floor(2), true),
+        ...defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
+        ...defend('troll-defend-room', [2835, 10091, 6, 2], all(floor(2), noKeyYet), true, true),
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
         fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
             p: { ...FIGHT, ...PRAY, stopOnDialog: true },
@@ -283,22 +320,32 @@ export default questSteps(ID, {
         }),
 
         // --- the Generals' hall ---
-        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
-            on: [2843, 10108],
-            retry: 6,
-        }),
-        fight('general-defend', 'Troll General', [2831, 10090, 12, 2], [floor(2), generalOnMe, not(dialogOpen)], {
-            p: fightGeneral,
-            until: not(generalOnMe),
-            skip: true,
-        }),
         // Protect from Melee stops all of a General's hit, and nothing in the hall is safe without it: on from the moment
         // the bot is in there until it is down the stairs.
-        task('prayer-hall', prayer, { on: [MELEE] }, [
-            generals,
+        task('prayer-hall', prayer, { on: [MELEE], handOver: true }, [
+            dungeon,
+            floor(2),
             v => !prayerActive(v.state, prayerIndex(MELEE) ?? -1),
             v => v.level('Prayer') >= 43 && prayerPoints(v) > 0,
         ]),
+        // With a General still on the bot: a refused start would disengage, which switches the prayer off.
+        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
+            on: [2843, 10108],
+            retry: 6,
+            escape: true,
+            flick: MELEE,
+        }),
+        fight(
+            'general-defend',
+            'Troll General',
+            [2831, 10090, 12, 2],
+            [floor(2), generalOnMe, noKeyYet, not(dialogOpen)],
+            {
+                p: fightGeneral,
+                until: any(not(generalOnMe), not(noKeyYet)),
+                skip: true,
+            },
+        ),
         ...['key-pickup', 'key-pickup-b'].map(name =>
             task(
                 name,
@@ -308,6 +355,7 @@ export default questSteps(ID, {
                     items: [{ item: 'Prison key', count: 1 }],
                     // the other Generals are on the bot while it takes the key: `prayer-hall` has Protect from Melee on
                     ignoreAttackers: true,
+                    leaveAtOnce: true,
                 },
                 [generals, '!Prison key', not(noKeyYet)],
                 { skip: 6 },
@@ -329,7 +377,7 @@ export default questSteps(ID, {
             FOOD_ITEM.source,
             'Eat',
             [
-                any(v => v.hp.current < 48, all(just('to-door'), food.gt(18))),
+                any(v => v.hp.current < 48, all(just('to-door', 'to-door-bare'), food.gt(18))),
                 not(just('eat')),
                 food.some,
                 not(dialogOpen),
@@ -344,7 +392,17 @@ export default questSteps(ID, {
         op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, inBox(2830, 2852, 3650, 3700, 0)], {
             on: [2839, 3689],
         }),
-        go('to-door', { x: 2841, z: 3690 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 1 }),
+        // Six Thrower Trolls line the ridge at z 3696-3702: 29 and 40 HP a crossing, all stopped by the prayer.
+        task(
+            'missiles-on',
+            prayer,
+            { on: [MISSILES], handOver: true },
+            [toDoor, not(missilesOn), v => v.level('Prayer') >= 40 && prayerPoints(v) > 0],
+            { skip: 3 },
+        ),
+        go('to-door', { x: 2841, z: 3690 }, [toDoor, missilesOn], { tol: 1, p: { flick: MISSILES } }),
+        // no points left to pray with
+        go('to-door-bare', { x: 2841, z: 3690 }, toDoor, { tol: 1 }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
         // with Dad beaten, too: after a death the way to the Stronghold is through his arena again

@@ -640,6 +640,7 @@ export function planStructure(def: PlanDef): Map<string, string> {
         out.set(`plan ${k}`, canon(def[k]));
     out.set('plan requires keys', canon(Object.keys(def.requires ?? {})));
     out.set('plan alerts keys', canon(Object.keys(def.alerts ?? {})));
+    out.set('plan deadEnds keys', canon(Object.keys(def.deadEnds ?? {})));
     for (const k of ['until', 'progress', 'needsUnless'] as const)
         out.set(`plan has ${k}`, canon(def[k] !== undefined));
     out.set('phase order', canon(def.phases.map(p => p.name)));
@@ -677,6 +678,11 @@ function evaluate(def: PlanDef, c: Case): Map<string, string> {
     for (const [k, pred] of Object.entries(def.alerts ?? {}))
         out.set(
             `plan alert "${k}"`,
+            outcome(() => pred(v), true),
+        );
+    for (const [k, pred] of Object.entries(def.deadEnds ?? {}))
+        out.set(
+            `plan dead end "${k}"`,
             outcome(() => pred(v), true),
         );
     if (def.until)

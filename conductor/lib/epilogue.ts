@@ -339,12 +339,8 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
     return out;
 }
 
-/**
- * The protection prayer (its index) against what is hitting the bot: the styles (lib/combat-data.ts npcAttack) of the
- * NPC of each recent hit and of those facing it, a ranged or magic one first (walking does not stop those, and a hit's
- * NPC is only the one the bot faced). Null with no attacker to read, or a prayer the bot cannot turn on.
- */
-export function protectionAgainst(s: BotWorldState): number | null {
+/** The NPCs that may be hitting the bot: those of its recent hits, then those facing it, ranged reach included. */
+export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     const hitters = s.combatEvents
         .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
         .sort((a, b) => b.tick - a.tick)
@@ -353,7 +349,16 @@ export function protectionAgainst(s: BotWorldState): number | null {
     const facing = facingPlayer(s).filter(
         n => n.distance <= RANGED_REACH && !s.nearbyPlayers.some(p => n.targetIndex === PLAYER_TARGET_OFFSET + p.index),
     );
-    const styles = [...hitters, ...facing].flatMap(n => {
+    return [...hitters, ...facing];
+}
+
+/**
+ * The protection prayer (its index) against what is hitting the bot: the styles (lib/combat-data.ts npcAttack) of the
+ * NPC of each recent hit and of those facing it, a ranged or magic one first (walking does not stop those, and a hit's
+ * NPC is only the one the bot faced). Null with no attacker to read, or a prayer the bot cannot turn on.
+ */
+export function protectionAgainst(s: BotWorldState): number | null {
+    const styles = threats(s).flatMap(n => {
         const all = npcAttack(n.name).styles;
         // An NPC with both hits in melee only beside the bot.
         return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
@@ -442,6 +447,8 @@ export function* epilogue(
         eatBelow?: number;
         /** Ticks past the budget it goes on while still hit with food held. */
         overtimeTicks?: number;
+        /** `disengage`: protection prayers its run was handed on, to switch off as its own. */
+        prayed?: readonly string[];
     } = {},
 ): Op<Epilogue | null> {
     const first = ctx.state();
@@ -502,7 +509,14 @@ export function* epilogue(
     const gone = () => !ctx.state().inGame || !!leave?.gone?.();
     // The protection clicks are not waited for: a wait is a tick with no eat.
     let prayerSentAt = -Infinity;
-    const prayed = new Set<number>();
+    const prayed = new Set((more.prayed ?? []).flatMap(name => prayerIndex(name) ?? []));
+    // In the middle of a plan (`disengage`) a protection that is on is the plan's to keep: put back if ours replaced it.
+    const kept = cautiousHold
+        ? Object.values(PROTECT).filter(name => {
+              const index = prayerIndex(name)!;
+              return prayerActive(now, index) && !prayed.has(index);
+          })
+        : [];
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */
     const protectDue = (s: BotWorldState): number | null => {
         if (!endangered(s) && !(recentlyHit(s) && !poisonOnly(s))) return null;
@@ -512,9 +526,9 @@ export function* epilogue(
     };
     const protect = function* (): Op<void> {
         const s = ctx.state();
-        // One the run left on is turned off once safe too.
+        // One the run left on is turned off once safe too, but not the plan's.
         const wanted = endangered(s) ? protectionAgainst(s) : null;
-        if (wanted !== null && prayerActive(s, wanted)) prayed.add(wanted);
+        if (!cautiousHold && wanted !== null && prayerActive(s, wanted)) prayed.add(wanted);
         const index = protectDue(s);
         if (index === null) return;
         prayerSentAt = s.tick;
@@ -779,6 +793,10 @@ export function* epilogue(
     if (after.inGame && !endangered(after) && !recentlyHit(after)) {
         for (const index of prayed) {
             const r = yield* setPrayer(ctx, PRAYERS[index]!, false);
+            if (!r.ok) yield* log(`epilogue: ${r.message}`);
+        }
+        for (const name of prayed.size > 0 ? kept : []) {
+            const r = yield* setPrayer(ctx, name, true);
             if (!r.ok) yield* log(`epilogue: ${r.message}`);
         }
     }

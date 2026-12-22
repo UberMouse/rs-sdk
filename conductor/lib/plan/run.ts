@@ -1,5 +1,6 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
+import type { RunStart } from '../engine';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import type { Pathfinder } from '../../actions/paths';
@@ -50,6 +51,8 @@ export interface RunPlanOptions {
     /** The engine's tick length (lib/tick-rate.ts), possibly still measuring: logged and passed to each phase run. */
     tickRate?: TickRateSource;
     pathfinder?: Pathfinder;
+    /** The process's run start (ExecuteOptions.runStart), given to each phase run. */
+    runStart?: RunStart;
     /** Reads the world between phases. */
     state(): BotWorldState;
     /**
@@ -97,6 +100,8 @@ export interface PlanEnd {
     phase?: string;
     /** PlanResult.ranOut */
     ranOut?: true;
+    /** PlanResult.deadEnd */
+    deadEnd?: string;
 }
 
 /** A plan predicate threw: the plan ends `error` with this message. */
@@ -153,6 +158,8 @@ export class PlanRun {
     readonly safe = safeSpotTracker();
     /** Escapes made for each phase since a run of it last started (escape.ts). */
     readonly escapes = new Map<string, number>();
+    /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
+    readonly ownPrayers = new Set<number>();
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;

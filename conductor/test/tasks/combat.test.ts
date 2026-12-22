@@ -100,13 +100,13 @@ const besideDying = (after: (w: World, i: number) => World) =>
     });
 /** From tick 7 the bot fights the next chicken (`besideDying`). */
 const nextOne = (w: World, i: number) => (i >= 7 ? w.fighting(6) : w);
-/** Whether a run picks up Ashes a kill leaves `dx` tiles off, as `lootNear`, with `pack` slots full. */
-const takesAshes = async (dx: number, pack: number) => {
+/** What a run sends over `item`, which a kill leaves `dx` tiles off, as `lootNear`, with `pack` slots full. */
+const nearSends = async (item: string, dx: number, pack: number) => {
     const full = base.inv('Lobster', pack, { id: 379 }).build().inventory;
     const r = await simulate(combat, {
         params: {
             ...PARAMS,
-            lootNear: ['Ashes'],
+            lootNear: [item],
             food: ['Lobster'],
             lootMakeRoom: 'eat',
             handOver: true,
@@ -114,11 +114,12 @@ const takesAshes = async (dx: number, pack: number) => {
         },
         timeline: besideDying((w, i) => {
             const next = nextOne(world({ ...w.build(), inventory: full }), i);
-            return i >= 9 ? next.ground('Ashes', COOP.x + dx, COOP.z, 1, { id: 592 }) : next;
+            return i >= 9 ? next.ground(item, COOP.x + dx, COOP.z, 1, { id: 592 }) : next;
         }),
     });
-    return r.sends.some(x => /ashes/i.test(x));
+    return r.sends;
 };
+const takesAshes = async (dx: number, pack: number) => (await nearSends('Ashes', dx, pack)).some(x => /ashes/i.test(x));
 /** What of Ashes `dx` tiles off, beside a kill just made there, a `lootNear` run would take. */
 const lootNearAt = (dx: number) => {
     const x = COOP.x + dx;
@@ -247,6 +248,13 @@ describe('combat: fighting', () => {
             // Within the kill's own reach but three tiles from the bot.
             expect(lootNearAt(3)).toEqual([]);
             expect(lootNearAt(2)).toEqual(['Ashes']);
+        });
+
+        test('an emerald of a Slayer kill is picked up with a slot free; a full pack leaves it and eats nothing', async () => {
+            const free = await nearSends('Uncut emerald', 1, 27);
+            expect(free.some(x => /uncut emerald/i.test(x))).toBe(true);
+            const full = await nearSends('Uncut emerald', 1, 28);
+            expect(full.filter(x => /uncut emerald|lobster|eat/i.test(x))).toEqual([]);
         });
     });
 

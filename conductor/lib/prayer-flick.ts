@@ -171,7 +171,7 @@ export function* flickAhead(key: object, s: BotWorldState): Op<void> {
 const clear = (s: BotWorldState) => !s.dialog.isOpen && !s.interface.isOpen && !s.shop.isOpen && !s.bank.isOpen;
 
 /** The attack op on the NPC the bot is fighting in `s` (`ownFight`: in combat, alive, attackable), or undefined. */
-function fightTarget(s: BotWorldState) {
+export function fightTarget(s: BotWorldState) {
     if (!ownFight(s)) return undefined;
     const npc = s.nearbyNpcs.find(n => n.index === s.player?.combat.targetIndex);
     const option = npc?.optionsWithIndex.find(o => ATTACK_OPTION.test(o.text));

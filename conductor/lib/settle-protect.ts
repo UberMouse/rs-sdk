@@ -1,0 +1,104 @@
+// What keeps the bot alive while the engine waits out a fight a `done` run ended in (engine.ts `settle`): the protection
+// prayer against what hits it, flicked so that it takes no points (lib/prayer-flick.ts), and the end of the wait when
+// there is nothing left to protect it with.
+import type { BotWorldState } from '../../sdk/types';
+import type { ActionContext } from '../actions/context';
+import { prayerActive, PRAYERS, setPrayer } from '../actions/prayer';
+import { log, type Op, send, ticks } from '../core/op';
+import { npcMaxHit } from './combat-data';
+import { PRAYER_RESEND_TICKS, protectionAgainst, threats } from './epilogue';
+import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
+import { fightTarget, FLICK_PRAYERS, FLICK_SETTLE_TICKS, flickInFlight, prayerFlickGuard } from './prayer-flick';
+
+/** An attacker that cannot hit this hard is not worth the ticks a prayer's switching off costs. */
+export const PROTECT_FROM_HIT = 5;
+
+/** Clicks in a row that switched nothing on before it stops clicking: each drops the bot's own attack. */
+export const MAX_UNSEEN_CLICKS = 3;
+
+const prayersOn = (s: BotWorldState) => PRAYERS.filter((_, i) => prayerActive(s, i));
+
+/** Something that can hurt is on the bot: any attacker whose hardest hit is unknown (it hits in ranged or magic) counts. */
+const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
+
+/** The server closes an open box on a prayer click. */
+const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
+
+/** Attacked with no Prayer points left: every tick more of the wait is paid for in food. */
+export const defenceless = (s: BotWorldState): boolean => isAttacked(s) && s.prayers.prayerPoints <= 0;
+
+/** The attack op after a flick would hold a due eat back a tick. */
+const reattack = (s: BotWorldState) => !(lowForAttackers(s) && findFood(s));
+
+export interface SettleProtection {
+    /** Run beside the wait's own guards, after them. */
+    guards: readonly TaskGuard[];
+    /** Switches off what the guards switched on. A held dialog (`keepDialog`) is not closed for it. */
+    off(ctx: ActionContext, keepDialog: boolean): Op<void>;
+    /** Those it switched on that are on in `s`. */
+    left(s: BotWorldState): string[];
+}
+
+/**
+ * The protection of one wait that starts in `start`. None when any prayer is on there or the run flicks its own
+ * (`flicks`): those belong to the task or its plan, and a flick of ours beside another prayer would drain.
+ */
+export function settleProtection(start: BotWorldState, flicks: boolean): SettleProtection {
+    const key = {};
+    const ours = new Set<number>();
+    let sentAt = -Infinity;
+    let unseen = 0;
+    const left = (s: BotWorldState) => [...ours].filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!);
+    if (flicks || prayersOn(start).length > 0) return { guards: [], *off() {}, left };
+
+    const due = (s: BotWorldState): number | null => {
+        if (left(s).length > 0) unseen = 0;
+        if (unseen >= MAX_UNSEEN_CLICKS || !isAttacked(s) || boxOpen(s) || !hitsHard(s)) return null;
+        // A click is a toggle: not while the last one, or a flick's, may still be landing.
+        if (s.tick - sentAt < PRAYER_RESEND_TICKS || flickInFlight(key, s.tick)) return null;
+        const index = protectionAgainst(s);
+        return index === null || prayerActive(s, index) ? null : index;
+    };
+    const protect: TaskGuard = {
+        name: 'settle-protect',
+        policy: 'suspend',
+        episode: () => ({}),
+        when: s => due(s) !== null,
+        *run(): Op<void> {
+            const s = yield* ticks(0);
+            const index = due(s);
+            if (index === null) return;
+            sentAt = s.tick;
+            unseen++;
+            if (!ours.has(index)) yield* log(`fight not over: praying ${PRAYERS[index]}`);
+            ours.add(index);
+            yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${PRAYERS[index]} on` });
+            // The click drops the bot's own target, as a flick's does.
+            const retarget = reattack(s) ? fightTarget(s) : undefined;
+            if (retarget) yield* send({ type: 'interactNpc', ...retarget });
+        },
+    };
+    const flick = prayerFlickGuard(FLICK_PRAYERS, key, undefined, { reattack });
+    const flickAfter: TaskGuard = {
+        ...flick,
+        // A flick on a state that does not show a change of prayer yet would click the old one on, and so the new one off.
+        when: (s, ctx) => s.tick - sentAt >= PRAYER_RESEND_TICKS && flick.when(s, ctx),
+    };
+    return {
+        guards: [protect, flickAfter],
+        left,
+        *off(ctx, keepDialog) {
+            if (ours.size === 0) return;
+            const now = ctx.state().tick;
+            if (flickInFlight(key, now) || now - sentAt < FLICK_SETTLE_TICKS) yield* ticks(FLICK_SETTLE_TICKS);
+            for (const name of left(ctx.state())) {
+                if (keepDialog && ctx.state().dialog.isOpen) {
+                    yield* log(`dialog open, leaving ${name} on`);
+                    return;
+                }
+                const r = yield* setPrayer(ctx, name, false);
+                if (!r.ok) yield* log(`could not turn ${name} off: ${r.message}`);
+            }
+        },
+    };
+}

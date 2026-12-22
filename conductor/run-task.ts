@@ -38,7 +38,7 @@ import type { BotWorldState } from '../sdk/types';
 import { waitForLiveClient, runScript } from '../sdk/runner';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
-import { executeTask, TICK_STALL_MS } from './lib/engine';
+import { executeTask, type RunStart, TICK_STALL_MS } from './lib/engine';
 import {
     epilogueSummary,
     needsEpilogue,
@@ -306,7 +306,7 @@ async function loadRouteRun(file: string): Promise<RouteRun> {
     const run: RouteRun = { def, plans, soFar: null, leg: null, result: null };
     route = run;
     for (const e of loadErrors) console.error(`run-task: route ${def.name}: ${e}`);
-    const { errors, warnings } = lintRoute(def, plans);
+    const { errors, warnings } = lintRoute(def, plans, { live: !args.check });
     for (const w of warnings) console.error(`run-task: route ${def.name}: ${w}`);
     if (args.from !== undefined && !def.legs.some(l => l.name === args.from))
         errors.push(`--from: no leg "${args.from}"; legs: ${def.legs.map(l => l.name).join(', ')}`);
@@ -773,6 +773,9 @@ let oldBank: ReadonlyMap<string, number> | null = null;
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
 
+/** This process is one run: its first task run switches off the prayers an earlier, killed one left on. */
+const runStart: RunStart = { pending: true };
+
 /** The RESULT was printed before the run's screenshots settled. */
 let printedEarly = false;
 
@@ -825,6 +828,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
             params: rawParams,
             stops,
             tickRate: rate,
+            runStart: runStart.pending,
             print,
             warn,
         });
@@ -842,6 +846,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 rawParams,
                 stops,
                 tickRate: rate,
+                runStart,
             });
             // `ranResult` already holds the run's own result: a signal during the epilogue prints that.
             ranResult = await withEpilogue(sdk, ranResult, safe, live.append, print);
@@ -871,6 +876,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 dir,
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
                 file: job.plan.path,
+                runStart,
                 stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1017,6 +1023,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 bank: lr.bank,
                 ...(lr.handover && { handover: lr.handover }),
                 ...(loaded && { file: loaded.path }),
+                runStart,
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1144,6 +1151,7 @@ async function openBankOnce(
             params,
             stops: runStops,
             tickRate: rate,
+            runStart: runStart.pending,
             print,
             warn,
         });
@@ -1161,6 +1169,7 @@ async function openBankOnce(
                 rawParams: params,
                 stops: runStops,
                 tickRate: rate,
+                runStart,
             });
         } finally {
             unwatch?.();

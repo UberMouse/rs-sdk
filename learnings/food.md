@@ -1,5 +1,22 @@
 # Food
 
+## The eat delay
+
+After a bite the server drops the next one, with no message and no rejected-op count, until 3 ticks after the bite
+was processed (`consume.rs2`: `%eat_delay = map_clock + 2`, dropped while `%eat_delay >= map_clock`). A send on the state
+of tick T is processed on T + 1 at the earliest, so the first send that is taken goes out on the state 2 ticks after the
+"You eat ..." message.
+
+- Over 493 recorded runs, 2,381 eats: of 182 sent 0 or 1 tick after the message none landed; sent from 2 ticks after it,
+  they land. [v 2026-12-23 c6fresh1, c5quest3 and others, local]
+- Read the tick from the message, not from the pack: the message shows on the tick the bite is processed, the food may
+  leave the pack one tick later. `eat` (`conductor/actions/eat.ts`, `eatDelayLeft`) waits it out for every caller.
+- Read from the source (`consume.rs2`, `consume_messages.dbrow`): kebabs, beer, wine and tea block the next bite as long
+  as fish. A potion goes down right after a bite, but holds the player (`p_delay(1)`): the next bite or dose is taken 3
+  ticks after it too. Karambwans and most gnome food can follow a bite at once and then block everything for 4 ticks. A
+  cake (not its last slice) and the second half of a pie or pizza block a tick less than fish, the first half 2 less.
+- So the only quicker pairs are fish then potion, and fish then karambwan or gnome food. The bot uses neither pair to heal.
+
 ## Kebabs (Al Kharid)
 
 The Kebab seller (by the Al Kharid furnace) sells one kebab a conversation for 1 coin, with no stock limit

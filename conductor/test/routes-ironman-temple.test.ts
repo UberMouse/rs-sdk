@@ -35,16 +35,24 @@ const result = (over: Partial<PlanResult>): PlanResult => ({
     recent: [],
     ...over,
 });
-const OUT_OF_WORK = result({ status: 'failed', reason: 'nothing left to do', code: 'plan-idle', ranOut: true });
+const ranOut = (deadEnd?: string) =>
+    result({
+        status: 'failed',
+        reason: 'nothing left to do',
+        code: 'plan-idle',
+        ranOut: true,
+        ...(deadEnd && { deadEnd }),
+    });
 const DIED = result({ status: 'failed', reason: 'died', code: 'died' });
 
-/** In Mort'ton with the quest under way: Crafting 82, nothing banked but `bank`. */
+/** In Mort'ton with the quest under way: Crafting 82. */
 const inTown = () =>
     world()
         .player({ at: { x: 3490, z: 3290 } })
         .skill('Crafting', 82)
         .skill('Ranged', 40)
         .skill('Prayer', 83)
+        .inv('Druid pouch', 1, { id: 2958 }) // Nature Spirit's, without which there are no ghasts
         .quests({ mortton: 'started', druidspirit: 'done', priestperil: 'done' });
 
 const TO: Record<string, (s: BotWorldState) => BotWorldState> = {
@@ -60,7 +68,7 @@ const TO: Record<string, (s: BotWorldState) => BotWorldState> = {
             .build(),
 };
 
-async function play(start: BotWorldState, temple: PlanResult, bank: Record<string, number> = {}) {
+async function play(start: BotWorldState, temple: PlanResult) {
     let state = start;
     const ran: string[] = [];
     const runLeg = async (lr: LegRun) => {
@@ -74,7 +82,7 @@ async function play(start: BotWorldState, temple: PlanResult, bank: Record<strin
         stops: [],
         plan: spec => definePlan({ name: spec.plan ?? 'task', phases: [phase(wait, { ticks: 1 })] }),
         readState: () => state,
-        bank: new Map(Object.entries({ Bucket: 10, ...bank })),
+        bank: new Map([['Bucket', 10]]),
         runLeg,
         runPrep: runLeg,
         appendJournal: () => {},
@@ -86,22 +94,16 @@ async function play(start: BotWorldState, temple: PlanResult, bank: Record<strin
 const ALL = ['mortton-temple', 'ghast-ranged', 'entrana-glass'];
 
 describe("the temple of Mort'ton out of work", () => {
-    test('with the serum gone, the glass finishes Crafting', async () => {
-        const r = await play(inTown().inv('Coins', 34_000, { id: 995 }).build(), OUT_OF_WORK);
+    test.each(['no-serum', 'no-coins', 'shelves-empty'])('%s: the glass finishes Crafting', async deadEnd => {
+        const r = await play(inTown().build(), ranOut(deadEnd));
         expect(r).toMatchObject({ stop: { kind: 'complete' }, ran: ALL });
     });
-    test('with the quest done and no coins for a set, the glass finishes Crafting', async () => {
-        const w = inTown().quests({ mortton: 'done', druidspirit: 'done', priestperil: 'done' });
-        const broke = await play(w.inv('Flamtaer hammer', 1, { id: 3678 }).build(), OUT_OF_WORK, { Coins: 100 });
-        expect(broke).toMatchObject({ stop: { kind: 'complete' }, ran: ALL });
-    });
     test('for no reason the plan knows, the route stops there', async () => {
-        const w = inTown().inv('Coins', 34_000, { id: 995 }).inv('Serum 207 (3)', 1, { id: 3412 });
-        const r = await play(w.inv('Ashes', 1, { id: 592 }).build(), OUT_OF_WORK);
+        const r = await play(inTown().build(), ranOut());
         expect(r).toMatchObject({ stop: { kind: 'leg-incomplete', leg: 'mortton-temple' }, ran: ALL.slice(0, 1) });
     });
     test('two deaths are played on from, a third stops the route', async () => {
-        const r = await play(inTown().inv('Coins', 34_000, { id: 995 }).build(), DIED);
+        const r = await play(inTown().build(), DIED);
         expect(r.ran).toEqual(['mortton-temple', 'mortton-temple', 'mortton-temple']);
         expect(r.stop).toMatchObject({ leg: 'mortton-temple', code: 'died' });
     });

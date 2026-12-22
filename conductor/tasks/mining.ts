@@ -1,14 +1,18 @@
 import { z } from 'zod/v4';
+import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { drop, dropOres } from '../actions/drop';
+import { castMeetsEdge } from '../actions/held-queue';
+import { interactLoc } from '../actions/interact';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
-import type { Op } from '../core/op';
+import { type Op, send, ticks, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
-import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
 import { ableOf, PICKAXE, resolve } from '../lib/intents';
 import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { heldCount } from '../lib/items';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { ESSENCE_ROCK_SPOTS, inEssenceMine, nearestPoint } from '../lib/runecraft';
+import { patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { countItems, exactName, ticksToSeconds } from '../lib/util';
@@ -58,8 +62,8 @@ const GIVE_UP_MARGIN_TICKS = 75;
 const RESPAWN_CHUNK_TICKS = 100;
 /** Runite respawns in ~24 min, longer than the progress watchdog can be stretched to, so it is refused. */
 const REFUSED_ROCKS: readonly RockName[] = ['runite'];
-/** How long the no-rock wait lasts for a rock that respawns in `ticks`. */
-const giveUpTicksFor = (ticks: number) => Math.max(MIN_GIVE_UP_TICKS, ticks + GIVE_UP_MARGIN_TICKS);
+/** How long the no-rock wait lasts for a rock that respawns in `respawn` ticks. */
+const giveUpTicksFor = (respawn: number) => Math.max(MIN_GIVE_UP_TICKS, respawn + GIVE_UP_MARGIN_TICKS);
 /** Consecutive failed attempts before the task fails. */
 const MINE_FAIL_LIMIT = 8;
 const MINE_FAILS = failStreak({
@@ -84,6 +88,14 @@ const Params = z.object({
         .describe(
             'What to do when the inventory is full. "drop" drops each ore as it is mined, and also all ore of the listed types held before the run (nothing accumulates; a backstop step drops ore if the inventory fills anyway); a full inventory of other items fails the run. Use it for cheap ores. "stop" ends the run done ("inventory full: N ores") holding the ore, e.g. to smelt; ore held before the run counts toward the full load. Use it for valuable ores.',
         ),
+    makeRoom: z
+        .array(patternParam('An inventory item, by name.'))
+        .min(1)
+        .optional()
+        .describe(
+            'Drop these (a stack whole) when the inventory is full, for one more ore each: with `onFull` "stop" the run then ends on ore alone. The drop goes out with the next click and costs no ticks; a stack to keep has to be picked up again.',
+        ),
+    count: z.number().int().positive().optional().describe('Stop after mining this many ores in this run.'),
 });
 
 type MiningParams = z.infer<typeof Params>;
@@ -141,13 +153,40 @@ function* walkToSpot(ctx: Ctx, spot: Area): Op<Outcome> {
     return failure ? { fail: failure } : undefined;
 }
 
+/** Mined-out rocks keep their Mine option, so they are told apart by loc id. */
+const isRock = (params: MiningParams) => {
+    const { ids } = derive(params);
+    return (r: NearbyLoc) => ids.has(r.id) && r.reachable === true && r.options.some(o => MINE_OPTION.test(o));
+};
+
+/** The slots `makeRoom` names, when the pack is full of them and ore. */
+const roomToMake = (ctx: Ctx) => {
+    const patterns = (ctx.params.makeRoom ?? []).map(p => new RegExp(p, 'i'));
+    return ctx.inventoryFull() ? ctx.state().inventory.filter(i => patterns.some(p => p.test(i.name))) : [];
+};
+
+/** Ticks the click on the rock gets to show the bot running. */
+const MOVE_TICKS = 2;
+
+/**
+ * The run to the next rock a carried cast goes on, or undefined for no cast now. The cast costs what its hold is longer
+ * than the run, and standing it costs the whole hold: a rock at least the hold and a tile away has a run of half the hold
+ * or more. With no rock to mine the cast is free standing.
+ */
+function castOnTheWay(ctx: Ctx): { rock: NearbyLoc | null; maxHold: number } | undefined {
+    const s = ctx.state();
+    if (!ctx.carry || !s.player) return undefined;
+    const rock = nearestTarget(s.nearbyLocs, isRock(ctx.params), ctx.params.area) ?? null;
+    const maxHold = rock ? rock.distance - 1 : Infinity;
+    const cast = ctx.carry.castReady(s, maxHold);
+    const at = { x: s.player.worldX, z: s.player.worldZ };
+    if (!cast || (rock && castMeetsEdge(at, at, rock, cast.hold))) return undefined;
+    return { rock, maxHold };
+}
+
 const rocks = gathering<MiningParams>({
     step: 'mine',
-    // Mined-out rocks keep their Mine option, so they are told apart by loc id.
-    isTarget: params => {
-        const { ids } = derive(params);
-        return r => ids.has(r.id) && r.reachable === true && r.options.some(o => MINE_OPTION.test(o));
-    },
+    isTarget: isRock,
     target: params => `${derive(params).rocks.join('/')} rock`,
     giveUpTicks: params => derive(params).giveUpTicks,
     waitLabel: 'rock respawn',
@@ -158,15 +197,24 @@ const rocks = gathering<MiningParams>({
     // fills. This also drops ore held from before the run.
     *before(ctx) {
         if (ctx.params.onFull === 'drop') yield* dropOres(ctx, derive(ctx.params).orePattern);
+        for (const i of roomToMake(ctx))
+            yield* send({ type: 'dropItem', slot: i.slot, reason: `drop ${i.name} for room` });
     },
     seek(ctx) {
         const spot = essenceSpotToWalkTo(ctx);
         return spot && walkToSpot(ctx, spot);
     },
     *take(ctx, rock) {
-        return yield* counted(ctx, MINE_FAILS, 'mine', yield* mine(ctx, rock, derive(ctx.params).orePattern));
+        const got = yield* mine(ctx, rock, derive(ctx.params).orePattern);
+        if (got.ok) ctx.memory.taken++;
+        return yield* counted(ctx, MINE_FAILS, 'mine', got);
     },
 });
+
+const [backToArea, takeRock] = rocks.steps;
+const full = stopWhenFullStep<MiningParams, GatherMemory>('ores', oresHeld, ctx => ({
+    fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
+}));
 
 export default defineTask({
     name: 'mining',
@@ -215,9 +263,12 @@ export default defineTask({
     },
 
     steps: [
-        stopWhenFullStep('ores', oresHeld, ctx => ({
-            fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
-        })),
+        {
+            name: 'stop-count',
+            when: ctx => ctx.params.count !== undefined && ctx.memory.taken >= ctx.params.count,
+            run: ctx => ({ done: `mined ${ctx.memory.taken} ores` }),
+        },
+        { ...full, when: ctx => full.when(ctx) && roomToMake(ctx).length === 0 },
         {
             name: 'drop-ores',
             when: ctx => ctx.params.onFull === 'drop' && ctx.inventoryFull(),
@@ -237,6 +288,28 @@ export default defineTask({
                 }
             },
         },
-        ...rocks.steps,
+        backToArea,
+        {
+            name: 'cast-on-the-way',
+            when: ctx => castOnTheWay(ctx) !== undefined,
+            *run(ctx) {
+                const way = castOnTheWay(ctx);
+                const from = ctx.state().player;
+                if (!way || !from) return;
+                const { rock, maxHold } = way;
+                if (rock) {
+                    const sent = yield* interactLoc(rock, MINE_OPTION);
+                    if (!sent.ok) return MINE_FAILS.miss(ctx, sent.message);
+                    // The cast keeps a path already run on, but one read in the click's own tick stops it.
+                    const moved = (s: BotWorldState) =>
+                        s.player?.worldX !== from.worldX || s.player.worldZ !== from.worldZ;
+                    yield* wait('run to the rock', moved, MOVE_TICKS);
+                }
+                const cast = yield* ctx.carry!.castNow(ctx, maxHold);
+                // The click on the rock went with the cast: the next step clicks it again once the hold is over.
+                if (cast) yield* ticks(cast.hold);
+            },
+        },
+        takeRock,
     ],
 });

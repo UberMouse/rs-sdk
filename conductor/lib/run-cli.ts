@@ -248,9 +248,20 @@ export async function loadRoutePlans(
 /** The route lint findings that refuse the route before it touches the bot; the rest are warnings. */
 const ROUTE_LINT_ERRORS = /^(unknown-plan|bad-params|requires-collision):/;
 
-/** routeWarnings over the loaded plans, split into what refuses the route and what is only said. */
-export function lintRoute(route: RouteDef, plans: Map<LegSpec, LegPlan>): { errors: string[]; warnings: string[] } {
-    const all = routeWarnings(route, spec => plans.get(spec));
+/**
+ * routeWarnings over the loaded plans, split into what refuses the route and what is only said. `live` leaves out the
+ * checks that read the plans' text: they only advise an author, and took a minute in which a restarted bot stood still
+ * where the last run was killed.
+ */
+export function lintRoute(
+    route: RouteDef,
+    plans: Map<LegSpec, LegPlan>,
+    { live = false }: { live?: boolean } = {},
+): { errors: string[]; warnings: string[] } {
+    const all = routeWarnings(route, spec => {
+        const plan = plans.get(spec);
+        return plan && live ? { def: plan.def } : plan;
+    });
     return {
         errors: all.filter(w => ROUTE_LINT_ERRORS.test(w)),
         warnings: all.filter(w => !ROUTE_LINT_ERRORS.test(w)),
@@ -475,6 +486,8 @@ export interface LiveRunOptions extends ResultBase {
     warn(msg: string): void;
     /** The plan's `spells`, recorded with the run's inputs (RunInputs.walkSpells). */
     walkSpells?: boolean;
+    /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
+    runStart?: boolean;
 }
 
 /**
@@ -506,6 +519,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
             ...(o.walkSpells && { walkSpells: true as const }),
+            ...(o.runStart && { runStart: true as const }),
         },
         o.warn,
     );

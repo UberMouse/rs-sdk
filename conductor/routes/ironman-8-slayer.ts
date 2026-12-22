@@ -6,10 +6,14 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
+import { dkReady } from '@conductor/plans/dk-prep';
+import { inCell } from '@conductor/plans/dusty-key';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
+import { bankInView } from '@conductor/actions/bank';
+import { HARD } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -40,6 +44,9 @@ const KEPT_AT_SLAYER_1 = 0.75;
 /** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 140;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
+const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
+/** Among the baby blue dragons with their gate's key: a restart there goes on. */
+const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) && v.inv('Dusty key') > 0;
 /**
  * Fish HP for the Bone Yard: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
  * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
@@ -47,6 +54,17 @@ const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
 const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
+
+/** The Slayer block is under way: the first task's kills are in. */
+const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
+
+/**
+ * The block is under way and the pack still holds the food of a fight: a restart goes on where the bot stands (a trip to
+ * a bank is ~500 ticks from the Tower). Not at a bank, where reading one costs nothing and the earlier legs are judged:
+ * a block ended there for want of a rope buys one. Reads no bank contents.
+ */
+const inTheField = (v: PlanView) =>
+    slayerBegun(v) && !bankInView(v.state) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
 
 export default defineRoute({
     name: 'ironman-8-slayer',
@@ -112,6 +130,8 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            // A restart mid-task goes on where it stands: the plan needs no bank open to fight (500 ticks from the Tower).
+            bankOnDemand: inTheField,
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
             // as an unread bank changes this answer and makes the route open it.
@@ -153,7 +173,9 @@ export default defineRoute({
                     name: 'wield-weapon',
                     task: items,
                     params: { equip: [DRAGON_WEAPON_PATTERN] },
-                    until: v => wielded(v) || v.inv(DRAGON_WEAPON) === 0,
+                    // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the
+                    // Nose peg off in front of the monsters they are for.
+                    until: v => slayerBegun(v) || wielded(v) || v.inv(DRAGON_WEAPON) === 0,
                     maxTicks: 100,
                 },
                 // one each: a piece the account does not own is skipped
@@ -161,12 +183,38 @@ export default defineRoute({
                     name: `wear-${a.split(' ')[1]}`,
                     task: items,
                     params: { equip: [`^${a}$`] },
-                    until: (v: PlanView) => v.worn(a) > 0 || v.inv(a) === 0,
+                    until: (v: PlanView) => (a.endsWith('helm') && slayerBegun(v)) || v.worn(a) > 0 || v.inv(a) === 0,
                     maxTicks: 100,
                 })),
             ],
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)
+        },
+        // Only for an account that lost its Druid pouch (part 5): the ghasts have trained Ranged otherwise. After Slayer, whose
+        // Hitpoints and Defence make the dragons' hits small, and before the Bone Yard, as the plan buries their bones.
+        {
+            name: 'ranged-dragons',
+            plan: 'ranged-dragons',
+            prep: [
+                ...outOfDungeon(v => rangedDone(v) || atDragons(v)),
+                {
+                    // the weapon and food for the Jailer, when a death in the block took the key
+                    name: 'dragons-key-kit',
+                    plan: 'dk-prep',
+                    until: v => rangedDone(v) || owned(v, 'Dusty key') > 0 || dkReady(v),
+                    maxTicks: 1_000,
+                },
+                {
+                    name: 'dragons-key',
+                    plan: 'dusty-key',
+                    until: v => rangedDone(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
+                    maxTicks: 3_500,
+                },
+            ],
+            until: rangedDone,
+            // from Ranged 40 at most about 17,000 of fighting (57 XP a tick measured from 40 to 73: 33 with the Shortbow to 58,
+            // then 82 with the Magic shortbow) and the trips for food
+            maxTicks: 30_000,
         },
         // The rest of Prayer, at the Wilderness Bone Yard. It comes after Slayer so that the bones Slayer buries (about
         // 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could leave them) all count. Nothing is

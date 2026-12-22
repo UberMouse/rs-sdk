@@ -3,7 +3,7 @@
 // plan's phases as a run would and runs each one's preflight, applying what bank, unequip and equip phases move; a
 // refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). The saves from the harpoon legs on
 // are of an account that trained the old way: its levels, coins and gear were edited to what the opening leaves (Defence
-// 1, no armour, 38,000 fewer coins); fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
+// 1, no armour, 38,000 fewer coins), but for magic-smithing-99's, which is c5time5's as it was; fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
 // preflight does not know that 4 Prayer points will not last.
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
@@ -234,8 +234,6 @@ test('no leg stalls on its first phases from what the leg before really left', a
     expect(stalls).toEqual([]);
 }, 120_000);
 
-const noTinderbox = (l: Stack[]) => l.filter(i => i[0] !== 'Tinderbox');
-
 // nature-spirit's start is c6fresh1's save after ranged-prep: no Ashes, 18 Logs and the Tinderbox banked, Crafting 78.
 describe("the temple's kit from a real account without Ashes", async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
@@ -269,13 +267,8 @@ describe("the temple's kit from a real account without Ashes", async () => {
         expect(['Ashes', 'Logs'].map(n => h.pack.find(p => p[0] === n)?.[1])).toEqual([2, 1]);
         expect(slots(h.pack)).toBe(slots(packed.pack));
     });
-    test('the temple is due, and no dead end at its start', () => {
-        const temple = leg('mortton-temple');
-        expect(temple.until(on(packed))).toBe(false);
-        const h = { ...packed, pack: add(packed.pack, [['Tarromin', 1, 253]]) };
-        expect(temple.enough!(on(h))).toBe(false);
-        // without the Tinderbox no Ashes can be made: the glass goes on
-        expect(temple.enough!(on({ ...h, pack: noTinderbox(h.pack), bank: noTinderbox(h.bank) }))).toBe(true);
+    test('the temple is due', () => {
+        expect(leg('mortton-temple').until(on(packed))).toBe(false);
     });
 
     // what c5time5's pack held after the quest, beside the kit: the pies, the mould, the Mirror, the sickle and the pouch

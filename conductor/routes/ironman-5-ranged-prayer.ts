@@ -8,7 +8,7 @@ import { inZanaris } from '@conductor/lib/slayer/rules';
 import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
-import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
+import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
@@ -23,6 +23,11 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 /** The sickle mould's 10 and room to spare, which the kit may be short of. */
 const MOULD_COINS = 100;
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
+/**
+ * Nature Spirit begun and no Druid pouch: read only where the quest's plan has ended, so a death took it after the
+ * blessing. Nobody gives another, so there are no more ghasts; part 8 trains Ranged on dragons, after Slayer.
+ */
+const pouchGone = (v: PlanView) => natureBegun(v) && v.inv('Druid pouch') === 0 && v.bank('Druid pouch') === 0;
 export const sickleGot = (v: PlanView) =>
     natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
 /** The bar, or the sickle made of it, in the pack: the quest's plan asks for one of the two there. */
@@ -114,6 +119,8 @@ export default defineRoute({
                 })),
             ],
             until: v => v.questDone('druidspirit'),
+            // the plan ends when the quest cannot be finished
+            enough: pouchGone,
             maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
         },
         // Mort'ton is 115 ticks from the quest's end: the diary there makes Serum 207 of part 7's Tarromin.
@@ -123,8 +130,8 @@ export default defineRoute({
             name: 'mortton-temple',
             plan: 'mortton-temple',
             until: v => v.level('Crafting') >= 99,
-            // no serum can be made again, or no coins for a set: entrana-glass finishes Crafting
-            enough: morttonDeadEnd,
+            // entrana-glass finishes Crafting then
+            deadEnds: Object.keys(MORTTON_DEAD_ENDS),
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },
@@ -134,7 +141,7 @@ export default defineRoute({
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',
-            until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99,
+            until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },
         // The fallback for Crafting 99: the temple of Shades of Mort'ton pays more, and stands met by it. The account leaves

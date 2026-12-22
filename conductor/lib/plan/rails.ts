@@ -47,6 +47,8 @@ export interface EndedRun {
     progress?: { before: string; after: string };
     /** Whether the plan's `until` holds on the settled state; false for a plan without one. Asked only as the idle rail ends it. */
     untilHolds: () => boolean;
+    /** The plan's dead end that holds on the settled state. Asked only as the idle rail ends it. */
+    deadEnd: () => string | undefined;
 }
 
 /** The code of a plan ended by one phase run's failure: only a preflight refusal has one. */
@@ -242,9 +244,9 @@ export class Rails {
      * in the state it started in, right after it ended done (chosen again and finished at once, it has nothing left to
      * do). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
      * that one is `done`, its phases ran out of work. A plan whose `until` holds by now is left to the next selection,
-     * which ends it `plan until met`.
+     * which ends it `plan until met`. One of the plan's `deadEnds` that holds names the end, whatever the idle runs ended.
      */
-    private idled({ phase: { name }, result, before, after, progress, untilHolds }: EndedRun): PlanEnd | null {
+    private idled({ phase: { name }, result, before, after, progress, untilHolds, deadEnd }: EndedRun): PlanEnd | null {
         // The plan's own measure is part of the state: a stocking loop gains no XP and ends in the same places with
         // the same pack, but its bank count climbs.
         const start = `${idleSignature(before)}|${progress?.before ?? ''}`;
@@ -259,6 +261,15 @@ export class Rails {
         if (last === undefined) return null;
         const allDone = this.idle.every(r => r.status === 'done');
         if (this.idle.length < this.maxIdle && !(instantRepeat && allDone)) return null;
+        const dead = untilHolds() ? undefined : deadEnd();
+        if (dead !== undefined)
+            return {
+                status: 'failed',
+                reason: `dead end "${dead}": ${name} ended ${result.status} (${last.reason})`,
+                code: 'plan-idle',
+                ranOut: true,
+                deadEnd: dead,
+            };
         if (allDone) {
             const names = [...new Set(this.idle.map(r => r.name))].join(', ');
             const reason = `nothing left to do: ${names} done (${last.reason})`;

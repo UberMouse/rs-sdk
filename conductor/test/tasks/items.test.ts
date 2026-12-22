@@ -146,7 +146,8 @@ describe('items: combine', () => {
         const r = await simulate(items, { params, timeline: unlit.series(1) });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toMatch(/^combine: 3 tries in a row failed \(last: Timeout using Tinderbox/);
-        expect(r.sends).toHaveLength(3);
+        // each is sent three times: the server drops one in a delay without a word
+        expect(r.sends).toHaveLength(9);
     });
 
     test('uses that show an animation but change nothing fail naming the combine', async () => {

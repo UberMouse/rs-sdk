@@ -767,7 +767,7 @@ export default defineTask({
                         : yield* drop(ctx, exactName(give.name), 1);
                 if (r.ok) return MAKE_ROOM_FAILS.clear(ctx);
                 const why = `${mode} ${give.name} failed: ${r.message}`;
-                // The server ignores an eat within 2 ticks of the last one (two drops on one tile): it is sent again.
+                // An eat with no effect is sent again: the server drops one while the player is held.
                 const final = mode !== 'eat' || MAKE_ROOM_FAILS.missWith(ctx, why);
                 if (final) return packFullFail(ctx, item.name, why);
             },

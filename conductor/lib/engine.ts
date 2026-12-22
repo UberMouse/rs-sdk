@@ -13,6 +13,7 @@ import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
 import { eat } from '../actions/eat';
 import { closeModalUntil } from '../actions/modal';
+import { PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
@@ -29,6 +30,7 @@ import {
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
 import { refusedRail } from './refused';
+import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
@@ -78,6 +80,16 @@ export const SCREENSHOT_GRACE_MS = 250;
 
 /** What the run-start close of a leftover modal is reported as, in `stepRuns` and the step events. */
 export const LEFTOVER_STEP = 'close-leftover';
+/** What the run-start switching off of leftover prayers is reported as. */
+export const LEFTOVER_PRAYERS_STEP = 'leftover-prayers';
+
+/**
+ * Held by the caller for its whole process (run-task.ts: a task, a plan or a route) and handed to every task run of it:
+ * `pending` until the first of them gets past its preflight, which switches off the prayers found on.
+ */
+export interface RunStart {
+    pending: boolean;
+}
 /** Ticks the run-start close waits for the first of its two closes (closeModalUntil). */
 export const LEFTOVER_CLOSE_TICKS = 5;
 
@@ -119,6 +131,21 @@ function* closeLeftover(ctx: ActionContext, what: string): Op<Outcome> {
     }
     const r = yield* closeModalUntil(ctx, what, s => !leftoverModal(s), LEFTOVER_CLOSE_TICKS);
     if (!r.ok) yield* log(`${what} left open before the run did not close: ${r.message}`);
+}
+
+/**
+ * Switches off the prayers found on when the process's first task run starts. A run killed or crashed mid-fight leaves
+ * its prayers on, and they drain the points to nothing while the next one walks or banks, with no altar in places
+ * (Morytania). Under attack the protection prayers stay until a later task run starts in the clear: a run that flees
+ * turns nothing back on. All of them otherwise, the ones this task uses too: a task switches on what it wants itself, and `combat` then
+ * switches off at its end what it switched on. Clicks as the epilogue and combat's cleanup do (setPrayer).
+ */
+function* dropLeftoverPrayers(ctx: ActionContext, on: string[]): Op<Outcome> {
+    yield* log(`${on.join(', ')} left on before the run: switching off`);
+    for (const name of on) {
+        const r = yield* setPrayer(ctx, name, false);
+        if (!r.ok) yield* log(`${name} left on before the run did not switch off: ${r.message}`);
+    }
 }
 
 /**
@@ -164,6 +191,8 @@ export interface ExecuteOptions {
     carry?: readonly HeldRecipe[];
     /** The plan's `spells` (ActionContext.walkSpells); recorded with the run's inputs, as `bank` is. */
     walkSpells?: boolean;
+    /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
+    runStart?: RunStart;
     botName: string;
     runId: string;
     /** Where the event sink writes; reported in the result. */
@@ -510,8 +539,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
-     * what is left of the budget; one that fails makes the run `failed`.
+     * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
+     * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
+     * whose next phase is refused under attack disengages (plan/escape.ts).
      */
+    let protection: SettleProtection | null = null;
     const settle = async (end: End): Promise<End> => {
         const from = driver.state().tick;
         const settled = (s: BotWorldState): End => ({
@@ -520,22 +552,42 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
+        protection = settleProtection(
+            driver.state(),
+            paramGuards.some(g => g.name === 'prayer-flick'),
+        );
+        const active = [...settleGuards, ...protection.guards.map(wrap)];
         try {
             for (;;) {
                 const left = SETTLE_TICKS - (driver.state().tick - from);
                 if (left <= 0) return settled(driver.state());
                 const r = await interpret(
                     wait('settle fight', s => !inFight(s), left),
-                    { driver: view, guards: settleGuards, firedAt },
+                    { driver: view, guards: active, firedAt },
                 );
                 if (r.kind === 'returned') return settled(r.value.state);
                 if (r.kind === 'cancelled') return unexpected('settle fight', r);
                 const e = endOf(r.by, r.outcome);
                 if (e) return { ...e, reason: `${end.reason}; ${e.reason}` };
+                const s = driver.state();
+                if (r.by === guardLabel(lowHpGuard.name) && defenceless(s))
+                    return {
+                        ...end,
+                        reason: `${end.reason}; still in combat after ${s.tick - from} ticks, left at hp ${s.player?.hp}/${s.player?.maxHp} with no Prayer points`,
+                    };
             }
         } catch (e) {
             if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
             return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
+        }
+    };
+
+    /** Switches the wait's protection off, best effort: never throws. */
+    const dropProtection = async (p: SettleProtection) => {
+        try {
+            await interpret(p.off(ctx, !!ctx.allowed?.includes('dialog')), { driver: view });
+        } catch (e) {
+            say(`could not end the protection: ${errMessage(e)}`);
         }
     };
 
@@ -568,6 +620,10 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const shot = status !== 'done' ? takeScreenshot(status) : undefined;
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
+        // A run that failed in the wait and is still attacked is in danger: its protection stays on for what gets the bot
+        // out (`prayersLeftOn`).
+        const danger = status !== 'done' && !!stateOrNull() && isAttacked(driver.state());
+        if (protection && !danger) await dropProtection(protection);
         await runCleanup('onEnd');
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
@@ -578,6 +634,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         if (shot && !urgent) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
+        const prayersLeftOn = (s && protection?.left(s)) ?? [];
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
@@ -602,6 +659,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             ...(extra.diagnostics && Object.keys(extra.diagnostics).length > 0 && { diagnostics: extra.diagnostics }),
             ...(extra.warnings && extra.warnings.length > 0 && { warnings: extra.warnings }),
             ...(keepsDialog && { holdsDialog: true as const }),
+            ...(prayersLeftOn.length > 0 && { prayersLeftOn }),
         };
         for (const w of extra.warnings ?? []) say(`warning: ${w}`);
         emit({ type: 'result', ...result });
@@ -876,6 +934,20 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             const criticalGuards = guards.filter(g => g.critical);
             const end = await runOp(LEFTOVER_STEP, closeLeftover(ctx, leftover), criticalGuards);
             if (end) return finish(end.status, end.reason, end.by, end.code);
+        }
+        if (opts.runStart?.pending) {
+            const seen = driver.state();
+            const active = seen.prayers?.activePrayers ?? [];
+            const found = PRAYERS.filter((_, i) => active[i]);
+            const on = isAttacked(seen) ? found.filter(n => !n.startsWith('Protect')) : found;
+            opts.runStart.pending = on.length < found.length;
+            if (on.length) {
+                begin(LEFTOVER_PRAYERS_STEP);
+                stepRuns[LEFTOVER_PRAYERS_STEP] = 1;
+                const criticalGuards = guards.filter(g => g.critical);
+                const end = await runOp(LEFTOVER_PRAYERS_STEP, dropLeftoverPrayers(ctx, on), criticalGuards);
+                if (end) return finish(end.status, end.reason, end.by, end.code);
+            }
         }
         for (;;) {
             loops++;

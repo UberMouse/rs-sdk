@@ -61,7 +61,7 @@ export const EATERS = new Set(['herblore-to-slayer', 'herblore-99', 'slayer-food
 
 /** What a leg of the route leaves that its `until` does not say, by the leg's name. */
 export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: string[] }>> = {
-    'alch-platebodies': { items: ['Coins'] },
+    'magic-smithing-99': { items: ['Coins'] },
     'yew-alch': { items: ['Coins'] },
     // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
     'slayer-99': { skills: ['Herblore', 'Prayer'], items: ['Coins'] },

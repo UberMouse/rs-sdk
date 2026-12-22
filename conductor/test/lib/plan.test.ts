@@ -229,6 +229,7 @@ const plan = (phases: Phase[], until?: Predicate): PlanDef => definePlan({ name:
 const sim = (def: PlanDef, opts: Partial<SimulatePlanOptions> = {}) =>
     simulatePlan(def, { timeline: [BASE.build()], react: plant, ...opts });
 
+const NEVER = () => false;
 const NO_PROGRESS = 'phases make no progress (no XP, and each ended where it started or in a state seen since)';
 
 /** The phases selection chose, in order (null for "none applies"). */
@@ -1566,6 +1567,21 @@ describe('rails', () => {
             reason: `${NOTHING}: a, b done (try: nothing to do); plan until not met`,
         });
         expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-idle');
+    });
+
+    test('a dead end names the end, also when an idle run failed; the until goes before it', async () => {
+        const looks = [
+            phase(failing('shop'), {}, { name: 'look', onFail: 'continue', maxFails: 99 }),
+            phase(noop, {}, { name: 'restock' }),
+        ];
+        const def = (until: Predicate, deadEnds: PlanDef['deadEnds']) => ({ ...plan(looks, until), deadEnds });
+        const dead = await sim(def(NEVER, { NEVER, 'sold-out': v => v.runs('look') > 0 }));
+        expect(dead.result).toMatchObject({ status: 'failed', code: 'plan-idle', ranOut: true, deadEnd: 'sold-out' });
+        const none = await sim(def(NEVER, { NEVER }));
+        expect(none.result).toMatchObject({ status: 'failed', code: 'plan-idle' });
+        expect(none.result.ranOut).toBeUndefined();
+        const met = await sim({ ...plan(handBack, v => v.runs('a') >= 2), deadEnds: { 'sold-out': () => true } });
+        expect(met.result).toMatchObject({ status: 'done', reason: 'plan until met' });
     });
 
     test('an until that holds by the time the rail would end the plan ends it done: plan until met', async () => {

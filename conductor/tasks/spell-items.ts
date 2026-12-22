@@ -93,24 +93,31 @@ const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, 
 
 const NATURE_RUNE_ID = 561;
 /**
- * Ticks from a queued High Alchemy's send until the next send the server takes: it reads the cast a tick later, and
+ * Ticks from a queued cast's send until the next send the server takes: it reads the cast a tick later, and
  * after `p_delay(n)` the first packets it takes are read n + 2 ticks on (lib/state-lag.ts). A cast sent sooner is
  * dropped with no message. Counted from the send, so the same however late states are.
  */
-const HIGH_ALCHEMY_HOLD_TICKS = SPELLS['high-alchemy'].delay + 2;
+const holdTicks = (spell: SpellInfo) => spell.delay + 2;
+
+/** `spell`, which takes a Nature rune and fire, on every held item of obj id `use`, for a phase's `carry`. */
+const casting = (spell: SpellInfo, label: string, use: number): HeldRecipe => ({
+    label: `${label} ${use}`,
+    use,
+    skill: 'Magic',
+    level: spell.level,
+    cast: { spell: spell.component, hold: holdTicks(spell), needs: [NATURE_RUNE_ID] },
+});
 
 /**
  * High Alchemy on every held item of these obj ids, for a phase's `carry`: cast on the walks, at no ticks of their
  * own. Needs Nature runes held, and fire runes or a worn Staff of fire.
  */
 export const alching = (ids: readonly number[]): HeldRecipe[] =>
-    ids.map(use => ({
-        label: `alch ${use}`,
-        use,
-        skill: 'Magic',
-        level: SPELLS['high-alchemy'].level,
-        cast: { spell: Spells.HIGH_ALCHEMY, hold: HIGH_ALCHEMY_HOLD_TICKS, needs: [NATURE_RUNE_ID] },
-    }));
+    ids.map(use => casting(SPELLS['high-alchemy'], 'alch', use));
+
+const IRON_ORE_ID = 440;
+/** Superheat Item on every held iron ore, for a phase's `carry`; the runes as `alching`. Never with 2 coal held (steel). */
+export const heatingIron = (): HeldRecipe[] => [casting(SPELLS.superheat, 'superheat', IRON_ORE_ID)];
 
 export default defineTask({
     name: 'spell-items',

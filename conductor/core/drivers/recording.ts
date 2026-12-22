@@ -59,6 +59,8 @@ export interface RunInputs {
     carry?: readonly HeldRecipe[];
     /** The plan's walks may cast teleports (ExecuteOptions.walkSpells). */
     walkSpells?: true;
+    /** The first task run of its process, which switches off the prayers found on (ExecuteOptions.runStart). */
+    runStart?: true;
 }
 
 /** A command as the driver (or the screenshot sink) received it. */

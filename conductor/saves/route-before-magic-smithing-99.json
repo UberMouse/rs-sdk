@@ -1,6 +1,6 @@
 {
-    "name": "route-before-iron-ore-khazard",
-    "purpose": "Iron Man route, the account before leg iron-ore-khazard: c5time5 (played fresh, never helped) at tick 147608 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from iron-ore-khazard): yew-kit, yew-alch, dusty-key, guild-runes.",
+    "name": "route-before-magic-smithing-99",
+    "purpose": "Iron Man route, the account before leg magic-smithing-99: c5time5 (played fresh, never helped) at tick 147608 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from magic-smithing-99): yew-kit, yew-alch, dusty-key, guild-runes.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"

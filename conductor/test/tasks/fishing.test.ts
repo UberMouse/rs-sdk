@@ -378,7 +378,7 @@ describe('fishing: shark and fallback', () => {
                 .player({ at: { x: 2605, z: 3417 } })
                 .series(90, (w, i) => {
                     // The Cage/Harpoon spot appears at tick 10; the shark lands at 15, the tuna at 60.
-                    const seen = i >= 10 ? rarefish(w) : w;
+                    const seen = (i >= 10 ? rarefish(w) : w).player({ animId: 618 });
                     return i >= 60 ? tunaCaught(sharkCaught(seen, 1), 2) : i >= 15 ? sharkCaught(seen, 1) : seen;
                 }),
             stops: xp(200),
@@ -503,7 +503,7 @@ describe('fishing: tick3', () => {
         const net = kit.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: ['Net', 'Harpoon'] });
         const r = await simulate(fishing, {
             params: { ...params, fallback: 'shark' },
-            timeline: net.series(30, (w, i) => w.skill('Fishing', 99, i >= 20 ? 100 : 0)),
+            timeline: net.series(30, (w, i) => w.player({ animId: 618 }).skill('Fishing', 99, i >= 20 ? 100 : 0)),
             stops: xp(100),
         });
         expect(r.sends).toEqual(['Harpoon Fishing spot']);

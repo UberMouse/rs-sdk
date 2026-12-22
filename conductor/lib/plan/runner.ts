@@ -25,6 +25,7 @@ import { tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { emitPhaseEnd, runPhase } from './phase-run';
+import { dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish, killedResult } from './result';
@@ -78,6 +79,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     let roomFor: Selection | null = null;
     try {
         for (;;) {
+            await dropOwnPrayers(run);
             const s = observe(run, opts.state());
             run.rateLog.note();
             const selectedAt = run.now();
@@ -141,6 +143,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 },
             );
             const { result } = ended;
+            noteOwnPrayers(run, result);
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
@@ -209,6 +212,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                           progress: { before: startedAt, after: progressAt(run, viewOf(run, after ?? s)) },
                       }),
                       untilHolds: () => untilHolds(run, after ?? s),
+                      deadEnd: () => deadEndOf(run, after ?? s),
                   });
             if (nowhere && !(await putOff(nowhere, after))) return finish(run, nowhere);
         }
@@ -427,6 +431,14 @@ function progressAt({ def }: PlanRun, v: PlanView): string {
 function untilHolds(run: PlanRun, s: BotWorldState): boolean {
     const { until } = run.def;
     return !!until && ask(null, 'until', () => until(viewOf(run, s)));
+}
+
+/** The first of the plan's `deadEnds` that holds on `s`. */
+function deadEndOf(run: PlanRun, s: BotWorldState): string | undefined {
+    const v = viewOf(run, s);
+    return Object.entries(run.def.deadEnds ?? {}).find(([name, holds]) =>
+        ask(null, `dead end "${name}"`, () => holds(v)),
+    )?.[0];
 }
 
 /**

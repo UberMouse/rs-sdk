@@ -29,7 +29,7 @@ import { DRAGON_WEAPON } from '../../lib/melee-weapon';
 import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
-import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
+import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
     BRIMHAVEN_SPOTS,
@@ -373,7 +373,10 @@ describe('choosing the phase', () => {
         });
         expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
-        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: [], lootNear: ['Nature talisman'] });
+        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({
+            loot: [],
+            lootNear: ['Nature talisman', ...RUNECRAFT_LOOT],
+        });
     });
 
     test('with too few fish the restock is at the spot bank, with the spot bank as its area', () => {
@@ -878,7 +881,13 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
 });
 
 describe('Taverley: the Dusty key', () => {
-    const task = { task: 'Hellhounds', combat: 126, at: [3094, 3492] as [number, number] };
+    // The bank seen and holding no key: unread, a restock looks there first.
+    const task = {
+        task: 'Hellhounds',
+        combat: 126,
+        at: [3094, 3492] as [number, number],
+        bankItems: { 'Dusty key': 0 },
+    };
     test('a task behind the gate with no key fetches it: the Jailer, his Jail key, Velrak', () => {
         expect(chosen(vannaka, view(task))).toBe('key-jailer');
         expect(chosen(vannaka, view({ ...task, pack: ['Jail key'] }))).toBe('key-cell');
@@ -923,6 +932,13 @@ describe('Taverley: the Dusty key', () => {
         expect(restock(view(banked)).withdraw.map(w => w.item)).toContain('Dusty key');
         // After that restock the key is in the pack, and the fight is on.
         expect(chosen(vannaka, view({ ...banked, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
+    });
+
+    test('with the bank unread a restock looks for the key before the errand', () => {
+        expect(chosen(vannaka, view({ ...task, bankItems: {} }))).toBe('restock');
+        expect(chosen(vannaka, view(task))).toBe('key-jailer');
+        // with the Jail key held the errand is finished, not left for a bank
+        expect(chosen(vannaka, view({ ...task, bankItems: {}, pack: ['Jail key'] }))).not.toBe('restock');
     });
 
     test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {
@@ -1123,7 +1139,7 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         const leave = phaseOf(chaeldar, 'leave-zanaris');
         const going = (o: Parameters<typeof view>[0]) =>
             paramsOf(chaeldar, view({ worn: ['Dragon longsword'], at, ...o }));
-        const hounds = { task: 'Hellhounds', combat: 126 };
+        const hounds = { task: 'Hellhounds', combat: 126, bankItems: { 'Dusty key': 0 } };
         expect(going({ ...hounds, key: true })).toMatchObject({ to: { x: 2859, z: 9845 }, spells: true, flee: true });
         // No Dusty key yet: the Jailer.
         expect(going(hounds)).toMatchObject({ to: { x: 2933, z: 9693 } });
@@ -2390,20 +2406,27 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
     const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
     test('herbs are taken, a fish eaten for room, until Herblore is 99; then nothing Herblore uses is', () => {
-        expect(lootOf('cockatrice', 98)).toEqual({ loot: ['Herb', 'Limpwurt root'], lootMakeRoom: 'eat' });
-        expect(lootOf('cockatrice', 99)).toEqual({ loot: [] });
+        expect(lootOf('cockatrice', 98)).toEqual({
+            loot: ['Herb', 'Limpwurt root'],
+            lootNear: RUNECRAFT_LOOT,
+            lootMakeRoom: 'eat',
+        });
+        expect(lootOf('cockatrice', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
         // No herb in the table: a full pack leaves coins and runes.
-        expect(lootOf('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends!, lootNear: ['Ashes'] });
+        expect(lootOf('pyrefiends', 80)).toEqual({
+            loot: SLAYER_LOOT.pyrefiends!,
+            lootNear: ['Ashes', ...RUNECRAFT_LOOT],
+        });
         // Ashes: from beside the bot and with a slot free only, and none once Herblore is 99.
-        expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes'] });
-        expect(lootOf('lesser demons', 99)).toEqual({ loot: [] });
-        expect(lootOf('hellhounds', 80)).toEqual({ loot: [] });
+        expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes', ...RUNECRAFT_LOOT] });
+        expect(lootOf('lesser demons', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
+        expect(lootOf('hellhounds', 80)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
         // The Nature talisman of the gem table: on the surface only.
         expect(slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, 99)).toEqual({
             loot: [],
-            lootNear: ['Nature talisman'],
+            lootNear: ['Nature talisman', ...RUNECRAFT_LOOT],
         });
     });
 
@@ -2499,6 +2522,20 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
             expect(all.has(banked) && !KEEP.includes(banked), banked).toBe(true);
         for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toEqual(KEEP);
     });
+
+    test('emeralds and the Fire talisman are taken by every kind fought in melee, never for a bite, and banked', () => {
+        for (const sp of ALL_SPOTS) {
+            const { loot, lootNear } = slayerLoot(sp, 80);
+            expect(lootNear, sp.key).toEqual(expect.arrayContaining([...RUNECRAFT_LOOT]));
+            // `loot` is what a full pack eats a fish for
+            for (const item of RUNECRAFT_LOOT) expect(loot, sp.key).not.toContain(item);
+        }
+        // Whatever a bank stop of the block keeps, these are not in it.
+        for (const plan of [chaeldar, vannaka])
+            for (const p of plan.phases.filter(ph => ph.task.name === 'bank'))
+                for (const item of RUNECRAFT_LOOT) expect(p.keeps ?? [], p.name).not.toContain(item);
+        for (const item of RUNECRAFT_LOOT) expect(KEEP).not.toContain(item);
+    });
 });
 
 const slugs = (o: Opts = {}) => view({ task: 'Rockslugs', kills: 67, coins: 5000, combat: 126, ...o });
@@ -2529,6 +2566,22 @@ describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
             });
         },
     );
+
+    test('restarted with no points and the bank unread: fought on unflicked while the fish last, then left', () => {
+        const dry = {
+            ...GEARED,
+            bankFish: undefined,
+            task: 'Abyssal demons',
+            at: [3419, 3566] as [number, number],
+            level: 2,
+            worn: PEG,
+            prayer: { points: 0, level: 99 },
+        };
+        expect(chosen(chaeldar, view(dry))).toBe('fight');
+        expect(paramsOf(chaeldar, view(dry))).not.toHaveProperty('flick');
+        // below the trip's least fish the fight is not taken up again
+        expect(chosen(chaeldar, view({ ...dry, fish: 3 }))).not.toBe('fight');
+    });
 
     test('the peg is bought before the trip, and nothing is worn twice', () => {
         const bare = view({ ...GEARED, task: 'Nechryael', coins: 1000, at: [3202, 3173] });

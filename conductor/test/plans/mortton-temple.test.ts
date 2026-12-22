@@ -8,7 +8,6 @@ import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, {
     coinsWanted,
-    morttonDeadEnd,
     MORTTON_COINS,
     setsLeft,
     TRIP_SETS,
@@ -102,6 +101,8 @@ const view = (s: Setup = {}): PlanView => {
         },
     } as unknown as PlanView;
 };
+/** The dead end the plan would end by. */
+const deadEnd = (s: Setup) => Object.entries(plan.deadEnds!).find(([, holds]) => holds(view(s)))?.[0];
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const next = (s: Setup) => plan.phases.find(p => p.when?.(view(s)) ?? true)?.name;
 const KIT = { Coins: MORTTON_COINS, Ashes: 2, Tinderbox: 1, 'Steel axe': 1 };
@@ -237,16 +238,9 @@ describe('mortton-temple: the dead ends', () => {
         expect(names).toContain('dead-end');
         expect(names).not.toContain('vial');
         expect(names).not.toContain('table');
-    });
-    test('the leg may go on only for a lost serum or no coins, and not while the bank is unread', () => {
-        const rich = { Coins: 20_000 };
-        expect(morttonDeadEnd(view({ ...noSerum, bank: rich }))).toBe(true);
-        expect(morttonDeadEnd(view({ ...noSerum, bank: { ...rich, Tarromin: 1 } }))).toBe(false);
-        expect(morttonDeadEnd(view({ ...noSerum, pack: { ...HAMMER, 'Serum 207 (1)': 1 }, bank: rich }))).toBe(false);
-        const trained = { done: true, pack: { 'Flamtaer hammer': 1, Coins: 200 } };
-        expect(morttonDeadEnd(view({ ...trained, bank: { Coins: 0 } }))).toBe(true);
-        expect(morttonDeadEnd(view({ ...trained, bank: rich }))).toBe(false);
-        expect(morttonDeadEnd(view({ done: true, pack: { Coins: 5_000 }, bank: {} }))).toBe(true); // the hammer is gone
+        expect(deadEnd(dead)).toBe('no-serum');
+        expect(deadEnd({ ...dead, bank: undefined })).toBeUndefined();
+        expect(deadEnd({ ...dead, bank: { Coins: 0, Tarromin: 1 } })).toBeUndefined();
     });
 });
 
@@ -290,7 +284,10 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next(s)).toBe('supplies');
         for (const status of ['done', 'failed']) {
             expect(next({ ...s, last: { phase: 'supplies', status } })).toBe('restock');
+            expect(deadEnd({ ...s, last: { phase: 'supplies', status } })).toBe('shelves-empty');
         }
+        expect(deadEnd({ ...s, last: { phase: 'restock', status: 'done' } })).toBe('shelves-empty');
+        expect(deadEnd({ ...s, last: { phase: 'to-razmire', status: 'done' } })).toBeUndefined();
         const counts = (inventoryDelta: Record<string, number>) =>
             phaseOf('supplies').counts!({ status: 'done', inventoryDelta } as never, view(s));
         expect(counts({})).toEqual([]);
@@ -309,7 +306,9 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
     test('a hammer sold out is waited for', () => {
         const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };
         expect(next(s)).toBe('general-store');
-        expect(next({ ...s, last: { phase: 'general-store', status: 'failed' } })).toBe('restock-hammer');
+        const out = { ...s, last: { phase: 'general-store', status: 'failed' } };
+        expect(next(out)).toBe('restock-hammer');
+        expect(deadEnd(out)).toBe('shelves-empty');
     });
     test('food is fetched for the shades once the last is eaten, if the bank has some', () => {
         const s = { stage: 'mortton_kill_shades', npcs: ['Loar Shadow'], pack: { ...KIT, ...SERUM } };
@@ -394,17 +393,17 @@ describe('mortton-temple: no Ashes, held or banked', () => {
         expect(next({ pack, bank: { Tinderbox: 1, Logs: 18 } })).toBe('kit');
         expect(next({ pack: start })).toBe('kit');
     });
-    test('with no way to a fire it is a dead end, for the plan and for the leg', () => {
+    test('with no way to a fire it is a dead end', () => {
         const pack = { Coins: MORTTON_COINS, ...TARROMIN };
         const short: Record<string, number>[] = [{}, { Tinderbox: 1, Logs: 1 }, { Logs: 3, 'Steel axe': 1 }];
         for (const extra of short) {
             expect(next({ pack: { ...pack, ...extra }, bank: EMPTY })).toBe('dead-end');
-            expect(morttonDeadEnd(view({ pack: { ...pack, ...extra }, bank: EMPTY }))).toBe(true);
-            expect(morttonDeadEnd(view({ pack: { ...pack, ...extra } }))).toBe(false); // the bank is unread
+            expect(deadEnd({ pack: { ...pack, ...extra }, bank: EMPTY })).toBe('no-serum');
+            expect(deadEnd({ pack: { ...pack, ...extra } })).toBeUndefined(); // the bank is unread
         }
         for (const has of ENOUGH) {
-            expect(morttonDeadEnd(view({ pack, bank: { ...EMPTY, ...has } }))).toBe(false);
-            expect(morttonDeadEnd(view({ pack: { ...pack, ...has }, bank: EMPTY }))).toBe(false);
+            expect(deadEnd({ pack, bank: { ...EMPTY, ...has } })).toBeUndefined();
+            expect(deadEnd({ pack: { ...pack, ...has }, bank: EMPTY })).toBeUndefined();
         }
     });
     test('in training Razmire is asked before a serum is thought of', () => {
@@ -442,6 +441,8 @@ describe('mortton-temple: the training', () => {
         const s = { ...after, pack: broke, counts: DRY, at: STAND };
         expect(next({ ...s, bank: { Coins: 5_000 } })).toBe('kit');
         expect(next({ ...s, bank: { Coins: 0 } })).toBe('dead-end');
+        expect(deadEnd({ ...s, bank: { Coins: 0 } })).toBe('no-coins');
+        expect(deadEnd({ ...after, pack: { Coins: 5_000 }, bank: {} })).toBe('no-coins'); // the hammer is gone
     });
     test('an empty shelf is waited out and asked again', () => {
         const dry = {

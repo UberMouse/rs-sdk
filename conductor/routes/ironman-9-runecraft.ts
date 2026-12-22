@@ -12,6 +12,8 @@ import {
     goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
+    magicSmithingDone,
+    naturesWanted,
     owned,
     runecraftDone as done,
     runecraftLaws,
@@ -20,6 +22,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
+import { midTrip } from '@conductor/plans/body-runecraft';
 import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun, px, pz } from '@conductor/plans/lib/view';
@@ -134,7 +137,7 @@ export default defineRoute({
             name: 'body-talisman',
             plan: 'body-talisman',
             until: v => done(v) || owned(v, 'Body talisman') > 0,
-            maxTicks: 6_000, // measured 3,159
+            maxTicks: 6_000, // mean 1,160 (3 in 128 a Guard, 27.2 ticks a kill); 3,159 was the longest hunt recorded
         },
         {
             name: 'plague-kit',
@@ -167,9 +170,21 @@ export default defineRoute({
         {
             name: 'body-runecraft-99',
             plan: 'body-runecraft',
+            // A restart in the essence mine walked about 700 ticks to a bank first.
+            bankOnDemand: midTrip,
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips
         },
+        // What a Guild shelf short of Nature runes left of part 6: met when it was not. The store has had the whole route to
+        // restock.
+        {
+            name: 'guild-natures',
+            plan: 'guild-natures',
+            until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
+            enough: v => owned(v, 'Nature rune') > 0,
+            maxTicks: 3_000,
+        },
+        { name: 'magic-smithing-rest', plan: 'khazard-platebodies', until: magicSmithingDone, maxTicks: 15_000 },
         {
             name: 'mining-99',
             plan: 'iron-varrock-99',

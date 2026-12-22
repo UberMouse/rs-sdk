@@ -21,7 +21,7 @@ const far = (v: PlanView, c: { x: number; z: number }, r: number) => !nearSpot(v
 
 const PICK: Intent = { best: 'pickaxe', where: { tier: { min: 31 } } };
 
-/** The plan to another end: `plans/iron-ore-ironman.ts`. */
+/** The plan to another end. */
 export const ironOreKhazard = (name: string, description: string, enough: Predicate) =>
     definePlan({
         name,

@@ -78,6 +78,11 @@ Stage varp troll_quest (317): 10 started, 20 Dad beaten, 30 prison entered, 40 G
 
 - Dad's end-of-fight dialog can shut before anything reads it, with the bot still flagged in combat; the quest has advanced anyway (the script sets it before "Stop! You win"). [v 2026-12-22 c5quest3 local]
 - Nothing in the Generals' hall is safe without Protect from Melee: a bot left standing there unprayed took 87 HP to 11 in about 80 s and later died. [v 2026-12-22 c5quest3 local]
+- No armour is needed with the prayers on: Defence 86, 87 HP, Dragon dagger, 23 Swordfish. Three runs of the promoted plan took 1,110-1,344 ticks (bank stop included), 0 to 4 fish, lowest 43-77 HP, 56-63 prayer points left. [v 2026-12-22 hxc4w10 local]
+- The ridge to the Stronghold door is under Thrower Trolls. Their hits ignore Defence and check Protect from Missiles: without it the bot fell to 58 and 42 of 87 HP on that walk, with it 10 hits did no damage. [v 2026-12-22 c5troll, hxc4w10 local]
+- The Mountain Trolls outside the arena, about (2914,3639), attack one after another: three without a prayer took the bot to 33 of 87 HP. Fight them behind Protect from Melee. [v 2026-12-22 hxc4w10 local]
+- With 0 prayer points a bot beside a General ate 14 Swordfish in 70 ticks and ended at 27 of 87 HP with none left. Fill up at the Taverley altar on the way. [v 2026-12-22 hxc4w10 local]
+- A death in the hall costs one rerun of the leg, 1,086 ticks: Dad stays beaten, the plan's `refit` step draws coins and fish again and new Climbing boots are bought from Tenzing. Lost as an Iron Man: the fish, the coins carried, the boots, the arrows and the Ghostspeak amulet. [v 2026-12-22 hxc4w10 local, one death]
 
 - `combat`'s return-to-area walked the bot back out through the Exit loc when the defend area was outside the room; keep the defend area inside. [v 2026-10-31 questw2 local]
 - A `combat` run with `stopOnDialog` leaves prayers on after it ends unless `keepPrayersOn` is meant; turn them off with a `prayer` phase placed first in phase order. Plan-writing lessons are in [plans](../../conductor/docs/plans.md). [v 2026-10-31 questw2 local]

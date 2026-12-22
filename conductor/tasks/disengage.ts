@@ -21,6 +21,12 @@ const Params = z.object({
         .int()
         .optional()
         .describe('The tick of the last poisoning seen, which the latest messages may no longer show.'),
+    prayed: z
+        .array(z.string())
+        .optional()
+        .describe(
+            'Protection prayers the failed run left on: switched off once safe. Any other prayer stays as it is.',
+        ),
 });
 
 // No shared low-hp guard: the epilogue eats, teleports and walks by HP itself, and the guard would cut it off (with no
@@ -49,8 +55,20 @@ export default defineTask({
             name: 'disengage',
             when: () => true,
             *run(ctx) {
-                const { safe = null, poisonedAt } = ctx.params;
-                const r = yield* epilogue(ctx, safe, undefined, EPILOGUE_TICKS, undefined, poisonedAt, undefined, true);
+                const { safe = null, poisonedAt, prayed } = ctx.params;
+                const r = yield* epilogue(
+                    ctx,
+                    safe,
+                    undefined,
+                    EPILOGUE_TICKS,
+                    undefined,
+                    poisonedAt,
+                    undefined,
+                    true,
+                    {
+                        prayed,
+                    },
+                );
                 if (!r) return { done: 'not under attack' };
                 const what = `${r.actions.join(', ') || 'waited'}; hp ${r.hpAfter}/${r.maxHp}`;
                 if (r.ended === 'safe') {

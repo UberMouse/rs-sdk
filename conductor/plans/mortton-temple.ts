@@ -348,18 +348,21 @@ const broke = all(
     any(hammer.none, all(sets.none, poolEmpty)),
     v => setsLeft(v) > 0 && v.coins < nextBuy(v) && !banked(v, 'Coins'),
 );
-/**
- * For the route's leg: a plan that ran out of work did so for a real cause (no Serum 207 can be made: no Tarromin, or no
- * Ashes and no fire to make them; or no coins), so the glass leg finishes Crafting. Read between legs, from the pack and
- * the bank alone; false while the bank is unread.
- */
-export const morttonDeadEnd = (v: PlanView): boolean => {
-    if (v.bank('Coins') === undefined) return false;
-    const has = (item: string) => total(v, item, 0) > 0;
-    const noTarromin = tarromin.none(v) && !has('Tarromin');
-    const noAshes = !has('Ashes') && !burnsWithBank(v, 0);
-    const noSerum = !v.questDone(ID) && v.inv(/^Serum 207/i) === 0 && (noTarromin || noAshes);
-    return noSerum || total(v, 'Coins', 0) < nextBuy(v);
+const shopTried = (...names: string[]): Cond =>
+    any(
+        v => v.lastDone(...names),
+        v => v.lastFailed(...names),
+    );
+/** Razmire's shelf had no hammer or no whole set, each time it was asked. */
+const shelvesEmpty = any(
+    all(hammerDue, shopTried('general-store', 'restock-hammer')),
+    all(buyDue, shopTried('supplies', 'restock')),
+);
+/** The ends for a real cause, after which the glass leg finishes Crafting. */
+export const MORTTON_DEAD_ENDS = {
+    'no-serum': any(serumLost, ashesLost),
+    'no-coins': broke,
+    'shelves-empty': shelvesEmpty,
 };
 
 const topUp = (name: string, count: number) => ({
@@ -487,6 +490,7 @@ export default questSteps(ID, {
     },
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
     until: done99,
+    deadEnds: MORTTON_DEAD_ENDS,
     fails: { skip: 4 },
     // A shelf others emptied is asked again every 100 ticks, ten times.
     maxIdlePhases: 20,
@@ -735,7 +739,7 @@ export default questSteps(ID, {
                 buy: [{ item: HAMMER, count: 1, maxUnitPrice: 15_000 }],
             },
             [razmireUp, hammerDue, v => !v.lastFailed('general-store')],
-            { skip: 10 },
+            { skip: 12 }, // over the ten times maxIdlePhases allows
         ),
         // Three on the shelf, one back in 10 ticks.
         task('restock-hammer', wait, { ticks: 30 }, [razmireUp, hammerDue]),
@@ -849,8 +853,8 @@ export default questSteps(ID, {
         ),
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
-        // Ends the plan as out of work (`ranOut`), which a plan with no phase left to run does not say.
-        task('dead-end', wait, { ticks: 1 }, any(serumLost, ashesLost, broke)),
+        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        task('dead-end', wait, { ticks: 1 }, any(MORTTON_DEAD_ENDS['no-serum'], broke)),
     ],
 });
 

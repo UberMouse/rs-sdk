@@ -305,7 +305,6 @@ export default questSteps(ID, {
                 }),
                 use('wall', 'Battered key', 'Odd looking wall', [2710, 3494], 'Battered key', {
                     skip: 6,
-                    expect: 'wall|door|open',
                 }),
                 stage(
                     '!Battered key',

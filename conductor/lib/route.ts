@@ -64,10 +64,23 @@ export interface Leg extends LegSpec {
      */
     enough?: Predicate;
     /**
+     * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
+     * runs the leg again.
+     */
+    deadEnds?: readonly string[];
+    /**
      * How many times a run of the leg that ends `died` is started again by itself (a plan whose death costs little and
      * whose restart is the whole recovery). Default none: a death stops the route.
      */
     restartsOnDeath?: number;
+    /**
+     * Holds while the leg is mid-way and the bot can go on where it stands, its plan opening the bank when its own work
+     * needs it. It must read no bank. While it holds the route reads none for this leg unless a predicate's answer hangs
+     * on what it holds, and passes over earlier legs that only an unread bank leaves open: a restart does not walk to a
+     * bank first. An earlier leg that is unmet whatever the bank holds is still played. Only for a leg that is run for
+     * long and restarted mid-way.
+     */
+    bankOnDemand?: Predicate;
     /**
      * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
      * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
@@ -197,12 +210,31 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
         // an until that hangs on an unread bank is not met: runRoute reads the bank before it judges the leg
         start = legs.findIndex(l => l.skip === undefined && decide(l.until, view) !== true);
         if (start < 0) start = legs.length;
+        else start = underway(legs, start, view);
     }
-    const skipped = legs.slice(0, start).map(leg => ({
-        leg,
-        reason: leg.skip ?? (from !== undefined ? `before --from ${from}` : UNTIL_MET),
-    }));
+    const before = (leg: Leg) => {
+        if (from !== undefined) return `before --from ${from}`;
+        return decide(leg.until, view) === true
+            ? UNTIL_MET
+            : `passed over: ${legs[start]!.name} is mid-way, bank unread`;
+    };
+    const skipped = legs.slice(0, start).map(leg => ({ leg, reason: leg.skip ?? before(leg) }));
     return { skipped, pending: legs.slice(start) };
+}
+
+/**
+ * The leg to start at, given the first one not met: a later leg that is mid-way (`bankOnDemand`) when everything from
+ * that first one up to it only hangs on the unread bank.
+ */
+function underway(legs: Leg[], first: number, view: PlanView): number {
+    for (let i = first; i < legs.length; i++) {
+        const leg = legs[i]!;
+        if (leg.skip !== undefined) continue;
+        const met = decide(leg.until, view);
+        if (met !== true && leg.bankOnDemand?.(view)) return i;
+        if (met === false) break;
+    }
+    return first;
 }
 
 /** Every PlanView member, so a predicate's source text can be checked for the ones it names. */
@@ -255,7 +287,8 @@ const textReads = (f: Predicate): Set<string> => {
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    return pending.filter(l => l.skip === undefined).some(legReadsBank);
+    const run = pending.filter(l => l.skip === undefined);
+    return !run[0]?.bankOnDemand?.(view) && run.some(legReadsBank);
 }
 
 /** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
@@ -709,9 +742,12 @@ const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === cod
 /** Where a failed plan failed, for its LegFailure: its prep gap's code, the phase it names, else its last phase run's. */
 const failedPhase = (r: PlanResult) => prepGap(r.code) ?? r.failedPhase ?? r.recent.at(-1)?.phase ?? 'plan';
 
-/** A plan's ran-out end as the route takes it when `what` of the leg holds: done, under no code. */
-function legDone(r: PlanResult, what: 'until' | 'enough'): PlanResult {
-    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; the leg's ${what} holds` };
+/** The plan ended in a dead end the leg goes on after. */
+const passes = (leg: Leg, r: PlanResult) => r.deadEnd !== undefined && !!leg.deadEnds?.includes(r.deadEnd);
+
+/** A plan's ran-out end as the route takes it when the leg goes on, for `why`: done, under no code. */
+function legDone(r: PlanResult, why: string): PlanResult {
+    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; ${why}` };
     delete done.code;
     delete done.ranOut;
     return done;
@@ -765,10 +801,10 @@ export function repeatFailureBlock(
         fingerprintOf(spec: LegSpec, row: string): string;
     },
 ): RepeatBlock | null {
-    const start = o.from === undefined ? 0 : route.legs.findIndex(l => l.name === o.from);
     // an unknown --from is nextLeg's error to report
-    if (start < 0) return null;
-    for (const leg of route.legs.slice(start)) {
+    if (o.from !== undefined && !route.legs.some(l => l.name === o.from)) return null;
+    // from where the run would start: a leg passed over mid-way is neither run nor judged
+    for (const leg of nextLeg(route.legs, view, o.from).pending) {
         if (leg.skip !== undefined) continue;
         const met = known(leg.until, view);
         if (met) continue;
@@ -1113,9 +1149,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 ? `; bank not read (${unreadWhy ?? NO_OPEN}): could not judge the until`
                 : '';
         const { enough } = lr.leg as Leg;
-        if (met) r = legDone(r, 'until');
+        if (met) r = legDone(r, "the leg's until holds");
+        else if (passes(lr.leg, r)) r = legDone(r, 'the leg goes on after it');
         // a shop that sold short can leave its plan with nothing left to try
-        else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, 'enough');
+        else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, "the leg's enough holds");
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
@@ -1290,7 +1327,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
         // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
-        if (legReadsBank(leg)) {
+        if (!leg.bankOnDemand?.(readView()) && legReadsBank(leg)) {
             const noBank = await openBank(leg.name);
             if (noBank) return noBank;
         }
@@ -1388,7 +1425,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         const end = await judge(leg.name, leg.until, untilWhat);
         if ('stop' in end) return end.stop;
-        if (end.met) return null;
+        if (end.met || passes(leg, r)) return null;
         if (leg.enough && r.status === 'done') {
             const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
             if ('stop' in part) return part.stop;
