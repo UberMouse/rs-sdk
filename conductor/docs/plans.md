@@ -69,7 +69,7 @@ read is compared with the run's end state, so a boundary costs 1 to 5 ticks. It 
 `definePlan({ settle: false })` turns it off for the plan and a phase's `settle` overrides the plan's
 after that phase's runs. A `settle` log event (`phase`, `reads`, `changed`) is written when the settle
 read more than once or saw a change. Under tick-end publishing (`BotWorldState.tickEnd`) there is none after a run
-that ended `done` by itself in one of the tasks of `ENDS_SETTLED` (`lib/plan/settle.ts`: bank, shop, items, gathering,
+that ended `done` by itself in one of the tasks of `ENDS_SETTLED` (`lib/plan/settle.ts`: bank, shop, items, pick, pickup,
 ...), unless `settle` is `true`. The settle is skipped when the plan is ending (a `fail`
 decision, a plan stop or `until`, a death, an error), when no `nextTick` was given, and when
 `settle` is `false`.

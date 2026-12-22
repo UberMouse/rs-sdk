@@ -22,7 +22,8 @@ export const idleSignature = (s: BotWorldState) => progressSignature(s, { hp: fa
  * Tasks that end on an effect they saw (an item, XP, a spell) with the bot standing, so under tick-end publishing the end
  * state is already the settled one. Each has over 30 such ends in the recordings, none with its next phase changed by
  * the settle.
- * interact, talk, travel, wait and combat did (a ladder's move, a dialog that opens a tick later), and stay out.
+ * interact, talk, travel, wait and combat did (a ladder's move, a dialog that opens a tick later), and stay out, as do
+ * woodcutting and mining: their "inventory is too full" and level-up messages arrive a tick after the run ends.
  */
 const ENDS_SETTLED = new Set([
     'bank',
@@ -31,7 +32,6 @@ const ENDS_SETTLED = new Set([
     'items',
     'journal',
     'kebabs',
-    'mining',
     'pick',
     'pickup',
     'prayer',
@@ -40,7 +40,6 @@ const ENDS_SETTLED = new Set([
     'smithing',
     'spell-items',
     'spinning',
-    'woodcutting',
 ]);
 
 /** Whether the end state of a phase run needs no settle. `ownEnd`: done by itself, not cut short by an `until` or a stop. */

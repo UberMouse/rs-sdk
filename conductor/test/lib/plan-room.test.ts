@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
-import { lootWanted, ROOM_PHASE, spareSlot } from '../../lib/plan/room';
+import { endedPackFull, lootWanted, ROOM_PHASE, spareSlot } from '../../lib/plan/room';
 import type { PlanRun } from '../../lib/plan/run';
 import melee40 from '../../plans/melee40';
 import { planView } from '../../lib/plan/view';
@@ -14,6 +14,7 @@ import talkTask from '../../tasks/talk';
 import { consume, walking } from '../react';
 import { simulatePlan } from '../simulate';
 import { INVENTORY_SLOTS } from '../../lib/util';
+import type { TaskResult } from '../../lib/task';
 import { type World, world } from '../world';
 
 const AT = { x: 3222, z: 3218 };
@@ -299,4 +300,16 @@ describe("melee40's scimitar from the pack thieving-40 leaves", () => {
     ])('has a slot to give with %s', (_name, food, spare) => {
         expect(gives(food)).toEqual(spare as { item: string; how: 'eat' | 'drop' });
     });
+});
+
+test("a full-pack message of the tick a talk starts on is the run before's, not a refusal of its own", () => {
+    const search = taking({}).phases[0]!;
+    const said = (tick: number) => {
+        const w = filled(start).build();
+        const text = 'Your inventory is too full to hold any more logs.';
+        const gameMessages = [{ type: 0, text, sender: '', tick, fromSelf: false }];
+        const s = { ...w, gameMessages };
+        return endedPackFull(search, { status: 'done' } as TaskResult, { full: true, state: s } as PlanView, 10);
+    };
+    expect([said(10), said(11)]).toEqual([false, true]);
 });

@@ -2001,7 +2001,7 @@ describe('the settle after a phase run', () => {
     test('under tick-end publishing only a run that ends by itself in a task known to end settled skips it', async () => {
         expect(await settleReads('bank', { tickEnd: true })).toBe(0);
         expect(await settleReads('bank')).toBe(1);
-        for (const name of ['interact', 'talk', 'travel', 'wait', 'combat'])
+        for (const name of ['interact', 'talk', 'travel', 'wait', 'combat', 'woodcutting', 'mining'])
             expect(await settleReads(name, { tickEnd: true }), name).toBe(1);
         expect(await settleReads('bank', { tickEnd: true, phase: { settle: true } })).toBe(1);
         expect(await settleReads('bank', { tickEnd: true, phase: { onFail: 'continue' }, end: { fail: 'x' } })).toBe(1);

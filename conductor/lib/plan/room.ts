@@ -135,12 +135,15 @@ export function spareSlot(run: PlanRun, v: PlanView): Spare | null {
     return junk ? { item: junk.name, how: 'drop' } : null;
 }
 
-/** Whether a talk or an interaction said since tick `from` that the pack, still full, had no room for what it gives. */
+/**
+ * Whether a talk or an interaction said after tick `from`, the one it started on, that the pack, still full, had no room
+ * for what it gives. A message of that tick is the run before's (a gathering run's "inventory is too full").
+ */
 function refusedForRoom({ task }: Phase, s: BotWorldState, from: number): boolean {
     if (task.name !== 'talk' && task.name !== 'interact') return false;
     return (
-        s.gameMessages.some(m => m.type === 0 && m.tick >= from && NO_ROOM.test(m.text)) ||
-        s.recentDialogs.some(d => d.tick >= from && NO_ROOM.test(d.text.join(' ')))
+        s.gameMessages.some(m => m.type === 0 && m.tick > from && NO_ROOM.test(m.text)) ||
+        s.recentDialogs.some(d => d.tick > from && NO_ROOM.test(d.text.join(' ')))
     );
 }
 
