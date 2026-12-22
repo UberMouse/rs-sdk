@@ -10,12 +10,15 @@ interface Opts {
     agility: number;
     /** Runs of bank-edge so far. */
     banked?: number;
+    /** Law runes in the bank. */
+    laws?: number;
 }
-const view = ({ x, z, food, agility, banked = 0 }: Opts): PlanView =>
+const view = ({ x, z, food, agility, banked = 0, laws = 0 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 } },
         inv: () => food,
         level: () => agility,
+        bank: () => laws,
         runs: (name: string) => (name === 'bank-edge' ? banked : 1),
     }) as unknown as PlanView;
 
@@ -62,5 +65,13 @@ describe('plan agility-99', () => {
         expect(chosen({ ...PLACES.edgeville, food: 24, agility: 55 })).toBe('bank-edge');
         expect(chosen({ ...PLACES.draynor, food: 24, agility: 55 })).toBe('to-edge');
         expect(chosen({ ...PLACES.edgeville, food: 24, agility: 55, banked: 1 })).toBe('enter');
+    });
+
+    test('the laws banked before the laps are drawn again once out, at 99', () => {
+        const out = { food: 10, agility: 99, banked: 1, laws: 57 };
+        expect(chosen({ ...PLACES.edgeville, ...out })).toBe('runes-back');
+        expect(chosen({ ...PLACES.draynor, ...out })).toBe('to-edge');
+        expect(plan.until!(view({ ...PLACES.edgeville, ...out }))).toBe(false);
+        expect(plan.until!(view({ ...PLACES.edgeville, ...out, laws: 0 }))).toBe(true);
     });
 });

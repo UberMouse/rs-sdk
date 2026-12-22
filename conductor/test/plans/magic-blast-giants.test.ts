@@ -82,6 +82,19 @@ describe('magic-blast-giants', () => {
         }
     });
 
+    test('from Prayer 43 both combat phases flick Protect from Melee, below it they pray nothing', () => {
+        for (const name of ['strike', 'cast']) {
+            const params = (prayer: number, points = prayer) =>
+                (phase(name).params as (v: PlanView) => object)({
+                    level: () => prayer,
+                    state: { prayers: { prayerPoints: points } },
+                } as unknown as PlanView);
+            expect(params(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
+            expect(params(42)).not.toHaveProperty('prayers');
+            expect(params(43, 0)).not.toHaveProperty('prayers');
+        }
+    });
+
     test('at 66 it walks out, and the plan is met only once out', () => {
         const pack = { 'Death rune': 60, Salmon: 8 };
         expect(phase('cast').until!(view(pack, 66))).toBe(true);
@@ -143,7 +156,10 @@ describe('magic-blast-giants', () => {
 
     test('the bank is asked for what the bank phase takes', () => {
         const take = (phase('bank-east').params as { withdraw: { item: string; count: number }[] }).withdraw;
-        expect(plan.bankNeeds).toEqual([{ item: 'Coins', count: take.find(t => t.item === 'Coins')!.count }]);
+        expect(plan.bankNeeds).toEqual([
+            { item: 'Coins', count: take.find(t => t.item === 'Coins')!.count },
+            expect.objectContaining({ label: 'Salmon, Trout, Tuna or Swordfish', count: 4 }),
+        ]);
     });
 
     test('it needs combat 23, the least the combat task takes a level-28 giant at', () => {

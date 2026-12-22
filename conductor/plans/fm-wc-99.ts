@@ -1,6 +1,7 @@
 // Firemaking 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked, else Lumbridge
 // general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99. That leaves Woodcutting at about 775,000 XP:
 // the route's yews (525,000) finish it to 99.
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { getKnife } from '@conductor/plans/lib/tick3';
@@ -16,6 +17,7 @@ const kit = (v: { inv(i: RegExp): number }) => hasAxe(v) && v.inv(/^tinderbox$/i
 
 export default definePlan({
     name: 'fm-wc-99',
+    spells: true,
     description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows); Woodcutting ends near 90, the yews finish it.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     until: v => v.level('Firemaking') >= 99,
@@ -25,7 +27,10 @@ export default definePlan({
         bankAt(
             'bank-start',
             undefined,
-            { keep: ['Coins'], take: [upTo('Steel axe', 1), upTo('Tinderbox', 1), upTo('Coins', 201)] },
+            {
+                keep: ['Coins', ...TELEPORT_KIT],
+                take: [upTo('Steel axe', 1), upTo('Tinderbox', 1), upTo('Coins', 201)],
+            },
             v => v.runs('bank-start') === 0 && !kit(v),
             { optionalItems: ['Steel axe', 'Tinderbox', 'Coins'] },
         ),

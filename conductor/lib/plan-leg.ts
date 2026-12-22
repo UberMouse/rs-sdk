@@ -158,6 +158,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
                 partOf: runId,
                 tickRate: ctx.tickRate,
                 ...(inputs?.bank && { bank: inputs.bank }),
+                ...(inputs?.walkSpells && { walkSpells: true }),
                 ...(p.carry && { carry: p.carry }),
                 print,
                 warn,

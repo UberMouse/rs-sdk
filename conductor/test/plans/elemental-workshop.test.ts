@@ -12,6 +12,7 @@ interface Opts {
     /** Names worn, the weapon in slot 3. */
     wielding?: string;
     questState?: string;
+    free?: number;
 }
 
 /** A view in the workshop holding the ore (so the prep applies), with only what the predicates read. */
@@ -33,7 +34,7 @@ const view = (o: Opts = {}): PlanView => {
         },
         inv: count,
         runs: (n: string) => o.runs?.[n] ?? 0,
-        free: 10,
+        free: o.free ?? 10,
         hp: { current: 90, max: 90 },
         quest: () => o.questState ?? 'started',
         questDone: () => false,
@@ -129,6 +130,13 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
         expect(applies('cut', v)).toBe(true);
         expect(applies('unwield', v)).toBe(false);
         expect(applies('rewield', v)).toBe(false);
+    });
+
+    test('a full pack eats a fish before the weapon comes off, while it holds one', () => {
+        const full = { ...outside, wielding: 'Mithril scimitar', free: 1 };
+        expect(applies('cut-room', view({ ...full, inv: { ...outside.inv, Swordfish: 1 } }))).toBe(true);
+        expect(applies('cut-room', view(full))).toBe(false);
+        expect(applies('cut-room', view({ ...full, free: 2, inv: { ...outside.inv, Swordfish: 1 } }))).toBe(false);
     });
 
     test('a knife in the pack needs no unwielding', () => {

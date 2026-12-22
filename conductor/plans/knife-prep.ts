@@ -5,6 +5,7 @@ import { buy } from '@conductor/plans/lib/phases';
 
 export default definePlan({
     name: 'knife-prep',
+    spells: true,
     description: 'Buy two Knives from the Shantay Pass shop.',
     until: v => v.inv('Knife') >= 2,
     progress: v => v.inv('Knife'),

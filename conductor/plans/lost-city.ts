@@ -17,6 +17,7 @@
 // banked. The kit holds no food: a plan resumed in the dungeon or the Wilderness must not be sent to a bank.
 // The dungeon's Greater demons (L92, hunt range 3, they hunt every player) took 22 sharks from an unarmed combat-108 bot in two
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
+import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { phase, type PlanView } from '@conductor/lib/plan';
@@ -75,7 +76,8 @@ const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
 const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
-// What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear) is banked first.
+// What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear, the teleport runes) is
+// banked first: the way out runs south through the Wilderness, where a death would keep a Law rune over the staff.
 const KIT_ITEM = /^(Knife|Shark|Swordfish)$/i;
 const KIT_NAMES = ['Knife', 'Shark', 'Swordfish'];
 const FOOD = ['Shark', 'Swordfish'];
@@ -100,7 +102,8 @@ const isFood = (name: string) => /^(Shark|Swordfish)$/i.test(name);
 const extras = (v: PlanView): { item: string; count: number }[] => {
     const slots = new Map<string, number>();
     for (const i of v.state.inventory)
-        if (!/^(Knife|Dramen staff)$/i.test(i.name)) slots.set(i.name, (slots.get(i.name) ?? 0) + 1);
+        if (!/^(Knife|Dramen staff)$/i.test(i.name) && !isTeleportRune(i.name))
+            slots.set(i.name, (slots.get(i.name) ?? 0) + 1);
     let spare = EXIT_FOOD;
     const out: { item: string; count: number }[] = [];
     for (const [name, count] of slots) {
@@ -122,6 +125,7 @@ const SWAMP = { x: 3148, z: 3203 };
 
 export default questSteps(ID, {
     name: 'lost-city',
+    spells: true,
     description:
         'Lost City to done: Warrior at the swamp camp, leprechaun tree, Shamus, bank the axe and gear, ship to Entrana, cave monk ladder, zombie axe, Dramen tree and Tree Spirit, branch, staff, out by the Magic door and south through the Wilderness, wear the staff, shed door.',
     requires: {
@@ -259,7 +263,7 @@ export default questSteps(ID, {
                     'fetch-axe',
                     undefined,
                     {
-                        keep: KIT_NAMES,
+                        keep: [...KIT_NAMES, ...TELEPORT_KIT],
                         take: AXES.map(a => ({ ...upTo(a, 1), fillTo: { items: [...AXES], count: 1 } })),
                     },
                     [not(hasAxe), not(shamusNear)],

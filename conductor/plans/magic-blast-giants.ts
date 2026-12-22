@@ -2,6 +2,7 @@
 // of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
 // Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
 // The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -14,6 +15,8 @@ const giants = { x: 3107, z: 9834, radius: 12 };
 const eastBank = place('bank:varrock-east-bank').area(3);
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
 const food = ['Salmon', 'Trout', 'Tuna', 'Swordfish'];
+const PROTECT = 'Protect from Melee' as const;
+const PROTECT_LEVEL = 43;
 const MIN_FOOD = 4;
 // A combat phase ends at this much food, so some is left for the walk out.
 const LEAVE_FOOD = 1;
@@ -60,6 +63,15 @@ const fighting = {
     buryBones: true,
     area: giants,
 } as const;
+/**
+ * From Prayer 43 the giants' blows are all turned (they only hit in melee), flicked at no points: an account with the
+ * opening's Defence 1 and 32 Hitpoints otherwise runs out of food and walks out to restock.
+ */
+const protect = (v: PlanView) =>
+    // combat refuses a prayer with no points left, though the flick spends none
+    v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
+        ? { prayers: [PROTECT], flick: PROTECT }
+        : ({} as const);
 const canCast = (v: PlanView) =>
     !trained(v) && ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
@@ -70,7 +82,10 @@ export default definePlan({
         'Magic 66 from 1: Wind Strike, then Wind Blast from 41, with a Staff of air on the Edgeville Dungeon giants; buys staves and runes in Varrock',
     // The combat task refuses the level-28 giants below combat 23.
     requires: combatAtLeast(23),
-    bankNeeds: [{ item: 'Coins', count: MAGIC_COINS }],
+    bankNeeds: [
+        { item: 'Coins', count: MAGIC_COINS },
+        { item: /^(salmon|trout|tuna|swordfish)$/i, count: MIN_FOOD, label: 'Salmon, Trout, Tuna or Swordfish' },
+    ],
     // With the staff held part of the coins is spent: a restart buys what it can with the rest.
     needsUnless: hasStaff,
     // Not met among the giants: a run that ended there would leave the bot standing in the fight.
@@ -78,28 +93,20 @@ export default definePlan({
     phases: [
         // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
         itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1),
-        phase(
-            combat,
-            { ...fighting, spell: 'Wind Strike' },
-            {
-                name: 'strike',
-                when: v => striking(v) && canCast(v),
-                until: v => !striking(v) || lowFood(v),
-                onFail: 'retry',
-                maxFails: COMBAT_FAILS,
-            },
-        ),
-        phase(
-            combat,
-            { ...fighting, spell: 'Wind Blast' },
-            {
-                name: 'cast',
-                when: v => !striking(v) && canCast(v),
-                until: v => trained(v) || lowFood(v),
-                onFail: 'retry',
-                maxFails: COMBAT_FAILS,
-            },
-        ),
+        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Strike' as const }), {
+            name: 'strike',
+            when: v => striking(v) && canCast(v),
+            until: v => !striking(v) || lowFood(v),
+            onFail: 'retry',
+            maxFails: COMBAT_FAILS,
+        }),
+        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Blast' as const }), {
+            name: 'cast',
+            when: v => !striking(v) && canCast(v),
+            until: v => trained(v) || lowFood(v),
+            onFail: 'retry',
+            maxFails: COMBAT_FAILS,
+        }),
         // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
         // on, get out before a bank or shop phase is chosen among them. Retried: skipped, one of those would be.
         flee(
@@ -111,7 +118,7 @@ export default definePlan({
         bankAt(
             'restock',
             edgeBank,
-            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air'], take: fish },
+            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', ...TELEPORT_KIT], take: fish },
             v => ready(v) && (foodN(v) < MIN_FOOD || (v.inv('Staff of air') > 0 && v.free < 1)),
         ),
         buy(
@@ -154,7 +161,7 @@ export default definePlan({
             'bank-east',
             eastBank,
             {
-                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire'],
+                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire', ...TELEPORT_KIT],
                 take: [upTo('Coins', MAGIC_COINS), ...fish],
             },
             v => v.runs('bank-east') === 0 && !farFromEast(v),

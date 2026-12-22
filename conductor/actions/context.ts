@@ -29,6 +29,8 @@ export interface ActionContext {
      * record does not list. Absent when no bank record exists. walkTo plans a bank detour on it.
      */
     bank?(item: string): number;
+    /** The plan's `spells` (lib/plan.ts PlanDef): every walkTo of the run may cast, as if it passed WalkOptions.spells. */
+    readonly walkSpells?: boolean;
     /**
      * Records the bank's whole contents (name -> count) as an op knows them when no open bank will show them: a
      * transfer that closes the bank behind itself. Absent where nothing keeps a bank record.

@@ -1,5 +1,6 @@
 // The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
 // without errors, and a check of a fresh account with an empty bank starts at the first leg.
+import { isTeleportRune } from '../lib/teleport-kit';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -295,7 +296,8 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
             const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
             if (!kept) return false;
             let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
-            kept.forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
+            // the teleport runes are left out: every kept name at once would not fit a pack
+            kept.filter(n => !isTeleportRune(n)).forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
             return p.until(routeView(w.build(), new Map()));
         });
     expect(early.map(p => p.name)).toEqual([]);
