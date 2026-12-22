@@ -232,6 +232,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                 {
                     name: 'supplies',
                     when: staged(c),
+                    obtains: ['Coins', 'Knife'],
                     // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which
                     // the chunks need when there is no parrot.
                     optionalItems: [

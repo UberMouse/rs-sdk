@@ -173,7 +173,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
     });
 
     test('every ironman part is in the route', async () => {
-        const parts = readdirSync(join(REPO_ROOT, 'conductor/routes')).filter(f => /^ironman-.*\.ts$/.test(f));
+        const parts = readdirSync(join(REPO_ROOT, 'conductor/routes')).filter(f =>
+            // the opening is a route of its own until it takes part 1's place
+            /^ironman-(?!opening).*\.ts$/.test(f),
+        );
         const legs = def.legs.map(l => l.name);
         for (const part of parts)
             for (const leg of (await loadRoute(part, REPO_ROOT)).def.legs) expect(legs).toContain(leg.name);
