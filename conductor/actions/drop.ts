@@ -1,17 +1,14 @@
 // Ported from sdk/actions.ts dropItem @ 4c2069cc0
 import { validateActionQuantity } from '../../sdk/action-quantity';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
 import { INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 
 /** bot.dropItem's 5s wait, in ticks: how long the whole op goes with no slot leaving before it gives up. */
 export const DROP_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
-/**
- * Drops sent a tick: the engine handles 5 user packets a tick per player (ClientGameProtCategory.USER_EVENT)
- * and leaves the rest queued, so sending more would only queue them in front of whatever is sent next.
- */
-export const DROPS_PER_TICK = 5;
+/** Drops sent a tick: more than the server reads would only queue them in front of whatever is sent next. */
+export const DROPS_PER_TICK = PACKETS_A_TICK;
 /** Ticks a sent drop may go unobserved before its slot is sent again: above the two ticks a drop can take to show. */
 export const DROP_RESEND_TICKS = 4;
 
@@ -20,8 +17,8 @@ export type DropResult =
     | (Failure<'invalid-amount' | 'no-item' | 'send-failed' | 'timeout' | 'too-few'> & { slotsDropped: number });
 
 /**
- * Drops `amount` inventory slots (a stack is one slot) of the first item matching `item`, DROPS_PER_TICK a
- * tick without waiting for them, then confirms from the inventory and resends only the slots still holding
+ * Drops `amount` inventory slots (a stack is one slot) of the first item matching `item`, DROPS_PER_TICK
+ * together a tick without waiting for them, then confirms from the inventory and resends only the slots still holding
  * it (upstream drops one and waits for it). The item id is pinned at the start, so the
  * pattern can't drift onto another item it also matches, and a slot is sent only while it holds that id.
  * `'all'` drops every slot of it, including ones that fill while it runs.
@@ -79,12 +76,15 @@ export function* drop(
         const due = [...pending]
             .filter(([, at]) => at === null || (!opts.untilDialog && sentAt - at >= DROP_RESEND_TICKS))
             .slice(0, perTick);
-        for (const [slot] of due) {
-            // A send takes a moment: don't send a slot that emptied (or refilled with something else) meanwhile.
-            if (!holds(ctx.state(), slot)) continue;
-            const sent = yield* send({ type: 'dropItem', slot, reason: `drop ${first.name}` });
-            if (!sent.success) return { ok: false, reason: 'send-failed', slotsDropped, message: sent.message };
-            pending.set(slot, sentAt);
+        // Checked at once before the batch: a slot that emptied (or refilled with something else) is not sent.
+        const batch = due.map(([slot]) => slot).filter(slot => holds(ctx.state(), slot));
+        if (batch.length > 0) {
+            const results = yield* sendAll(
+                batch.map(slot => ({ type: 'dropItem', slot, reason: `drop ${first.name}` })),
+            );
+            const refused = results.find(r => !r.success);
+            if (refused) return { ok: false, reason: 'send-failed', slotsDropped, message: refused.message };
+            for (const slot of batch) pending.set(slot, sentAt);
         }
         const inFlight = [...pending].filter((entry): entry is [number, number] => entry[1] !== null);
         const waitingOn = inFlight.map(([slot]) => slot);
