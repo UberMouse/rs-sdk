@@ -1,31 +1,158 @@
-# Do tick counts transfer between 100 ms and 400 ms ticks?
+# Do tick counts transfer between tick lengths?
 
-Measured 2026-12-22 on worker conductor4w3, isolated instance 4, one run per arm, each from the same library
-save, `--until ticks:2000`. Engine restarted at `NODE_TICKRATE=100`, then `400`. Single repeats: noise is unmeasured.
+**Yes from 100 to 400 ms on this machine, for click-paced work and short fights. No at 50 ms.** Counts measured at
+100 or 200 ms are a fair budget for the 400 ms server, provided the bot's network delay fits inside a tick (see
+"Real server": that is the part that can cost ticks).
 
-| plan / task | save | tick ms | latency | ticks | XP | XP/tick | actions | failures |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| thieving Knight of Ardougne (r14) | lib:ardougne-knights-t72 | 100 | none | 2000 | Thieving 552,165 (72->94) | 276 | 337 pickpocket steps, 406 loops | 67 stunned, 16 low-hp eats, idle 69 ticks |
-| same | same | 400 | none | 2000 | Thieving 455,220 (72->92) | 228 | 291 pickpocket steps, 360 loops | 65 stunned, 15 low-hp eats, idle 75 ticks |
-| same | same | 400 | +40 ms each way (TCP delay proxy) | - | - | - | - | NOT MEASURED (run produced no result; instance went down when wrapping up) |
-| combat Cow, Protect from Melee flicked + Ultimate Strength | lib:knights-sword-strong | 100 | none | 2000 | Strength 74,500 + HP 24,595 (60->70) | 37.3 str | 103 kills, 627 fights, 644 flick interrupts | idle 320 ticks, no failures |
-| same | same | 400 | none | 2000 | Strength 80,600 + HP 26,610 (60->71) | 40.3 str | 101 kills, 699 fights, 645 flick interrupts | idle 444 ticks, no failures |
-| same | same | 400 | +40 ms each way | - | - | - | - | NOT RUN |
-| fletch-99 (make-x) | - | - | - | - | - | - | - | NOT RUN (skipped as the brief allowed) |
+Measured 2026-12-22 on worker conductor4w5, isolated instance 3, 1,500 ticks a run, every run of a method from the
+same generated save. Load average (16 cores) was 10-43, other agents' work, so the 100 and 50 ms figures are
+pessimistic for a quiet machine.
 
-## Reading
+- knights: `thieving` Knight of Ardougne at Thieving 99, area (2660,3306) radius 14.
+- cooking: raw lobster at Cooking 99, Catherby range and bank, looping.
+- fights: one chicken (`combat`, 99 melee, rune scimitar), then wait for the combat flag, looping.
 
-- Prayer-flick combat: 100 ms and 400 ms match. Flick interrupts were 644 vs 645 and kills 103 vs 101, so no
-  missed flicks and no lost ticks at 400 ms (XP/tick was 8% higher at 400, within one-run noise, partly level-ups).
-- Thieving: 400 ms did 14% fewer pickpocket attempts in 2000 ticks (291 vs 337) with the same stun count, so about 18%
-  less XP per tick. Part is level-up and random-roll noise. The cause of the extra ~1 tick per attempt at 400 ms was
-  not investigated. Treat it as an open question, not as proven bot slowness.
-- Earlier A/B (journal 2026-12-20T05:40Z, tickrate branch cb6f1b801): no lost ticks between 200 and 400 ms.
-- Latency proxy: `delay-proxy.ts` (a ~20 line `Bun.listen` TCP relay delaying each chunk 40 ms each way, on ports 61000
-  for the engine web port and 61001 for the gateway, bot.env pointed at them) connected and the client logged in, but
-  no arm completed. The script is in the session scratchpad only, not committed.
+## Results
 
-## Budget advice
+XP/tick, attempts and load (mean 1-minute load average) are per run; the gap is ticks between XP drops.
 
-Assume ticks transfer for flick-style combat. For tick-sensitive pickpocket loops, budget up to ~15-20% more ticks at
-400 ms until repeated runs confirm. No latency data: do not budget a latency discount or bonus.
+| method | tick ms | runs | XP/tick | median gap | mean gap | attempts (or kills) per 100 ticks | load |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| knights | 50 | 1 | 387 | 3 | 5.26 | 20.0 | 36 |
+| knights | 100 | 2 | 720, 636 | 2, 2 | 2.91, 3.26 | 36.0, 32.3 | 10, 25 |
+| knights | 200 | 2 | 525, 605 | 2, 2 | 3.97, 3.44 | 27.1, 30.5 | 13, 43 |
+| knights | 400 | 3 | 629, 614, 607 | 2, 2, 2 | 3.33, 3.41, 3.36 | 31.5, 30.9, 30.9 | 13, 16, 28 |
+| cooking | 50 | 1 | 392 | 5 | 6.88 | 13.1 | 39 |
+| cooking | 100 | 2 | 560, 548 | 4, 4 | 5.16, 5.28 | 18.7, 18.3 | 10, 22 |
+| cooking | 200 | 2 | 559, 560 | 4, 4 | 5.17, 5.19 | 18.6, 18.7 | 17, 40 |
+| cooking | 400 | 2 | 560, 560 | 4, 4 | 5.26, 5.16 | 18.7, 18.7 | 21, 23 |
+| fights | 50 | 1 | 22.2 | 7 | 11.7 | 7.4 | 32 |
+| fights | 100 | 2 | 24.1, 27.1 | 6, 7 | 11.1, 10.0 | 8.0, 9.0 | 27, 23 |
+| fights | 200 | 2 | 25.4, 26.8 | 7, 6 | 10.9, 10.3 | 8.5, 8.9 | 32, 23 |
+| fights | 400 | 2 | 28.0, 27.8 | 7, 6 | 9.4, 9.3 | 9.3, 9.3 | 26, 20 |
+
+- **Cooking** is deterministic here: 280 fish a run at 100-400 ms (one 100 ms run got 274, from late sends), 196 at 50.
+- **Knights**: a cycle with no stun and no walk is exactly 2 ticks at 100, 200 and 400 ms and 3 at 50 ms. The
+  totals differ by stuns and by walking after knights, not by tick length.
+- **Fights**: start to kill is 4-5 ticks at every length. After a kill where the chicken had hit the bot, the wait
+  costs 31 ticks at 50-200 ms and 20 at 400 (the settle phase itself 21 and 10), so fast servers overstate it.
+- Body-runecraft, one 100 ms run only: 8 trips, median 180 ticks.
+- Prayer-flick combat (conductor4w3, 2,000 ticks, one run each): 100 and 400 ms match (644 and 645 flick
+  interrupts, 103 and 101 kills).
+
+Runs: cooking-400 run 1 was live while the machine slept (00:32Z to 10:14Z) and is discarded; the two 400 ms rows
+are its repeats. Commits: c1b3c77e9 to 9aa404445; thieving, cooking and the walker did not change between them,
+`combat` did (ec8601112, after the 200 and 400 ms fights).
+
+## Where the extra ticks come from
+
+Line numbers are at 9aa404445.
+
+1. **Inventory, XP and NPC positions reach the bot one tick late, at every tick length and against a remote
+   server.** The engine sends PLAYER_INFO before NPC_INFO, inventories and stats
+   (`server/engine/src/engine/World.ts:1357-1372`), and the client publishes the state as soon as PLAYER_INFO is
+   decoded (`server/webclient/src/lite/protocol/incoming.ts:352-358`, `lite/runner.ts:62-81`; the browser client
+   does the same, `client/Client.ts:9097`). The later frame for the same tick does not wake a waiting op
+   (`conductor/core/drivers/live.ts`, `onState`). Game messages are not late. In every drop of the pickpocket and
+   cooking runs, the XP showed exactly one tick after the success message.
+   - Cooking's 4 ticks are 1 for the send, 2 for the server's `p_delay(1)` and 1 of this lag. The floor is 3.
+   - `conductor/actions/cook.ts` waits on the inventory count; `pickpocket.ts` waits on the message (1ddb5a93b)
+     and so gets 2.
+2. **The send misses the next server cycle** when polling and processing take longer than the tick. The lite client
+   reads and flushes its socket every 20 ms (`lite/session.ts:25`, `:212`) and runs queued actions every 20 ms
+   (`lite/runner.ts:29`, `:84`): up to 60 ms of fixed delay. At 50 ms every pickpocket took 3 ticks or more and
+   cooking 5. At 100 ms under load a few did (cooking: 22 of 274 fish in one run, none in the other). At 200 and 400 none did. This is the only one of
+   the causes that network delay makes worse.
+3. **Waits in real time** (below). Only the combat flag showed in these runs.
+
+### Waits that do not scale with the tick
+
+| where | what |
+| --- | --- |
+| `server/webclient/src/lite/protocol/entities.ts:278,348,500,530` | combat flag held 400 client cycles of 20 ms (8 s: 20 ticks at 400 ms, 160 at 50). `conductor/lib/combat-flag.ts` (23ec74472) ends it 32 ticks after the last hit when there is no target, still 12 more than at 400 ms |
+| `server/webclient/src/client/Client.ts:10642,10731,10899` | the same in the browser client, 300 cycles (6 s) |
+| `server/webclient/src/bot/StateCollector.ts:110` | a faced target is kept 500 cycles (10 s); `combat-flag.ts` leaves a flag with a target alone |
+| `lite/session.ts:25`, `lite/runner.ts:29` | the 20 ms polls |
+| `lite/LiteClient.ts` `ageEntityAnim` | animations age per 20 ms cycle times `ceil(420 / tick ms)`, so `animId` lasts a different number of ticks at each length; `conductor/actions/use.ts:55` and `interaction.ts:103` read it |
+
+`conductor/lib/util.ts` `TICK_MS = 400` only converts millisecond constants into tick budgets, which then scale.
+The count-dialog poll (`bot/ActionExecutor.ts:515`) and the stall, screenshot and watchdog timers are caps, not
+per-action costs.
+
+## Real server: network delay
+
+A remote server can cost a whole tick on every click, and the gateway's place decides it. A ping from this machine to
+`rs-sdk.maxbittker.com` averaged 215 ms (5 packets). A TCP relay added 107 ms each way on instance 3 at 400 ms,
+one run per cell:
+
+| delayed path | knights XP/tick, clean cycle | cooking XP/tick, median gap |
+| --- | --- | --- |
+| none (the 400 ms rows above) | 607-629, 2 ticks | 560, 4 |
+| lite client to game server only (gateway local) | 574, 2 ticks | 546, 4 |
+| that and both gateway legs (the default against a remote server) | 414, 3 ticks | 422, 5 |
+
+- With the default config the lite client and the SDK both use the remote server's gateway (`sdk/index.ts:85-90`,
+  `deriveGatewayUrl`), so a state goes server, client, gateway, SDK and the action comes back the same way: three
+  round trips, about 640 ms, more than a tick.
+- With `GATEWAY_URL` pointing at a gateway on the bot's machine it is one round trip, which fits in 400 ms. A few
+  actions still arrived late (44 of 441 pickpockets against none or nearly none without delay), so a slower or
+  jittery link would cost more. Measure the ping to the real server from the machine that will run it.
+- The relay adds a fixed delay with no jitter or loss, so these are best cases.
+
+## Knights: where the ticks go
+
+| run | clean 2-tick cycles | stunned | walking | eating | other |
+| --- | --- | --- | --- | --- | --- |
+| 50 ms | 37% | 15% | 26% | 0% | 21% (the late tick) |
+| 100 ms | 61%, 55% | 20%, 22% | 16%, 20% | 0% | 3%, 3% |
+| 200 ms | 41%, 46% | 23%, 18% | 28%, 31% | 0% | 7%, 5% |
+| 400 ms | 48%, 44%, 51% | 17%, 19%, 24% | 31%, 34%, 21% | 0% | 4%, 3%, 3% |
+
+Walking is mostly the same knight wandering a step or more (more than half of the walking ticks). A knight leaving
+our radius-14 area, so that the task switches, is 62-112 ticks a run (4-7%); switching from a knight that was still
+adjacent is up to 5%. `conductor/plans/thieving99.ts` uses radius 20.
+
+**Thieving 99 with one knight always in reach would take about 3,900 knight ticks against about 5,200 now, saving
+about 1,250 of the leg.** 1,200 successes (the 60k coin target), 2 ticks each, 11 more per catch at the level's
+success rate, about 136 catches. The 5,200 is conductor5's 6,363 knight ticks less one tick a success for
+1ddb5a93b; the leg was 7,148 on the old code.
+
+No knight is held in place without doing something first. The four spawn in the open market, at (2652,3318), (2653,3300),
+(2669,3298) and (2671,3313), with `wanderrange` 15, and take a new random target about every 8 ticks. No other
+target is worth a fixed spot: at 99 the expected XP per tick is 31 for a knight, 17 for a guard, 16 for a paladin
+or watchman and 13 for a hero (before the server's XP multiplier).
+
+A knight can be shut in: rooms with doors inside the wander squares are x2673-2676 z3306-3310 (14 tiles, one door
+at (2674,3305)), x2646-2651 z3310-3314 (19, door (2645,3314)), x2668-2674 z3315-3319 (24, doors (2669,3316) and
+(2670,3320)) and x2653-2665 z3319-3323 (33, door (2659,3320)). Knights spent about 5% of their time in such rooms
+in these runs, so the bot would have to open a door, wait for one to walk in and close it.
+
+Tried once at 200 ms with a draft plan of existing tasks (walk in, open the door, wait, close it), in the
+x2646-2651 z3310-3314 room. The pen works, the lure does not pay:
+
+- Shut in, the knight stayed next to the bot for 868 of 895 ticks: no walk was sent, 305 pockets picked, 296 of
+  the gaps exactly 2 ticks, 718 XP/tick against 525-605 roaming at 200 ms. Four unexplained pauses cost about 120
+  ticks of the window.
+- It left after 501 ticks pinned in a corner: the engine teleports an NPC that has not moved for that long back to
+  its spawn (`server/engine/src/engine/entity/Npc.ts:729-734`). Each pen is therefore temporary.
+- Getting it cost about 590 ticks (543 of them waiting). Other tries: a knight in after 34 ticks that left before
+  the door shut, and none in 1,500 ticks.
+
+At that price several pens a leg cost more than the 1,250 ticks of walking they remove. The room at
+(2674,3305) is behind a locked door.
+
+## Fixes, by how much of the route they touch
+
+1. **Run the real attempt with a gateway on the bot's own machine** (`GATEWAY_URL`, no code). Every click of the
+   route. See "Real server".
+2. **Publish the state after the whole tick's packets.** Every op that waits on the inventory, XP or an NPC:
+   cooking, banking, shops, item spells, item-on-item work, and walking to NPCs. 088ffe828, which landed during
+   these runs, adds this as `LITE_PUBLISH=tick-end` (off by default, lite client only). Every run here used the
+   default, so its saving is not measured here. It saves ticks against the current budget; ops tuned to the lag
+   (`cast-item.ts` hold ticks) need checking.
+3. **Or per op, wait on the game message** as `pickpocket.ts` does: cooking 4 ticks to 3 (it must also not reuse
+   the cooked slot). Only the cooking legs.
+4. **Hold one knight.** The thieving99 leg only, about 1,250 ticks at most; shutting one in cost more than it
+   saved in the one try.
+5. **Do not measure at 50 ms**, and read fight-ending waits measured at 100-200 ms as up to 12 ticks long. No fix
+   is needed for the budget.
