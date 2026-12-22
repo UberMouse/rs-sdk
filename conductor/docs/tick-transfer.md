@@ -75,6 +75,62 @@ save's own units. One run an arm, three for knights; load 7-21 on 16 cores.
   seven blocks (170,953 of the ticks) would take off about 1,500, which is inside their noise. Not covered: a gateway
   on the remote server (above, a tick more on every click), and the 3-tick methods.
 
+## The 3-tick legs at 400 ms with 215 ms delay
+
+Measured 2026-12-23 on `next` (2612cc549), as the seven blocks above: the same mid-leg save, the 3-tick method already
+running, the same plan, 1,500 ticks, two runs an arm (and a third delayed run of the two slower legs).
+
+| leg (the beat) | `--fast` XP/tick | 400 ms + 215 ms | difference |
+| --- | --- | --- | --- |
+| fly-85, fly fishing and cooking (beat every 3) | 215.8, 212.8 | 209.6, 220.5 | +0.4% |
+| fm-wc-99, willows chopped and burnt (beat every 3) | 313.5, 341.6 | 302.5, 302.5, 299.3 | **-8%** |
+| harpoon-99, harpoon and cooking (beat every tick) | 343.2, 354.5 | 276.9, 298.4, 316.0 | **-15%** (Fishing XP alone -16%) |
+
+- **The bot sends on time.** The gap between beats is 1.01 ticks for harpoon and 3.00 for the others in both arms. A
+  full load takes longer all the same: 24 fish 27-33% longer by harpoon, 19 willow logs about 13% longer.
+- **The sends arrive against the tick boundary.** A packet log of one more run of each at the relay: a beat's first
+  send reaches the engine about 290 ms after the engine's last tick output and its last about 355 ms (p95 385) of the
+  400. The beat's sends go out one at a time, each waiting for the client's answer, which spreads them over 66-89 ms.
+  With harpoon about 8% of the engine's ticks that had a beat had two, and a harpoon beat that shares a tick catches
+  nothing, nor does the tick left empty.
+- **Proposed, not built.** (1) Send a beat's three or four packets together, so they leave in one client cycle: about
+  70 ms of margin. (2) Then hold the beat in the lite client so that it arrives mid-tick (roughly 150-200 ms after it
+  would now). A beat is periodic, so it is shifted once and keeps its period. (2) depends on the real server's ping;
+  measure it there. A wider beat does not fit harpoon, whose click rolls only on the due tick.
+- **Route**, if each leg's rate holds for all of it (an upper bound): harpoon-99 4,384 ticks to about 5,150 (+770),
+  fm-wc-99 5,381 to about 5,850 (+470), fly-85 unchanged. The yew leg (7,242) uses the same 3-tick chop as the
+  willows and was not measured.
+
+## A dropped connection
+
+Measured 2026-12-23 on the same code with e997b2be3, under `tools/supervise.ts`, the relay cut in the middle of a run:
+both sides closed and refused for 5 s or 60 s, the client's side closed and the engine's left open and silent, and
+nothing closed but nothing passed for 5 s. **All 12 cuts recovered by themselves: no death, no leg put off.** Ticks are
+from the cut to the next XP.
+
+| | 5 s cut | 60 s cut | client's side only | 5 s stall |
+| --- | --- | --- | --- | --- |
+| Knights | 56 | 297 | 114 | 12 |
+| Slayer, hellhounds, prayers on | 98 | 184 | 61 | 12 |
+| Bone Yard (Wilderness) | 27 | 188 | 27 | 15 |
+
+- **The bot stays in the world.** It finishes a walk it had started, its prayers stay on and drain, and nothing lowered
+  its Hitpoints in these runs (lowest after a cut: no lower than the method's own).
+- **A stall costs only its own length**: no socket closes, so nothing restarts.
+- **A closed socket ends the lite client**; only the supervisor logs in again, and the route then goes on.
+
+What still costs, or could cost, worst first:
+
+1. **Protection prayers drain with nobody there**, about 0.2 points a tick with a second prayer on (Slayer: 80 to 43
+   over the 60 s cut). From 99 points that is roughly 3 minutes. Longer outages in a fight were not tested.
+2. **The supervisor backs off to 60 s** between logins (0, 5, 15, 30, 60): after the 60 s cut Knights were back 57 s
+   after the line was. A cap of 5 s would remove it.
+3. **The dying route takes 15 s to stop** when a fight or a pickpocket was on: its kill epilogue ("keeping it alive")
+   runs on a closed driver until the supervisor's SIGKILL, and no RESULT or journal line is written. The Bone Yard run
+   exits in 3 s. The epilogue should give up once the driver is closed.
+4. **Not tested**: a link that stays open and silent for longer than the supervisor's 20 s `--hang` or the client's
+   60 s idle limit.
+
 ## Where the extra ticks come from
 
 Line numbers are at 9aa404445.
