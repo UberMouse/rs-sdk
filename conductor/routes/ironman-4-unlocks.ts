@@ -1,4 +1,4 @@
-// Fresh Iron Man, part 4 (speedrun-route.md legs 6-7 and 20-28): the Waterfall quest, Firemaking and Woodcutting 99,
+// Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests (Magic 66 on the way), Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
@@ -14,17 +14,6 @@ import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
-
-const held = (v: PlanView, item: string) => v.inv(item) + v.worn(item) > 0;
-/**
- * waterfall-armour's own end: the Mithril scimitar and the three armour pieces held or worn. Not any scimitar: the Steel
- * one worn since the chickens would end the shopping after a restart, and the quest plan asks for the Mithril one.
- */
-const armour = (v: PlanView) =>
-    held(v, 'Adamant full helm') &&
-    held(v, 'Mithril platebody') &&
-    held(v, 'Mithril platelegs') &&
-    held(v, 'Mithril scimitar');
 
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
@@ -64,44 +53,14 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
-            // With the Waterfall armour bought or begun the coins are being spent: a top-up on a restart in a later quest
-            // would bank that quest's items.
-            until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
-            maxTicks: 8_000, // about 3,930 from 22,000
-        },
-        {
-            name: 'waterfall',
-            plan: 'waterfall-quest',
-            prep: [
-                {
-                    name: 'to-falador',
-                    task: travel,
-                    params: { to: { x: 3013, z: 3356, level: 0 }, tolerance: 3 },
-                    until: v => v.within({ x: 3013, z: 3356, radius: 40 }) || begun(v, 'waterfall') || armour(v),
-                    maxTicks: 1500,
-                },
-                {
-                    name: 'waterfall-armour',
-                    plan: 'waterfall-armour',
-                    until: v => begun(v, 'waterfall') || armour(v),
-                    maxTicks: 2000,
-                },
-            ],
-            until: v => v.questDone('waterfall'),
-            maxTicks: 11000,
+            // Once fm-wc-99 has bought its axe the coins are being spent: a top-up on a restart in a later quest would
+            // bank that quest's items.
+            until: v => owned(v, 'Coins') >= OPENING_COINS || owned(v, 'Steel axe') > 0 || v.level('Firemaking') > 1,
+            maxTicks: 8_000, // about 3,400 from 19,500
         },
         {
             name: 'fm-wc-99',
             plan: 'fm-wc-99',
-            prep: [
-                {
-                    name: 'leave-dungeon',
-                    task: travel,
-                    params: { to: { x: 2809, z: 3441, level: 0 }, tolerance: 4 },
-                    until: v => v.z < 6000 || v.level('Firemaking') >= 99,
-                    maxTicks: 1500,
-                },
-            ],
             // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
             until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,
@@ -189,7 +148,8 @@ export default defineRoute({
                 {
                     name: 'magic-coins',
                     plan: 'knight-coins-magic',
-                    until: v => v.level('Magic') >= 66 || held(v, 'Staff of air') || owned(v, 'Coins') >= MAGIC_COINS,
+                    until: v =>
+                        v.level('Magic') >= 66 || v.held('Staff of air') > 0 || owned(v, 'Coins') >= MAGIC_COINS,
                     maxTicks: 5_000,
                 },
                 // the plan's own walk to Varrock goes by Lumbridge: get there directly first
@@ -198,7 +158,9 @@ export default defineRoute({
                     task: travel,
                     params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
                     until: v =>
-                        v.level('Magic') >= 66 || held(v, 'Staff of air') || v.within({ x: 3254, z: 3420, radius: 20 }),
+                        v.level('Magic') >= 66 ||
+                        v.held('Staff of air') > 0 ||
+                        v.within({ x: 3254, z: 3420, radius: 20 }),
                     maxTicks: 1_500,
                 },
             ],

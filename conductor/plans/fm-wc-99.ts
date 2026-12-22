@@ -1,6 +1,6 @@
-// Firemaking + Woodcutting 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked,
-// else Lumbridge general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99, then Draynor north oaks
-// (dropped) to WC 99.
+// Firemaking 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked, else Lumbridge
+// general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99. That leaves Woodcutting at about 775,000 XP:
+// the route's yews (525,000) finish it to 99.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { getKnife } from '@conductor/plans/lib/tick3';
@@ -16,9 +16,9 @@ const kit = (v: { inv(i: RegExp): number }) => hasAxe(v) && v.inv(/^tinderbox$/i
 
 export default definePlan({
     name: 'fm-wc-99',
-    description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows), then oaks to Woodcutting 99.',
+    description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows); Woodcutting ends near 90, the yews finish it.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
-    until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
+    until: v => v.level('Firemaking') >= 99,
     phases: [
         // A banked axe and tinderbox are taken. What is missing is bought with up to 201 gp (Steel axe 200, Tinderbox 1)
         // from the bank: no `bankNeeds`, which would ask the coins of an account whose kit is banked.
@@ -111,21 +111,6 @@ export default definePlan({
             {
                 name: 'chop-willow',
                 when: v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
-            },
-        ),
-        phase(
-            woodcutting,
-            { tree: 'oak', onFull: 'drop', area: { x: 3095, z: 3283, radius: 16 } },
-            {
-                name: 'oaks',
-                when: v => hasAxe(v) && v.level('Firemaking') >= 99,
-                leftOut: [
-                    {
-                        site: 'tree:misthalin:1',
-                        reason: 'the measured cluster is tree:draynor-village:1; these belong to the wood north of it',
-                    },
-                ],
-                until: v => v.level('Woodcutting') >= 99,
             },
         ),
     ],

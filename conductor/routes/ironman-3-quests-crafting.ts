@@ -44,8 +44,6 @@ export default defineRoute({
             until: v => v.questDone('runemysteries'),
             maxTicks: 3_000, // est 800, measured 1,023-1,931
         },
-        // est 750, measured 880-1,633
-        { name: 'restless-ghost', plan: 'restless-ghost', until: v => v.questDone('priest'), maxTicks: 3_000 },
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',

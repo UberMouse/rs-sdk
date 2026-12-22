@@ -10,7 +10,6 @@ import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
 import { IRONMAN_COINS } from '../plans/knight-coins';
-import { COINS_AFTER } from '../plans/thieving-40';
 import { xpForLevel } from '../lib/xp';
 import { bankReact } from './react';
 import { type Account, gapKey, type Supply, walkRoute } from './route-supply';
@@ -62,14 +61,10 @@ const FRESH: Account = {
 /** What a leg leaves that neither its plan nor its `until` shows. Amounts marked c5fresh are that run's bank deltas. */
 const C5FRESH = 'measured on c5fresh, 2026-12-21';
 const SUPPLIES: Record<string, Supply> = {
-    'thieving-40': {
-        // the coins its plan ends with (the leg's until takes the scimitar instead), and the feathers it has banked
-        upTo: { Coins: COINS_AFTER, Feather: 135 },
-        source: `plan thieving-40's COINS_AFTER; the feathers ${C5FRESH}`,
-    },
-    thieving99: { items: { Coins: 60_000 }, source: C5FRESH },
+    // the opening (saves/opening-after-knights.json: 22,118 held at its end)
+    'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
     'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
-    waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'waterfall-rush': { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
@@ -129,8 +124,6 @@ const KNOWN_GAPS: Record<string, string> = {
     // Part 4, not yet looked at against a real pack: each prep is one shop plan with no bank phase.
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
-    // No account stops here: the walk does not model the runner freeing a slot (test/lib/plan-room.test.ts).
-    'melee40: pack room for scimitar': "the runner drops or eats one of thieving-40's fish (lib/plan/room.ts)",
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
     'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
@@ -184,10 +177,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
     });
 
     test('every ironman part is in the route', async () => {
-        const parts = readdirSync(join(REPO_ROOT, 'conductor/routes')).filter(f =>
-            // the opening is a route of its own until it takes part 1's place
-            /^ironman-(?!opening).*\.ts$/.test(f),
-        );
+        const parts = readdirSync(join(REPO_ROOT, 'conductor/routes')).filter(f => /^ironman-.*\.ts$/.test(f));
         const legs = def.legs.map(l => l.name);
         for (const part of parts)
             for (const leg of (await loadRoute(part, REPO_ROOT)).def.legs) expect(legs).toContain(leg.name);
@@ -274,31 +264,21 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 
-    test('tools-food: the fish eaten by thieving99', async () => {
-        const w = low().skill('Fishing', 60).skill('Cooking', 55);
-        expect(await met('ironman-1-start', 'tools-food', w.skill('Thieving', 48))).toBe(false);
-        expect(await met('ironman-1-start', 'tools-food', w.skill('Thieving', 50))).toBe(true);
+    test('fly-85: its fish eaten and its logs burnt by the harpoon legs', async () => {
+        const w = low().skill('Fishing', 88).skill('Cooking', 70);
+        expect(await met('ironman-1-start', 'fly-85', w, { Trout: 100 })).toBe(false);
+        expect(await met('ironman-1-start', 'fly-85', w, { Trout: 60, Salmon: 40, Logs: 10 })).toBe(true);
+        expect(await met('ironman-1-start', 'fly-85', w.inv('Harpoon', 1, { id: 311 }))).toBe(true);
+        expect(await met('ironman-1-start', 'fly-85', w.skill('Fishing', 99))).toBe(true);
     });
 
-    test('thieving99: 2,000 of its coins in the pack for the Harpoon and the Buckets of part 2', async () => {
-        const w = low().skill('Thieving', 99).skill('Agility', 1);
-        // c5time5 at the sharks: a restart walked back to the knights
-        expect(await met('ironman-1-start', 'thieving99', w.inv('Coins', 1_995), { Coins: 58_071 })).toBe(true);
-        expect(await met('ironman-1-start', 'thieving99', w, { Coins: 52_000 })).toBe(false);
-        // not banked yet: the later legs take what they need from the bank
-        expect(await met('ironman-1-start', 'thieving99', w.inv('Coins', 60_000))).toBe(false);
-    });
-
-    test('thieving-40: the coins spent on the scimitar', async () => {
-        const w = low().skill('Thieving', 41).skill('Fishing', 20).skill('Cooking', 25).inv('Coins', 300);
-        expect(await met('ironman-1-start', 'thieving-40', w)).toBe(false);
-        expect(
-            await met(
-                'ironman-1-start',
-                'thieving-40',
-                w.equipment({ name: 'Steel scimitar', id: ID['Steel scimitar'] }),
-            ),
-        ).toBe(true);
+    test('mithril-scimitar: worn, not only bought; banked by a later leg, or left behind for Excalibur', async () => {
+        const id = 1329;
+        const leg = ['ironman-1-start', 'mithril-scimitar'] as const;
+        expect(await met(...leg, low().inv('Mithril scimitar', 1, { id }))).toBe(false);
+        expect(await met(...leg, low().equipment({ name: 'Mithril scimitar', id }))).toBe(true);
+        expect(await met(...leg, low(), { 'Mithril scimitar': 1 })).toBe(true);
+        expect(await met(...leg, low().inv('Excalibur', 1, { id: 35 }))).toBe(true);
     });
 });
 
@@ -324,8 +304,6 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
 describe('a prep is left out once its quest has begun', () => {
     test.each([
         ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit', 'priestperil'],
-        ['ironman-4-unlocks', 'waterfall/to-falador', 'waterfall'],
-        ['ironman-4-unlocks', 'waterfall/waterfall-armour', 'waterfall'],
         ['ironman-4-unlocks', 'knights-sword/clear-pack', 'squire'],
         ['ironman-4-unlocks', 'knights-sword/ks-prep', 'squire'],
         ['ironman-4-unlocks', 'elemental-workshop/ew-prep', 'elemental_workshop'],
@@ -335,18 +313,6 @@ describe('a prep is left out once its quest has begun', () => {
         // Oak logs: clear-pack's own end holds on a pack with none of what it banks
         expect(await met(route, prep, world().quests({}).inv('Oak logs'))).toBe(false);
         expect(await met(route, prep, questStarted(quest).inv('Oak logs'))).toBe(true);
-    });
-
-    test('waterfall-armour: not without the Mithril scimitar, whatever other one is worn', async () => {
-        const prep = 'waterfall/waterfall-armour';
-        const bought = world()
-            .quests({})
-            .inv('Adamant full helm', 1, { id: 1161 })
-            .inv('Mithril platebody', 1, { id: 1121 })
-            .inv('Mithril platelegs', 1, { id: 1071 })
-            .inv('Steel scimitar', 1, { id: 1325 });
-        expect(await met('ironman-4-unlocks', prep, bought)).toBe(false);
-        expect(await met('ironman-4-unlocks', prep, bought.inv('Mithril scimitar', 1, { id: 1329 }))).toBe(true);
     });
 
     test('knights-sword/clear-pack leaves what ks-prep has made, and still banks the leg before', async () => {

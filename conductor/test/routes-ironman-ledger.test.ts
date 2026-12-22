@@ -108,12 +108,15 @@ type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal' | Elem
 type Flow = Partial<Record<Stock, number>>;
 /** `topUp`: the leg earns until that many are held, and nothing when they already are. */
 const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
+    'knights-99': { flow: { Coins: 22_000 }, run: 'saves/opening-after-knights.json' },
+    // the rod, 500 Feathers and the scimitar (model: the shop prices)
+    'fly-85': { flow: { Coins: -1_500 }, run: 'model: the shop prices' },
+    'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4
     'elemental-workshop': { flow: { Coal: AXE_COAL }, run: 'conductor5' },
     'opening-coins': { topUp: { Coins: OPENING_COINS }, run: 'its plan target' },
-    // the Waterfall armour; then fire and Woodcutting, the quest preps and the Magic leg's staves and runes
-    waterfall: { flow: { Coins: -12_475 }, run: C5 },
+    // fire and Woodcutting, the quest preps and the Magic leg's staves and runes
     'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
     // 72 at Lost City and 550 before it
     'lost-city': { flow: { Coins: -622 }, run: C5 },

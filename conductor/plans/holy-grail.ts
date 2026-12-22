@@ -108,7 +108,6 @@ const secondTrip = all(percivalSent, whistles.some, grail.none);
 const wantIn = any(firstTrip, secondTrip);
 const prayerPoints = tally(v => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0);
 const titanReady = all(blighted, bell.none, not(west), not(fishSeen), excWorn);
-const hasGear = all(excWorn, v => v.state.equipment.length >= 2);
 // The Entrana boat refuses arms and armour, worn or carried: all but the fare goes back to the bank.
 const armed = all(
     toCrone,
@@ -153,7 +152,7 @@ const titanAhead = all(
     napkin.some,
     bell.none,
     grail.none,
-    hasGear,
+    excWorn,
     not(any(toPercival, percivalSent)),
     any(whistles.none, firstTrip),
 );
@@ -206,8 +205,9 @@ export default questSteps(ID, {
         'coins for the four fares (120+) unless the quest is far on': any(coins.ge(30), finished(ID), grail.some),
         'a grail journal text the quest facts know': v => v.journalText(ID) === undefined || stagesSeen(v, ID) !== null,
     },
-    // The gear the `gear` bank run withdraws before the Titan.
-    bankNeeds: [{ item: 'Excalibur' }, { item: 'Mithril platebody' }, { item: 'Mithril platelegs' }],
+    // What the `gear` bank run withdraws before the Titan. No armour: Protect from Melee stops all his hits, and the
+    // Iron Man's Defence is 1.
+    bankNeeds: [{ item: 'Excalibur' }],
     fails: { max: 4 },
     // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
     flags: {
@@ -328,7 +328,7 @@ export default questSteps(ID, {
         stage(
             wantIn,
             blow('blow-in', atHeads),
-            go('to-heads', [2741, 3235], [karamja, not(atHeads), hasGear], { tol: 1 }),
+            go('to-heads', [2741, 3235], [karamja, not(atHeads), excWorn], { tol: 1 }),
         ),
         // Back from the realm with two whistles, or later with none left: ship to Port Sarim from Musa Point.
         customs('ship-musa-back', 2954, 3147, [karamja, any(toPercival, all(percivalSent, whistles.none, grail.none))]),
@@ -349,7 +349,7 @@ export default questSteps(ID, {
         op('titan-altar', 'Altar', 'Pray-at', [2694, 3462, 2, 0], [mainland, titanAhead, not(topManor), prayerSpent]),
 
         // --- ships out from Port Sarim ---
-        talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, hasGear, wantIn, coins.ge(30)], {
+        talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, excWorn, wantIn, coins.ge(30)], {
             ch: ['Yes please'],
             p: { travels: true },
         }),
@@ -366,23 +366,20 @@ export default questSteps(ID, {
                 napkin.some,
                 // Two for the first trip; later, one when the last was lost or none was left after Percival's.
                 any(all(toKing, whistles.lt(2)), all(any(toPercival, percivalSent), whistles.none, grail.none)),
-                hasGear,
+                excWorn,
                 any(not(topManor), v => v.last?.phase === 'whistle-pickup'),
             ],
             { on: [3106, 3361, 2] },
         ),
 
         // --- gear from the Seers bank, then wear it ---
-        wear(
-            'wear',
-            ['Excalibur', 'Mithril platebody', 'Mithril platelegs'],
-            ['Excalibur', stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')],
-            { max: 3 },
-        ),
+        wear('wear', ['Excalibur'], ['Excalibur', stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')], {
+            max: 3,
+        }),
         bank(
             'gear',
             { x: 2726, z: 3492, radius: 5 },
-            { take: [...one('Excalibur', 'Mithril platebody', 'Mithril platelegs'), upTo('Swordfish', 10)] },
+            { take: [...one('Excalibur'), upTo('Swordfish', 10)] },
             [napkin.some, excTotal.none, mainland],
             { max: 3 },
         ),
