@@ -142,14 +142,14 @@ describe('the Law talisman', () => {
     });
 });
 
-test('the Bone Yard has its fish before it starts, and a restart out there does not go fishing', () => {
+test('the Bone Yard has its fish and a lost pack of them before it starts, never more than its food plan stops at', () => {
     const food = legNamed('bone-yard-prayer').prep!.find(p => p.name === 'yard-food')!;
-    const w = at(afterPart5(), 'Prayer', 90);
-    expect(food.until(view(w, { Tuna: 16 }))).toBe(false);
-    expect(food.until(view(w, { Tuna: 17 }))).toBe(true);
-    expect(food.until(view(w.player({ at: { x: 3226, z: 3745 } })))).toBe(true);
-    // what the plan stops at covers it
-    expect(goutweedHp(view(at(w, 'Herblore', 98)))).toBeGreaterThanOrEqual(170);
+    const w = at(at(afterPart5(), 'Prayer', 90), 'Herblore', 95);
+    expect(food.until(view(w, { Tuna: 39 }))).toBe(false);
+    expect(food.until(view(w, { Tuna: 40 }))).toBe(true);
+    const near = w.skill('Herblore', 98, MAX_XP - 10_000);
+    expect(goutweedHp(view(near))).toBeLessThan(400);
+    expect(food.until(view(near, { Tuna: Math.ceil(goutweedHp(view(near)) / 10) }))).toBe(true);
 });
 
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);

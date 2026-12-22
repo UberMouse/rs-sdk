@@ -37,7 +37,7 @@ export default defineRoute({
                     name: 'clear-pack',
                     task: bank,
                     // The plan needs the whole pack (it fills 27 slots), and reads its dice stage off the coins held: it starts
-                    // with at most its own 5,000 and nothing else. The armour part 5's Bone Yard banked comes out here, to
+                    // with at most its own 5,000 and nothing else. Armour that is banked comes out here, to
                     // be worn for the trolls and the goutweed crossings.
                     params: { depositAllExcept: [], withdraw: ARMOUR.map(item => ({ item, count: 1, upTo: true })) },
                     until: v =>

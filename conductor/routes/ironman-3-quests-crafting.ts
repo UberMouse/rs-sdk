@@ -9,7 +9,7 @@ import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 
-/** The strings the fletching takes (fletch-40, fletch-70, the yews), and a few over. */
+/** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
 const stringsDone = (v: PlanView) =>

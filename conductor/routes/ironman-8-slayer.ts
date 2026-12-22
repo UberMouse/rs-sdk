@@ -7,10 +7,10 @@ import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { findSkill } from '@conductor/lib/util';
-import { isInWilderness } from '@conductor/lib/wilderness';
 import {
     ARMOUR,
     GOUTWEED_EATEN,
+    goutweedHp,
     MELEE_PATTERN,
     MELEE_WEAPON,
     owned,
@@ -36,8 +36,11 @@ const KEPT_AT_SLAYER_1 = 0.75;
 /** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 140;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
-/** Fish HP for the Bone Yard, which ate 14 Swordfish from Prayer 89 (c5time5): under goutweedHp's least, so its plan gets there. */
-const YARD_HP = 170;
+/**
+ * Fish HP for the Bone Yard: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
+ * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
+ */
+const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
 
@@ -140,8 +143,7 @@ export default defineRoute({
                     // fished here when the block ate it: the last of Herblore, next, takes what is over
                     name: 'yard-food',
                     plan: 'goutweed-food',
-                    until: v =>
-                        prayerDone(v) || isInWilderness(v.floor, v.x, v.z) || ownedHp(v, GOUTWEED_EATEN) >= YARD_HP,
+                    until: v => prayerDone(v) || ownedHp(v, GOUTWEED_EATEN) >= Math.min(YARD_HP, goutweedHp(v)),
                     maxTicks: 6_000,
                 },
             ],
