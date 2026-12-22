@@ -64,6 +64,23 @@ describe('interact: the interaction', () => {
         expect(second.sends).toEqual(['Pick Lock Door', 'Pick Lock Door']);
         // the script answers in the tick it runs: no waiting out the interaction
         expect(second.driver.ticksElapsed).toBeLessThan(6);
+        let n = 0;
+        const trapped = await simulate(interact, {
+            params: { target: 'loc', name: '^door$', option: '^pick lock$' },
+            timeline: door.series(60),
+            react: a => {
+                if (a.type !== 'interactLoc') return undefined;
+                n++;
+                return s => {
+                    const w = world(s).message('You attempt to pick the lock.');
+                    return w
+                        .message(n === 1 ? 'You have activated a trap on the lock.' : 'You manage to pick the lock.')
+                        .build();
+                };
+            },
+        });
+        expect(trapped.result.status).toBe('done');
+        expect(trapped.sends).toHaveLength(2);
         const never = await picks(9);
         expect(never.sends).toHaveLength(3);
         expect(never.result).toMatchObject({ status: 'failed' });

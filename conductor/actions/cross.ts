@@ -19,7 +19,7 @@ import type { Move } from '../lib/walk-graph';
 import type { ActionContext, Failure } from './context';
 import { cleanText } from './dismiss';
 import { interactItem, interactLoc, interactNpc } from './interact';
-import { PICK_FAILED, REFUSAL } from './interaction';
+import { PICK_FAILED, REFUSAL, TRAPPED } from './interaction';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
 
@@ -45,9 +45,8 @@ const TELEPORT_JUMP = 10;
 /** A choice dialog has more than one option; a lone Continue is the dialog guard's. */
 const CHOICE_MIN_OPTIONS = 2;
 
-// skill_thieving/scripts/doors/locked_door.rs2: a pick that sprung the trap, and the answer to
-// a pick from the free side, which then walks the player through (not the refusal REFUSAL's "already" reads it as).
-const TRAPPED = /activated a trap on the lock/i;
+// skill_thieving/scripts/doors/locked_door.rs2: the answer to a pick from the free side, which then walks the player
+// through (not the refusal REFUSAL's "already" reads it as).
 const ALREADY_UNLOCKED = /already unlocked/i;
 /** The chance a walk accepts of giving up on a lock it could have picked. */
 export const LOCK_MISS_ODDS = 0.001;

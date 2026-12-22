@@ -24,6 +24,8 @@ export const REFUSAL =
 
 /** A lock pick that failed (skill_thieving/scripts/doors/locked_door.rs2): the script has ended and it can be tried again. */
 export const PICK_FAILED = /fail to pick the lock/i;
+/** One that sprung the lock's trap instead: a tenth of the hitpoints, and as shut as before. */
+export const TRAPPED = /activated a trap on the lock/i;
 
 /** What to interact with. */
 export type InteractTarget =
@@ -133,12 +135,12 @@ function verdictOf(
     if (expect) {
         const said = messageSince(s, cursor, expect) ?? dialogSince(s, cursor, expect);
         if (said) return { kind: 'effect', effect: `"${said}"` };
-    } else {
-        const change = stateChange(target, before, s, moved);
-        if (change) return { kind: 'effect', effect: change };
     }
-    const missed = messages.find(m => PICK_FAILED.test(m.text));
+    // before the state change: a sprung trap's hit may show as one
+    const missed = messages.find(m => PICK_FAILED.test(m.text) || TRAPPED.test(m.text));
     if (missed) return { kind: 'failed', reason: 'missed', message: `${name}: "${missed.text}"` };
+    const change = expect ? null : stateChange(target, before, s, moved);
+    if (change) return { kind: 'effect', effect: change };
     const refusal = messages.find(m => REFUSAL.test(m.text));
     if (refusal) return { kind: 'failed', reason: 'refused', message: `${name}: "${refusal.text}"` };
     if (!expect) {
