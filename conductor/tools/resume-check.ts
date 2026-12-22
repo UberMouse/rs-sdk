@@ -21,6 +21,7 @@ const name = positionals[0] ?? '';
 if (!name) fail('usage: bun conductor/tools/resume-check.ts <plan> [--root <checkout>] [--runs <text>]', 2);
 const { default: plan } = (await import(`${REPO_ROOT}/conductor/plans/${name}.ts`)) as { default: PlanDef };
 const all = boundariesOf(resolve(values.root), name, r => !values.runs || r.includes(values.runs));
+if (!all.length) fail(`no recorded boundaries for ${name} under ${values.root}`, 1);
 const kinds = new Map<string, { n: number; lost: boolean; eg: string }>();
 const ends = (first: string) => /^(kit, then )?ends /.test(first);
 let same = 0;

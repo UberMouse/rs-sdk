@@ -173,6 +173,30 @@ describe('openRouteBank', () => {
         expect(stuck.opened).toMatchObject({ status: 'failed', reason: expect.stringContaining('in combat at') });
     });
 
+    test('a death getting clear stops the route, though the respawned bot could open the bank', async () => {
+        const hit = atBooth
+            .npc('Goblin', AREA.x + 1, AREA.z, { inCombat: true, attacking: true, combatLevel: 2 })
+            .player({ at: AREA, inCombat: true })
+            .build();
+        let at = hit;
+        let opens = 0;
+        const opened = await openRouteBank({
+            state: () => at,
+            stops: [],
+            escape: async () => {
+                const calm = atBooth.build();
+                at = { ...calm, player: { ...calm.player!, lifeId: (hit.player!.lifeId ?? 0) + 1 } };
+            },
+            run: async (params, stops, observe) => {
+                opens++;
+                const driver = new Watched([at], { react: bankReact(BANKED) }, observe);
+                return (await simulate(bank, { params, driver, stops })).result;
+            },
+        });
+        expect(opens).toBe(1);
+        expect(opened).toMatchObject({ status: 'failed', reason: expect.stringContaining('died') });
+    });
+
     test("the bank trip gets the route's ticks stops only", async () => {
         const { given } = await open(atBooth.build(), true, [
             { kind: 'ticks', ticks: 500 },

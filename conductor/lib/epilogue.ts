@@ -132,7 +132,7 @@ export const RECOVERY_FOOD_COUNT = 5;
 /** Antipoison and superantipoison doses, as the bank and pack name them. */
 const ANTIPOISON = /antipoison/i;
 /** The teleports tried for a poisoned bot with no food: first the ones that land near a bank on the ground floor. */
-const RECOVERY_SPELLS: readonly TeleportName[] = ['falador', 'varrock', 'camelot', 'lumbridge'];
+export const RECOVERY_SPELLS: readonly TeleportName[] = ['falador', 'varrock', 'camelot', 'lumbridge'];
 /** A result whose reason says the client is gone: nothing to act through. */
 const CLIENT_GONE = /client stopped publishing|the SDK disconnected|no world state from client/i;
 

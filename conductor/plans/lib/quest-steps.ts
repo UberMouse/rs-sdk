@@ -655,10 +655,11 @@ export const task =
         const r = resolve(c, opt(w, o));
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };
-/** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 /**
  * Reads the quest's journal for `written`, once, when the plan starts on a quest already begun: what a restart lost with
- * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up.
+ * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up. Two failed reads and the
+ * plan goes on without: the rendering client publishes no journal text, and a third would end it on the idle rail.
+ * For a plan whose markers are journal lines; one that asks which stage the quest is at uses lib/quest-stage.ts, never both.
  */
 export const readJournal = (id: string, begin: string): Step =>
     task(
@@ -668,12 +669,14 @@ export const readJournal = (id: string, begin: string): Step =>
         [
             started(id),
             ran(begin).none,
+            ran('journal-read').lt(2),
             v => v.journalAge(id) === undefined,
             v => journalReadBlocker(v.state) === null,
             not(view.inCombat),
         ],
         { skip: 6 },
     );
+/** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>
     c => {

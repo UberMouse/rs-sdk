@@ -43,7 +43,7 @@ export type RouteBankOpen =
  * unless it failed for want of a bank within reach (Karamja, mid Troll Stronghold): the legs there may well need none,
  * and the route reads it again before a later leg that does (RouteDeps.openBank). A run refused because the bot is
  * under attack (a restart mid-fight) is followed by `escape`, lib/epilogue.ts live, and tried once more: still
- * attacked, the route stops.
+ * attacked, or dead on the way, the route stops.
  */
 export async function openRouteBank(o: {
     state(): BotWorldState | null;
@@ -52,6 +52,8 @@ export async function openRouteBank(o: {
     run(params: unknown, stops: StopCondition[], observe: (s: BotWorldState) => void): Promise<TaskResult>;
     /** Deal with the attacker or get out of its reach, using what the pack holds. */
     escape?(refused: TaskResult): Promise<unknown>;
+    /** The process is being killed: nothing more is started. */
+    stopping?(): boolean;
 }): Promise<RouteBankOpen> {
     const memory = bankMemory();
     const open = () =>
@@ -62,8 +64,13 @@ export async function openRouteBank(o: {
         );
     let result = await open();
     if (result.code === 'under-attack' && o.escape) {
+        const life = o.state()?.player?.lifeId;
         await o.escape(result);
-        result = await open();
+        const now = o.state()?.player;
+        // A respawned bot is out of combat and would pass the second open, and the legs would run without what it lost.
+        if (now && (now.isDead || now.lifeId !== life))
+            return { status: 'failed', reason: 'bank open: the bot died getting clear of an attacker', result };
+        if (!o.stopping?.()) result = await open();
     }
     const bank = memory.counts();
     if (result.status === 'done' && bank) return { bank, result };

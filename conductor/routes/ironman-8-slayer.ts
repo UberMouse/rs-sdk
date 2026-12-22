@@ -7,6 +7,9 @@ import { owned, ROPES, SLAYER_LAWS, SLAYER_RUNES, slayerDone, slayerHp } from '@
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 
+/** Law runes the block may have cast before its first kills take Slayer past 1. */
+const LAWS_BEFORE_KILLS = 20;
+
 const WEAPON = 'Dragon longsword';
 /** A hard spot's restock in HP: 14 Sharks, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 280;
@@ -39,11 +42,10 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
-            // Asked before every phase: the first restock puts Law runes in the pack and the first cast spends one, while
-            // Slayer is still 1.
+            // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance.
             requires: {
                 [`${SLAYER_LAWS} Law runes banked for teleports`]: v =>
-                    v.level('Slayer') >= 2 || v.inv('Law rune') > 0 || owned(v, 'Law rune') >= SLAYER_LAWS,
+                    v.level('Slayer') >= 2 || owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
             },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [

@@ -1,6 +1,6 @@
 // A quest plan must know where it is after a restart that also restarts the client, which empties the dialog and message
 // history. A plan that reads its stage from what was said therefore reads the quest journal, too (`readJournal` and
-// `written`, lib/quest-steps.ts), or stands below with what tells it the stage instead. To see whether it holds:
+// `written`, lib/quest-steps.ts; or `stageStale` and `stageIs`, lib/quest-stage.ts), or stands below with what tells it the stage instead. To see whether it holds:
 //   bun conductor/tools/resume-check.ts <plan> --root <checkout with the runs>
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,14 +8,13 @@ import { expect, test } from 'bun:test';
 
 /**
  * Plans that read the history and no journal: what tells them the stage after a restart; `LOST`, that nothing does and
- * the plan ends (resume-check, 2026-12-23); or `UNSETTLED`, that they go back to an earlier talk there and nobody has
- * looked in the scripts whether it can be had again. None of these last two is on the Iron Man route
- * yet; Tourist Trap is to join it, so its plan has to read the journal first.
+ * the plan ends (tools/resume-check.ts); or `UNSETTLED`, that they go back to an earlier talk there and nobody has
+ * looked in the scripts whether it can be had again. A LOST or UNSETTLED plan reads the journal before it joins a route.
  */
 const LOST = 'lost';
 const UNSETTLED = 'unsettled';
 const WITHOUT_JOURNAL: Record<string, string> = {
-    'death-plateau': 'reads it once its supplies change has landed',
+    'death-plateau': 'no journal read yet',
     'elemental-workshop':
         "the machines say again how they stand when they are used; no journal tells the puzzle's state",
     'jungle-potion': 'Trufitus gives the clue again (`clue`)',
@@ -41,7 +40,7 @@ const WITHOUT_JOURNAL: Record<string, string> = {
 };
 
 const HISTORY = /\b(heard|heardPage|said|saidLine|saidPage|unsaid|recentDialogs|gameMessages)\b/;
-const JOURNAL = /\breadJournal\(|\bjournalSays\(/;
+const JOURNAL = /\breadJournal\(|\bjournalSays\(|\bstageStale\(/;
 const dir = join(import.meta.dir, '../../plans');
 const quests = readdirSync(dir)
     .filter(f => f.endsWith('.ts'))
@@ -55,4 +54,9 @@ test('the quest plans are found', () => {
 test('a quest plan that reads what was said reads the journal, too, or is listed with what it does instead', () => {
     const bare = quests.filter(({ text }) => HISTORY.test(text) && !JOURNAL.test(text)).map(q => q.name);
     expect(bare.sort()).toEqual(Object.keys(WITHOUT_JOURNAL).sort());
+});
+
+test("no plan reads the journal both ways: each names its phase `journal-read` and keeps its own read's age", () => {
+    const both = quests.filter(({ text }) => /\breadJournal\(/.test(text) && /\bstageStale\(/.test(text));
+    expect(both.map(q => q.name)).toEqual([]);
 });

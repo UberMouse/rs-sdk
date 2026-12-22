@@ -72,8 +72,9 @@ const ropeTied = any(heard(/tie the end of the rope/i), says(/tied a rope to the
 const shown = any(heard(/timbered building|far north side/i), says(/spoken to Jethick/));
 // The journal reads the same before and after the book goes back; the book itself tells.
 const bookReturned = any(heard(/missing that/i), all(says(/spoken to Jethick/), '!Book'));
-const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli may have seen/));
 const milliTalked = any(heard(/mossy windowless/i), says(/spoken to Milli about/));
+// Milli's line replaces Ted's in the journal.
+const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli may have seen/), milliTalked);
 // "clearance" holds until Bravek asks for his cure; after a restart in between, the Clerk repeats that he will see the bot.
 const clerkAsked = any(heard(/keep it short|suppose they can come in/i), says(/Bravek might give me/));
 const houseAsked = any(heard(/hopes up/i), says(/need clearance from/), clerkAsked);

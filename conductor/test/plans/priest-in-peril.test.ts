@@ -157,4 +157,10 @@ describe('priest-in-peril begun again', () => {
     ])('%s', (_name, at, held, journal, next) => {
         expect(resumed(plan, { quest: 'priestperil', at, held, ids: { Bucket: 1925 }, journal })).toBe(next);
     });
+
+    test('a client that publishes no journal text: two failed reads and the plan goes on', () => {
+        const start = { quest: 'priestperil', at: TEMPLE, held: ['Pot'] };
+        expect(resumed(plan, { ...start, reads: 1 })).toBe('journal-read');
+        expect(resumed(plan, { ...start, reads: 2 })).not.toBe('journal-read');
+    });
 });

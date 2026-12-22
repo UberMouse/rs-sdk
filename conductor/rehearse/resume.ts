@@ -4,15 +4,16 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ActionResult, BotWorldState } from '../../sdk/types';
-import type { Pathfinder } from '../actions/paths';
 import { readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import type { Driver } from '../core/interpret';
 import { ticks } from '../core/op';
 import type { PlanDef } from '../lib/plan';
+import { shortNeeds } from '../lib/plan/kit';
 import { runPlan } from '../lib/plan/runner';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';
 import type { TaskDef } from '../lib/task';
 import { botRunDirs } from '../tools/lib/history';
+import { OPEN } from './rehearse';
 
 /** A recorded boundary: the state a phase run started in, and the phases that ran before and there. */
 export interface Boundary {
@@ -64,14 +65,6 @@ export function boundariesOf(root: string, plan: string, only?: (run: string) =>
         }
     return out;
 }
-
-const STILL: Pathfinder = {
-    findPath: (from, to) => ({ success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] }),
-    doorsAlong: () => [],
-    doorAt: () => undefined,
-    walkable: () => true,
-    canStep: () => true,
-};
 
 /**
  * What a fresh start does first: a phase's name (`kit, then ...` when it fetches its kit before), or the reason the plan
@@ -127,11 +120,7 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
             ],
         } as TaskDef;
     };
-    const names = [...b.state.inventory, ...b.state.equipment];
-    const short = (plan.kit ?? []).some(k => {
-        const is = typeof k.item === 'string' ? new RegExp(`^${k.item}$`, 'i') : k.item;
-        return names.filter(i => is.test(i.name)).reduce((m, i) => m + i.count, 0) < (k.count ?? 1);
-    });
+    const short = shortNeeds(b.state, plan.kit ?? []).length > 0;
     const { kit: _kit, ...rest } = plan;
     const def: PlanDef = {
         ...rest,
@@ -145,7 +134,7 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
         logFile: 'resume.ndjson',
         sinks,
         stops: [{ kind: 'ticks', ticks: 200 }],
-        pathfinder: STILL,
+        pathfinder: OPEN,
         state: driver.state,
         nextTick: driver.nextTick,
         newPhaseRun: () => ({ driver, sinks, runId: 'phase', logFile: 'resume.ndjson' }),

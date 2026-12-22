@@ -3,6 +3,8 @@
 // position or old dialogs go wrong after a restart; the journal says the same thing whenever it is read.
 //
 // A plan reads the journal with the `journal` task while `stageStale` holds, and conditions its steps on `stageIs`.
+// Use this where the stage drives the steps; a plan that only backs up its dialog markers with journal lines uses
+// `readJournal`/`written` (plans/lib/quest-steps.ts) instead, never both.
 // While the journal is unread the stage is unknown: `stageIs` is false, and so `not(stageIs(...))` is true without
 // meaning anything, so write steps on the stages they name.
 import { readFileSync } from 'node:fs';

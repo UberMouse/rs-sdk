@@ -59,7 +59,7 @@ export interface Faults {
 export const NO_FAULTS: Faults = { drop: 0, misreport: 0, cut: 0, lose: 0 };
 
 /** Open ground: the modelled tasks do not walk by it, and the runner wants one. */
-const OPEN: Pathfinder = {
+export const OPEN: Pathfinder = {
     findPath: (from, to) => ({ success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] }),
     doorsAlong: () => [],
     doorAt: () => undefined,

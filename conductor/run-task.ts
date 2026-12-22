@@ -48,6 +48,7 @@ import {
     type SafeTracker,
     trackSafeSpot,
     escapeSpell,
+    RECOVERY_SPELLS,
     withEpilogueResult,
 } from './lib/epilogue';
 import {
@@ -1100,15 +1101,16 @@ async function openBankOnce(
     const opened = await openRouteBank({
         state: () => sdk.getState(),
         stops: routeStops,
-        // Out by a teleport the pack can cast, which lands near a bank; the epilogue deals with what still attacks.
+        // Out by a teleport the pack can cast, Lumbridge (no bank) last; the epilogue deals with what still attacks.
         // Not to be left: the route goes on from where the bot gets to.
         escape: async refused => {
             const s = sdk.getState();
-            const spell = s && escapeSpell(s);
+            const spell = s && escapeSpell(s, RECOVERY_SPELLS);
             if (spell) journalLeg('bank open escape', await runTask(await loadTask('teleport'), { spell }, []));
             await withEpilogue(sdk, refused, safe, e => bankRun?.append(e), print, false, false);
         },
         run: (params, bankStops, observe) => runTask(task, params, bankStops, observe),
+        stopping,
     });
     journalLeg('bank open', opened.result);
     if ('status' in opened) await withEpilogue(sdk, opened.result, safe, e => bankRun?.append(e), print);

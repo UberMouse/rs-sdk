@@ -127,6 +127,8 @@ Not counted: a third essence trip in Priest in Peril. A pack with 25 free slots 
 | Goutweed, 3 a trip | 140 |
 | Slayer teleports | 100 (E) |
 
+The route now banks more for the Slayer teleports than this budget: 200 law, with 1000 air, 150 earth and 80 water (`SLAYER_LAWS`, `SLAYER_RUNES` in `plans/lib/ironman.ts`). The totals here are not re-solved.
+
 - The Magic Guild is the practical seller: stock 1,000 at 40 gp, one unit back every 300 ticks, price up 1% of base for each unit under stock, capped at six times base. About 900 law cost 166k gp in one visit, 117k in two, **90k in three** (used). Visits must be about 90,000 ticks apart.
 - With water, air and fire runes that is about 113k gp. The rune pickaxe adds 32k.
 - Coins are now the thing yews are cut for: 1 coin costs 0.06 ticks (it was 0.015), and free law runes would save 5.1k.

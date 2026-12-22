@@ -13,12 +13,14 @@ export interface Resumed {
     ids?: Record<string, number>;
     worn?: string[];
     journal?: string;
+    /** Times the journal read has run without the journal being seen. */
+    reads?: number;
 }
 
 /** The first phase whose `when` holds, as the runner picks it. */
 export function resumed(
     plan: PlanDef,
-    { quest, at, held = [], ids = {}, worn = [], journal }: Resumed,
+    { quest, at, held = [], ids = {}, worn = [], journal, reads = 0 }: Resumed,
 ): string | undefined {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
     const w = items.reduce(
@@ -30,7 +32,7 @@ export function resumed(
     );
     const v = planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : 0 }])),
         last: null,
         bank: null,
         journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
