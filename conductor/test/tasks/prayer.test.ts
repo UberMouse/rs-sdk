@@ -3,7 +3,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import type { TimelineOptions } from '../../core/drivers/timeline';
 import prayer from '../../tasks/prayer';
 import { simulate } from '../simulate';
-import { world } from '../world';
+import { attackedFrom, world } from '../world';
 
 const MELEE = 14;
 const MAGIC = 12;
@@ -33,6 +33,16 @@ const drain: TimelineOptions['react'] = a =>
     a.type === 'togglePrayer' ? st => ({ ...st, prayers: { ...st.prayers, prayerPoints: 0 } }) : undefined;
 const run = (params: object, p?: Parameters<typeof tab>[0], r: TimelineOptions['react'] = react) =>
     simulate(prayer, { params, timeline: [tab(p)], react: r });
+
+/** How a run made under attack, Protect from Magic on, ended. */
+const endUnderAttack = async (params: { on?: string[]; off?: string[] }) =>
+    (
+        await simulate(prayer, {
+            params,
+            timeline: [attackedFrom(world(tab({ active: [MAGIC] })), 3).build()],
+            react,
+        })
+    ).result.reason;
 
 describe('prayer', () => {
     test('switches a prayer on and is done when the flag shows', async () => {
@@ -86,6 +96,11 @@ describe('prayer', () => {
         const r = await run({ on: ['Protect from Melee'] }, undefined, () => undefined);
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toContain('could not turn Protect from Melee on');
+    });
+
+    test('a prayer turned on in a fight does not wait for the fight to end', async () => {
+        expect(await endUnderAttack({ on: ['Protect from Melee'] })).not.toContain('fight');
+        expect(await endUnderAttack({ off: ['Protect from Magic'] })).toContain('still in combat');
     });
 
     test('bad params are refused', async () => {

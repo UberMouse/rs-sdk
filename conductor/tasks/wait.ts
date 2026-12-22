@@ -23,6 +23,12 @@ const Params = z.object({
         .describe(
             'A wait ended done in a fight ends at once, leaving the fight to the next phase, rather than waiting for it to end.',
         ),
+    inFight: z
+        .boolean()
+        .default(false)
+        .describe(
+            "A short wait in the middle of a fight that is not the bot's to win: it starts under attack (the run is refused there otherwise) and ends there, as `handOver` does.",
+        ),
 });
 
 export default defineTask({
@@ -35,7 +41,8 @@ export default defineTask({
     silent: [MAX_WAIT_TICKS],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     waits: true,
-    handsOver: ctx => ctx.params.handOver,
+    startInCombat: params => params.inFight,
+    handsOver: ctx => ctx.params.handOver || ctx.params.inFight,
     steps: [
         {
             name: 'wait',

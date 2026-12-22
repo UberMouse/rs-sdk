@@ -7,6 +7,7 @@ import { COMBAT_FLAG_TICKS } from '../lib/combat-flag';
 import { WALK_FAIL_LIMIT } from '../lib/area';
 import { chebyshev } from '../lib/connectors';
 import { foodCount, isAttacked } from '../lib/interrupts';
+import { FLICK_PRAYERS, prayerFlickGuard } from '../lib/prayer-flick';
 import { FINAL_WALK_FAILURES } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -73,6 +74,12 @@ const Params = z.object({
             'Run from a fight: the task may start in combat (every other task refuses to) and is done only once nothing ' +
                 'attacks it at `to`. At low HP with no food held it keeps walking to `to` ' +
                 '(in a fight or not) instead of failing or resting in place; HP regenerates or is banked there.',
+        ),
+    flick: z
+        .enum(FLICK_PRAYERS)
+        .optional()
+        .describe(
+            'A protection prayer the bot has on, flicked on the way so that it drains no points (the `prayer` task switches it on before and off after).',
         ),
     wilderness: z
         .boolean()
@@ -183,6 +190,7 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: params => params.flee,
+    guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
     allowWilderness: params => params.wilderness,
     // Walking away is the answer to low HP when fleeing: at low HP with no food the low-hp guard neither ends the run nor rests in place.
     keepGoingWithoutFood: params => params.flee,

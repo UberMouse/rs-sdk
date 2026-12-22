@@ -1387,6 +1387,8 @@ describe('rails', () => {
         const longer = await sim(plan(handBack), { maxIdlePhases: 5 });
         expect(selected(longer)).toEqual(['a', 'b', 'a', 'b', 'a']);
         expect(longer.result.status).toBe('done');
+        // a plan may set its own
+        expect(selected(await sim({ ...plan(handBack), maxIdlePhases: 5 }))).toHaveLength(5);
     });
 
     describe('the combat flag left up by a fight that is over', () => {

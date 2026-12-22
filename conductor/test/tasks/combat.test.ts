@@ -282,7 +282,7 @@ describe('combat: fighting', () => {
         expect(r.result.reason).toMatch(/^fight: Chicken is level 20, above the limit \d+$/);
     });
 
-    test('a fight that never ends fails after 90 s of game time', async () => {
+    test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {
         // HP flickers so the watchdog sees progress; the chicken never dies.
         const r = await simulate(combat, {
             params: PARAMS,
@@ -290,10 +290,20 @@ describe('combat: fighting', () => {
                 .series(10, (w, i) => (i >= 2 ? w.fighting(CHICKEN) : w))
                 .concat(coop.fighting(CHICKEN).series(300, (w, i) => w.tick(10 + i).player({ hp: 10 - (i % 2) }))),
         });
-        expect(r.result.reason).toBe('fight: fight lasted over 90s at (3231,3295)');
+        expect(r.result.reason).toBe('fight: fight lasted over 225 ticks at (3231,3295)');
         // The fight is first seen on tick 2, and checked every 15-tick slice until past 225 ticks.
         expect(r.driver.state().tick).toBe(2 + 16 * 15);
         expect(r.sends).toEqual([ATTACK]);
+    });
+
+    test('`fightTicks` lets a long fight go on for longer', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, fightTicks: 600 },
+            timeline: coop
+                .series(10, (w, i) => (i >= 2 ? w.fighting(CHICKEN) : w))
+                .concat(coop.fighting(CHICKEN).series(300, (w, i) => w.tick(10 + i).player({ hp: 10 - (i % 2) }))),
+        });
+        expect(r.result.reason).toBe('fight: fight lasted over 600 ticks at (3231,3295)');
     });
 
     test('the fight clock restarts with each kill when the next attacker is already on the bot', async () => {

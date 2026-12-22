@@ -15,6 +15,7 @@ import {
 import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk';
 import { log, type Op, send, ticks } from '../core/op';
 import { foodCount } from '../lib/interrupts';
+import { FLICK_PRAYERS, prayerFlickGuard, withoutFlick } from '../lib/prayer-flick';
 import {
     AtSchema,
     ItemSpec,
@@ -118,6 +119,12 @@ const Params = z
             .default(false)
             .describe(
                 'The interaction is the way out of danger (a ladder up from a dungeon with nothing left to eat, a cell door beside an NPC): the run may start while the bot is attacked, and at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`; `wilderness` then needs no food to start. Death still ends the run.',
+            ),
+        flick: z
+            .enum(FLICK_PRAYERS)
+            .optional()
+            .describe(
+                'A protection prayer the bot has on, flicked on the way to the target so that it drains no points (the `prayer` task switches it on before and off after).',
             ),
         minFood: z
             .number()
@@ -321,6 +328,9 @@ export default defineTask({
     allowWilderness: params => params.wilderness,
     keepGoingWithoutFood: params => params.escape,
     startInCombat: params => params.escape,
+    guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
+    // The way out of danger does not stand in it waiting for the fight to end: the next phase takes over at once.
+    handsOver: ctx => ctx.params.escape,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 
@@ -433,7 +443,7 @@ export default defineTask({
                     const label = chosen.item.optionsWithIndex.find(o => o.opIndex === opIndex)?.text;
                     if (label !== undefined && isDestructiveLabel(label)) ctx.memory.destructiveSent = true;
                 }
-                const r = yield* attempt;
+                const r = yield* ctx.params.flick ? withoutFlick(ctx.params, ctx.state(), attempt) : attempt;
                 if (r.ok) {
                     INTERACT_FAILS.clear(ctx);
                     if (ctx.params.choices.length > 0) {

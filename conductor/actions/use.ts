@@ -16,7 +16,9 @@ export const USE_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 
 const NOTHING = /nothing interesting happens/i;
 
-export type UseResult = { ok: true } | Failure<'cant-reach' | 'nothing-happened' | 'send-failed' | 'timeout'>;
+export type UseResult =
+    | { ok: true }
+    | Failure<'cant-reach' | 'nothing-happened' | 'refused' | 'send-failed' | 'timeout'>;
 
 const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
 
@@ -26,7 +28,8 @@ const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}
  * from an earlier action, does not count; with `effect` no animation counts, since a fighting player's swings are
  * animations too, and a game message matching `effect` does instead), the game moved the player (a teleporting use: Glarial's pebble on her tombstone), or a refusal message arrived.
  * Some uses (a flour bin) only swap an item, so the inventory change counts on its own. `walks` is false when
- * the use never walks the player (an item on an item), so any change of tile is the game's move.
+ * the use never walks the player (an item on an item), so any change of tile is the game's move. With `refusals` a use the
+ * server discarded (the player still delayed by the use before) ends at once as `refused`, for the caller to send again.
  */
 function* used(
     ctx: ActionContext,
@@ -35,6 +38,7 @@ function* used(
     action: BotAction,
     walks = true,
     effect?: RegExp,
+    refusals = false,
 ): Op<UseResult> {
     const label = `use ${item.name} on ${on}`;
     const before = ctx.state();
@@ -43,6 +47,8 @@ function* used(
     const sent = yield* send(action);
     if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
     const moved = movementWatch(before, !walks);
+    const refused = (s: BotWorldState) =>
+        refusals && (s.opFeedback?.opRejectedCount ?? 0) > (before.opFeedback?.opRejectedCount ?? 0);
     const w = yield* wait(
         label,
         s =>
@@ -54,13 +60,16 @@ function* used(
                 ? !!messageSince(s, cursor, effect)
                 : !!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId) ||
             inventorySignature(s) !== inventory ||
-            moved(s) !== null,
+            moved(s) !== null ||
+            refused(s),
         USE_WAIT_TICKS,
     );
     const cantReach = messageSince(w.state, cursor, CANT_REACH);
     if (cantReach) return { ok: false, reason: 'cant-reach', message: `Cannot reach ${on}` };
     const nothing = messageSince(w.state, cursor, NOTHING);
     if (nothing) return { ok: false, reason: 'nothing-happened', message: nothing };
+    if (refused(w.state) && inventorySignature(w.state) === inventory && !w.state.dialog.isOpen)
+        return { ok: false, reason: 'refused', message: `the server discarded the use of ${item.name} on ${on}` };
     if (w.kind === 'timeout') return { ok: false, reason: 'timeout', message: `Timeout using ${item.name} on ${on}` };
     return { ok: true };
 }
@@ -91,9 +100,14 @@ export const useOnLocAction = (item: InventoryItem, loc: Pick<NearbyLoc, 'name' 
     reason: `use ${item.name} on ${loc.name}`,
 });
 
-/** Uses inventory `item` on `loc` (a bucket on a fountain, ore on a furnace). */
-export function* useItemOnLoc(ctx: ActionContext, item: InventoryItem, loc: NearbyLoc): Op<UseResult> {
-    return yield* used(ctx, item, loc.name, useOnLocAction(item, loc));
+/** Uses inventory `item` on `loc` (a bucket on a fountain, ore on a furnace); `refusals` as in `used`. */
+export function* useItemOnLoc(
+    ctx: ActionContext,
+    item: InventoryItem,
+    loc: NearbyLoc,
+    { refusals = false }: { refusals?: boolean } = {},
+): Op<UseResult> {
+    return yield* used(ctx, item, loc.name, useOnLocAction(item, loc), true, undefined, refusals);
 }
 
 /** Ticks in a row with no item converted before `useEachOnLoc` gives up: longer than one cook. */

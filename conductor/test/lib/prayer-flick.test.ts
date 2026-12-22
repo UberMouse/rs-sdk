@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { type GuardOutcome, interpret } from '../../core/interpret';
-import { type Op, ticks } from '../../core/op';
+import { type Op, ticks, wait } from '../../core/op';
 import {
     FLICK_PERIOD_TICKS,
     FLICK_HOLD_TICKS,
@@ -10,6 +10,7 @@ import {
     flickAhead,
     flickInFlight,
     prayerFlickGuard,
+    withoutFlick,
     withoutReattack,
     withRetake,
 } from '../../lib/prayer-flick';
@@ -43,6 +44,30 @@ const fire = (g: ReturnType<typeof prayerFlickGuard>, s: ReturnType<typeof withP
     }
     return sent;
 };
+
+describe('withoutFlick', () => {
+    test('flicks first, then not while the interaction is on', () => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        const s = withPrayer(10);
+        const op = withoutFlick(
+            key,
+            s,
+            wait('interaction', () => false, 9),
+        );
+        const toggles: string[] = [];
+        for (let r = op.next(); !r.done;) {
+            if (r.value.type === 'wait' && r.value.label === 'interaction') break;
+            if (r.value.type === 'send' && r.value.action.type === 'togglePrayer') toggles.push(r.value.action.reason);
+            const reply = r.value.type === 'wait' ? { kind: 'timeout', state: s } : { success: true, message: 'ok' };
+            r = op.next(reply as never);
+        }
+        expect(toggles).toEqual(['Protect from Melee flick off', 'Protect from Melee flick on']);
+        expect(g.when(withPrayer(20), run)).toBe(false);
+        op.return(undefined as never);
+        expect(g.when(withPrayer(20), run)).toBe(true);
+    });
+});
 
 const fighting = (tick: number, on: number[]) => {
     const w = world()

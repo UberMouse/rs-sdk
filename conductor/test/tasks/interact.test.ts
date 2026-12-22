@@ -26,6 +26,21 @@ const coffinInWilderness = async (escape: boolean) => {
     return (await simulate(interact, { params, timeline: graveyard.series(3) })).result.reason;
 };
 
+const praying = (on: boolean) => {
+    const s = graveyard.build();
+    return {
+        ...s,
+        prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => on && i === 14) },
+    };
+};
+
+const openPraying = (on: boolean) =>
+    simulate(interact, {
+        params: { ...coffinParams, flick: 'Protect from Melee' },
+        timeline: [praying(on)],
+        react: opens,
+    });
+
 describe('interact: the interaction', () => {
     test('sends the option on the nearest match and is done on its effect', async () => {
         const r = await simulate(interact, { params: coffinParams, timeline: graveyard.series(30), react: opens });
@@ -197,6 +212,21 @@ describe('interact: guards and params', () => {
     test('an escape into the Wilderness starts with no food', async () => {
         expect(await coffinInWilderness(false)).toContain('needs');
         expect(await coffinInWilderness(true)).not.toContain('needs');
+    });
+
+    test('an escape done under attack hands the fight on; without `escape` the run is refused', async () => {
+        const start = graveyard.series(150, w => attackedFrom(w, 3));
+        const run = (escape: boolean) =>
+            simulate(interact, { params: { ...coffinParams, escape }, timeline: start, react: opens });
+        const out = await run(true);
+        expect(out.result.reason).toBe('interact: ^open$ on ^coffin$: game message "You open the coffin."');
+        expect((await run(false)).result.status).toBe('failed');
+    });
+
+    test('`flick` flicks the prayer that is on, and leaves one that is off alone', async () => {
+        const flicks = ['Protect from Melee flick off', 'Protect from Melee flick on'];
+        expect((await openPraying(true)).sends).toEqual([...flicks, 'Open Coffin']);
+        expect((await openPraying(false)).sends).toEqual(['Open Coffin']);
     });
 
     test('a Wilderness spot is refused', async () => {

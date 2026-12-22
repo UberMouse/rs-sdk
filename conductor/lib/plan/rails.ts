@@ -90,7 +90,7 @@ export class Rails {
         opts: Pick<RunPlanOptions, 'maxIdlePhases' | 'maxNoProgressDones' | 'maxWaits'>,
         first: BotWorldState,
     ) {
-        this.maxIdle = opts.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
+        this.maxIdle = opts.maxIdlePhases ?? def.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
         this.maxNoProgressDones = opts.maxNoProgressDones ?? DEFAULT_MAX_NO_PROGRESS_DONES;
         this.maxWaits = opts.maxWaits ?? DEFAULT_MAX_WAITS;
         this.xpMark = totalXp(first);

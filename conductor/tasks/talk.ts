@@ -40,6 +40,8 @@ const NO_DIALOG = missingTargetStreak('noDialog');
 const NO_LOC = missingTargetStreak('noLoc');
 const NO_NPC = missingTargetStreak('noNpc');
 // One failed use: the wait for its effect (USE_WAIT_TICKS).
+/** Uses the server discarded in a row: each use of a list can leave the player delayed (a pillar's rune, 2 ticks). */
+const USE_REFUSED = failStreak({ name: 'useRefused', limit: 10, worstTicks: 2, what: 'refused uses' });
 const USE_FAILS = failStreak({ name: 'useFails', limit: FAIL_LIMIT, worstTicks: USE_WAIT_TICKS, what: 'uses' });
 // One failed talk: the wait for the dialog to open (TALK_OPEN_TICKS).
 const TALK_FAILS = failStreak({ name: 'talkFails', limit: FAIL_LIMIT, worstTicks: TALK_OPEN_TICKS });
@@ -60,6 +62,7 @@ const SILENT = [
     CONVERSE_MAX_TICKS + PRESS_MAX_TICKS,
     TALK_FAILS,
     USE_FAILS,
+    USE_REFUSED,
     NO_DIALOG,
     NO_LOC,
     NO_NPC,
@@ -355,6 +358,8 @@ export default defineTask({
     silent: SILENT,
     // An open dialog is the way out of a fight (a kill can open one); the engine's refusal would strand it.
     startInCombat: (p, s) => p.continue && s.dialog.isOpen,
+    // It may start under attack, so it does not wait there for the fight to end: the next phase takes over.
+    handsOver: ctx => ctx.params.continue,
     // Under attack the low-hp eat would close the dialog `continue` answers (combat `stopOnDialog` leaves Morgan Le
     // Faye's choice open under Sir Mordred's attack), so the eat waits until it is answered. A level-up or unlock
     // page is not one: the dialog guard clicks it away, and an eat closing it costs nothing.
@@ -416,13 +421,15 @@ export default defineTask({
                     return;
                 }
                 NO_LOC.clear(ctx);
-                const used = yield* useItemOnLoc(ctx, item, loc);
+                const used = yield* useItemOnLoc(ctx, item, loc, { refusals: true });
                 if (used.ok) {
                     USE_FAILS.clear(ctx);
+                    USE_REFUSED.clear(ctx);
                     ctx.memory.used++;
                     yield* log(`used ${item.name} on ${loc.name}`);
                     return;
                 }
+                if (used.reason === 'refused') return USE_REFUSED.miss(ctx, used.message);
                 yield* log(`using ${item.name} on ${loc.name} failed: ${used.message}`);
                 return USE_FAILS.miss(ctx, used.message);
             },

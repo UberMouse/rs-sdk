@@ -294,6 +294,11 @@ export interface PlanDef {
      */
     settle?: boolean;
     /**
+     * Phase runs in a row that change nothing before the plan is idle and ends (default the runner's 3): raise it for a
+     * plan whose story runs several talks on one tile.
+     */
+    maxIdlePhases?: number;
+    /**
      * Items the plan expects held when it starts and does not fetch itself (pack plus worn). Checked once, before any
      * phase: a short one ends the plan `failed` with `plan needs 1 Pot (held 0), 12 Nails (held 0)`. Not `requires`,
      * as the plan consumes them. `needsUnless` is the restart gate: when it holds at the start (the quest already

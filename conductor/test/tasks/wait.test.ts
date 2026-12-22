@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { TICK_MS } from '../../lib/util';
 import wait, { MAX_WAIT_TICKS } from '../../tasks/wait';
 import { simulate } from '../simulate';
-import { world } from '../world';
+import { attackedFrom, world } from '../world';
 
 /** The bot standing still with nothing going on. */
 const still = world().player({ hp: 10 });
@@ -29,6 +29,7 @@ describe('wait', () => {
             ticks: MAX_WAIT_TICKS,
             orFail: false,
             handOver: false,
+            inFight: false,
         });
     });
 
@@ -55,6 +56,13 @@ describe('wait', () => {
         expect(handed.result.durationMs).toBe(5 * TICK_MS);
         const settled = await simulate(wait, { params: { ticks: 5 }, timeline: start });
         expect(settled.result.reason).toStartWith('wait: waited 5 ticks; fight settled');
+    });
+
+    test('with `inFight` it may start under attack, without it not', async () => {
+        const hit = [attackedFrom(still, 3).build()];
+        const run = (inFight: boolean) => simulate(wait, { params: { ticks: 3, inFight }, timeline: hit });
+        expect((await run(true)).result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
+        expect((await run(false)).result).toMatchObject({ status: 'failed', code: 'under-attack' });
     });
 
     test('the death guard still ends a wait', async () => {

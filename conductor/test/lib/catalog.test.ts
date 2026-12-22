@@ -154,7 +154,9 @@ describe('listCatalog', () => {
         expect(lines).toHaveLength(names.length + 1);
         names.forEach((name, i) => expect(lines[i]!.startsWith(`${name}: `)).toBe(true));
         expect(lines).toContain(
-            'wait: ' + (await loadTask('wait')).description.split('. ')[0] + '. (params: ticks, orFail, handOver)',
+            'wait: ' +
+                (await loadTask('wait')).description.split('. ')[0] +
+                '. (params: ticks, orFail, handOver, inFight)',
         );
         expect(lines.at(-1)).toContain('--list <task> [<task>...]');
         expect(lines.at(-1)).toContain('--list --all');

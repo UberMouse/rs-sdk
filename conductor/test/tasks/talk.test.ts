@@ -3,6 +3,8 @@ import type { BotAction } from '../../../sdk/types';
 import { MAX_CLICKS } from '../../actions/talk';
 import { stepBudgetTicks } from '../../lib/task';
 import { CONVERSE_MAX_TICKS, TALK_OPEN_TICKS } from '../../actions/talk';
+import { USE_WAIT_TICKS } from '../../actions/use';
+import { TICK_MS } from '../../lib/util';
 import talk from '../../tasks/talk';
 import { type Page, dialogScript } from '../dialog-script';
 import { fakePaths } from '../paths';
@@ -154,7 +156,8 @@ describe('talk: continue an open dialog', () => {
             react: dialogScript(CRATE_PAGES, () => false, 1).react,
         });
         expect(r.result.status).toBe('done');
-        expect(r.result.reason).toStartWith('continue-dialog: continued the open dialog, 2 choices made');
+        // and it does not stand there waiting for the fight to end
+        expect(r.result.reason).toBe('continue-dialog: continued the open dialog, 2 choices made');
     });
 
     // maxHp 40: the eat window is below 20, the hold's floor is 10.
@@ -423,6 +426,24 @@ describe('talk: using items', () => {
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe('finish: used 2 items on cauldron of thunder');
         expect(r.sends).toEqual(['use Raw beef on Cauldron of Thunder', 'use Raw chicken on Cauldron of Thunder']);
+    });
+
+    test('a use the server discarded, the bot delayed by the one before, is sent again at once', async () => {
+        let uses = 0;
+        const r = await simulate(talk, {
+            params,
+            timeline: cauldron.series(60),
+            react: (a, s) => {
+                if (a.type !== 'useItemOnLoc' || ++uses !== 2) return consumed(a, s as never);
+                return t => ({
+                    ...t,
+                    opFeedback: { ...t.opFeedback!, opRejectedCount: (t.opFeedback?.opRejectedCount ?? 0) + 1 },
+                });
+            },
+        });
+        expect(r.result.reason).toBe('finish: used 2 items on cauldron of thunder');
+        expect(uses).toBe(3);
+        expect(r.result.durationMs).toBeLessThan(USE_WAIT_TICKS * TICK_MS);
     });
 
     test('a use that opens a message box: its pages are clicked through before the run is done', async () => {

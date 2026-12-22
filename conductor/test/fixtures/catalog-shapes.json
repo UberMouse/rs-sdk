@@ -414,6 +414,12 @@
                 "minimum": 1,
                 "maximum": 9007199254740991
             },
+            "fightTicks": {
+                "default": 225,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+            },
             "handOver": {
                 "default": false,
                 "type": "boolean"
@@ -1148,6 +1154,10 @@
             "escape": {
                 "default": false,
                 "type": "boolean"
+            },
+            "flick": {
+                "type": "string",
+                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
             },
             "minFood": {
                 "default": 3,
@@ -2237,6 +2247,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "flick": {
+                "type": "string",
+                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
+            },
             "wilderness": {
                 "default": false,
                 "type": "boolean"
@@ -2268,6 +2282,10 @@
                 "type": "boolean"
             },
             "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
+            "inFight": {
                 "default": false,
                 "type": "boolean"
             }

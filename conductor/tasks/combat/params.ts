@@ -52,6 +52,8 @@ const DEFAULT_EAT_BELOW = 0.6;
 /** How long one fight may last before it counts as stuck (a chicken dies in a handful of ticks). */
 export const FIGHT_TIMEOUT_MS = 90_000;
 export const FIGHT_TIMEOUT_TICKS = Math.ceil(FIGHT_TIMEOUT_MS / TICK_MS);
+/** The most `fightTicks` allows: 300 Hitpoints at half a point a tick. */
+export const FIGHT_TICKS_MAX = 600;
 /** Each wait for the kill is this long (6 s); the fight timeout is checked between them. */
 export const FIGHT_SLICE_TICKS = Math.ceil(6_000 / TICK_MS);
 /**
@@ -411,6 +413,13 @@ export const Params = z
             .describe(
                 'End the run `done` (code `time-up`) after this many ticks, fight or no fight: a bound on a finishing fight.',
             ),
+        fightTicks: z
+            .number()
+            .int()
+            .min(1)
+            .max(FIGHT_TICKS_MAX)
+            .default(FIGHT_TIMEOUT_TICKS)
+            .describe('The longest one fight may last before the run fails: raise it for a boss and a weak weapon.'),
         handOver: z
             .boolean()
             .default(false)

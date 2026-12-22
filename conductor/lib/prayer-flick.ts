@@ -83,6 +83,23 @@ export function* withoutReattack<T>(key: object, op: Op<T>): Op<T> {
     }
 }
 
+/** The runs with an op sent and pending (`withoutFlick`), keyed as `lastFired`. */
+const pending = new WeakSet<object>();
+
+/**
+ * Runs `op`, one interaction, flicking just before it and not while it is on: a prayer click drops a pending op. The
+ * drain timer gives it 5 ticks free; a longer one (a walk to the target) costs a point or so.
+ */
+export function* withoutFlick<T>(key: object, s: BotWorldState, op: Op<T>): Op<T> {
+    yield* flickAhead(key, s);
+    pending.add(key);
+    try {
+        return yield* op;
+    } finally {
+        pending.delete(key);
+    }
+}
+
 /** The ground item each run is taking (`withRetake`), keyed as `lastFired`. */
 const taking = new WeakMap<object, GroundItem>();
 
@@ -181,6 +198,7 @@ export function prayerFlickGuard(
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.
         when: s =>
+            !pending.has(key) &&
             s.tick - (lastFired.get(key) ?? -Infinity) >= (taking.has(key) ? FLICK_HOLD_TICKS : FLICK_PERIOD_TICKS) &&
             anyOn(s) &&
             clear(s),

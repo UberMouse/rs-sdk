@@ -25,8 +25,6 @@ import {
     DIALOG_LAG_TICKS,
     DROP_LAG_TICKS,
     FIGHT_SLICE_TICKS,
-    FIGHT_TIMEOUT_MS,
-    FIGHT_TIMEOUT_TICKS,
     LEVEL_UP_WAIT_TICKS,
     NO_AMMO_GRACE_TICKS,
     NO_FREE_REACHABLE,
@@ -168,9 +166,9 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
         ctx.memory.noAmmoSinceTick = since;
         if (now - since > NO_AMMO_GRACE_TICKS) return { fail: `out of ${ammo}` };
     } else ctx.memory.noAmmoSinceTick = null;
-    if (now - startedAt > FIGHT_TIMEOUT_TICKS) {
+    if (now - startedAt > ctx.params.fightTicks) {
         const p = state.player;
-        return { fail: `fight lasted over ${FIGHT_TIMEOUT_MS / 1000}s at (${p?.worldX},${p?.worldZ})` };
+        return { fail: `fight lasted over ${ctx.params.fightTicks} ticks at (${p?.worldX},${p?.worldZ})` };
     }
     ctx.memory.fought = true;
     noteEngaged(ctx, state);
