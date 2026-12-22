@@ -5,6 +5,8 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
+import { FAILED_IN_A_ROW_CODE } from './route';
+
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
     status: string;
@@ -203,7 +205,8 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
         // What the route's ledger refuses costs a rerun nothing.
-        if (kind === 'put-off' && futile >= PUT_OFF_TRIES) {
+        // Legs that failed one after another leave others to play: those are tried until the ledger refuses the bad ones.
+        if (kind === 'put-off' && result?.stop.code !== FAILED_IN_A_ROW_CODE && futile >= PUT_OFF_TRIES) {
             d.ping(`nothing left to play until this is fixed: ${reason}`);
             await pause(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
             continue;
