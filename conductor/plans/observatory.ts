@@ -64,8 +64,7 @@ export default questSteps(ID, {
         'Observatory Quest: the Professor, planks, bronze bar, molten glass, the dungeon (keep key chest, gate, lens mould sack), the lens, the telescope.',
     // Handed to the Professor in turn; no phase gets them (planks: the Mort'ton building store or a sawmill; molten glass: a
     // furnace with soda ash and a bucket of sand), so a pack without them is refused here and not at the third handing.
-    kit: [{ item: 'Bronze bar' }],
-    needs: [{ item: 'Plank', count: 3 }, { item: 'Molten glass' }],
+    needs: [{ item: 'Plank', count: 3 }, { item: 'Bronze bar' }, { item: 'Molten glass' }],
     needsUnless: begun(ID),
     fails: { max: 3 },
     // The quest tab, the parts of the telescope in the pack, the professor's word and the place: the bank cycle is no progress.
