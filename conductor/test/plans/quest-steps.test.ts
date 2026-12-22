@@ -885,3 +885,23 @@ describe('fremennik-trials excerpt', () => {
         got.forEach(p => expect(VIEWS.some(v => p.when?.(v))).toBe(true));
     });
 });
+
+const rail = async (name: string) => {
+    const { default: plague } = await import('../../plans/plague-city');
+    const p = plague.phases.find(ph => ph.name === name)!;
+    return { onFail: p.onFail, maxFails: p.maxFails };
+};
+
+describe('plague-city rails', () => {
+    test('a climb refused because the manhole closed hands back to the opening step', async () => {
+        expect(await rail('manhole-down')).toEqual({ onFail: 'continue', maxFails: 4 });
+    });
+    test('the last talk walks into the house, where Edmond may have shut himself in', async () => {
+        const { default: plague } = await import('../../plans/plague-city');
+        const finish = plague.phases.find(ph => ph.name === 'finish')!;
+        expect(finish.params).toMatchObject({ at: { x: 2572, z: 3333, tolerance: 1 } });
+    });
+    test("a failed click through Alrena's dialog is talked again", async () => {
+        expect(await rail('alrena')).toEqual({ onFail: 'retry', maxFails: 3 });
+    });
+});

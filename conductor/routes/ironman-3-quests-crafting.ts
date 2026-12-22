@@ -4,7 +4,6 @@ import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
-import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 export default defineRoute({
@@ -65,28 +64,21 @@ export default defineRoute({
             skip: 'plank, bronze bar and molten glass have no iron-man source in any plan (observatory-start save only)',
             until: v => v.questDone('itgronigen'),
         },
+        // Murder Mystery is left out: 1,093 ticks for 35k Crafting XP that flax pays in 543, and it unlocks nothing.
         {
-            name: 'murder-mystery',
-            plan: 'murder-mystery',
-            // jungle-potion ends on Karamja: buy the flour Pot there if none is left, then take the ferry home
+            name: 'crafting80',
+            plan: 'crafting80',
+            // jungle-potion ends on Karamja: take the ferry home first
             prep: [
-                {
-                    name: 'pot-karamja',
-                    task: shop,
-                    params: { npc: 'Jiminua', at: { x: 2767, z: 3122 }, buy: [{ item: 'Pot', count: 1 }] },
-                    until: v => v.questDone('murder') || v.inv('Pot') > 0 || (v.bank('Pot') ?? 0) > 0 || !onKaramja(v),
-                    maxTicks: 800,
-                },
                 {
                     name: 'ferry-home',
                     plan: 'karamja-home',
-                    until: v => v.questDone('murder') || !onKaramja(v),
+                    until: v => v.level('Crafting') >= 80 || !onKaramja(v),
                     maxTicks: 1_500,
                 },
             ],
-            until: v => v.questDone('murder'),
-            maxTicks: 1_500,
+            until: v => v.level('Crafting') >= 80,
+            maxTicks: 20_000, // est 8,400
         },
-        { name: 'crafting80', plan: 'crafting80', until: v => v.level('Crafting') >= 80, maxTicks: 20_000 }, // est 8,400
     ],
 });

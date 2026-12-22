@@ -30,6 +30,8 @@ export default defineRoute({
             // the coins are spent by melee40's scimitar and tools-food's axe, so the scimitar or Attack 40 stands for them
             until: v =>
                 v.level('Thieving') >= 40 &&
+                v.level('Fishing') >= 20 &&
+                v.level('Cooking') >= 25 &&
                 (v.inv('Coins') >= 700 || v.held('Steel scimitar') > 0 || v.level('Attack') >= 40),
             maxTicks: 3_500, // measured 1,090 + ~400 for the coins
         },

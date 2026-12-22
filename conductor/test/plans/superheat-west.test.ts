@@ -44,6 +44,13 @@ describe('superheat-banked-west', () => {
     test('with ore and natures it casts', () => {
         expect(first(west, view({ inv: ore }))).toBe('cast');
     });
+    test('ore held while the natures are banked goes to the bank, unless there are none to take', () => {
+        const held = { 'Iron ore': 10, Hammer: 1 };
+        expect(first(west, view({ inv: held, bank: { 'Nature rune': 30 }, at: bankSpot }))).toBe('bank');
+        expect(first(west, view({ inv: held, at: bankSpot }))).toBe('bank');
+        expect(first(east, view({ inv: held, bank: { 'Nature rune': 30 }, at: bankSpot }))).toBe('bank');
+        expect(first(west, view({ inv: held, bank: { 'Nature rune': 0 }, at: bankSpot }))).toBeUndefined();
+    });
     test('with five bars it walks to the anvil, then smiths there', () => {
         const bars = { 'Iron bar': 25, Hammer: 1, 'Nature rune': 5 };
         expect(first(west, view({ inv: bars, at: bankSpot }))).toBe('to-anvil');

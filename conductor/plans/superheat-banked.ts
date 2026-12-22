@@ -46,7 +46,10 @@ export default definePlan({
                 keep: ['Hammer', 'Nature rune'],
                 take: [upTo('Nature rune', NATURES), { item: 'Iron ore', count: 25 }],
             },
-            v => v.inv('Iron ore') === 0 && v.inv('Iron bar') < 5,
+            // Also with ore held and the natures banked (the state an ore leg can leave): deposit it, take both.
+            v =>
+                (v.inv('Iron ore') === 0 || (v.inv('Nature rune') === 0 && v.bank('Nature rune') !== 0)) &&
+                v.inv('Iron bar') < 5,
         ),
     ],
 });

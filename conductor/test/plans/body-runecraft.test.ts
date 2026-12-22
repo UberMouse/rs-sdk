@@ -12,6 +12,12 @@ const view = (inv: Record<string, number>, runecraft = 60, worn = [PICK], runs =
         worn: (n: string) => (worn.includes(n) ? 1 : 0),
         level: () => runecraft,
         runs: () => runs,
+        state: {
+            inventory: Object.keys(inv)
+                .filter(name => inv[name]! > 0)
+                .map(name => ({ name })),
+            skills: [{ name: 'Runecraft', experience: 1234 }],
+        },
     }) as unknown as PlanView;
 /** What the bank phase withdraws plainly: a bank without it fails the plan. */
 const mustHave = (v: PlanView) => {
@@ -52,6 +58,20 @@ describe('body-runecraft', () => {
     test('the bank phase must find whatever a trip lacks', () => {
         const everything = [PICK, 'Air talisman', 'Body talisman', 'Water rune', 'Air rune', 'Law rune'];
         expect(mustHave(view({}, 1, [])).sort()).toEqual(everything.sort());
+    });
+
+    test('the weapon the pickaxe replaced is banked before the loop, not with essence held', () => {
+        const loop = { ...RUNES, 'Body talisman': 1, 'Mithril scimitar': 1 };
+        expect(first(view(loop))).toBe('bank');
+        expect(first(view({ ...loop, 'Rune essence': 23 }))).toBe('body');
+        const params = plan.phases.find(p => p.name === 'bank')!.params as (v: PlanView) => {
+            depositAllExcept: string[];
+        };
+        expect(params(view(loop)).depositAllExcept).not.toContain('Mithril scimitar');
+    });
+
+    test('its progress is the Runecraft XP, so teleport trips are not a stall', () => {
+        expect(plan.progress!(view({}))).toBe(1234);
     });
 
     test('runes short of a trip send it to the bank, but not with essence held', () => {

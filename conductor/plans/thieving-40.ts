@@ -15,7 +15,10 @@ const food = ['Shrimps', 'Bread'];
 // the Al Kharid toll (10 gp each way, twice) for melee40 and tools-food, with a margin. Measured 2026-12-21: Thieving 40
 // alone leaves 371 coins, which left tools-food's buy-rod with 3.
 const COINS_AFTER = 700;
-const enough = (v: PlanView) => v.level('Thieving') >= 40 && v.inv('Coins') >= COINS_AFTER;
+const robbed = (v: PlanView) => v.level('Thieving') >= 40 && v.inv('Coins') >= COINS_AFTER;
+// tools-food, two legs on, requires these; netting and cooking the food trains them.
+const fed = (v: PlanView) => v.level('Fishing') >= 20 && v.level('Cooking') >= 25;
+const enough = (v: PlanView) => robbed(v) && fed(v);
 const alKharidBank = place('bank:al-kharid-bank');
 const { x: bankX, z: bankZ } = alKharidBank.stand;
 const kept = ['Coins', 'Small fishing net', 'Bronze axe', 'Bronze pickaxe', 'Tinderbox', 'Shrimps', 'Bread'];
@@ -47,8 +50,8 @@ export default definePlan({
             { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 6 }, food },
             {
                 name: 'warriors',
-                when: v => v.level('Thieving') >= 25 && v.runs('bank') > 0 && v.inv('Shrimps') >= 8,
-                until: v => enough(v) || (v.inv('Shrimps') === 0 && v.inv('Bread') === 0),
+                when: v => v.level('Thieving') >= 25 && v.runs('bank') > 0 && v.inv('Shrimps') >= 8 && !robbed(v),
+                until: v => robbed(v) || (v.inv('Shrimps') === 0 && v.inv('Bread') === 0),
             },
         ),
         phase(
@@ -61,7 +64,8 @@ export default definePlan({
             { method: 'net', area: { x: 3268, z: 3148, radius: 5 }, onFull: 'stop' },
             {
                 name: 'net',
-                when: v => v.level('Thieving') >= 25 && v.runs('bank') > 0 && v.inv('Shrimps') < 8,
+                when: v =>
+                    v.level('Thieving') >= 25 && v.runs('bank') > 0 && (v.inv('Shrimps') < 8 || (robbed(v) && !fed(v))),
                 until: v => v.inv('Raw shrimps') >= 14,
                 // Level 14 scorpions roam the river bank: a run one breaks up is tried again (after `flee-scorpion`), up to
                 // three in a row.

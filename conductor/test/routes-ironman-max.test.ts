@@ -1,0 +1,203 @@
+// Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
+// spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
+import { describe, expect, test } from 'bun:test';
+import { type LegSpec, routeView } from '../lib/route';
+import type { PlanDef } from '../lib/plan';
+import { loadRoute } from '../lib/run-cli';
+import { REPO_ROOT } from '../lib/env';
+import { MAX_XP, xpForLevel } from '../lib/xp';
+import alch from '../plans/alch-platebodies';
+import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
+import { goutweedFish, naturesWanted, oreNeed, runecraftRunes, slayerFish } from '../plans/lib/ironman';
+import { runesShort } from '../plans/lib/guild-runes';
+import plagueKit from '../plans/plague-kit';
+import slayerSupplies from '../plans/slayer-supplies';
+import bodyTalisman from '../plans/body-talisman';
+import { type World, world } from './world';
+
+const SKILLS = [
+    'Attack',
+    'Defence',
+    'Strength',
+    'Hitpoints',
+    'Ranged',
+    'Prayer',
+    'Magic',
+    'Cooking',
+    'Woodcutting',
+    'Fletching',
+    'Fishing',
+    'Firemaking',
+    'Crafting',
+    'Smithing',
+    'Mining',
+    'Herblore',
+    'Agility',
+    'Thieving',
+    'Slayer',
+    'Runecraft',
+];
+
+const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({}));
+const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
+const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpForLevel(level));
+const view = (w: World, banked: Record<string, number> = {}) =>
+    routeView(w.build(), new Map(Object.entries({ Coins: 0, ...banked })));
+const picks = (plan: PlanDef, w: World, banked: Record<string, number> = {}) =>
+    plan.phases.filter(p => !p.when || p.when({ ...view(w, banked), runs: () => 0 })).map(p => p.name);
+
+const { def } = await loadRoute('ironman', REPO_ROOT);
+const specs = new Map<string, LegSpec>(def.legs.map(l => [l.name, l]));
+const met = (leg: string, w: World, banked: Record<string, number> = {}) => specs.get(leg)!.until(view(w, banked));
+
+test('Magic is trained before Lost City, which takes Magic 31 and the Guild door later takes 66', () => {
+    const order = def.legs.map(l => l.name);
+    expect(order.indexOf('magic-to-66-blast')).toBeLessThan(order.indexOf('lost-city'));
+    expect(order.indexOf('magic-to-66-blast')).toBeGreaterThanOrEqual(0);
+});
+
+test('every one of the 20 skills has a leg that ends only at 99', () => {
+    const unmetBelow = SKILLS.filter(
+        skill => !def.legs.some(l => l.until(view(atMax())) && !l.until(view(at(atMax(), skill, 98)))),
+    );
+    expect(unmetBelow).toEqual([]);
+});
+
+/** The account parts 1-5 leave: combat at 99, the quests of parts 3 and 4 done. */
+const afterPart5 = () =>
+    ['Magic', 'Smithing', 'Mining', 'Herblore', 'Slayer', 'Runecraft'].reduce(
+        (w, s) => at(w, s, { Magic: 66, Smithing: 87, Mining: 53, Herblore: 46 }[s] ?? 1),
+        atMax(),
+    );
+
+describe('what is still needed', () => {
+    test('ore and natures follow the XP left', () => {
+        const v = view(afterPart5());
+        expect(oreNeed(v)).toBeGreaterThan(700);
+        expect(naturesWanted(v)).toBe(oreNeed(v) + 170);
+        expect(oreNeed(view(atMax()))).toBe(0);
+    });
+    test('the goutweed trips eat fewer Swordfish the nearer Herblore is to 99', () => {
+        expect(goutweedFish(view(afterPart5()))).toBe(200);
+        expect(goutweedFish(view(at(afterPart5(), 'Herblore', 95)))).toBeLessThan(80);
+        expect(goutweedFish(view(atMax()))).toBe(0);
+    });
+    test('goutweed-food counts Swordfish only, the one fish the potions plan eats', () => {
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 200 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 80, Shark: 300 })).toBe(false);
+    });
+    test('Slayer fish and Runecraft runes shrink as the XP arrives', () => {
+        expect(slayerFish(view(afterPart5()))).toBe(500);
+        expect(slayerFish(view(at(afterPart5(), 'Slayer', 90)))).toBeLessThan(400);
+        expect(slayerFish(view(atMax()))).toBe(0);
+        const whole = runecraftRunes(view(afterPart5()));
+        expect(whole).toBeGreaterThanOrEqual(660);
+        expect(runecraftRunes(view(at(afterPart5(), 'Runecraft', 90)))).toBeLessThan(whole / 1.5);
+    });
+});
+
+const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
+
+describe('a leg stays met once a later leg has spent its stock', () => {
+    test('the Magic coins, pickaxe, runes and ore once superheating is done', () => {
+        for (const leg of ['coins', 'buy-pickaxe', 'guild-runes', 'iron-ore-khazard'])
+            expect(met(leg, done())).toBe(true);
+    });
+    test('the coins count the pickaxe bought, and the natures bought stand for them', () => {
+        const w = afterPart5();
+        expect(met('coins', w, { Coins: 230_000 })).toBe(false);
+        expect(met('coins', w, { Coins: 230_000, 'Rune pickaxe': 1 })).toBe(true);
+        expect(met('coins', w, { 'Nature rune': 2000 })).toBe(true);
+    });
+    test('the herb legs once Herblore is 99', () => {
+        const w = at(afterPart5(), 'Herblore', 99);
+        for (const leg of ['goutweed-food', 'herblore-99']) expect(met(leg, w)).toBe(true);
+    });
+    test('Slayer food and supplies once Slayer is begun or done', () => {
+        expect(met('slayer-food', atMax())).toBe(true);
+        expect(met('slayer-supplies', at(afterPart5(), 'Slayer', 2))).toBe(true);
+        expect(met('slayer-supplies', afterPart5())).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { Rope: 8, 'Shantay pass': 8 })).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { Rope: 8, 'Shantay pass': 8, 'Law rune': 100 })).toBe(true);
+        const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
+        expect(gate(view(afterPart5(), { 'Law rune': 99 }))).toBe(false);
+        expect(gate(view(afterPart5(), { 'Law rune': 100 }))).toBe(true);
+    });
+    test('the law runes, the talisman and the quest kit once their work is done', () => {
+        const w = at(afterPart5(), 'Runecraft', 99);
+        for (const leg of ['rc-coins', 'rc-runes', 'body-talisman', 'body-runecraft-99'])
+            expect(met(leg, w)).toBe(true);
+        expect(met('plague-kit', afterPart5().quests({ elena: 'started' }))).toBe(true);
+        expect(met('read-scroll', afterPart5().quests({ elena: 'done' }))).toBe(true);
+        expect(met('read-scroll', afterPart5().quests({ elena: 'done' }).inv('A magic scroll', 1, { id: 1505 }))).toBe(
+            false,
+        );
+    });
+    test('a fresh account after part 5 starts part 6 at the coins', () => {
+        expect(met('magic-to-66-blast', afterPart5())).toBe(true);
+        expect(met('coins', afterPart5())).toBe(false);
+    });
+});
+
+test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
+    const prep = legNamed('death-plateau').prep![0]!;
+    const rich = afterPart5().inv('Coins', 57_000, { id: 995 });
+    expect(prep.until(view(rich))).toBe(false);
+    expect(prep.until(view(afterPart5()))).toBe(true);
+    expect(prep.until(view(afterPart5().inv('Tuna', 2, { id: 361 })))).toBe(false);
+    expect(prep.until(view(rich.quests({ death: 'started' })))).toBe(true);
+});
+
+describe('guild runes', () => {
+    test('only the shortfall is bought, and nothing once it is held', () => {
+        const short = Object.fromEntries(
+            runesShort(view(afterPart5(), { 'Law rune': 100 }), FIRST_VISIT).map(r => [r.item, r.count]),
+        );
+        expect(short['Law rune']).toBe(300);
+        expect(picks(guildIronman, afterPart5(), {})[0]).toBe('to-store');
+        expect(picks(guildIronman, afterPart5(), { Coins: 200_000 })[0]).toBe('bank-coins');
+    });
+    test('in the store with coins it buys', () => {
+        const w = afterPart5()
+            .inv('Coins', 100_000, { id: 995 })
+            .player({ at: { x: 2595, z: 3088, level: 1 } });
+        expect(picks(guildIronman, w)[0]).toBe('buy');
+    });
+});
+
+describe('stock plans', () => {
+    test('slayer-supplies withdraws coins, then buys at the shop, then banks', () => {
+        const w = afterPart5();
+        expect(picks(slayerSupplies, w, { Coins: 5000 })[0]).toBe('coins');
+        const rich = w.inv('Coins', 2000, { id: 995 });
+        expect(picks(slayerSupplies, rich)[0]).toBe('buy-rope');
+        const bought = rich.inv('Rope', 1, { id: 954 });
+        expect(picks(slayerSupplies, bought, { Rope: 7, 'Shantay pass': 8, 'Law rune': 100 })).toContain('stash');
+        expect(slayerSupplies.until!(view(w, { Rope: 8, 'Shantay pass': 8, 'Law rune': 100 }))).toBe(true);
+    });
+    test('nothing banked twice: a banked count is never bought again', () => {
+        expect(
+            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { Rope: 8, 'Law rune': 100 })[0],
+        ).toBe('buy-shantay-pass');
+    });
+});
+
+describe('gathering plans', () => {
+    test('body-talisman banks without food and kills guards with it', () => {
+        expect(picks(bodyTalisman, afterPart5())[0]).toBe('bank');
+        expect(picks(bodyTalisman, afterPart5().inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
+    });
+    test('plague-kit fetches first, then shops for what is short', () => {
+        expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');
+        const paid = afterPart5().inv('Coins', 500, { id: 995 });
+        expect(picks(plagueKit, paid)).toEqual(
+            expect.arrayContaining(['buckets-varrock', 'rope', 'snape', 'to-funch']),
+        );
+    });
+    test('alch casts while platebodies and natures are held, else banks', () => {
+        const w = afterPart5().inv('Iron platebody', 1, { id: 1115 }).inv('Nature rune', 5, { id: 561 });
+        expect(picks(alch, w)[0]).toBe('alch');
+        expect(picks(alch, afterPart5(), { 'Iron platebody': 100, 'Nature rune': 100 })[0]).toBe('bank');
+        expect(alch.until!(view(afterPart5()))).toBe(true);
+    });
+});

@@ -21,6 +21,10 @@ const PARTS = [
     'ironman-3-quests-crafting',
     'ironman-4-unlocks',
     'ironman-5-ranged-prayer',
+    'ironman-6-magic-smithing',
+    'ironman-7-herblore',
+    'ironman-8-slayer',
+    'ironman-9-runecraft',
 ];
 
 /** A new account off Tutorial Island (server/content/scripts/tutorial/scripts/tutorial.rs2, `tutorial_complete`). */
@@ -57,11 +61,9 @@ const FRESH: Account = {
 const C5FRESH = 'measured on c5fresh, 2026-12-21';
 const SUPPLIES: Record<string, Supply> = {
     'thieving-40': {
-        // tools-food requires these; the net phase nets and cooks 14 shrimps, but the leg's until does not ask them
-        levels: { Fishing: 20, Cooking: 25 },
         // the coins its plan ends with (the leg's until takes the scimitar instead), and the feathers it has banked
         upTo: { Coins: 700, Feather: 135 },
-        source: `plan thieving-40's net and cooking phases and COINS_AFTER; the feathers ${C5FRESH}`,
+        source: `plan thieving-40's COINS_AFTER; the feathers ${C5FRESH}`,
     },
     thieving99: { items: { Coins: 60_000 }, source: C5FRESH },
     'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
@@ -69,6 +71,32 @@ const SUPPLIES: Record<string, Supply> = {
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
     'knight-coins': { upTo: { Coins: 190_000 }, source: "IRONMAN_COINS, the plan's end (plans/knight-coins.ts)" },
+    'prayer-99': { levels: { Hitpoints: 85 }, source: 'Ranged 99 alone pays 4.3M Hitpoints XP' },
+    'guild-runes': {
+        upTo: {
+            'Nature rune': 800,
+            'Law rune': 400,
+            'Water rune': 300,
+            'Air rune': 1_500,
+            'Fire rune': 150,
+            'Earth rune': 150,
+        },
+        source: 'plan guild-runes-ironman: tops up to these',
+    },
+    'iron-ore-khazard': { upTo: { 'Iron ore': 700 }, source: 'plan iron-ore-ironman: the ore still to superheat' },
+    'superheat-magic-smithing-99': {
+        upTo: { 'Iron platebody': 120 },
+        source: 'the platebodies the ore is forged into',
+    },
+    'rc-runes': {
+        upTo: { 'Law rune': 600, 'Water rune': 600, 'Air rune': 600 },
+        source: 'plan guild-runes-rc: tops up to the trips left',
+    },
+    'plague-kit': {
+        items: { Bucket: 4, 'Bucket of milk': 1, 'Chocolate dust': 1, 'Snape grass': 1, Rope: 1 },
+        source: 'plan plague-kit: shops and the Snape grass spawns',
+    },
+    'plague-city': { items: { 'A magic scroll': 1 }, source: "the quest's reward, read in the next leg" },
 };
 
 /** Gaps being fixed, by `<leg>: <need>`, with why each is still here. Remove an entry once the route supplies it. */
@@ -149,7 +177,7 @@ test('the tutorial leg is met anywhere off Tutorial Island', async () => {
     expect(await met('ironman-1-start', 'skip-tutorial', world().player({ at: { x: 3094, z: 3107 } }))).toBe(false);
 });
 
-test('ironman is the five parts in order', async () => {
+test('ironman is the nine parts in order', async () => {
     expect(await legNames('ironman')).toEqual((await Promise.all(PARTS.map(legNames))).flat());
 });
 
@@ -199,7 +227,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
 
     test('thieving-40: the coins spent on the scimitar', async () => {
-        const w = low().skill('Thieving', 41).inv('Coins', 300);
+        const w = low().skill('Thieving', 41).skill('Fishing', 20).skill('Cooking', 25).inv('Coins', 300);
         expect(await met('ironman-1-start', 'thieving-40', w)).toBe(false);
         expect(
             await met(

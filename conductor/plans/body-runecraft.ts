@@ -19,6 +19,8 @@ const airNext = (v: PlanView) => v.level('Runecraft') < LOOP_ALTARS.body.level;
 /** The body talisman rides along on the two air trips: it costs them an essence each, a bank trip after them more. */
 const talismans = (v: PlanView) => (airNext(v) ? ['Air talisman', 'Body talisman'] : ['Body talisman']);
 const runes = TRIP_RUNES.map(({ name, count }) => ({ item: name, count }));
+/** What the loop's pack may hold; the Air talisman is banked or dropped by its own rules. */
+const kept = [PICK, 'Air talisman', 'Body talisman', ...TRIP_RUNES.map(r => r.name)];
 /**
  * Not while essence is held: that is the middle of a trip, which the loop finishes. An Air talisman brought in past its
  * level goes to the bank; one used on the way there is dropped (drop-air-talisman), as a bank trip costs more than it.
@@ -28,11 +30,15 @@ const needsBank = (v: PlanView) =>
     (v.held(PICK) === 0 ||
         talismans(v).some(t => v.inv(t) === 0) ||
         runes.some(r => v.inv(r.item) < r.count) ||
-        (!airNext(v) && v.runs('air') === 0 && v.inv('Air talisman') > 0));
+        (!airNext(v) && v.runs('air') === 0 && v.inv('Air talisman') > 0) ||
+        // Anything else held costs an essence a trip, the weapon the pickaxe replaced above all.
+        v.state.inventory.some(i => !kept.includes(i.name)));
 
 export default definePlan({
     name: 'body-runecraft',
     rateSkill: 'Runecraft',
+    // Teleport trips bring the bot back to the same tiles: XP is what moves, or the watchdog reads a stall every 8 minutes.
+    progress: v => v.state.skills.find(s => s.name === 'Runecraft')?.experience ?? 0,
     description: 'Runecraft by teleports: Cromperty -> essence -> Falador Teleport -> Body altar -> Ardougne Teleport',
     requires: {
         'Rune Mysteries done (the essence mine)': v => v.questDone('runemysteries'),

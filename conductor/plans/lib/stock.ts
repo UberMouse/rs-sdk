@@ -1,0 +1,92 @@
+// A plan that buys what the bank is short of from default shop stock and banks it: each item from its own shop, the
+// coins from the bank. A count already banked is never bought again.
+import { definePlan, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { place } from '@conductor/lib/places';
+import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
+import { owned } from '@conductor/plans/lib/ironman';
+import shop from '@conductor/tasks/shop';
+
+export interface Want {
+    item: string;
+    /** How many to end holding in the bank. */
+    count: (v: PlanView) => number;
+    npc: string;
+    at: { x: number; z: number; level?: number };
+    /** The shop's stock: the most one visit asks for. */
+    stock: number;
+    /** Coins a unit is budgeted at, above the shop's price. */
+    price: number;
+    stackable?: boolean;
+    /** A ground tile to walk by first, for a shop upstairs that a walk from far off does not find. */
+    via?: { x: number; z: number };
+}
+
+const known = (v: PlanView) => v.bank('Coins') !== undefined;
+
+export function stockPlan(name: string, description: string, wants: Want[], done?: Predicate) {
+    // Named, so a bank phase walks there: the shops can be far from any bank (Shantay's pass is).
+    const area = place('bank:ardougne-south-bank').area(3);
+    const short = (v: PlanView, w: Want) => Math.max(0, w.count(v) - owned(v, w.item));
+    const allOwned = (v: PlanView) => wants.every(w => short(v, w) === 0);
+    const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
+    const holding = (v: PlanView) => wants.some(w => v.inv(w.item) > 0);
+    const met: Predicate = v => known(v) && (done?.(v) === true || allOwned(v)) && !holding(v);
+    const stash = (v: PlanView) => holding(v) && (allOwned(v) || v.free === 0);
+    const needCoins = (v: PlanView) => v.coins < budget(v) && (v.bank('Coins') ?? 0) > 0;
+    const buys = (v: PlanView, w: Want) =>
+        known(v) &&
+        !stash(v) &&
+        !needCoins(v) &&
+        short(v, w) > 0 &&
+        (w.stackable === true ? v.free > 0 || v.inv(w.item) > 0 : v.free > 0);
+    return definePlan({
+        name,
+        description,
+        until: met,
+        progress: v => wants.map(w => owned(v, w.item)).join('|'),
+        phases: [
+            bankAt('open', area, { keep: ['Coins'] }, v => !known(v)),
+            bankAt('stash', area, { keep: ['Coins'] }, stash),
+            bankAt('coins', area, { keep: ['Coins'], take: [upTo('Coins', 1_000_000)] }, v => {
+                return known(v) && !allOwned(v) && needCoins(v);
+            }),
+            ...wants.flatMap(w => {
+                const { x, z, level } = w.at;
+                const there = (v: PlanView) => v.within({ x, z, level, radius: 6 });
+                const buy = phase(
+                    shop,
+                    (v: PlanView) => ({
+                        npc: w.npc,
+                        ...(level ? {} : { at: { x, z } }),
+                        buy: [
+                            {
+                                item: w.item,
+                                count: Math.max(1, Math.min(short(v, w), w.stock, w.stackable ? Infinity : v.free)),
+                                minCount: 1,
+                            },
+                        ],
+                    }),
+                    {
+                        name: `buy-${w.item.toLowerCase().replaceAll(' ', '-')}`,
+                        when: v => buys(v, w) && (!level || there(v)),
+                        onFail: 'retry',
+                        maxFails: 3,
+                    },
+                );
+                // The shop task walks on the ground floor only: a shop upstairs is walked to first.
+                return level
+                    ? [
+                          walk(
+                              `to-${w.npc.toLowerCase().replaceAll(' ', '-')}-${w.item.toLowerCase().replaceAll(' ', '-')}`,
+                              { x, z, level },
+                              v => buys(v, w) && !there(v),
+                              { maxFails: 3 },
+                              w.via && { waypoints: [w.via] },
+                          ),
+                          buy,
+                      ]
+                    : [buy];
+            }),
+        ],
+    });
+}

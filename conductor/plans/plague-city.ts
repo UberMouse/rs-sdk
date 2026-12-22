@@ -91,12 +91,15 @@ export default questSteps(ID, {
         // --- the finish: Elena freed, back through the manhole and the sewer to the garden ---
         stage(
             [not(done), freed],
-            talk('finish', EDMOND, east),
+            // Edmond wanders into his house and the door closes behind him: walking in opens it (stood in the garden, he is
+            // in view but unreachable).
+            talk('finish', who('Edmond', [2572, 3333, 1]), east, { retry: 3 }),
             op('mud-pile', 'Mud pile', 'Climb', [2561, 9738, 2], sewer, { until: east }),
             // Two phases (not one repeated): a phase that ends done at once in its start state, twice in a row, ends the plan.
             // The manhole is open after the pipe's climb out and closes again later; a missing option fails that phase.
             open('manhole-open', 'Manhole', [2529, 3302, 2], west, { skip: 6 }),
-            op('manhole-down', 'Manhole', 'Climb-down', [2529, 3302, 2], west, { until: sewer, max: 4 }),
+            // It can close again between the two: a failed climb hands back to the opening step.
+            op('manhole-down', 'Manhole', 'Climb-down', [2529, 3302, 2], west, { until: sewer, skip: 4 }),
             op('stairs-up', 'Spooky stairs', 'Walk-Up', [2537, 9671], basement),
         ),
         stage(
@@ -215,7 +218,12 @@ export default questSteps(ID, {
                     tol: 4,
                     p: { waypoints: [{ x: 2725, z: 3485 }] },
                 }),
-                talk('alrena', who('Alrena', [2573, 3333, 2]), [east, not(inWood), 'Dwellberries']),
+                talk('alrena', who('Alrena', [2573, 3333, 2]), {
+                    if: [east, not(inWood), 'Dwellberries'],
+                    obtains: ['Gas mask'],
+                    // The click through her dialog has failed once live: talk again rather than end the plan.
+                    retry: 3,
+                }),
                 // The Forester gate (2650,3469) is locked and its dialog traps the walk: reach the berry (2667,3494) from the
                 // east (the walk squeezes through the Loose Railing at 2662,3500).
                 go('to-berries', [2668, 3492], [east, '!Dwellberries', not(nearBerries)], {

@@ -18,11 +18,18 @@ export const bankedFood = (v: PlanView): number => (v.bank('Shark') ?? 0) + (v.b
 // A run asks for another count from a draft plan file:
 // `import { foodStock } from '@conductor/plans/food-stock'; export default foodStock(600);`
 // The count is checked against the bank, so the last catch is banked (bank-cooked) before the plan ends.
-export const foodStock = (target: number) =>
+export const foodStock = (
+    target: number | ((v: PlanView) => number),
+    name = 'food-stock',
+    stock: (v: PlanView) => number = bankedFood,
+) =>
     definePlan({
-        name: 'food-stock',
+        name,
         description: 'Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked sharks and swordfish',
-        until: v => bankedFood(v) >= target && v.inv(cooked) === 0,
+        until: v =>
+            v.bank('Swordfish') !== undefined &&
+            stock(v) >= (typeof target === 'number' ? target : target(v)) &&
+            v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
             'fishing 50+': v => v.level('Fishing') >= 50,
