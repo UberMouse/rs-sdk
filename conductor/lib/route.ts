@@ -2,6 +2,7 @@
 // leg. Pure: every effect (reading the world, running a leg, the journal, the epilogue) is injected, so run-task.ts
 // supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
 import type { BotWorldState } from '../../sdk/types';
+import type { Epilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
 import {
     definePlan,
@@ -290,6 +291,8 @@ export interface RouteResult extends TickRate {
     task: string;
     status: RouteStatus;
     bot: string;
+    /** What the end-of-route safety step did (lib/epilogue.ts), when it did anything. */
+    epilogue?: Epilogue;
     stop: {
         kind: RouteStopKind;
         leg: string | null;

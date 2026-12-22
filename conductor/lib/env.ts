@@ -80,6 +80,19 @@ export async function controllerCount(env: BotEnv): Promise<number> {
     return status.controllers?.length ?? 0;
 }
 
+/** Whether the bot's client is connected and in the game, as the gateway has it; null when it can't say. */
+export async function botInGame(env: BotEnv): Promise<boolean | null> {
+    try {
+        const res = await fetch(`${env.webOrigin}/status/${encodeURIComponent(env.username)}`, {
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        const status = (await res.json()) as { inGame?: unknown };
+        return res.ok && typeof status.inGame === 'boolean' ? status.inGame : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Connect a BotSDK that never launches a browser or reconnects. Caller must disconnectQuietly it. */
 export async function connectSdk(env: BotEnv, mode: 'observe' | 'control'): Promise<BotSDK> {
     const sdk = new BotSDK({

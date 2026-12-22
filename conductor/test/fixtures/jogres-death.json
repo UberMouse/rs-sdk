@@ -1,0 +1,682 @@
+{
+  "tick": 65368,
+  "combatTargetTelemetryVersion": 2,
+  "revision": 76600,
+  "player": {
+    "name": "C5fresh",
+    "combatLevel": 55,
+    "hp": 23,
+    "maxHp": 42,
+    "x": 6848,
+    "z": 6848,
+    "worldX": 2869,
+    "worldZ": 9517,
+    "level": 0,
+    "runEnergy": 100,
+    "runWeight": 10,
+    "animId": 390,
+    "spotanimId": -1,
+    "combat": {
+      "inCombat": true,
+      "targetIndex": 4042,
+      "targetType": "npc",
+      "lastDamageTick": 65358
+    },
+    "isDead": false,
+    "lifeId": 1,
+    "respawnCount": 0,
+    "lastDeathTick": null
+  },
+  "skills": [
+    {
+      "name": "Attack",
+      "level": 40,
+      "baseLevel": 40,
+      "experience": 16300
+    },
+    {
+      "name": "Defence",
+      "level": 42,
+      "baseLevel": 42,
+      "experience": 18900
+    },
+    {
+      "name": "Strength",
+      "level": 42,
+      "baseLevel": 42,
+      "experience": 19600
+    },
+    {
+      "name": "Hitpoints",
+      "level": 23,
+      "baseLevel": 42,
+      "experience": 18830
+    },
+    {
+      "name": "Ranged",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Prayer",
+      "level": 60,
+      "baseLevel": 60,
+      "experience": 66312
+    },
+    {
+      "name": "Magic",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Cooking",
+      "level": 99,
+      "baseLevel": 99,
+      "experience": 1024250
+    },
+    {
+      "name": "Woodcutting",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Fletching",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Fishing",
+      "level": 99,
+      "baseLevel": 99,
+      "experience": 1002500
+    },
+    {
+      "name": "Firemaking",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Crafting",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Smithing",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Mining",
+      "level": 32,
+      "baseLevel": 32,
+      "experience": 9000
+    },
+    {
+      "name": "Herblore",
+      "level": 28,
+      "baseLevel": 28,
+      "experience": 6500
+    },
+    {
+      "name": "Agility",
+      "level": 99,
+      "baseLevel": 99,
+      "experience": 999627
+    },
+    {
+      "name": "Thieving",
+      "level": 99,
+      "baseLevel": 99,
+      "experience": 2571905
+    },
+    {
+      "name": "Slayer",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Stat19",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    },
+    {
+      "name": "Runecraft",
+      "level": 1,
+      "baseLevel": 1,
+      "experience": 0
+    }
+  ],
+  "inventory": [
+    {
+      "slot": 1,
+      "id": 1265,
+      "name": "Bronze pickaxe",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Wield",
+          "opIndex": 2
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "id": 995,
+      "name": "Coins",
+      "count": 248,
+      "optionsWithIndex": []
+    },
+    {
+      "slot": 3,
+      "id": 1533,
+      "name": "Unidentified herb",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Identify",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 6,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 7,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 8,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 9,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 10,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 11,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 12,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 13,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    },
+    {
+      "slot": 14,
+      "id": 373,
+      "name": "Swordfish",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Eat",
+          "opIndex": 1
+        }
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "slot": 2,
+      "id": 552,
+      "name": "Ghostspeak amulet",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Wear",
+          "opIndex": 2
+        }
+      ]
+    },
+    {
+      "slot": 3,
+      "id": 1325,
+      "name": "Steel scimitar",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Wield",
+          "opIndex": 2
+        }
+      ]
+    },
+    {
+      "slot": 5,
+      "id": 1171,
+      "name": "Wooden shield",
+      "count": 1,
+      "optionsWithIndex": [
+        {
+          "text": "Wield",
+          "opIndex": 2
+        }
+      ]
+    }
+  ],
+  "combatStyle": {
+    "currentStyle": 1,
+    "weaponName": "Steel scimitar",
+    "styles": [
+      {
+        "index": 0,
+        "name": "Chop",
+        "type": "Accurate",
+        "trainsSkills": [
+          "Attack"
+        ],
+        "damageType": "Slash"
+      },
+      {
+        "index": 1,
+        "name": "Slash",
+        "type": "Aggressive",
+        "trainsSkills": [
+          "Strength"
+        ],
+        "damageType": "Slash"
+      },
+      {
+        "index": 2,
+        "name": "Lunge",
+        "type": "Controlled",
+        "trainsSkills": [
+          "Attack",
+          "Strength",
+          "Defence"
+        ],
+        "damageType": "Stab"
+      },
+      {
+        "index": 3,
+        "name": "Block",
+        "type": "Defensive",
+        "trainsSkills": [
+          "Defence"
+        ],
+        "damageType": "Slash"
+      }
+    ],
+    "tabInterfaceId": 2423,
+    "known": true
+  },
+  "nearbyNpcs": [
+    {
+      "kind": "npc",
+      "id": 113,
+      "index": 4042,
+      "name": "Jogre",
+      "combatLevel": 53,
+      "x": 2870,
+      "z": 9516,
+      "tileX": 2869,
+      "tileZ": 9515,
+      "size": 2,
+      "distance": 1,
+      "hp": 31,
+      "maxHp": 60,
+      "healthPercent": 52,
+      "targetIndex": 32769,
+      "inCombat": true,
+      "lastCombatTick": 65351,
+      "animId": -1,
+      "spotanimId": -1,
+      "optionsWithIndex": [
+        {
+          "text": "Attack",
+          "opIndex": 2
+        }
+      ],
+      "options": [
+        "Attack"
+      ],
+      "reachable": true
+    },
+    {
+      "kind": "npc",
+      "id": 113,
+      "index": 4040,
+      "name": "Jogre",
+      "combatLevel": 53,
+      "x": 2862,
+      "z": 9516,
+      "tileX": 2861,
+      "tileZ": 9515,
+      "size": 2,
+      "distance": 7,
+      "hp": null,
+      "maxHp": null,
+      "healthPercent": null,
+      "targetIndex": -1,
+      "inCombat": false,
+      "lastCombatTick": null,
+      "animId": -1,
+      "spotanimId": -1,
+      "optionsWithIndex": [
+        {
+          "text": "Attack",
+          "opIndex": 2
+        }
+      ],
+      "options": [
+        "Attack"
+      ],
+      "reachable": true
+    },
+    {
+      "kind": "npc",
+      "id": 113,
+      "index": 4039,
+      "name": "Jogre",
+      "combatLevel": 53,
+      "x": 2857,
+      "z": 9523,
+      "tileX": 2856,
+      "tileZ": 9522,
+      "size": 2,
+      "distance": 12,
+      "hp": null,
+      "maxHp": null,
+      "healthPercent": null,
+      "targetIndex": -1,
+      "inCombat": false,
+      "lastCombatTick": null,
+      "animId": -1,
+      "spotanimId": -1,
+      "optionsWithIndex": [
+        {
+          "text": "Attack",
+          "opIndex": 2
+        }
+      ],
+      "options": [
+        "Attack"
+      ],
+      "reachable": true
+    },
+    {
+      "kind": "npc",
+      "id": 113,
+      "index": 4038,
+      "name": "Jogre",
+      "combatLevel": 53,
+      "x": 2855,
+      "z": 9503,
+      "tileX": 2854,
+      "tileZ": 9502,
+      "size": 2,
+      "distance": 14,
+      "hp": null,
+      "maxHp": null,
+      "healthPercent": null,
+      "targetIndex": -1,
+      "inCombat": false,
+      "lastCombatTick": null,
+      "animId": -1,
+      "spotanimId": -1,
+      "optionsWithIndex": [
+        {
+          "text": "Attack",
+          "opIndex": 2
+        }
+      ],
+      "options": [
+        "Attack"
+      ],
+      "reachable": true
+    }
+  ],
+  "nearbyPlayers": [],
+  "nearbyLocs": [],
+  "groundItems": [],
+  "gameMessages": [
+    {
+      "type": 0,
+      "text": "Congratulations, you just advanced a strength level.",
+      "sender": "",
+      "tick": 65318,
+      "observationId": 76546,
+      "fromSelf": false
+    },
+    {
+      "type": 0,
+      "text": "Congratulations, you just advanced a hitpoints level.",
+      "sender": "",
+      "tick": 65321,
+      "observationId": 76550,
+      "fromSelf": false
+    },
+    {
+      "type": 0,
+      "text": "You eat the swordfish.",
+      "sender": "",
+      "tick": 65337,
+      "observationId": 76568,
+      "fromSelf": false
+    },
+    {
+      "type": 0,
+      "text": "It heals some health.",
+      "sender": "",
+      "tick": 65337,
+      "observationId": 76568,
+      "fromSelf": false
+    },
+    {
+      "type": 0,
+      "text": "You eat the swordfish.",
+      "sender": "",
+      "tick": 65355,
+      "observationId": 76587,
+      "fromSelf": false
+    },
+    {
+      "type": 0,
+      "text": "It heals some health.",
+      "sender": "",
+      "tick": 65355,
+      "observationId": 76587,
+      "fromSelf": false
+    }
+  ],
+  "recentDialogs": [],
+  "shop": {
+    "isOpen": false,
+    "title": "",
+    "shopItems": [],
+    "playerItems": []
+  },
+  "bank": {
+    "isOpen": false,
+    "items": [],
+    "noteMode": false
+  },
+  "inGame": true,
+  "combatEvents": [
+    {
+      "tick": 65340,
+      "type": "damage_taken",
+      "damage": 6,
+      "sourceType": "npc",
+      "sourceIndex": 4042,
+      "targetType": "player",
+      "targetIndex": -1,
+      "observationId": 76571
+    },
+    {
+      "tick": 65343,
+      "type": "damage_dealt",
+      "damage": 0,
+      "sourceType": "player",
+      "sourceIndex": -1,
+      "targetType": "npc",
+      "targetIndex": 4042,
+      "observationId": 76574
+    },
+    {
+      "tick": 65346,
+      "type": "damage_taken",
+      "damage": 5,
+      "sourceType": "npc",
+      "sourceIndex": 4042,
+      "targetType": "player",
+      "targetIndex": -1,
+      "observationId": 76577
+    },
+    {
+      "tick": 65347,
+      "type": "damage_dealt",
+      "damage": 0,
+      "sourceType": "player",
+      "sourceIndex": -1,
+      "targetType": "npc",
+      "targetIndex": 4042,
+      "observationId": 76578
+    },
+    {
+      "tick": 65351,
+      "type": "damage_dealt",
+      "damage": 4,
+      "sourceType": "player",
+      "sourceIndex": -1,
+      "targetType": "npc",
+      "targetIndex": 4042,
+      "observationId": 76582
+    },
+    {
+      "tick": 65358,
+      "type": "damage_taken",
+      "damage": 6,
+      "sourceType": "npc",
+      "sourceIndex": 4042,
+      "targetType": "player",
+      "targetIndex": -1,
+      "observationId": 76590
+    }
+  ],
+  "dialog": {
+    "isOpen": false,
+    "options": [],
+    "isWaiting": false,
+    "allComponents": []
+  },
+  "interface": {
+    "isOpen": false,
+    "interfaceId": -1,
+    "options": [],
+    "debugInfo": []
+  },
+  "modalOpen": false,
+  "modalInterface": -1,
+  "prayers": {
+    "activePrayers": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "prayerPoints": 60,
+    "prayerLevel": 60
+  },
+  "isSkulled": false,
+  "autoRetaliateEnabled": true,
+  "specialEnergy": 100,
+  "specialActive": false,
+  "opFeedback": {
+    "mapFlagUnsetCount": 22160,
+    "lastMapFlagUnsetTick": 65368,
+    "opRejectedCount": 15474,
+    "lastOpRejectedTick": 65368
+  }
+}

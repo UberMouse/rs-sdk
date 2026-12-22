@@ -3,8 +3,9 @@
 // low-HP and death guards stop with it and a fight the run left open goes on unwatched.
 //
 // It runs from run-task.ts after the plan or task has its result, under no guards and no stops, bounded by
-// EPILOGUE_TICKS (a done run, and the first SIGTERM or SIGHUP, get SIGNAL_EPILOGUE_TICKS), and only adds an
-// `epilogue` to the RESULT: the run's status and reason are the run's own.
+// EPILOGUE_TICKS (a done route leg that has a next one, and the first SIGTERM or SIGHUP, get SIGNAL_EPILOGUE_TICKS),
+// plus a logout wait past it when the bot is to be left, and only adds an `epilogue` to the RESULT: the run's status
+// and reason are the run's own.
 // In order, each pass: eat while HP is under the eat line and food is held; when nothing is attacking any more,
 // wait out the hit-recency window (RECENT_HIT_TICKS without a hit is what makes it `safe`) with no flee or teleport;
 // teleport (a standard-spellbook town teleport the bot can cast) when HP is low with no food, or when walking away
@@ -14,14 +15,23 @@
 // when that lies away from the fight, else directly away, never deeper into the Wilderness. With auto-retaliate
 // off the bot would not defend itself where it stands, so it teleports at once when it can and otherwise keeps
 // walking. It never attacks, picks nothing up, and does nothing at all when the bot is neither under attack nor
-// poisoned. A death
-// earlier in the run (runStartTick) ends it `died` at once: the state shown is a respawn.
+// poisoned, nor (with `leave`) standing where it may be attacked. A death earlier in the run (runStartTick) ends it
+// `died` at once, the state shown being a respawn, unless a bot to be left is in danger again.
 //
 // A poisoned bot (lib/poison.ts) is not safe once nothing attacks it: the poison goes on taking HP with nothing
 // watching. So a run that ends poisoned gets the epilogue too, whatever its HP and food. It drinks a held antipoison
 // and eats while HP is low. With neither food nor antipoison it walks to a bank within BANK_REACH (teleporting toward
 // one when there is none in reach) for both; if something still attacks such a bot it teleports at once. Ends
 // `poisoned` when it is still poisoned, food held or not.
+//
+// Where nothing is to take over (`leave`: run-task.ts gives it for every end but a route leg with a next one), being out
+// of combat is not enough. A spot within reach of a monster that attacks on sight, near where one attacked during the
+// run, or in the Wilderness (lib/exposure.ts) is not one to leave a bot in: the epilogue logs it out instead, which no
+// monster can follow. It holds no fight there, not even the bot's own. The server refuses a logout for
+// LOGOUT_COMBAT_TICKS after a hit, so it first gets clear (walking on, past the leg cap, or teleporting when it cannot
+// shake the fight), eating as above, and presses the button again until the client is gone; a bot that got clear
+// shortly before the budget ran out is waited on past it. A bot logged out needs its client started again before the
+// next run.
 import type { BotWorldState } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import { dismiss } from '../actions/dismiss';
@@ -32,7 +42,7 @@ import { closeShop } from '../actions/shop';
 import { castTeleport, missingRunes, TELEPORT_WAIT_TICKS, TELEPORTS, type TeleportName } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { type Driver, interpret } from '../core/interpret';
-import { log, type Op, ticks } from '../core/op';
+import { log, type Op, send, ticks, wait } from '../core/op';
 import {
     attackers,
     diedSince,
@@ -45,6 +55,7 @@ import {
     recentlyHit,
 } from './interrupts';
 import { nearestBank } from './banks';
+import { type Attack, attackWatch } from './exposure';
 import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt } from './poison';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
@@ -53,12 +64,26 @@ import type { WalkWorld } from './walk-graph';
 import { isLowHp } from './threat';
 import { wildernessLevel } from './wilderness';
 
-/** The whole epilogue's budget: 60 s of game time (a run that did not finish, `done` aside). */
+/**
+ * The whole epilogue's budget: 60 s of game time (a run that did not finish, or any run whose bot is to be left). A
+ * logout may be waited for past it (LOGOUT_OVERTIME_TICKS).
+ */
 export const EPILOGUE_TICKS = Math.ceil(60_000 / TICK_MS);
-/** The budget when the process is being killed (SIGTERM, SIGHUP) and for a `done` run: 20 s of game time. */
+/** The budget when the process is being killed (SIGTERM, SIGHUP) and for a done route leg with a next one: 20 s. */
 export const SIGNAL_EPILOGUE_TICKS = Math.ceil(20_000 / TICK_MS);
-/** Ticks past the budget before the interpreter cancels whatever op is running (an eat or a cast that began inside it). */
-export const EPILOGUE_GRACE_TICKS = 12;
+/** The logout tab's button (server/content/pack/interface.pack `logout:try_logout`). */
+export const LOGOUT_COMPONENT = 2458;
+/** Ticks after a hit in which the server refuses a logout (`p_preventlogout(.., 16)`), and one for the state's lag. */
+export const LOGOUT_COMBAT_TICKS = 17;
+/** Ticks a pressed logout button is given to take the bot out before it is pressed again. */
+export const LOGOUT_WAIT_TICKS = 5;
+/** Ticks past the budget a bot to be left is waited on to log out: the last hit's refusal, then the press. */
+const LOGOUT_OVERTIME_TICKS = LOGOUT_COMBAT_TICKS + LOGOUT_WAIT_TICKS;
+/**
+ * Ticks past the budget before the interpreter cancels whatever op is running: the logout overtime, and an op that
+ * began inside the budget.
+ */
+export const EPILOGUE_GRACE_TICKS = LOGOUT_OVERTIME_TICKS + 4;
 /** An NPC facing a player farther than this (tiles) is taken as someone else's fight, not a ranged attacker. */
 export const RANGED_REACH = 10;
 /** Tiles to run from the attacker when walking directly away. */
@@ -120,7 +145,9 @@ export type SafeSpot = Point & { level: number };
  *   attack reach that has not hit yet counts, so `safe` is not proof the chase is over. The epilogue also runs for
  *   `stopped` runs (an `--until` stop mid-fight), holding or defending up to its budget, deliberately. It cannot set
  *   auto-retaliate (no op for it). Ranged or fire attackers (Elvarg's dragonfire) are not solved by walking:
- *   eating or teleporting is the defence;
+ *   eating or teleporting is the defence. With `leave` it also means nothing near says the bot may be attacked there;
+ * - `logged out`: the bot was logged out, so it is safe and its client must be started again;
+ * - `exposed`: out of combat in a spot it may be attacked in (lib/exposure.ts), and no logout took;
  * - `timeout`: still under attack when the budget (EPILOGUE_TICKS, or SIGNAL_EPILOGUE_TICKS) ran out;
  * - `poisoned`: not under attack, but still poisoned: no antipoison drunk (see the file comment);
  * - `died`: the bot died during it, or earlier in the run (the respawn clears combat, so this is not `safe`);
@@ -128,7 +155,26 @@ export type SafeSpot = Point & { level: number };
  * - `out of time`: the interpreter cancelled it past the budget plus EPILOGUE_GRACE_TICKS;
  * - `cut short`: it was aborted by something else (the reason is in `cutShort`).
  */
-export type EpilogueEnd = 'safe' | 'poisoned' | 'timeout' | 'died' | 'no player in state' | 'out of time' | 'cut short';
+export type EpilogueEnd =
+    | 'safe'
+    | 'logged out'
+    | 'exposed'
+    | 'poisoned'
+    | 'timeout'
+    | 'died'
+    | 'no player in state'
+    | 'out of time'
+    | 'cut short';
+
+/** Given when nothing takes the bot over once the epilogue ends. */
+export interface Leave {
+    /** Why the bot cannot be left standing as the state shows it (lib/exposure.ts exposedBy); null when it can. */
+    exposed(s: BotWorldState): string | null;
+    /** Called at the first press of the logout button: from here the client may vanish. */
+    loggingOut?(): void;
+    /** Whether the client has left the game, when the state no longer says (the lite client just stops). */
+    gone?(): boolean;
+}
 
 export interface Epilogue {
     /**
@@ -158,14 +204,16 @@ export const endangered = (s: BotWorldState): boolean => isAttacked(s) || ownFig
 
 /**
  * Whether a result is one the epilogue follows: any run, `done` included, unless the client is gone. The epilogue
- * itself does nothing when the bot is neither under attack nor poisoned, so a done run out of combat is untouched. Nor
+ * itself does nothing when the bot is neither under attack nor poisoned (nor, when `leaving`, exposed), so a done run
+ * out of combat in a safe spot is untouched. Nor
  * does it follow a run that holds its dialog (`holdsDialog`), even under attack: every eat, walk or click would close
  * or answer the dialog the task chose to stop on, and the next phase is the one that answers it. The cost: a bot still
  * under attack or poisoned gets no help after the hold; the engine holds only above its HP floor, checked once at the
- * run's end.
+ * run's end. A bot with nothing to take it over (`leaving`) is looked after even so: safety outranks the dialog, and in a
+ * safe spot the epilogue touches nothing.
  */
-export const needsEpilogue = (r: Pick<TaskResult, 'status' | 'reason' | 'holdsDialog'>): boolean =>
-    !r.holdsDialog && !CLIENT_GONE.test(r.reason);
+export const needsEpilogue = (r: Pick<TaskResult, 'status' | 'reason' | 'holdsDialog'>, leaving = false): boolean =>
+    (leaving || !r.holdsDialog) && !CLIENT_GONE.test(r.reason);
 
 const tileOf = (n: BotWorldState['nearbyNpcs'][number]): Point => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
 
@@ -189,16 +237,21 @@ function foeOf(s: BotWorldState): Point | null {
     return own ? tileOf(own) : null;
 }
 
+/** The nearest NPC that could be attacked: what to get away from in an exposed spot when none shows itself a foe. */
+function nearestAttackable(s: BotWorldState): Point | null {
+    const npc = s.nearbyNpcs.filter(n => n.options.includes('Attack')).sort((a, b) => a.distance - b.distance)[0];
+    return npc ? tileOf(npc) : null;
+}
+
 /**
  * Where to run, best first: the remembered safe spot when it lies away from the foe, then the tile
  * FLEE_DISTANCE directly away from it, then that direction turned by 45, -45, 90 and -90 degrees (a wall or
  * a dead end on the straight line). With no foe in view only the safe spot.
  */
-export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null): Point[] {
+export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: Point | null = foeOf(s)): Point[] {
     const p = s.player;
     if (!p) return [];
     const here = { x: p.worldX, z: p.worldZ };
-    const foe = foeOf(s);
     const out: Point[] = [];
     // Never deeper into the Wilderness (walk treats a destination as "tame" only from outside it): outside, drop
     // destinations inside; inside, keep only those with a lower level.
@@ -266,9 +319,29 @@ function collapse(actions: string[]): string[] {
 const onlyOwnFight = (s: BotWorldState): boolean =>
     ownFight(s) && attackers(s).every(n => n.index === s.player?.combat.targetIndex);
 
+/** The server's refusal of the logout button (server/content login_logout/logout.rs2). */
+const LOGOUT_REFUSED = /can't log out until 10 seconds after the end of combat/i;
+
+/**
+ * The tick of the last blow the server holds a logout for, -1 for none seen: the last hit, or the last refused press (a
+ * splashed spell refuses it and leaves no hit).
+ */
+const lastBlow = (s: BotWorldState): number =>
+    Math.max(
+        s.player?.combat.lastDamageTick ?? -1,
+        ...s.gameMessages.filter(m => m.type === 0 && m.tick <= s.tick && LOGOUT_REFUSED.test(m.text)).map(m => m.tick),
+    );
+
+/** Whether the server would take a logout: no blow lately, whatever the client's combat flag still says. */
+const quiet = (s: BotWorldState): boolean => {
+    const at = lastBlow(s);
+    return at < 0 || s.tick - at >= LOGOUT_COMBAT_TICKS;
+};
+
 /**
  * The epilogue as an op; `safe` is where the bot last stood out of combat. Null when the bot is neither under attack
- * nor poisoned (nothing was done). Bounded by `budgetTicks` from the first state: an eat or a cast may finish a few ticks past it.
+ * nor poisoned, nor (with `leave`) exposed (nothing was done). Bounded by `budgetTicks` from the first state: an eat or
+ * a cast may finish a few ticks past it, and a logout is waited for past it (LOGOUT_OVERTIME_TICKS).
  * `progress` is filled as it goes, for a caller that cuts it short.
  */
 export function* epilogue(
@@ -278,13 +351,20 @@ export function* epilogue(
     budgetTicks: number = EPILOGUE_TICKS,
     runStartTick?: number,
     poisonSeen: number | null = null,
+    leave?: Leave,
 ): Op<Epilogue | null> {
     const first = ctx.state();
-    if (!first.player) return null;
+    if (!first.player || !first.inGame) return null;
     const startTick = first.tick;
+    const exposed = (s: BotWorldState) => leave?.exposed(s) ?? null;
     // The bot died during the run (the death guard ended it): what the state shows now is the respawn, whose combat
     // flag and full HP say nothing about a fight. Nothing to defend.
-    if (runStartTick !== undefined && diedSince(first, runStartTick)) {
+    // A bot that went back into danger since is looked after all the same.
+    if (
+        runStartTick !== undefined &&
+        diedSince(first, runStartTick) &&
+        !(leave && (exposed(first) || endangered(first)))
+    ) {
         return {
             actions: [],
             ended: 'died',
@@ -295,7 +375,7 @@ export function* epilogue(
             ticks: 0,
         };
     }
-    if (!endangered(first) && !isPoisoned(first, poisonSeen)) return null;
+    if (!endangered(first) && !isPoisoned(first, poisonSeen) && !exposed(first)) return null;
     // Set once an antipoison is drunk here, whatever the messages show yet.
     let cured = false;
     const poisoned = (s: BotWorldState) => !cured && isPoisoned(s, poisonSeen);
@@ -307,6 +387,8 @@ export function* epilogue(
     progress.hpBefore = hpBefore;
     const destinations = fleeDestinations(first, safe);
     let destination = 0;
+    // Ways past the planned ones found closed: the next fresh one is tried.
+    let detour = 0;
     let legs = 0;
     let eats = 0;
     let teleported = false;
@@ -315,9 +397,35 @@ export function* epilogue(
     let noted = false;
     let hpMark = hpBefore;
     let ended: EpilogueEnd = 'timeout';
+    const trouble = endangered(first) ? 'under attack' : isPoisoned(first, poisonSeen) ? 'poisoned' : exposed(first);
     yield* log(
-        `epilogue: bot ${endangered(first) ? 'under attack' : 'poisoned'} at the end of the run (hp ${hpBefore}/${first.player.maxHp}); keeping it alive`,
+        `epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${first.player.maxHp}); keeping it alive`,
     );
+    const gone = () => !ctx.state().inGame || !!leave?.gone?.();
+    const drink = function* (): Op<void> {
+        const item = antidoteIn(ctx.state());
+        if (!item || diedSince(ctx.state(), startTick)) return;
+        const r = yield* eat(ctx, item, Math.min(EAT_ATTEMPT_TICKS, Math.max(1, deadline - ctx.state().tick)));
+        if (!r.ok) return void (yield* log(`epilogue: ${r.message}`));
+        cured = true;
+        actions.push('drank antipoison');
+    };
+    let pressed = false;
+    /** Presses the logout button; true once the bot is out. */
+    const logOut = function* (): Op<boolean> {
+        if (!pressed) {
+            pressed = true;
+            yield* log(`epilogue: logging out: ${exposed(ctx.state()) ?? 'still not safe'}`);
+            // The next login does not say it is poisoned: cure it first when the pack can.
+            if (poisoned(ctx.state())) yield* drink();
+            if (poisoned(ctx.state())) actions.push('left poisoned');
+            actions.push('logout');
+            leave?.loggingOut?.();
+        }
+        yield* send({ type: 'clickComponent', componentId: LOGOUT_COMPONENT, reason: 'log out' });
+        yield* wait('logged out', s => !s.inGame, LOGOUT_WAIT_TICKS);
+        return gone();
+    };
     // A bank or shop left open (a kill mid-banking) hides the inventory: the server drops the eat and the walk
     // under it. Close it first (dismiss leaves both alone).
     if (first.bank.isOpen) yield* closeBank(ctx);
@@ -340,7 +448,8 @@ export function* epilogue(
         }
         // Out of combat is not safe while hits still land (a ranged attacker out of reach): wait for RECENT_HIT_TICKS
         // without one.
-        if (!endangered(s) && !recentlyHit(s)) {
+        const unsafe = exposed(s);
+        if (!endangered(s) && !recentlyHit(s) && !unsafe) {
             ended = 'safe';
             break;
         }
@@ -357,16 +466,31 @@ export function* epilogue(
             hpMark = ctx.state().player?.hp ?? hpMark;
             continue;
         }
+        if (unsafe && quiet(s)) {
+            if (yield* logOut()) {
+                ended = 'logged out';
+                break;
+            }
+            continue;
+        }
         // Nothing attacks any more and only the hit-recency window is left (a won fight, no foe in view): there is
-        // nothing to flee or teleport from.
-        if (!endangered(s)) {
+        // nothing to flee or teleport from. An exposed spot is still walked out of: the next monster there would hit.
+        const clearing = !endangered(s);
+        if (clearing && !unsafe) {
             yield* ticks(1);
             continue;
         }
         // The fight came along a walk leg when HP fell by a real amount, or is under the eat line and still falling.
         const losing = legs > 0 && (hpMark - p.hp >= Math.ceil(p.maxHp * LOSING_FRACTION) || (lowHp && p.hp < hpMark));
         // No fight is worth holding while stranded, whatever HP is left now.
-        const ownHold = !lowHp && !stranded(s) && onlyOwnFight(s);
+        // Nor in an exposed spot: a fight held there never ends in one the bot can be left in.
+        // A bot to be left stops holding while there is still time to walk off and sit out the logout refusal.
+        const ownHold =
+            !lowHp &&
+            !stranded(s) &&
+            !unsafe &&
+            onlyOwnFight(s) &&
+            (!leave || left > LOGOUT_COMBAT_TICKS + FLEE_LEG_TICKS);
         const target = destinations[destination];
         const atHold = !ownHold && (!target || legs >= MAX_FLEE_LEGS || stalled);
         // With auto-retaliate off the bot would not defend itself where it stands.
@@ -375,12 +499,13 @@ export function* epilogue(
             !teleported && left >= TELEPORT_WAIT_TICKS
                 ? escapeSpell(s, stranded(s) ? RECOVERY_SPELLS : ESCAPE_SPELLS)
                 : null;
-        if (atHold && retaliateOff && !noted) {
+        if (!clearing && atHold && retaliateOff && !noted) {
             noted = true;
             actions.push('retaliate off');
             yield* log('epilogue: retaliate off, the bot would not defend itself where it stands');
         }
-        if (spell && ((lowHp && !food) || stranded(s) || losing || (atHold && retaliateOff))) {
+        // A bot to be left cannot stand and defend: a logout needs the hits to stop.
+        if (!clearing && spell && ((lowHp && !food) || stranded(s) || losing || (atHold && (retaliateOff || leave)))) {
             teleported = true;
             const r = yield* castTeleport(ctx, TELEPORTS[spell]);
             if (r.ok) actions.push(`teleported ${spell}`);
@@ -395,8 +520,9 @@ export function* epilogue(
             continue;
         }
         let goal = target;
-        if (atHold) {
-            if (!retaliateOff) {
+        const onward = clearing || atHold;
+        if (onward) {
+            if (!clearing && !retaliateOff && !leave) {
                 // The fight follows (a chasing foe) or no way is open: stand and defend (auto-retaliate), eating or
                 // teleporting as above, until it ends or the time is up.
                 if (!held) yield* log('epilogue: could not shake the attacker; holding position');
@@ -404,8 +530,9 @@ export function* epilogue(
                 yield* ticks(1);
                 continue;
             }
-            // Standing still would not defend: keep walking, from where the bot is now, past the leg cap.
-            goal = fleeDestinations(s, safe)[0];
+            // Standing still would not do: keep walking, from where the bot is now, past the leg cap.
+            const ways = fleeDestinations(s, safe, foeOf(s) ?? nearestAttackable(s));
+            goal = ways[detour % ways.length];
             if (!goal) {
                 yield* ticks(1);
                 continue;
@@ -425,7 +552,8 @@ export function* epilogue(
             if (endangered(after) && (after.player?.hp ?? hpMark) < hpMark) stalled = true;
         } else {
             // This way is closed: the next leg tries the next direction.
-            if (!atHold) destination++;
+            if (onward) detour++;
+            else destination++;
             yield* log(`epilogue: could not walk to (${goal.x},${goal.z}): ${w.message}`);
             // A refusal that took no tick must not spin.
             yield* ticks(1);
@@ -433,14 +561,6 @@ export function* epilogue(
     }
     if (ended === 'safe' && poisoned(ctx.state())) {
         const hp = () => `hp ${ctx.state().player?.hp}/${ctx.state().player?.maxHp}`;
-        const drink = function* (): Op<void> {
-            const item = antidoteIn(ctx.state());
-            if (!item || diedSince(ctx.state(), startTick)) return;
-            const r = yield* eat(ctx, item, Math.min(EAT_ATTEMPT_TICKS, Math.max(1, deadline - ctx.state().tick)));
-            if (!r.ok) return void (yield* log(`epilogue: ${r.message}`));
-            cured = true;
-            actions.push('drank antipoison');
-        };
         const eatUp = function* (): Op<void> {
             // A death empties the pack: the food leaving it then is no eat.
             while (isLowHp(ctx.state()) && eats < MAX_EPILOGUE_EATS && !diedSince(ctx.state(), startTick)) {
@@ -465,6 +585,32 @@ export function* epilogue(
         }
         if (diedSince(ctx.state(), startTick)) ended = 'died';
         else if (poisoned(ctx.state())) ended = 'poisoned';
+    }
+    // Left poisoned, still under attack or still exposed: out of the game it is safe (poison waits for the next login).
+    if (leave && (ended === 'safe' || ended === 'poisoned' || ended === 'timeout')) {
+        const unsafe = () => {
+            const s = ctx.state();
+            return poisoned(s) || endangered(s) || !!exposed(s);
+        };
+        // Clear only shortly before the budget ran out: the server still refuses the button, so it is waited out past it.
+        const until = () => {
+            const s = ctx.state();
+            const hit = lastBlow(s);
+            if (hit < 0 || attackers(s).length > 0 || ownFight(s)) return deadline;
+            return Math.max(deadline, Math.min(hit, deadline) + LOGOUT_OVERTIME_TICKS);
+        };
+        while (unsafe() && !diedSince(ctx.state(), startTick)) {
+            if (quiet(ctx.state())) {
+                if (yield* logOut()) {
+                    ended = 'logged out';
+                    break;
+                }
+            } else yield* ticks(1);
+            if (ctx.state().tick >= until()) break;
+        }
+        // Out of combat and still where it may be attacked: neither `safe` nor `timeout`.
+        if ((ended === 'safe' || ended === 'timeout') && !endangered(ctx.state()) && exposed(ctx.state()))
+            ended = 'exposed';
     }
     const last = ctx.state();
     return {
@@ -551,6 +697,7 @@ export async function runEpilogue(
         runStartTick?: number;
         /** The last poisoning the run saw (safeSpotTracker), which the latest messages may no longer hold. */
         poisonedAt?: number | null;
+        leave?: Leave;
     } = {},
 ): Promise<Epilogue | null> {
     let startTick: number;
@@ -565,10 +712,24 @@ export async function runEpilogue(
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
     };
     const progress: EpilogueProgress = { actions: [], hpBefore: null };
+    // What a logged-out client leaves behind: the driver stops ticking (run-task.ts closes it once the bot is gone).
+    let loggingOut = false;
+    const leave = opts.leave && {
+        ...opts.leave,
+        loggingOut: () => {
+            loggingOut = true;
+            opts.leave!.loggingOut?.();
+        },
+    };
+    const cutOff = (e: Epilogue): Epilogue => {
+        if (!loggingOut || !opts.leave!.gone?.()) return e;
+        const { cutShort: _, ...rest } = e;
+        return { ...rest, ended: 'logged out' };
+    };
     const budget = opts.budgetTicks ?? EPILOGUE_TICKS;
     try {
         const r = await interpret(
-            epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt),
+            epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt, leave),
             {
                 driver,
                 onTick: s => (s.tick - startTick > budget + EPILOGUE_GRACE_TICKS ? 'epilogue out of time' : null),
@@ -576,7 +737,7 @@ export async function runEpilogue(
         );
         if (r.kind === 'returned') return r.value;
         const s = driver.state();
-        return {
+        return cutOff({
             actions: collapse(progress.actions),
             ended: r.kind === 'cancelled' ? 'out of time' : 'cut short',
             ...(r.kind === 'aborted' && { cutShort: `aborted by ${r.by}` }),
@@ -585,10 +746,13 @@ export async function runEpilogue(
             maxHp: s.player?.maxHp ?? null,
             inCombat: s.player?.combat.inCombat ?? null,
             ticks: s.tick - startTick,
-        };
+        });
     } catch (e) {
         try {
-            driver.log(`epilogue failed: ${errMessage(e)}`);
+            // A client that left the game under it is the logout working, not a failure.
+            // A closed driver is a deliberate cut (a kill, or the wall), not a failure.
+            if (!(loggingOut && opts.leave?.gone?.()))
+                driver.log(errMessage(e) === 'driver closed' ? 'epilogue cut' : `epilogue failed: ${errMessage(e)}`);
         } catch {
             // The log is best effort.
         }
@@ -600,7 +764,7 @@ export async function runEpilogue(
         } catch {
             // State unreadable: the hp fields stay null.
         }
-        return {
+        return cutOff({
             actions: collapse(progress.actions),
             ended: 'cut short',
             cutShort: errMessage(e),
@@ -609,13 +773,13 @@ export async function runEpilogue(
             maxHp: s?.player?.maxHp ?? null,
             inCombat: s?.player?.combat.inCombat ?? null,
             ticks: s ? s.tick - startTick : 0,
-        };
+        });
     }
 }
 
 /** One line for the console: what it did, why it ended, where the bot stands. */
 export const epilogueSummary = (e: Epilogue): string =>
-    `epilogue: ${e.actions.join(', ') || 'nothing done'} (${e.ended}${e.cutShort ? `: ${e.cutShort}` : ''}), hp ${e.hpAfter}/${e.maxHp}, inCombat ${e.inCombat}`;
+    `epilogue: ${e.actions.join(', ') || 'nothing done'} (${e.ended}${e.cutShort ? `: ${e.cutShort}` : ''}), hp ${e.hpAfter}/${e.maxHp}, inCombat ${e.inCombat}${e.ended === 'logged out' ? '; THE BOT IS LOGGED OUT: start its client before the next run' : ''}`;
 
 /**
  * The run's result with its epilogue: status, reason, duration and XP are the run's own; the final position, HP and
@@ -638,6 +802,7 @@ export function withEpilogueResult(result: TaskResult, ep: Epilogue, state: BotW
 export interface SafeTracker {
     spot(): SafeSpot | null;
     poisonedAt?(): number | null;
+    attacks?(): Attack[];
 }
 
 /**
@@ -651,10 +816,12 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
     let poisoned: number | null = null;
     // The last fresh hit taken with nothing facing a player, since the poisoning.
     let unfaced: number | null = null;
+    const watch = attackWatch();
     return {
         observe(raw) {
             // out of combat as the run's own states say it (lib/combat-flag.ts)
             const s = settleCombatFlags(raw);
+            watch.observe(s);
             poisoned = poisonedAt(s, poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
             if (poisoned === null) unfaced = null;
@@ -668,6 +835,7 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
         },
         spot: () => spot,
         poisonedAt: () => poisoned,
+        attacks: watch.attacks,
     };
 }
 
@@ -682,5 +850,6 @@ export function trackSafeSpot(sdk: StateSource): SafeTracker & { stop(): void } 
     const tracker = safeSpotTracker();
     const first = sdk.getState();
     if (first) tracker.observe(first);
-    return { spot: tracker.spot, poisonedAt: tracker.poisonedAt, stop: sdk.onStateUpdate(s => tracker.observe(s)) };
+    const { spot, poisonedAt: poisoning, attacks } = tracker;
+    return { spot, poisonedAt: poisoning, attacks, stop: sdk.onStateUpdate(s => tracker.observe(s)) };
 }

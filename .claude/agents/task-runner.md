@@ -50,7 +50,7 @@ script walked the bot under attack and it died, 2026-10-11).
    receive the conductor's messages (the user had to kill a run to get a correction through,
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
-   exits 143: allow about 35 s before SIGKILL), then act on it.
+   exits 143: allow 45 s before SIGKILL), then act on it.
    **Watchdog and digest.** `run-task.ts --plan` (and each leg of `--route`) runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
    line in its output and plan log and the `watchdog` array of its RESULT, and every 10 game-minutes it prints a `DIGEST <bot>` block
    (last phase runs, pack, time split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
@@ -330,15 +330,23 @@ then journals the run itself when it ends.
   (the last 3 phase runs: `runId`, `logFile`, `status`, `reason`). Its `logFile` is the plan's
   log, `conductor/runs/<bot>/<stamp>-plan-<name>.ndjson`, with the source as it ran beside it
   (`<runId>.plan.ts`); each phase run has its own log and recording.
-- A run of any status that ends while the bot is under attack or poisoned gets a safety epilogue (eat, walk away,
-  teleport once, or hold and defend; it never starts a fight; poisoned, it drinks a held antipoison, and with no food
-  either goes to a bank in reach for them) before the RESULT prints: up to 60 s, 20 s for a `done` run and
-  after the first SIGTERM/SIGHUP (about 35 s at most, then the RESULT and exit 143/129). Its `epilogue` field says what
-  it did (`actions`) and how it `ended`: `safe` (not under attack and no hit for 10 ticks at the last read), `timeout`,
-  `poisoned` (still poisoned, no antipoison drunk: get one or keep eating), `died` (also a death earlier in the run), or
-  cut short.
-  Anything but `safe` means the bot may still be in danger: check `hp`/`inCombat` and act before anything else (eat
-  or fight with a task, teleport); `died` means report it (`learnings/hazards.md`).
+- A run of any status that ends while the bot is under attack, poisoned or standing where it may be attacked gets a
+  safety epilogue before the RESULT prints: eat, walk away, teleport once (it never starts a fight; poisoned, it drinks
+  a held antipoison, and with no food either goes to a bank in reach for them). "May be attacked" is: within reach of a
+  monster that attacks on sight, near where an NPC attacked during the run, or in the Wilderness (`lib/exposure.ts`). A
+  bot it cannot get out of that is **logged out**. Up to 60 s (and a logout wait of up to 9 s). After the first
+  SIGTERM/SIGHUP the RESULT prints within 36 s and the process exits 143/129 within 5 s more. Its `epilogue` field (on a route's RESULT too) says what it did (`actions`) and how
+  it `ended`:
+  - `logged out`: safe, but its client has exited. Start the client only together with your next run, never to look
+    around: a monster attacks a bot that stands logged in with no run. Start it detached and start the run at once:
+    `(cd server/webclient && setsid -f bun src/lite/runner.ts <bot> >/tmp/<bot>-client.log 2>&1)`, wait for
+    `"inGame": true` at the gateway's `/status/<bot>`, then `run-task.ts`. The run begins where the bot logged out, so
+    make it one that can start there (a `travel` with `flee`, or a plan whose first phase leaves).
+  - `safe`: left in the game, nothing near that would attack it.
+  - `exposed` (no logout took), `timeout`, `poisoned` (no antipoison drunk), cut short: the bot may still be in danger:
+    check `hp`/`inCombat` and act before anything else. `died` (also a death earlier in the run): report it
+    (`learnings/hazards.md`).
+  A leg of a `--route` that is followed by another leg is not logged out; the route's own end is.
 - `bun conductor/tools/stats.ts <bot>` counts a plan once, as `plan:<name>`, with XP/hr
   comparable to single tasks; `--phases` adds its phase runs.
 - `bun run test:integration plan` is the plan smoke test for authors; you never run integration

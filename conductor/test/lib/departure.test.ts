@@ -1,0 +1,577 @@
+// The end of a run with nothing to take the bot over (lib/epilogue.ts `leave`, lib/exposure.ts): when it may be left
+// standing and when it is logged out. The two death states are c5fresh's, the last recorded before it was left
+// (2026-12-22: Jogres in the Karamja pothole dungeon, fire giants in the Waterfall dungeon).
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState, CombatEvent } from '../../../sdk/types';
+import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
+import {
+    epilogueSummary,
+    type Leave,
+    LOGOUT_COMBAT_TICKS,
+    LOGOUT_COMPONENT,
+    MAX_FLEE_LEGS,
+    needsEpilogue,
+    runEpilogue,
+    safeSpotTracker,
+    SIGNAL_EPILOGUE_TICKS,
+    EPILOGUE_TICKS,
+} from '../../lib/epilogue';
+import {
+    ATTACK_MEMORY_TILES,
+    attackWatch,
+    contentHunters,
+    exposedBy,
+    type Hunters,
+    TARGETED_MEMORY_TICKS,
+} from '../../lib/exposure';
+import { noCrossings, straightPaths } from '../paths';
+import { walking } from '../react';
+import { loadFixture, type World, world } from '../world';
+
+const AT = { x: 3222, z: 3218 };
+/** Attacks anyone, from 8 tiles. */
+const hostile: Hunters = () => ({ spares: false, reach: 8 });
+const peaceful: Hunters = () => null;
+/** Spares a player of more than twice its level. */
+const sparing: Hunters = () => ({ spares: true, reach: 8 });
+
+type React = NonNullable<TimelineOptions['react']>;
+const isLogout = (a: Parameters<React>[0]) => a.type === 'clickComponent' && a.componentId === LOGOUT_COMPONENT;
+/** Walks move the bot; the logout button takes it out from press number `takes` on. */
+function server(takes = 1, base: React = walking()): React {
+    let presses = 0;
+    return (a, s) => {
+        if (!isLogout(a)) return base(a, s);
+        return ++presses >= takes ? st => ({ ...st, inGame: false }) : undefined;
+    };
+}
+
+async function leaveRun(
+    timeline: BotWorldState[],
+    opts: { hunters?: Hunters; react?: React; budgetTicks?: number; poisonedAt?: number } = {},
+) {
+    const driver = new TimelineDriver(timeline, { react: opts.react ?? server() });
+    const leave: Leave = { exposed: s => exposedBy(s, [], opts.hunters ?? contentHunters()) };
+    const epilogue = await runEpilogue(driver, {
+        leave,
+        pathfinder: straightPaths(),
+        walkWorld: noCrossings(),
+        ...(opts.budgetTicks && { budgetTicks: opts.budgetTicks }),
+        ...(opts.poisonedAt !== undefined && { poisonedAt: opts.poisonedAt }),
+    });
+    const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
+    return { epilogue, sends, driver, presses: sends.filter(isLogout).length };
+}
+
+/** Every walk is refused: for a scripted world whose NPCs cannot follow the bot, the fight stays where it is. */
+const walled = () =>
+    server(
+        1,
+        walking(undefined, () => true),
+    );
+
+/** A recorded state, repeated: nothing new hits the bot. */
+const recorded = (name: string, n = 200) => world(loadFixture(name)).series(n);
+
+describe("c5fresh's two deaths", () => {
+    for (const name of ['jogres-death', 'fire-giants-death']) {
+        test(`${name}: the recorded spot is exposed, and the bot ends logged out of it`, async () => {
+            const state = loadFixture(name);
+            expect(exposedBy(state)).toContain('attacks on sight');
+            const { epilogue, driver } = await leaveRun(recorded(name), { react: walled() });
+            expect(epilogue?.ended).toBe('logged out');
+            expect(driver.state().inGame).toBe(false);
+            expect(epilogue!.ticks).toBeLessThan(40);
+            expect(epilogueSummary(epilogue!)).toContain('start its client');
+        });
+    }
+
+    test('the combat flag still up (it lingers 8 s) does not hold the logout back once the hits have stopped', async () => {
+        const state = loadFixture('fire-giants-death');
+        expect(state.player!.combat.inCombat).toBe(true);
+        const { sends } = await leaveRun(recorded('fire-giants-death'));
+        expect(sends[0]).toMatchObject({ type: 'clickComponent', componentId: LOGOUT_COMPONENT });
+    });
+});
+
+/** Every walk is blocked; a cast lands the bot somewhere empty. */
+const home: React = (a, s) => {
+    if (a.type === 'clickComponent' && !isLogout(a))
+        return () =>
+            world()
+                .tick(s.tick + 1)
+                .skill('Magic', 31, 410)
+                .build();
+    return walking(undefined, () => true)(a, s);
+};
+
+const rat = (w: World) => w.npc('Ogre', AT.x + 5, AT.z, { options: ['Attack'], combatLevel: 50 });
+const calm = () => world().player({ hp: 30, maxHp: 40, combatLevel: 40 });
+
+describe('leaving a bot', () => {
+    test('a quiet spot: nothing done, no ticks', async () => {
+        const { epilogue, sends } = await leaveRun(calm().series(5), { hunters: hostile });
+        expect(epilogue).toBeNull();
+        expect(sends).toEqual([]);
+    });
+
+    test('a quiet spot just after a won fight with something that will not start another costs nothing', async () => {
+        const won = rat(calm().player({ lastDamageTick: 0 }));
+        expect((await leaveRun(won.series(5), { hunters: peaceful })).epilogue).toBeNull();
+    });
+
+    test('a monster in reach that attacks on sight: logged out, with no hit ever taken', async () => {
+        const { epilogue, presses } = await leaveRun(rat(calm()).series(20), { hunters: hostile });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(presses).toBe(1);
+    });
+
+    test('a refused logout is pressed again until it takes', async () => {
+        const { epilogue, presses } = await leaveRun(rat(calm()).series(60), { hunters: hostile, react: server(3) });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(presses).toBe(3);
+    });
+
+    test('a logout that never takes is bounded and reported as exposed', async () => {
+        const { epilogue, presses } = await leaveRun(rat(calm()).series(200), {
+            hunters: hostile,
+            react: server(1000),
+            budgetTicks: 30,
+        });
+        expect(epilogue?.ended).toBe('exposed');
+        expect(presses).toBeGreaterThan(2);
+        expect(epilogue!.ticks).toBeLessThanOrEqual(36);
+    });
+
+    test('the server refuses for 16 ticks after a hit: the button waits for it', async () => {
+        const hit = rat(calm().tick(5).player({ lastDamageTick: 5 }));
+        const { epilogue, driver } = await leaveRun(hit.series(60), { hunters: hostile, react: walled() });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(driver.state().tick - 5).toBeGreaterThanOrEqual(LOGOUT_COMBAT_TICKS);
+    });
+
+    test('a chaser that keeps hitting and no teleport: keeps trying to get clear, eats, then logs out', async () => {
+        const chased = rat(calm().player({ inCombat: true })).npcBeside('Ogre', { attacking: true });
+        const timeline = chased
+            .inv('Shrimps', 4)
+            .series(200, (w, i) =>
+                i < 60
+                    ? w.player({ hp: i > 20 ? 15 : 30, lastDamageTick: i })
+                    : w.player({ hp: 25, inCombat: false, lastDamageTick: 59 }),
+            );
+        const stuck = walking(undefined, () => true);
+        const { epilogue, sends } = await leaveRun(timeline, { hunters: hostile, react: server(1, stuck) });
+        const between = await runEpilogue(new TimelineDriver(timeline, { react: stuck }), {
+            pathfinder: straightPaths(),
+            walkWorld: noCrossings(),
+        });
+        expect(between?.ended).toBe('safe');
+        // Past the legs a bot that stays in the game stands and fights; one to be left goes on trying.
+        expect(sends.filter(s => s.type === 'walkTo').length).toBeGreaterThan(MAX_FLEE_LEGS);
+        expect(sends.some(s => s.type === 'useInventoryItem')).toBe(true);
+        expect(epilogue?.ended).toBe('logged out');
+    });
+
+    test('a fight it cannot shake is teleported out of when the bot can, at any HP', async () => {
+        const chased = calm()
+            .player({ inCombat: true })
+            .npcBeside('Ogre', { attacking: true })
+            .npcBeside('Ogre', { attacking: true })
+            .skill('Magic', 31, 0)
+            .inv('Air rune', 3)
+            .inv('Earth rune', 1)
+            .inv('Law rune', 1);
+        const timeline = chased.series(200, (w, i) => w.player({ lastDamageTick: i }));
+        const { epilogue, presses } = await leaveRun(timeline, { hunters: hostile, react: home });
+        expect(epilogue?.actions).toContain('teleported lumbridge');
+        expect(epilogue?.ended).toBe('safe');
+        expect(presses).toBe(0);
+    });
+
+    // The bot's own target is one that attacks on sight and keeps hitting: holding that fight would never end in a
+    // spot it can be left in.
+    const ownHunter = calm().player({ inCombat: true }).npcBeside('Ogre', { index: 9, attacking: true }).fighting(9);
+
+    test('its own target hunts it and keeps hitting: no holding, it walks away', async () => {
+        const fight = ownHunter.series(200, (w, i) => w.player({ lastDamageTick: i }));
+        const { epilogue, sends } = await leaveRun(fight, { hunters: hostile, react: walled() });
+        expect(sends.filter(a => a.type === 'walkTo').length).toBeGreaterThan(MAX_FLEE_LEGS);
+        expect(epilogue?.ended).toBe('timeout');
+        // between legs the same fight is the bot's to finish
+        const held = new TimelineDriver(fight, { react: walking() });
+        await runEpilogue(held, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(held.commands.some(c => c.type === 'send' && c.action.type === 'walkTo')).toBe(false);
+    });
+
+    test('its own target hunts it and keeps hitting, with a teleport: cast, not held', async () => {
+        const armed = ownHunter.skill('Magic', 31, 0).inv('Air rune', 3).inv('Earth rune', 1).inv('Law rune', 1);
+        const fight = armed.series(200, (w, i) => w.player({ lastDamageTick: i }));
+        const { epilogue } = await leaveRun(fight, { hunters: hostile, react: home });
+        expect(epilogue?.actions).toContain('teleported lumbridge');
+        expect(epilogue?.ended).toBe('safe');
+    });
+
+    test('hit lately with nothing on it now, in an exposed spot: walks rather than waits for the next one', async () => {
+        const idle = rat(calm().tick(5).player({ lastDamageTick: 5 }));
+        const { sends } = await leaveRun(idle.series(60), { hunters: hostile });
+        expect(sends[0]).toMatchObject({ type: 'walkTo' });
+    });
+
+    test('a failed walk past the leg cap tries another way each time', async () => {
+        const chased = rat(calm().player({ inCombat: true })).npcBeside('Ogre', { attacking: true });
+        const fight = chased.series(200, (w, i) => w.player({ lastDamageTick: i }));
+        const driver = new TimelineDriver(fight, { react: walking(undefined, () => true) });
+        const asked: string[] = [];
+        await runEpilogue(driver, {
+            leave: { exposed: s => exposedBy(s, [], hostile) },
+            pathfinder: straightPaths(),
+            walkWorld: noCrossings(),
+        });
+        for (const c of driver.commands)
+            if (c.type === 'send' && c.action.type === 'walkTo') asked.push(`${c.action.x},${c.action.z}`);
+        expect(new Set(asked).size).toBeGreaterThan(3);
+        expect(new Set(asked.slice(-4)).size).toBeGreaterThan(1);
+    });
+
+    test('clear only shortly before the budget runs out: waited on past it, and logged out', async () => {
+        // hits until tick 25 of a 30 tick budget: the server takes the button from tick 42
+        const late = rat(calm()).series(80, (w, i) => w.player({ lastDamageTick: Math.min(i, 25) }));
+        const { epilogue, driver } = await leaveRun(late, { hunters: hostile, budgetTicks: 30, react: walled() });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(driver.state().tick).toBeGreaterThanOrEqual(25 + LOGOUT_COMBAT_TICKS);
+    });
+
+    test('poisoned with nothing to eat and no bank in reach: logged out, where poison waits', async () => {
+        const stranded = world()
+            .player({ hp: 9, maxHp: 40, at: { x: 2856, z: 9849 } })
+            .message('You have been poisoned!');
+        const { epilogue } = await leaveRun(stranded.series(20), { hunters: peaceful });
+        expect(epilogue?.ended).toBe('logged out');
+    });
+
+    test('a death earlier in the run does not excuse a bot that is exposed again', async () => {
+        const back = rat(calm().message('Oh dear, you are dead!').tick(10));
+        const driver = new TimelineDriver(back.series(20), { react: server() });
+        const e = await runEpilogue(driver, {
+            runStartTick: 0,
+            leave: { exposed: s => exposedBy(s, [], hostile) },
+        });
+        expect(e?.ended).toBe('logged out');
+    });
+
+    test('between legs (no `leave`) the same spot is left as it is: the next leg takes over', async () => {
+        const driver = new TimelineDriver(rat(calm()).series(5), { react: server() });
+        expect(await runEpilogue(driver, {})).toBeNull();
+        expect(driver.commands).toEqual([]);
+    });
+
+    test('a lite client that just stops after the press is reported logged out', async () => {
+        let pressed = false;
+        const driver = new TimelineDriver(rat(calm()).series(50), { react: server(1000) });
+        const e = await runEpilogue(driver, {
+            leave: {
+                exposed: s => exposedBy(s, [], hostile),
+                loggingOut: () => {
+                    pressed = true;
+                },
+                gone: () => pressed,
+            },
+        });
+        expect(e?.ended).toBe('logged out');
+    });
+
+    test('a client that stops ticking after the press, the driver closed under it, is reported logged out', async () => {
+        const driver = new TimelineDriver(rat(calm()).series(50), { react: server(1000) });
+        let gone = false;
+        const next = driver.nextTick.bind(driver);
+        driver.nextTick = () => (gone ? Promise.reject(new Error('driver closed')) : next());
+        const e = await runEpilogue(driver, {
+            leave: {
+                exposed: s => exposedBy(s, [], hostile),
+                loggingOut: () => {
+                    gone = true;
+                },
+                gone: () => gone,
+            },
+        });
+        expect(e).toMatchObject({ ended: 'logged out' });
+        expect(e?.cutShort).toBeUndefined();
+    });
+
+    test('a held dialog is respected only while another run is to answer it', () => {
+        const held = { status: 'done' as const, reason: 'dialog-open', holdsDialog: true as const };
+        expect(needsEpilogue(held)).toBe(false);
+        expect(needsEpilogue(held, true)).toBe(true);
+    });
+});
+
+const damage = (tick: number, sourceIndex: number): CombatEvent => ({
+    tick,
+    type: 'damage_taken',
+    damage: 1,
+    sourceType: 'npc',
+    sourceIndex,
+    targetType: 'player',
+    targetIndex: -1,
+});
+const hitBy = (w: World, tick: number, index: number): BotWorldState => ({
+    ...w.tick(tick).build(),
+    combatEvents: [damage(tick, index)],
+});
+
+/** What the content's hunters say of one NPC `dx` tiles from a player of combat `level`. */
+const seenBy = (level: number, npc: string, id: number, npcLevel: number, dx = 2) =>
+    exposedBy(
+        world()
+            .player({ combatLevel: level })
+            .npc(npc, AT.x + dx, AT.z, { id, options: ['Attack'], combatLevel: npcLevel })
+            .build(),
+    );
+
+describe('exposure', () => {
+    const cow = calm().npc('Cow', AT.x + 1, AT.z, { index: 7, options: ['Attack'], combatLevel: 2 });
+
+    test('a fight the bot started with something that never starts one is not remembered', () => {
+        const watch = attackWatch(() => peaceful);
+        const fighting = cow.fighting(7);
+        watch.observe(fighting.build());
+        watch.observe(hitBy(fighting, 1, 7));
+        expect(watch.attacks()).toEqual([]);
+    });
+
+    test('a hit it did not ask for is remembered, once, and makes the spots around it unsafe', () => {
+        const watch = attackWatch(() => peaceful);
+        watch.observe(cow.build());
+        watch.observe(hitBy(cow, 1, 7));
+        watch.observe(hitBy(cow, 1, 7));
+        expect(watch.attacks()).toEqual([{ x: AT.x, z: AT.z, level: 0, by: 'Cow' }]);
+        const away = (dx: number, level = 0) =>
+            exposedBy(
+                calm()
+                    .player({ at: { x: AT.x + dx, z: AT.z, level } })
+                    .build(),
+                watch.attacks(),
+                peaceful,
+            );
+        expect(away(ATTACK_MEMORY_TILES)).toContain('Cow attacked near');
+        expect(away(ATTACK_MEMORY_TILES + 1)).toBeNull();
+        expect(away(0, 1)).toBeNull();
+    });
+
+    test('a hunter the bot picked that spares its level is not remembered, outside the Wilderness', () => {
+        for (const [combatLevel, remembered] of [
+            [57, 0],
+            [56, 1],
+        ] as const) {
+            const watch = attackWatch(() => sparing);
+            const fighting = calm()
+                .player({ combatLevel })
+                .npc('Hill giant', AT.x + 1, AT.z, { index: 7, options: ['Attack'], combatLevel: 28 })
+                .fighting(7);
+            watch.observe(fighting.build());
+            watch.observe(hitBy(fighting, 1, 7));
+            expect(watch.attacks()).toHaveLength(remembered);
+        }
+    });
+
+    test('a monster that attacks on sight is remembered even when the bot picked the fight', () => {
+        const watch = attackWatch(() => hostile);
+        const fighting = cow.fighting(7);
+        watch.observe(fighting.build());
+        watch.observe(hitBy(fighting, 1, 7));
+        expect(watch.attacks()).toHaveLength(1);
+    });
+
+    test('a fight whose facing flickers to none as the hit lands is still the one the bot started', () => {
+        const watch = attackWatch(() => peaceful);
+        watch.observe(cow.tick(1).fighting(7).build());
+        watch.observe(cow.tick(2).build());
+        watch.observe(hitBy(cow, 3, 7));
+        expect(watch.attacks()).toEqual([]);
+    });
+
+    test('a target the bot let go long before, or faces only as the hit lands, does not invite it', () => {
+        const late = attackWatch(() => peaceful);
+        late.observe(cow.tick(1).fighting(7).build());
+        late.observe(cow.tick(2).build());
+        late.observe(hitBy(cow, 2 + TARGETED_MEMORY_TICKS, 7));
+        expect(late.attacks()).toHaveLength(1);
+        const faced = attackWatch(() => peaceful);
+        faced.observe(cow.tick(1).build());
+        faced.observe(hitBy(cow.fighting(7), 2, 7));
+        expect(faced.attacks()).toHaveLength(1);
+    });
+
+    test('damage no attackable NPC dealt (poison, a fall, a stun from someone without Attack) is not an attack', () => {
+        const watch = attackWatch(() => hostile);
+        const stall = calm().npc('Baker', AT.x + 1, AT.z, { index: 7, options: ['Talk-to'] });
+        watch.observe(stall.build());
+        watch.observe(hitBy(stall, 1, 7));
+        watch.observe(hitBy(stall, 2, -1));
+        expect(watch.attacks()).toEqual([]);
+    });
+
+    test('the run tracker carries the attacks', () => {
+        const t = safeSpotTracker();
+        t.observe(cow.build());
+        t.observe(hitBy(cow, 1, 7));
+        expect(t.attacks!()).toEqual([{ x: AT.x, z: AT.z, level: 0, by: 'Cow' }]);
+    });
+
+    test("the content's hunters: level spares, reach, the never-spared and the peaceful", () => {
+        // Jogre (npc.pack 113): huntmode cowardly, huntrange 2, wanderrange 3
+        expect(seenBy(106, 'Jogre', 113, 53)).toContain('Jogre');
+        expect(seenBy(107, 'Jogre', 113, 53)).toBeNull();
+        expect(seenBy(50, 'Jogre', 113, 53, 15)).toBeNull();
+        // Grizzly bear (1195): huntmode cowardly but no huntrange, so the engine never hunts with it
+        expect(seenBy(3, 'Grizzly bear', 1195, 24)).toBeNull();
+        // Man (1): no huntmode
+        expect(seenBy(3, 'Man', 1, 2)).toBeNull();
+    });
+
+    test('the Wilderness is never a place to leave a bot', () => {
+        const s = world()
+            .player({ at: { x: 3100, z: 3600 } })
+            .build();
+        expect(exposedBy(s, [], peaceful)).toBe('in the Wilderness');
+    });
+});
+
+/** A goblin the bot attacked, which never starts a fight and never stops hitting. */
+const goblin = () =>
+    calm()
+        .npc('Goblin', AT.x + 1, AT.z, { index: 7, options: ['Attack'], inCombat: true })
+        .player({ inCombat: true })
+        .fighting(7)
+        .series(300, (w, i) => w.player({ lastDamageTick: i }));
+const walks = (sends: Parameters<React>[0][]) => sends.filter(a => a.type === 'walkTo').length;
+const held = (driver: TimelineDriver) =>
+    driver.commands.some(c => c.type === 'log' && c.msg.includes('holding position'));
+
+const casts = (sends: Parameters<React>[0][]) => sends.filter(a => a.type === 'clickComponent' && !isLogout(a));
+
+describe('leaving a bot: its own fight, and a refused logout', () => {
+    for (const budgetTicks of [EPILOGUE_TICKS, SIGNAL_EPILOGUE_TICKS]) {
+        test(`held while time allows, then walked from (${budgetTicks} ticks)`, async () => {
+            const { epilogue, sends, driver } = await leaveRun(goblin(), { hunters: peaceful, budgetTicks });
+            expect(walks(sends)).toBeGreaterThan(0);
+            expect(driver.commands.some(c => c.type === 'log' && c.msg.includes('holding position'))).toBe(true);
+            expect(epilogue?.actions.some(a => a.startsWith('walked'))).toBe(true);
+        });
+    }
+
+    test('without leave the fight is held to the end', async () => {
+        const driver = new TimelineDriver(goblin(), { react: walking() });
+        const e = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(e?.ended).toBe('timeout');
+        expect(driver.commands.filter(c => c.type === 'send')).toEqual([]);
+    });
+
+    test('a refused press with no hit is waited out, walking, before the next', async () => {
+        const pressed: number[] = [];
+        const walked: number[] = [];
+        const refusing: React = (a, s) => {
+            if (!isLogout(a)) {
+                if (a.type === 'walkTo') walked.push(s.tick);
+                return walking(undefined, () => true)(a, s);
+            }
+            pressed.push(s.tick);
+            const at = s.tick + 1;
+            return st => ({
+                ...st,
+                gameMessages: [
+                    ...st.gameMessages,
+                    ...world().tick(at).message("You can't log out until 10 seconds after the end of combat.").build()
+                        .gameMessages,
+                ],
+            });
+        };
+        await leaveRun(rat(calm()).series(200), { hunters: hostile, react: refusing, budgetTicks: 60 });
+        expect(pressed.length).toBeGreaterThan(1);
+        expect(pressed[1]! - pressed[0]!).toBeGreaterThanOrEqual(LOGOUT_COMBAT_TICKS);
+        expect(walked.some(t => t > pressed[0]! && t < pressed[1]!)).toBe(true);
+    });
+});
+
+/**
+ * The Stone Circle: a low-level bot with no food under a level 20 Dark wizard it also targets (auto-retaliate), more
+ * around. Spells land while it is within SPELL_RANGE; the wall keeps it within the wizards' exposure reach.
+ */
+describe('leaving a bot: its own fight with something stronger, and no food', () => {
+    const WIZARD = { x: AT.x + 1, z: AT.z };
+    const SPELL_RANGE = 8;
+    const WALL = 10;
+    const from = (t: { x: number; z: number }) => Math.max(Math.abs(t.x - WIZARD.x), Math.abs(t.z - WIZARD.z));
+    const wizard = { id: 172, combatLevel: 20, options: ['Attack'] };
+    const circle = (hp: number, runes: boolean) => {
+        let w = calm()
+            .player({ hp, maxHp: 30, combatLevel: 15, inCombat: true })
+            .npc('Dark wizard', WIZARD.x, WIZARD.z, { ...wizard, index: 7, attacking: true })
+            .npc('Dark wizard', AT.x + 4, AT.z + 2, { ...wizard, index: 8 })
+            .npc('Dark wizard', AT.x + 3, AT.z - 3, { ...wizard, index: 9 })
+            .fighting(7);
+        if (runes) w = w.skill('Magic', 31, 0).inv('Air rune', 3).inv('Earth rune', 1).inv('Law rune', 1);
+        return w.series(300, (s, i) => s.player({ hp, lastDamageTick: i }));
+    };
+    /** The server: spells stop out of range, and the client's distances follow the bot. */
+    const stoneCircle = (): React => {
+        const walk = walking(undefined, (_, to) => from(to) > WALL);
+        let lastHit = 0;
+        let started = 0;
+        const seen = (s: BotWorldState): BotWorldState => {
+            const p = s.player!;
+            const here = { x: p.worldX, z: p.worldZ };
+            const nearbyNpcs = s.nearbyNpcs.map(n => ({
+                ...n,
+                distance: Math.max(Math.abs(n.x - here.x), Math.abs(n.z - here.z)),
+            }));
+            if (from(here) <= SPELL_RANGE) {
+                lastHit = s.tick;
+                return { ...s, nearbyNpcs };
+            }
+            const combat = { ...p.combat, inCombat: false, targetType: 'none' as const, targetIndex: -1 };
+            return {
+                ...s,
+                player: { ...p, combat: { ...combat, lastDamageTick: lastHit } },
+                nearbyNpcs: nearbyNpcs.map(n => ({ ...n, targetIndex: -1, inCombat: false })),
+            };
+        };
+        return (a, s) => {
+            if (isLogout(a)) return st => ({ ...st, inGame: false });
+            if (a.type === 'clickComponent') return st => world().tick(st.tick).skill('Magic', 31, 410).build();
+            const effect = walk(a, s);
+            if (!effect) return undefined;
+            const id = ++started;
+            // Only the newest walk's state is the server's: a retired one passes the script's through.
+            return st => (id === started ? seen(effect(st) as BotWorldState) : (effect(st) as BotWorldState));
+        };
+    };
+
+    const noWalking: React = (a, s) => (a.type === 'walkTo' ? undefined : stoneCircle()(a, s));
+
+    for (const hp of [20, 8]) {
+        test(`no runes, ${hp}/30 hp: walks out of spell range and logs out once quiet, never holding`, async () => {
+            const { epilogue, sends, driver } = await leaveRun(circle(hp, false), { react: stoneCircle() });
+            expect(held(driver)).toBe(false);
+            expect(sends[0]).toMatchObject({ type: 'walkTo' });
+            expect(epilogue?.ended).toBe('logged out');
+            expect(epilogue!.ticks).toBeLessThan(60);
+        });
+    }
+
+    test('runes and low hp: teleports at once', async () => {
+        const { epilogue, sends, driver } = await leaveRun(circle(8, true), { react: stoneCircle() });
+        expect(held(driver)).toBe(false);
+        expect(casts(sends)).toHaveLength(1);
+        expect(sends[0]).toBe(casts(sends)[0]!);
+        expect(epilogue?.actions).toEqual(['teleported lumbridge']);
+        expect(epilogue?.ended).toBe('safe');
+    });
+
+    test('runes, hp above the eat line, and every way walled: teleports rather than stands', async () => {
+        const { epilogue, sends, driver } = await leaveRun(circle(20, true), { react: noWalking });
+        expect(held(driver)).toBe(false);
+        expect(casts(sends)).toHaveLength(1);
+        expect(epilogue?.ended).toBe('safe');
+    });
+});

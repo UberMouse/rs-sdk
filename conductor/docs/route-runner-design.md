@@ -112,7 +112,10 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
 5. Leg end -> journal line immediately (not at process end): the same `kind: run` line `emit` writes today,
    refactored into `appendRunLine(result, journal)`; `--objective` is the route name, the command names the leg.
    Safety epilogue runs after a leg only when it did not end `done` or the bot is under attack (the existing
-   epilogue; a clean boundary costs nothing).
+   epilogue; a clean boundary costs nothing). After a `done` leg it never logs out: the next leg takes over. At the
+   route's end (however it ended, a refusal too; not a `--shadow` leg) the bot is left, so a spot it may be attacked
+   in gets it logged out (`ended: 'logged out'` in the RESULT's `epilogue`; `lib/exposure.ts`), and its client has to
+   be started again with the next run.
 6. Stop and report on: `failed`, `stuck`, `error`, a leg `maxTicks` cap, route-level `--until` stop, `requires-unmet`,
    `leg-incomplete`, a prep failure, a death, SIGTERM. Never skips a failed leg. The same leg failing the same way twice
    in a row (across processes) stops `repeat-failure`, and a rerun of it unchanged is refused (spec Task 8b).

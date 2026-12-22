@@ -537,6 +537,22 @@ describe('a driver that throws mid-epilogue', () => {
     });
 });
 
+describe('a cut epilogue', () => {
+    test('a closed driver is logged as a cut, not a failure', async () => {
+        const driver = new TimelineDriver(fighting(30).series(1), { react: walking(undefined, () => true) });
+        const real = driver.state.bind(driver);
+        let calls = 0;
+        driver.state = () => {
+            if (++calls === 13) throw new Error('driver closed');
+            return real();
+        };
+        await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
+        expect(logs).toContain('epilogue cut');
+        expect(logs.some(m => m.startsWith('epilogue failed'))).toBe(false);
+    });
+});
+
 describe('result helpers', () => {
     const e = {
         actions: ['ate'],

@@ -40,11 +40,20 @@ import {
     runEpilogue,
     EPILOGUE_GRACE_TICKS,
     SIGNAL_EPILOGUE_TICKS,
+    type Epilogue,
     type SafeTracker,
     trackSafeSpot,
     withEpilogueResult,
 } from './lib/epilogue';
-import { connectSdk, controllerCount, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from './lib/env';
+import {
+    botInGame,
+    connectSdk,
+    controllerCount,
+    disconnectQuietly,
+    loadBotEnv,
+    REPO_ROOT,
+    type BotEnv,
+} from './lib/env';
 import { type PlanDef, planParams, type PlanResult } from './lib/plan';
 import {
     emitResult as emit,
@@ -71,6 +80,8 @@ import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { clock } from './lib/run-watchdog';
+import { exposedBy } from './lib/exposure';
+import { legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
 import {
     type LegResult,
@@ -148,6 +159,9 @@ const emitResult = (result: Printable): boolean => {
 
 /** What the plan run has open (its log, watchdog, running phase, kill totals); a route's legs each have their own. */
 const planHandles: PlanLegHandles = newPlanLegHandles();
+
+/** The log of the route's last leg or prep run, which takes the route-end epilogue's events. */
+let lastLegLog: PlanLegHandles['log'] = null;
 
 type LoadedPlan = { def: PlanDef; path: string };
 /** The plan being run, once its file has loaded. */
@@ -362,19 +376,19 @@ function journalLeg(what: string, result: TaskResult): void {
  * A route killed now: the leg in progress (if any) is killed as a plan run is (or, once its plan has ended, keeps the
  * result it holds), journaled, and counted as the route's last row; a route with its own result keeps it.
  */
-function routeKilled(reason: string): { route: RouteResult; leg: TaskResult | null } {
-    if (route?.result) return { route: route.result, leg: null };
+function routeKilled(reason: string): RouteResult {
+    if (route?.result) return route.result;
     const leg = route?.leg;
     if (!leg) {
         current?.kill(reason);
-        return { route: routeEnd(reason, true), leg: null };
+        return routeEnd(reason, true);
     }
     const killed = leg.held ?? killedResult(reason);
     journalLeg(`leg ${rowName(leg.run)}`, killed);
     const found = leg.handles.watchdog?.finish() ?? [];
     const out = routeEnd(reason, true, { run: leg.run, result: killed as PlanResult });
     out.watchdog.push(...found.map(w => `${leg.run.leg.name}: ${w}`));
-    return { route: out, leg: killed };
+    return out;
 }
 
 // Registered before runScript's own handlers so a killed run still prints its RESULT line. The
@@ -397,7 +411,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
             process.exit(130);
         }
         // A run that has its result (runScript is disconnecting) was not cut short: that is its RESULT.
-        if (args.route !== undefined) emitResult(routeKilled(`killed by ${signal}`).route);
+        if (args.route !== undefined) emitResult(routeKilled(`killed by ${signal}`));
         else emitResult(ranResult ?? killedResult(`killed by ${signal}`));
         // Until the process exits, the engine winds down and runScript reports the disconnect (its
         // `── Error ──` and a stack, when the disconnect rejects the script), on stdout: send that
@@ -477,17 +491,25 @@ const warn = (msg: string) => console.error(`run-task: ${msg}`);
 
 /** The epilogue's own driver while one runs: the wall backstop closes it so it stops sending before the disconnect. */
 let epilogueDriver: LiveDriver | null = null;
-/** The run's own epilogue while it is in flight: a signal waits for it instead of abandoning the bot mid-fight. */
+/** The run's own epilogue while it is in flight: a signal cuts it and runs the signal path's in its place. */
 let normalEpilogue: Promise<TaskResult> | null = null;
 /** What the signal path will print, set before its epilogue starts: a second signal prints it too. */
 let signalResult: Printable | null = null;
 
+/** The epilogue of this process that logged the bot out, once one did. */
+let loggedOut: Epilogue | null = null;
+
+/** How often the gateway is asked whether a bot pressing the logout button has left. */
+const LOGOUT_POLL_MS = 500;
+
 /**
  * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
- * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. Up to
- * EPILOGUE_TICKS (60 s); SIGNAL_EPILOGUE_TICKS (20 s) for a done run and when `signalPath` is set. The result keeps its
- * status and reason and gains an `epilogue`. Skipped when the client is gone or another controller took the bot
- * over (no connection to act through), and when the run holds its dialog open (`needsEpilogue`).
+ * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. `leaving`
+ * (nothing takes the bot over: every end but a route leg with a next one) also covers a bot standing where it may be
+ * attacked, and logs it out there (`ended: 'logged out'`): its client has exited and must be started again. Up to
+ * EPILOGUE_TICKS (60 s); SIGNAL_EPILOGUE_TICKS (20 s) when `signalPath` is set, and for a done leg of a route, plus
+ * the logout wait past it (EPILOGUE_GRACE_TICKS) when leaving. The result keeps its status and reason and gains an `epilogue`. Skipped when the client is gone or another controller
+ * took the bot over (no connection to act through).
  */
 function withEpilogue(
     sdk: BotSDK,
@@ -497,10 +519,12 @@ function withEpilogue(
     say: (line: string) => void,
     // The signal path runs its own, capped, and the run's normal one yields to it.
     signalPath = false,
+    leaving = true,
 ): Promise<TaskResult> {
     const runStartTick = startTick;
-    if (killSignalled && !signalPath) return Promise.resolve(result);
-    if (!needsEpilogue(result) || sdk.getConnectionState() !== 'connected' || resultLine.printed) {
+    // Once out there is nothing to act on, though the last state the SDK holds still says in game.
+    if (loggedOut || (killSignalled && !signalPath)) return Promise.resolve(result);
+    if (!needsEpilogue(result, leaving) || sdk.getConnectionState() !== 'connected' || resultLine.printed) {
         if (result.holdsDialog && sdk.getConnectionState() === 'connected' && !resultLine.printed)
             say('epilogue: skipped: the run holds its dialog open for the next phase');
         return Promise.resolve(result);
@@ -512,6 +536,16 @@ function withEpilogue(
         TICK_STALL_MS,
     );
     epilogueDriver = driver;
+    // A logged-out lite client publishes nothing more: the gateway says it has left, and the driver is closed.
+    let gone = false;
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const loggingOut = () => {
+        watch ??= setInterval(async () => {
+            if ((await botInGame(env)) !== false) return;
+            gone = true;
+            driver.close();
+        }, LOGOUT_POLL_MS);
+    };
     let flow: Promise<TaskResult> | null = null;
     flow = (async (): Promise<TaskResult> => {
         try {
@@ -519,14 +553,19 @@ function withEpilogue(
                 safe: safe.spot(),
                 poisonedAt: safe.poisonedAt?.(),
                 ...(runStartTick !== null && { runStartTick }),
-                ...((signalPath || result.status === 'done') && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
+                ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
+                ...(leaving && {
+                    leave: { exposed: s => exposedBy(s, safe.attacks?.()), loggingOut, gone: () => gone },
+                }),
             });
             if (!epilogue) return result;
+            if (epilogue.ended === 'logged out') loggedOut = epilogue;
             append({ type: 'epilogue', ...epilogue });
             say(epilogueSummary(epilogue));
             // The final position, HP and combat state are the bot's now.
             return withEpilogueResult(result, epilogue, readPinned(sdk));
         } finally {
+            clearInterval(watch);
             driver.close();
             if (epilogueDriver === driver) epilogueDriver = null;
             if (normalEpilogue === flow) normalEpilogue = null;
@@ -536,48 +575,47 @@ function withEpilogue(
     return flow;
 }
 
+/**
+ * The route's end, after its last leg's own epilogue (which lets the bot stay in the game): the route stops here, so
+ * the bot is looked after as one to be left. Returns the route's result, with the epilogue when it did anything.
+ */
+async function leaveRoute(
+    sdk: BotSDK,
+    result: RouteResult,
+    safe: SafeTracker,
+    append: (event: Record<string, unknown>) => void,
+    signalPath = false,
+): Promise<RouteResult> {
+    // A leg's epilogue logged it out already: the route's result says so too.
+    if (loggedOut) return { ...result, epilogue: loggedOut };
+    const end = { status: result.status, reason: result.stop.reason } as TaskResult;
+    const { epilogue } = await withEpilogue(sdk, end, safe, append, print, signalPath);
+    return epilogue ? { ...result, epilogue: epilogue as Epilogue } : result;
+}
+
 /** Slack on the kill epilogue's wall backstop, over the ticks it may take. */
 const KILL_EPILOGUE_SLACK_MS = 5000;
 
 /**
- * Wall-clock backstop for the epilogue of a killed run: its SIGNAL_EPILOGUE_TICKS plus grace at the engine's tick
- * length (24.8 s at 400 ms, 12.4 s at 200 ms; 400 until measured) and slack. It also bounds the wait for a run's own
- * EPILOGUE_TICKS epilogue when a signal arrives during it: that one is cut there and the run's RESULT prints without
- * its epilogue.
+ * The one wall for all a killed run does for the bot (lib/leaving.ts signalEpilogue): SIGNAL_EPILOGUE_TICKS plus grace
+ * at the engine's tick length (35.4 s at 400 ms, 20.2 s at 200 ms; 400 until measured) and slack. With
+ * WALL_SETTLE_MS, the RESULT prints within that of the signal.
  */
 const killEpilogueWallMs = (): number =>
     (SIGNAL_EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS) * (tickRate?.get()?.tickMs ?? BASE_TICK_MS) + KILL_EPILOGUE_SLACK_MS;
 
-/**
- * Waits for `epilogue` at most `killEpilogueWallMs()`. When the backstop wins (the game stopped ticking) the
- * epilogue's driver is closed so it stops sending, and `fallback` stands in. The timer is always cleared.
- */
-async function withinWall<T>(epilogue: Promise<T>, fallback: T): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-        return await Promise.race([
-            epilogue,
-            new Promise<T>(resolve => {
-                timer = setTimeout(() => {
-                    epilogueDriver?.close();
-                    resolve(fallback);
-                }, killEpilogueWallMs());
-            }),
-        ]);
-    } finally {
-        clearTimeout(timer);
-    }
-}
+/** Closes the driver of the epilogue running now, if any: it sends nothing more and returns what it holds. */
+const closeEpilogue = () => epilogueDriver?.close();
 
 /**
  * SIGTERM and SIGHUP, once connected, replace runScript's handlers (which disconnect and exit within 5 s, so
- * nothing could run after the kill): the first stops the run, runs the epilogue for up to SIGNAL_EPILOGUE_TICKS,
- * prints the RESULT (the kill's own, with the `epilogue`), then disconnects and exits 143/129 as runScript did.
- * A run whose own epilogue is in flight is waited for the same way (its result prints, with the epilogue if it
- * finished); a run that already has its result is not cut short: that is its RESULT. A second signal prints the
- * same RESULT (a no-op once printed) and exits at once.
+ * nothing could run after the kill): the first stops the run, runs the signal path's epilogue (which may log the bot
+ * out) under one wall (killEpilogueWallMs), prints the RESULT (the kill's own, with the `epilogue`), then disconnects
+ * and exits 143/129 as runScript did. A run's own epilogue in flight is cut and the signal path's runs in its place;
+ * the RESULT is then the run's own. A run that has its result and no epilogue in flight is not cut short: that is its
+ * RESULT. A second signal prints the RESULT as held (a no-op once printed) and exits at once.
  * For a route the RESULT is the route's so far, the leg in progress (killed as a plan run is, and journaled) its last
- * row; between legs, a leg's epilogue in flight is waited for the same way.
+ * row; a leg's epilogue in flight is cut the same way, and the route's end is the one that runs.
  */
 function handleKillSignals(sdk: BotSDK): void {
     const codes = { SIGTERM: 143, SIGHUP: 129 } as const;
@@ -607,10 +645,23 @@ function handleKillSignals(sdk: BotSDK): void {
                 const inFlight = normalEpilogue;
                 const held = ranResult;
                 signalResult = held;
+                const h = legHandles();
+                const append = (current ?? h?.current)?.append ?? h?.log?.append ?? (() => {});
                 signalFlow = (async () => {
                     let out: TaskResult = held;
                     try {
-                        out = await withinWall(inFlight, held);
+                        out = await signalEpilogue({
+                            wallMs: killEpilogueWallMs(),
+                            inFlight,
+                            close: closeEpilogue,
+                            run: async cut => {
+                                if (!liveSafe) return cut ?? held;
+                                const after = await withEpilogue(sdk, held, liveSafe, append, print, true);
+                                // nothing left to do: what the cut one did stands
+                                return after.epilogue ? after : cut ? settled(sdk, cut) : held;
+                            },
+                            fallback: held,
+                        });
                     } catch (e) {
                         warn(`epilogue on ${signal} failed: ${errMessage(e)}`);
                     }
@@ -635,7 +686,13 @@ function handleKillSignals(sdk: BotSDK): void {
                 let out: TaskResult | PlanResult = killed;
                 try {
                     if (liveSafe)
-                        out = await withinWall(withEpilogue(sdk, killed, liveSafe, append, print, true), killed);
+                        out = await signalEpilogue<never, TaskResult | PlanResult>({
+                            wallMs: killEpilogueWallMs(),
+                            inFlight: null,
+                            close: closeEpilogue,
+                            run: () => withEpilogue(sdk, killed, liveSafe!, append, print, true),
+                            fallback: killed,
+                        });
                 } catch (e) {
                     warn(`epilogue on ${signal} failed: ${errMessage(e)}`);
                 }
@@ -646,26 +703,40 @@ function handleKillSignals(sdk: BotSDK): void {
     }
 }
 
-/** The route's part of handleKillSignals: its RESULT so far, after the capped epilogue (or the one in flight). */
+/** A cut epilogue's result as the bot stands now (lib/leaving.ts settleCut). */
+const settled = (sdk: BotSDK, cut: TaskResult): TaskResult =>
+    settleCut(cut, sdk.getConnectionState() === 'connected' ? readPinned(sdk) : null, liveSafe);
+
+/** The route's part of handleKillSignals: its RESULT so far, after the signal path's epilogue. */
 function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => void): void {
     const reason = `killed by ${signal}`;
     const run = route?.leg ?? null;
     const runDriver = current ?? run?.handles.current ?? null;
-    const append = runDriver?.append ?? run?.handles.log?.append ?? (() => {});
+    const append = runDriver?.append ?? run?.handles.log?.append ?? lastLegLog?.append ?? (() => {});
     const inFlight = normalEpilogue;
-    const { route: soFar, leg } = routeKilled(reason);
+    const soFar = routeKilled(reason);
     signalResult = soFar;
     // Stop the run's steps: they must not send while the epilogue acts.
     runDriver?.driver.close();
     signalFlow = (async () => {
         try {
-            // A leg's own epilogue may be running: it is waited for, not doubled.
-            if (inFlight) await withinWall<TaskResult | null>(inFlight, null);
-            else if (leg && liveSafe) await withinWall(withEpilogue(sdk, leg, liveSafe, append, print, true), leg);
+            // The route stops here: the bot is left.
+            signalResult = await signalEpilogue<TaskResult, RouteResult>({
+                wallMs: killEpilogueWallMs(),
+                inFlight,
+                close: closeEpilogue,
+                run: async cut => {
+                    if (!liveSafe) return soFar;
+                    const out = await leaveRoute(sdk, soFar, liveSafe, append, true);
+                    const before = cut && settled(sdk, cut).epilogue;
+                    return out.epilogue || !before ? out : { ...out, epilogue: before };
+                },
+                fallback: soFar,
+            });
         } catch (e) {
             warn(`epilogue on ${signal} failed: ${errMessage(e)}`);
         }
-        emitResult(soFar);
+        emitResult(signalResult ?? soFar);
         finish();
     })();
 }
@@ -751,8 +822,13 @@ async function runJob(sdk: BotSDK): Promise<void> {
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
     try {
-        if ('route' in job) await runRouteJob(sdk, job.route, rate, safe);
-        else
+        if ('route' in job) {
+            await runRouteJob(sdk, job.route, rate, safe);
+            // However the route ended (a refusal too), the bot is left now.
+            const done = job.route.result;
+            if (done && routeEndLeaves(done.stop.kind, stopping()))
+                job.route.result = await leaveRoute(sdk, done, safe, e => lastLegLog?.append(e));
+        } else
             await runPlanLeg(sdk, job.plan.def, {
                 bot: botName,
                 dir,
@@ -776,8 +852,13 @@ async function runJob(sdk: BotSDK): Promise<void> {
     }
 }
 
-/** Never settles: a leg cut short by a signal hands nothing back to the route, whose RESULT is the signal path's. */
-const killedLeg = () => new Promise<never>(() => {});
+/**
+ * Never settles: a leg cut short by a signal hands nothing back to the route, whose RESULT is the signal path's. A
+ * function declaration: runScript's job calls it before this line is reached.
+ */
+function killedLeg(): Promise<never> {
+    return new Promise<never>(() => {});
+}
 
 /**
  * Runs the route's legs (runRoute) with live dependencies: each leg a plan run of its own (runPlanLeg), the bank opened
@@ -792,7 +873,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     }
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
-    // a leg refused repeat-failure is refused before the bank open too: a refusal touches nothing
+    // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     if (!args.retry) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
@@ -866,9 +947,10 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                     leg.held = held;
                 },
                 // As the plan path: the epilogue, then the floor check. A clean boundary (done, not under attack) runs none.
+                // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
                     res.status !== 'done' || underAttack()
-                        ? withEpilogue(sdk, res, safe, append, print)
+                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status))
                         : Promise.resolve(res),
                 print,
                 warn,
@@ -883,6 +965,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         if (stopping()) return killedLeg();
         const found = handles.watchdog?.finish() ?? [];
         r.leg = null;
+        lastLegLog = handles.log;
         return found.length > 0 ? { ...result, watchdog: found } : result;
     };
     try {

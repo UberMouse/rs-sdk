@@ -41,8 +41,8 @@ Tag server-dependent numbers elsewhere with `local` / `hosted` (see `.claude/ski
   logout, and force-logs out after 1000 ticks. `/status/<bot>` reports `inGame: false` as soon as
   the client drops; `/playerpositions` lists who is really in the world. [v 2026-10-09 conductor1 local]
 - To log out at once, press component 2458 (`logout:try_logout`):
-  `sdk.sendClickComponent(2458)`. The save is written immediately (not within 10s of combat).
-  [v 2026-10-09 conductor1 local]
+  `sdk.sendClickComponent(2458)`. The save is written immediately. It is refused within 16 ticks of a hit
+  (`server/content/scripts/login_logout/logout.rs2`, `combat_preventlogout`). [v 2026-12-23 conductor5s local]
 - New accounts start in the tutorial; `bot.skipTutorial()` puts them in Lumbridge at
   (3222, 3222) with a starter kit in the inventory, nothing equipped: bronze axe, bronze pickaxe,
   tinderbox, small fishing net, shrimps, bread, bucket, pot, bronze dagger, bronze sword, wooden

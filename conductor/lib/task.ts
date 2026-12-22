@@ -309,8 +309,9 @@ export interface TaskResult {
      */
     holdsDialog?: true;
     /**
-     * What run-task did to keep the bot alive after a run left it under attack (lib/epilogue.ts); absent when the
-     * bot was not under attack or the run holds a dialog (`holdsDialog`). The status, reason, `durationMs` and `xp` are the
+     * What run-task did to keep the bot alive after the run (lib/epilogue.ts), when it left it under attack, poisoned
+     * or, with nothing to take it over, where it may be attacked (`ended: 'logged out'`: its client has exited); absent
+     * otherwise, and when the run holds a dialog for a next one (`holdsDialog`). The status, reason, `durationMs` and `xp` are the
      * run's own and exclude the epilogue; `hp`, `finalPos` and `inCombat` are re-read after it. The NDJSON `result`
      * event is written before the epilogue runs: the epilogue is in the RESULT line and in a separate `epilogue` event.
      */
