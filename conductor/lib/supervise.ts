@@ -8,7 +8,7 @@
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
     status: string;
-    stop: { kind: string; leg: string | null; reason: string };
+    stop: { kind: string; leg: string | null; reason: string; code?: string };
 }
 
 export interface RunEnd {
@@ -22,8 +22,8 @@ export interface RunEnd {
 
 export interface Run {
     done: Promise<RunEnd>;
-    /** Asks it to stop (SIGTERM, then SIGKILL); `done` settles once it has. */
-    stop(): void;
+    /** Asks it to stop (SIGTERM, then SIGKILL after `graceMs`); `done` settles once it has. */
+    stop(graceMs: number): void;
 }
 
 /** What the gateway says of the bot; null when it can't be asked. */
@@ -68,6 +68,12 @@ export const IDLE_RETRY_MS = 10 * 60_000;
 /** The starts in a row that end `put-off` with no leg done before the supervisor waits for changed code. */
 export const PUT_OFF_TRIES = 3;
 const POLL_MS = 1_000;
+/** How long a route has to end by itself once its client is in trouble: one that logged out is printing its RESULT. */
+export const END_WAIT_MS = 3_000;
+/** A route told to stop with a client to act with: longer than run-task.ts's kill epilogue and its wall. */
+export const STOP_GRACE_MS = 60_000;
+/** One whose client is in trouble has nothing to act with. */
+const TROUBLE_GRACE_MS = 15_000;
 /** A client whose last state is younger than this is alive, whoever started it. */
 const FRESH_MS = 3_000;
 
@@ -134,6 +140,8 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
 
     /** Starts in a row that got nowhere. */
     let futile = 0;
+    let lastEnd = '';
+    let repeats = 0;
     while (!d.stopped()) {
         await ensureClient();
         await freeLease();
@@ -150,8 +158,16 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             if (ended()) break;
             trouble = d.stopped() ? 'told to stop' : await clientTrouble();
             if (!trouble) continue;
-            if (!d.stopped()) d.ping(`${trouble}: starting both again`);
-            run.stop();
+            if (!d.stopped()) {
+                await pause(END_WAIT_MS, ended);
+                // it ended by itself: its RESULT says why
+                if (ended()) {
+                    trouble = null;
+                    break;
+                }
+                d.ping(`${trouble}: starting both again`);
+            }
+            run.stop(d.stopped() ? STOP_GRACE_MS : TROUBLE_GRACE_MS);
             await run.done;
         }
         const { code, result, legsDone } = await run.done;
@@ -173,6 +189,12 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             continue;
         }
         if (trouble) continue;
+        // two deaths in one run of the route: a new process would count from 0 again, and each death loses gear
+        if (result?.stop.code === 'died-twice') {
+            d.ping(`waiting for changed code or a route-reload, the route ended on its deaths: ${reason}`);
+            await pause(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
+            continue;
+        }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
         // What the route's ledger refuses costs a rerun nothing.
         if (kind === 'put-off' && futile >= PUT_OFF_TRIES) {
@@ -181,9 +203,11 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             continue;
         }
         const wait = backoff(futile);
-        d.ping(
-            `route ended ${kind ?? 'without a RESULT'} (${reason}): starting it again${wait ? ` in ${wait / 1000}s` : ''}`,
-        );
+        const line = `route ended ${kind ?? 'without a RESULT'} (${reason})`;
+        // the same end over and over (a server down, code that does not load) is said once and every tenth time
+        repeats = line === lastEnd ? repeats + 1 : 0;
+        lastEnd = line;
+        (repeats % 10 === 0 ? d.ping : d.log)(`${line}: starting it again${wait ? ` in ${wait / 1000}s` : ''}`);
         await pause(wait, () => d.codeChanged(startedAt));
     }
     return 'stopped';

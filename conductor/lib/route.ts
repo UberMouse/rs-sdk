@@ -621,6 +621,8 @@ const FAILED_IN_A_ROW = 3;
 const GO_ON_TRIES = 2;
 /** A `--go-on` route ends at its second death: an Iron Man's lost gear is not replaced by playing on. */
 const DEATHS_END = 2;
+/** The stop code of a `--go-on` route ended at its DEATHS_END. */
+export const DIED_TWICE_CODE = 'died-twice';
 /** The stop code of a `--go-on` route ended by FAILED_IN_A_ROW with legs still to play. */
 export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
 /** The stop code of a `--go-on` route ended because the client stopped or left. */
@@ -1483,8 +1485,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // told apart from nothing left to play: the bot is likelier at fault than the legs
         const more = next() !== undefined;
         const early =
-            more && deaths >= DEATHS_END
-                ? { code: 'died', say: `${deaths} deaths and others could still be played, look at the bot's gear; ` }
+            deaths >= DEATHS_END
+                ? { code: DIED_TWICE_CODE, say: `${deaths} deaths, look at the bot's gear; ` }
                 : more && inARow >= FAILED_IN_A_ROW
                   ? {
                         code: FAILED_IN_A_ROW_CODE,

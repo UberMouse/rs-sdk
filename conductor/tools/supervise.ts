@@ -78,9 +78,6 @@ async function status(): Promise<BotStatus | null> {
     }
 }
 
-/** How long a route told to stop has for its epilogue and RESULT before it is killed. */
-const STOP_GRACE_MS = 15_000;
-
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this
     rmSync(reloadFile(bot!), { force: true });
@@ -108,9 +105,9 @@ function startRun(): Run {
     }).then(({ code }) => ({ code, result: read.result(), legsDone: read.legsDone() }));
     return {
         done,
-        stop() {
+        stop(graceMs) {
             child.kill('SIGTERM');
-            const kill = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS);
+            const kill = setTimeout(() => child.kill('SIGKILL'), graceMs);
             void done.then(() => clearTimeout(kill));
         },
     };

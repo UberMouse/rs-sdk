@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     BACKOFF_MS,
+    END_WAIT_MS,
     type BotStatus,
     IDLE_RETRY_MS,
     PUT_OFF_TRIES,
@@ -137,8 +138,8 @@ describe('supervise', () => {
             status: (now, w) => (now >= dies && w.clients === 0 ? { ...FINE, inGame: false } : FINE),
         });
         expect(r.how).toBe('complete');
-        expect(r.clients).toEqual([dies]);
-        expect(r.starts).toEqual([0, dies]);
+        expect(r.clients).toEqual([dies + END_WAIT_MS]);
+        expect(r.starts).toEqual([0, dies + END_WAIT_MS]);
         expect(r.pings[0]).toContain('the client has exited: starting both again');
     });
 
@@ -150,7 +151,7 @@ describe('supervise', () => {
             ],
             status: (now, w) => ({ ...FINE, stateAge: w.clients ? 0 : now }),
         });
-        expect(hangs.clients).toEqual([21_000]);
+        expect(hangs.clients).toEqual([21_000 + END_WAIT_MS]);
         const silent = await run({ runs: [{ ms: MIN, end: end('complete') }], status: () => null });
         expect(silent.clients).toEqual([]);
     });
@@ -206,6 +207,35 @@ describe('supervise', () => {
         // one that did a leg is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);
+    });
+
+    test('a route ended on two deaths is not started again until the code changes', async () => {
+        const r = await run({
+            runs: [
+                {
+                    ms: 0,
+                    end: {
+                        ...end('put-off'),
+                        result: {
+                            status: 'failed',
+                            stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: 'died-twice' },
+                        },
+                    },
+                },
+                { ms: 0, end: end('complete') },
+            ],
+            codeChanged: (_, now) => now >= 3_600_000,
+        });
+        expect(r.starts).toEqual([0, 3_600_000]);
+    });
+
+    test('a route that ends by itself as its client leaves keeps its RESULT', async () => {
+        const r = await run({
+            runs: [{ ms: 31_000, end: end('complete') }],
+            status: now => (now >= 30_000 ? { ...FINE, inGame: false } : FINE),
+        });
+        expect(r.how).toBe('complete');
+        expect(r.clients).toEqual([]);
     });
 
     test('told to stop, it stops the route and starts nothing', async () => {

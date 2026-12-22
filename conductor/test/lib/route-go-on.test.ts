@@ -224,7 +224,7 @@ describe('runRoute with goOn', () => {
         expect(once.ran).toEqual(['agility', 'wood']);
         const twice = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails'], wood: ['fails'] }, end });
         expect(twice.ran).toEqual(['agility', 'wood']);
-        expect(twice.result.stop).toMatchObject({ kind: 'put-off', code: 'died' });
+        expect(twice.result.stop).toMatchObject({ kind: 'put-off', code: 'died-twice' });
     });
 
     test('a death in the epilogue counts as one', async () => {
@@ -234,7 +234,7 @@ describe('runRoute with goOn', () => {
             end,
         });
         expect(ran).toEqual(['agility', 'wood']);
-        expect(result.stop.code).toBe('died');
+        expect(result.stop.code).toBe('died-twice');
     });
 
     test("a silent client ends the route and leaves the leg's ledger alone", async () => {
