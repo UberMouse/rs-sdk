@@ -33,6 +33,9 @@ Taken from what the user had to point out on the conductor4 run.
 | Random stretches (12-23) | 47 random 200-tick windows read as a strong player would, each pattern then counted over 984k ticks (`.durable-state/randomwatch/`) | The client publishes before the tick is fully read, so bots may act a tick late (under test); free targets clicked while another monster attacks; packs full of uneaten fish block herbs | every retrospective, new seed |
 | Server's complaints (12-23) | Every game message in 3,544 recordings, then streaks of one message | 910 refused attacks on a guard dog (2,767 ticks) with no detector; "already under attack" streaks 1,253 ticks | after each full run |
 | Swarm waits (12-23) | Each agent's wall time by check, sub-agent and sleep, from transcripts | 58% of review time has a check in flight; a wait for 5 GB free in ten briefs; lens reviewers running the gate | while several agents land at once |
+| Orphan methods (12-23) | Every plan no `routes/ironman*` reaches, against the methods the budget assumes | 74 of 139; `yew-alch` and `entrana-glass` proven live and unused (~18k and ~5k ticks) | when a plan is proven or a route part lands |
+| Estate audit (12-23) | What is left in bank and pack at a run's end or now, priced in ticks to gather (tick recordings); eats against HP missing | 280-440 cooked fish unused (tuna no gate counts), 42.7k coins (conductor4); overheal negligible | after each full run |
+| Counted against eaten (12-23) | For each consumable, the item list each gate counts against the list each consumer takes | `food-stock`, goutweed, `dk-prep` count or eat Swordfish/Shark only | when a supply gate or eater is added |
 
 ## Untried
 
@@ -51,3 +54,6 @@ Taken from what the user had to point out on the conductor4 run.
 | Agent economy | Tokens per tick saved, by dispatch type | tokens |
 | Hand-off loss | What a brief or report dropped that the next agent had to find again | waste |
 | Refused clicks without a message | UNSET_MAP_FLAG / `opRejectedCount` streaks, same method as the server's complaints | unknown |
+| Route ledger | Simulate parts 1-9 as supply and demand from measured use; where does a balance go negative or end in surplus | medium, and catches stalls |
+| Errand adjacency | For each buy or gather, which earlier leg passes within 100 tiles of the source (the bread case) | small to medium |
+| Constant audit | Every numeric target in plans and routes (coins, fish, runes) against the recorded use it was meant to cover | medium |
