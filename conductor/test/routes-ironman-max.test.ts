@@ -10,6 +10,8 @@ import alch from '../plans/alch-platebodies';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import {
     goutweedHp,
+    GUILD_LAWS,
+    LAW_TRIPS,
     MELEE_WEAPON,
     naturesWanted,
     oreNeed,
@@ -81,6 +83,9 @@ const afterPart5 = () =>
         (w, s) => at(w, s, { Magic: 66, Smithing: 87, Mining: 53, Herblore: 46 }[s] ?? 1),
         atMax(),
     );
+
+/** Runecraft's Law runes less a few casts, with the altar. */
+const RC_LAWS_SHORT = 38;
 
 describe('what is still needed', () => {
     test('ore and natures follow the XP left', () => {
@@ -173,11 +178,13 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const need = runecraftRunes(view(w));
         const elementals = { 'Water rune': need, 'Air rune': need };
         expect(met('rc-coins', w, { ...elementals, 'Law rune': 470, Coins: 90_000 })).toBe(true);
-        expect(met('rc-coins', w, { ...elementals, 'Law rune': 470, Coins: 20_000 })).toBe(false);
+        expect(met('rc-coins', w, { Coins: 20_000 })).toBe(false);
         // the coins left must also cover the elemental runes not bought yet
         expect(met('rc-coins', w, { 'Law rune': 470, Coins: 10_000 })).toBe(false);
         // the teleports before the first XP
-        expect(met('rc-coins', w, { 'Law rune': need - 2 })).toBe(true);
+        const air = need + 3 * LAW_TRIPS;
+        const all = { 'Water rune': need, 'Air rune': air, 'Fire rune': LAW_TRIPS + 6 };
+        expect(met('rc-coins', w, { ...all, 'Law rune': RC_LAWS_SHORT })).toBe(true);
     });
     test('the potions block under way fishes again only with less than a trip of Swordfish', () => {
         expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 9 })).toBe(true);
@@ -264,7 +271,7 @@ describe('guild runes', () => {
         const short = Object.fromEntries(
             runesShort(view(afterPart5(), { 'Law rune': 100 }), FIRST_VISIT).map(r => [r.item, r.count]),
         );
-        expect(short['Law rune']).toBe(250);
+        expect(short['Law rune']).toBe(GUILD_LAWS - 100);
         expect(picks(guildIronman, afterPart5(), {})[0]).toBe('to-store');
         expect(picks(guildIronman, afterPart5(), { Coins: 200_000 })[0]).toBe('bank-coins');
     });

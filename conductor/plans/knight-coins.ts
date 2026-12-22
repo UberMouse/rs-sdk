@@ -175,5 +175,5 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
 // arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching and what
 // Slayer earns, with under 20k over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
 // The Law altar's trips save the Runecraft runes' coins.
-export const IRONMAN_COINS = (LAW_TRIPS ? 120_000 : 220_000) + MELEE_WEAPON.price;
+export const IRONMAN_COINS = (LAW_TRIPS ? 150_000 : 220_000) + MELEE_WEAPON.price;
 export default knightCoins(IRONMAN_COINS);

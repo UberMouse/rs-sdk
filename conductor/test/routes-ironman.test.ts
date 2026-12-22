@@ -71,7 +71,7 @@ const SUPPLIES: Record<string, Supply> = {
     waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
-    'knight-coins': { upTo: { Coins: 320_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
+    'knight-coins': { upTo: { Coins: 250_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
@@ -80,8 +80,8 @@ const SUPPLIES: Record<string, Supply> = {
     },
     'yew-alch': {
         levels: { Fletching: 99 },
-        upTo: { Coins: 250_000 },
-        source: "300 bows' alchs (test/routes-ironman-ledger.test.ts)",
+        upTo: { Coins: 177_000 },
+        source: 'YEW_BOWS alchs at 768 (test/routes-ironman-ledger.test.ts)',
     },
     'restless-ghost': { items: { 'Ghostspeak amulet': 1 }, source: "Father Aereck's quest amulet, kept" },
     'priest-in-peril': { items: { Wolfbane: 1 }, source: "quest_priestperil: Drezel's reward" },
@@ -243,8 +243,8 @@ const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing',
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
-        expect(await met(PART5, 'knight-coins', w, { Coins: 290_000 })).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 290_000 })).toBe(true);
+        expect(await met(PART5, 'knight-coins', w, { Coins: 200_000 })).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 200_000 })).toBe(true);
         // past the sturdy door, with the staff: the sword leg has begun
         const inZanaris = held(w.inv('Coins', 100_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
         expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);

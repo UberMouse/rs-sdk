@@ -135,19 +135,19 @@ export const goutweedHp = (v: PlanView) => {
 export const ROPES = 20;
 /**
  * Law runes held after each Magic Guild visit. The store's price rises 1% of base for each rune it is short, and one rune
- * comes back in 300 ticks, so the route's 955 are bought over its four visits: 150, 200, 250 and about 355 at the
- * Runecraft one, which is the cheapest split there is (test/routes-ironman-ledger.test.ts). Herblore casts about 200 of
- * them, the Slayer block SLAYER_LAWS and Runecraft 675. A visit earlier than the runes are needed buys for the Runecraft loop.
+ * comes back in 300 ticks, so the route's purchases are spread about evenly over its visits
+ * (test/routes-ironman-ledger.test.ts). Herblore casts about 200 of them, the Slayer block SLAYER_LAWS and Runecraft
+ * RC_LAWS_WITH_ALTAR. A visit earlier than the runes are needed buys for the later ones.
  */
-export const YEW_KIT_LAWS = 150;
+export const YEW_KIT_LAWS = 100;
 /**
- * Trips to the Law altar on Entrana that the Runecraft loop makes for its own Law runes (plan body-runecraft, branch
- * law-altar). 0 buys them all. Set it to 24 with that plan: the purchase below and the knights' target follow.
+ * About the trips to the Law altar on Entrana that the Runecraft loop makes for its own Law runes (plan body-runecraft,
+ * from Runecraft 54; 23 runes and 310 ticks a trip). 0 buys them all: the purchase below and the knights' target follow.
  */
-export const LAW_TRIPS: number = 0;
+export const LAW_TRIPS: number = 24;
 /** Law runes bought for Runecraft with the altar: enough to reach its trips. */
 const RC_LAWS_WITH_ALTAR = 40;
-export const GUILD_LAWS = LAW_TRIPS ? 320 : 350;
+export const GUILD_LAWS = LAW_TRIPS ? 220 : 350;
 /**
  * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test, and every plan and leg of the route that buys, fetches or wields it read this. A poisoned Dragon dagger

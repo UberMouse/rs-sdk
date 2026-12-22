@@ -3,7 +3,7 @@
 // because it takes two thirds of the law runes, which the Magic Guild needs the Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute, type PrepLeg } from '@conductor/lib/route';
-import { owned, runecraftDone as done, runecraftRunes, SPARE_CASTS, xpOf } from '@conductor/plans/lib/ironman';
+import { owned, runecraftDone as done, runecraftLaws, SPARE_CASTS, xpOf } from '@conductor/plans/lib/ironman';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
 import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
@@ -16,8 +16,7 @@ const SCROLL = 'A magic scroll';
 // Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
 // estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
 const lawBought = (v: PlanView) =>
-    done(v) ||
-    owned(v, 'Law rune') >= runecraftRunes(v) - SPARE_CASTS ||
+    Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
     (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
 const TRIP_LAWS = 3;
 /**
@@ -65,7 +64,10 @@ export default defineRoute({
             prep: outOfDungeon,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
             // a short shelf: the loop starts on what there is, and a rerun buys the restocked rest
-            enough: v => owned(v, 'Law rune') >= 100 && owned(v, 'Water rune') >= 100 && owned(v, 'Air rune') >= 100,
+            enough: v =>
+                owned(v, 'Law rune') >= Math.min(100, runecraftLaws(v)) &&
+                owned(v, 'Water rune') >= 100 &&
+                owned(v, 'Air rune') >= 100,
             maxTicks: 3_000,
         },
         {
