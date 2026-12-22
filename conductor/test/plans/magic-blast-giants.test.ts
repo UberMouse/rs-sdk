@@ -152,7 +152,10 @@ describe('magic-blast-giants', () => {
 
     test('the bank is asked for what the bank phase takes', () => {
         const take = (phase('bank-east').params as { withdraw: { item: string; count: number }[] }).withdraw;
-        expect(plan.bankNeeds).toEqual([{ item: 'Coins', count: take.find(t => t.item === 'Coins')!.count }]);
+        expect(plan.bankNeeds).toEqual([
+            { item: 'Coins', count: take.find(t => t.item === 'Coins')!.count },
+            expect.objectContaining({ label: 'Salmon, Trout, Tuna or Swordfish', count: 4 }),
+        ]);
     });
 
     test('it needs combat 23, the least the combat task takes a level-28 giant at', () => {
