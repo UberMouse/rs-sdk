@@ -268,6 +268,8 @@ const DRAGON_TASK = /dragon/;
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
+/** Gem reads in a row that may fail before the plan ends. */
+const CHECK_MAX_FAILS = 4;
 const STRENGTH_KIT_PHASE = 'strength-kit';
 /** What the brew counts when it fails: not tried again that run. */
 const BREW_FAILED = 'brewFailed';
@@ -381,7 +383,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(slayerMaster, v => ({ mode: 'check' as const, bankBeside: bankInView(v.state) }), {
             name: CHECK_PHASE,
             // At the start, or after the gem bought for it; and again whenever the master says a task is live that the plan lost.
-            when: v => taskUnknown(v) && hasGem(v) && (v.runs(CHECK_PHASE) === 0 || v.last?.code === 'task-active'),
+            when: v =>
+                taskUnknown(v) &&
+                hasGem(v) &&
+                (v.runs(CHECK_PHASE) === 0 || v.lastFailed(CHECK_PHASE) || v.last?.code === 'task-active'),
+            // A hit closes the gem's dialog before it says the task: asked again (under attack, after a disengage).
+            onFail: 'retry',
+            maxFails: CHECK_MAX_FAILS,
         }),
     ];
     // The ship's deck (floor 1) after a talk with a sailor: the gangplank leads off it, first of all (nothing else is done on a deck).

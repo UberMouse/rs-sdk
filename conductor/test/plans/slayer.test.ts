@@ -260,6 +260,9 @@ describe('choosing the phase', () => {
     test('a task not known is read from the gem, then asked of the master, with the gem bought first when there is none', () => {
         expect(chosen(vannaka, view({}))).toBe('slayer-check');
         expect(chosen(vannaka, view({ task: undefined, ran: { 'slayer-check': 1 } }))).not.toBe('slayer-check');
+        // A read cut short (a hit closes the gem's dialog) is asked again.
+        const cut = view({ ran: { 'slayer-check': 1 }, last: { phase: 'slayer-check', status: 'failed' } });
+        expect(chosen(vannaka, cut)).toBe('slayer-check');
         expect(chosen(vannaka, view({ task: null }))).toBe('slayer-assign');
         expect(chosen(vannaka, view({ gem: false, coins: 100 }))).toBe('slayer-gem');
         expect(chosen(vannaka, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
