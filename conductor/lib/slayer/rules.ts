@@ -3,7 +3,7 @@
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { attackers, isAttacked, recentlyHit } from '../interrupts';
-import type { PlanView } from '../plan';
+import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { FISH } from '../food';
 import { worn as wornBy } from '../items';
@@ -24,6 +24,9 @@ import {
     potionsKept,
     potionSlots,
     potionsPerBoost,
+    POTIONS_PER_BLOCK,
+    potionTask,
+    SUPER_POTIONS,
     potionWithdrawals,
     strengthDue,
 } from './potions';
@@ -38,6 +41,7 @@ import {
     type Gear,
     HARD,
     inMorytania,
+    inPaterdomusDungeon,
     type Isle,
     JAILER_COMBAT,
     JAIL_KEY,
@@ -81,7 +85,7 @@ export const FINISH_MAX_TICKS = 150;
 /** Fish the plan eats (lib/food.ts), best heal first: a pack of the best kind lasts longest. */
 export const FOOD: string[] = [...FISH];
 /** The plans' `bankNeeds`: some of the fish the restock withdraws, in the pack, worn or the bank. */
-export const SLAYER_BANK_NEEDS = [
+export const SLAYER_BANK_NEEDS: PlanNeed[] = [
     { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `fish (${FOOD.join(', ')})` },
 ];
 /**
@@ -108,6 +112,25 @@ export const HUNTER_REACH = 2;
 export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
 const REROLL_FOOD = 4;
+/**
+ * Fish eaten a kill at a flicked fight, measured at 100 ms (docs/slayer-rate.md). At 200 ms with every switch landing
+ * hellhounds need almost none, so it is a ceiling on what a departure tops up for, not a floor; `minFood` is the floor.
+ */
+const FISH_PER_KILL: Partial<Record<string, number>> = {
+    trolls: 2.2,
+    hellhounds: 0.55,
+    'infernal mages': 0.49,
+    'fire giants': 0.26,
+    'cave crawlers': 0.22,
+};
+/** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
+const TOPUP_MIN_SHORT = 4;
+/**
+ * The fish to set out with, at most `reach` (what the pack takes): a flicked fight those its kills left eat, never under the
+ * spot's `floor`; an unflicked one all the pack takes.
+ */
+export const fishToSetOut = (kills: number, perKill: number, floor: number, reach: number, flicked: boolean) =>
+    flicked ? Math.max(floor, Math.min(reach, Math.ceil(perKill * kills))) : reach;
 /** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
 const FLICK_MIN_FOOD = 4;
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
@@ -241,15 +264,43 @@ const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECE
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
- * reroll, 226 run ticks on foot against ~95), with the count each restock fills the pack to. The bank may hold none: the restock
- * then skips them and every walk stays on foot.
+ * reroll, 226 run ticks on foot against ~95). `count` is what each restock fills the pack to (runes stack: some 8 casts of
+ * each), `block` what Slayer 1 to 99 takes (about 3 casts an assignment over ~60 assignments, with a margin) for the bank to
+ * be stocked with. The bank may hold none: the restock then skips them and every walk stays on foot.
  */
 export const TELEPORT_RUNES = [
-    { item: 'Law rune', count: 8 },
-    { item: 'Air rune', count: 40 },
-    { item: 'Earth rune', count: 8 },
-    { item: 'Water rune', count: 8 },
+    { item: 'Law rune', count: 30, block: 200 },
+    { item: 'Air rune', count: 150, block: 1000 },
+    { item: 'Earth rune', count: 20, block: 150 },
+    { item: 'Water rune', count: 15, block: 80 },
 ] as const;
+/** Climbing boots (+2 Strength, 12 coins from Tenzing once Death Plateau is done): worn by the fight when the feet are free. */
+export const CLIMBING_BOOTS = 'Climbing boots';
+/**
+ * The boots can be put on: nothing else on the feet, and Death Plateau is done (the game refuses them before). The restock
+ * takes them out and the next fight wears them.
+ */
+export const bootsWearable = (v: PlanView) =>
+    v.questDone('death') && !v.state.equipment.some(i => i.slot === WORN_SLOTS.feet);
+/**
+ * What a whole run of Slayer takes, for a route to bank first (`bankNeeds`, optional: a plan with less goes on and says so):
+ * the teleport runes, the super potions of the long fights and the boots.
+ */
+export const SLAYER_SUPPLIES: PlanNeed[] = [
+    ...TELEPORT_RUNES.map(r => ({ item: r.item, count: r.block, optional: true })),
+    ...SUPER_POTIONS.map(name => ({
+        item: new RegExp(`^${name}\\(\\d\\)$`, 'i'),
+        count: POTIONS_PER_BLOCK,
+        label: name,
+        optional: true,
+    })),
+    { item: CLIMBING_BOOTS, optional: true },
+];
+/** The plans' `alerts`: every leg that would cast a teleport is walked from here on. */
+export const SLAYER_ALERTS = {
+    'out of Law runes (pack and bank): the teleports are walked until more are banked': (v: PlanView) =>
+        v.inv('Law rune') === 0 && v.bank('Law rune') === 0,
+};
 /** The restock phase's count of a failed rune-only trip. */
 export const RUNE_TRIP_FAILED = 'runeTripFailed';
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
@@ -271,6 +322,7 @@ const CAST_OUTS = ['lumbridge', 'camelot'] as const;
 /** The restock's keep list: the Slayer gear, the kit it displaces, the teleport runes and the keys that open the way. */
 export const KEEP = [
     COINS,
+    CLIMBING_BOOTS,
     ...TELEPORT_RUNES.map(r => r.item),
     GEM_ITEM,
     DUSTY_KEY,
@@ -446,9 +498,14 @@ export const onMe = (v: PlanView, name: string, reach: number, flagged = false) 
     v.attackedBy(name) > 0 || ((!flagged || inCombat(v)) && v.npcs(name, reach) > 0);
 /** The spot's monster is on the bot (beside it, or attacking it). */
 const besideOrAttacking = (s: SlayerSpot, v: PlanView) => onMe(v, s.target, 3);
+/** The task's spot: of several for one kind, the first the bot's combat level allows (listed best first), else the first. */
+export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
+    const own = spots.filter(s => s.key === v.slayer?.key);
+    return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
-    const spotOf = (v: PlanView): SlayerSpot | undefined => spec.spots.find(s => s.key === v.slayer?.key);
+    const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
@@ -714,13 +771,17 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const topUpDue = (v: PlanView) => {
         const s = spotOf(v);
-        // A flicked fight eats little: no trip for a fuller pack, the restock comes when the fish run low.
-        if (!s || !ready(s, v) || !equipped(s, v) || flickReady(s.attack, v)) return false;
+        if (!s || !ready(s, v) || !equipped(s, v)) return false;
         // On an island reached by ship the bank is across the sea: the trip comes when the fish run low.
         if (s.isle && onIsle(s.isle, v)) return false;
         const n = foodN(v);
         const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), INVENTORY_SLOTS - (v.state.inventory.length - n));
-        if (n < minFood(s, v) || n >= reach || bankFood(v) === 0) return false;
+        const flicked = flickReady(s.attack, v);
+        // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
+        if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
+        const want = fishToSetOut(v.slayer!.left, FISH_PER_KILL[s.key] ?? 0, minFood(s, v), reach, flicked);
+        const short = flicked ? TOPUP_MIN_SHORT : 1;
+        if (n < minFood(s, v) || want - n < short || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -760,7 +821,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
-        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot;
+        const bootsSlot = bootsWearable(v) && v.inv(CLIMBING_BOOTS) === 0 && (v.bank(CLIMBING_BOOTS) ?? 0) > 0 ? 1 : 0;
+        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + bootsSlot;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
@@ -773,7 +835,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
         // The potions take only what the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
         const floor = Math.max(REROLL_FOOD, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
-        const fit = potionsPerBoost(room - floor);
+        // Potions for the long fights only: the others bank them.
+        const fit = potionTask(v) ? potionsPerBoost(room - floor) : 0;
         const per = potionSlots(v, fit) > 0 ? fit : 0;
         if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0) return { fish: wanted, potions: 0 };
         return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
@@ -808,6 +871,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...potionWithdrawals(potions),
                 ...(antidoteWanted(v) && !heldAntidote(v) ? antidoteWithdrawals() : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+                ...(bootsWearable(v)
+                    ? [{ item: CLIMBING_BOOTS, count: 1, upTo: true, fillTo: { items: [CLIMBING_BOOTS], count: 1 } }]
+                    : []),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.
                 ...(here.some(s => s.item === DUSTY_KEY)

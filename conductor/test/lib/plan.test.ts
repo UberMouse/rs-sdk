@@ -556,6 +556,23 @@ describe('bankNeeds', () => {
             needsUnless,
             until: v => v.runs('train') > 0,
         });
+    test('an optional need that is short is warned once in the result and the plan goes on', async () => {
+        const list = [{ item: 'Rune scimitar', optional: true }];
+        const r = await sim(withBankNeeds(undefined, list), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
+        expect(r.result.status).toBe('done');
+        expect(r.result.warnings).toEqual(['short for the whole run: 1 Rune scimitar (held 0, bank 0)']);
+    });
+
+    test('an alert is said the first time it holds, once, and listed in the result', async () => {
+        const alerting = definePlan({
+            ...withBankNeeds(undefined, []),
+            alerts: { 'the runes ran out': v => v.state.tick >= 0 },
+        });
+        const r = await sim(alerting, { timeline: opened([]) });
+        expect(r.result.warnings).toEqual(['the runes ran out']);
+        expect(r.events.filter(e => e.type === 'warning')).toHaveLength(1);
+    });
+
     test('a bank that holds the item lets the plan go on past its first bank look', async () => {
         const r = await sim(withBankNeeds(), { timeline: opened([{ name: 'Rune scimitar', count: 1, id: 1333 }]) });
         expect(r.result.status).toBe('done');

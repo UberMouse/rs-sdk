@@ -459,6 +459,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "spells": {
+                        "type": "boolean"
                     }
                 },
                 "required": ["x", "z"]
@@ -991,6 +994,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "spells": {
+                        "type": "boolean"
                     }
                 },
                 "required": ["x", "z"]
@@ -1250,6 +1256,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "spells": {
+                        "type": "boolean"
                     }
                 },
                 "required": ["x", "z"]
@@ -1887,6 +1896,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "spells": {
+                        "type": "boolean"
                     }
                 },
                 "required": ["x", "z"]

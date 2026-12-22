@@ -142,6 +142,10 @@ export class PlanRun {
     readonly recent: PhaseRunRef[] = [];
     readonly screenshots: string[] = [];
     loops = 0;
+    /** What `PlanDef.alerts` and the optional `bankNeeds` have said, each once. */
+    readonly warnings = new Set<string>();
+    /** Teleports the phases' walks left out for want of runes (`TaskResult.diagnostics`). */
+    teleportsLeftOut = 0;
     /** What phases' `counts` have named, and how often (`PlanView.count`). */
     readonly counted = new Map<string, number>();
     count(name: string): number {
@@ -194,6 +198,14 @@ export class PlanRun {
         this.summaries = new Map(this.entries.map(e => [e.phase.name, e.summary]));
         this.rateLog = tickRateLog(opts.tickRate, this.emit);
     }
+}
+
+/** Says a plan warning loudly, the first time, for the log, the events and the result. */
+export function warn(run: PlanRun, message: string): void {
+    if (run.warnings.has(message)) return;
+    run.warnings.add(message);
+    run.say(`WARNING: ${message}`);
+    run.emit({ type: 'warning', warning: message });
 }
 
 /** Notes `s` as the plan's latest state, in its tick count and its bank, journal and Slayer memories; returns it. */

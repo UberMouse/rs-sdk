@@ -231,7 +231,10 @@ export interface PlanNeed {
     count?: number;
     /** What the failure reason calls it; default the name, or the pattern's source. */
     label?: string;
-    /** Only for `kit`: fetched when the bank holds it, skipped when the bank has none of it (the plan still starts). */
+    /**
+     * For `kit`: fetched when the bank holds it, skipped when the bank has none of it. For `bankNeeds`: what a whole run
+     * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.
+     */
     optional?: boolean;
 }
 
@@ -293,6 +296,11 @@ export interface PlanDef {
      * need is exact.
      */
     bankNeeds?: PlanNeed[];
+    /**
+     * What to say loudly, once, the first time it holds (a supply run dry), keyed by the message. Listed in the
+     * result's `warnings`; the plan goes on.
+     */
+    alerts?: Record<string, Predicate>;
     /**
      * The tools and coins the plan's tasks need and no phase fetches (an axe, a knife, 200 Coins), held pack plus worn.
      * Resolved before `needs` and the first phase: when one is held short of its count, the runner runs a `bank` task

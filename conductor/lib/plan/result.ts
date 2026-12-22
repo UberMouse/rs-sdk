@@ -82,6 +82,9 @@ function build(
     const s = stateOrNull(run) ?? run.seen ?? run.first;
     const { bankFirst } = run;
     const bankLast = run.bankSeen.counts();
+    const warnings = [...run.warnings];
+    const { teleportsLeftOut } = run;
+    if (teleportsLeftOut) warnings.push(`${teleportsLeftOut} teleports walked for want of runes`);
     const stepRuns: Record<string, number> = {};
     for (const sum of runs.phases) if (sum.runs) stepRuns[sum.phase] = sum.runs;
     return {
@@ -101,6 +104,8 @@ function build(
         ...(bankFirst &&
             bankLast && { bankDelta: countsDelta(Object.fromEntries(bankFirst), Object.fromEntries(bankLast)) }),
         ...endWorld(s),
+        ...(teleportsLeftOut && { diagnostics: { teleportsLeftOut } }),
+        ...(warnings.length && { warnings }),
         screenshots: run.screenshots,
         logFile: run.opts.logFile,
         phases: runs.phases,

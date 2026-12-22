@@ -43,6 +43,8 @@ import {
     CHECK_PHASE,
     ALTAR_PHASE,
     DRINK_FAILED,
+    CLIMBING_BOOTS,
+    bootsWearable,
     deckLeg,
     DRAMEN_STAFF,
     DREZEL_PHASE,
@@ -101,7 +103,7 @@ function towerPhases(r: SlayerRules): Phase[] {
         }),
         phase(
             interact,
-            { ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET } },
+            { ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET, spells: true } },
             { name: BARRIER_PHASE, when: v => enter(v) && !r.drezelDue(v), onFail: 'continue', maxFails: 3 },
         ),
         // Out by a teleport when the pack holds its runes: the trapdoor and the dungeon's ladder cost ~160 ticks.
@@ -246,7 +248,8 @@ const SAIL_IN_PHASE = 'sail-in';
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
 const sail = (leg: Leg) => ({
     npc: leg.sailor.npc,
-    at: leg.sailor.at,
+    // A walk from the far side of the map casts its teleport.
+    at: { ...leg.sailor.at, spells: true },
     choices: leg.sailor.choices,
     travels: true,
 });
@@ -496,7 +499,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 // The Druids' Circle's is an "Altar of Guthix".
                 name: '^Altar( of Guthix)?$',
                 option: '^Pray-at$',
-                at: r.altarOf(v).at({ tolerance: 2 }),
+                at: { ...r.altarOf(v).at({ tolerance: 2 }), spells: true },
             }),
             {
                 name: ALTAR_PHASE,
@@ -651,6 +654,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => ({
                     area: bankArea(r.masterBankNow(v)),
                     depositAllExcept: KEEP,
+                    spells: true,
                     withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
                 }),
                 {
@@ -812,6 +816,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
                 ...(DRAGON_TASK.test(s.key) && v.inv(ANTI_DRAGON_SHIELD) > 0 ? [ANTI_DRAGON_SHIELD] : []),
+                ...(v.inv(CLIMBING_BOOTS) > 0 && bootsWearable(v) ? [CLIMBING_BOOTS] : []),
             ],
             ...wield(s),
             finisher: s.finisher === true,
@@ -889,6 +894,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             v => ({
                 area: bankArea(r.masterBankNow(v)),
                 depositAllExcept: KEEP,
+                spells: true,
                 withdraw: [
                     { item: COINS, count: GEM_MAX_PRICE, upTo: true, fillTo: { items: [COINS], count: GEM_MAX_PRICE } },
                 ],

@@ -25,7 +25,7 @@ import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit'
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { Rails } from './rails';
 import { addRun, finish, killedResult } from './result';
-import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull } from './run';
+import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { type Selection, selectPhase } from './select';
 import { settlePhase } from './settle';
@@ -116,6 +116,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             // Aged before the settle, so a journal still open in the settle's reads is a sight after the run.
             if (!observes) run.journalSeen.aged();
             addRun(run, summary, ended);
+            run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
             if (!observes) run.last = lastOf(phase, result);
             countNames(run, phase, result, v);
 
@@ -237,7 +238,9 @@ function stopMet(run: PlanRun, s: BotWorldState, at: number): PlanEnd | null {
 
 /** What the plan itself says ends it before a phase is chosen: its `until`, `requires`, then `bankNeeds` once the bank was seen. */
 function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads): PlanEnd | null {
-    const { until, requires = {}, bankNeeds = [] } = run.def;
+    const { until, requires = {}, bankNeeds = [], alerts = {} } = run.def;
+    for (const [message, holds] of Object.entries(alerts))
+        if (!run.warnings.has(message) && ask(null, `alert "${message}"`, () => holds(v))) warn(run, message);
     if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
         return { status: 'done', reason: PLAN_UNTIL };
     for (const [need, holds] of Object.entries(requires))
@@ -246,7 +249,10 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     const banked = run.bankNeedsPending ? run.bankSeen.counts() : null;
     if (!banked) return null;
     run.bankNeedsPending = false;
-    return shortOf(shortBankNeeds(s, banked, bankNeeds));
+    const wanted = bankNeeds.filter(n => n.optional);
+    for (const short of shortBankNeeds(s, banked, wanted)) warn(run, `short for the whole run: ${short}`);
+    const required = bankNeeds.filter(n => !n.optional);
+    return shortOf(shortBankNeeds(s, banked, required));
 }
 
 /** A phase refused under attack, and the state it was refused in. */

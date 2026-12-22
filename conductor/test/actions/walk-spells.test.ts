@@ -48,7 +48,8 @@ async function walk(first: BotWorldState, react: ReturnType<typeof game>, opts?:
         c.type === 'send' && c.action.type === 'clickComponent' ? [c.action.reason] : [],
     );
     const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
-    return { result: run.value as WalkResult, casts, logs, ticks: driver.state().tick - first.tick, driver };
+    const leftOut = driver.commands.flatMap(c => (c.type === 'log' ? (c.data?.teleportLeftOut ?? []) : []));
+    return { result: run.value as WalkResult, casts, logs, leftOut, ticks: driver.state().tick - first.tick, driver };
 }
 
 describe('walkTo by spell teleport', () => {
@@ -65,10 +66,18 @@ describe('walkTo by spell teleport', () => {
         expect(w.ticks).toBeLessThan(SPELL_CAST_TICKS + 20);
     });
 
-    test('without law runes it walks', async () => {
+    test('without law runes it walks, and says once which teleport it left out', async () => {
         const w = await walk(base.inv('Air rune', 3).inv('Earth rune', 1).build(), game());
         expect(w.casts).toEqual([]);
         expect(w.result.ok).toBe(true);
+        expect(w.leftOut).toEqual(['lumbridge']);
+    });
+
+    test('nothing is said left out when the cast is made, when it would save little, or spells are off', async () => {
+        expect((await walk(equipped.build(), game())).leftOut).toEqual([]);
+        const near = base.player({ at: { x: DEST.x - SPELL_MIN_SAVING_TICKS, z: DEST.z } });
+        expect((await walk(near.build(), game())).leftOut).toEqual([]);
+        expect((await walk(base.build(), game(), { spells: false })).leftOut).toEqual([]);
     });
 
     test('a worn staff stands in for its rune', async () => {
@@ -109,6 +118,16 @@ describe('walkTo by spell teleport', () => {
         const w = await walk(near.build(), game());
         expect(w.casts).toEqual([]);
         expect(w.result.ok).toBe(true);
+    });
+
+    test('a click the server drops is made again until the runes go', async () => {
+        const answer = game();
+        let dropped = 0;
+        const w = await walk(equipped.build(), (a, ...rest) =>
+            a.type === 'clickComponent' && dropped++ === 0 ? undefined : answer(a, ...rest),
+        );
+        expect(w.casts).toEqual(['cast Lumbridge Teleport', 'cast Lumbridge Teleport']);
+        expect(w.logs).toContain('walk: cast Lumbridge Teleport');
     });
 
     test('a cast the game refuses is given up on and the walk goes on foot', async () => {

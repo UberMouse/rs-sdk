@@ -31,6 +31,14 @@ const BOOSTS: Boost[] = [
         ],
     },
 ];
+/**
+ * The tasks the potions are spent on: the long fights, where they save the most ticks (13.8% on hellhounds, measured). The
+ * supply is limited (limpwurt roots), about 11 of each over Slayer 1 to 99 for these (modelled, docs/slayer-rate.md).
+ */
+const POTION_TASKS = ['hellhounds', 'fire giants', 'blue dragons', 'infernal mages'];
+export const potionTask = (v: PlanView) => POTION_TASKS.includes(v.slayer?.key ?? '');
+/** Potions of each boost Slayer 1 to 99 takes, for the bank to be stocked with. */
+export const POTIONS_PER_BLOCK = 11;
 /** A boost falls by 1 about every 100 ticks: drinking again at half of it keeps three quarters on average, for one dose per ~1,000 ticks. */
 const REDRINK_SHARE = 0.5;
 /** A task with fewer kills left is finished on the boost it has. */
@@ -39,6 +47,8 @@ const MIN_KILLS = 4;
 const PER_TRIP = 2;
 const DOSES = [4, 3, 2, 1];
 const doseNames = (b: Boost) => b.potions.flatMap(p => DOSES.map(d => `${p.name}(${d})`));
+/** The super potion of each boost: what the bank is stocked with. */
+export const SUPER_POTIONS = BOOSTS.map(b => b.potions[0]!.name);
 /** What a restock keeps in the pack. */
 export const POTION_ITEMS = BOOSTS.flatMap(doseNames);
 
@@ -54,39 +64,38 @@ export const antidoteWithdrawals = () =>
     ANTIDOTE_ITEMS.map(item => ({ item, count: 1, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count: 1 } }));
 
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
-/** The held ones a restock can bank and take out again: only the (3)s are withdrawn. */
-const fullHeld = (b: Boost, v: PlanView) => b.potions.reduce((n, p) => n + v.inv(`${p.name}(3)`), 0);
-const banked = (b: Boost, v: PlanView) => b.potions.reduce((n, p) => n + (v.bank(`${p.name}(3)`) ?? 0), 0);
+const banked = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + (v.bank(name) ?? 0), 0);
 /** Potions of each boost that fit `room` slots: the fish a fight needs come first, so a crowded pack takes fewer, or none. */
 export const potionsPerBoost = (room: number) => Math.max(0, Math.min(PER_TRIP, Math.floor(room / BOOSTS.length)));
-/** Slots the pack's potions take after a restock to `per` of each: the ones over it are banked (`potionsKept`). */
+/**
+ * Slots the pack's potions take after a restock to `per` of each: the ones over it are banked (`potionsKept`). A bank not
+ * yet seen (the run's first visit) is taken to hold them, or that visit would set out without.
+ */
 export const potionSlots = (v: PlanView, per: number) =>
-    BOOSTS.reduce(
-        (n, b) =>
-            n +
-            (heldCount(b, v) > per
-                ? Math.min(per, fullHeld(b, v) + banked(b, v))
-                : Math.min(per, heldCount(b, v) + banked(b, v))),
-        0,
-    );
+    v.bank('Coins') === undefined
+        ? per * BOOSTS.length
+        : BOOSTS.reduce((n, b) => n + Math.min(per, heldCount(b, v) + banked(b, v)), 0);
 /** Whether a restock to `per` of each keeps the pack's potions; with more than that held it banks them and takes `per` out again. */
 export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldCount(b, v) <= per);
 /** No Strength potion is held and the bank has one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
-export const strengthDue = (v: PlanView) => heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) > 0;
-/** The restock's withdrawals, the best kind the bank holds first. */
+export const strengthDue = (v: PlanView) =>
+    potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) > 0;
+/** The restock's withdrawals: the best kind the bank holds first, the part-used ones of it first. */
 export const potionWithdrawals = (per: number) =>
     (per > 0 ? BOOSTS : []).flatMap(b =>
-        b.potions.map(p => ({
-            item: `${p.name}(3)`,
-            count: per,
-            upTo: true,
-            fillTo: { items: doseNames(b), count: per },
-        })),
+        b.potions.flatMap(p =>
+            DOSES.toReversed().map(d => ({
+                item: `${p.name}(${d})`,
+                count: per,
+                upTo: true,
+                fillTo: { items: doseNames(b), count: per },
+            })),
+        ),
     );
 
 /** The potions to drink a dose of now: held, with half the boost gone or none on, for a task that is not about to end. */
 export const dosesDue = (v: PlanView): string[] => {
-    if ((v.slayer?.left ?? 0) < MIN_KILLS) return [];
+    if (!potionTask(v) || (v.slayer?.left ?? 0) < MIN_KILLS) return [];
     return BOOSTS.flatMap(b => {
         const potion = b.potions.find(p => heldPotion(v.state, p.name));
         const skill = v.state.skills?.find(k => k.name === b.skill);

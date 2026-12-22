@@ -8,7 +8,18 @@ import { REPO_ROOT } from '../../lib/env';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
-import { ENTRY_COIN_RESERVE, FINISH_MAX_TICKS, KEEP, MAX_ENTRIES, TELEPORT_RUNES } from '../../lib/slayer/rules';
+import {
+    bestSpot,
+    CLIMBING_BOOTS,
+    ENTRY_COIN_RESERVE,
+    FINISH_MAX_TICKS,
+    fishToSetOut,
+    KEEP,
+    MAX_ENTRIES,
+    SLAYER_ALERTS,
+    SLAYER_SUPPLIES,
+    TELEPORT_RUNES,
+} from '../../lib/slayer/rules';
 import { skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT } from '../../lib/slayer/spots';
 import {
@@ -60,6 +71,8 @@ interface Opts {
     bankCoins?: number;
     /** Other items in the bank as last seen open, by name. */
     bankItems?: Record<string, number>;
+    /** Death Plateau not done (it is by default): no Climbing boots. */
+    noDeath?: boolean;
     /** Priest in Peril done. */
     pip?: boolean;
     /** In a fight, with this NPC beside the bot. */
@@ -88,7 +101,8 @@ interface Opts {
 }
 
 /** The equipment slot of a worn item, by its name (server obj `wearpos`): helm 0, weapon 3, shield 5. */
-const wornSlot = (name: string) => (/helm|Earmuffs|Nose peg/.test(name) ? 0 : /shield/.test(name) ? 5 : 3);
+const wornSlot = (name: string) =>
+    /boots/.test(name) ? 10 : /helm|Earmuffs|Nose peg/.test(name) ? 0 : /shield/.test(name) ? 5 : 3;
 
 /** A view with what the Slayer rules read. */
 function view(o: Opts = {}): PlanView {
@@ -171,7 +185,8 @@ function view(o: Opts = {}): PlanView {
             o.last?.status === 'failed' && (names.length === 0 || names.includes(o.last.phase)),
         floor: o.level ?? 0,
         free: 28 - (o.pack ?? []).length,
-        questDone: (id: string) => (id === 'priestperil' && o.pip === true) || id === 'zanaris',
+        questDone: (id: string) =>
+            (id === 'priestperil' && o.pip === true) || id === 'zanaris' || (id === 'death' && !o.noDeath),
     } as unknown as PlanView;
 }
 
@@ -447,12 +462,7 @@ type Withdraw = { item: string; count: number; upTo: boolean; fillTo: { items: s
 const fish = (o: Opts) => (restockParams(o).withdraw as Withdraw[]).find(w => w.item === 'Shark')!.fillTo.count;
 
 describe('teleport runes: carried through the restock, cast on the walks back', () => {
-    const RUNES = [
-        ['Law rune', 8],
-        ['Air rune', 40],
-        ['Earth rune', 8],
-        ['Water rune', 8],
-    ] as const;
+    const RUNES = TELEPORT_RUNES.map(r => [r.item, r.count] as const);
 
     test('the keep list holds the runes, so the restock does not bank them', () => {
         for (const [item] of RUNES) expect(KEEP).toContain(item);
@@ -688,7 +698,7 @@ describe('Taverley: the Dusty key', () => {
         expect(chosen(vannaka, view(task))).toBe('key-jailer');
         expect(chosen(vannaka, view({ ...task, pack: ['Jail key'] }))).toBe('key-cell');
         expect(chosen(vannaka, view({ ...task, pack: ['Jail key'], ran: { 'key-cell': 1 } }))).toBe('key-velrak');
-        expect(chosen(vannaka, view({ ...task, key: true }))).toBe('fight-sparse');
+        expect(chosen(vannaka, view({ ...task, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
     test('a key in the bank is fetched by a restock, not fetched again from the Jailer', () => {
@@ -697,7 +707,7 @@ describe('Taverley: the Dusty key', () => {
         const restock = phaseOf(vannaka, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
         expect(restock(view(banked)).withdraw.map(w => w.item)).toContain('Dusty key');
         // After that restock the key is in the pack, and the fight is on.
-        expect(chosen(vannaka, view({ ...banked, key: true }))).toBe('fight-sparse');
+        expect(chosen(vannaka, view({ ...banked, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
     test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {
@@ -1685,7 +1695,8 @@ describe('the spot tables against the content', () => {
 
     test('one spot per task in the Slayer plans, banks and keys named', () => {
         const keys = ALL_SPOTS.map(s => s.key);
-        expect(new Set(keys).size).toBe(keys.length);
+        // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones.
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual(['spiders']);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
@@ -1762,7 +1773,8 @@ describe('a combat flag with nothing to fight (poison)', () => {
     });
 });
 
-const wear = (task: string, pack: string[]) => paramsOf(vannaka, view({ task, pack, key: true, combat: 126 })).wear;
+const wear = (task: string, pack: string[]) =>
+    paramsOf(vannaka, view({ task, pack, key: true, combat: 126, at: [2946, 3368] })).wear;
 
 describe('setup of a fight', () => {
     test('with Attack, Strength and Defence at 99 the fight trains Strength (aggressive: the most damage)', () => {
@@ -2669,5 +2681,133 @@ describe('leaving under attack, through the plan runner', () => {
         expect(r.runs[0]!.result.status).not.toBe('done');
         expect(selected(r).slice(0, 2)).toEqual(['leave-ladder', 'leave-ladder']);
         expect(r.result.status).toBe('done');
+    });
+});
+
+describe('setting out with the fish the kills eat', () => {
+    // kills left, fish a kill, the spot's floor, what the pack takes, flicked -> fish to set out with
+    test.each([
+        ['hellhounds, a whole task', 60, 0.55, 4, 24, true, 24],
+        ['hellhounds, a few left', 10, 0.55, 4, 24, true, 6],
+        ['the floor holds for a monster that eats nothing', 70, 0, 4, 24, true, 4],
+        ['the floor holds over a short tail', 3, 0.26, 4, 24, true, 4],
+        ['unflicked: all the pack takes', 3, 0, 5, 16, false, 16],
+    ] as const)('%s', (_, kills, rate, floor, reach, flicked, want) => {
+        expect(fishToSetOut(kills, rate, floor, reach, flicked)).toBe(want);
+    });
+
+    const HOUNDS = {
+        task: 'hellhounds',
+        combat: 120,
+        key: true,
+        kills: 60,
+        at: [3201, 3172] as [number, number],
+        level: 0,
+        bankFish: 200,
+        prayer: { points: 60, level: 80 },
+    };
+    test('a flicked hellhound task is not begun on 4 fish: the pack is topped up on the way', () => {
+        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4 }))).toBe('topup');
+    });
+    test('a fish or two short is no trip, nor is one made from beyond the walk-in', () => {
+        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 21 }))).not.toBe('topup');
+        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, at: [2946, 3368] }))).not.toBe('topup');
+    });
+    test('enough for the kills left, or an empty bank, means no trip', () => {
+        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 6, kills: 10 }))).not.toBe('topup');
+        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, bankFish: 0 }))).not.toBe('topup');
+    });
+});
+
+describe('walk-ins cast toward Falador', () => {
+    test.each(['hellhounds', 'blue dragons', 'black demons'])('%s go by the Falador via', task => {
+        const v = view({ task, combat: 126, key: true, fish: 24, at: [3201, 3172], level: 0, bankFish: 0 });
+        expect(chosen(chaeldar, v)).toBe('via');
+        expect(paramsOf(chaeldar, v)).toMatchObject({ to: { x: 3012, z: 3355 }, spells: true });
+    });
+});
+
+const spiderFor = (combat: number) => bestSpot(turaelSpec.spots, view({ task: 'spiders', combat }))?.target;
+
+describe('spiders: the deadly red ones pay seven times the XP', () => {
+    test.each([
+        [50, 'Giant spider'],
+        [84, 'Giant spider'],
+        [85, 'Deadly red spider'],
+        [126, 'Deadly red spider'],
+    ] as const)('combat %i fights the %s', (combat, target) => {
+        expect(spiderFor(combat)).toBe(target);
+    });
+});
+
+describe('potions are spent on the long fights only', () => {
+    const at = {
+        combat: 100,
+        fish: 20,
+        key: true,
+        pack: ['Super attack(3)', 'Super strength(2)'],
+        boost: { Attack: 0, Strength: 0 },
+    };
+    test('a pyrefiend fight is not stopped to drink', () => {
+        const v = view({ ...at, task: 'pyrefiends', at: [2761, 10005] });
+        expect(chosen(chaeldar, v)).not.toBe('drink');
+    });
+    test('a restock for another task banks them; for a long fight it takes part-used doses first', () => {
+        const away = { fish: 0, bankFish: 90, combat: 100, key: true, at: [2946, 3368] as [number, number] };
+        const store = { 'Super strength(1)': 2, 'Super strength(3)': 3 };
+        const withdrawn = (task: string) =>
+            (
+                paramsOf(chaeldar, view({ ...away, task, bankItems: store })) as { withdraw: { item: string }[] }
+            ).withdraw.map(w => w.item);
+        const hounds = withdrawn('hellhounds');
+        expect(hounds.indexOf('Super strength(1)')).toBeGreaterThanOrEqual(0);
+        expect(hounds.indexOf('Super strength(1)')).toBeLessThan(hounds.indexOf('Super strength(3)'));
+        expect(withdrawn('black demons')).not.toContain('Super strength(3)');
+        // Before the run has seen the bank they are asked for too (skipped if it holds none).
+        const unseen = view({ ...away, task: 'hellhounds' });
+        const asked = paramsOf(chaeldar, { ...unseen, bank: () => undefined }) as { withdraw: { item: string }[] };
+        expect(asked.withdraw.map(w => w.item)).toContain('Super strength(3)');
+    });
+});
+
+const restockItems = (o: Opts) => {
+    const away = { task: 'hellhounds', combat: 120, fish: 0, bankFish: 90, at: [2946, 3368] as [number, number] };
+    return (paramsOf(chaeldar, view({ ...away, ...o })) as { withdraw: { item: string }[] }).withdraw.map(w => w.item);
+};
+
+describe('the climbing boots are worn on free feet', () => {
+    const at = { task: 'Goblins', combat: 120, fish: 10, at: [3000, 3208] as [number, number] };
+    const worn = (o: Opts) => paramsOf(chaeldar, view({ ...at, ...o })).wear;
+    test('held: worn by the fight; not over other boots; kept in the pack by the restock', () => {
+        expect(worn({ pack: [CLIMBING_BOOTS] })).toContain(CLIMBING_BOOTS);
+        expect(worn({})).not.toContain(CLIMBING_BOOTS);
+        expect(worn({ pack: [CLIMBING_BOOTS], worn: ['Rune boots'] })).not.toContain(CLIMBING_BOOTS);
+        expect(KEEP).toContain(CLIMBING_BOOTS);
+    });
+    test('banked: the restock takes them out for free feet only', () => {
+        const bankItems = { [CLIMBING_BOOTS]: 1 };
+        expect(restockItems({ bankItems })).toContain(CLIMBING_BOOTS);
+        expect(restockItems({ bankItems, worn: ['Rune boots'] })).not.toContain(CLIMBING_BOOTS);
+        // The game refuses to put them on before Death Plateau.
+        expect(restockItems({ bankItems, noDeath: true })).not.toContain(CLIMBING_BOOTS);
+        expect(worn({ pack: [CLIMBING_BOOTS], noDeath: true })).not.toContain(CLIMBING_BOOTS);
+    });
+});
+
+const goblinsWith = (o: Opts) => view({ ...GOBLINS, ...o });
+
+describe('the supplies of a whole run', () => {
+    test('are stated as bank needs that warn and do not end the plan', () => {
+        for (const n of SLAYER_SUPPLIES) expect(n.optional).toBe(true);
+        for (const r of TELEPORT_RUNES) {
+            expect(chaeldar.bankNeeds).toContainEqual({ item: r.item, count: r.block, optional: true });
+        }
+    });
+    test('running dry is said when neither pack nor bank holds a Law rune, not before the bank was seen', () => {
+        const dry = Object.values(SLAYER_ALERTS)[0]!;
+        expect(dry(goblinsWith({ bankItems: { 'Law rune': 0 } }))).toBe(true);
+        expect(dry(goblinsWith({ bankItems: { 'Law rune': 0 }, pack: [['Law rune', 3]] }))).toBe(false);
+        expect(dry(goblinsWith({ bankItems: { 'Law rune': 40 } }))).toBe(false);
+        expect(dry(goblinsWith({}))).toBe(false);
     });
 });

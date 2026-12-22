@@ -141,6 +141,8 @@ const ICE_DUNGEON_COMBAT = 60;
 const TAVERLEY_COMBAT = 51;
 /** The Dwarven Mine under Falador: king scorpions hunt combat 64 and under at the stairs landing (learnings/hazards.md). */
 const DWARVEN_MINE_COMBAT = 65;
+/** Moss giants (level 42, beside the deadly red spiders) hunt combat 84 and under (learnings/hazards.md). */
+const MOSS_GIANT_COMBAT = 85;
 /** White wolves (level 38) hunt combat 76 and under (learnings/hazards.md). */
 const WHITE_WOLF_COMBAT = 77;
 /** The Asgarnian Ice Dungeon's ladder at Mudskipper Point (wiki/quests/knights-sword.md; the Knight's Sword plan climbs it). */
@@ -380,6 +382,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         item: DUSTY_KEY,
         bones: true,
         respawn: 60,
+        via: FALADOR_VIA,
     },
     {
         key: 'hellhounds',
@@ -391,6 +394,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         item: DUSTY_KEY,
         gap: 50,
         respawn: 60,
+        via: FALADOR_VIA,
     },
 ];
 
@@ -694,6 +698,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         item: DUSTY_KEY,
         gap: 80,
         respawn: 60,
+        via: FALADOR_VIA,
     },
     // Death Plateau north of Burthorpe: the Mountain Trolls (level 69, 90 HP, cowardly: they hunt nothing at this combat, one crush hit per 6
     // ticks) of the quest's plateau, wiki/npcs/mountain-troll.md; 900 Slayer XP a kill. See TROLL_AREA for the area.
@@ -915,6 +920,17 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         bank: 'edgeville-bank',
         minCombat: 20,
         food: EASY,
+    },
+    // 350 Slayer XP a kill to the Giant spider's 50; the Varrock Sewers' west pocket (behind a web a wielded sword slashes) is
+    // outside the Wilderness, where the Edgeville dungeon's spawns of them are not. Its moss giants hunt combat 84 and under.
+    {
+        key: 'spiders',
+        target: 'Deadly red spider',
+        area: { x: 3173, z: 9887, radius: 16 },
+        bank: 'varrock-east-bank',
+        minCombat: MOSS_GIANT_COMBAT,
+        food: EASY,
+        respawn: 60,
     },
     {
         key: 'spiders',

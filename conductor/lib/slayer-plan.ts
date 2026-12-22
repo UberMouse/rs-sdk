@@ -35,7 +35,9 @@ export {
 export {
     MELEE,
     type Melee,
+    SLAYER_ALERTS,
     SLAYER_BANK_NEEDS,
+    SLAYER_SUPPLIES,
     type SlayerPlanSpec,
     slayerRequires,
     taskRequirement,

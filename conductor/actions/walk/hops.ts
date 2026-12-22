@@ -26,7 +26,7 @@ import type { ActionContext } from '../context';
 import { cross, crossAttemptTicks, retryFits } from '../cross';
 import { GATE_MAX_TICKS, GNOME_GATE, passGate } from '../gate';
 import {
-    castTeleport,
+    castWhenFree,
     missingRunes,
     TELEPORT_NAMES,
     TELEPORT_WAIT_TICKS,
@@ -74,6 +74,10 @@ interface Learned {
     falls: Map<string, number>;
     /** WalkOptions.spells. */
     spells: boolean;
+    /** The teleport the way just planned leaves out for want of its runes: the spell and the run ticks it would save. */
+    dry?: { spell: TeleportName; saves: number };
+    /** `dry` was logged: once a walk. */
+    saidDry?: boolean;
     /** The last hop that failed, for the message when no way is left. */
     failed?: string;
     /** A hop's stand the walk could not walk to: with no way left on the plane, the walk falls back to walkOnPlane. */
@@ -262,7 +266,17 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
         avoid: (m: Move) => rec.avoid.has(moveKey(m)) || rec.skipped.has(moveKey(m)),
     };
     const plain = planWay(from, targets, { ...search, ...(detour && { detour }) });
-    return rec.spells ? (spellWay(s, from, targets, search, plain, rec) ?? plain) : plain;
+    if (!rec.spells) return plain;
+    const cast = spellWay(s, from, targets, search, plain, rec);
+    const best = cast ?? plain;
+    // The same choice with every rune held: a better spell than the one made is left out for want of them.
+    const wanted = spellWay(s, from, targets, search, plain, rec, true);
+    const first = wanted?.hops[0];
+    rec.dry =
+        wanted && best && first?.kind === 'spell' && wanted.runTicks < best.runTicks
+            ? { spell: first.spell, saves: Math.round(best.runTicks - wanted.runTicks) }
+            : undefined;
+    return best;
 }
 
 /** Whether the graph has a way from where the bot stands to `dest`, without a spell or the moves the run gave up on. */
@@ -315,6 +329,7 @@ function spellWay(
     search: WalkSearch,
     plain: Way | undefined,
     rec: Learned,
+    runesHeld = false,
 ): Way | undefined {
     if (!plain || plain.runTicks < SPELL_MIN_SAVING_TICKS + SPELL_CAST_TICKS) return undefined;
     if (wildernessLevel(from.level, from.x, from.z) > SPELL_MAX_WILDERNESS) return undefined;
@@ -323,7 +338,7 @@ function spellWay(
     let best: Way | undefined;
     for (const name of TELEPORT_NAMES) {
         const spell: TeleportSpell = TELEPORTS[name];
-        if (magic < spell.level || missingRunes(s, spell).length) continue;
+        if (magic < spell.level || (!runesHeld && missingRunes(s, spell).length)) continue;
         const quest = SPELL_QUESTS[name];
         if (quest && !search.account.met?.has(`quest:${quest}`)) continue;
         if (rec.avoid.has(spellKey(name)) || rec.skipped.has(spellKey(name))) continue;
@@ -449,6 +464,13 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         if (stalled) return stalled;
         madeMove = false;
         const way = planRoute(ctx, s, dest, tolerance, rec);
+        if (rec.dry && !rec.saidDry) {
+            rec.saidDry = true;
+            const { spell, saves } = rec.dry;
+            yield* log(`walk: ${TELEPORTS[spell].name} left out for want of runes (would save ${saves} run ticks)`, {
+                teleportLeftOut: spell,
+            });
+        }
         const next = firstHop(way?.hops);
         if (!next) {
             // A walk that gave up on a move and finds no way left ends; one with no hop to make, or a destination the
@@ -620,13 +642,14 @@ function* crossHop(
 }
 
 /**
- * A spell teleport's hop (teleport.ts castTeleport, one cast, never repeated): the spell is given up on for the rest of
+ * A spell teleport's hop (teleport.ts castWhenFree: a click the server drops behind a script delay, such as the ladder
+ * climb just before it, is made again while no law rune has gone): the spell is given up on for the rest of
  * the run when the game refuses it or the runes may be gone, for this walk when the send failed or the Wilderness blocks
  * it. Returns whether the bot landed.
  */
 function* spellHop(ctx: ActionContext, h: Extract<Hop, { kind: 'spell' }>, rec: Learned): Op<boolean> {
     const spell = TELEPORTS[h.spell];
-    const r = yield* castTeleport(ctx, spell);
+    const r = yield* castWhenFree(ctx, spell);
     if (r.ok) {
         yield* log(`walk: cast ${spell.name}`);
         return true;

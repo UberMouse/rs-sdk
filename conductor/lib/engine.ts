@@ -384,11 +384,14 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             return null;
         }
     };
+    /** Walks that left a teleport out for want of its runes (actions/walk/hops.ts logs each). */
+    let teleportsLeftOut = 0;
     const ctx: TaskContext<unknown, object> = {
         botName,
         params: parsed.success ? parsed.data : undefined,
         state: () => driver.state(),
         log: (msg, data) => {
+            if (data?.teleportLeftOut !== undefined) teleportsLeftOut++;
             say(msg);
             emit({ type: 'log', msg, data });
         },
@@ -566,6 +569,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
         const extra = parsed.success ? readDiagnostics() : {};
+        if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
             task: def.name,
             bot: botName,

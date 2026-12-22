@@ -44,7 +44,9 @@ import {
     FREMENNIK_SPOTS,
     KALPHITE_SPOTS,
     KARAMJA_SPOTS,
+    SLAYER_ALERTS,
     SLAYER_BANK_NEEDS,
+    SLAYER_SUPPLIES,
     slayerPhases,
     slayerRequires,
     type SlayerPlanSpec,
@@ -86,7 +88,8 @@ export default definePlan({
     name: 'slayer-chaeldar',
     description:
         'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
-    bankNeeds: SLAYER_BANK_NEEDS,
+    bankNeeds: [...SLAYER_BANK_NEEDS, ...SLAYER_SUPPLIES],
+    alerts: SLAYER_ALERTS,
     // The Dramen staff opens the shed door in and the ladder out; the plan wields it only for Zanaris.
     // The Dragon longsword (Attack 60, Lost City) is fetched when the bank holds it, and only then does `regear` wield it after Zanaris.
     kit: [{ item: 'Dramen staff' }, { item: 'Dragon longsword', optional: true }],
