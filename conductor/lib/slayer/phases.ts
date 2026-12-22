@@ -2,6 +2,7 @@
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
 import { bankInView } from '../../actions/bank';
+import { INVENTORY_SLOTS } from '../util';
 import type { Phase, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { phase } from '../plan';
@@ -11,6 +12,7 @@ import bank from '../../tasks/bank';
 import combat, { DEFAULT_RESPAWN_WAIT_TICKS } from '../../tasks/combat';
 import drink from '../../tasks/drink';
 import eat from '../../tasks/eat';
+import herblore from '../../tasks/herblore';
 import interact from '../../tasks/interact';
 import items from '../../tasks/items';
 import shop from '../../tasks/shop';
@@ -20,7 +22,7 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
-import { dosesDue, heldAntidote } from './potions';
+import { dosesDue, heldAntidote, STRENGTH_INPUTS, STRENGTH_PAIR, strengthBrewable } from './potions';
 import {
     bankArea,
     BARRIER,
@@ -265,6 +267,15 @@ const DRAGON_TASK = /dragon/;
 
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
+
+const STRENGTH_KIT_PHASE = 'strength-kit';
+/** What the brew counts when it fails: not tried again that run. */
+const BREW_FAILED = 'brewFailed';
+/** Super strength potions one kit makes: a slot for each ingredient beside what the restock keeps, one slot left free. */
+const brewCount = (v: PlanView) => {
+    const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
+    return Math.min(strengthBrewable(v), Math.floor((INVENTORY_SLOTS - 1 - kept) / STRENGTH_INPUTS.length));
+};
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
 const ISLE_EXIT_TOLERANCE = 2;
@@ -814,6 +825,42 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 // An aggressor arriving ends the rest (the single-shot bound stays: `rested`).
                 until: v => v.hp.current >= REST_HP_SHARE * v.hp.max || inCombat(v),
                 counts: () => ['rested'],
+            },
+        ),
+        // At a restock or top-up that is due anyway, first the potions its bank can be brewed into. The kit banks the fish, so
+        // the restock is still due after it.
+        phase(
+            herblore,
+            { mode: 'all' as const, pairs: [STRENGTH_PAIR] },
+            {
+                name: 'strength-brew',
+                when: v => v.lastDone(STRENGTH_KIT_PHASE) && STRENGTH_INPUTS.every(i => v.inv(i) > 0) && !inCombat(v),
+                counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            bank,
+            v => ({
+                area: bankArea(r.bankNow(v)),
+                depositAllExcept: KEEP,
+                spells: true,
+                withdraw: STRENGTH_INPUTS.map(item => ({ item, count: brewCount(v), upTo: true })),
+            }),
+            {
+                name: STRENGTH_KIT_PHASE,
+                keeps: KEEP,
+                when: v =>
+                    (restockDue(v) || (r.outside(v) && r.topUpDue(v))) &&
+                    !inCombat(v) &&
+                    !inMorytania(v) &&
+                    !inPaterdomusDungeon(v) &&
+                    v.count(BREW_FAILED) === 0 &&
+                    !v.lastDone(STRENGTH_KIT_PHASE) &&
+                    !v.lastFailed(STRENGTH_KIT_PHASE) &&
+                    brewCount(v) > 0,
+                onFail: 'continue',
+                maxFails: 2,
             },
         ),
         // Before the way in: a pack above the spot's minimum but short of its target is topped up while the bank holds fish.

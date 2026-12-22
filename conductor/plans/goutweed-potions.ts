@@ -43,6 +43,7 @@ import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/pla
 import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
 import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
 import { place } from '@conductor/lib/places';
+import { STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
 import { xpForLevel } from '@conductor/lib/xp';
 import { findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -204,8 +205,17 @@ const able = (v: PlanView, p: Potion) => herbLevel(v) >= p.level && (p.secondary
 const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && able(v, p));
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const have = (v: PlanView, item: string) => banked(v, item) + v.inv(item);
+/**
+ * Banked Kwuarm left for the Super strength of a Slayer block to come (lib/slayer/potions.ts); near 99 every herb is brewed.
+ * It still counts towards 99 (`xpInHand`): there or after the block it is brewed for about the same XP.
+ */
+const forSlayer = (v: PlanView, s: Secondary): number =>
+    s === 'scale' && herbLevel(v) >= 60 && v.level('Slayer') < 99 && !finishing(v)
+        ? Math.min(STRENGTH_KWUARM, banked(v, 'Kwuarm'))
+        : 0;
 /** Banked leaves of the group that the level makes a potion of. */
-const leaves = (v: PlanView, s: Secondary) => unlocked(v, s).reduce((n, p) => n + banked(v, p.leaf), 0);
+const leaves = (v: PlanView, s: Secondary) =>
+    unlocked(v, s).reduce((n, p) => n + banked(v, p.leaf), 0) - forSlayer(v, s);
 /** Banked unfinished potions, which only another run leaves: a batch takes its group's by obj id until one finds none. */
 const bankedUnf = (v: PlanView, s: Secondary) =>
     unlocked(v, s).length > 0 && v.count(`unf-none-${s}`) === 0 ? banked(v, UNF) : 0;
@@ -217,6 +227,7 @@ const grassKept = (v: PlanView, s: Secondary) => (s === 'snape' && !v.questDone(
 /** Leaves (banked and held) the group lacks a secondary for. */
 const deficit = (v: PlanView, s: Secondary) =>
     unlocked(v, s).reduce((n, p) => n + have(v, p.leaf), 0) -
+    forSlayer(v, s) -
     have(v, SECONDARY[s]) -
     (UNGROUND[s] ? have(v, UNGROUND[s]) : 0);
 /**

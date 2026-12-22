@@ -85,7 +85,7 @@ interface Opts {
     /** In a fight, with this NPC beside the bot. */
     fighting?: string;
     /** Base levels of the melee skills (default 80 each). */
-    levels?: { Attack?: number; Strength?: number; Defence?: number; Hitpoints?: number };
+    levels?: { Attack?: number; Strength?: number; Defence?: number; Hitpoints?: number; Herblore?: number };
     coins?: number;
     /** Items worn, and items in the pack besides fish (by name; a stack by `[name, count]`). */
     worn?: string[];
@@ -3456,6 +3456,43 @@ describe('with one of the two boosts missing, the other is used', () => {
         const low = { ...away, fish: 0, bankFish: 90, bankItems: { 'Super attack(4)': 5 } };
         const { withdraw } = paramsOf(chaeldar, view(low)) as { withdraw: { item: string; upTo: boolean }[] };
         expect(withdraw.find(w => w.item === 'Super attack(4)')).toMatchObject({ upTo: true });
+    });
+
+    test('roots and Kwuarm banked: Super strength is brewed at a restock that is due, then the restock', () => {
+        const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50, 'Super attack(3)': 5 };
+        const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
+        const kit = view(low);
+        expect(chosen(chaeldar, kit)).toBe('strength-kit');
+        const { withdraw } = paramsOf(chaeldar, kit) as { withdraw: { item: string; count: number }[] };
+        expect(withdraw.map(w => w.item)).toEqual(['Kwuarm', 'Vial of water', 'Limpwurt root']);
+        const { count } = withdraw[0]!;
+        expect(withdraw.every(w => w.count === count)).toBe(true);
+        expect(count).toBeGreaterThan(6);
+        expect(count * 3).toBeLessThan(28);
+        const pack = ['Kwuarm', 'Vial of water', 'Limpwurt root'];
+        const kitted = { ...low, pack, last: { phase: 'strength-kit', status: 'done' as const } };
+        expect(chosen(chaeldar, view(kitted))).toBe('strength-brew');
+        const brewed = { ...low, pack: ['Super strength(3)'] };
+        for (const [status, counts] of [
+            ['done', {}],
+            ['failed', { brewFailed: 1 }],
+        ] as const)
+            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'strength-brew', status } }))).toBe(
+                status === 'done' ? 'strength-kit' : 'restock',
+            );
+        const spent = { ...store, 'Limpwurt root': 0 };
+        const last = { phase: 'strength-brew', status: 'done' as const };
+        expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
+    });
+
+    test('no Super strength is brewed below Herblore 55, for a task that drinks none, or with an ingredient missing', () => {
+        const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50 };
+        const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
+        expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
+        // the bank not seen yet
+        expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');
     });
 
     test('Super attack alone: one warning a run, for Super strength', async () => {

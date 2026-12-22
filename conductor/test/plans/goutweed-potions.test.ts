@@ -86,7 +86,7 @@ function view({
         inv: (n: string) => held[n] ?? 0,
         worn: () => 0,
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
-        level: (skill: string) => (skill === 'Magic' ? 99 : level),
+        level: (skill: string) => (skill === 'Magic' || skill === 'Slayer' ? 99 : level),
         count: (name: string) => counted[name] ?? 0,
         quest: () => (diary ? 'started' : 'none'),
         questDone: (id: string) => id !== 'elena' || elena,
@@ -383,6 +383,25 @@ describe("goutweed-potions: Slayer's drops", () => {
 
     test('a leaf without its drop counts for nothing and is not waited for', () => {
         expect(next(view({ ...near, bank: { Tarromin: 100, Marrentill: 138 } }))).toBe('restock');
+    });
+});
+
+const before = (setup: Setup) => next(slayer(view(setup), 1));
+
+describe('goutweed-potions: Kwuarm for the Super strength of Slayer', () => {
+    test('16 stay banked until Slayer is 99, for the scale trip and the batch alike', () => {
+        expect(before({ bank: { Kwuarm: 37 } })).toBe('restock');
+        expect(before({ bank: { Kwuarm: 38 } })).toBe('scale-kit');
+        const dust = { 'Dragon scale dust': 30, 'Vial of water': 30 };
+        expect(before({ bank: { Kwuarm: 24, ...dust } })).toBe('restock');
+        expect(before({ bank: { Kwuarm: 25, ...dust } })).toBe('batch-scale');
+        expect(next(view({ bank: { Kwuarm: 9, ...dust } }))).toBe('batch-scale');
+    });
+
+    test('near 99 they are brewed too', () => {
+        const xp = xpForLevel(99) - 3000;
+        const bank = { Kwuarm: 2, 'Dragon scale dust': 2, 'Vial of water': 2 };
+        expect(before({ level: 98, xp, bank })).toBe('batch-scale');
     });
 });
 

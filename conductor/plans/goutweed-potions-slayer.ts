@@ -7,12 +7,12 @@ import goutweedPotions, { choosing, xpInHand } from '@conductor/plans/goutweed-p
 import { herbloreDone } from '@conductor/plans/lib/ironman';
 
 /**
- * Herblore XP the drops of Slayer 1 to 99 brew into: about 69 herbs at 1,284 each (81 fall, 85% picked up), 16 Limpwurt
- * roots on tarromin and 5 White berries on cadantine. From 1.8M Slayer XP of recordings (c5time5 and conductor5,
- * 2026-12-22: 147 herbs, 34 roots, 10 berries), which the drop tables times the kills bear out. Fewer drops cost a
- * goutweed trip or two at the end, at the price they have here.
+ * Herblore XP the drops of Slayer 1 to 99 brew into: about 69 herbs at 1,284 each (81 fall, 85% picked up) and 5 White
+ * berries on cadantine. The 16 Limpwurt roots go into the block's Super strength, on Kwuarm that `xpInHand` counts.
+ * From 1.8M Slayer XP of recordings (c5time5 and conductor5, 2026-12-22: 147 herbs, 34 roots, 10 berries), which the
+ * drop tables times the kills bear out. Fewer drops cost a goutweed trip or two at the end, at the price they have here.
  */
-export const SLAYER_HERB_XP = 130_000;
+export const SLAYER_HERB_XP = 110_000;
 /** The XP in hand and Slayer's drops reach 99. */
 const enough = (v: PlanView) => xpInHand(v) >= MAX_XP - SLAYER_HERB_XP;
 /** Nothing is left to do before the Slayer block, or it is under way: a resume does not go back for herbs. */
