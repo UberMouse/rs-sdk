@@ -58,10 +58,16 @@ describe('rune-mysteries waterfall runes', () => {
 const begun = () => world().quests({ runemysteries: 'started', waterfall: 'started' });
 
 describe('rune-mysteries begun, with nothing in hand', () => {
-    test('a fresh run asks Aubury for the notes, twice at most, then the Duke', () => {
+    test('a fresh run asks Aubury for the notes, twice at most, then Sedridor once, then the Duke', () => {
         expect(pick(begun())).toBe('aubury-again');
         expect(pick(begun(), {}, { 'aubury-again': 1 })).toBe('aubury-again');
-        expect(pick(begun(), {}, { 'aubury-again': 2 })).toBe('duke');
+        expect(pick(begun(), {}, { 'aubury-again': 2 })).toBe('sedridor-again');
+        expect(pick(begun(), {}, { 'aubury-again': 2, 'sedridor-again': 1 })).toBe('duke');
+    });
+
+    test('a package replaced by Sedridor goes to Aubury', () => {
+        const replaced = begun().inv('Research package', 1, { id: 290 });
+        expect(pick(replaced, {}, { 'aubury-again': 1, 'sedridor-again': 1 })).toBe('aubury-package');
     });
 
     test('not before the quest has begun, nor with the talisman, the package or the notes', () => {
@@ -73,8 +79,10 @@ describe('rune-mysteries begun, with nothing in hand', () => {
     });
 
     test('a refusal (he opens his shop menu at any other stage) goes on to the next step', () => {
-        const again = runeMysteries.phases.find(p => p.name === 'aubury-again')!;
-        expect(again.onFail).toBe('continue');
-        expect(again.maxFails).toBeGreaterThan(2);
+        for (const name of ['aubury-again', 'sedridor-again']) {
+            const again = runeMysteries.phases.find(p => p.name === name)!;
+            expect(again.onFail).toBe('continue');
+            expect(again.maxFails).toBeGreaterThan(2);
+        }
     });
 });

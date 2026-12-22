@@ -78,13 +78,16 @@ const KIT_ITEM = /^(Knife|Shark|Swordfish)$/i;
 const KIT_NAMES = ['Knife', 'Shark', 'Swordfish'];
 const FOOD = ['Shark', 'Swordfish'];
 const STOCK_FOOD = 22;
+// The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
+// door, and the dungeon's ladder is one way.
+const MIN_FOOD = 15;
 const AXES = ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe', 'Adamant axe', 'Rune axe'] as const;
 const junk = (v: PlanView) => v.state.inventory.some(i => !KIT_ITEM.test(i.name));
 const geared = (v: PlanView) => v.state.equipment.length > 0;
 const foodHeld = (v: PlanView) => v.inv('Shark') + v.inv('Swordfish');
-// A second run with the bank out of food would change nothing, which ends the plan as idle.
-const bankOut = (v: PlanView) => v.runs('stock') > 0 && FOOD.every(f => v.bank(f) === 0);
-const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || bankOut(v) || v.runs('stock') >= 2;
+// Short of STOCK_FOOD after a run, the bank has no more: board from MIN_FOOD. Below it `stock` stays chosen, changes nothing
+// and ends the plan as idle, on the mainland.
+const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || (v.runs('stock') > 0 && foodHeld(v) >= MIN_FOOD);
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 

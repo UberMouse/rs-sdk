@@ -59,8 +59,14 @@ export default questSteps('runemysteries', {
             ch: ['looking for the head wizard', 'Ok, here you are', 'Yes, certainly'],
         }),
         // Begun with nothing in hand: a restart forgot aubury-package and he holds the notes, or the notes were lost and he has
-        // duplicates. At any other stage he opens his shop menu and the talk fails: the Duke is asked then.
+        // duplicates. At any other stage he opens his shop menu and the talk fails: Sedridor is asked next.
         talk('aubury-again', aubury, [started('runemysteries'), '!Air talisman', ran('aubury-again').lt(2)], {
+            skip: 3,
+        }),
+        // He declined: a lost package is replaced (no choice, so the talk fails with it in the pack), and a package not yet
+        // accepted is offered again. The Duke is for a lost talisman.
+        talk('sedridor-again', sedridor, [started('runemysteries'), '!Air talisman', ran('sedridor-again').none], {
+            ch: ['Yes, certainly'],
             skip: 3,
         }),
         talk('duke', duke, { ch: ['quests for me', 'Sure, no problem'] }),

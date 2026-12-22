@@ -40,9 +40,9 @@ const view = ({ inv = [], worn = [], x = 3100, z = 3240, said = ['Dramenwood sta
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
 const KIT = ['Knife', 'Shark', 'Shark'];
 
-/** After one stock run, with `banked` of each fish left in the bank. */
-const stockedOnce = (banked: number) =>
-    ({ ...view({ inv: KIT }), runs: (n: string) => Number(n === 'stock'), bank: () => banked }) as PlanView;
+/** After `runs` stock runs with `food` sharks in the pack. */
+const stockedWith = (food: number, runs = 1) =>
+    ({ ...view({ inv: ['Knife', ...Array<string>(food).fill('Shark')] }), runs: () => runs }) as PlanView;
 
 describe('lost-city boat leg', () => {
     test('with the axe in the pack the gear is banked first, not dropped', () => {
@@ -72,10 +72,11 @@ describe('lost-city boat leg', () => {
         expect(phase(lostCity, 'stash').when!(full)).toBe(false);
     });
 
-    test('with less food than wanted and none left in the bank, one stock run is enough', () => {
-        expect(phase(lostCity, 'stock').when!(stockedOnce(0))).toBe(false);
-        expect(phase(lostCity, 'board').when!(stockedOnce(0))).toBe(true);
-        expect(phase(lostCity, 'stock').when!(stockedOnce(50))).toBe(true);
+    test('short of the food wanted after a stock run, it boards from 15 and never below', () => {
+        expect(phase(lostCity, 'board').when!(stockedWith(15))).toBe(true);
+        expect(phase(lostCity, 'stock').when!(stockedWith(15))).toBe(false);
+        expect(phase(lostCity, 'stock').when!(stockedWith(15, 0))).toBe(true);
+        for (const runs of [1, 2]) expect(phase(lostCity, 'board').when!(stockedWith(14, runs))).toBe(false);
     });
 
     test('before Shamus has spoken none of the three applies', () => {
