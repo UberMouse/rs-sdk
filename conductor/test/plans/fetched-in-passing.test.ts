@@ -1,0 +1,46 @@
+// The Iron Man route's errands made in passing (shantay-shopping): nothing owned is fetched again, wherever a run starts.
+import { describe, expect, test } from 'bun:test';
+import type { PlanDef, PlanView } from '../../lib/plan';
+import { routeView } from '../../lib/route';
+import { xpForLevel } from '../../lib/xp';
+import shantay from '../../plans/shantay-shopping';
+import { world } from '../world';
+
+interface At {
+    pack?: Record<string, number>;
+    bank?: Record<string, number>;
+    smithing?: number;
+    ran?: string[];
+    at?: { x: number; z: number; level?: number };
+}
+const view = ({ pack = {}, bank = {}, smithing = 1, ran = [], at = { x: 3200, z: 3200 } }: At): PlanView => {
+    let w = world().player({ at }).skill('Smithing', smithing, xpForLevel(smithing));
+    // the plans go by name: any id does
+    Object.entries(pack).forEach(([name, count], i) => (w = w.inv(name, count, { id: 50_000 + i })));
+    const v = routeView(w.build(), new Map(Object.entries({ Coins: 0, ...bank })));
+    return { ...v, runs: name => (ran.includes(name) ? 1 : 0) };
+};
+const next = (plan: PlanDef, v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+const buys = (plan: PlanDef, name: string, v: PlanView) => {
+    const { params } = plan.phases.find(p => p.name === name)!;
+    const { buy } = (typeof params === 'function' ? params(v) : params) as { buy: { item: string; count: number }[] };
+    return Object.fromEntries(buy.map(b => [b.item, b.count]));
+};
+
+describe('shantay-shopping', () => {
+    test('buys what neither pack nor bank holds, the bars by the XP still short', () => {
+        expect(buys(shantay, 'buy', view({}))).toEqual({ 'Shantay pass': 20, Knife: 1, Hammer: 1, 'Bronze bar': 6 });
+        const v = view({ bank: { Knife: 1, 'Shantay pass': 5, Hammer: 1 }, smithing: 15 });
+        expect(buys(shantay, 'buy', v)).toEqual({ 'Shantay pass': 15 });
+    });
+    test('forges once the shopping is held, and ends at Smithing 15 with it owned', () => {
+        const bank = { 'Shantay pass': 20, Knife: 1 };
+        expect(next(shantay, view({ bank, pack: { Hammer: 1, 'Bronze bar': 6 } }))).toBe('forge');
+        expect(shantay.until!(view({ bank, pack: { Hammer: 1 } }))).toBe(false);
+        expect(shantay.until!(view({ bank: { ...bank, Hammer: 1 }, smithing: 15 }))).toBe(true);
+    });
+    test('a restart among the bars does not buy the forged ones again', () => {
+        const bank = { 'Shantay pass': 20, Knife: 1 };
+        expect(next(shantay, view({ bank, pack: { Hammer: 1, 'Bronze bar': 1 }, smithing: 14 }))).toBe('forge');
+    });
+});

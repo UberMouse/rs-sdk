@@ -122,6 +122,7 @@ const SUPPLIES: Record<string, Supply> = {
 /** Gaps being fixed, by `<leg>: <need>`, with why each is still here. Remove an entry once the route supplies it. */
 const KNOWN_GAPS: Record<string, string> = {
     // Part 4, not yet looked at against a real pack: each prep is one shop plan with no bank phase.
+    'knights-sword/ks-prep: pack room for shop-containers': 'its clear-pack prep banks all but the kit first',
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.

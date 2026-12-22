@@ -5,6 +5,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
+import { shantayDone } from '@conductor/plans/shantay-shopping';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -43,6 +44,13 @@ export default defineRoute({
             ],
             until: v => v.questDone('runemysteries'),
             maxTicks: 3_000, // est 800, measured 1,023-1,931
+        },
+        // between the Wizards' Tower and the Varrock bank
+        {
+            name: 'shantay-shopping',
+            plan: 'shantay-shopping',
+            until: v => begun(v, 'priestperil') || shantayDone(v),
+            maxTicks: 1_500,
         },
         {
             name: 'priest-in-peril',
