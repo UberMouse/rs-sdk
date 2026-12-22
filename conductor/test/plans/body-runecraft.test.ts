@@ -146,6 +146,28 @@ describe('body-runecraft: law trips', () => {
         expect(first(at(pack, 0, { x: 2523, z: 4837 }))).toBe('body');
     });
 
+    test('a restart that walked off with the essence fetches the Water rune the cast out of the mine took', () => {
+        const FALADOR_WEST = { x: 2947, z: 3368 };
+        const laden = { 'Rune essence': 25, 'Law rune': 23, 'Air rune': 552 };
+        const v = at(laden, 0, FALADOR_WEST);
+        expect(first(v)).toBe('law-cast');
+        const params = plan.phases.find(p => p.name === 'law-cast')!.params as (v: PlanView) => object;
+        expect(params(v)).toMatchObject({ withdraw: [{ item: 'Water rune', count: 1 }] });
+        // the ship's kit: its talisman and Fire rune would leave the two runes no slot
+        const kit = { 'Rune essence': 25, [LAW]: 1, 'Fire rune': 1, 'Air rune': 3 };
+        expect(params(at(kit, 9, FALADOR_WEST))).toEqual({
+            depositAllExcept: ['Rune essence', 'Water rune', 'Air rune', 'Law rune'],
+            withdraw: [
+                { item: 'Water rune', count: 1 },
+                { item: 'Law rune', count: 1 },
+            ],
+        });
+        expect(first(at({ ...laden, 'Water rune': 1 }, 0, FALADOR_WEST))).toBe('law');
+        // on the ship's way no cast is needed, and in the mine a bank is no walk away
+        expect(first(at(laden, 0, { x: 2965, z: 3378 }))).toBe('law');
+        expect(first(at(laden, 0, { x: 2907, z: 4836 }))).toBe('law');
+    });
+
     test('the law phase ends only on landing at Varrock: mid-bank-stop the talisman is in neither count', () => {
         const until = plan.phases.find(p => p.name === 'law')!.until!;
         const moving = view(bare, 92, [PICK], 1, { bank: { ...banked(900), [LAW]: 0 }, at: VARROCK });

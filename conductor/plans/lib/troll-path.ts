@@ -60,6 +60,8 @@ export const bootsAtHut = (going: Cond): Step[] => [
     ),
     wear('boots-wear', ['Climbing boots'], [going, 'Climbing boots', surface]),
     go('through-hut', { x: 2817, z: 3561 }, [going, hut, boots], { tol: 1 }),
+    // in the yard behind it already
+    go('yard-to-hut', { x: 2825, z: 3555 }, [going, not(boots), inBox(2810, 2829, 3560, 3568, 0)], { tol: 1 }),
 ];
 /** To the hut's door from anywhere south of it, with no boots. */
 export const toHut = (going: Cond): Step =>

@@ -1,5 +1,9 @@
 // The Eadgar's Ruse plan's choice of the next step: the story stage comes from the quest journal, the errands from what the
 // pack holds, and a step runs only in its own region (south of the stronghold, the prison, Eadgar's cave, the plateau).
+import talkTask from '../../tasks/talk';
+import { dialogScript } from '../dialog-script';
+import { simulate } from '../simulate';
+import { world } from '../world';
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { FISH as ALL_FISH } from '../../lib/food';
@@ -367,5 +371,46 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(names({ ...potion, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
         expect(names({ ...potion, Coins: 100 }, 2857, 3609).filter(n => n.startsWith('rocks'))).toEqual([]);
         expect(names({ ...potion, 'Climbing boots': 1 }, 2857, 3609)).toContain('rocks-1');
+        // on the yard's side already, as after the chickens: not over the stile without them
+        expect(names({ ...potion, Coins: 100 }, 2817, 3561)).not.toContain('stile');
+        expect(names({ ...potion, 'Climbing boots': 1 }, 2817, 3561)).toContain('stile');
     });
+
+    test('new boots come before the chickens in the yard', () => {
+        const errands = { 'Unfinished potion': 1, 'Drunk parrot': 1, Coins: 900 };
+        const grain = { ...errands, Grain: 10 };
+        expect(names(grain, 2897, 3531)).toContain('to-hut');
+        expect(names(grain, 2897, 3531)).not.toContain('to-stile');
+        expect(names({ ...grain, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
+        // the hut sells them while the pack still has the five slots the chickens take
+        const first = (held: Record<string, number>, x: number, z: number) => names(held, x, z)[0];
+        expect(first(grain, 2825, 3555)).toBe('hut-door');
+        expect(first(grain, 2818, 3555)).toBe('boots-buy');
+        expect(first(grain, 2817, 3561)).toBe('yard-to-hut');
+        expect(first({ ...grain, 'Climbing boots': 1 }, 2817, 3561)).toBe('boots-wear');
+        // bought into a pack short of room for the chickens, they are worn before the junk is banked
+        const order = plan.phases.map(p => p.name);
+        expect(order.indexOf('boots-wear')).toBeLessThan(order.indexOf('junk-pack'));
+        expect(order.indexOf('boots-buy')).toBeLessThan(order.indexOf('junk-pack-coins'));
+    });
+});
+
+// death_sherpa.rs2, after Death Plateau: the sale ends in "Was there anything else?" and the same menu.
+test('eadgars-ruse: Tenzing sells the boots and the talk ends', async () => {
+    const MENU = [
+        'Can I buy some Climbing boots?',
+        'What does a Sherpa do?',
+        'How did you find out about the secret way?',
+        'Nice place you have here.',
+        'Nothing, thanks!',
+    ];
+    const r = await simulate(talkTask, {
+        params: plan.phases.find(p => p.name === 'boots-buy')!.params as { npc: string; choices: string[] },
+        timeline: world()
+            .player({ at: { x: 2818, z: 3555 } })
+            .npcBeside('Tenzing', { options: ['Talk-to'] })
+            .series(60),
+        react: dialogScript([[], MENU, [], ['OK, sounds good.', 'No, thanks.'], [], MENU, [], null]).react,
+    });
+    expect(r.result).toMatchObject({ status: 'done' });
 });
