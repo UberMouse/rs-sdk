@@ -49,6 +49,7 @@ const ID = 'troll';
 const FOOD = fishHealing(10);
 const FOOD_ITEM = fishPattern(FOOD);
 const MELEE = 'Protect from Melee' as const;
+const MISSILES = 'Protect from Missiles' as const;
 const TROLL = /^Mountain Troll$|^Thrower Troll$/;
 
 // --- what is behind: the quest journal's lines outlive a restart, the dialog and message history does not ---
@@ -138,6 +139,9 @@ const wantJournal: Cond = v => {
         (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'prison-door', 'cell-godric', 'cell-eadgar')(v)))
     );
 };
+const missilesOn: Cond = v => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
+/** From the pass to the Stronghold's side: over the ridge the Thrower Trolls line. */
+const toDoor = all(on, inBox(2853, Infinity, 3650, 3700, 0));
 const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const pickpocket = (guard: string, x: number, z: number) =>
     ({
@@ -209,6 +213,13 @@ export default questSteps(ID, {
             prayer,
             { off: [MELEE] },
             [arena, not(dialogOpen), dadBeaten, v => prayerActive(v.state, prayerIndex(MELEE) ?? -1)],
+            { skip: 3 },
+        ),
+        task(
+            'missiles-off',
+            prayer,
+            { off: [MISSILES], handOver: true },
+            [inBox(2830, 2852, 3650, 3700, 0), missilesOn],
             { skip: 3 },
         ),
         // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
@@ -341,7 +352,7 @@ export default questSteps(ID, {
             FOOD_ITEM.source,
             'Eat',
             [
-                any(v => v.hp.current < 48, all(just('to-door'), food.gt(18))),
+                any(v => v.hp.current < 48, all(just('to-door', 'to-door-bare'), food.gt(18))),
                 not(just('eat')),
                 food.some,
                 not(dialogOpen),
@@ -356,7 +367,17 @@ export default questSteps(ID, {
         op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, inBox(2830, 2852, 3650, 3700, 0)], {
             on: [2839, 3689],
         }),
-        go('to-door', { x: 2841, z: 3690 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 1 }),
+        // Six Thrower Trolls line the ridge at z 3696-3702: 29 and 40 HP a crossing, all stopped by the prayer.
+        task(
+            'missiles-on',
+            prayer,
+            { on: [MISSILES], handOver: true },
+            [toDoor, not(missilesOn), v => v.level('Prayer') >= 40 && prayerPoints(v) > 0],
+            { skip: 3 },
+        ),
+        go('to-door', { x: 2841, z: 3690 }, [toDoor, missilesOn], { tol: 1, p: { flick: MISSILES } }),
+        // no points left to pray with
+        go('to-door-bare', { x: 2841, z: 3690 }, toDoor, { tol: 1 }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
         // with Dad beaten, too: after a death the way to the Stronghold is through his arena again

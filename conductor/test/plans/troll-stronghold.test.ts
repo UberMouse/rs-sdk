@@ -239,11 +239,34 @@ describe('troll-stronghold after a death on the climb', () => {
     });
 });
 
-const inHall = (w: World, prayer = true) => {
+const praying = (w: World, name: string | null) => {
     const s = w.build();
-    const activePrayers = Array.from({ length: 15 }, (_, i) => prayer && i === prayerIndex('Protect from Melee'));
+    const activePrayers = Array.from({ length: 15 }, (_, i) => name !== null && i === prayerIndex(name));
     return { build: () => ({ ...s, prayers: { ...s.prayers, activePrayers } }) } as World;
 };
+const inHall = (w: World, prayer = true) => praying(w, prayer ? 'Protect from Melee' : null);
+const onRidge = (x: number, z: number, points = 99) =>
+    world()
+        .player({ at: { x, z } })
+        .quests({ troll: 'started' })
+        .skill('Prayer', points)
+        .equipment(SWORD, { name: 'Climbing boots', id: 3105 });
+
+describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
+    const MISSILES = 'Protect from Missiles';
+
+    test('Protect from Missiles goes on before the walk, which flicks it, and off at the Stronghold', () => {
+        expect(pick(praying(onRidge(2908, 3654), null), [])).toBe('missiles-on');
+        expect(pick(praying(onRidge(2908, 3654), MISSILES), [])).toBe('to-door');
+        expect(phase('to-door').params).toMatchObject({ flick: MISSILES });
+        expect(pick(praying(onRidge(2841, 3690), MISSILES), [])).toBe('missiles-off');
+        expect(pick(praying(onRidge(2841, 3690), null), [])).toBe('stronghold-door');
+    });
+
+    test('with no prayer to use it walks all the same', () => {
+        expect(pick(praying(onRidge(2908, 3654, 0), null), [])).toBe('to-door-bare');
+    });
+});
 
 // Another General is on the bot from the key's drop to the stairs: nothing there waits for calm or drops the prayer.
 describe("troll-stronghold in the Generals' hall with a second General on the bot", () => {
