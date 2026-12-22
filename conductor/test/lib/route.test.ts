@@ -1194,6 +1194,7 @@ describe('routeReadsBank', () => {
     });
 });
 
+const attackOrCoins: Leg['until'] = v => v.level('Attack') >= 10 || (v.bank('Coins') ?? 0) >= 100;
 const startOf = (legs: Leg[]) => nextLeg(legs, routeView(BASE.build(), null)).pending[0]!.name;
 
 describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
@@ -1257,6 +1258,35 @@ describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
             const r = await runRoute(defineRoute({ name: 'r', legs: [leg] }), deps);
             expect(r.stop.kind).toBe('complete');
             expect(calls).toContain('run fish');
+            expect(opened).toBe(opens);
+        }
+    });
+
+    test('after a leg ended in a dead end it goes on, the bank read once at most', async () => {
+        const dead = planResult('failed', 'dead end "sold-out"', {
+            code: 'plan-idle',
+            ranOut: true,
+            deadEnd: 'sold-out',
+        });
+        for (const [until, opens] of [
+            [level('Attack', 10), 0],
+            [attackOrCoins, 1],
+        ] as [Leg['until'], number][]) {
+            let opened = 0;
+            const temple: Leg = { ...LEGS[0]!, until, deadEnds: ['sold-out'] };
+            const { deps } = scripted(
+                BASE.build(),
+                { attack: { result: dead }, fish: { to: setLevel('Mining', 10) } },
+                {
+                    openBank: async () => {
+                        opened++;
+                        return { bank: new Map(), result: {} as never };
+                    },
+                },
+            );
+            const midWay = { ...fish, bankOnDemand: () => opened > 0 || until !== attackOrCoins };
+            const r = await runRoute(defineRoute({ name: 'r', legs: [temple, midWay] }), deps);
+            expect(r.legs.filter(l => l.status === 'done').map(l => l.leg)).toEqual(['attack', 'fish']);
             expect(opened).toBe(opens);
         }
     });
