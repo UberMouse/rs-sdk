@@ -1,6 +1,7 @@
 // Runs a plan on the modelled game (game.ts) through the real plan runner and engine: its phases' tasks keep their schemas,
 // preflights, start rules and the engine's guards, and only what they do is the model's. The plan can be killed after any phase
 // and started again with an empty memory, as live runs are.
+import { pattern } from '../lib/intents';
 import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
 import type { Driver } from '../core/interpret';
 import type { Pathfinder } from '../actions/paths';
@@ -162,7 +163,7 @@ export async function rehearse(
         if (!first && goal?.(view)) return ended('done', 'the goal holds');
         const { def, until } = before.find(p => !p.until(view)) ?? quest;
         const kit = (def.kit ?? []).map(k => ({
-            item: typeof k.item === 'string' ? `^${k.item}$` : k.item.source,
+            item: pattern(k.item).source,
             count: k.count ?? 1,
             optional: k.optional === true,
         }));

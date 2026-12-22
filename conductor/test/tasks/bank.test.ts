@@ -915,6 +915,62 @@ describe('bank: one name in several bank slots', () => {
     });
 });
 
+/** The task run with `params` at the bank from `w`, whose actions `answer` plays. */
+const atBank = (params: object, w: World, answer: TimelineOptions['react']) =>
+    simulate(bank, { params: { area: AREA, ...params }, timeline: w.series(1), react: answer });
+
+describe('bank: an intent', () => {
+    const AXE = { best: 'axe' };
+    const IDS = { 'Bronze axe': 1351, 'Steel axe': 1353, 'Adamant axe': 1357, 'Rune axe': 1359 };
+    type Axe = keyof typeof IDS;
+    const axes = (...names: Axe[]) => bankReact(names.map(name => ({ name, count: 1, id: IDS[name] })));
+    const holding = (w: World, ...names: Axe[]) => names.reduce((x, n) => x.inv(n, 1, { id: IDS[n] }), w);
+
+    test('takes the best one banked, and only that', async () => {
+        const r = await atBank({ withdraw: [AXE] }, standing, axes('Bronze axe', 'Adamant axe', 'Steel axe'));
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ 'Adamant axe': 1 });
+    });
+    test('a better one takes the place of the one in the pack, in a full pack too', async () => {
+        const full = holding(standing, 'Steel axe').inv('Logs', 27);
+        const r = await atBank({ withdraw: [AXE] }, full, axes('Adamant axe'));
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ 'Steel axe': -1, 'Adamant axe': 1 });
+    });
+    test('nothing moves when the one held or worn is the best', async () => {
+        for (const w of [holding(standing, 'Rune axe'), standing.equipment({ name: 'Rune axe', id: 1359 })]) {
+            const r = await atBank({ withdraw: [AXE] }, w, axes('Adamant axe'));
+            expect(r.result.status).toBe('done');
+            expect(r.sends).toEqual([OPEN, CLOSE]);
+        }
+    });
+    test('none good enough, or no room for one: skipped, not failed', async () => {
+        const poor = await atBank(
+            { withdraw: [{ ...AXE, where: { tier: { min: 6 } } }] },
+            standing,
+            axes('Bronze axe'),
+        );
+        expect(poor.result.status).toBe('done');
+        expect(poor.result.inventoryDelta).toEqual({});
+        const full = await atBank({ withdraw: [AXE] }, standing.inv('Logs', 28), axes('Rune axe'));
+        expect(full.result.status).toBe('done');
+        expect(full.result.reason).toContain('Rune axe skipped (no free inventory slot)');
+    });
+    test('kept, the best one held stays and a worse one goes in', async () => {
+        const w = holding(standing, 'Bronze axe', 'Steel axe').inv('Logs', 2);
+        const r = await atBank({ depositAllExcept: [AXE] }, w, axes());
+        expect(r.result.inventoryDelta).toEqual({ 'Bronze axe': -1, Logs: -2 });
+    });
+    test('as a kit entry it takes the best, whatever the stock of the others', async () => {
+        const stocked = bankReact([
+            { name: 'Bronze axe', count: 7, id: IDS['Bronze axe'] },
+            { name: 'Adamant axe', count: 1, id: IDS['Adamant axe'] },
+        ]);
+        const r = await atBank({ kit: [{ item: AXE }] }, standing, stocked);
+        expect(r.result.inventoryDelta).toEqual({ 'Adamant axe': 1 });
+    });
+});
+
 describe('bank: kit', () => {
     const KIT_BANK = [
         { name: 'Steel axe', count: 1, id: 1353 },

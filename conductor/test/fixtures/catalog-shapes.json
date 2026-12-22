@@ -73,8 +73,156 @@
             "depositAllExcept": {
                 "type": "array",
                 "items": {
-                    "type": "string",
-                    "minLength": 1
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "best": {
+                                    "type": "string",
+                                    "enum": ["axe"]
+                                },
+                                "where": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "enum": [
+                                                    "hands",
+                                                    "speed",
+                                                    "tier",
+                                                    "level",
+                                                    "value",
+                                                    "heals",
+                                                    "chop",
+                                                    "mineDelay",
+                                                    "stab",
+                                                    "slash",
+                                                    "crush",
+                                                    "magic",
+                                                    "range",
+                                                    "strength",
+                                                    "rangeStrength",
+                                                    "prayer",
+                                                    "stabDef",
+                                                    "slashDef",
+                                                    "crushDef",
+                                                    "magicDef",
+                                                    "rangeDef",
+                                                    "slot",
+                                                    "category",
+                                                    "styles",
+                                                    "tool",
+                                                    "members",
+                                                    "tradeable",
+                                                    "stackable",
+                                                    "poisoned",
+                                                    "special"
+                                                ]
+                                            },
+                                            {
+                                                "not": {}
+                                            }
+                                        ]
+                                    },
+                                    "additionalProperties": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "boolean"
+                                            },
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "min": {
+                                                        "type": "number"
+                                                    },
+                                                    "max": {
+                                                        "type": "number"
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            }
+                                        ]
+                                    }
+                                },
+                                "by": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "enum": [
+                                                "hands",
+                                                "speed",
+                                                "tier",
+                                                "level",
+                                                "value",
+                                                "heals",
+                                                "chop",
+                                                "mineDelay",
+                                                "stab",
+                                                "slash",
+                                                "crush",
+                                                "magic",
+                                                "range",
+                                                "strength",
+                                                "rangeStrength",
+                                                "prayer",
+                                                "stabDef",
+                                                "slashDef",
+                                                "crushDef",
+                                                "magicDef",
+                                                "rangeDef"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "low": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                }
+                                            },
+                                            "required": ["low"],
+                                            "additionalProperties": false
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": ["best"],
+                            "additionalProperties": false
+                        }
+                    ]
                 }
             },
             "toRead": {
@@ -85,51 +233,199 @@
                 "default": [],
                 "type": "array",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "item": {
-                            "type": "string",
-                            "minLength": 1
-                        },
-                        "count": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                        },
-                        "ids": {
-                            "minItems": 1,
-                            "type": "array",
-                            "items": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                            }
-                        },
-                        "upTo": {
-                            "default": false,
-                            "type": "boolean"
-                        },
-                        "fillTo": {
+                    "anyOf": [
+                        {
                             "type": "object",
                             "properties": {
-                                "items": {
-                                    "minItems": 1,
-                                    "type": "array",
-                                    "items": {
-                                        "type": "string",
-                                        "minLength": 1
+                                "best": {
+                                    "type": "string",
+                                    "enum": ["axe"]
+                                },
+                                "where": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "enum": [
+                                                    "hands",
+                                                    "speed",
+                                                    "tier",
+                                                    "level",
+                                                    "value",
+                                                    "heals",
+                                                    "chop",
+                                                    "mineDelay",
+                                                    "stab",
+                                                    "slash",
+                                                    "crush",
+                                                    "magic",
+                                                    "range",
+                                                    "strength",
+                                                    "rangeStrength",
+                                                    "prayer",
+                                                    "stabDef",
+                                                    "slashDef",
+                                                    "crushDef",
+                                                    "magicDef",
+                                                    "rangeDef",
+                                                    "slot",
+                                                    "category",
+                                                    "styles",
+                                                    "tool",
+                                                    "members",
+                                                    "tradeable",
+                                                    "stackable",
+                                                    "poisoned",
+                                                    "special"
+                                                ]
+                                            },
+                                            {
+                                                "not": {}
+                                            }
+                                        ]
+                                    },
+                                    "additionalProperties": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "boolean"
+                                            },
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "min": {
+                                                        "type": "number"
+                                                    },
+                                                    "max": {
+                                                        "type": "number"
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            }
+                                        ]
                                     }
+                                },
+                                "by": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "enum": [
+                                                "hands",
+                                                "speed",
+                                                "tier",
+                                                "level",
+                                                "value",
+                                                "heals",
+                                                "chop",
+                                                "mineDelay",
+                                                "stab",
+                                                "slash",
+                                                "crush",
+                                                "magic",
+                                                "range",
+                                                "strength",
+                                                "rangeStrength",
+                                                "prayer",
+                                                "stabDef",
+                                                "slashDef",
+                                                "crushDef",
+                                                "magicDef",
+                                                "rangeDef"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "low": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                }
+                                            },
+                                            "required": ["low"],
+                                            "additionalProperties": false
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": ["best"],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "item": {
+                                    "type": "string",
+                                    "minLength": 1
                                 },
                                 "count": {
                                     "type": "integer",
                                     "exclusiveMinimum": 0,
                                     "maximum": 9007199254740991
+                                },
+                                "ids": {
+                                    "minItems": 1,
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                    }
+                                },
+                                "upTo": {
+                                    "default": false,
+                                    "type": "boolean"
+                                },
+                                "fillTo": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "minItems": 1,
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            }
+                                        },
+                                        "count": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 9007199254740991
+                                        }
+                                    },
+                                    "required": ["items", "count"]
                                 }
                             },
-                            "required": ["items", "count"]
+                            "required": ["item", "count"]
                         }
-                    },
-                    "required": ["item", "count"]
+                    ]
                 }
             },
             "asNotes": {
@@ -143,7 +439,155 @@
                     "type": "object",
                     "properties": {
                         "item": {
-                            "type": "string"
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "best": {
+                                            "type": "string",
+                                            "enum": ["axe"]
+                                        },
+                                        "where": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "hands",
+                                                            "speed",
+                                                            "tier",
+                                                            "level",
+                                                            "value",
+                                                            "heals",
+                                                            "chop",
+                                                            "mineDelay",
+                                                            "stab",
+                                                            "slash",
+                                                            "crush",
+                                                            "magic",
+                                                            "range",
+                                                            "strength",
+                                                            "rangeStrength",
+                                                            "prayer",
+                                                            "stabDef",
+                                                            "slashDef",
+                                                            "crushDef",
+                                                            "magicDef",
+                                                            "rangeDef",
+                                                            "slot",
+                                                            "category",
+                                                            "styles",
+                                                            "tool",
+                                                            "members",
+                                                            "tradeable",
+                                                            "stackable",
+                                                            "poisoned",
+                                                            "special"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "not": {}
+                                                    }
+                                                ]
+                                            },
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "boolean"
+                                                    },
+                                                    {
+                                                        "type": "number"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "min": {
+                                                                "type": "number"
+                                                            },
+                                                            "max": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "by": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "low": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "hands",
+                                                                "speed",
+                                                                "tier",
+                                                                "level",
+                                                                "value",
+                                                                "heals",
+                                                                "chop",
+                                                                "mineDelay",
+                                                                "stab",
+                                                                "slash",
+                                                                "crush",
+                                                                "magic",
+                                                                "range",
+                                                                "strength",
+                                                                "rangeStrength",
+                                                                "prayer",
+                                                                "stabDef",
+                                                                "slashDef",
+                                                                "crushDef",
+                                                                "magicDef",
+                                                                "rangeDef"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": ["low"],
+                                                    "additionalProperties": false
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": ["best"],
+                                    "additionalProperties": false
+                                }
+                            ]
                         },
                         "count": {
                             "default": 1,
@@ -321,8 +765,160 @@
                 "type": "string",
                 "enum": ["area", "visible"]
             },
+            "overFence": {
+                "default": false,
+                "type": "boolean"
+            },
             "weapon": {
-                "type": "string"
+                "anyOf": [
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "best": {
+                                "type": "string",
+                                "enum": ["axe"]
+                            },
+                            "where": {
+                                "type": "object",
+                                "propertyNames": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "enum": [
+                                                "hands",
+                                                "speed",
+                                                "tier",
+                                                "level",
+                                                "value",
+                                                "heals",
+                                                "chop",
+                                                "mineDelay",
+                                                "stab",
+                                                "slash",
+                                                "crush",
+                                                "magic",
+                                                "range",
+                                                "strength",
+                                                "rangeStrength",
+                                                "prayer",
+                                                "stabDef",
+                                                "slashDef",
+                                                "crushDef",
+                                                "magicDef",
+                                                "rangeDef",
+                                                "slot",
+                                                "category",
+                                                "styles",
+                                                "tool",
+                                                "members",
+                                                "tradeable",
+                                                "stackable",
+                                                "poisoned",
+                                                "special"
+                                            ]
+                                        },
+                                        {
+                                            "not": {}
+                                        }
+                                    ]
+                                },
+                                "additionalProperties": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "boolean"
+                                        },
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "min": {
+                                                    "type": "number"
+                                                },
+                                                "max": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "additionalProperties": false
+                                        }
+                                    ]
+                                }
+                            },
+                            "by": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "hands",
+                                            "speed",
+                                            "tier",
+                                            "level",
+                                            "value",
+                                            "heals",
+                                            "chop",
+                                            "mineDelay",
+                                            "stab",
+                                            "slash",
+                                            "crush",
+                                            "magic",
+                                            "range",
+                                            "strength",
+                                            "rangeStrength",
+                                            "prayer",
+                                            "stabDef",
+                                            "slashDef",
+                                            "crushDef",
+                                            "magicDef",
+                                            "rangeDef"
+                                        ]
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "low": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "hands",
+                                                    "speed",
+                                                    "tier",
+                                                    "level",
+                                                    "value",
+                                                    "heals",
+                                                    "chop",
+                                                    "mineDelay",
+                                                    "stab",
+                                                    "slash",
+                                                    "crush",
+                                                    "magic",
+                                                    "range",
+                                                    "strength",
+                                                    "rangeStrength",
+                                                    "prayer",
+                                                    "stabDef",
+                                                    "slashDef",
+                                                    "crushDef",
+                                                    "magicDef",
+                                                    "rangeDef"
+                                                ]
+                                            }
+                                        },
+                                        "required": ["low"],
+                                        "additionalProperties": false
+                                    }
+                                ]
+                            }
+                        },
+                        "required": ["best"],
+                        "additionalProperties": false
+                    }
+                ]
             },
             "shield": {
                 "type": "string"
@@ -465,10 +1061,6 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 600
-            },
-            "overFence": {
-                "default": false,
-                "type": "boolean"
             },
             "prayers": {
                 "default": [],
@@ -1328,21 +1920,169 @@
                 "items": {
                     "anyOf": [
                         {
-                            "type": "string"
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "id": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                        }
+                                    },
+                                    "required": ["name"]
+                                }
+                            ]
                         },
                         {
                             "type": "object",
                             "properties": {
-                                "name": {
-                                    "type": "string"
+                                "best": {
+                                    "type": "string",
+                                    "enum": ["axe"]
                                 },
-                                "id": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
+                                "where": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "enum": [
+                                                    "hands",
+                                                    "speed",
+                                                    "tier",
+                                                    "level",
+                                                    "value",
+                                                    "heals",
+                                                    "chop",
+                                                    "mineDelay",
+                                                    "stab",
+                                                    "slash",
+                                                    "crush",
+                                                    "magic",
+                                                    "range",
+                                                    "strength",
+                                                    "rangeStrength",
+                                                    "prayer",
+                                                    "stabDef",
+                                                    "slashDef",
+                                                    "crushDef",
+                                                    "magicDef",
+                                                    "rangeDef",
+                                                    "slot",
+                                                    "category",
+                                                    "styles",
+                                                    "tool",
+                                                    "members",
+                                                    "tradeable",
+                                                    "stackable",
+                                                    "poisoned",
+                                                    "special"
+                                                ]
+                                            },
+                                            {
+                                                "not": {}
+                                            }
+                                        ]
+                                    },
+                                    "additionalProperties": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "boolean"
+                                            },
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "min": {
+                                                        "type": "number"
+                                                    },
+                                                    "max": {
+                                                        "type": "number"
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            }
+                                        ]
+                                    }
+                                },
+                                "by": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "enum": [
+                                                "hands",
+                                                "speed",
+                                                "tier",
+                                                "level",
+                                                "value",
+                                                "heals",
+                                                "chop",
+                                                "mineDelay",
+                                                "stab",
+                                                "slash",
+                                                "crush",
+                                                "magic",
+                                                "range",
+                                                "strength",
+                                                "rangeStrength",
+                                                "prayer",
+                                                "stabDef",
+                                                "slashDef",
+                                                "crushDef",
+                                                "magicDef",
+                                                "rangeDef"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "low": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                }
+                                            },
+                                            "required": ["low"],
+                                            "additionalProperties": false
+                                        }
+                                    ]
                                 }
                             },
-                            "required": ["name"]
+                            "required": ["best"],
+                            "additionalProperties": false
                         }
                     ]
                 }

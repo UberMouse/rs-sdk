@@ -246,9 +246,7 @@ describe('undescribedFields', () => {
     });
 
     test('a schema kind it cannot walk throws rather than hiding fields', () => {
-        expect(() => fields(z.object({ m: z.record(z.string(), z.number()).describe('m') }))).toThrow(
-            'no walk for a record',
-        );
+        expect(() => fields(z.object({ m: z.map(z.string(), z.number()).describe('m') }))).toThrow('no walk for a map');
     });
 });
 

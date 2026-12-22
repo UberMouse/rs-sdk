@@ -6,14 +6,11 @@ import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
+import { ableOf, type ItemSpec, pattern, stateless } from '../intents';
 import { chebyshev, countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import type { PhaseSummary, PlanDef, PlanView } from '../plan';
 import type { PlanRun } from './run';
 
-/** A copy without `g` and `y`, which keep `lastIndex` between `test` calls and so would miss matches on a later read. */
-export const stateless = (re: RegExp) =>
-    re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
-export const pattern = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : stateless(item));
 const COINS = exactName('Coins');
 
 /** How many of `xs` match `re`, at most `within` tiles away when given. */
@@ -87,14 +84,16 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         for (const name of names) if (!summaries.has(name)) throw new Error(`no phase "${name}" in plan "${def.name}"`);
         return !!last && statuses.includes(last.status) && (names.length === 0 || names.includes(last.phase));
     };
+    const able = ableOf(s);
+    const wanted = (item: ItemSpec) => pattern(item, able);
     return {
         state: s,
-        inv: item => countItems(s, pattern(item)),
+        inv: item => countItems(s, wanted(item)),
         full: s.inventory.length >= INVENTORY_SLOTS,
         free: Math.max(0, INVENTORY_SLOTS - s.inventory.length),
         bank: item => {
             if (!known) return undefined;
-            const re = pattern(item);
+            const re = wanted(item);
             let n = 0;
             for (const [name, count] of known) if (re.test(name)) n += count;
             return n;
@@ -127,8 +126,8 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             !!p &&
             chebyshev({ x: p.worldX, z: p.worldZ }, spot) <= (spot.radius ?? spot.tolerance ?? 0) &&
             (spot.level === undefined || p.level === spot.level),
-        held: item => heldCount(s, pattern(item)),
-        worn: item => wornCount(s, pattern(item)),
+        held: item => heldCount(s, wanted(item)),
+        worn: item => wornCount(s, wanted(item)),
         npcs: (name, within) => countNear(s.nearbyNpcs, pattern(name), within),
         attackedBy: name => attackers(s).filter(n => pattern(name).test(n.name)).length,
         locs: (name, within) => countNear(s.nearbyLocs, pattern(name), within),

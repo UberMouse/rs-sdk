@@ -638,6 +638,28 @@ Replace a coordinate with a name only when the numbers are identical to the plac
 re-run live afterwards: a stand is where the index puts the bot, which can differ by a tile or two from a
 hand-picked tile.
 
+## Items by what they are for
+
+A plan that needs a tool, not one particular tool, says so with an intent (`conductor/lib/intents.ts`) in place of a name:
+
+```ts
+const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
+```
+
+- `best` names a family: a rule over the item data (`FAMILIES`: which items belong, what orders them, what using one
+  asks for). The lists come out of the server's own files at load (`lib/item-props.ts`); `test/fixtures/item-families.txt`
+  shows them, and a test fails when one changes.
+- `where` restricts it by any item property: a value, or `{ min, max }`. `by` orders it by another property than the
+  family's; `{ low: 'heals' }` puts the least first.
+- It goes where a name goes: `v.held`, `v.inv`, `v.bank` (counting only what the account can use), `kit`, `needs` and
+  `bankNeeds`, and the params of `bank` (`withdraw`, `depositAllExcept`, `kit`), `items` (`equip`) and `combat` (`weapon`).
+- `resolve(intent, v)` says which item it means now, or why none serves. What is held serves: a plan makes no trip to
+  upgrade, but a bank visit it makes anyway takes the better one.
+- Worn gear serves too, so a `when` or `until` asks `v.held(intent)`: `v.inv` sees no worn axe, and the bank, content
+  with it, brings no second one.
+
+A new family is one entry in `FAMILIES`. A leg that makes or buys one exact item goes on naming it.
+
 ## Where plans live
 
 - **Drafts**: `conductor/runs/<bot>/plans/<name>.ts`, inside the gitignored run artifacts, next to

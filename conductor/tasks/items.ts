@@ -7,11 +7,12 @@ import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk
 import { UNEQUIP_WAIT_TICKS, unequip } from '../actions/unequip';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
-import { preferEquippable } from '../lib/items';
+import { ableOf, describe, type Intent, IntentSchema, isIntent, toWield } from '../lib/intents';
+import { heldCount, preferEquippable } from '../lib/items';
 import { AtSchema, matcher, patternParam, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { INVENTORY_SLOTS } from '../lib/util';
+import { exactName, INVENTORY_SLOTS } from '../lib/util';
 import { squareReachesWilderness } from '../lib/wilderness';
 
 /** Failed walks or ops in a row before the task fails. */
@@ -70,7 +71,7 @@ export const WORN_SLOTS: Record<string, number> = {
     ammo: 13,
 };
 
-const ItemRef = z
+const ItemSpec = z
     .union([
         patternParam('The item name.'),
         z.object({
@@ -79,12 +80,12 @@ const ItemRef = z
         }),
     ])
     .describe('An item: a name, or `{ name, id }` pinned to an obj id.');
-type ItemRef = z.infer<typeof ItemRef>;
+type ItemSpec = z.infer<typeof ItemSpec>;
 
-const nameOf = (r: ItemRef) => (typeof r === 'string' ? r : r.name);
-const refMatches = (r: ItemRef, i: InventoryItem) =>
+const nameOf = (r: ItemSpec) => (typeof r === 'string' ? r : r.name);
+const refMatches = (r: ItemSpec, i: InventoryItem) =>
     matcher(nameOf(r)).test(i.name) && (typeof r === 'string' || r.id === undefined || r.id === i.id);
-const countRef = (items: InventoryItem[], r: ItemRef) =>
+const countRef = (items: InventoryItem[], r: ItemSpec) =>
     items.filter(i => refMatches(r, i)).reduce((n, i) => n + i.count, 0);
 
 export const isSlotName = (s: string) => Object.hasOwn(WORN_SLOTS, s.toLowerCase());
@@ -93,9 +94,9 @@ const Params = z
     .object({
         combine: z
             .object({
-                use: ItemRef.describe('The inventory item used, by name or `{ name, id }`.'),
-                on: ItemRef.describe('The inventory item it is used on.'),
-                product: ItemRef.optional().describe(
+                use: ItemSpec.describe('The inventory item used, by name or `{ name, id }`.'),
+                on: ItemSpec.describe('The inventory item it is used on.'),
+                product: ItemSpec.optional().describe(
                     `What the combine makes: done when it appears. A combine that keeps both inputs needs it, else it fails after ${FAIL_LIMIT} uses that changed nothing.`,
                 ),
                 choice: patternParam(
@@ -135,7 +136,13 @@ const Params = z
             .describe(
                 'Take worn items off into the inventory. For places that refuse worn gear (the Entrana boat, the Glarial tomb).',
             ),
-        equip: z.array(ItemRef).min(1).optional().describe('Wear these inventory items.'),
+        equip: z
+            .array(z.union([ItemSpec, IntentSchema]))
+            .min(1)
+            .optional()
+            .describe(
+                'Wear these inventory items; of an intent (`{ best: ... }`) the best held one the bot can wield.',
+            ),
         at: AtSchema.optional().describe(
             'Where to stand first; the task walks only when it is given (for a drop on a spot, `tolerance` 1).',
         ),
@@ -188,7 +195,7 @@ function combinePair(inv: InventoryItem[], c: Combine): { item: InventoryItem; t
 }
 
 /** A reference that names no id yet matches several different items in the pack. */
-function ambiguousRef(inv: InventoryItem[], r: ItemRef): string | null {
+function ambiguousRef(inv: InventoryItem[], r: ItemSpec): string | null {
     if (typeof r !== 'string' && r.id !== undefined) return null;
     const hits = inv.filter(i => matcher(nameOf(r)).test(i.name));
     if (new Set(hits.map(i => i.id)).size < 2) return null;
@@ -242,8 +249,13 @@ function toTakeOff(ctx: Ctx): InventoryItem[] {
 }
 
 // --- equip ---
-const wornRef = (s: BotWorldState, r: ItemRef) => s.equipment.some(e => refMatches(r, e));
-const toWear = (ctx: Ctx) => (ctx.params.equip ?? []).find(r => !wornRef(ctx.state(), r));
+const wornRef = (s: BotWorldState, r: ItemSpec) => s.equipment.some(e => refMatches(r, e));
+const wielded = (s: BotWorldState, intent: Intent) =>
+    toWield(intent, { ...ableOf(s), held: name => heldCount(s, exactName(name)) });
+/** What `equip` names, an intent as the item it means now. */
+const equipRefs = (ctx: Ctx): ItemSpec[] =>
+    (ctx.params.equip ?? []).flatMap(r => (isIntent(r) ? (wielded(ctx.state(), r) ?? []) : r));
+const toWear = (ctx: Ctx) => equipRefs(ctx).find(r => !wornRef(ctx.state(), r));
 
 const isDone = (ctx: Ctx): boolean => {
     const p = ctx.params;
@@ -261,7 +273,7 @@ function summary(ctx: Ctx): string {
             ? `dropping opened a dialog${ctx.memory.answered ? ' (answered)' : ' (left open)'}`
             : `dropped ${p.drop.map(d => `${d.item} x${d.count}`).join(', ')}`;
     if (p.unequip) return `nothing worn matches ${p.unequip.join(', ')} (${ctx.memory.moved} taken off)`;
-    return `wearing ${(p.equip ?? []).map(nameOf).join(', ')} (${ctx.memory.moved} put on)`;
+    return `wearing ${equipRefs(ctx).map(nameOf).join(', ')} (${ctx.memory.moved} put on)`;
 }
 
 /** Slots short after `need` worn items come off (a stack that merges needs less; this is the cautious count). */
@@ -330,7 +342,9 @@ export default defineTask({
             const short = roomShort(s, toTakeOff(ctx).length);
             if (short > 0) return `the inventory has no room for ${short} more worn item${short === 1 ? '' : 's'}`;
         }
-        for (const r of p.equip ?? [])
+        const none = p.equip?.filter(isIntent).find(i => !wielded(s, i));
+        if (none) return `no ${describe(none)} held that the bot can wield`;
+        for (const r of equipRefs(ctx))
             if (!wornRef(s, r) && countRef(s.inventory, r) === 0) return `no ${nameOf(r)} in the inventory to wear`;
         return null;
     },

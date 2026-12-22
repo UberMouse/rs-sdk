@@ -9,6 +9,7 @@ interface SchemaDef {
     shape?: Record<string, z.ZodType>;
     catchall?: z.ZodType;
     element?: z.ZodType;
+    valueType?: z.ZodType;
     options?: z.ZodType[];
     items?: z.ZodType[];
     rest?: z.ZodType | null;

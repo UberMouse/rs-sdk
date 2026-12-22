@@ -134,6 +134,8 @@ function walkInside(core: z.ZodType, path: string, out: Found): void {
     else if (d.type === 'tuple') {
         (d.items ?? []).forEach((item, i) => walkPart(item, `${path}[${i}]`, out));
         if (d.rest) walkPart(d.rest, `${path}[]`, out);
+    } else if (d.type === 'record' && d.valueType) {
+        walkPart(d.valueType, `${path}{}`, out);
     } else if (d.type === 'union') for (const arm of d.options ?? []) walkPart(arm, path, out);
     // A schema kind this walk does not know could hide fields from the guard: fail loudly instead.
     else if (!LEAVES.has(d.type)) throw new Error(`undescribedFields: no walk for a ${d.type} schema at "${path}"`);

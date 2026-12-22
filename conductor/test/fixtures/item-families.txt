@@ -1,0 +1,8 @@
+axe: most chop first, with what it asks to use it
+    Rune axe                       700
+    Adamant axe                    600
+    Mithril axe                    500
+    Black axe                      450
+    Steel axe                      400
+    Iron axe                       300
+    Bronze axe                     200

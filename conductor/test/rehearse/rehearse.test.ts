@@ -85,6 +85,23 @@ test('a death leaves three items and the bot in Lumbridge, and the plan reads th
 
 const stuck = (tile: number, stage: number) => kindOf({ phase: 'walk', reason: `stuck at ${tile} (stage ${stage})` });
 
+const visit = (params: object, bank: Record<string, number>) => {
+    const start = { ...atTree(), at: { x: 3185, z: 3436, level: 0 }, held: { bronze_axe: 1, knife: 1 }, bank };
+    const game = new Game(facts, start, () => 0);
+    return { why: game.run('bank', params), held: [...game.held.keys()], bank: Object.fromEntries(game.bank) };
+};
+test('a bank visit takes and keeps the best of a kind, as the task does', () => {
+    const best = { best: 'axe' };
+    const banked = { steel_axe: 1, adamant_axe: 1 };
+    expect(visit({ withdraw: [best] }, banked)).toMatchObject({ why: null, held: ['knife', 'adamant_axe'] });
+    expect(visit({ kit: [{ item: best }] }, banked).held).toEqual(['bronze_axe', 'knife', 'adamant_axe']);
+    expect(visit({ withdraw: [best] }, {}).held).toEqual(['bronze_axe', 'knife']);
+    expect(visit({ kit: [{ item: { ...best, where: { tier: { min: 6 } } } }] }, {}).why).toBe(
+        'kit: no best axe in the bank',
+    );
+    expect(visit({ depositAllExcept: [best] }, {}).held).toEqual(['bronze_axe']);
+});
+
 test('failures of one kind differ in their numbers, not in their stage', () => {
     expect(stuck(3200, 2)).toBe(stuck(3201, 2));
     expect(stuck(3200, 2)).not.toBe(stuck(3200, 3));

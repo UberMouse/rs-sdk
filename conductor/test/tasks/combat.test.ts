@@ -857,6 +857,19 @@ describe('combat: style and equipment', () => {
         expect(r.steps).toEqual(['equip', 'fight']);
     });
 
+    test('an intent is the best held one the bot can wield, whichever it is', async () => {
+        const axes = coop.inv('Bronze axe', 1, { ...sword, id: 1351 }).inv('Rune axe', 1, { ...sword, id: 1359 });
+        const wielding = coop.equipment({ name: 'Bronze axe', id: 1351 }).inv('Rune axe', 1, { ...sword, id: 1359 });
+        const params = { ...PARAMS, weapon: { best: 'axe' } };
+        const r = await simulate(combat, {
+            params,
+            timeline: [axes.build(), ...kill(wielding).slice(1)],
+            stops: xp(25),
+        });
+        expect(r.sends).toEqual(['Wield Bronze axe', ATTACK]);
+        expect(await refusal(coop, params)).toBe('preflight: no axe held that the bot can wield');
+    });
+
     /** The unstrung bow shares the strung one's name and has no Wield option; it sits first in the pack. */
     const bowsWorld = (strung: boolean) => {
         const w = coop.build();

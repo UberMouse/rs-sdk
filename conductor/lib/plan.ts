@@ -8,6 +8,7 @@ import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
+import type { ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
 import type { SlayerTask } from './slayer';
@@ -17,13 +18,13 @@ import type { TimeShare, TimeShareResult } from './time-share';
 /** What a plan's predicates read: the world now, plus what the plan has seen and done so far. */
 export interface PlanView {
     state: BotWorldState;
-    /** Inventory count; a string is an exact item name (case-insensitive). */
-    inv(item: string | RegExp): number;
+    /** Inventory count; a string is an exact item name (case-insensitive), an intent (lib/intents.ts) counts every item that serves it. */
+    inv(item: ItemSpec): number;
     full: boolean;
     /** Free inventory slots. */
     free: number;
     /** Bank count as last seen open during this plan; undefined until the bank has been seen open. */
-    bank(item: string | RegExp): number | undefined;
+    bank(item: ItemSpec): number | undefined;
     /** Base level; throws on an unknown skill. */
     level(skill: string): number;
     /**
@@ -61,9 +62,9 @@ export interface PlanView {
      */
     within(spot: { x: number; z: number; radius?: number; tolerance?: number; level?: number }): boolean;
     /** Count in the pack plus worn, `item` as `inv` takes it; unlike `inv`, an unstrung bow (no Wield) is not counted. */
-    held(item: string | RegExp): number;
+    held(item: ItemSpec): number;
     /** Count worn, `item` as `inv` takes it. */
-    worn(item: string | RegExp): number;
+    worn(item: ItemSpec): number;
     /**
      * Nearby NPCs of that name (a string is an exact name, case-insensitive), at most `within` tiles away by their
      * reported `distance` when given.
@@ -240,7 +241,7 @@ export function phase<S extends z.ZodType, M extends object>(
 
 /** An item a plan needs at its start: an exact name (case-insensitive) or a pattern, `count` of them (default 1). */
 export interface PlanNeed {
-    item: string | RegExp;
+    item: ItemSpec;
     count?: number;
     /** What the failure reason calls it; default the name, or the pattern's source. */
     label?: string;

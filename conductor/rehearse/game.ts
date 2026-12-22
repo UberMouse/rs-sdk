@@ -9,6 +9,19 @@ import { TELEPORTS, type TeleportName } from '../actions/teleport';
 import { type Account, accountOf, meetsToken } from '../lib/account';
 import { nearestBank } from '../lib/banks';
 import { CONNECTORS, MAX_HOPS } from '../lib/connectors';
+import {
+    ableOf,
+    describe,
+    type Intent,
+    isIntent,
+    type ItemSpec,
+    pattern,
+    type Stock,
+    tiers,
+    toKeep,
+    toTake,
+    toWield,
+} from '../lib/intents';
 import { PLAYER_TARGET_OFFSET } from '../lib/interrupts';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';
 import { configId, configName, objInfo } from '../lib/packs';
@@ -130,6 +143,8 @@ const RESPAWN = 60;
 const MAX_KILLS = 200;
 const re = (s: unknown) => new RegExp(String(s), 'i');
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const countIn = (bag: ReadonlyMap<string, number>, name: string) =>
+    [...bag].reduce((n, [o, k]) => n + (same(objName(o), name) ? k : 0), 0);
 /** An item as a task names it: an exact name, a pattern, or an id. */
 const pat = (i: string | { name?: string; id?: number }) => {
     const name = typeof i === 'string' ? i : i.name;
@@ -484,6 +499,14 @@ export class Game {
     private account(): Account {
         const a = accountOf(this.state(0));
         return { ...a, met: new Set([...(a.met ?? []), `quest:${this.facts.id}>=${this.stage}`]) };
+    }
+    /** What an intent is resolved against (lib/intents.ts). */
+    private stock(): Stock {
+        return {
+            ...ableOf(this.state(0)),
+            held: name => countIn(this.held, name) + (this.worn.some(o => same(objName(o), name)) ? 1 : 0),
+            bank: name => countIn(this.bank, name),
+        };
     }
     private holds(text: string, stage = this.stage): boolean | null {
         return holds(text, {
@@ -1018,7 +1041,9 @@ export class Game {
             for (const o of off) this.give(o);
             return null;
         }
-        for (const i of p.equip ?? []) {
+        for (const named of p.equip ?? []) {
+            const i = isIntent(named) ? toWield(named, this.stock()) : named;
+            if (i === undefined) return `no ${describe(named)} held that can be worn`;
             if (this.worn.some(pat(i))) continue;
             const o = this.heldLike(pat(i));
             if (!o) return `no ${JSON.stringify(i)} held`;
@@ -1186,7 +1211,9 @@ export class Game {
             if (!o || this.held.get(o)! < (d.count ?? 1)) return `preflight: too few ${d.item} to deposit`;
             deposit(o, d.count ?? this.held.get(o)!);
         }
-        const keep = p.depositAllExcept as string[] | undefined;
+        const keep = (p.depositAllExcept as ItemSpec[] | undefined)?.flatMap(k =>
+            isIntent(k) ? (toKeep(k, this.stock()) ?? []) : String(k),
+        );
         for (const [o, n] of keep ? [...this.held] : []) {
             if (keep!.some(k => same(k, objName(o)))) continue;
             deposit(o, n);
@@ -1205,7 +1232,20 @@ export class Game {
         };
         const count = (is: (name: string) => boolean) =>
             [...this.held].reduce((n, [o, k]) => n + (is(objName(o)) ? k : 0), 0);
+        /** The best of a kind, when the bank has a better one than is held: a worse one in the pack is banked for it. */
+        const fetchBest = (intent: Intent) => {
+            const best = toTake(intent, this.stock());
+            if (best === undefined) return;
+            const kind = tiers({ best: intent.best });
+            const worse = [...this.held].filter(([o]) => kind.includes(objName(o)));
+            for (const [o, n] of worse) deposit(o, n);
+            fetch(n => same(n, best), 1);
+        };
         for (const w of p.withdraw ?? []) {
+            if (isIntent(w)) {
+                fetchBest(w);
+                continue;
+            }
             const short = w.fillTo
                 ? w.fillTo.count - count(n => w.fillTo.items.some((i: string) => same(i, n)))
                 : Infinity;
@@ -1213,10 +1253,18 @@ export class Game {
             const got = fetch(mine, Math.min(w.count, short));
             if (!w.upTo && got < w.count) return `bank holds too few ${w.item}`;
         }
-        const kept = [...(p.kit ?? []).map((k: { item: string }) => k.item), ...(p.keep ?? [])].map(re);
+        const kept = [
+            ...(p.kit ?? []).map((k: { item: string | Intent }) => (isIntent(k.item) ? pattern(k.item) : re(k.item))),
+            ...(p.keep ?? []).map(re),
+        ];
         for (const k of p.kit ?? []) {
-            const is = (n: string) => re(k.item).test(n);
-            const short = k.count - count(is) - this.worn.filter(o => is(objName(o))).length;
+            const best = isIntent(k.item) ? toTake(k.item, this.stock()) : undefined;
+            if (isIntent(k.item) && best === undefined) {
+                if (toKeep(k.item, this.stock()) || k.optional) continue;
+                return `kit: no best ${k.item.best} in the bank`;
+            }
+            const is = (n: string) => (best === undefined ? re(k.item).test(n) : same(n, best));
+            const short = (k.count ?? 1) - count(is) - this.worn.filter(o => is(objName(o))).length;
             if (short <= 0) continue;
             const stack = [...this.bank].find(([b, n]) => n > 0 && is(objName(b)) && objInfo(b)?.stackable)?.[0];
             const slots = !stack ? short : this.held.has(stack) ? 0 : 1;

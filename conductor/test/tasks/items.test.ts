@@ -437,6 +437,21 @@ describe('items: equip', () => {
         expect(r.driver.state().equipment.map(e => e.name)).toEqual(['Rune scimitar', 'Adamant full helm']);
     });
 
+    test('an intent is the best held one the bot can wield', async () => {
+        const w = world()
+            .inv('Rune axe', 1, { id: 1359, options: WIELD })
+            .inv('Steel axe', 1, { id: 1353, options: WIELD })
+            .inv('Bronze axe', 1, { id: 1351, options: WIELD });
+        const r = await simulate(items, {
+            params: { equip: [{ best: 'axe' }] },
+            timeline: [w.skill('Attack', 5).build()],
+            react: gearReact,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.driver.state().equipment.map(e => e.name)).toEqual(['Steel axe']);
+        const none = await simulate(items, { params: { equip: [{ best: 'axe' }] }, timeline: [geared()] });
+        expect(none.result.reason).toBe('preflight: no axe held that the bot can wield');
+    });
     test('items already worn need nothing', async () => {
         const r = await simulate(items, { params: { equip: ['scimitar'] }, timeline: [geared()] });
         expect(r.result.status).toBe('done');

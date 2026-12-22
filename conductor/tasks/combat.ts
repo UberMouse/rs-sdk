@@ -29,7 +29,8 @@ import {
 import { attackers, findFood, foodCount, isUnlockPage, lowForAttackers } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask, type Outcome } from '../lib/task';
-import { carried, findEquippable, held, isUnwearableTwin, worn } from '../lib/items';
+import { ableOf, describe, isIntent, toWield } from '../lib/intents';
+import { carried, findEquippable, held, heldCount, isUnwearableTwin, worn } from '../lib/items';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
@@ -73,6 +74,7 @@ import {
     STYLE_LIST_WAIT_TICKS,
     STYLE_WAIT_TICKS,
     WEAR_SWAP_SLACK,
+    weaponOf,
 } from './combat/params';
 import type { Ctx } from './combat/params';
 import {
@@ -333,7 +335,7 @@ export default defineTask({
     },
     memory: (): CombatMemory => ({
         setupWarnings: [],
-        staffSwap: undefined,
+        weapon: undefined,
         areaWatch: newAreaWatch(),
         ground: newGroundWatch(),
         fightStartedAtTick: null,
@@ -419,7 +421,13 @@ export default defineTask({
     preflight(ctx) {
         const s = ctx.state();
         const p = ctx.params;
-        for (const item of [p.weapon, p.shield, p.ammo, ...p.wear]) {
+        const { weapon } = p;
+        if (isIntent(weapon)) {
+            ctx.memory.weapon = toWield(weapon, { ...ableOf(s), held: name => heldCount(s, exactName(name)) });
+            if (!ctx.memory.weapon) return `no ${describe(weapon)} held that the bot can wield`;
+        }
+        const named = weaponOf(ctx);
+        for (const item of [named, p.shield, p.ammo, ...p.wear]) {
             if (!item || held(s, item)) continue;
             const unstrung = s.inventory.some(i => exactName(item).test(i.name) && isUnwearableTwin(i));
             return unstrung
@@ -462,8 +470,8 @@ export default defineTask({
         try {
             const bank = ctx.bank;
             const account = accountOf(s, bank ? n => bank.call(ctx, n) : null, id => questProgress(s, id) === 'done');
-            ctx.memory.staffSwap = weaponOverStaff(p, account);
-            ctx.memory.setupWarnings = auditSetup({ ...p, weapon: p.weapon ?? ctx.memory.staffSwap }, account);
+            ctx.memory.weapon ??= weaponOverStaff({ ...p, weapon: named }, account);
+            ctx.memory.setupWarnings = auditSetup({ ...p, weapon: weaponOf(ctx) }, account);
         } catch (e) {
             rethrowIfCancelled(e);
             ctx.memory.setupWarnings = [];
@@ -535,14 +543,14 @@ export default defineTask({
             when: ctx => {
                 const s = ctx.state();
                 const { shield, ammo, wear } = ctx.params;
-                const weapon = ctx.params.weapon ?? ctx.memory.staffSwap;
+                const weapon = weaponOf(ctx);
                 const pending = (n?: string) => !!n && !worn(s, n) && carried(s, n);
                 // Carried ammo is wielded even with some already worn: arrows picked up land in the inventory.
                 return pending(weapon) || pending(shield) || wear.some(pending) || (!!ammo && carried(s, ammo));
             },
             *run(ctx) {
                 const { shield, ammo, wear } = ctx.params;
-                const weapon = ctx.params.weapon ?? ctx.memory.staffSwap;
+                const weapon = weaponOf(ctx);
                 const swaps = ctx.counter('wearEquips');
                 for (const n of [weapon, shield, ...wear, ammo]) {
                     // Fresh state per item: equipping the weapon may have moved the shield's slot.
@@ -583,7 +591,7 @@ export default defineTask({
                 if (!style) {
                     if (cs?.known && cs.styles.length > 0)
                         return {
-                            fail: `no combat style trains ${ctx.params.skill} with ${ctx.params.weapon ?? 'current weapon'}`,
+                            fail: `no combat style trains ${ctx.params.skill} with ${weaponOf(ctx) ?? 'current weapon'}`,
                         };
                     // The client has not published a real style list yet (login, or lagging the equip step).
                     const failed = STYLE_FAILS.missWith(ctx, 'combat style list never loaded');

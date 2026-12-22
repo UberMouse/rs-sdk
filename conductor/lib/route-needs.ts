@@ -3,6 +3,7 @@
 // off QUEST_FACTS; what a leg needs off its predicates, its plans' gates, items and text, and QUEST_FACTS. Many plans do
 // not say what they rely on, so anything not known here counts as needed: the route then waits, as it does without the
 // flag.
+import { type ItemSpec, pattern } from './intents';
 import { FOODS } from './food';
 import type { PlanDef, PlanNeed, Predicate } from './plan';
 import { predicateCalls } from './predicate-reads';
@@ -74,7 +75,7 @@ export interface LegSources {
     source?(spec: LegSpec): string | undefined;
 }
 
-type Name = string | RegExp;
+type Name = ItemSpec;
 interface Facts {
     quests: Set<string>;
     skills: Set<string>;
@@ -107,7 +108,7 @@ function named(predicates: (Predicate | undefined)[]): Facts {
 const matches = (a: Name, b: Name): boolean => {
     if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
     if (typeof b === 'string') return typeof a === 'string' || matches(b, a);
-    if (typeof a === 'string') return new RegExp(b.source, b.flags.replace('g', '')).test(a);
+    if (typeof a === 'string') return pattern(b).test(a);
     // two patterns: no telling what both take in
     return true;
 };

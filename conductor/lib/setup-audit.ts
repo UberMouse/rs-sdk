@@ -26,8 +26,11 @@ import { isUnwearableTwin } from './items';
 /** The params of a combat phase the audit reads. */
 export type SetupPhase = Pick<
     CombatParams,
-    'skill' | 'target' | 'prayers' | 'flick' | 'food' | 'weapon' | 'shield' | 'ammo' | 'wear'
->;
+    'skill' | 'target' | 'prayers' | 'flick' | 'food' | 'shield' | 'ammo' | 'wear'
+> & {
+    /** By name: what an intent means has been chosen. */
+    weapon?: string;
+};
 
 export interface SetupAccount {
     /** Base levels by lower-case skill name; null when the account is not known (a plan's lint). */

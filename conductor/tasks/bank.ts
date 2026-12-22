@@ -25,7 +25,19 @@ import { log, type Op, sendAll, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
-import { heldCount, held as holds } from '../lib/items';
+import {
+    ableOf,
+    type Intent,
+    IntentSchema,
+    isIntent,
+    pattern as itemPattern,
+    resolve,
+    type Stock,
+    tiers,
+    toKeep,
+    toTake,
+} from '../lib/intents';
+import { heldCount, held as holds, wornCount } from '../lib/items';
 import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
@@ -70,10 +82,10 @@ const Params = z.object({
         .default([])
         .describe('Inventory items to deposit.'),
     depositAllExcept: z
-        .array(z.string().min(1))
+        .array(z.union([z.string().min(1), IntentSchema]))
         .optional()
         .describe(
-            'Names to keep: deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
+            'Names to keep, or an intent (`{ best: "axe" }`: the best one held stays, a worse one in the pack is banked): deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
         ),
     toRead: z
         .boolean()
@@ -83,39 +95,47 @@ const Params = z.object({
         ),
     withdraw: z
         .array(
-            z.object({
-                item: z
-                    .string()
-                    .min(1)
-                    .describe('The bank item to withdraw, by its exact name (whole name, case-insensitive).'),
-                count: z
-                    .number()
-                    .int()
-                    .positive()
-                    .describe('How many to withdraw. Fails when the bank holds fewer, unless `upTo`.'),
-                ids: z
-                    .array(z.number().int())
-                    .min(1)
-                    .optional()
-                    .describe(
-                        'Take only the items of that name with one of these obj ids, for names several items share (every unfinished potion is "Unfinished potion").',
-                    ),
-                upTo: z
-                    .boolean()
-                    .default(false)
-                    .describe(
-                        'Take the lesser of `count`, what the open bank lists (a same-trip deposit of the item counts) and what the inventory can take (its free slots; a stackable item per the obj configs needs one free slot, or none if a stack is held). An item the bank holds none of, or that has no room, is skipped, not a failure; a short or skipped entry is named in the done reason.',
-                    ),
-                fillTo: z
-                    .object({
-                        items: z.array(z.string().min(1)).min(1).describe('The kinds that make up the shared total.'),
-                        count: z.number().int().positive().describe('The total to hold of them.'),
-                    })
-                    .optional()
-                    .describe(
-                        "Only the shortfall: take no more than `count` minus what the inventory holds of `items` (exact names, whole name, case-insensitive; this entry's item included), so entries for several kinds of one thing (fish) share one total, in order. Only with `upTo`; a full total skips the entry.",
-                    ),
-            }),
+            z.union([
+                IntentSchema.describe(
+                    'One of the best the bank holds, when better than what is held or worn; a worse one in the pack is banked for it. None better, or no room: skipped.',
+                ),
+                z.object({
+                    item: z
+                        .string()
+                        .min(1)
+                        .describe('The bank item to withdraw, by its exact name (whole name, case-insensitive).'),
+                    count: z
+                        .number()
+                        .int()
+                        .positive()
+                        .describe('How many to withdraw. Fails when the bank holds fewer, unless `upTo`.'),
+                    ids: z
+                        .array(z.number().int())
+                        .min(1)
+                        .optional()
+                        .describe(
+                            'Take only the items of that name with one of these obj ids, for names several items share (every unfinished potion is "Unfinished potion").',
+                        ),
+                    upTo: z
+                        .boolean()
+                        .default(false)
+                        .describe(
+                            'Take the lesser of `count`, what the open bank lists (a same-trip deposit of the item counts) and what the inventory can take (its free slots; a stackable item per the obj configs needs one free slot, or none if a stack is held). An item the bank holds none of, or that has no room, is skipped, not a failure; a short or skipped entry is named in the done reason.',
+                        ),
+                    fillTo: z
+                        .object({
+                            items: z
+                                .array(z.string().min(1))
+                                .min(1)
+                                .describe('The kinds that make up the shared total.'),
+                            count: z.number().int().positive().describe('The total to hold of them.'),
+                        })
+                        .optional()
+                        .describe(
+                            "Only the shortfall: take no more than `count` minus what the inventory holds of `items` (exact names, whole name, case-insensitive; this entry's item included), so entries for several kinds of one thing (fish) share one total, in order. Only with `upTo`; a full total skips the entry.",
+                        ),
+                }),
+            ]),
         )
         .default([])
         .describe('Bank items to withdraw.'),
@@ -128,7 +148,11 @@ const Params = z.object({
     kit: z
         .array(
             z.object({
-                item: patternParam('An item to end up holding, pack plus worn gear, by its name.'),
+                item: z
+                    .union([patternParam('An item to end up holding, pack plus worn gear, by its name.'), IntentSchema])
+                    .describe(
+                        'An item to end up holding, pack plus worn gear: by its name, or the best an intent means.',
+                    ),
                 count: z.number().int().positive().default(1).describe('How many of it to hold.'),
                 optional: z
                     .boolean()
@@ -138,7 +162,7 @@ const Params = z.object({
         )
         .default([])
         .describe(
-            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few of a non-optional entry, or fewer than needed of an optional one it has some of. Runs last, after the deposits and withdrawals.",
+            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks; of an intent the best one, when better than what is held. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few of a non-optional entry, or fewer than needed of an optional one it has some of. Runs last, after the deposits and withdrawals.",
         ),
     keep: z
         .array(patternParam('A pack item `kit` must not deposit to make room.'))
@@ -194,7 +218,8 @@ interface BankMemory {
 type Ctx = TaskContext<BankParams, BankMemory>;
 type Operation =
     | { kind: 'deposit'; item: string; count?: number }
-    | { kind: 'depositAllExcept'; keep: string[] }
+    | { kind: 'depositAllExcept'; keep: (string | Intent)[] }
+    | { kind: 'best'; intent: Intent }
     | {
           kind: 'withdraw';
           item: string;
@@ -203,13 +228,15 @@ type Operation =
           upTo: boolean;
           fillTo?: { items: string[]; count: number };
       }
-    | { kind: 'kit'; kit: { item: string; count: number; optional: boolean }[]; keep: string[] };
+    | { kind: 'kit'; kit: { item: string | Intent; count: number; optional: boolean }[]; keep: string[] };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
 const operationsOf = (params: BankParams): Operation[] => [
     ...params.deposit.map(d => ({ kind: 'deposit' as const, ...d })),
     ...(params.depositAllExcept ? [{ kind: 'depositAllExcept' as const, keep: params.depositAllExcept }] : []),
-    ...params.withdraw.map(w => ({ kind: 'withdraw' as const, ...w })),
+    ...params.withdraw.map(w =>
+        isIntent(w) ? { kind: 'best' as const, intent: w } : { kind: 'withdraw' as const, ...w },
+    ),
     ...(params.kit.length ? [{ kind: 'kit' as const, kit: params.kit, keep: params.keep }] : []),
 ];
 
@@ -318,10 +345,40 @@ function planDeposit(
     };
 }
 
+/** What an intent is resolved against: the pack and the bank of `view`, and the worn gear. */
+const stockOf = (ctx: Ctx, view: View): Stock => ({
+    ...ableOf(ctx.state()),
+    held: name => countItems(view, exactName(name)) + wornCount(ctx.state(), exactName(name)),
+    bank: name => view.bank.reduce((n, i) => n + (exactName(name).test(i.name) ? i.count : 0), 0),
+});
+
+/** The better one banked comes out and the worse ones in the pack go in. Resumes by itself: once it is held, nothing is better. */
+function planBest(ctx: Ctx, { intent }: Extract<Operation, { kind: 'best' }>, view: View): Planned {
+    const item = toTake(intent, stockOf(ctx, view));
+    if (item === undefined) return nothingToSend(`withdraw best ${intent.best}: none better in the bank`);
+    const worse = allOfEach(view, itemPattern({ best: intent.best }));
+    if (worse.length === 0 && inventoryRoom(view, exactName(item)) < 1)
+        return nothingToSend(`withdraw best ${intent.best}: ${item} skipped, no free inventory slot`, () =>
+            noteUpToShort(ctx, { item, count: 1 }, 0, 'no free inventory slot'),
+        );
+    return {
+        names: [item, ...worse.map(i => i.name)].map(n => n.toLowerCase()),
+        moves: [...worse.map(i => ({ deposit: i, amount: 'all' as const })), ...withdrawalRows({ item }, view, 1)],
+        *finish(results) {
+            for (const r of results)
+                if (!r.ok) return `withdraw best ${intent.best} (${item}) failed (${r.reason}): ${r.message}`;
+            yield* log(`withdraw best ${intent.best}: ${item}${worse.map(i => `, ${i.name} banked`).join('')}`);
+            return null;
+        },
+    };
+}
+
 /** Resumes by itself: a name already deposited is no longer in the inventory. */
-function planDepositAllExcept(op: Extract<Operation, { kind: 'depositAllExcept' }>, view: View): Planned {
+function planDepositAllExcept(ctx: Ctx, op: Extract<Operation, { kind: 'depositAllExcept' }>, view: View): Planned {
+    const stock = stockOf(ctx, view);
+    const keep = op.keep.flatMap(k => (isIntent(k) ? (toKeep(k, stock) ?? []) : k));
     const names = [...new Set(view.inventory.map(i => i.name))].filter(
-        name => !op.keep.some(k => exactName(k).test(name)),
+        name => !keep.some(k => exactName(k).test(name)),
     );
     const groups = names.map(name => ({ name, items: allOfEach(view, exactName(name)) }));
     return {
@@ -453,13 +510,17 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
         const op = ops[index]!;
         if (op.kind === 'kit') break;
         // Before it is planned: what an earlier one deposits is not listed in the bank yet, so it would be skipped.
-        if (op.kind !== 'depositAllExcept' && touched.has(op.item.toLowerCase())) break;
+        const reads =
+            op.kind === 'best' ? tiers({ best: op.intent.best }) : op.kind === 'depositAllExcept' ? [] : [op.item];
+        if (reads.some(n => touched.has(n.toLowerCase()))) break;
         const planned =
             op.kind === 'deposit'
                 ? planDeposit(ctx, index, op, view)
                 : op.kind === 'depositAllExcept'
-                  ? planDepositAllExcept(op, view)
-                  : planWithdraw(ctx, index, op, view);
+                  ? planDepositAllExcept(ctx, op, view)
+                  : op.kind === 'best'
+                    ? planBest(ctx, op, view)
+                    : planWithdraw(ctx, index, op, view);
         if (typeof planned === 'string') return index === first ? { round, failure: planned } : { round };
         if (planned.names.some(n => touched.has(n))) break;
         for (const n of planned.names) touched.add(n);
@@ -469,28 +530,41 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
     return { round };
 }
 
+/** How many of a kit entry the bot is short of, the banked row to take them from, and what is said when it holds too few. */
+function kitShort(ctx: Ctx, { item, count }: BankParams['kit'][number], view: View) {
+    if (isIntent(item)) {
+        const stock = stockOf(ctx, view);
+        const best = toTake(item, stock);
+        const c = resolve(item, stock);
+        return {
+            lacks: best !== undefined || c.from === 'none' ? 1 : 0,
+            row: view.bank.find(i => best !== undefined && exactName(best).test(i.name)),
+            why: `kit: bank holds ${c.from === 'none' ? c.reason : best}`,
+        };
+    }
+    const re = matcher(item);
+    const held = heldCount(ctx.state(), re);
+    const [row] = view.bank.filter(i => re.test(i.name)).toSorted((x, y) => y.count - x.count);
+    const lacks = count - held;
+    return { lacks, row, why: `kit: bank holds ${row?.count ?? 0} ${item}, need ${lacks} more (held ${held})` };
+}
+
 /**
- * The kit: each entry held short is withdrawn, the banked row with the most in stock, making room by depositing
- * one non-kit item at a time. Stateless, so an aborted step that runs it again finds what already landed in the
+ * The kit: each entry held short is withdrawn, an intent's best (lib/intents.ts) or the banked row with the most in
+ * stock, making room by depositing one non-kit item at a time. Stateless, so an aborted step that runs it again finds what already landed in the
  * state and sends only what is still missing.
  */
 function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<string | null> {
-    const protectedBy = [...op.kit.map(k => k.item), ...op.keep].map(matcher);
+    const kept = [...op.kit.map(k => k.item), ...op.keep].map(k => (isIntent(k) ? itemPattern(k) : matcher(k)));
     for (const entry of op.kit) {
-        const re = matcher(entry.item);
-        const lacks = entry.count - heldCount(ctx.state(), re);
+        const { inventory, bank } = ctx.state();
+        const { lacks, row, why } = kitShort(ctx, entry, { inventory, bank: bank.items });
         if (lacks <= 0) continue;
-        const rows = ctx.state().bank.items.filter(i => re.test(i.name));
-        const row = rows.reduce<(typeof rows)[number] | undefined>(
-            (a, b) => (a && a.count >= b.count ? a : b),
-            undefined,
-        );
         if (!row && entry.optional) {
-            yield* log(`kit: optional ${entry.item} not in the bank, skipped`);
+            yield* log(`${why}: optional, skipped`);
             continue;
         }
-        if (!row || row.count < lacks)
-            return `kit: bank holds ${row?.count ?? 0} ${entry.item}, need ${lacks} more (held ${entry.count - lacks})`;
+        if (!row || row.count < lacks) return why;
         const exact = exactName(row.name);
         let lastMessage = 'nothing deposited';
         for (
@@ -500,7 +574,7 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
         ) {
             if (made >= INVENTORY_SLOTS)
                 return `kit: no free inventory slot for ${row.name} after ${made} deposits (last: ${lastMessage})`;
-            const extra = ctx.state().inventory.findLast(i => !protectedBy.some(p => p.test(i.name)));
+            const extra = ctx.state().inventory.findLast(i => !kept.some(p => p.test(i.name)));
             if (!extra) return `kit: no free inventory slot for ${row.name} and nothing to deposit`;
             const r = yield* deposit(ctx, exactName(extra.name));
             lastMessage = r.message;
@@ -679,13 +753,14 @@ export default defineTask({
             Math.max(Math.abs(walkOut.x - area.x), Math.abs(walkOut.z - area.z)) > WALK_OUT_MAX_TILES
         )
             return `\`walkOut\` is more than ${WALK_OUT_MAX_TILES} tiles from \`area\``;
-        if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
+        if (withdrawals.some(w => !isIntent(w) && w.fillTo && !w.upTo))
+            return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
         const unobtainable = ctx.params.wear.find(
             name =>
                 !holds(s, name) &&
-                !withdrawals.some(w => exactName(name).test(w.item)) &&
-                !kit.some(k => matcher(k.item).test(name)),
+                !withdrawals.some(w => itemPattern(isIntent(w) ? w : w.item).test(name)) &&
+                !kit.some(k => (isIntent(k.item) ? itemPattern(k.item) : matcher(k.item)).test(name)),
         );
         if (unobtainable) return `\`wear\` ${unobtainable} is not worn, not held and not withdrawn`;
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.

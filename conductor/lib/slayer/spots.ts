@@ -149,7 +149,7 @@ export interface Ladder {
     defend: string[];
     /** A fee paid to an NPC on the surface before every entry (the entry resets what the payment sets). */
     fee?: Fee;
-    /** The vines inside need an axe in the pack (any: `AXES`) when going in; the way out needs none. */
+    /** The vines inside need an axe in the pack when going in, any one (karam_dungeon.rs2); the way out needs none. */
     axe?: boolean;
     /** An altar on the mainland, prayed at before the way in with the points below the fight's need (the dungeon has none, nor the bank): a `place()` id. */
     altar?: string;
@@ -854,17 +854,6 @@ export const KALPHITE_SPOTS: SlayerSpot[] = [
 /** The mainland altars near the plans' spots, banks and masters: the nearest is prayed at when the points have run out (`place()` ids). */
 export const MAINLAND_ALTARS = ['altar:lumbridge', 'altar:druids-circle', 'altar:seers-village', 'altar:east-ardougne'];
 
-/** Any axe: the vines of the Brimhaven Dungeon ask for one the Woodcutting level can use (karam_dungeon.rs2 `~woodcutting_axe_checker`), whatever its metal. */
-export const AXES = [
-    'Bronze axe',
-    'Iron axe',
-    'Steel axe',
-    'Black axe',
-    'Mithril axe',
-    'Adamant axe',
-    'Rune axe',
-    'Dragon axe',
-];
 /** Saniboch's door to the Brimhaven Dungeon: 875 coins each entry (karam_dungeon.rs2 clears what the payment sets on entering). */
 const BRIMHAVEN_FEE = 875;
 /** What the captains of the Karamja ships ask (areas/area_karamja, learnings/ships.md). */

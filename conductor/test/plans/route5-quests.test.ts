@@ -1,13 +1,12 @@
 // The plans of route legs 20-22 (ks-prep, knights-sword, ew-prep) fetch what the account has banked: a pickaxe, sharks, coins.
 import { describe, expect, test } from 'bun:test';
-import type { PlanView } from '../../lib/plan';
+import type { PlanDef, PlanView } from '../../lib/plan';
 import ewPrep from '../../plans/ew-prep';
 import knightsSword from '../../plans/knights-sword';
 import merlinsPrep from '../../plans/merlins-prep';
 import ksPrep from '../../plans/ks-prep';
 
-const labels = (p: { kit?: { item: string | RegExp; label?: string }[] }) =>
-    (p.kit ?? []).map(k => k.label ?? String(k.item));
+const labels = (p: Pick<PlanDef, 'kit'>) => (p.kit ?? []).map(k => k.label ?? String(k.item));
 
 const view = (inv: Record<string, number>, level = 42): PlanView =>
     ({

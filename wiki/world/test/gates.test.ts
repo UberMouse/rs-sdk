@@ -497,6 +497,7 @@ describe('scanGates: obj categories, quest points, and conditions it cannot read
         ]);
         expect(toolCheckers(callables, categories)).toEqual({
             tools: new Map([['~axe_checker', ['weapon_axe']]]),
+            accepts: new Map([['~axe_checker', [{ obj: 'rune_axe' }, { obj: 'bronze_axe' }]]]),
             skipped: [
                 '~cape_checker (quests/test.rs2:' +
                     `${Number(line('[proc,cape_checker]').split(':')[1])}): returns god_staff under \`inv_total(inv, god_cape) > 0\`, which does not test it`,

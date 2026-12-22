@@ -1,4 +1,5 @@
 // Where rehearsals start: made-up accounts that hold, or have banked, everything a plan's own declarations name.
+import { isIntent, type ItemSpec, pattern, tiers } from '../lib/intents';
 import type { PlanDef, PlanNeed } from '../lib/plan';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { objInfo } from '../lib/packs';
@@ -13,9 +14,9 @@ const DRAYNOR: At = { x: 3092, z: 3243, level: 0 };
 const PACK = 28;
 
 /** The obj a need names: of a pattern, the first in the packs. */
-function objOf(item: string | RegExp): string | undefined {
+function objOf(item: ItemSpec): string | undefined {
     if (typeof item === 'string') return objNamed(item);
-    const like = new RegExp(item.source, 'i');
+    const like = pattern(item);
     return [...objs.keys()].find(o => !objs.get(o)!.certlink && like.test(objName(o)));
 }
 const bagOf = (needs: readonly PlanNeed[]): Record<string, number> =>
@@ -25,7 +26,9 @@ const bagOf = (needs: readonly PlanNeed[]): Record<string, number> =>
 const withdrawn = (plan: PlanDef): string[] =>
     plan.phases.flatMap(({ params }) => {
         const take = (params as { withdraw?: unknown } | null)?.withdraw;
-        return Array.isArray(take) ? take.map(w => String((w as { item: unknown }).item)) : [];
+        return Array.isArray(take)
+            ? take.flatMap(w => (isIntent(w) ? tiers(w) : String((w as { item: unknown }).item)))
+            : [];
     });
 
 /** The default accounts of a plan: packed, all banked, a pack full of food, geared, and hurt. */

@@ -94,20 +94,35 @@ export interface ConditionContext {
 /** The quest points varp (general/scripts/quests.rs2 counts them into it). */
 const QUEST_POINTS = '%qp';
 
+/** An obj a tool checker returns and the level it asks for it: a number, or the obj param that holds it. */
+export interface AcceptedTool {
+    obj: string;
+    skill?: string;
+    level?: number | string;
+}
+/** `obj` returned under `guard`, whose level test reads a local of `stats`: `$lvl0 >= oc_param(obj, levelrequire)`, `$level > 40`. */
+function acceptedUnder(obj: string, guard: string, stats: ReadonlyMap<string, string>): AcceptedTool {
+    const m = guard.match(/(\$\w+)\s*(>=?)\s*(?:(\d+)|oc_param\(\s*\w+\s*,\s*(\w+)\s*\))/);
+    const skill = m && stats.get(m[1]!);
+    if (!skill) return { obj };
+    return { obj, skill, level: m[4] ?? Number(m[3]) + (m[2] === '>' ? 1 : 0) };
+}
+
 /**
  * Tool-checker procs, by `~name`, with the obj categories they accept: a proc whose returns are each an obj
  * (`return(rune_axe);`) under an `if` that tests that obj (worn in the right hand or carried), but the
  * last, `return(null);`, and whose objs all have a category in their config. `~pickaxe_checker`
  * (skill_mining/scripts/pickaxe_checker.rs2:1) returns one of six pickaxes, all `weapon_pickaxe`; a script
  * that tests its result against `null` needs one. A `*_checker` proc of that shape that fails any of this
- * is listed in `skipped` with why (`~god_staff_checker` returns a staff for a god cape held,
+ * is listed in `skipped` with why, and `accepts` has each checker's objs in the order it tries them (`~god_staff_checker` returns a staff for a god cape held,
  * areas/area_mage_arena/scripts/chamber_guardian.rs2:51), for the build to warn of.
  */
 export function toolCheckers(
     callables: readonly Callable[],
     objCategory: ReadonlyMap<string, string>,
-): { tools: Map<string, string[]>; skipped: string[] } {
+): { tools: Map<string, string[]>; accepts: Map<string, AcceptedTool[]>; skipped: string[] } {
     const tools = new Map<string, string[]>();
+    const accepts = new Map<string, AcceptedTool[]>();
     const skipped: string[] = [];
     for (const c of callables) {
         if (!c.call.startsWith('~') || !/\breturn\s*\(\s*null\s*\)/.test(c.body)) continue;
@@ -120,7 +135,8 @@ export function toolCheckers(
             skip(`not read: ${script.error}`);
             continue;
         }
-        const returned: string[] = [];
+        const returned: AcceptedTool[] = [];
+        const stats = new Map([...c.body.matchAll(/def_int (\$\w+) = stat\((\w+)\)/g)].map(m => [m[1]!, m[2]!]));
         let other: string | undefined;
         const walk = (stmts: readonly Stmt[], guard: string | undefined): void => {
             for (const st of stmts)
@@ -134,7 +150,7 @@ export function toolCheckers(
                     if (v?.t !== 'name' || v.args !== null) other ??= `returns \`${v?.text ?? ''}\``;
                     else if (!guard || !new RegExp(`\\b${v.name}\\b`).test(guard))
                         other ??= `returns ${v.name} under \`${guard ?? 'no if'}\`, which does not test it`;
-                    else returned.push(v.name);
+                    else returned.push(acceptedUnder(v.name, guard, stats));
                 } else if (st.t === 'if') {
                     walk(st.yes, st.cond.text);
                     walk(st.no, undefined);
@@ -142,13 +158,16 @@ export function toolCheckers(
         };
         walk(script.body, undefined);
         const last = script.body.at(-1);
-        const missing = returned.filter(o => !objCategory.has(o));
+        const missing = returned.filter(({ obj }) => !objCategory.has(obj)).map(({ obj }) => obj);
         if (other) skip(other);
         else if (!returned.length || last?.t !== 'return') skip('returns no obj, or does not end in return(null)');
         else if (missing.length) skip(`${missing.join(', ')} has no category`);
-        else tools.set(c.call, [...new Set(returned.map(o => objCategory.get(o)!))].sort(cmp));
+        else {
+            tools.set(c.call, [...new Set(returned.map(({ obj }) => objCategory.get(obj)!))].sort(cmp));
+            accepts.set(c.call, returned);
+        }
     }
-    return { tools, skipped };
+    return { tools, accepts, skipped };
 }
 
 /** The commands the reader takes as a condition's subject, beside varps (`%name`) and the procs it is given. */

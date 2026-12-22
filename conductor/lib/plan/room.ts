@@ -5,13 +5,13 @@ import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import interactTask from '../../tasks/interact';
 import itemsTask from '../../tasks/items';
 import { foodHeal, FOODS, reservedFood } from '../food';
+import { type ItemSpec, pattern } from '../intents';
 import { type Phase, phase, type PlanDef, type PlanNeed, type PlanView, staticParams } from '../plan';
 import type { TaskResult } from '../task';
 import { exactName } from '../util';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import type { PlanRun } from './run';
 import type { Selection } from './select';
-import { pattern } from './view';
 
 /** The name its runs have in the plan's log; no summary, as the kit fetch has none. */
 export const ROOM_PHASE = 'free-slot';
@@ -29,17 +29,16 @@ export interface Spare {
 }
 
 type Params = Record<string, unknown>;
-type Name = string | RegExp;
 
 /** What `phase`'s predicate asks the pack or the bank for, as far as it reads on `v`; a throwing one asks for nothing. */
-function asked(predicate: ((v: PlanView) => unknown) | undefined, v: PlanView): Name[] {
-    const names: Name[] = [];
+function asked(predicate: ((v: PlanView) => unknown) | undefined, v: PlanView): ItemSpec[] {
+    const names: ItemSpec[] = [];
     const readers = new Set<string | symbol>(['inv', 'held', 'bank', 'ground']);
     const listening = new Proxy(v, {
         get(target, key, receiver) {
             const value: unknown = Reflect.get(target, key, receiver);
             if (!readers.has(key) || typeof value !== 'function') return value;
-            return (item: Name, ...rest: unknown[]) => {
+            return (item: ItemSpec, ...rest: unknown[]) => {
                 names.push(item);
                 return value.call(target, item, ...rest) as unknown;
             };
@@ -53,10 +52,10 @@ function asked(predicate: ((v: PlanView) => unknown) | undefined, v: PlanView): 
     return names;
 }
 
-const needNames = (needs: readonly PlanNeed[] | undefined): Name[] => (needs ?? []).map(n => n.item);
+const needNames = (needs: readonly PlanNeed[] | undefined): ItemSpec[] => (needs ?? []).map(n => n.item);
 
 /** The items `phase` is there to get: what its `until` waits for, its `obtains` and the plan's needs. */
-const wantedBy = (def: PlanDef, { until, obtains = [] }: Phase, v: PlanView): Name[] => [
+const wantedBy = (def: PlanDef, { until, obtains = [] }: Phase, v: PlanView): ItemSpec[] => [
     ...asked(until, v),
     ...obtains,
     ...needNames(def.needs),
@@ -169,7 +168,7 @@ export function needsSlot(p: Phase, v: PlanView): boolean {
 export function lootWanted(def: PlanDef, chosen: Phase, params: unknown, v: PlanView): unknown {
     const { loot, food, lootMakeRoom } = params as Params;
     if (chosen.task.name !== 'combat' || lootMakeRoom !== undefined || !Array.isArray(loot)) return params;
-    const wanted = wantedBy(def, chosen, v).map(pattern);
+    const wanted = wantedBy(def, chosen, v).map(w => pattern(w, v));
     if (!loot.some(l => typeof l === 'string' && wanted.some(re => re.test(l)))) return params;
     return { ...(params as Params), lootMakeRoom: Array.isArray(food) && food.length > 0 ? 'eat' : 'fail' };
 }

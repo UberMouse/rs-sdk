@@ -27,7 +27,9 @@
 //                  from a stuck one, so it waits the full 30-minute stall (lib/run-watchdog.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
 import { type PlanDef, type PlanNeed, type PlanView, staticParams } from './plan';
+import type { CombatParams } from '../tasks/combat/params';
 import { itemData } from './combat-data';
+import { isIntent, pattern, tiers } from './intents';
 import { coverageWarnings } from './plan-coverage';
 import { earnsCoins, unsuppliedCoins, unsuppliedItems } from './plan-supply';
 import {
@@ -64,10 +66,7 @@ export function itemsAssumed(params: unknown): string[] {
     return out.map(i => i.replace(/^\^/, '').replace(/\$$/, '')).filter(i => !IGNORED_ITEMS.has(i.toLowerCase()));
 }
 
-const needCovers = (n: PlanNeed, item: string): boolean =>
-    typeof n.item === 'string'
-        ? n.item.toLowerCase() === item.toLowerCase()
-        : new RegExp(n.item.source, 'i').test(item);
+const needCovers = (n: PlanNeed, item: string): boolean => pattern(n.item).test(item);
 
 const whenText = (p: { when?: unknown }): string => (typeof p.when === 'function' ? p.when.toString() : '');
 /** Whether a `when` tests free slots (`v.free < 20`, `v.free >= 26`). */
@@ -123,9 +122,12 @@ const TINDERBOX: Tool = { label: 'a tinderbox', is: /^tinderbox$/i, samples: ['T
 const HAMMER: Tool = { label: 'a hammer', is: /^hammer$/i, samples: ['Hammer'] };
 const COINS: Tool = { label: 'coins', is: /^coins$/i, samples: ['Coins'] };
 
-const stateless = (re: RegExp) => (re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re);
 const listOf = (p: Params, key: string): Params[] =>
     Array.isArray(p[key]) ? (p[key] as unknown[]).filter((x): x is Params => typeof x === 'object' && !!x) : [];
+
+/** The items an entry of a bank or shop param means: an intent, or `item` naming one or an intent. */
+const namesIn = (e: Params): readonly string[] =>
+    isIntent(e) ? tiers(e) : isIntent(e.item) ? tiers(e.item) : typeof e.item === 'string' ? [e.item] : [];
 
 /** The tool a phase of `task` with `params` needs from the pack at its start, from the task's own preflight. */
 function toolOf(task: string, params: Params): Tool | undefined {
@@ -149,8 +151,7 @@ function toolOf(task: string, params: Params): Tool | undefined {
 /** Whether `phase` brings `tool` into the pack: a bank withdraw or kit entry, a pickup, or a shop purchase of it. */
 function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
     const params = staticParams(phase) as Params;
-    const names = (key: string): string[] =>
-        listOf(params, key).flatMap(e => (typeof e.item === 'string' ? [e.item] : []));
+    const names = (key: string) => listOf(params, key).flatMap(namesIn);
     const isTool = (name: string) => tool.is.test(name);
     // Computed params cannot be read here: a phase says what it fetches with `obtains`.
     if (typeof phase.params === 'function' && phase.obtains?.some(isTool)) return true;
@@ -178,14 +179,14 @@ function kitAssumed(def: PlanDef): string[] {
         def.phases.some(
             p =>
                 p.task.name === 'bank' &&
-                listOf(staticParams(p) as Params, 'withdraw').some(
-                    w => typeof w.item === 'string' && needCovers(n, w.item),
-                ),
+                listOf(staticParams(p) as Params, 'withdraw')
+                    .flatMap(namesIn)
+                    .some(name => needCovers(n, name)),
         );
     const declared = [...(def.kit ?? []), ...(def.needs ?? []), ...(def.bankNeeds ?? []).filter(withdrawn)];
     const covered = (tool: Tool) =>
         declared.some(({ item }) =>
-            typeof item === 'string' ? tool.is.test(item) : tool.samples.some(s => stateless(item).test(s)),
+            typeof item === 'string' ? tool.is.test(item) : tool.samples.some(s => pattern(item).test(s)),
         );
     const out: string[] = [];
     def.phases.forEach((p, i) => {
@@ -251,7 +252,8 @@ function weaponVsStyle(def: PlanDef): string[] {
         if (p.task.name !== 'combat') continue;
         const parsed = p.task.params.safeParse(p.params ?? {});
         if (!parsed.success) continue;
-        const c = parsed.data as SetupPhase;
+        const given = parsed.data as CombatParams;
+        const c: SetupPhase = { ...given, weapon: isIntent(given.weapon) ? tiers(given.weapon)[0]! : given.weapon };
         const weapon = c.weapon ? itemData(c.weapon) : undefined;
         const ammo = c.ammo ? itemData(c.ammo) : undefined;
         const say = (why: string) => out.push(`weapon-vs-style: phase "${p.name}" trains ${c.skill}: ${why}`);

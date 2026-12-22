@@ -1,0 +1,133 @@
+// The items of the game as flat records of properties, all read from the server's own content (through combat-data.ts
+// and the wiki's readers): what an intent (lib/intents.ts) restricts and orders items by. A property added here can be
+// used in every intent at once.
+import { type DamageType } from '../../wiki/world/model/npcs';
+import { readCombatStyles } from '../../wiki/world/model/items';
+import { toolCheckers } from '../../wiki/world/sources/conditions';
+import { readConfigs } from '../../wiki/world/sources/configs';
+import { readConstants } from '../../wiki/world/sources/constants';
+import { readDbrows } from '../../wiki/world/sources/dbrows';
+import { parseCallables, readScripts } from '../../wiki/world/sources/triggers';
+import { allItems, type Bonuses, type ItemData, type Slot } from './combat-data';
+import { foodHeal } from './food';
+
+export type Tool = 'axe' | 'pickaxe';
+/** What using an item asks for: base levels, and quests done (ids of lib/quests.ts). */
+export interface Needs {
+    levels: readonly { skill: string; level: number }[];
+    quests: readonly string[];
+}
+
+export interface Item extends Bonuses {
+    name: string;
+    slot?: Slot;
+    /** Of a weapon: 2 when it takes the shield's slot too. */
+    hands?: number;
+    category?: string;
+    /** The damage types a weapon's attack styles deal. */
+    styles?: readonly DamageType[];
+    /** Ticks between a weapon's attacks. */
+    speed?: number;
+    /** The obj param `levelrequire`: the level or strength of its metal or wood. */
+    tier?: number;
+    /** The highest level wielding it needs. */
+    level: number;
+    members: boolean;
+    tradeable: boolean;
+    stackable: boolean;
+    /** The obj's `cost`. */
+    value: number;
+    poisoned: boolean;
+    /** It has a special attack. */
+    special: boolean;
+    /** Hitpoints a bite heals; absent for what is no food. */
+    heals?: number;
+    /** What the woodcutting or the mining script takes it for. */
+    tool?: Tool;
+    /** Of an axe: its chance at a plain tree at level 99, of 256 (trees.dbrow); the trees all order the axes alike. */
+    chop?: number;
+    /** Of a pickaxe: ticks between swings at a rock (`mining_rate`). */
+    mineDelay?: number;
+    /** To wield it. */
+    wield: Needs;
+    /** To work with the tool, held or worn. */
+    use?: Needs;
+}
+
+const FREE: Needs = { levels: [], quests: [] };
+const CHECKERS: Readonly<Record<string, Tool>> = {
+    '~woodcutting_axe_checker': 'axe',
+    '~pickaxe_checker': 'pickaxe',
+};
+
+/** The objs the tool scripts accept, with the level each asks for. */
+function readTools(): Map<string, { tool: Tool; use: Needs }> {
+    const callables = readScripts()
+        .flatMap(([file, text]) => parseCallables(file, text))
+        .filter(c => CHECKERS[c.call]);
+    const objs = readConfigs('obj');
+    const { accepts } = toolCheckers(
+        callables,
+        new Map([...objs].flatMap(([obj, c]) => (c.category?.[0] ? [[obj, c.category[0]]] : []))),
+    );
+    const out = new Map<string, { tool: Tool; use: Needs }>();
+    for (const [call, tool] of Object.entries(CHECKERS)) {
+        const accepted = accepts.get(call);
+        if (!accepted) throw new Error(`${call} is not read as a tool checker (toolCheckers)`);
+        for (const { obj, skill, level } of accepted) {
+            const needs = typeof level === 'string' ? Number(paramOf(objs.get(obj)?.param, level)) : level;
+            out.set(obj, { tool, use: skill && needs ? { levels: [{ skill, level: needs }], quests: [] } : FREE });
+        }
+    }
+    return out;
+}
+const paramOf = (params: readonly string[] | undefined, key: string): string | undefined =>
+    params?.find(p => p.startsWith(`${key},`))?.slice(key.length + 1);
+
+/** Each axe's `successchance` at 99, of the first tree that lists it. */
+const readChops = (): Map<string, number> =>
+    new Map(
+        readDbrows()
+            .filter(r => r.table === 'woodcutting_trees')
+            .toReversed()
+            .flatMap(r => (r.data.successchance ?? []).map(([axe, , high]) => [axe!, Number(high)] as const)),
+    );
+
+let items: readonly Item[] | undefined;
+/** Every named item of the game. */
+export function gameItems(): readonly Item[] {
+    if (items) return items;
+    const tools = readTools();
+    const chops = readChops();
+    const stylesOf = readCombatStyles({ dbrows: readDbrows(), constants: readConstants(), scripts: readScripts() });
+    const flat = (d: ItemData): Item => {
+        const heals = foodHeal(d.name);
+        const tool = tools.get(d.config);
+        const weapon = d.slot === 'weapon';
+        return {
+            name: d.name,
+            ...d.bonus,
+            ...(d.slot && { slot: d.slot }),
+            ...(weapon && {
+                hands: d.twoHanded ? 2 : 1,
+                speed: d.attackRate,
+                styles: [...new Set(stylesOf(d.category).styles.map(s => s.damageType))],
+            }),
+            ...(d.category && { category: d.category }),
+            ...(d.tier !== undefined && { tier: d.tier }),
+            level: Math.max(0, ...d.requires.map(r => r.level)),
+            members: d.members,
+            tradeable: d.tradeable,
+            stackable: d.stackable,
+            value: d.value,
+            poisoned: d.poisoned,
+            special: d.special,
+            ...(heals > 0 && { heals }),
+            ...tool,
+            ...(tool?.tool === 'axe' && { chop: chops.get(d.config)! }),
+            ...(tool?.tool === 'pickaxe' && { mineDelay: d.mineDelay }),
+            wield: { levels: d.requires, quests: d.quests },
+        };
+    };
+    return (items = allItems().map(flat));
+}

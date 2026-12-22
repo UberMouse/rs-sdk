@@ -4,9 +4,10 @@
 // `ai_opplayer2` / `ai_applayer2` handlers, followed through the procs they call to the protection-prayer checks that a
 // hit goes through). Nothing here is copied by hand but the names a rule is written in (the prayers, the quest varps
 // of a requirement), and combat-data.test.ts checks every one of those against the data.
+import { BONUSES, readEquipment } from '../../wiki/world/model/items';
 import { readConfigs, type Config } from '../../wiki/world/sources/configs';
+import { readConstants } from '../../wiki/world/sources/constants';
 import { readDbrows } from '../../wiki/world/sources/dbrows';
-import { readWieldRequirements, type WieldRequirement } from '../../wiki/world/sources/levelrequire';
 import { blocks, readScripts } from '../../wiki/world/sources/triggers';
 import type { Skill } from '../../wiki/world/model/server';
 import { maxHit } from '../../wiki/world/model/combat';
@@ -39,7 +40,7 @@ const WEARPOS: Readonly<Record<string, Slot>> = {
 };
 
 /** The bonuses an obj config lists (`param=<key>,<n>`); an absent one is 0. */
-interface Bonuses {
+export interface Bonuses {
     stab: number;
     slash: number;
     crush: number;
@@ -52,7 +53,24 @@ interface Bonuses {
     rangeDef: number;
     strength: number;
     rangeStrength: number;
+    prayer: number;
 }
+const BONUS_NAMES: Readonly<Record<(typeof BONUSES)[number], keyof Bonuses>> = {
+    stabattack: 'stab',
+    slashattack: 'slash',
+    crushattack: 'crush',
+    magicattack: 'magic',
+    rangeattack: 'range',
+    stabdefence: 'stabDef',
+    slashdefence: 'slashDef',
+    crushdefence: 'crushDef',
+    magicdefence: 'magicDef',
+    rangedefence: 'rangeDef',
+    strengthbonus: 'strength',
+    rangebonus: 'rangeStrength',
+    prayerbonus: 'prayer',
+};
+const NO_BONUS = Object.fromEntries(Object.values(BONUS_NAMES).map(b => [b, 0])) as unknown as Bonuses;
 
 export interface ItemData {
     /** Display name, as the state names it. */
@@ -70,6 +88,16 @@ export interface ItemData {
     attackRate: number;
     /** The obj param `levelrequire`: a bow's strength tier, an arrow's tier (an arrow needs a bow of at least its tier). */
     tier?: number;
+    members: boolean;
+    tradeable: boolean;
+    stackable: boolean;
+    /** The obj's `cost`. */
+    value: number;
+    poisoned: boolean;
+    /** It has a special attack (`sa_energy`). */
+    special: boolean;
+    /** The obj param `mining_rate`, 0 for none. */
+    mineDelay: number;
     /** Skill levels a wield needs, from the `levelrequire` scripts. */
     requires: { skill: Skill; level: number }[];
     /** The quest ids (lib/quests.ts) a wield also needs. */
@@ -105,7 +133,6 @@ const VARP_QUESTS: Readonly<Record<string, string>> = {
 };
 
 interface ScriptData {
-    wield: Map<string, WieldRequirement>;
     bodies: Map<string, string>;
     /** `ai_opplayer2` / `ai_applayer2` handlers by trigger name (config name or `_category`). */
     op: Map<string, string>;
@@ -114,16 +141,10 @@ interface ScriptData {
 
 let scriptData: ScriptData | undefined;
 
-/** One read of the scripts, shared by the wear requirements and the NPC attack handlers. */
+/** The scripts the NPC attack handlers are read from. */
 function loadScripts(): ScriptData {
     if (scriptData) return scriptData;
     const scripts = readScripts();
-    let wield = new Map<string, WieldRequirement>();
-    try {
-        wield = readWieldRequirements(scripts);
-    } catch {
-        // a gate the reader cannot follow: no requirements, so a wield check says yes (the audit only warns)
-    }
     const bodies = new Map<string, string>();
     const op = new Map<string, string>();
     const ap = new Map<string, string>();
@@ -135,22 +156,28 @@ function loadScripts(): ScriptData {
             (m[1] === 'ai_opplayer2' ? op : m[1] === 'ai_applayer2' ? ap : bodies).set(m[2]!, body);
         }
     }
-    return (scriptData = { wield, bodies, op, ap });
+    return (scriptData = { bodies, op, ap });
 }
 
 let items: Map<string, ItemData> | undefined;
 
 /** Every worn-item config by display name (lower case); where two configs share a name the one with a slot and bonuses wins. */
 function loadItems(): Map<string, ItemData> {
-    const reqs = loadScripts().wield;
+    const objs = readConfigs('obj');
+    const equipment = readEquipment({
+        objs,
+        params: readConfigs('param'),
+        constants: readConstants(),
+        scripts: readScripts(),
+    });
     const byName = new Map<string, ItemData>();
-    for (const [config, c] of readConfigs('obj')) {
+    for (const [config, c] of objs) {
         const name = c.name?.[0];
         if (!name) continue;
         const wearpos = c.wearpos?.[0];
         const slot = wearpos ? WEARPOS[wearpos] : undefined;
         const tier = paramValue(c, 'levelrequire');
-        const req = reqs.get(config);
+        const worn = wearpos ? equipment(config) : undefined;
         const data: ItemData = {
             name,
             config,
@@ -158,24 +185,23 @@ function loadItems(): Map<string, ItemData> {
             twoHanded: c.wearpos2?.[0] === 'lefthand',
             ...(c.category?.[0] && { category: c.category[0] }),
             skillingTool: ['woodcutting_anim', 'mining_animation'].some(k => paramValue(c, k) !== undefined),
-            attackRate: num(c, 'attackrate') || DEFAULT_ATTACK_RATE,
-            bonus: {
-                stab: num(c, 'stabattack'),
-                slash: num(c, 'slashattack'),
-                crush: num(c, 'crushattack'),
-                magic: num(c, 'magicattack'),
-                range: num(c, 'rangeattack'),
-                stabDef: num(c, 'stabdefence'),
-                slashDef: num(c, 'slashdefence'),
-                crushDef: num(c, 'crushdefence'),
-                magicDef: num(c, 'magicdefence'),
-                rangeDef: num(c, 'rangedefence'),
-                strength: num(c, 'strengthbonus'),
-                rangeStrength: num(c, 'rangebonus'),
-            },
+            attackRate: worn?.attackRate ?? DEFAULT_ATTACK_RATE,
+            bonus: worn
+                ? (Object.fromEntries(BONUSES.map(b => [BONUS_NAMES[b], worn.bonuses[b]])) as unknown as Bonuses)
+                : NO_BONUS,
             ...(tier !== undefined && { tier: Number(tier) }),
-            requires: Object.entries(req?.levels ?? {}).map(([skill, level]) => ({ skill: skill as Skill, level })),
-            quests: (req?.quests ?? []).map(v => VARP_QUESTS[v] ?? v),
+            members: c.members?.[0] === 'yes',
+            tradeable: c.tradeable?.[0] !== 'no',
+            stackable: c.stackable?.[0] === 'yes',
+            value: Number(c.cost?.[0] ?? 1),
+            poisoned: num(c, 'poison_severity') > 0,
+            special: num(c, 'sa_energy') > 0,
+            mineDelay: num(c, 'mining_rate'),
+            requires: Object.entries(worn?.wield?.levels ?? {}).map(([skill, level]) => ({
+                skill: skill as Skill,
+                level,
+            })),
+            quests: (worn?.wield?.quests ?? []).map(v => VARP_QUESTS[v] ?? v),
         };
         const key = name.toLowerCase();
         const had = byName.get(key);
@@ -192,11 +218,11 @@ export function itemData(name: string): ItemData | undefined {
     return items.get(name.trim().toLowerCase());
 }
 
+/** Every named item. */
+export const allItems = (): ItemData[] => [...(items ??= loadItems()).values()];
+
 /** Every item that goes in `slot`. */
-export function itemsForSlot(slot: Slot): ItemData[] {
-    items ??= loadItems();
-    return [...items.values()].filter(i => i.slot === slot);
-}
+export const itemsForSlot = (slot: Slot): ItemData[] => allItems().filter(i => i.slot === slot);
 
 /** The sum of an item's five defence bonuses. */
 export const defenceSum = (b: Bonuses): number => b.stabDef + b.slashDef + b.crushDef + b.magicDef + b.rangeDef;

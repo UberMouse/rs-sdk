@@ -3,16 +3,15 @@ import type { BotWorldState } from '../../../sdk/types';
 // The one task the engine runs itself: the plan's `kit` is fetched by a `bank` run (see fetchKit).
 import bankTask from '../../tasks/bank';
 import shopTask from '../../tasks/shop';
+import { ableOf, describe, isIntent, type ItemSpec, pattern } from '../intents';
 import { inventoryCounts } from '../run-ledger';
 import { heldCount } from '../items';
 import type { TaskResult } from '../task';
-import { exactName } from '../util';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
-import { pattern } from './view';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
 const KIT_PHASE = 'kit';
@@ -21,14 +20,15 @@ const KIT_COINS_PHASE = 'kit-coins';
 const KIT_SHOP_PHASE = 'kit-shop';
 
 /** What a need is called in the start event and the failure reason: its label, else its name or pattern source. */
-export const needLabel = (n: PlanNeed): string => n.label ?? (typeof n.item === 'string' ? n.item : n.item.source);
+export const needLabel = (n: PlanNeed): string =>
+    n.label ?? (typeof n.item === 'string' ? n.item : isIntent(n.item) ? describe(n.item) : n.item.source);
 
 /** The needs a state is short of, as `N Label (held H)` phrases. */
 export function shortNeeds(s: BotWorldState, needs: PlanNeed[]): string[] {
     const out: string[] = [];
     for (const n of needs) {
         const want = n.count ?? 1;
-        const held = heldCount(s, pattern(n.item));
+        const held = heldCount(s, pattern(n.item, ableOf(s)));
         if (held < want) out.push(`${want} ${needLabel(n)} (held ${held})`);
     }
     return out;
@@ -44,7 +44,7 @@ export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, numbe
     const out: string[] = [];
     for (const n of needs) {
         const want = n.count ?? 1;
-        const re = pattern(n.item);
+        const re = pattern(n.item, ableOf(s));
         const held = heldCount(s, re);
         let banked = 0;
         for (const [name, count] of bank) if (re.test(name)) banked += count;
@@ -70,12 +70,9 @@ export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState, v: PlanVi
 export function keptNames(def: PlanDef): string[] {
     const listed = def.phases.flatMap(p => {
         const given = (p.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
-        const names = Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
-        return [...names, ...(p.keeps ?? [])];
+        return [...(Array.isArray(given) ? (given as ItemSpec[]) : []), ...(p.keeps ?? [])];
     });
-    return [
-        ...new Set([...(def.needs ?? []).map(n => pattern(n.item).source), ...listed.map(n => exactName(n).source)]),
-    ];
+    return [...new Set([...(def.needs ?? []).map(n => n.item), ...listed].map(n => pattern(n).source))];
 }
 
 /**
@@ -100,7 +97,7 @@ function kitNeedsBank(run: PlanRun): boolean {
     const short = (run.def.kit ?? []).filter(k => shortNeeds(run.first, [k]).length > 0);
     return short.some(k => {
         if (k.optional !== true || !bank) return true;
-        const re = pattern(k.item);
+        const re = pattern(k.item, ableOf(run.first));
         return Object.keys(bank).some(name => re.test(name));
     });
 }
@@ -169,7 +166,7 @@ async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
     const { def } = run;
     const kitParams = {
         kit: (def.kit ?? []).map(k => ({
-            item: pattern(k.item).source,
+            item: isIntent(k.item) ? k.item : pattern(k.item).source,
             count: k.count ?? 1,
             optional: k.optional === true,
         })),

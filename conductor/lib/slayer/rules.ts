@@ -14,6 +14,7 @@ import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
+import { AXE, tiers } from '../intents';
 import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
@@ -34,7 +35,6 @@ import {
 import { skipNote, skipVerdict } from './yield';
 import {
     ANTI_DRAGON_SHIELD,
-    AXES,
     type BankId,
     bankArea,
     COINS,
@@ -395,7 +395,7 @@ export const KEEP = [
     DRAMEN_STAFF,
     ...new Set(KALPHITE_SPOTS.flatMap(s => s.carry ?? [])),
     // The axe for the Brimhaven Dungeon's vines (coins are kept above).
-    ...AXES,
+    ...tiers(AXE),
     ANTI_DRAGON_SHIELD,
     ...SLAYER_GEAR.map(g => g.item),
     ...ALL_KIT_NAMES,
@@ -407,7 +407,7 @@ const keepNow = (v: PlanView): string[] => (v.inv(DUSTY_KEY) > 0 ? KEEP.filter(i
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
 const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
-const hasAxe = (v: PlanView) => AXES.some(a => held(v, a));
+const hasAxe = (v: PlanView) => v.held(AXE) > 0;
 /** Tiles around a ship's arrival tile that count as on its deck. */
 const DECK_RADIUS = 5;
 /** The boat leg of these islands whose deck (floor 1) the bot stands on after a crossing, if any: the gangplank leads off it. */
@@ -796,7 +796,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const l = s.ladder;
         if (!l || insideLadder(l, v)) return true;
         return (
-            (!l.axe || hasAxe(v) || AXES.some(a => (v.bank(a) ?? 1) > 0)) &&
+            (!l.axe || hasAxe(v) || (v.bank(AXE) ?? 1) > 0) &&
             (!l.fee ||
                 (v.inv(COINS) + bankCoins(v) >= entryCoins(s, v) + ENTRY_COIN_RESERVE &&
                     v.count(entriesKey(s.key, v)) < MAX_ENTRIES))
@@ -1148,7 +1148,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...(coins > 0
                     ? [{ item: COINS, count: coins, upTo: true, fillTo: { items: [COINS], count: coins } }]
                     : []),
-                ...(axe ? AXES.map(item => ({ item, count: 1, upTo: true, fillTo: { items: AXES, count: 1 } })) : []),
+                ...(axe ? [AXE] : []),
             ],
         };
     };

@@ -15,6 +15,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './env';
+import { isIntent, pattern, tiers } from './intents';
 import type { PlanDef, PlanNeed } from './plan';
 
 type Phase = PlanDef['phases'][number];
@@ -22,9 +23,10 @@ type Params = Record<string, unknown>;
 
 const asParams = (p: unknown): Params => (p && typeof p === 'object' ? (p as Params) : {});
 const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-/** The strings of `key` in each entry of the list `p[list]` (`withdraw: [{ item }]`). */
+/** The strings of `key` in each entry of the list `p[list]` (`withdraw: [{ item }]`), and every item an intent there may mean. */
 const entryStrings = (p: Params, list: string, key: string): string[] =>
     asList(p[list]).flatMap(e => {
+        if (isIntent(e)) return tiers(e);
         const v = asParams(e)[key];
         return typeof v === 'string' ? [v] : [];
     });
@@ -147,10 +149,7 @@ function waitedOnItems(source: string | undefined): string[] {
     });
 }
 
-const covers = (n: PlanNeed, name: string): boolean =>
-    typeof n.item === 'string'
-        ? n.item.toLowerCase() === name
-        : new RegExp(n.item.source, n.item.flags.replace(/[gy]/g, '')).test(name);
+const covers = (n: PlanNeed, name: string): boolean => pattern(n.item).test(name);
 
 /** The `unsupplied-item` warnings of a plan, one per item. `source` is the plan file's text (without it only the phases' params are read). */
 export function unsuppliedItems(def: PlanDef, source?: string): string[] {

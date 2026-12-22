@@ -14,6 +14,8 @@
 // Not covered: items consumed or dropped (stocks only grow; coins are charged for shop buys only, not tolls, fares or
 // fees), worn against carried, pack space for what talk, interact, combat or a bank withdrawal hands over, levels a task's preflight asks that no `requires` states, and XP from
 // training that no `until` names (only the Hitpoints XP that melee and ranged levels imply).
+import { pattern } from '../lib/intents';
+import { needLabel } from '../lib/plan/kit';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
@@ -354,9 +356,8 @@ function cramped(def: PlanDef, v: PlanView): string[] {
 function describe(account: Account, need: PlanNeed[] | undefined): string {
     const levels = SKILLS.filter(s => level(account, s) > 1).map(s => `${s} ${level(account, s)}`);
     const items = (need ?? []).map(n => {
-        const re = typeof n.item === 'string' ? new RegExp(`^${n.item}$`, 'i') : new RegExp(n.item.source, 'i');
-        const found = [...account.items].filter(([name]) => re.test(name));
-        return found.length ? found.map(([name, c]) => `${name} ${c}`).join(', ') : `no ${n.label ?? n.item}`;
+        const found = [...account.items].filter(([name]) => pattern(n.item).test(name));
+        return found.length ? found.map(([name, c]) => `${name} ${c}`).join(', ') : `no ${needLabel(n)}`;
     });
     return [
         levels.join(', '),
@@ -369,9 +370,7 @@ function describe(account: Account, need: PlanNeed[] | undefined): string {
 /** Whether a `requires` entry holds with the items in the pack, in the bank, or only what the plan declares carried. */
 function meets(predicate: (v: PlanView) => boolean, account: Account, def: PlanDef): boolean {
     const levels = levelsOf(account);
-    const carried = [...(def.needs ?? []), ...(def.kit ?? [])].map(n =>
-        typeof n.item === 'string' ? new RegExp(`^${n.item}$`, 'i') : new RegExp(n.item.source, 'i'),
-    );
+    const carried = [...(def.needs ?? []), ...(def.kit ?? [])].map(n => pattern(n.item));
     const mine = new Map([...account.items].filter(([name]) => carried.some(re => re.test(name))));
     const rest = new Map([...account.items].filter(([name]) => !mine.has(name)));
     return [{ pack: account.items }, { bank: account.items }, { pack: mine, bank: rest }].some(items =>

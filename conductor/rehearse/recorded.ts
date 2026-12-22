@@ -6,6 +6,7 @@ import type { BotWorldState } from '../../sdk/types';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { loadTask } from '../lib/catalog';
+import { type Intent, isIntent, pattern } from '../lib/intents';
 import { configName } from '../lib/packs';
 import { seededRng } from '../lib/plan-equiv';
 import { type QuestProgress, questProgress } from '../lib/quests';
@@ -175,8 +176,8 @@ export async function recordedPhases(
                     unsettled: true,
                     raised: first.nearbyNpcs.flatMap(n => configName('npc', n.id) ?? []).filter(n => raises.has(n)),
                 });
-                const fetched = (params as { kit?: { item: string }[] }).kit;
-                if (fetched) kit = fetched.map(k => new RegExp(k.item, 'i'));
+                const fetched = (params as { kit?: { item: string | Intent }[] }).kit;
+                if (fetched) kit = fetched.map(k => (isIntent(k.item) ? pattern(k.item) : new RegExp(k.item, 'i')));
             }
             out.push(...phases);
         }

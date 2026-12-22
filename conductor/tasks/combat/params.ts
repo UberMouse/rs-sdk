@@ -8,6 +8,7 @@ import { RETALIATE_TRIES, RETALIATE_WAIT_TICKS } from '../../actions/retaliate';
 import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
+import { type Intent, IntentSchema, isIntent, tiers } from '../../lib/intents';
 import { FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
@@ -273,7 +274,7 @@ function overlap(p: {
     lootNear: string[];
     food: string[];
     buryBones: boolean;
-    weapon?: string;
+    weapon?: string | Intent;
     shield?: string;
     ammo?: string;
     wear: string[];
@@ -284,7 +285,7 @@ function overlap(p: {
         ...(p.buryBones ? BONE_NAMES : []),
         ...p.food,
         ...p.wear,
-        p.weapon,
+        ...(isIntent(p.weapon) ? tiers(p.weapon) : [p.weapon]),
         p.shield,
         p.ammo,
     ]
@@ -347,10 +348,11 @@ export const Params = z
                 "Also shoot targets the bot has no route to (a zoo pen: its railing stops no arrow). Ranged only; their loot is out of reach. One with something in the shot's way is left for another after a few ticks.",
             ),
         weapon: z
-            .string()
-            .trim()
+            .union([z.string().trim(), IntentSchema])
             .optional()
-            .describe('An item to wield if not already worn, by exact name (e.g. "Bronze sword"); a bow for Ranged.'),
+            .describe(
+                'An item to wield if not already worn, by exact name (e.g. "Bronze sword") or as an intent (`{ best: ... }`: the best held one the bot can wield); a bow for Ranged.',
+            ),
         shield: z
             .string()
             .trim()
@@ -654,8 +656,8 @@ export type CombatParams = z.infer<typeof Params>;
 export interface CombatMemory {
     /** The setup faults preflight found (lib/setup-audit.ts): warnings for the RESULT, never a refusal. */
     setupWarnings: SetupWarning[];
-    /** The carried melee weapon to wield over a staff in hand, when the run names no \`weapon\`. */
-    staffSwap: string | undefined;
+    /** What the start chose to wield: the item an intent `weapon` means, or with no `weapon` the carried melee one over a staff in hand. */
+    weapon: string | undefined;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
     /** The tick the fight being waited out was first seen, until the bot is out of combat. */
@@ -747,3 +749,6 @@ export const newGroundWatch = (): GroundWatch => ({
     tainted: new Set(),
 });
 export type Ctx = TaskContext<CombatParams, CombatMemory>;
+/** The weapon the run fights with, by name; undefined: whatever is worn. */
+export const weaponOf = ({ params: { weapon }, memory }: Ctx): string | undefined =>
+    typeof weapon === 'string' ? weapon : memory.weapon;
