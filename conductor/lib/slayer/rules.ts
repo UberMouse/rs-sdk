@@ -134,6 +134,8 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
     'infernal mages': { slow: MAGE_COST, quick: MAGE_COST },
     pyrefiends: { slow: { reserve: 50, kill: 1.5 }, quick: { reserve: 50, kill: 1 } },
     'blue dragons': { slow: { reserve: 90, kill: 1 }, quick: { reserve: 90, kill: 1 } },
+    // The breath no prayer stops, 5 a time with the shield (2026-12-22).
+    'adult blue dragons': { quick: { reserve: 90, kill: 15 } },
     trolls: { slow: TROLL_COST, quick: TROLL_COST },
     'lesser demons': { quick: { reserve: 80, kill: 1 } },
     'black demons': { quick: { reserve: 50, kill: 1 } },
@@ -479,7 +481,7 @@ const keyBanked = (s: SlayerSpot, v: PlanView) =>
     !v.lastDone(RESTOCK_PHASE, ...KEY_ERRAND_PHASES);
 /** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
 const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
-    // Worn for the fight (a bow, its arrows), not used up.
+    // Worn for the fight (a bow, its arrows, the shield), not used up.
     worn(v, item) ||
     (s.ladder !== undefined &&
         (insideLadder(s.ladder, v) ||
@@ -591,13 +593,18 @@ const canShoot = (s: SlayerSpot, shoot: Shoot, v: PlanView) => {
         (v.within(s.area) ? here > 0 : here + (v.bank(shoot.ammo) ?? Infinity) >= arrowsFor(shoot, v))
     );
 };
+/** The Dragonfire shield is the bot's: held, or banked (a bank not seen open yet may hold it). */
+const hasShield = (v: PlanView) => held(v, ANTI_DRAGON_SHIELD) || (v.bank(ANTI_DRAGON_SHIELD) ?? 1) > 0;
 /** The task's spot: of several for one kind, the first the bot's combat level (and bow) allows (listed best first), else the first that needs no bow. */
 export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
-    const own = spots.filter(s => s.key === v.slayer?.key && (!s.shoot || canShoot(s, s.shoot, v)));
+    const own = spots.filter(
+        s => s.key === v.slayer?.key && (!s.shoot || canShoot(s, s.shoot, v)) && (!s.shield || hasShield(v)),
+    );
     return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
-const flickedCost = (s: SlayerSpot, v: PlanView) => FLICKED_COST[s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
+const flickedCost = (s: SlayerSpot, v: PlanView) =>
+    FLICKED_COST[s.kind ?? s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
 /**
  * The HP the food of a flicked trip must cover for the kills left, or undefined where the trip takes the full amount: no
  * figure, unflicked, the prayer points low (the flick may run dry on the trip), or a fight lost to this monster before.
@@ -782,7 +789,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         v.count(missedKey(s.key)) === 0 &&
         v.count(rerollKey(s.key)) < 2 &&
         v.slayer.left > 0
-            ? skipVerdict(s.key, v.slayer.left, {
+            ? skipVerdict(s.kind ?? s.key, v.slayer.left, {
                   atSpot: v.within(s.area),
                   prayerDone: v.level('Prayer') >= 99,
               })
@@ -1024,8 +1031,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /** The items the way into a spot banked at `id` uses up, one of each. */
     const carryAt = (id: BankId, v: PlanView) => [
-        // A bow only for its own task: the other spots banked there want the slots for fish.
-        ...new Set(spec.spots.filter(s => s.bank === id && (!s.shoot || s === spotOf(v))).flatMap(s => s.carry ?? [])),
+        // A bow or the shield only for its own task: the other spots banked there want the slots for fish.
+        ...new Set(
+            spec.spots
+                .filter(s => s.bank === id && (!(s.shoot || s.shield) || s === spotOf(v)))
+                .flatMap(s => s.carry ?? []),
+        ),
     ];
     /**
      * The fish and the potions of each boost a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play

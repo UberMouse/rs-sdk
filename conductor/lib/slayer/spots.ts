@@ -49,6 +49,10 @@ export interface SlayerSpot {
     carry?: string[];
     /** The monster is shot over a fence (combat `overFence`): the spot is taken only with the bow and enough arrows held or banked (rules.ts `bestSpot`). */
     shoot?: Shoot;
+    /** Taken only with the Dragonfire shield held or banked (rules.ts `bestSpot`), which `carry` then fetches. */
+    shield?: boolean;
+    /** The row of yield.ts, of the food figures and of the loot when it is not the task's: another monster of the same task. */
+    kind?: string;
     /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk knows no quest (`met`). */
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
@@ -407,6 +411,23 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         food: MEDIUM,
         bones: true,
         respawn: 60,
+    },
+    // The three adults of the room north-west of the gate (wiki/npcs/blue-dragon.md), aggressive: twice the Slayer XP of a baby and
+    // Dragon bones (wiki/skills/prayer.md). Their breath asks the Dragonfire shield.
+    {
+        key: 'blue dragons',
+        kind: 'adult blue dragons',
+        target: 'Blue dragon',
+        area: { x: 2900, z: 9800, radius: 10 },
+        bank: 'falador-west-bank',
+        minCombat: 110,
+        food: HARD,
+        item: DUSTY_KEY,
+        shield: true,
+        carry: [ANTI_DRAGON_SHIELD],
+        bones: true,
+        respawn: 60,
+        via: FALADOR_VIA,
     },
     {
         key: 'blue dragons',
@@ -1152,6 +1173,8 @@ export const TURAEL_KINDS: readonly string[] = [
 export const SLAYER_LOOT: Record<string, string[]> = {
     // Herb and secondary drops (the first herbs-only list), with the runes and coins of their tables.
     'black demons': ['Herb', 'Coins', 'Air rune', 'Chaos rune', 'Blood rune'],
+    // The hide of every one (three make a body, 5,250 Crafting XP), herbs, and runes in stacks (Nature x15).
+    'adult blue dragons': ['Dragonhide', 'Herb', 'Nature rune', 'Law rune'],
     basilisks: ['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune'],
     // The root (21/128) is the one ingredient of a Super strength potion that no shop sells.
     cockatrice: ['Herb', 'Limpwurt root'],
@@ -1213,9 +1236,10 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
  */
 export const slayerLoot = (
-    { key, area }: { key: string; area: { z: number } },
+    { key: task, kind, area }: { key: string; kind?: string; area: { z: number } },
     herblore: number,
 ): { loot: string[]; lootNear?: string[]; lootMakeRoom?: 'eat' } => {
+    const key = kind ?? task;
     const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
     const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
     // A fight waits for the drop of a kill for `loot`, never for `lootNear`: a kind with nothing else to take is not held up.

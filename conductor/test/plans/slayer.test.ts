@@ -234,7 +234,8 @@ const ALL_SPOTS = [
 ];
 const spotsOf = (plan: PlanDef) =>
     (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
-const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k && !sp.shoot)!;
+const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k && !sp.shoot && !sp.shield)!;
+const spotOfKind = (k: string) => ALL_SPOTS.find(sp => sp.kind === k) ?? spotOfKey(k);
 /** The spot shot at over a fence. */
 const ZOO = ALL_SPOTS.find(sp => sp.key === 'monkeys' && sp.shoot)!;
 /** In Morytania (the Tower's first floor), with Priest in Peril done. */
@@ -1956,7 +1957,8 @@ describe('the spot tables against the content', () => {
     test('one spot per task in the Slayer plans, banks and keys named', () => {
         const keys = ALL_SPOTS.map(s => s.key);
         // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones. Monkeys: the zoo's with a bow, else Karamja's.
-        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual(['monkeys', 'spiders']);
+        // Blue dragons: the adults with the Dragonfire shield, else the babies.
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual(['blue dragons', 'monkeys', 'spiders']);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
@@ -2023,7 +2025,10 @@ describe('a combat flag with nothing to fight (poison)', () => {
 });
 
 const wear = (task: string, pack: string[]) =>
-    paramsOf(vannaka, view({ task, pack, key: true, combat: 126, at: [2946, 3368] })).wear;
+    paramsOf(
+        vannaka,
+        view({ task, pack, key: true, combat: 126, at: [2946, 3368], bankItems: { 'Dragonfire shield': 0 } }),
+    ).wear;
 
 describe('settling a poisoned login (fixture poisoned-login)', () => {
     test('it settles only while a hit is fresh, and no more once the hits prove the poison', async () => {
@@ -2352,15 +2357,16 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     });
 
     test('every kind is a spot the plans fight', () => {
-        const keys = new Set(ALL_SPOTS.map(sp => sp.key));
+        const keys = new Set(ALL_SPOTS.map(sp => sp.kind ?? sp.key));
         for (const k of Object.keys(SLAYER_LOOT)) expect(keys.has(k), k).toBe(true);
     });
 
     test("every wanted item is in the monster's drop table, with a real chance", () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
-            for (const item of items) {
+            const drops = dropsOf(spotOfKind(k).target);
+            // The hide is dropped by every one: not in the table of chances.
+            for (const item of items.filter(i => i !== 'Dragonhide')) {
                 const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
                 expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
             }
@@ -2383,7 +2389,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            for (const d of dropsOf(spotOfKey(k).target))
+            for (const d of dropsOf(spotOfKind(k).target))
                 if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
                     expect(items, `${k} ${d.name}`).toContain(d.name);
         }
@@ -2392,8 +2398,9 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
-            for (const item of items) {
+            const drops = dropsOf(spotOfKind(k).target);
+            // The hide is dropped by every one: not in the table of chances.
+            for (const item of items.filter(i => i !== 'Dragonhide')) {
                 const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
                 expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
             }
@@ -2411,7 +2418,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            for (const d of dropsOf(spotOfKey(k).target))
+            for (const d of dropsOf(spotOfKind(k).target))
                 if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
                     expect(items, `${k} ${d.name}`).toContain(d.name);
         }
@@ -2420,7 +2427,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
         for (const [k, items] of Object.entries(SLAYER_LOOT)) {
             if (SCRIPTED.has(k)) continue;
-            const drops = dropsOf(spotOfKey(k).target);
+            const drops = dropsOf(spotOfKind(k).target);
             for (const item of items) {
                 const n = need(item);
                 if (!n) continue;
@@ -2486,6 +2493,47 @@ describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
     test('their Slayer levels are those of the content, their areas hold the spawns', () => {
         expect(spotOfKey('abyssal demons').slayer).toBe(85);
         expect(spotOfKey('nechryael').slayer).toBe(80);
+    });
+});
+
+const targetOf = (o: Opts) => bestSpot(chaeldarSpec.spots, view(o))!.target;
+
+describe('adult blue dragons with the Dragonfire shield', () => {
+    const TASK = {
+        task: 'Blue Dragons',
+        kills: 60,
+        combat: 126,
+        key: true,
+        fish: 20,
+        bankFish: 100,
+        prayer: { points: 80, level: 80 },
+    };
+    const SHIELD = 'Dragonfire shield';
+    const ROOM: [number, number] = [2901, 9801];
+
+    test('the shield held or banked chooses the adults, else the babies', () => {
+        expect(targetOf({ ...TASK, pack: [SHIELD] })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, worn: [SHIELD] })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 1 } })).toBe('Blue dragon');
+        expect(targetOf({ ...TASK, bankItems: { [SHIELD]: 0 } })).toBe('Baby blue dragon');
+        expect(targetOf({ ...TASK, combat: 100, pack: [SHIELD] })).toBe('Baby blue dragon');
+    });
+
+    test('a banked shield is fetched by the restock first, and worn in the fight', () => {
+        const banked = view({ ...TASK, bankItems: { [SHIELD]: 1, Lobster: 100 }, at: [2946, 3368] });
+        expect(chosen(chaeldar, banked)).toBe('restock');
+        const { withdraw } = paramsOf(chaeldar, banked) as { withdraw: Withdraw[] };
+        expect(withdraw.some(w => w.item === SHIELD)).toBe(true);
+        const there = view({ ...TASK, at: ROOM, pack: [SHIELD] });
+        expect(paramsOf(chaeldar, there)).toMatchObject({
+            target: 'Blue dragon',
+            wear: [SHIELD],
+            buryBones: true,
+            loot: expect.arrayContaining(['Dragonhide']),
+            flick: 'Protect from Melee',
+        });
+        // Worn, it is not fetched again.
+        expect(chosen(chaeldar, view({ ...TASK, at: ROOM, worn: [SHIELD] }))).toMatch(/^fight/);
     });
 });
 
@@ -2586,6 +2634,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             combat: 126,
             key: true,
             fish: 16,
+            bankItems: { 'Dragonfire shield': 0 },
         };
         expect(chosen(chaeldar, view({ ...babies, prayer: { points: 80, level: 80 } }))).not.toBe('reroll');
         expect(chosen(chaeldar, view({ ...babies, prayer: { points: 99, level: 99 } }))).toBe('reroll');
