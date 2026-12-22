@@ -9,6 +9,7 @@ import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
+import { walkOuts } from './walk-out';
 import type { StopCondition } from '../stop';
 import type { Sinks, TaskResult, TaskStatus } from '../task';
 import type { TickRateSource } from '../tick-rate';
@@ -114,6 +115,8 @@ export class PlanRun {
     readonly params: PlanParams;
     readonly emit: (event: Record<string, unknown>) => void;
     readonly say: (msg: string) => void;
+    /** The way out of each bank phase, learned from the run that follows it. */
+    readonly walkOuts = walkOuts();
     /** The bank as last seen open in any state the plan or a phase read: item name -> count. */
     readonly bankSeen: BankMemory;
     /** The bank as first seen open: the bank the plan started with, for the result's bankDelta. */

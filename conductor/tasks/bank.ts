@@ -39,7 +39,7 @@ const OPEN_FAIL_LIMIT = 3;
 /** How long the equips sent behind the last bank click get to show before they are sent again. */
 export const WEAR_BEHIND_WAIT_TICKS = 2;
 /** As far as `walkOut` may be: one client walk, which opens no doors. */
-const WALK_OUT_MAX_TILES = 40;
+export const WALK_OUT_MAX_TILES = 40;
 /** Walks to a far bank outlast the engine's default step timeout. */
 const STEP_TIMEOUT_MS = 300_000;
 /** One failed open changes nothing the watchdog sees: the open's wait, then withBank's close (a late-open wait and a second try). */

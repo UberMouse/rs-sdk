@@ -92,7 +92,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const ended = await runPhase(
                 run,
                 phase,
-                { params: () => keepKit(def, phase, s, v), state: s, at: selectedAt },
+                { params: () => run.walkOuts.begin(phase, keepKit(def, phase, s, v), s), state: s, at: selectedAt },
                 {
                     externalStop: st => stop.check(st),
                     now: stop.now,
@@ -100,6 +100,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 },
             );
             const { result } = ended;
+            const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
                 const cannot = await escapeRefusal(run, phase.name, ended);
@@ -137,7 +138,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             if (hurt) return finish(run, hurt);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing.
-            const after = await settlePhase(run, phase, stateOrNull(run));
+            const after = await settlePhase(run, phase, stateOrNull(run), walking);
             const nowhere = observes
                 ? rails.looked(phase.name, journalMoved)
                 : rails.acted({

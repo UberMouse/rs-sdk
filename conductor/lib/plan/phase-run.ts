@@ -80,8 +80,15 @@ function executeOptions(
     extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
-    // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories.
-    const watched = (d: Driver): Driver => watchBank(d, { ...run.bankSeen, observe: s => observe(run, s) });
+    // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories, and every
+    // send for the way out of a bank.
+    const watched = (d: Driver): Driver => ({
+        ...watchBank(d, { ...run.bankSeen, observe: s => observe(run, s) }),
+        send: action => {
+            run.walkOuts.sent(action, run.seen?.player ?? null);
+            return d.send(action);
+        },
+    });
     return {
         driver: watched(phaseRun.driver),
         sinks: phaseRun.sinks,

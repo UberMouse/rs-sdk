@@ -226,7 +226,12 @@ type End = { status: TaskStatus; reason: string; by?: string; code?: string };
  */
 export function progressSignature(
     s: BotWorldState,
-    { hp = true, skipItems = [], quests = false }: { hp?: boolean; skipItems?: number[]; quests?: boolean } = {},
+    {
+        hp = true,
+        pos = true,
+        skipItems = [],
+        quests = false,
+    }: { hp?: boolean; pos?: boolean; skipItems?: number[]; quests?: boolean } = {},
 ): string {
     const xp = totalXp(s);
     const p = s.player;
@@ -234,7 +239,7 @@ export function progressSignature(
         .filter(i => !skipItems.includes(i.id))
         .map(i => `${i.id}x${i.count}`)
         .join(',');
-    let base = `${xp}|${p?.worldX},${p?.worldZ},${p?.level}|${inv}`;
+    let base = `${xp}|${pos ? `${p?.worldX},${p?.worldZ},${p?.level}` : ''}|${inv}`;
     if (quests) base += `|${(s.questTab ?? []).map(q => `${q.name}:${q.colour}`).join(',')}`;
     return hp ? `${base}|${p?.hp}` : base;
 }

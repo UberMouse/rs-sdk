@@ -50,9 +50,17 @@ export async function settleXp(run: PlanRun): Promise<void> {
 /**
  * The world after a phase run once it stops changing (see `PlanDef.settle`), from `after`, the state read as the
  * run returned. Off the phase run: its driver reads none of these, so its recording and duration don't hold them.
+ * After a run that left the bot walking (`walking`, a bank's way out) the position is left out: it changes until the
+ * bot gets there, and waiting would stop it at the end of that click.
  */
-export async function settlePhase(run: PlanRun, p: Phase, after: BotWorldState | null): Promise<BotWorldState | null> {
+export async function settlePhase(
+    run: PlanRun,
+    p: Phase,
+    after: BotWorldState | null,
+    walking: boolean,
+): Promise<BotWorldState | null> {
     const { opts } = run;
+    const signature = walking ? (s: BotWorldState) => progressSignature(s, { hp: false, pos: false }) : idleSignature;
     if (!opts.nextTick || !(p.settle ?? run.def.settle ?? true)) return after;
     let prev = after;
     let reads = 0;
@@ -66,11 +74,11 @@ export async function settlePhase(run: PlanRun, p: Phase, after: BotWorldState |
         }
         reads++;
         observe(run, s);
-        const same = prev !== null && idleSignature(prev) === idleSignature(s);
+        const same = prev !== null && signature(prev) === signature(s);
         prev = s;
         if (same) break;
     }
-    const changed = (after && idleSignature(after)) !== (prev && idleSignature(prev));
+    const changed = (after && signature(after)) !== (prev && signature(prev));
     if (reads > 1 || changed) run.emit({ type: 'settle', phase: p.name, reads, changed });
     return prev;
 }
