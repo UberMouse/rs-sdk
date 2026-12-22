@@ -5,6 +5,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { buy, one, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
+import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
 
@@ -39,6 +40,19 @@ export default definePlan({
             one('Needle', 'Thread'),
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
             { maxFails: 3 },
+        ),
+        // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
+        // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
+        ...['Jug', 'Pot', 'Swordfish', 'Bucket'].map(item =>
+            phase(
+                items,
+                { drop: [{ item: `^${item}$`, count: 1 }] },
+                {
+                    name: `drop-${item.toLowerCase()}`,
+                    when: v => v.inv(item) > (item === 'Swordfish' ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    maxFails: 3,
+                },
+            ),
         ),
         // A travel outwalks what attacks on the way; the mining task fails the run on an attack.
         walk(
