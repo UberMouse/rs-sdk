@@ -1,4 +1,5 @@
-// The runes for Lost City's Lumbridge Teleport out of the Entrana dungeon (3 air, 1 earth, 1 law). No shop below Magic 66 sells a
+// The runes of one Lumbridge Teleport (3 air, 1 earth, 1 law). No route runs it: `lost-city` leaves by the Magic door.
+// No shop below Magic 66 sells a
 // Law rune (ice warriors drop them 7/128): Falador bank for food (the gear already worn stays on), Thurgo's ladder down, kill ice
 // warriors until one drops a Law rune, climb out, then Aubury's shop for the air and earth runes.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';

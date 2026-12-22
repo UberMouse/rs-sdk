@@ -1,5 +1,5 @@
 // Guards at Falador to Thieving 55, then Knights of Ardougne to 99, then on until 60k coins are banked.
-// Pack: Coins 1 + 24 fish (12 Salmon, 12 Trout) at most.
+// Pack: Coins, up to 24 fish (12 Salmon, 12 Trout) and up to 11 Bread.
 // Beside the knights it buys 11 Bread from the baker (stock 10, so over two visits) just before a restock or the last coin
 // run, which banks it:
 // one for Merlin's Crystal's beggar and ten for Death Plateau's Tenzing, so neither quest walks to Ardougne for bread.
@@ -28,7 +28,8 @@ const breadShort = (v: PlanView): number => BREAD - v.inv('Bread') - (v.bank('Br
 
 export default definePlan({
     name: 'thieving99',
-    description: 'Falador guards to 55, Ardougne knights to 99, then until 60k coins banked',
+    description:
+        'Falador guards to 55, Ardougne knights to 99, then until 60k coins banked, with 11 Bread for later quests',
     until: v => v.level('Thieving') >= 99 && v.inv('Coins') === 0 && (v.bank('Coins') ?? 0) >= 60000,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
