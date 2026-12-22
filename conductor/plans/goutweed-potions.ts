@@ -182,7 +182,8 @@ const brewableLeaves = (v: PlanView, p: Potion) =>
 /** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
 const finishing = (v: PlanView) => {
     const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
-    const banks = POTIONS.filter(p => herbLevel(v) >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
+    const level = herbLevel(v);
+    const banks = POTIONS.filter(p => level >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
     return banks >= xpForLevel(99) - xp;
 };
 const atLeast = (v: PlanView, n: number) => (finishing(v) ? 1 : n);

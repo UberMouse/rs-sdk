@@ -47,7 +47,9 @@ export function parseCli<T extends ParseArgsConfig['options']>(options: T, usage
 
 /** Skill by name, ignoring case (`--until level:woodcutting:15` vs the game's "Woodcutting"). */
 export function findSkill(state: BotWorldState, name: string): Skill | undefined {
-    return state.skills.find(k => k.name.toLowerCase() === name.toLowerCase());
+    const lower = name.toLowerCase();
+    // Most callers write the game's own spelling, and the plan lint asks this millions of times.
+    return state.skills.find(k => k.name === name) ?? state.skills.find(k => k.name.toLowerCase() === lower);
 }
 
 /** XP over every skill. */

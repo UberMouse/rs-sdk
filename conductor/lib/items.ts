@@ -1,8 +1,12 @@
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 
+const exact = new Map<string, RegExp>();
+
 /** A pattern for exactly this item name (case-insensitive), for names that come in as task params. */
 export function exactName(name: string): RegExp {
-    return new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    let re = exact.get(name);
+    if (!re) exact.set(name, (re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')));
+    return re;
 }
 
 /** How many items matching `pattern` the inventory holds, counting a stack as its size. By name alone, so an unstrung bow counts under the strung one's name. */
