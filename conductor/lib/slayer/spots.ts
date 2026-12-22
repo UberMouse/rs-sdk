@@ -1257,13 +1257,19 @@ const NATURE_TALISMAN = 'Nature talisman';
  */
 const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater demons', 'black demons'];
 /**
+ * For fire runes by Ring of dueling, which part 9 may craft in place of body runes: an emerald makes a ring, about 250 ticks by
+ * the model (not run yet) against the 2.8 a pickup takes (1,790 recorded within 2 tiles). A Slayer block to 99 drops about ten
+ * (the gem table, crawling hands' rings). As `lootNear`, so a full pack leaves them; every restock banks them (not in KEEP).
+ */
+export const RUNECRAFT_LOOT: string[] = ['Uncut emerald', 'Emerald', 'Emerald ring', 'Fire talisman'];
+/**
  * The loot of a kind at this Herblore level. Below 99 a herb is worth the 42 ticks a goutweed one costs (wiki/skills/herblore.md), so
  * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
  */
 export const slayerLoot = (
     { key: task, kind, area }: { key: string; kind?: string; area: { z: number } },
     herblore: number,
-): { loot: string[]; lootNear?: string[]; lootMakeRoom?: 'eat' } => {
+): { loot: string[]; lootNear: string[]; lootMakeRoom?: 'eat' } => {
     const key = kind ?? task;
     const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
     const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
@@ -1271,10 +1277,11 @@ export const slayerLoot = (
     const near = [
         ...(herblore < 99 && ASH_KINDS.includes(key) ? ['Ashes'] : []),
         ...(listed.length === 0 ? talisman : []),
+        ...RUNECRAFT_LOOT,
     ];
     return {
         loot: listed.length === 0 ? [] : [...listed, ...talisman],
-        ...(near.length > 0 && { lootNear: near }),
+        lootNear: near,
         ...(listed.includes('Herb') && { lootMakeRoom: 'eat' as const }),
     };
 };

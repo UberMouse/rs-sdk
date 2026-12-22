@@ -29,7 +29,7 @@ import { DRAGON_WEAPON } from '../../lib/melee-weapon';
 import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
-import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
+import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
     BRIMHAVEN_SPOTS,
@@ -370,7 +370,10 @@ describe('choosing the phase', () => {
         });
         expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
-        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: [], lootNear: ['Nature talisman'] });
+        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({
+            loot: [],
+            lootNear: ['Nature talisman', ...RUNECRAFT_LOOT],
+        });
     });
 
     test('with too few fish the restock is at the spot bank, with the spot bank as its area', () => {
@@ -2402,20 +2405,27 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
     const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
     test('herbs are taken, a fish eaten for room, until Herblore is 99; then nothing Herblore uses is', () => {
-        expect(lootOf('cockatrice', 98)).toEqual({ loot: ['Herb', 'Limpwurt root'], lootMakeRoom: 'eat' });
-        expect(lootOf('cockatrice', 99)).toEqual({ loot: [] });
+        expect(lootOf('cockatrice', 98)).toEqual({
+            loot: ['Herb', 'Limpwurt root'],
+            lootNear: RUNECRAFT_LOOT,
+            lootMakeRoom: 'eat',
+        });
+        expect(lootOf('cockatrice', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
         // No herb in the table: a full pack leaves coins and runes.
-        expect(lootOf('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends!, lootNear: ['Ashes'] });
+        expect(lootOf('pyrefiends', 80)).toEqual({
+            loot: SLAYER_LOOT.pyrefiends!,
+            lootNear: ['Ashes', ...RUNECRAFT_LOOT],
+        });
         // Ashes: from beside the bot and with a slot free only, and none once Herblore is 99.
-        expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes'] });
-        expect(lootOf('lesser demons', 99)).toEqual({ loot: [] });
-        expect(lootOf('hellhounds', 80)).toEqual({ loot: [] });
+        expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes', ...RUNECRAFT_LOOT] });
+        expect(lootOf('lesser demons', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
+        expect(lootOf('hellhounds', 80)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
         // The Nature talisman of the gem table: on the surface only.
         expect(slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, 99)).toEqual({
             loot: [],
-            lootNear: ['Nature talisman'],
+            lootNear: ['Nature talisman', ...RUNECRAFT_LOOT],
         });
     });
 
@@ -2510,6 +2520,20 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         for (const banked of ['Nature rune', 'Chaos rune', 'Death rune', 'Blood rune', 'Herb'])
             expect(all.has(banked) && !KEEP.includes(banked), banked).toBe(true);
         for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toEqual(KEEP);
+    });
+
+    test('emeralds and the Fire talisman are taken by every kind fought in melee, never for a bite, and banked', () => {
+        for (const sp of ALL_SPOTS) {
+            const { loot, lootNear } = slayerLoot(sp, 80);
+            expect(lootNear, sp.key).toEqual(expect.arrayContaining([...RUNECRAFT_LOOT]));
+            // `loot` is what a full pack eats a fish for
+            for (const item of RUNECRAFT_LOOT) expect(loot, sp.key).not.toContain(item);
+        }
+        // Whatever a bank stop of the block keeps, these are not in it.
+        for (const plan of [chaeldar, vannaka])
+            for (const p of plan.phases.filter(ph => ph.task.name === 'bank'))
+                for (const item of RUNECRAFT_LOOT) expect(p.keeps ?? [], p.name).not.toContain(item);
+        for (const item of RUNECRAFT_LOOT) expect(KEEP).not.toContain(item);
     });
 });
 
