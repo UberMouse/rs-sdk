@@ -2,8 +2,8 @@ import { z } from 'zod/v4';
 import type { NearbyNpc } from '../../sdk/types';
 import { FISH_WAIT_TICKS, countAny, fish, tileOf } from '../actions/fish';
 import { drop } from '../actions/drop';
-import { BEAT_DRY_TICKS, beat, beatIsDry, beatItems, type BeatProgress } from '../actions/tick3';
-import { log, type Op, wait } from '../core/op';
+import { BEAT_DRY_TICKS, beatItems, type BeatMemory, noteBeatsOver, timedBeat } from '../actions/tick3';
+import { log, type Op } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
@@ -11,7 +11,7 @@ import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { waitForRespawn } from '../lib/respawn';
-import { countItems, findSkill, ticksToSeconds, TICK_MS } from '../lib/util';
+import { countItems, ticksToSeconds, TICK_MS } from '../lib/util';
 
 interface Method {
     /** The spot option that starts this method. */
@@ -97,6 +97,11 @@ type MethodName = keyof typeof METHODS;
 const METHOD_NAMES = Object.keys(METHODS) as [MethodName, ...MethodName[]];
 
 const SPOT_NAME = /^fishing spot$/i;
+/**
+ * The NPC types a random event turns a spot into (macro_whirlpool_*, server content/pack/npc.pack). One keeps the
+ * spot's name, options and tile, and a few rolls on whirlpools destroy the rod or harpoon (fish_roll).
+ */
+const WHIRLPOOL_IDS = new Set([403, 404, 405, 406]);
 
 /**
  * The methods `tick3` works, each with the ticks between its beats. A harpoon click only rolls on the tick the
@@ -177,7 +182,7 @@ const Params = z
     });
 
 type FishingParams = z.infer<typeof Params>;
-interface FishingMemory {
+interface FishingMemory extends BeatMemory {
     /** The tick the bot first found no spot to fish, until it finds one again. */
     noSpotSinceTick: number | null;
     /** Idle ticks and the ones with a spot in view outside the area (diagnostic, lib/area-watch.ts). */
@@ -188,8 +193,6 @@ interface FishingMemory {
     active: MethodName | null;
     /** The spot the last tick3 beat clicked. */
     beatSpot: FishingMemory['fishing'];
-    /** The run of tick3 beats under way. */
-    beats: BeatProgress | null;
 }
 type Ctx = TaskContext<FishingParams, FishingMemory>;
 
@@ -223,11 +226,26 @@ function sameSpot(spots: NearbyNpc[], last: FishingMemory['fishing']): NearbyNpc
         : undefined;
 }
 
+/** The spot to fish among `spots`: `last` while it holds its tile (`held`), else the nearest. */
+function pickSpot(spots: NearbyNpc[], last: FishingMemory['fishing']) {
+    const held = sameSpot(spots, last);
+    return { spot: held ?? [...spots].sort((a, b) => a.distance - b.distance)[0], held: !!held };
+}
+
+/** Records the method being fished, logging a switch between `method` and `fallback`. */
+function* noteMethod(ctx: Ctx, kind: MethodName): Op<void> {
+    const mem = ctx.memory;
+    if (mem.active === kind) return;
+    if (mem.active !== null || kind !== ctx.params.method) yield* log(`fishing ${kind}`);
+    mem.active = kind;
+}
+
 /** A spot of method `kind` the bot can reach, wherever it is. */
 function ofMethod(kind: MethodName): (npc: NearbyNpc) => boolean {
     const m = METHODS[kind];
     return n =>
         SPOT_NAME.test(n.name) &&
+        !WHIRLPOOL_IDS.has(n.id) &&
         n.reachable !== false &&
         n.options.some(o => m.option.test(o)) &&
         n.options.some(o => m.otherOption.test(o));
@@ -289,6 +307,7 @@ export default defineTask({
         'With a small `area` the spot can be away from it for up to ~3.5 minutes per hop, and the task waits for it, failing ' +
         `("area depleted", naming a spot visible outside the area) only after ${ticksToSeconds(NO_SPOT_GIVE_UP_TICKS)} s with none. ` +
         'It also fails when the bait runs out. ' +
+        `With \`tick3\` it fails after ${BEAT_DRY_TICKS} ticks of beats with no XP, naming the last refusal. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
@@ -311,6 +330,7 @@ export default defineTask({
         active: null,
         beatSpot: null,
         beats: null,
+        beatsOver: false,
     }),
     // Fishing re-sends an interaction that would cancel auto-retaliate, so a bot under attack must not.
     guards: [underAttackGuard],
@@ -369,24 +389,26 @@ export default defineTask({
                 if (!picked || !items) return yield* waitForSpot(ctx);
                 const period = BEAT_PERIOD[picked.kind];
                 if (!period) return { fail: `tick3 has no beat for ${picked.kind}` };
-                const at = ctx.state().tick;
-                if (beatIsDry(ctx.memory, findSkill(ctx.state(), 'Fishing')?.experience ?? 0, at))
-                    return { fail: `no fish in ${BEAT_DRY_TICKS} ticks of tick3 beats` };
                 ctx.memory.noSpotSinceTick = null;
-                yield* beat(items, () => {
-                    const now = pickKind(ctx);
-                    if (!now) return null;
-                    // Stay with the spot clicked last while it holds its tile, or two at the same range trade places.
-                    const spot =
-                        sameSpot(now.spots, ctx.memory.beatSpot) ??
-                        now.spots.sort((a, b) => a.distance - b.distance)[0];
-                    const match = spot?.optionsWithIndex.find(o => METHODS[now.kind].option.test(o.text));
-                    if (!spot || !match) return null;
-                    ctx.memory.beatSpot = { index: spot.index, ...tileOf(spot) };
-                    const reason = `tick3: ${match.text} ${spot.name}`;
-                    return { type: 'interactNpc', npcIndex: spot.index, optionIndex: match.opIndex, reason };
+                yield* noteMethod(ctx, picked.kind);
+                return yield* timedBeat(ctx, {
+                    memory: ctx.memory,
+                    skill: 'Fishing',
+                    what: 'fish',
+                    period,
+                    items,
+                    click: () => {
+                        const now = pickKind(ctx);
+                        if (!now) return null;
+                        // Stay with the spot clicked last while it holds its tile, or two at the same range trade places.
+                        const { spot } = pickSpot(now.spots, ctx.memory.beatSpot);
+                        const match = spot?.optionsWithIndex.find(o => METHODS[now.kind].option.test(o.text));
+                        if (!spot || !match) return null;
+                        ctx.memory.beatSpot = { index: spot.index, ...tileOf(spot) };
+                        const reason = `tick3: ${match.text} ${spot.name}`;
+                        return { type: 'interactNpc', npcIndex: spot.index, optionIndex: match.opIndex, reason };
+                    },
                 });
-                yield* wait('tick3 beat', st => st.tick >= at + period, period * 2);
             },
         },
         {
@@ -394,6 +416,7 @@ export default defineTask({
             when: () => true,
             *run(ctx) {
                 const mem = ctx.memory;
+                if (ctx.params.tick3) yield* noteBeatsOver(mem);
                 const picked = pickKind(ctx);
                 if (!picked) {
                     mem.fishing = null;
@@ -402,18 +425,12 @@ export default defineTask({
                 // `spots` are all of one kind; a spot of an earlier kind returning replaces the current one at once.
                 const { kind, spots } = picked;
                 const m = METHODS[kind];
-                const last = mem.fishing;
                 // Still fishing the spot the last send started, if it hasn't moved: wait, don't recast.
-                const current = sameSpot(spots, last);
-                const spot = current ?? spots.sort((a, b) => a.distance - b.distance)[0];
+                const { spot, held: resume } = pickSpot(spots, mem.fishing);
                 if (!spot) return yield* waitForSpot(ctx);
                 mem.noSpotSinceTick = null;
-                if (mem.active !== kind) {
-                    if (mem.active !== null || kind !== ctx.params.method) yield* log(`fishing ${kind}`);
-                    mem.active = kind;
-                }
+                yield* noteMethod(ctx, kind);
                 // Cut off mid-wait (a guard, a stop): what the server is doing is unknown, so cast again.
-                const resume = !!current;
                 mem.fishing = null;
                 const caught = yield* fish(ctx, spot, m.option, m.fish, { resume });
                 const moves = ctx.streak('spotMoves');

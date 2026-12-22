@@ -435,6 +435,9 @@ describe('fishing: seenOutsideArea diagnostic', () => {
 const swordfish = (w: World, i: number, at: number) =>
     w.inv('Raw swordfish', i >= at ? 1 : 0, { id: 371 }).skill('Fishing', 99, i >= at ? 100 : 0);
 
+/** A swordfish's XP at tick 6, over `w`. */
+const fishAt6 = (w: World, i: number) => w.skill('Fishing', 99, i >= 6 ? 100 : 0);
+
 describe('fishing: tick3', () => {
     const HARPOON = ['Cage', 'Harpoon'];
     const kit = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).inv('Knife', 1).inv('Logs', 1);
@@ -490,6 +493,73 @@ describe('fishing: tick3', () => {
         });
         expect(logged(r)).toEqual(['no harpoon fishing spot available, waiting']);
         expect(r.result.status).toBe('done');
+    });
+
+    test('low HP mid-beat eats, then beats again', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.inv('Shrimps', 1).series(30, (w, i) => fishAt6(w.player({ hp: i === 1 ? 4 : 10 }), i)),
+            stops: xp(100),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(BEAT.length, BEAT.length + 1)).toEqual(['Eat Shrimps']);
+        expect(r.sends.slice(-BEAT.length)).toEqual(BEAT);
+    });
+
+    test('a level-up dialog mid-beat is cleared and the beats go on', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(30, (w, i) =>
+                i === 1 ? w.dialog({ options: ['Click here to continue'] }) : fishAt6(w, i),
+            ),
+            stops: xp(100),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('continue dialog');
+        expect(r.sends.slice(-BEAT.length)).toEqual(BEAT);
+    });
+
+    test('attacked mid-beat with auto-retaliate off, it fails with no further beat', async () => {
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
+        });
+        expect(r.result.reason).toStartWith('interrupt:under-attack:');
+        expect(r.sends).toEqual([...BEAT, ...BEAT, ...BEAT]);
+    });
+
+    test('a plain wait ends as soon as its spot turns whirlpool', async () => {
+        const whirlpool = base.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, id: 404, options: NET_OPTIONS });
+        const r = await simulate(fishing, { timeline: shore.series(10, (w, i) => (i >= 3 ? whirlpool.tick(i) : w)) });
+        expect(logged(r)[0]).toBe('fishing spot (3086,3228) moved away');
+        expect(r.sends).toEqual([NET]);
+    });
+
+    test('a spot turned whirlpool is not clicked again', async () => {
+        const whirlpool = kit.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, id: 404, options: HARPOON });
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(20, (w, i) => (i >= 2 ? fishAt6(whirlpool.tick(i), i) : w)),
+            stops: xp(100),
+        });
+        expect(r.sends.filter(s => s === 'tick3: Harpoon Fishing spot')).toHaveLength(2);
+        expect(logged(r)).toEqual(['no harpoon fishing spot available, waiting']);
+    });
+
+    test('with the Logs gone it says so once and fishes the plain way', async () => {
+        const noLogs = world()
+            .skill('Fishing', 99, 0)
+            .inv('Harpoon', 1, { id: 311 })
+            .inv('Knife', 1)
+            .npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: HARPOON });
+        const r = await simulate(fishing, {
+            params,
+            timeline: pier.series(20, (w, i) => (i >= 2 ? fishAt6(noLogs.tick(i), i) : w)),
+            stops: xp(100),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.at(-1)).toBe('Harpoon Fishing spot');
+        expect(logged(r)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
     });
 
     test('beats with no fish for long fail the run', async () => {

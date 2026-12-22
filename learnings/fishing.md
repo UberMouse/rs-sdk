@@ -107,3 +107,9 @@ if (drift > MAX_DRIFT) {
 
 `fishing` with `tick3: true` (a knife and a plain Logs in the pack): see
 [fletching.md](fletching.md#3-tick-gathering-the-knife-on-a-log-sets-the-skill-clock).
+
+## Whirlpools (random event)
+
+A server with random events on can turn a spot into a whirlpool (NPC ids 403-406) that keeps the name, options and
+tile; rolls on whirlpools destroy the rod or harpoon (`server/content` `scripts/macro events/`, fish_roll). The
+`fishing` task skips those ids.

@@ -201,6 +201,68 @@ describe('woodcutting: tick3', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.sends).toEqual([...BEAT, 'Chop down Willow']);
+        expect(logged(r)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
+    });
+
+    test('low HP mid-beat eats, then beats again', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow
+                .inv('Shrimps', 1)
+                .series(30, (w, i) => w.player({ hp: i === 1 ? 4 : 10 }).skill('Woodcutting', 99, i >= 6 ? 67 : 0)),
+            stops: xp(67),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(0, 9)).toEqual([...BEAT, 'Eat Shrimps', ...BEAT]);
+    });
+
+    test('a level-up dialog mid-beat is cleared and the beats go on', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(30, (w, i) => {
+                if (i === 1) return w.dialog({ options: ['Click here to continue'] });
+                return w.skill('Woodcutting', 99, i >= 6 ? 67 : 0);
+            }),
+            stops: xp(67),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(0, 9)).toEqual([...BEAT, 'continue dialog', ...BEAT]);
+    });
+
+    test('attacked mid-beat with auto-retaliate off, it fails with no further beat', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow
+                .autoRetaliate(false)
+                .series(10, (w, i) =>
+                    i >= 1
+                        ? w
+                              .player({ inCombat: true })
+                              .npc('Goblin', 3222, 3219, { attacking: true, inCombat: true, combatLevel: 2 })
+                        : w,
+                ),
+        });
+        expect(r.result.reason).toStartWith('interrupt:under-attack:');
+        expect(r.sends).toEqual(BEAT);
+    });
+
+    test("the dry failure names a can't-reach answer to a beat", async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(3, (w, i) => (i >= 1 ? w.message("I can't reach that!") : w)),
+        });
+        expect(r.result.reason).toEndWith("(last refused: I can't reach that!)");
+    });
+
+    test('the dry failure names what was refused', async () => {
+        const r = await simulate(woodcutting, {
+            params,
+            timeline: willow.series(2),
+            respond: a => (a.type === 'interactLoc' ? { success: false, message: 'out of the scene' } : undefined),
+        });
+        expect(r.result.reason).toBe(
+            'chop: no willow logs in 600 ticks of tick3 beats (last refused: out of the scene)',
+        );
     });
 
     test('beats with no XP for long fail the run', async () => {

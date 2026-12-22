@@ -1,7 +1,7 @@
 // What every task that works the nearest tree, rock or plant shares: which one to take, the walk back to the area, the
 // wait for a respawn, and the watchdog and fail rules around them. The task says what a target is and how to take one.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
-import type { BeatProgress } from '../actions/tick3';
+import type { BeatMemory } from '../actions/tick3';
 import { log, type Op } from '../core/op';
 import { type Area, inArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from './area';
 import { type AreaWatch, areaWatchReport, newAreaWatch, outsideSighting } from './area-watch';
@@ -10,13 +10,11 @@ import { waitForRespawn } from './respawn';
 import type { FailStreak, PhraseStreak } from './streak';
 import type { Outcome, Step, TaskContext } from './task';
 
-export interface GatherMemory {
+export interface GatherMemory extends BeatMemory {
     /** The tick the bot first found nothing to work, until it finds something again. */
     noneSinceTick: number | null;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
-    /** The run of tick3 beats under way (woodcutting's `tick3`; actions/tick3.ts). */
-    beats: BeatProgress | null;
 }
 
 type Params = { area?: Area | undefined };
@@ -60,13 +58,20 @@ export function* counted(
     return streak.miss(ctx, r.message);
 }
 
+const targetsIn = (locs: readonly NearbyLoc[], isTarget: (loc: NearbyLoc) => boolean, area: Area | undefined) =>
+    locs.filter(l => isTarget(l) && inArea(area, l));
+
+/** The nearest of `locs` that is a target inside the area: the one a gathering task takes. */
+export const nearestTarget = (
+    locs: readonly NearbyLoc[],
+    isTarget: (loc: NearbyLoc) => boolean,
+    area: Area | undefined,
+): NearbyLoc | undefined => targetsIn(locs, isTarget, area).sort((a, b) => a.distance - b.distance)[0];
+
 /** The fields of a gathering task's `defineTask`, and its steps after the ones that handle a full inventory. */
 export function gathering<P extends Params>(spec: GatherSpec<P>) {
     // Only targets inside the area, or return-to-area and the take would trade the bot back and forth.
-    const inReach = (params: P, locs: readonly NearbyLoc[]) => {
-        const isTarget = spec.isTarget(params);
-        return locs.filter(l => isTarget(l) && inArea(params.area, l));
-    };
+    const inReach = (params: P, locs: readonly NearbyLoc[]) => targetsIn(locs, spec.isTarget(params), params.area);
     const waitForOne = (ctx: Ctx<P>): Op<Outcome> => {
         const { params, memory } = ctx;
         const target = spec.target(params);
@@ -87,7 +92,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         name: spec.step,
         when: () => true,
         *run(ctx) {
-            const nearest = inReach(ctx.params, ctx.state().nearbyLocs).sort((a, b) => a.distance - b.distance)[0];
+            const nearest = nearestTarget(ctx.state().nearbyLocs, spec.isTarget(ctx.params), ctx.params.area);
             if (spec.before) yield* spec.before(ctx);
             if (!nearest) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
             ctx.memory.noneSinceTick = null;
@@ -96,7 +101,12 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
     };
     return {
         task: {
-            memory: (): GatherMemory => ({ noneSinceTick: null, areaWatch: newAreaWatch(), beats: null }),
+            memory: (): GatherMemory => ({
+                noneSinceTick: null,
+                areaWatch: newAreaWatch(),
+                beats: null,
+                beatsOver: false,
+            }),
             diagnostics: (ctx: Ctx<P>) => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
             // Working a loc cancels auto-retaliate, so a bot under attack must not touch one.
             guards: [underAttackGuard],

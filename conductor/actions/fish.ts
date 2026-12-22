@@ -65,7 +65,8 @@ export function* fish(
     const home = tileOf(spot);
     const here = (s: BotWorldState) => {
         const n = s.nearbyNpcs.find(x => x.index === spot.index);
-        if (!n) return false;
+        // A whirlpool (random event) takes the spot's index and tile but not its type, and drops the interaction.
+        if (!n || n.id !== spot.id) return false;
         const t = tileOf(n);
         return t.x === home.x && t.z === home.z;
     };

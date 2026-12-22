@@ -2,15 +2,15 @@ import { z } from 'zod/v4';
 import type { NearbyLoc } from '../../sdk/types';
 import { CHOP_OPTION, CHOP_WAIT_TICKS, chop } from '../actions/chop';
 import { drop } from '../actions/drop';
-import { BEAT_DRY_TICKS, beat, beatIsDry, beatItems } from '../actions/tick3';
-import { type Op, wait } from '../core/op';
-import { AreaSchema, inArea, refuseArea } from '../lib/area';
-import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { BEAT_DRY_TICKS, beatItems, noteBeatsOver, timedBeat } from '../actions/tick3';
+import type { Op } from '../core/op';
+import { AreaSchema, refuseArea } from '../lib/area';
+import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
 import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { countItems, findSkill, TICK_MS } from '../lib/util';
+import { countItems, TICK_MS } from '../lib/util';
 
 // Each tree drops exactly one log item; dropping by that exact name keeps other *logs items safe.
 const TREES = {
@@ -70,25 +70,28 @@ function choppable({ tree }: WoodcuttingParams): (loc: NearbyLoc) => boolean {
     return t => pattern.test(t.name) && t.reachable === true && t.options.some(o => CHOP_OPTION.test(o));
 }
 
+/**
+ * The roll is 2 ticks after the click lands; the next beat goes the tick after it. A beat a tick late falls back
+ * to the plain chop rate for that roll.
+ */
+const BEAT_PERIOD = 3;
+
 /** One tick3 beat on the nearest tree (actions/tick3.ts). */
 function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatItems>>): Op<Outcome> {
-    const at = ctx.state().tick;
-    if (beatIsDry(ctx.memory, findSkill(ctx.state(), 'Woodcutting')?.experience ?? 0, at))
-        return { fail: `no ${ctx.params.tree} logs in ${BEAT_DRY_TICKS} ticks of tick3 beats` };
-    const isChoppable = choppable(ctx.params);
-    yield* beat(items, () => {
-        const tree = ctx
-            .state()
-            .nearbyLocs.filter(t => isChoppable(t) && inArea(ctx.params.area, t))
-            .sort((x, y) => x.distance - y.distance)[0];
-        const op = tree?.optionsWithIndex.find(o => CHOP_OPTION.test(o.text));
-        if (!tree || !op) return null;
-        const reason = `tick3: ${op.text} ${tree.name}`;
-        return { type: 'interactLoc', x: tree.x, z: tree.z, locId: tree.id, optionIndex: op.opIndex, reason };
+    return yield* timedBeat(ctx, {
+        memory: ctx.memory,
+        skill: 'Woodcutting',
+        what: `${ctx.params.tree} logs`,
+        period: BEAT_PERIOD,
+        items,
+        click: () => {
+            const tree = nearestTarget(ctx.state().nearbyLocs, choppable(ctx.params), ctx.params.area);
+            const op = tree?.optionsWithIndex.find(o => CHOP_OPTION.test(o.text));
+            if (!tree || !op) return null;
+            const reason = `tick3: ${op.text} ${tree.name}`;
+            return { type: 'interactLoc', x: tree.x, z: tree.z, locId: tree.id, optionIndex: op.opIndex, reason };
+        },
     });
-    // The roll is 2 ticks after the click lands; the next beat goes the tick after it. A beat a tick late falls
-    // back to the plain chop rate for that roll.
-    yield* wait('tick3 beat', st => st.tick >= at + 3, 6);
 }
 
 const trees = gathering<WoodcuttingParams>({
@@ -102,6 +105,7 @@ const trees = gathering<WoodcuttingParams>({
     *take(ctx, tree) {
         const items = ctx.params.tick3 ? beatItems(ctx.state()) : null;
         if (items) return yield* beatTree(ctx, items);
+        if (ctx.params.tick3) yield* noteBeatsOver(ctx.memory);
         return yield* counted(ctx, CHOP_FAILS, 'chop', yield* chop(ctx, tree, TREES[ctx.params.tree].logs));
     },
 });
@@ -112,6 +116,7 @@ export default defineTask({
         'Chops the nearest tree of one kind, repeating until stopped. ' +
         `When every tree in reach is a stump it waits up to ${(NO_TREE_GIVE_UP_TICKS * TICK_MS) / 60_000} min for respawns, then fails ` +
         '"area depleted: no reachable <tree> in radius N for Ns" with `area`, "no reachable <tree> nearby for Ns" without. ' +
+        `With \`tick3\` it also fails after ${BEAT_DRY_TICKS} ticks of beats with no XP, naming the last refusal. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
