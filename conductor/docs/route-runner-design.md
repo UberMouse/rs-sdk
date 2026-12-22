@@ -105,7 +105,8 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
    `bank` task, nearest bank) first so `bank()` is defined; the route keeps that bank record and hands it to legs.
    Where no bank is within reach (preflight refusal, a walk that fails, an open that fails: Karamja, mid Troll
    Stronghold) the route goes on with the bank unread, and opens it before the next leg that reads it (not from the
-   tile it was refused on). Any other failure of the open stops the route, and the `--until` ticks running out during
+   tile it was refused on). A bot restarted while something attacks it is first got clear: a town teleport the pack
+   can cast, else the end-of-run safety step (`lib/epilogue.ts`, never logging out), and the open tried once more. Any other failure of the open stops the route, and the `--until` ticks running out during
    it is a `cap`. While the bank is unread, a route predicate (leg `until`, `requires`, prep `until`) is decided only
    if it answers the same for an empty bank and for one holding a huge count of everything. One that does not is never
    guessed: the route opens the bank before it runs, skips or ends anything on it (after a leg or prep run too), and

@@ -143,6 +143,36 @@ describe('openRouteBank', () => {
         });
     });
 
+    test('a restart under attack gets clear and then reads the bank; still attacked, the route stops', async () => {
+        const hit = atBooth
+            .npc('Goblin', AREA.x + 1, AREA.z, { inCombat: true, attacking: true, combatLevel: 2 })
+            .player({ at: AREA, inCombat: true })
+            .build();
+        const attempt = async (clears: boolean) => {
+            let at = hit;
+            const escaped: (string | undefined)[] = [];
+            const opened = await openRouteBank({
+                state: () => at,
+                stops: [],
+                escape: async refused => {
+                    escaped.push(refused.code);
+                    if (clears) at = atBooth.build();
+                },
+                run: async (params, stops, observe) => {
+                    const driver = new Watched([at], { react: bankReact(BANKED) }, observe);
+                    return (await simulate(bank, { params, driver, stops })).result;
+                },
+            });
+            return { opened, escaped };
+        };
+        const clear = await attempt(true);
+        expect(clear.escaped).toEqual(['under-attack']);
+        expect('bank' in clear.opened && clear.opened.bank.get('Coins')).toBe(500);
+        const stuck = await attempt(false);
+        expect(stuck.escaped).toEqual(['under-attack']);
+        expect(stuck.opened).toMatchObject({ status: 'failed', reason: expect.stringContaining('in combat at') });
+    });
+
     test("the bank trip gets the route's ticks stops only", async () => {
         const { given } = await open(atBooth.build(), true, [
             { kind: 'ticks', ticks: 500 },

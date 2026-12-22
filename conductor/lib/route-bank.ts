@@ -1,7 +1,8 @@
 // The route's bank open (conductor/docs/route-runner-design.md, `--route` step 2): when a pending leg's predicates
 // read the bank, the `bank` task runs before selection, depositing nothing, and the route takes the bank as seen open
 // from then on (RouteDeps.bank). With no bank within reach the route goes on without the record and opens it again
-// before the next leg or predicate that needs it. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
+// before the next leg or predicate that needs it. A bot restarted while something attacks it is first got clear
+// (`escape`) and the bank opened again. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
 import type { BotWorldState } from '../../sdk/types';
 import { bankMemory } from './bank-memory';
 import { NO_BANK_REACHED } from './banks';
@@ -40,20 +41,30 @@ export type RouteBankOpen =
  * Opens the bank once and reads it: `run` runs the `bank` task with `params` and `stops`, handing `observe` every state
  * it reads. A run that ends without the bank seen open (refused, failed, cut by a stop) is the reason the route stops,
  * unless it failed for want of a bank within reach (Karamja, mid Troll Stronghold): the legs there may well need none,
- * and the route reads it again before a later leg that does (RouteDeps.openBank).
+ * and the route reads it again before a later leg that does (RouteDeps.openBank). A run refused because the bot is
+ * under attack (a restart mid-fight) is followed by `escape`, lib/epilogue.ts live, and tried once more: still
+ * attacked, the route stops.
  */
 export async function openRouteBank(o: {
     state(): BotWorldState | null;
     /** The route's `--until` ticks: the bank trip counts against it. */
     stops: StopCondition[];
     run(params: unknown, stops: StopCondition[], observe: (s: BotWorldState) => void): Promise<TaskResult>;
+    /** Deal with the attacker or get out of its reach, using what the pack holds. */
+    escape?(refused: TaskResult): Promise<unknown>;
 }): Promise<RouteBankOpen> {
     const memory = bankMemory();
-    const result = await o.run(
-        bankOpenParams(o.state()),
-        o.stops.filter(c => c.kind === 'ticks'),
-        s => void memory.observe(s),
-    );
+    const open = () =>
+        o.run(
+            bankOpenParams(o.state()),
+            o.stops.filter(c => c.kind === 'ticks'),
+            s => void memory.observe(s),
+        );
+    let result = await open();
+    if (result.code === 'under-attack' && o.escape) {
+        await o.escape(result);
+        result = await open();
+    }
     const bank = memory.counts();
     if (result.status === 'done' && bank) return { bank, result };
     const capped = o.stops.some(c => c.kind === 'ticks' && result.reason === `reached ${describeStop(c)}`);

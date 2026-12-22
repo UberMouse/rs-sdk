@@ -33,6 +33,7 @@
 import './local/clock/run';
 import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
+import type { BotWorldState } from '../sdk/types';
 import { waitForLiveClient, runScript } from '../sdk/runner';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
@@ -46,6 +47,7 @@ import {
     type Epilogue,
     type SafeTracker,
     trackSafeSpot,
+    escapeSpell,
     withEpilogueResult,
 } from './lib/epilogue';
 import {
@@ -1055,44 +1057,58 @@ async function openBankOnce(
 ): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
     let bankRun: LiveRun | null = null;
+    const runTask = async (
+        def: typeof task,
+        params: unknown,
+        runStops: StopCondition[],
+        observe?: (s: BotWorldState) => void,
+    ) => {
+        const live = openLiveRun(sdk, {
+            dir,
+            task: def.name,
+            bot: botName,
+            params,
+            stops: runStops,
+            tickRate: rate,
+            print,
+            warn,
+        });
+        current = live;
+        bankRun = live;
+        const unwatch = observe && sdk.onStateUpdate(observe);
+        try {
+            live.append(sourceEvent(null));
+            return await executeTask(def, {
+                driver: live.driver,
+                sinks: live.sinks,
+                botName,
+                runId: live.runId,
+                logFile: live.logFile,
+                rawParams: params,
+                stops: runStops,
+                tickRate: rate,
+            });
+        } finally {
+            unwatch?.();
+            try {
+                live.close();
+            } finally {
+                current = null;
+            }
+        }
+    };
     const opened = await openRouteBank({
         state: () => sdk.getState(),
         stops: routeStops,
-        run: async (params, bankStops, observe) => {
-            const live = openLiveRun(sdk, {
-                dir,
-                task: task.name,
-                bot: botName,
-                params,
-                stops: bankStops,
-                tickRate: rate,
-                print,
-                warn,
-            });
-            current = live;
-            bankRun = live;
-            const unwatch = sdk.onStateUpdate(observe);
-            try {
-                live.append(sourceEvent(null));
-                return await executeTask(task, {
-                    driver: live.driver,
-                    sinks: live.sinks,
-                    botName,
-                    runId: live.runId,
-                    logFile: live.logFile,
-                    rawParams: params,
-                    stops: bankStops,
-                    tickRate: rate,
-                });
-            } finally {
-                unwatch();
-                try {
-                    live.close();
-                } finally {
-                    current = null;
-                }
-            }
+        // Out by a teleport the pack can cast, which lands near a bank; the epilogue deals with what still attacks.
+        // Not to be left: the route goes on from where the bot gets to.
+        escape: async refused => {
+            const s = sdk.getState();
+            const spell = s && escapeSpell(s);
+            if (spell) journalLeg('bank open escape', await runTask(await loadTask('teleport'), { spell }, []));
+            await withEpilogue(sdk, refused, safe, e => bankRun?.append(e), print, false, false);
         },
+        run: (params, bankStops, observe) => runTask(task, params, bankStops, observe),
     });
     journalLeg('bank open', opened.result);
     if ('status' in opened) await withEpilogue(sdk, opened.result, safe, e => bankRun?.append(e), print);
