@@ -7,7 +7,7 @@ import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/me
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
-import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
+import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
@@ -108,18 +108,6 @@ export default defineRoute({
             until: haveWeapon,
             maxTicks: 4_000, // est 1,500
         },
-        // fletch-arrows (part 4) made them: Lowe's, on the way to the chickens, only when Hickton's shelf was too short for it.
-        {
-            name: 'ghast-arrows',
-            plan: 'ghast-arrows',
-            // not once the quest has begun: the stock plan banks the pack, the quest's items with it
-            until: v =>
-                natureBegun(v) ||
-                // the Iron arrows of ranged-prep make up the rest
-                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL * (2 / 3) ||
-                v.level('Ranged') >= 50,
-            maxTicks: 3_000,
-        },
         {
             name: 'ranged-prep',
             plan: 'ranged-prep',
@@ -134,6 +122,17 @@ export default defineRoute({
             ],
             until: v => v.level('Ranged') >= 40,
             maxTicks: 3_000, // est 995
+        },
+        // fletch-arrows (part 4) made the Steel and ranged-prep leaves some of its Iron: Lowe's, on the way to the barrier, for
+        // what they left short. Before Nature Spirit, whose prep banks the coins.
+        {
+            name: 'ghast-arrows',
+            plan: 'ghast-arrows',
+            // not once the quest has begun: the stock plan banks the pack, the quest's items with it
+            until: v => natureBegun(v) || ghastArrowsOwned(v),
+            // Lowe sold short: the hunt goes on with what there is
+            enough: () => true,
+            maxTicks: 3_000,
         },
         {
             name: 'nature-spirit',

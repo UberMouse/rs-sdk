@@ -2,7 +2,7 @@
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, predicateReadsBank, routeView } from '../lib/route';
-import type { PlanDef, PlanView } from '../lib/plan';
+import type { PlanDef } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
@@ -22,7 +22,7 @@ import {
     slayerHp,
 } from '../plans/lib/ironman';
 import { STEEL_ARROWS } from '../plans/fletch-arrows';
-import { GHAST_STEEL } from '../plans/ghast-arrows';
+import { GHAST_IRON, GHAST_STEEL } from '../plans/ghast-arrows';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
@@ -389,17 +389,27 @@ test('Death Plateau starts with no more coins than it was written for: its dice 
     expect(prep.until(view(rich.quests({ death: 'started' })))).toBe(true);
 });
 
-/** A view at 399 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
-const shortOfSteel = (stage: string) =>
-    ({ quest: () => stage, inv: () => 399, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
+const arrowsBanked = (iron: number, steel: number, mithril = 0) => ({
+    'Iron arrow': iron,
+    'Steel arrow': steel,
+    'Mithril arrow': mithril,
+});
+const arrowsNeeded = (ranged: number, banked: Record<string, number>, quests: { druidspirit?: 'started' } = {}) =>
+    !met('ghast-arrows', at(afterPart5(), 'Ranged', ranged).quests(quests), banked);
 
 describe('ghast arrows', () => {
-    test('a restart in Nature Spirit does not shop: the stock plan would bank the quest items', () => {
-        expect(specs.get('ghast-arrows')!.until(shortOfSteel('started'))).toBe(true);
-        expect(specs.get('ghast-arrows')!.until(shortOfSteel('none'))).toBe(false);
+    test('Iron below Ranged 50, and Steel or Mithril for the levels after', () => {
+        expect(arrowsNeeded(40, arrowsBanked(GHAST_IRON, GHAST_STEEL))).toBe(false);
+        expect(arrowsNeeded(40, arrowsBanked(GHAST_IRON - 1, GHAST_STEEL))).toBe(true);
+        expect(arrowsNeeded(40, arrowsBanked(GHAST_IRON, GHAST_STEEL - 1))).toBe(true);
+        expect(arrowsNeeded(40, arrowsBanked(GHAST_IRON, 450, 150))).toBe(false);
+        expect(arrowsNeeded(50, arrowsBanked(0, GHAST_STEEL))).toBe(false);
     });
-    test("fletch-arrows' own leave nothing to buy", () => {
-        expect(met('ghast-arrows', at(afterPart5(), 'Ranged', 1), { 'Steel arrow': GHAST_STEEL })).toBe(true);
+    test('a restart in Nature Spirit does not shop: the stock plan would bank the quest items', () => {
+        expect(arrowsNeeded(40, arrowsBanked(0, 0))).toBe(true);
+        expect(arrowsNeeded(40, arrowsBanked(0, 0), { druidspirit: 'started' })).toBe(false);
+    });
+    test("fletch-arrows' own leave no Steel to buy", () => {
         expect(STEEL_ARROWS).toBe(GHAST_STEEL);
     });
 });
