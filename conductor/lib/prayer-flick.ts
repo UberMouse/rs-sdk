@@ -64,6 +64,9 @@ export const FLICK_END_PASSES = 3;
 /** The tick each run's flick last fired on, keyed by the run's params object (the one `guardsFor` and the steps share). */
 const lastFired = new WeakMap<object, number>();
 
+/** Whether a flick of `key` fired on `tick`: its clicks and the attack after them fill the tick's packets. */
+export const flickedOn = (key: object, tick: number): boolean => lastFired.get(key) === tick;
+
 /** The tick each run's last flick click was sent on: later than `lastFired` when the clicks straddled a tick. */
 const lastClicked = new WeakMap<object, number>();
 

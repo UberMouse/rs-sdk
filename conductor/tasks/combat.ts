@@ -7,6 +7,7 @@ import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, flickAhead, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
+import { specialGuard } from '../lib/special';
 import { pickup } from '../actions/pickup';
 import { log, type Op, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
@@ -299,10 +300,11 @@ export default defineTask({
     // No re-attack on a Magic run (it would replace the manual cast) nor with an eat due, the task's or the low-HP
     // guard's (any food, its own line): the attack would hold the eat back a tick.
     guardsFor: p => {
-        if (!p.flick) return [];
+        const special = p.special ? [specialGuard(p)] : [];
+        if (!p.flick) return special;
         const reattack = (s: BotWorldState) =>
             p.skill !== 'Magic' && !wantsToEat(s, p) && !(lowForAttackers(s) && findFood(s));
-        return [prayerFlickGuard(p.prayers, p, p.flick, { reattack })];
+        return [prayerFlickGuard(p.prayers, p, p.flick, { reattack }), ...special];
     },
     memory: (): CombatMemory => ({
         setupWarnings: [],

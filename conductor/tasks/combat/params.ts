@@ -548,6 +548,13 @@ export const Params = z
                     'name the protection first. Each flick ends by attacking the NPC being fought again in the same tick (a prayer click drops the combat target; not for Magic or with an eat due), or a pending loot take by sending it again. ' +
                     'Left alone while a dialog or interface is open.',
             ),
+        special: z
+            .boolean()
+            .default(false)
+            .describe(
+                "Use the wielded weapon's special attack whenever its energy is back and the target has the hitpoints left to be worth it " +
+                    '(Dragon dagger, longsword and mace: 25% each, one every 125 ticks). Any other weapon fights on without.',
+            ),
         keepPrayersOn: z
             .boolean()
             .default(false)
