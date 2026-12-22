@@ -4,8 +4,9 @@
 // The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, buy, one, orShark, walk } from '@conductor/plans/lib/phases';
+import { buy, one, orShark, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
+import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
@@ -61,11 +62,16 @@ export default definePlan({
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
             { maxFails: 3 },
         ),
-        bankAt(
-            'make-room',
-            seersBank,
-            { keep: PACK, take: orShark('Swordfish', CROWDED_FOOD) },
-            v => v.inv('Coal') < COAL_WANTED && crowded(v),
+        // The food is deposited by name (the kit is otherwise kept) and drawn again, fewer.
+        phase(
+            bank,
+            {
+                area: seersBank,
+                depositAllExcept: PACK,
+                deposit: [{ item: 'Swordfish' }],
+                withdraw: orShark('Swordfish', CROWDED_FOOD),
+            },
+            { name: 'make-room', when: v => v.inv('Coal') < COAL_WANTED && crowded(v) && v.inv('Swordfish') > 0 },
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.

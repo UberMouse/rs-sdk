@@ -50,6 +50,7 @@ describe('teleport kit', () => {
             expect(kept).not.toContain(gone);
 
         const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
+        expect(makeRoom.params).toMatchObject({ deposit: [{ item: 'Swordfish' }] });
         expect(makeRoom.when!(coalPack(7))).toBe(true);
         expect(makeRoom.when!(coalPack(8))).toBe(false);
     });
