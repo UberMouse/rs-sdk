@@ -28,21 +28,21 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | opening-coins (knights, 5,700 to 65,000) | 3,597 | measured: c6fresh1 2026-12-22T18-03-02-573Z; 17.0 coins a tick stealing, stuns in 6% of tries, and 112 ticks of banking |
 | fm-wc-99 | 5,381 | measured: c6fresh1 live, 2026-12-22T18-15-18-932Z, before the plan banked Ashes |
 | knights-sword and preps | 1,351 | measured: c6fresh1 live, 2026-12-22T18-10-36-210Z |
-| elemental-workshop and preps | 1,004 | measured: c6fresh1 live, 2026-12-22T18-11-32-980Z |
+| elemental-workshop and preps | 1,058 | measured: c6fresh1 live, 2026-12-22T18-11-32-980Z, with its 386 ticks for 10 coal put at the mean, 440 (Bronze pickaxe, Mining 38: 427 ± 122 by the server's roll, and the walks) |
 | merlins-crystal and prep | 1,620 | measured: c6fresh1 live, 2026-12-22T18-11-47-027Z |
 | holy-grail and prep | 2,431 | measured: c6fresh1 live, 2026-12-22T18-13-30-355Z |
 | magic-to-66 and the Guild visit for the teleport runes | 2,812 | measured: c6fresh1 live, 2026-12-22T17-54-04-789Z and 17-54-59-173Z |
-| lost-city, with two spare staffs | 1,185 | measured: c6fresh1 live, 2026-12-22T18-22-39-662Z |
 | yew-kit | 506 | measured: c6fresh1 live, 2026-12-22T18-15-05-347Z |
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 865 | measured: c6fresh1 live, 2026-12-22T18-18-41-317Z |
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 7,242 | measured: c6fresh1 live, 2026-12-22T18-19-07-426Z |
-| **Part 5** | | |
-| ranged-bow and preps | 454 | measured: c6fresh1 live, 2026-12-22T21-35-07-084Z to 21-35-22-640Z |
-| silver-bar | 109 | measured: c6fresh1 live, 2026-12-22T21-35-25-280Z |
+| ranged-bow and preps, from the Seers bank | 82 | measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save |
+| silver-bar | 66 | measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save |
 | knight-coins (173,000; the yews leave more, so the leg is met) | 0 | model: was 2,262 to 223,000 with the longsword |
-| buy-dragon-dagger | 342 | measured: c6fresh1 live, 2026-12-22T21-35-28-854Z |
-| ranged-prep and the way out of Taverley | 1,019 | measured: c6fresh1 live, 2026-12-22T21-35-41-913Z and 21-35-43-163Z |
-| ghast-arrows, Iron at Lowe's | 150 | model: a shop and a bank stop in Varrock on the way to the barrier |
+| lost-city, with two spare staffs | 1,185 | measured: c6fresh1 live, 2026-12-22T18-22-39-662Z |
+| buy-dragon-dagger, from where Lost City ends | 104 | measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save |
+| **Part 5** | | |
+| ranged-prep and the way out of Zanaris, with fletch-arrows' bow and Iron arrows | 834 | measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save, legs to-ladder 26, leave-zanaris 7, ranged-prep 801 |
+| ghast-arrows: met by the 250 Iron arrows from Hickton (184 left after ranged-prep) | 0 | measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save |
 | sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit, its own bar included |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
@@ -70,16 +70,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **248,339** | 136,531 measured, 111,808 modelled |
+| **Total** | **247,405** | 135,747 measured, 111,658 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **247,456** |
+| **Total with these** | **246,522** |
 
-Against 342,000: 248,339 leaves 93,661 (27%) for failures and idle, 247,456 leaves 94,544 (28%). At conductor5's 11% overhead they are 275,700 and 274,700.
+Against 342,000: 247,405 leaves 94,595 (28%) for failures and idle, 246,522 leaves 95,478 (28%). At conductor5's 11% overhead they are 274,600 and 273,600.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
