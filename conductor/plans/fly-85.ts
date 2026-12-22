@@ -4,7 +4,7 @@
 // costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other (learnings/fishing.md).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import cooking from '@conductor/tasks/cooking';
@@ -24,6 +24,8 @@ const COOK_TO = 60;
 const SHRIMPS = 8;
 const river = { x: 3239, z: 3248, radius: 10 };
 const fire = { x: 3245, z: 3246, radius: 3 };
+/** The fire stands in a house: with its door shut behind a cook, no spot is reachable and the fishing only waits. */
+const inHouse = (v: PlanView) => v.x >= 3243 && v.x <= 3248 && v.z >= 3244 && v.z <= 3248;
 const draynorNet = { x: 3086, z: 3227, radius: 2 };
 const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEAT_KEEP, 'Bronze axe'];
 
@@ -111,6 +113,14 @@ export default definePlan({
         dropOf('drop-raw-salmon', 'Raw salmon', v => !cookingDone(v) && v.level('Cooking') < 25),
         dropOf('drop-trout', 'Trout', v => !wantBank(v)),
         dropOf('drop-salmon', 'Salmon', v => !wantBank(v)),
+        // walking out opens the door
+        walk(
+            'leave-house',
+            { x: 3240, z: 3245 },
+            v => equipped(v) && inHouse(v) && (!v.full || cookingDone(v)),
+            undefined,
+            { tolerance: 1 },
+        ),
         phase(
             fishing,
             v => ({
