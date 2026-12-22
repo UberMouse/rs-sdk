@@ -328,11 +328,19 @@ describe('pickup: guards', () => {
     test('fails at once when attacked', async () => {
         const r = await simulate(pickup, {
             params: PARAMS,
-            timeline: spawn.series(10, (w, i) => w.player({ inCombat: i >= 3 })),
+            timeline: spawn.series(10, (w, i) =>
+                i < 3 ? w : w.player({ inCombat: true }).npcBeside('Goblin', { attacking: true, inCombat: true }),
+            ),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('attacked: attacked while picking up at (3224,3202)');
         expect(r.result.code).toBe('attacked');
+    });
+
+    test('a combat flag left up by a fight just won does not stop the pickup', async () => {
+        const r = await simulate(pickup, { params: PARAMS, timeline: spawn.player({ inCombat: true }).series(10) });
+        expect(r.result.code).not.toBe('attacked');
+        expect(r.sends).toContain('take Knife');
     });
 
     test('ignoreAttackers takes the item while something fights the bot', async () => {

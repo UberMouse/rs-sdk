@@ -17,7 +17,7 @@ import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackId
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
-import { foodCount, isAttacked, type TaskGuard } from '../lib/interrupts';
+import { foodCount, inFight, isAttacked, type TaskGuard } from '../lib/interrupts';
 import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
@@ -385,7 +385,8 @@ export default defineTask({
         },
         {
             name: 'attacked',
-            when: ctx => !ctx.params.wilderness && !ctx.params.ignoreAttackers && !!ctx.state().player?.combat.inCombat,
+            // not the client's flag, which outlasts a fight just won (an elemental's ore is taken straight after its kill)
+            when: ctx => !ctx.params.wilderness && !ctx.params.ignoreAttackers && inFight(ctx.state()),
             run(ctx) {
                 const p = ctx.state().player;
                 return { fail: `attacked while picking up at (${p?.worldX},${p?.worldZ})`, code: 'attacked' };

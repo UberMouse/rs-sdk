@@ -3,6 +3,7 @@ import { FLETCH_CLOSE_TICKS, FLETCH_MAKE_TICKS, FLETCH_MENU_TICKS, fletch } from
 import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
+import { inFight } from '../lib/interrupts';
 import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -274,7 +275,7 @@ export default defineTask({
     steps: [
         {
             name: 'attacked',
-            when: ctx => !!ctx.state().player?.combat.inCombat,
+            when: ctx => inFight(ctx.state()),
             run(ctx) {
                 const p = ctx.state().player;
                 return { fail: `attacked while fletching at (${p?.worldX},${p?.worldZ})` };

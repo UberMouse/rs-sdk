@@ -404,10 +404,18 @@ describe('fletching: guards', () => {
     test('fails at once when attacked', async () => {
         const r = await simulate(fletching, {
             params: PARAMS,
-            timeline: kit.series(10, (w, i) => w.player({ inCombat: i >= 3 })),
+            timeline: kit.series(10, (w, i) =>
+                i < 3 ? w : w.player({ inCombat: true }).npcBeside('Goblin', { attacking: true, inCombat: true }),
+            ),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('attacked: attacked while fletching at (3222,3218)');
+    });
+
+    test('a combat flag left up by a fight just won does not stop the fletching', async () => {
+        const r = await simulate(fletching, { params: PARAMS, timeline: kit.player({ inCombat: true }).series(10) });
+        expect(r.result.reason).not.toContain('attacked');
+        expect(r.sends.length).toBeGreaterThan(0);
     });
 
     test('low HP mid-batch aborts it and eats, then the batch is made again', async () => {
