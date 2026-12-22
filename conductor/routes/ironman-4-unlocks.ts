@@ -6,6 +6,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
