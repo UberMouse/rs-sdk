@@ -38,6 +38,8 @@ export const FIRE_ASHES = 60;
 const SWEEP = { lying: 10, free: 7 };
 const SWEEP_AGAIN = { lying: 6, free: 5 };
 const SWEEP_ON = { lying: 1, free: 1 };
+/** At Seers the sweep comes after a burn, the pack empty of willows (`Site.sweepsPreviousBurn`). */
+const SWEEP_AFTER_BURN = { lying: 5, free: 5 };
 const BURN = 'burn-willow';
 interface Site {
     /** Near enough that the bank, the trees and the fires are a short walk. */
@@ -50,9 +52,11 @@ interface Site {
     willows: Area;
     willowFires: Area;
     bank: string;
-    /** When the chop breaks off for Ashes: at first, and from the bank back for more. */
-    sweep: { lying: number; free: number };
-    sweepAgain: { lying: number; free: number };
+    /**
+     * The sweep takes the Ashes of the burn before last, between a burn and the next chop, instead of breaking the chop
+     * off for the last burn's.
+     */
+    sweepsPreviousBurn?: boolean;
 }
 type Area = { x: number; z: number; radius: number };
 const DRAYNOR: Site = {
@@ -66,8 +70,6 @@ const DRAYNOR: Site = {
     // full load of 25 logs.
     willowFires: { x: 3085, z: 3247, radius: 14 },
     bank: 'bank:draynor-bank',
-    sweep: SWEEP,
-    sweepAgain: SWEEP_AGAIN,
 };
 /**
  * 23 tiles of it at z=3503, 6 south of the willows, are open in a row. The centre is north of that line so that no row
@@ -83,10 +85,9 @@ const SEERS: Site = {
     willows: { x: 2711, z: 3509, radius: 9 },
     willowFires: SEERS_FIRES,
     bank: 'bank:seers-village-bank',
-    // The axe fills the pack in half the time and part of the line is out of sight from the willows: at most 7 Ashes
-    // show while 7 slots are free.
-    sweep: { lying: 5, free: 5 },
-    sweepAgain: { lying: 4, free: 4 },
+    // The axe fills the pack in about 115 ticks, before the last burn's Ashes lie: c6fresh1 (2026-12-22) had at most 3
+    // of them while 7 slots were free. At the end of the next burn 6 to 15 of the burn before lie on its line.
+    sweepsPreviousBurn: true,
 };
 const adamant = (v: PlanView) => v.inv('Adamant axe') + v.worn('Adamant axe') > 0;
 const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
@@ -94,12 +95,13 @@ const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
 const litMark = (run: number, tile: string) => `lit-${run}-${tile}`;
 const litMarks = (r: TaskResult, v: PlanView) =>
     ((r.diagnostics?.litTiles as string[] | undefined) ?? []).map(t => litMark(v.runs(BURN), t));
-/** Where the last burn's Ashes lie. Two on one tile are left, as `pickup` leaves them: one is from another player's fire. */
+/** Where own Ashes to sweep lie. Two on one tile are left, as `pickup` leaves them: one is from another player's fire. */
 const ownAshes = (v: PlanView) => {
     const ashes = v.state.groundItems.filter(g => g.name === ASHES);
+    const runs = site(v).sweepsPreviousBurn ? [v.runs(BURN), v.runs(BURN) - 1] : [v.runs(BURN)];
     return ashes.filter(
         g =>
-            v.count(litMark(v.runs(BURN), `${g.x},${g.z}`)) > 0 &&
+            runs.some(run => v.count(litMark(run, `${g.x},${g.z}`)) > 0) &&
             ashes.filter(o => o.x === g.x && o.z === g.z).length === 1,
     );
 };
@@ -107,12 +109,16 @@ const ashesWanted = (v: PlanView) => FIRE_ASHES - (v.bank(ASHES) ?? 0) - v.inv(A
 const sweepDue = (v: PlanView) => {
     const lying = ownAshes(v).length;
     if (!lying || v.level('Herblore') >= 99 || ashesWanted(v) <= 0) return false;
-    const need =
-        v.lastDone('sweep') || v.lastFailed('sweep')
-            ? SWEEP_ON
-            : v.lastDone('bank-ashes', 'chop-willow')
-              ? site(v).sweepAgain
-              : site(v).sweep;
+    const afterBurn = site(v).sweepsPreviousBurn;
+    const sweeping = v.lastDone('sweep') || v.lastFailed('sweep');
+    if (afterBurn && !sweeping && v.inv('Willow logs') > 0) return false;
+    const need = sweeping
+        ? SWEEP_ON
+        : afterBurn
+          ? SWEEP_AFTER_BURN
+          : v.lastDone('bank-ashes', 'chop-willow')
+            ? SWEEP_AGAIN
+            : SWEEP;
     return v.free >= need.free && lying >= need.lying;
 };
 

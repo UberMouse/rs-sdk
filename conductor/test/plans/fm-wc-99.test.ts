@@ -127,3 +127,22 @@ describe('fm-wc-99: where it plays', () => {
         expect(areaOf('burn-willow', 0)).toMatchObject({ x: 3085, z: 3247 });
     });
 });
+
+const seers = (s: Setup & { willows?: number }) => {
+    const v = view(s);
+    return {
+        ...v,
+        inv: (i: string | RegExp) => (i === 'Adamant axe' ? 1 : i === 'Willow logs' ? (s.willows ?? 0) : v.inv(i)),
+    } as PlanView;
+};
+describe('fm-wc-99: the Seers sweep', () => {
+    test('comes after a burn, for the Ashes of the burn before', () => {
+        const due = phaseOf('sweep').when!;
+        // the marks are the first burn's, two burns have been made
+        expect(due(seers({ ashes: 5, litIn: 1, burns: 2 }))).toBe(true);
+        expect(due(seers({ ashes: 4, litIn: 1, burns: 2 }))).toBe(false);
+        expect(due(seers({ ashes: 1, litIn: 1, burns: 2, last: 'sweep' }))).toBe(true);
+        expect(due(seers({ ashes: 12, litIn: 1, burns: 2, willows: 3 }))).toBe(false);
+        expect(due(seers({ ashes: 12, litIn: 1, burns: 3 }))).toBe(false);
+    });
+});
