@@ -53,7 +53,7 @@ describe('fish', () => {
     });
 
     test('nothing within the wait is a timeout, after its tick budget', async () => {
-        const { result, driver } = await run(shore.series(1));
+        const { result, driver } = await run(shore.player({ animId: 621 }).series(1));
         expect(result.ok === false && result.reason).toBe('timeout');
         expect(driver.state().tick).toBe(FISH_WAIT_TICKS);
     });
@@ -68,6 +68,12 @@ describe('fish', () => {
     test('a resumed fishing that stands idle with the spot there has stopped', async () => {
         const { result, driver } = await run(shore.series(1), {}, true);
         expect(result).toEqual({ ok: false, reason: 'stopped', message: 'fishing stopped at (3086,3228)' });
+        expect(driver.state().tick).toBeLessThanOrEqual(FISH_STOPPED_TICKS + 1);
+    });
+
+    test('a cast that never began has stopped', async () => {
+        const { result, driver } = await run(shore.series(1));
+        expect(result.ok === false && result.reason).toBe('stopped');
         expect(driver.state().tick).toBeLessThanOrEqual(FISH_STOPPED_TICKS + 1);
     });
 
