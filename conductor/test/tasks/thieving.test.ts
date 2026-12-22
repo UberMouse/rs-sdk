@@ -10,7 +10,13 @@ import {
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
 import { stepBudgetTicks } from '../../lib/task';
-import thieving, { AFTER_WALK_TICKS, EAT_AFTER_STUN_TICKS, PICKPOCKET_NPCS } from '../../tasks/thieving';
+import thieving, {
+    AFTER_WALK_TICKS,
+    ALCH_MISS_LIMIT,
+    EAT_AFTER_STUN_TICKS,
+    PICKPOCKET_NPCS,
+    STUN_START_TICKS,
+} from '../../tasks/thieving';
 import { consume, walking } from '../react';
 import { simulate, logged } from '../simulate';
 import { door, fakePaths, noCrossings } from '../paths';
@@ -324,6 +330,69 @@ describe('thieving: pickpocketing', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toMatch(/no free reachable Man in view/);
         expect(r.sends).toEqual([]);
+    });
+});
+
+describe('thieving: an alch inside the stun', () => {
+    const BOW = 856;
+    const ALCH = 'alch 856: cast on Yew longbow';
+    const kit = (bows: number, natures = 100) =>
+        castle
+            .skill('Magic', 55, 0)
+            .inv('Yew longbow', bows, { id: BOW })
+            .inv('Nature rune', natures, { id: 561 })
+            .inv('Coins', 1);
+    /** Casts go through as on the server: a bow and a rune less, one tick after the send. `casts` holds the send ticks. */
+    const caster = (outcomes: Outcome[], takes = true) => {
+        const casts: number[] = [];
+        const t = thief(outcomes, (a, s) => {
+            if (a.type !== 'spellOnItem') return consume(a, s);
+            casts.push(s.tick);
+            const bows = s.inventory.find(i => i.id === BOW)!.count;
+            if (!takes) return undefined;
+            return st => ({
+                ...st,
+                inventory: st.inventory.flatMap(i =>
+                    i.id !== BOW || i.count < bows ? [i] : bows > 1 ? [{ ...i, count: bows - 1 }] : [],
+                ),
+            });
+        });
+        return { ...t, casts };
+    };
+    const run = (t: ReturnType<typeof caster>, w: World, gained = 8) =>
+        simulate(thieving, {
+            params: { ...PARAMS, alch: [BOW] },
+            timeline: w.series(1),
+            react: t.react,
+            stops: xp(gained),
+        });
+
+    test('one goes out as soon as the stun begins, and the next pick is no later for it', async () => {
+        const plain = caster(['caught', 'success']);
+        await run(plain, castle);
+        const t = caster(['caught', 'success']);
+        const r = await run(t, kit(5));
+        expect(r.sends).toEqual([PICK, ALCH, PICK]);
+        // `thief` shows the fail message 3 ticks after the send.
+        expect(t.casts).toEqual([t.sendTicks[0]! + 3 + STUN_START_TICKS]);
+        expect(t.sendTicks).toEqual(plain.sendTicks);
+        expect(t.sendTicks[1]! - t.casts[0]!).toBeGreaterThanOrEqual(5);
+    });
+
+    test('with no bow, no rune or too little Magic the stun is only waited out', async () => {
+        for (const w of [castle, kit(5, 0), kit(5).skill('Magic', 54, 0)]) {
+            const t = caster(['caught', 'success']);
+            const r = await run(t, w);
+            expect(r.sends).toEqual([PICK, PICK]);
+        }
+    });
+
+    test('casts that use nothing up end the alching after three, not the run', async () => {
+        const t = caster(['caught', 'caught', 'caught', 'caught', 'caught', 'success'], false);
+        const r = await run(t, kit(5));
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(t.casts).toHaveLength(ALCH_MISS_LIMIT);
+        expect(logged(r)).toEqual(['3 alchs in a row used nothing up: no more this run']);
     });
 });
 

@@ -11,9 +11,10 @@ import {
     STUN_MARGIN_TICKS,
     STUN_TICKS,
 } from '../actions/pickpocket';
+import { castOf, readyCast } from '../actions/held-queue';
 import { collisionPaths } from '../actions/paths';
 import { WALK_MAX_TICKS } from '../actions/walk';
-import { log, type Op, ticks } from '../core/op';
+import { log, type Op, send, ticks } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { foodInInventory, wantsToEat } from '../lib/eat-step';
@@ -23,6 +24,7 @@ import { defineTask, type TaskContext } from '../lib/task';
 import { LOW_HP_FRACTION } from '../lib/threat';
 import { countItemId, exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
+import { alching } from './spell-items';
 
 interface PickpocketNpc {
     /** Thieving level needed. */
@@ -80,6 +82,14 @@ const EAT_FAIL_LIMIT = 3;
  * is already past, so the eat goes out with the next pick and costs nothing.
  */
 export const EAT_AFTER_STUN_TICKS = 3;
+/**
+ * From the fail message to the first send the server takes: the script holds the player two ticks more, then stuns him
+ * (thieving.rs2 fail_pick_pocket). An item spell is taken inside the stun and leaves `%action_delay` alone, so a High
+ * Alchemy (5 ticks) sent here is over before the next pick is due and costs nothing.
+ */
+export const STUN_START_TICKS = 2;
+/** Casts in a row that used nothing up before the run stops alching; the thieving goes on. */
+export const ALCH_MISS_LIMIT = 3;
 /** The op's own send takes a tick; the reserveTicks of the walk before it must count it. */
 const SEND_TICKS = 1;
 /** What the pickpocket step does after a walk to a shut door: the send (and one resend), then the op's waits. */
@@ -149,6 +159,12 @@ const Params = z.object({
         .describe(
             'What to do once the inventory is full: `continue` keeps thieving, `stop` ends the run done (coins stack, so `stop` is mostly for seeds and loot).',
         ),
+    alch: z
+        .array(z.number().int().positive())
+        .default([])
+        .describe(
+            'Obj ids to cast High Level Alchemy on, one inside each stun, where it costs no ticks. A noted item has an id of its own (one more than the item, for most). Needs Magic 55, Nature runes, and fire runes or a worn Staff of fire; without them, or with none of the items held, the stun is waited out as usual.',
+        ),
 });
 
 type ThievingParams = z.infer<typeof Params>;
@@ -157,6 +173,9 @@ interface ThievingMemory {
     stunnedUntil: number;
     /** The eat sent and not yet seen to use the food up. */
     meal?: { id: number; name: string; held: number; tick: number };
+    /** The last alch sent in a stun (`stun` is the `stunnedUntil` it was sent for), judged at the next one. */
+    alch?: { stun: number; id: number; held: number };
+    alchMisses: number;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
 }
@@ -243,6 +262,33 @@ function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
     return;
 }
 
+/**
+ * One High Alchemy in the stun the bot is in: sent as soon as the server takes it, and only when it is over before the
+ * stun is. The caller waits the stun out. A cast that used nothing up is seen at the next stun; ALCH_MISS_LIMIT of
+ * them in a row end the alching for the run.
+ */
+function* alchInStun(ctx: Ctx): Op<void> {
+    const { params, memory } = ctx;
+    if (params.alch.length === 0 || memory.alchMisses >= ALCH_MISS_LIMIT) return;
+    const until = memory.stunnedUntil;
+    const last = memory.alch;
+    if (last?.stun === until) return;
+    if (last) {
+        memory.alch = undefined;
+        memory.alchMisses = countItemId(ctx.state(), last.id) < last.held ? 0 : memory.alchMisses + 1;
+        if (memory.alchMisses >= ALCH_MISS_LIMIT)
+            return yield* log(`${ALCH_MISS_LIMIT} alchs in a row used nothing up: no more this run`);
+    }
+    const stun = npcInfo(params.npc)?.stun ?? MAX_STUN_TICKS;
+    const taken = until - STUN_MARGIN_TICKS - stun + STUN_START_TICKS;
+    if (taken > ctx.state().tick) yield* ticks(taken - ctx.state().tick);
+    const s = ctx.state();
+    const cast = readyCast(s, alching(params.alch));
+    if (!cast || s.tick + cast.hold > until) return;
+    memory.alch = { stun: until, id: cast.item.id, held: countItemId(s, cast.item.id) };
+    yield* send(castOf(cast));
+}
+
 export default defineTask({
     name: 'thieving',
     description:
@@ -252,6 +298,7 @@ export default defineTask({
         'Eats `food` when low, together with the next pick and not inside a stun (it would lengthen it); with no food held it waits ' +
         'for HP to regenerate, and fails if it does not. When no free NPC is in the area it waits, and fails after ' +
         `${NO_TARGET_LIMIT} looks (${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks). Loot (coins) accumulates. ` +
+        'With `alch` it casts High Level Alchemy on those items, one in each stun. ' +
         'Refuses an NPC with no pickpocket config, one above the Thieving level, and an area reaching the Wilderness.',
     rules: [
         `The bot's base Thieving level must reach the NPC's: ${Object.entries(PICKPOCKET_NPCS)
@@ -263,7 +310,7 @@ export default defineTask({
     ],
     params: Params,
     diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): ThievingMemory => ({ stunnedUntil: -Infinity, areaWatch: newAreaWatch() }),
+    memory: (): ThievingMemory => ({ stunnedUntil: -Infinity, alchMisses: 0, areaWatch: newAreaWatch() }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 
@@ -305,6 +352,7 @@ export default defineTask({
             // aborting guard, which resumes here). Nothing is eaten in it: see EAT_AFTER_STUN_TICKS.
             when: ctx => ctx.memory.stunnedUntil > ctx.state().tick,
             *run(ctx) {
+                yield* alchInStun(ctx);
                 yield* ticks(ctx.memory.stunnedUntil - ctx.state().tick);
             },
         },

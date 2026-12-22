@@ -141,6 +141,24 @@ const ready = (s: BotWorldState, recipes: readonly HeldRecipe[], key: 'cast' | '
             (r.cast?.needs.every(id => held(s, id)) ?? true),
     );
 
+/** The held item the first of these casts can go on now, with its spell: the level is there and the runes are held. */
+export function readyCast(
+    s: BotWorldState,
+    recipes: readonly HeldRecipe[],
+): { item: InventoryItem; label: string; spell: number; hold: number } | undefined {
+    const recipe = ready(s, recipes, 'cast');
+    const item = recipe && held(s, recipe.use);
+    return item && { item, label: recipe.label, spell: recipe.cast!.spell, hold: recipe.cast!.hold };
+}
+
+/** The send of a `readyCast`. */
+export const castOf = (cast: { item: InventoryItem; label: string; spell: number }): BotAction => ({
+    type: 'spellOnItem',
+    slot: cast.item.slot,
+    spellComponent: cast.spell,
+    reason: `${cast.label}: cast on ${cast.item.name}`,
+});
+
 const dropOf = (item: InventoryItem): BotAction => ({ type: 'dropItem', slot: item.slot, reason: `drop ${item.name}` });
 
 const useOn = (item: InventoryItem, target: InventoryItem): BotAction => ({
@@ -251,17 +269,11 @@ export class HeldQueue {
             yield* send(useOn(held(s, make.use)!, held(s, make.on!)!));
             return;
         }
-        const cast = leg?.moving && leg.tiles >= CAST_CLEARANCE_TILES ? ready(s, this.recipes, 'cast') : undefined;
-        if (!cast?.cast) return;
-        const item = held(s, cast.use)!;
-        this.busyUntil = s.tick + cast.cast.hold;
+        const cast = leg?.moving && leg.tiles >= CAST_CLEARANCE_TILES ? readyCast(s, this.recipes) : undefined;
+        if (!cast) return;
+        this.busyUntil = s.tick + cast.hold;
         this.sent = { tick: s.tick, signature: now, last: now };
-        yield* send({
-            type: 'spellOnItem',
-            slot: item.slot,
-            spellComponent: cast.cast.spell,
-            reason: `${cast.label}: cast on ${item.name}`,
-        });
+        yield* send(castOf(cast));
     }
 
     /** Whether the make under way still holds the queue: false once it is done or was cancelled. */

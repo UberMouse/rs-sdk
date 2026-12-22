@@ -132,6 +132,10 @@
                     "required": ["item", "count"]
                 }
             },
+            "asNotes": {
+                "default": false,
+                "type": "boolean"
+            },
             "kit": {
                 "default": [],
                 "type": "array",
@@ -2144,6 +2148,15 @@
                 "default": "continue",
                 "type": "string",
                 "enum": ["continue", "stop"]
+            },
+            "alch": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                }
             }
         },
         "required": ["npc"]
