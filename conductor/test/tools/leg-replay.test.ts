@@ -83,7 +83,7 @@ describe('what the account played', () => {
     test('a leg took every run of it and its preps since its save', () => {
         const runs = planRuns(run);
         const was = Object.fromEntries(legSaves(run).map(s => [s.label, thenOf(s, runs)]));
-        expect(was.alpha).toEqual({ ticks: 105, status: 'done', runs: 3, mode: 'old' });
+        expect(was.alpha).toEqual({ ticks: 105, status: 'done', runs: 2, mode: 'old' });
         expect(was.beta).toEqual({ ticks: 70, status: 'done', runs: 1, mode: 'tick-end' });
         expect(was.gamma).toEqual({ ticks: null, status: 'unfinished', runs: 1, mode: 'old' });
         expect(was.gone).toEqual({ ticks: null, status: 'no run found', runs: 0, mode: null });

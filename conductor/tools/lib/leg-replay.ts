@@ -100,7 +100,8 @@ export function thenOf(save: LegSave, runs: readonly PlanRun[]): Then {
         ticks: whole ? mine.reduce((n, r) => n + r.ticks!, 0) : null,
         // a prep that ended done says nothing about its leg
         status: last.prep && last.status === 'done' ? 'leg not started' : (last.status ?? 'unfinished'),
-        runs: mine.length,
+        // a prep is part of the one attempt
+        runs: mine.filter(r => !r.prep).length,
         mode: modes.size === 1 ? mine[0]!.mode : 'mixed',
     };
 }
