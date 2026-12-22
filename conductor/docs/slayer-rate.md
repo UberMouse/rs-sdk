@@ -102,6 +102,15 @@ A monster's ticks run from its assignment to the next one, so travel, restocks a
 Where the ticks went, 1 to 90 (these overlap the table): low-rate monsters taken ~7,300; assignment and reroll travel ~6,260; death and rebuild ~8,100; flee legs and a
 finishing loop on dead wild dogs ~4,700; restocks ~3,000.
 
+### Where it loses, and what is reachable (2026-12-22, scripts in `.durable-state/slayerrate/`)
+
+- **Swing timing, not damage or monsters.** On hellhounds conductor5 hit as hard as a bench at 200 ms (9.05 against 9.07 a hit) but swung every 8.0 ticks against 5.4: 92 ticks a kill against 68.5, which is 16.9 XP a tick. The missed prayer switches also cost its food (87 HP per 1,000 ticks against about 7). Slayer rates from a 100 ms stack are a floor.
+- **Reachable at 400 ms (model, with teleports and no failed phases): 87-91k/gh, and 96-99k/gh with super attack and strength.** 98.3k/gh has no margin.
+- **Super attack + super strength: 13.8% fewer ticks on hellhounds** (30 kills, two runs each at 200 ms: 2,056 and 2,202 against 1,867 and 1,805), no food either way; about 20-27 potions for the whole block, limited by limpwurt roots.
+- **Dragon longsword: buy it before Slayer starts.** 25 kills' damage took 1,505 ticks on fire giants and about 1,780 on hellhounds; Excalibur 2,547 and 2,751; adamant sword 2,548 on hellhounds. Without it the block costs about 22k more ticks (adamant sword) or 35-39k (Excalibur); its coins cost 6-10k. An equip costs no attack tick.
+- **The swap rule in `lib/slayer/yield.ts` is right** (skip if XP - 8 x ticks < -8,700). Only Turael can swap a task. Chaeldar is the best master at every level (87k modelled; Vannaka 83k, Duradel 74k, Mazchna 48k).
+- Losses worth fixing, in ticks over 1 to 99 (rough): teleport legs walked for want of Law runes ~10k; failed phases ~8k; no potions 5-9k; walk-ins that cast nothing 1-2.5k; setting out short of food 1-1.5k and a death's risk (9.3k); pickups sent twice 1-2k; giant instead of deadly red spiders ~1.1k; no climbing boots ~0.8k.
+
 ## Ranking (ticks saved over 1 to 99, each alone, model unless marked)
 
 | # | Fix | Saves | State |
