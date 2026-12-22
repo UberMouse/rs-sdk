@@ -8,6 +8,9 @@
 //             bot:<bot>       a live copy of another bot's save, taken without logging it out
 //             path/to/x.sav   a save file
 //
+// --died loads the save as a death there would leave the account (tools/lib/death.ts: three items kept, the rest gone, in
+// Lumbridge), and prints what the death took.
+//
 // --leg <leg> loads the library's route-before-<leg>: the account as a fresh Iron Man brings it to that leg of
 // conductor/routes/ironman.ts (its json's purpose says where it differs from today's route). --leg-diff <leg> loads
 // nothing: it prints what <source> has more than that save (levels, quest stages, coins, items). A figure measured on a
@@ -45,11 +48,12 @@ import {
     verifySave,
     writeSave,
 } from './lib/saves';
+import { deathLine, deathSave } from './lib/death';
 import { legDiff, legDiffLines, legSaveName } from './lib/route-saves';
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';
 
 const usage =
-    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>]\n' +
+    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>] [--died]\n' +
     '       bun conductor/tools/load.ts <worker> --leg <leg> [the same flags]\n' +
     '       bun conductor/tools/load.ts <source> --leg-diff <leg>';
 const { values: flags, positionals } = parseCli(
@@ -59,6 +63,7 @@ const { values: flags, positionals } = parseCli(
         takeover: { type: 'boolean' },
         instance: { type: 'string' },
         leg: { type: 'string' },
+        died: { type: 'boolean' },
         'leg-diff': { type: 'string' },
     },
     usage,
@@ -168,7 +173,11 @@ try {
         // bots/ is per checkout: the name may be another checkout's bot, even the main account.
         fail(`the server already has an account named ${worker} (${status.source}); pick another worker name`);
     }
-    const { bytes, from } = await resolveSource(source);
+    const found = await resolveSource(source);
+    const died = flags.died ? deathSave(found.bytes) : undefined;
+    if (died) console.log(deathLine(died.death, died.at));
+    const bytes = died?.bytes ?? found.bytes;
+    const from = died ? `${found.from}, after a death there` : found.from;
 
     // Log out before stopping the client: a failed logout (combat) then leaves the worker attended.
     // Every refusal comes before the worker is touched.
