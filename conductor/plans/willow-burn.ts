@@ -39,7 +39,7 @@ export default definePlan({
         ),
         phase(
             woodcutting,
-            { tree: 'willow', onFull: 'stop', area: { x: 3087, z: 3235, radius: 8 } },
+            { tree: 'willow', onFull: 'stop', area: { x: 3087, z: 3235, radius: 9 } },
             {
                 when: v => hasAxe(v) && v.inv('Tinderbox') > 0,
             },

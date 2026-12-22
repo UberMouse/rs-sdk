@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { PICKPOCKET_ACK_TICKS, PICKPOCKET_RESOLVE_TICKS, STUN_TICKS } from '../../actions/pickpocket';
+import {
+    PICKPOCKET_ACK_TICKS,
+    PICKPOCKET_RESOLVE_TICKS,
+    PICKPOCKET_XP_TICKS,
+    STUN_TICKS,
+} from '../../actions/pickpocket';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
 import { stepBudgetTicks } from '../../lib/task';
@@ -144,6 +149,58 @@ describe('thieving: pickpocketing', () => {
         const picks = t.sendTicks;
         expect(picks.length).toBe(2);
         expect(picks[1]! - picks[0]!).toBeGreaterThanOrEqual(3 + STUN_TICKS);
+    });
+
+    test('food is eaten during the stun, and the next pick still waits it out', async () => {
+        const eatTicks: number[] = [];
+        const t = thief(['caught', 'success'], (a, s) => {
+            const used = consume(a, s);
+            if (a.type !== 'useInventoryItem' || !used) return used;
+            eatTicks.push(s.tick);
+            return st => {
+                const u = used(st);
+                return u.player ? { ...u, player: { ...u.player, hp: 15 } } : u;
+            };
+        });
+        // HP 14 of 23 is over eatBelow (0.6); the stun's damage, on tick 4, puts it under.
+        const r = await simulate(thieving, {
+            params: { ...PARAMS, food: ['Shrimps'] },
+            timeline: castle
+                .player({ hp: 14, maxHp: 23 })
+                .inv('Shrimps', 2)
+                .series(40, (w, i) => (i >= 4 ? w.player({ hp: eatTicks.length ? 15 : 12, maxHp: 23 }) : w)),
+            react: t.react,
+            stops: xp(8),
+        });
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(r.sends).toEqual([PICK, 'Eat Shrimps', PICK]);
+        const [first, second] = t.sendTicks;
+        // Sent as soon as the HP drop is published, not after the stun.
+        expect(eatTicks[0]! - first!).toBeLessThanOrEqual(5);
+        expect(second! - first!).toBeGreaterThanOrEqual(3 + STUN_TICKS);
+    });
+
+    test('a stop on the XP of a success cuts in before the next pick, the XP published after the message', async () => {
+        const t = thief(['success']);
+        // The XP arrives one tick after "You pick ...", as the client publishes it.
+        const lateXp: typeof t.react = (a, s) => {
+            const effect = t.react(a, s);
+            if (a.type !== 'interactNpc' || !effect) return effect;
+            const before = s.skills;
+            const sent = s.tick;
+            return st => {
+                const next = effect(st);
+                return st.tick <= sent + 3 ? { ...next, skills: before } : next;
+            };
+        };
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: castle.series(1),
+            react: lateXp,
+            externalStop: s => (s.skills.find(k => k.name === 'Thieving')!.experience >= 8 ? 'until met' : null),
+        });
+        expect(r.result.reason).toBe('until met');
+        expect(r.sends).toEqual([PICK]);
     });
 
     test('HP under eatBelow but over half: the eat step eats between attempts', async () => {
@@ -493,7 +550,9 @@ describe('thieving: tables and budget', () => {
     });
 
     test('the pickpocket step fits its longest walk and the attempt after it', () => {
-        expect(AFTER_WALK_TICKS).toBeGreaterThanOrEqual(1 + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS);
+        expect(AFTER_WALK_TICKS).toBeGreaterThanOrEqual(
+            1 + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS + PICKPOCKET_XP_TICKS,
+        );
         expect(stepBudgetTicks(thieving.stepTimeoutMs ?? 0)).toBeGreaterThanOrEqual(WALK_MAX_TICKS + AFTER_WALK_TICKS);
     });
 });

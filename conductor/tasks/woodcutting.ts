@@ -13,7 +13,7 @@ import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { countItems, TICK_MS } from '../lib/util';
 
 // Each tree drops exactly one log item; dropping by that exact name keeps other *logs items safe.
-const TREES = {
+export const TREES = {
     tree: { pattern: /^tree$/i, level: 1, logs: /^Logs$/i },
     oak: { pattern: /^oak( tree)?$/i, level: 15, logs: /^Oak logs$/i },
     willow: { pattern: /^willow( tree)?$/i, level: 30, logs: /^Willow logs$/i },

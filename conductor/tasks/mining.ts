@@ -33,7 +33,7 @@ const ROCK_NAMES = [
 type RockName = (typeof ROCK_NAMES)[number];
 
 /** respawnTicks is rock_respawnrate from mine.dbrow (game ticks). */
-const ROCKS = {
+export const ROCKS = {
     clay: { level: 1, respawnTicks: 6, ore: 'Clay', ids: [2108, 2109, 2137, 2138] },
     copper: { level: 1, respawnTicks: 10, ore: 'Copper ore', ids: [2090, 2091, 2119, 2120] },
     tin: { level: 1, respawnTicks: 10, ore: 'Tin ore', ids: [2094, 2095, 2123, 2124] },

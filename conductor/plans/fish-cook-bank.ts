@@ -38,6 +38,14 @@ export default definePlan({
             { food: 'Raw shrimps', area: pot, dropBurnt: true },
             { name: 'cook-shrimps', when: v => v.inv('Raw shrimps') > 0 },
         ),
-        phase(fishing, { method: 'net', onFull: 'stop', area: { x: 3086, z: 3227, radius: 2 } }),
+        phase(
+            fishing,
+            { method: 'net', onFull: 'stop', area: { x: 3086, z: 3227, radius: 2 } },
+            {
+                leftOut: [
+                    { site: 'fishing-spot:draynor-fishing:0', reason: 'dark wizards attack at the northern tiles' },
+                ],
+            },
+        ),
     ],
 });

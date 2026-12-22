@@ -5,6 +5,12 @@ import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const area = { x: 3095, z: 3283, radius: 16 };
+const leftOut = [
+    {
+        site: 'tree:misthalin:1',
+        reason: 'the measured cluster is tree:draynor-village:1; these belong to the wood north of it',
+    },
+];
 
 export default definePlan({
     name: 'oak-draynor-drop',
@@ -27,12 +33,12 @@ export default definePlan({
         phase(
             woodcutting,
             { tree: 'oak', onFull: 'drop', area },
-            { name: 'oaks', when: v => v.level('Woodcutting') >= 15 },
+            { name: 'oaks', when: v => v.level('Woodcutting') >= 15, leftOut },
         ),
         phase(
             woodcutting,
             { tree: 'tree', onFull: 'drop', area },
-            { name: 'normals', until: v => v.level('Woodcutting') >= 15 },
+            { name: 'normals', until: v => v.level('Woodcutting') >= 15, leftOut },
         ),
     ],
 });

@@ -1,4 +1,4 @@
-// Men in Lumbridge to Thieving 25, then bank, shrimps in Al Kharid and Al-Kharid warriors to Thieving 40 and 700 coins.
+// Men in Lumbridge to Thieving 25, then bank, shrimps in Al Kharid and Al-Kharid warriors to Thieving 40 and 660 coins.
 import { isAttacked } from '@conductor/lib/interrupts';
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
@@ -12,20 +12,22 @@ import thieving from '@conductor/tasks/thieving';
 
 const food = ['Shrimps', 'Bread'];
 // Coins the fresh account needs after Thieving 40: the Steel scimitar (400), the steel axe (200), the fly rod (5) and
-// the Al Kharid toll (10 gp each way, twice) for melee40 and tools-food, with a margin. Measured 2026-12-21: Thieving 40
-// alone leaves 371 coins, which left tools-food's buy-rod with 3.
-export const COINS_AFTER = 700;
+// the Al Kharid toll (10 gp each way, twice) for melee40 and tools-food: 645, with a margin. Measured 2026-12-21:
+// Thieving 40 alone leaves 371 coins, which left tools-food's buy-rod with 3. 700 cost a second fish-and-cook trip with
+// 695 held (385 ticks, 2026-12-22). The route's leg ends on the same number.
+export const COINS_AFTER = 660;
 const robbed = (v: PlanView) => v.level('Thieving') >= 40 && v.inv('Coins') >= COINS_AFTER;
 // tools-food, two legs on, requires these; netting and cooking the food trains them.
 export const fed = (v: PlanView) => v.level('Fishing') >= 20 && v.level('Cooking') >= 25;
 const enough = (v: PlanView) => robbed(v) && fed(v);
+const NET_MAX_FAILS = 8;
 const alKharidBank = place('bank:al-kharid-bank');
 const { x: bankX, z: bankZ } = alKharidBank.stand;
 const kept = ['Coins', 'Small fishing net', 'Bronze axe', 'Bronze pickaxe', 'Tinderbox', 'Shrimps', 'Bread'];
 
 export default definePlan({
     name: 'thieving-40',
-    description: 'Men to Thieving 25, bank, net+cook shrimps at Al Kharid, warriors to Thieving 40 and 700 coins held',
+    description: 'Men to Thieving 25, bank, net+cook shrimps at Al Kharid, warriors to Thieving 40 and 660 coins held',
     until: enough,
     phases: [
         // A level 14 scorpion at the river fails a `net` run: walk off to the bank before netting again. (A run refused
@@ -61,16 +63,19 @@ export default definePlan({
         ),
         phase(
             fishing,
-            { method: 'net', area: { x: 3268, z: 3148, radius: 5 }, onFull: 'stop' },
+            // All five tiles the two spots hop between (wiki/resources/fishing-spot/saltfish.md): with the north two only,
+            // the bot waited 790 ticks while a spot stood at (3276,3140) (2026-12-22), and past 700 ticks the run fails.
+            { method: 'net', area: { x: 3273, z: 3143, radius: 11 }, onFull: 'stop' },
             {
                 name: 'net',
                 when: v =>
                     v.level('Thieving') >= 25 && v.runs('bank') > 0 && (v.inv('Shrimps') < 8 || (robbed(v) && !fed(v))),
                 until: v => v.inv('Raw shrimps') >= 14,
-                // Level 14 scorpions roam the river bank: a run one breaks up is tried again (after `flee-scorpion`), up to
-                // three in a row.
+                // A level 14 scorpion roams the river bank and lives by the south spot: a run it breaks up is tried again (after
+                // `flee-scorpion`). With little food it can win several in a row, each keeping the shrimps netted and HP
+                // growing back before the next.
                 onFail: 'retry',
-                maxFails: 3,
+                maxFails: NET_MAX_FAILS,
             },
         ),
         phase(

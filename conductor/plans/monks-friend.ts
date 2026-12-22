@@ -102,7 +102,13 @@ export default questSteps(ID, {
                     woodcutting,
                     { tree: 'tree', area: ZOO_TREES, onFull: 'drop' },
                     [logs.none, reached.ge(2), reached.le(5), any(water.some, reached.ge(4))],
-                    { until: logs.some },
+                    {
+                        until: logs.some,
+                        leftOut: ['tree:east-ardougne:4', 'tree:kandarin:0'].map(site => ({
+                            site,
+                            reason: 'one log: any of the trees held will do',
+                        })),
+                    },
                 ),
             ),
             task('fill', fill, { container: 'Jug', area: { x: 2629, z: 3311, radius: 8 } }, [

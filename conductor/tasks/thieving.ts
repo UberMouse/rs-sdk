@@ -5,6 +5,7 @@ import {
     PICKPOCKET_ACK_TICKS,
     PICKPOCKET_OPTION,
     PICKPOCKET_RESOLVE_TICKS,
+    PICKPOCKET_XP_TICKS,
     pickpocket,
     type PickpocketResult,
     STUN_MARGIN_TICKS,
@@ -74,8 +75,9 @@ const EAT_FAIL_LIMIT = 3;
 const PICK_WALK_BEYOND = 2;
 /** The op's own send takes a tick; walkTo's reserveTicks must count it. */
 const SEND_TICKS = 1;
-/** What the pickpocket step does after its walk: the send, then the op's two waits. */
-export const AFTER_WALK_TICKS = SEND_TICKS + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS + PICK_RETRY_TICKS;
+/** What the pickpocket step does after its walk: the send, then the op's three waits. */
+export const AFTER_WALK_TICKS =
+    SEND_TICKS + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS + PICKPOCKET_XP_TICKS + PICK_RETRY_TICKS;
 const NO_PLAYER_WAIT_TICKS = 1;
 /** Without food, the bot waits for HP to regenerate in slices of this many ticks... */
 const REGEN_SLICE_TICKS = 5;
@@ -261,11 +263,12 @@ export default defineTask({
         {
             name: 'stunned',
             // Any pickpocket sent inside the stun is dropped silently, so wait it out (memory survives an
-            // aborting guard, which resumes here).
+            // aborting guard, which resumes here). Food is not refused by a stun (consume.rs2 has no stun check, and
+            // its own delay ends inside one), so the wait ends as soon as the eat step wants to run.
             when: ctx => ctx.memory.stunnedUntil > ctx.state().tick,
             *run(ctx) {
                 const left = ctx.memory.stunnedUntil - ctx.state().tick;
-                yield* wait('stun', () => false, left);
+                yield* wait('stun', s => wantsToEat(s, ctx.params), left);
             },
         },
         {

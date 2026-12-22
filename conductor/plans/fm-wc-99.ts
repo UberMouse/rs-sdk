@@ -76,7 +76,16 @@ export default definePlan({
         phase(
             woodcutting,
             { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
-            { name: 'chop-trees', when: v => kit(v) && v.level('Firemaking') < 30 && nearLumb(v) },
+            {
+                name: 'chop-trees',
+                when: v => kit(v) && v.level('Firemaking') < 30 && nearLumb(v),
+                leftOut: [
+                    {
+                        site: 'tree:lumbridge-trees:0',
+                        reason: '10 trees feed one chopper; the rest of the wood is farther out',
+                    },
+                ],
+            },
         ),
         walk(
             'to-draynor',
@@ -97,6 +106,12 @@ export default definePlan({
             {
                 name: 'oaks',
                 when: v => hasAxe(v) && v.level('Firemaking') >= 99,
+                leftOut: [
+                    {
+                        site: 'tree:misthalin:1',
+                        reason: 'the measured cluster is tree:draynor-village:1; these belong to the wood north of it',
+                    },
+                ],
                 until: v => v.level('Woodcutting') >= 99,
             },
         ),

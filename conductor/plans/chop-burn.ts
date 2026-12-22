@@ -17,6 +17,17 @@ export default definePlan({
             { logs: 'Logs', area: { x: 3230, z: 3240, radius: 6 } },
             { when: v => v.full && v.inv('Logs') > 0 },
         ),
-        phase(woodcutting, { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } }),
+        phase(
+            woodcutting,
+            { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
+            {
+                leftOut: [
+                    {
+                        site: 'tree:lumbridge-trees:0',
+                        reason: '10 trees feed one chopper; the rest of the wood is farther out',
+                    },
+                ],
+            },
+        ),
     ],
 });

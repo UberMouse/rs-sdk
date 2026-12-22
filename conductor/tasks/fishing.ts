@@ -32,7 +32,7 @@ interface Method {
 // .rs2, memberfish.rs2, fishing.npc). Bots play members worlds, so the Net/Harpoon spot's shark is in. Its other
 // option, big net (Net, level 16), catches mackerel, cod and bass among boots, seaweed, gloves, oysters and caskets
 // that fill the inventory with junk; it is left out.
-const METHODS = {
+export const METHODS = {
     net: {
         option: /^net$/i,
         otherOption: /^bait$/i,

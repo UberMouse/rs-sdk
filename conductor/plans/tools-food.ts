@@ -1,6 +1,6 @@
 // Buy a steel axe (Bob, Lumbridge) and a fly fishing rod (Gerrant, Port Sarim), then fly fish -> cook -> bank
 // at Lumbridge/Varrock East until Fishing 60, Cooking 55 and 50 cooked trout/salmon are banked.
-// Needs about 230 coins held (steel axe 200, rod 5, the Al Kharid toll each way); thieving-40 ends with 700. The coins phase is a backstop.
+// Needs about 230 coins held (steel axe 200, rod 5, the Al Kharid toll each way); thieving-40 ends with 660 or more. The coins phase is a backstop.
 // Starts anywhere: the feathers thieving-40 banked at Al Kharid are taken first.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';

@@ -115,6 +115,12 @@ export default definePlan({
             { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
             {
                 name: 'chop-lumbridge',
+                leftOut: [
+                    {
+                        site: 'tree:lumbridge-trees:0',
+                        reason: '10 trees feed one chopper; the rest of the wood is farther out',
+                    },
+                ],
                 when: v => v.level('fletching') < 40,
             },
         ),

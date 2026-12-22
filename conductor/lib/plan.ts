@@ -179,6 +179,12 @@ export interface Phase {
      * plan carrying on a `travel` keeps a phase that works them standing.
      */
     carry?: readonly HeldRecipe[];
+    /**
+     * Gathering spots the phase's `area` holds only part of on purpose (dangerous, or too far to pay), by their world
+     * index site id, each with why. The area check (conductor/tools/lib/area-spots.ts) fails on a part-held spot not
+     * named here, and on an entry that no longer names one. The runner does not read it.
+     */
+    leftOut?: readonly { site: string; reason: string }[];
 }
 
 /** A phase's optional fields, as `phase()` takes them. */
@@ -196,6 +202,7 @@ export type PhaseOptions = Partial<
         | 'counts'
         | 'keeps'
         | 'carry'
+        | 'leftOut'
     >
 >;
 

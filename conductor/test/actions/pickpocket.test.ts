@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { PICKPOCKET_ACK_TICKS, PICKPOCKET_RESOLVE_TICKS, pickpocket } from '../../actions/pickpocket';
+import {
+    PICKPOCKET_ACK_TICKS,
+    PICKPOCKET_RESOLVE_TICKS,
+    PICKPOCKET_XP_TICKS,
+    pickpocket,
+} from '../../actions/pickpocket';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -11,7 +16,7 @@ const man = street.build().nearbyNpcs[0]!;
 const attempt = "You attempt to pick the man's pocket.";
 
 describe('pickpocket', () => {
-    test('sends Pickpocket (option 3) and succeeds on the message, a tick before the XP arrives', async () => {
+    test('sends Pickpocket (option 3) and succeeds on the message, then waits for the XP', async () => {
         const picked = "You pick the man's pocket.";
         const { result, sends, driver } = await runOp(
             street.series(12, (w, i) => {
@@ -23,7 +28,18 @@ describe('pickpocket', () => {
         );
         expect(result).toEqual({ ok: true, outcome: 'success' });
         expect(sends).toEqual([{ type: 'interactNpc', npcIndex: INDEX, optionIndex: 3, reason: 'Pickpocket Man' }]);
-        expect(driver.state().tick).toBe(4);
+        expect(driver.state().tick).toBe(5);
+        expect(driver.state().skills.find(k => k.name === 'Thieving')!.experience).toBe(8);
+    });
+
+    test('a success whose XP never shows still succeeds, a tick later', async () => {
+        const picked = "You pick the man's pocket.";
+        const { result, driver } = await runOp(
+            street.series(12, (w, i) => (i >= 4 ? w.message(attempt).message(picked) : w)),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toEqual({ ok: true, outcome: 'success' });
+        expect(driver.state().tick).toBe(4 + PICKPOCKET_XP_TICKS);
     });
 
     test("the previous attempt's late XP is not read as this one's success", async () => {

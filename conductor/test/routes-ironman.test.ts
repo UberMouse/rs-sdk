@@ -9,6 +9,7 @@ import { type Leg, type LegSpec, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
+import { COINS_AFTER } from '../plans/thieving-40';
 import { xpForLevel } from '../lib/xp';
 import { bankReact } from './react';
 import { type Account, gapKey, type Supply, walkRoute } from './route-supply';
@@ -62,7 +63,7 @@ const C5FRESH = 'measured on c5fresh, 2026-12-21';
 const SUPPLIES: Record<string, Supply> = {
     'thieving-40': {
         // the coins its plan ends with (the leg's until takes the scimitar instead), and the feathers it has banked
-        upTo: { Coins: 700, Feather: 135 },
+        upTo: { Coins: COINS_AFTER, Feather: 135 },
         source: `plan thieving-40's COINS_AFTER; the feathers ${C5FRESH}`,
     },
     thieving99: { items: { Coins: 60_000 }, source: C5FRESH },

@@ -155,6 +155,9 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   gets or makes an item its params do not name says so with `obtains: ['Shears']` so `assumed-items` (plan-lint) is satisfied.
   A phase that takes an item only when it is there (armour worn if banked, one bow of several) says so with
   `optionalItems: ['Mithril platebody']`, and `assumed-items` asks for no declaration of it.
+- A gathering phase's `area` holds every tile of a spot it holds any of (`tools/lib/area-spots.ts`, run over every
+  promoted plan by `test/area-spots.test.ts`); a spot left partly outside on purpose is named on the phase with why:
+  `leftOut: [{ site: 'fishing-spot:draynor-fishing:0', reason: 'dark wizards attack at the northern tiles' }]`.
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)

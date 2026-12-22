@@ -139,6 +139,7 @@ export default definePlan({
             { rock: 'coal', area: DWARVEN, onFull: 'stop' },
             {
                 name: 'mine-coal',
+                leftOut: [{ site: 'rock:mining-guild:0', reason: 'behind the Mining Guild wall (Mining 60)' }],
                 when: v => v.runs('bank-mid') > 0 && v.inv('Coal') < 12 && v.inv('Steel bar') < 6,
                 until: v => v.inv('Coal') >= 12,
             },

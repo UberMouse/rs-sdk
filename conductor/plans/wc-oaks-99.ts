@@ -3,6 +3,11 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import { bankAt, one } from '@conductor/plans/lib/phases';
 import woodcutting from '@conductor/tasks/woodcutting';
 
+const OUTSIDE_CLUSTER = {
+    site: 'tree:misthalin:1',
+    reason: 'the measured cluster is tree:draynor-village:1; these belong to the wood north of it',
+};
+
 export default definePlan({
     name: 'wc-oaks-99',
     description: 'Draynor oaks (logs dropped) to WC 99',
@@ -14,7 +19,12 @@ export default definePlan({
         phase(
             woodcutting,
             { tree: 'oak', onFull: 'drop', area: { x: 3095, z: 3283, radius: 16 } },
-            { name: 'oaks', when: v => v.inv('Adamant axe') > 0, until: v => v.level('Woodcutting') >= 99 },
+            {
+                name: 'oaks',
+                when: v => v.inv('Adamant axe') > 0,
+                until: v => v.level('Woodcutting') >= 99,
+                leftOut: [OUTSIDE_CLUSTER],
+            },
         ),
         bankAt(
             'get-axe',

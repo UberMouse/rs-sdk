@@ -647,7 +647,8 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             ),
             phase(
                 fishing,
-                { method: 'harpoon', onFull: 'stop', area: { x: 2841, z: 3431, radius: 8 } },
+                // every tile the Catherby spots hop between (wiki/resources/fishing-spot/rarefish.md)
+                { method: 'harpoon', onFull: 'stop', area: { x: 2848, z: 3427, radius: 16 } },
                 {
                     name: 'fish',
                     when: v =>

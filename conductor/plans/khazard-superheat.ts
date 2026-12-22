@@ -8,7 +8,7 @@ import smithing from '@conductor/tasks/smithing';
 import spellItems from '@conductor/tasks/spell-items';
 
 const anvil = { x: 2651, z: 3165, radius: 5 };
-const mine = { x: 2630, z: 3143, radius: 8 };
+const mine = { x: 2630, z: 3143, radius: 10 };
 const pick = 'Adamant pickaxe';
 const far = (v: PlanView, c: { x: number; z: number }, r: number) => !nearSpot(v, c, r);
 

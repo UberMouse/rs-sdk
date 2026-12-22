@@ -22,6 +22,11 @@ export const STUN_TICKS = 8;
  * fail+stun+1 runs on that tick.
  */
 export const STUN_MARGIN_TICKS = 1;
+/**
+ * How long a success waits for its XP, which the client publishes just after the message, in the same tick (61 of 61
+ * successes of a recorded leg). A caller's `until` on the level it brings is then judged before the next send.
+ */
+export const PICKPOCKET_XP_TICKS = 1;
 
 const ATTEMPT = /you attempt to pick/i;
 const CAUGHT = /you've been stunned|you fail to pick/i;
@@ -36,14 +41,17 @@ export type PickpocketResult =
 /**
  * Picks `npc`'s pocket once and waits for the result: the "You pick ..." message is a success, the fail
  * message a caught attempt. Upstream decides success on XP, but the XP can reach the state a tick after the
- * message (lib/state-lag.ts), so a next attempt sent on the message would read the previous attempt's late XP as its own
- * success. `in-combat` is the server's refusal within 8 ticks of any combat; `not-started` is no sign the
+ * message (lib/state-lag.ts), so a next attempt sent on the message would read the previous attempt's late XP as its
+ * own success. A success is read on the message too, then waits up to PICKPOCKET_XP_TICKS for the XP, so that a stop
+ * on the new level or coins cuts in before the caller sends again. `in-combat` is the server's refusal within 8 ticks
+ * of any combat; `not-started` is no sign the
  * op ran within PICKPOCKET_ACK_TICKS (stunned, mid-action, a modal open, the NPC out of range).
  */
 export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketResult> {
     const option = npc.optionsWithIndex.find(o => PICKPOCKET_OPTION.test(o.text));
     if (!option) return { ok: false, reason: 'no-option', message: `No Pickpocket option on ${npc.name}` };
     const before = ctx.state();
+    const xpBefore = thievingXp(before);
     const cursor = messageCursor(before);
 
     const sent = yield* send({
@@ -78,7 +86,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
 
     const acked = yield* wait(`pickpocket ${npc.name}`, stop, PICKPOCKET_ACK_TICKS);
     const early = decided(acked.state);
-    if (early) return early;
+    if (early) return yield* withXp(early, xpBefore);
     if (!attempted(acked.state)) {
         if (!visible(acked.state))
             return { ok: false, reason: 'target-gone', message: `${npc.name} left view before the attempt` };
@@ -89,11 +97,20 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
         };
     }
     const resolved = yield* wait(`pickpocket result ${npc.name}`, s => !!decided(s), PICKPOCKET_RESOLVE_TICKS);
-    return (
-        decided(resolved.state) ?? {
-            ok: false,
-            reason: 'timeout',
-            message: `Pickpocket on ${npc.name} neither paid nor stunned within ${PICKPOCKET_RESOLVE_TICKS} ticks`,
-        }
-    );
+    const result = decided(resolved.state);
+    if (result) return yield* withXp(result, xpBefore);
+    return {
+        ok: false,
+        reason: 'timeout',
+        message: `Pickpocket on ${npc.name} neither paid nor stunned within ${PICKPOCKET_RESOLVE_TICKS} ticks`,
+    };
+}
+
+const thievingXp = (s: BotWorldState) => s.skills.find(k => k.name === 'Thieving')?.experience ?? 0;
+
+/** `result`, after the XP of a success has been published. */
+function* withXp(result: PickpocketResult, xpBefore: number): Op<PickpocketResult> {
+    if (result.ok && result.outcome === 'success')
+        yield* wait('pickpocket xp', s => thievingXp(s) > xpBefore, PICKPOCKET_XP_TICKS);
+    return result;
 }

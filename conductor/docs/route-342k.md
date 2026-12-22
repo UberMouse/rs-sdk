@@ -32,7 +32,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | # | Leg | Delivers | M | T | R | Basis |
 |---|---|---|---|---|---|---|
 | 1 | melee-chickens | Att/Str/Def 20 | 984 | 984 | 984 | M5 journal:342 |
-| 2 | thieving-40 + coin top-up | Thieving 40, 700 gp | 1,440 | 1,440 | 1,440 | M5 :345 (1,046) + w6 394 |
+| 2 | thieving-40 + coin top-up | Thieving 40, 660 gp | 1,440 | 1,440 | 1,440 | M5 :345 (1,046) + w6 394 |
 | 3 | melee40 (Steel scimitar) | Att/Def 40 | 1,190 | 1,190 | 1,190 | w6 (conductor5 ran 2,954 on Mithril, :348-349) |
 | 4 | tools-food | Fish 67, Cook 70 | 2,870 | 2,558 | 2,558 | M5 :351; w6 2,558 |
 | 5 | thieving99 | Thieving 99, +60k gp | 6,050 | 6,050 | 6,050 | inferred: M5 :355 (7,148 at 200 ms) less about 1,200 for the pickpocket-on-message change (1ddb5a93b, one tick a success), plus about 100 for a fresh account's lower start level |

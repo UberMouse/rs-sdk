@@ -11,7 +11,7 @@ import travel from '@conductor/tasks/travel';
 
 // Level 0 named: the plan may start in the Magic Guild (floor 1), where a bank walk would otherwise stay on that floor.
 const yanilleBank = { ...place('bank:yanille-bank').area(3), level: 0 };
-const mine = { x: 2631, z: 3142, radius: 8 };
+const mine = { x: 2631, z: 3142, radius: 11 };
 /** Iron ore banked: what the Smithing 87 -> 99 platebody run needs (about 588) and the casts to Magic 99 (about 811). */
 const ORE = 811;
 const far = (v: PlanView, c: { x: number; z: number }, r: number) => !nearSpot(v, c, r);

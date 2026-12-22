@@ -62,7 +62,7 @@ Start state: fresh Iron Man (`conductor/saves/fresh-lumbridge.sav` shape), Lumbr
 | # | Leg (plan) | Start assumes | Until (persistent) | Ticks (source) | Coins | Side XP |
 |---|---|---|---|---|---|---|
 | 1 | `melee-chickens` | fresh, Lumbridge | Att, Str, Def >= 20 | 945 (6.3 gm, analysis section 5) | 0 | Prayer (bones buried), HP ~25 |
-| 2 | `thieving-40` | combat 5+ | Thieving >= 40 and 700 coins held | 1,450 (1,090 measured on conductor5 for Thieving 40, plus ~360 measured for the 342 extra coins at ~1 coin/tick; conductor4w6 2026-12-21) | +~0.7k | Cooking ~34, Fishing 10, 14 shrimps |
+| 2 | `thieving-40` | combat 5+ | Thieving >= 40 and 660 coins held | 1,450 (1,090 measured on conductor5 for Thieving 40, plus ~360 measured for the 342 extra coins at ~1 coin/tick; conductor4w6 2026-12-21) | +~0.7k | Cooking ~34, Fishing 10, 14 shrimps |
 | 3 | `melee40` | Att/Def 20, Al Kharid, 410+ coins | Att >= 40 and Def >= 40 | 1,190 (Steel scimitar: 1,187 and 1,186 measured on conductor4w6; Mithril 1,473, coins phase included) | -0.4k (Steel scimitar 400, 10 toll) | Str ~25, HP ~45 |
 | 4 | `tools-food` | Fishing 20+, Cooking 25+, melee 40, ~230 coins, feathers banked at Al Kharid | Fishing >= 60, Cooking >= 55, 50 trout/salmon banked | 2,560 (measured on conductor4w6 from the end of leg 3: 232 bank-start, 91 axe, 178 rod, 1,112 fishing, 945 cook/bank) | -0.23k (steel axe 200, rod 5, 10 toll each way) | Cooking 55 |
 | 5 | `thieving99` | 50 banked trout/salmon, combat 5+ | Thieving 99 and 60k coins banked | 7,575 (50.5 gm, roadmap Thieving row; 12 gm of it is coins) | +60k | none |
