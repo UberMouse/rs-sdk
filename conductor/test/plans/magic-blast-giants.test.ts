@@ -82,6 +82,21 @@ describe('magic-blast-giants', () => {
         }
     });
 
+    test('at 66 it walks out, and the plan is met only once out', () => {
+        const pack = { 'Death rune': 60, Salmon: 8 };
+        expect(phase('cast').until!(view(pack, 66))).toBe(true);
+        expect(first(view(pack, 66))).toBe('leave-giants');
+        expect(plan.until!(view(pack, 66))).toBe(false);
+        expect(plan.until!(view(pack, 66, surface))).toBe(true);
+    });
+
+    test('other fish make up what the bank is short of, Trout kept for last', () => {
+        const pack = { 'Mind rune': 100, 'Death rune': 120, Tuna: 8 };
+        expect(first(view(pack, 41))).toBe('cast');
+        const take = (phase('restock').params as { withdraw: { item: string }[] }).withdraw;
+        expect(take.map(t => t.item)).toEqual(['Salmon', 'Tuna', 'Swordfish', 'Trout']);
+    });
+
     test('the staves come before any rune', () => {
         expect(first(view({ Coins: 12000, Salmon: 8 }, 1, { ...surface, staff: false }))).toBe('zaff');
     });

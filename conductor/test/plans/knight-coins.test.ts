@@ -25,6 +25,10 @@ describe('knight-coins target', () => {
         expect(defaultPlan.until!(view({ bank: 190_000 }))).toBe(true);
         expect(defaultPlan.until!(view({ bank: 189_999 }))).toBe(false);
     });
+    test('before the bank has been seen it is opened, so banked coins count before any thieving', () => {
+        expect(names(plan, view({ food: 5 }))[0]).toBe('check-bank');
+        expect(names(plan, view({ bank: 0, food: 5 }))).not.toContain('check-bank');
+    });
     test('from Seers or Catherby it walks to Ardougne; only Karamja sails', () => {
         expect(names(plan, at(2721, 3490))).toEqual(['to-ardougne']);
         expect(names(plan, at(2809, 3441))).toEqual(['to-ardougne']);

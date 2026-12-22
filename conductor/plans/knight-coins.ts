@@ -26,15 +26,21 @@ const total = (v: PlanView): number => banked(v) + v.inv('Coins');
 
 // The plan ends once `target` coins are in the bank. A run asks for another target from a draft plan file:
 // `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(100_000);`
-export const knightCoins = (target: number) =>
+export const knightCoins = (target: number, name = 'knight-coins') =>
     definePlan({
-        name: 'knight-coins',
-        method: 'knight-ardougne-pickpocket',
+        name,
+        ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
         description:
             'Knights of Ardougne with banked swordfish/tuna (Shark when Swordfish is short); coins banked at Ardougne South',
         until: v => banked(v) >= target,
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
+            // Coins already banked count toward the target only once the bank has been seen: open it before thieving.
+            phase(
+                bank,
+                { area: bankArea, deposit: [], depositAllExcept: FOOD },
+                { name: 'check-bank', when: v => nearArdougne(v) && v.bank('Coins') === undefined },
+            ),
             phase(
                 bank,
                 { area: bankArea, deposit: [], depositAllExcept: FOOD },

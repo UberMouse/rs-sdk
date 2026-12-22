@@ -1,7 +1,9 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 6-7 and 20-28): the Waterfall quest, Firemaking and Woodcutting 99,
-// the unlock quests, Crafting and Fletching 99. Each leg's ticks are from the route doc; maxTicks is about twice that.
+// the unlock quests (Magic 66 on the way), Crafting and Fletching 99. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
+import { owned } from '@conductor/plans/lib/ironman';
+import { MAGIC_COINS } from '@conductor/plans/knight-coins-magic';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
@@ -135,6 +137,31 @@ export default defineRoute({
             ],
             until: v => v.questDone('grail'),
             maxTicks: 4000,
+        },
+        // Lost City takes Magic 31 (the Lumbridge Teleport out), and the Magic Guild in part 6 takes 66: trained in one
+        // stretch here, as a second trip to the giants costs about 700 ticks of walking, banking and buying.
+        {
+            name: 'magic-to-66-blast',
+            plan: 'magic-blast-giants',
+            prep: [
+                {
+                    name: 'magic-coins',
+                    plan: 'knight-coins-magic',
+                    until: v => v.level('Magic') >= 66 || held(v, 'Staff of air') || owned(v, 'Coins') >= MAGIC_COINS,
+                    maxTicks: 5_000,
+                },
+                // the plan's own walk to Varrock goes by Lumbridge: get there directly first
+                {
+                    name: 'to-varrock-east',
+                    task: travel,
+                    params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
+                    until: v =>
+                        v.level('Magic') >= 66 || held(v, 'Staff of air') || v.within({ x: 3254, z: 3420, radius: 20 }),
+                    maxTicks: 1_500,
+                },
+            ],
+            until: v => v.level('Magic') >= 66,
+            maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
         },
         {
             name: 'lost-city',

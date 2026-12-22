@@ -1,7 +1,7 @@
 // Magic 66 via Wind Blast on the Edgeville Dungeon giants: Varrock East bank (coins, food), Zaff (Staff of air + Staff
 // of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
 // Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
-// The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+// The plan ends only once out of the dungeon. The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -13,7 +13,7 @@ import combat from '@conductor/tasks/combat';
 const giants = { x: 3107, z: 9834, radius: 12 };
 const eastBank = place('bank:varrock-east-bank').area(3);
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
-const food = ['Salmon', 'Trout'];
+const food = ['Salmon', 'Trout', 'Tuna', 'Swordfish'];
 const MIN_FOOD = 4;
 // A combat phase ends at this much food, so some is left for the walk out.
 const LEAVE_FOOD = 1;
@@ -32,6 +32,16 @@ const MIND = 150;
 // plan short of 66.
 const COINS = 12_000;
 const foodN = (v: PlanView) => foodCount(v, food);
+const GOAL = 66;
+const trained = (v: PlanView) => v.level('Magic') >= GOAL;
+// Salmon first; a bank short of it makes the 16 up in Tuna, then Swordfish, and Trout last: Death Plateau's Tenzing
+// takes ten cooked Trout, which the fresh Iron Man has no later way to get.
+const fish = [
+    upTo('Salmon', 8),
+    { ...upTo('Tuna', 16), fillTo: { items: food, count: 16 } },
+    { ...upTo('Swordfish', 16), fillTo: { items: food, count: 16 } },
+    { ...upTo('Trout', 16), fillTo: { items: food, count: 16 } },
+];
 const hasStaff = (v: PlanView) => v.inv('Staff of air') > 0 || wears(v, /^staff of air$/i);
 const below = (v: PlanView) => pz(v) > 9000;
 const farFromEast = (v: PlanView) => !nearSpot(v, eastBank, 25);
@@ -47,7 +57,8 @@ const fighting = {
     buryBones: true,
     area: giants,
 } as const;
-const canCast = (v: PlanView) => ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
+const canCast = (v: PlanView) =>
+    !trained(v) && ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
 
 export default definePlan({
@@ -58,7 +69,8 @@ export default definePlan({
     requires: combatAtLeast(23),
     bankNeeds: [{ item: 'Coins', count: COINS }],
     needsUnless: ready,
-    until: v => v.level('Magic') >= 66,
+    // Not met among the giants: a run that ended there would leave the bot standing in the fight.
+    until: v => trained(v) && !below(v),
     phases: [
         // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
         itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1),
@@ -75,20 +87,25 @@ export default definePlan({
         phase(
             combat,
             { ...fighting, spell: 'Wind Blast' },
-            { name: 'cast', when: v => !striking(v) && canCast(v), until: lowFood, onFail: 'continue' },
+            {
+                name: 'cast',
+                when: v => !striking(v) && canCast(v),
+                until: v => trained(v) || lowFood(v),
+                onFail: 'continue',
+            },
         ),
         // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
         // on, get out before a bank or shop phase is chosen among them. Retried: skipped, one of those would be.
         flee(
             'leave-giants',
             { x: edgeBank.x, z: edgeBank.z, level: 0 },
-            v => below(v) && (foodN(v) < MIN_FOOD || !ready(v)),
+            v => below(v) && (trained(v) || foodN(v) < MIN_FOOD || !ready(v)),
             { onFail: 'retry', maxFails: 3 },
         ),
         bankAt(
             'restock',
             edgeBank,
-            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air'], take: [upTo('Salmon', 8), upTo('Trout', 8)] },
+            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air'], take: fish },
             v => ready(v) && (foodN(v) < MIN_FOOD || (v.inv('Staff of air') > 0 && v.free < 1)),
         ),
         buy(
@@ -132,7 +149,7 @@ export default definePlan({
             eastBank,
             {
                 keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire'],
-                take: [upTo('Coins', COINS), upTo('Salmon', 8), upTo('Trout', 8)],
+                take: [upTo('Coins', COINS), ...fish],
             },
             v => v.runs('bank-east') === 0 && !farFromEast(v),
         ),
