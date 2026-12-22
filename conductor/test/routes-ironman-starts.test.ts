@@ -3,7 +3,7 @@
 // plan's phases as a run would and runs each one's preflight, applying what bank, unequip and equip phases move; a
 // refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). The saves from the harpoon legs on
 // are of an account that trained the old way: its levels, coins and gear were edited to what the opening leaves (Defence
-// 1, no armour, 38,000 fewer coins); fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
+// 1, no armour, 38,000 fewer coins), but for magic-smithing-99's, which is c5time5's as it was; fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
 // preflight does not know that 4 Prayer points will not last.
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';

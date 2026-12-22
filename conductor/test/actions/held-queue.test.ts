@@ -352,6 +352,63 @@ describe('a queued cast', () => {
     });
 });
 
+/** Casts with `castNow` every `every` ticks, `times` times, and returns what each gave. */
+async function castingNow(s: BotWorldState, maxHold: number, times: number, every: number, react = alched) {
+    const queue = new HeldQueue([ALCH]);
+    const driver: TimelineDriver = new TimelineDriver([s], { react });
+    const ctx = { state: () => driver.state(), stepTicksLeft: () => undefined };
+    const r = await interpret(
+        (function* () {
+            const got: ({ hold: number } | null)[] = [];
+            for (let i = 0; i < times; i++) {
+                got.push(yield* queue.castNow(ctx, maxHold));
+                yield* wait('tick', () => false, every);
+            }
+            return got;
+        })(),
+        { driver },
+    );
+    if (r.kind !== 'returned') throw new Error(JSON.stringify(r));
+    const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
+    return { got: r.value, logs, queue, driver };
+}
+/** The alchemy with its rune spent. */
+const alchedForARune = (a: BotAction, st: BotWorldState): Effect | undefined => {
+    const effect = alched(a, st);
+    return (
+        effect &&
+        (s => {
+            const now = effect(s);
+            if (now === s) return s;
+            return {
+                ...now,
+                inventory: now.inventory.map(i => (i.id === RUNE ? { ...i, count: i.count - 1 } : i)),
+            };
+        })
+    );
+};
+
+describe('castNow, for a task between its own clicks', () => {
+    const bows = pack([...Array<number>(6).fill(BOW), [RUNE, 50]]);
+
+    test('casts and returns the hold, and nothing in the hold', async () => {
+        const r = await castingNow(bows, Infinity, 3, 1, alchedForARune);
+        expect(r.got).toEqual([{ hold: 5 }, null, null]);
+    });
+    test('a hold longer than the caller has time for is not cast', async () => {
+        expect((await castingNow(bows, 4, 2, 5)).got).toEqual([null, null]);
+        expect((await castingNow(bows, 5, 1, 5)).got).toEqual([{ hold: 5 }]);
+    });
+    test('casts that spend no rune stop the queue; ones that do never', async () => {
+        const deafened = await castingNow(bows, Infinity, HELD_MISS_LIMIT + 2, 5, () => undefined);
+        expect(deafened.got.filter(g => g !== null)).toHaveLength(HELD_MISS_LIMIT);
+        expect(deafened.logs[0]).toStartWith('held items: stopped (the last casts spent no rune)');
+        const heard = await castingNow(bows, Infinity, 6, 5, alchedForARune);
+        expect(heard.got.every(g => g !== null)).toBe(true);
+        expect(heard.logs).toEqual([]);
+    });
+});
+
 const onRow = (x: number) => ({ x, z: 3436 });
 describe('castMeetsEdge', () => {
     // Squares meet between x 3007 and 3008.
@@ -373,9 +430,16 @@ type XZ = { x: number; z: number };
  * The server's holds: a cast delays the player for its hold; a walk click in it is refused and `freezes` stands him
  * till its end, his path kept.
  */
-async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (from: XZ, to: XZ) => boolean) {
+async function walkCasting(
+    s: BotWorldState,
+    recipes: HeldRecipe[],
+    freezes: (from: XZ, to: XZ) => boolean,
+    tiles = 60,
+    tolerance = 0,
+) {
     const clicks: number[] = [];
     let casts = 0;
+    let refused = 0;
     let heldUntil = 0;
     let frozen = false;
     let { worldX: x, worldZ: z } = s.player!;
@@ -384,11 +448,12 @@ async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (fr
         react: (a, st) => {
             if (a.type === 'spellOnItem') {
                 casts++;
-                heldUntil = st.tick + 5;
+                heldUntil = st.tick + (recipes[0]?.cast?.hold ?? 0);
                 return alched(a, st);
             }
             if (a.type !== 'walkTo') return undefined;
             clicks.push(st.tick);
+            if (st.tick < heldUntil) refused++;
             if (st.tick + 1 <= heldUntil) return undefined;
             const walk = ++latest;
             return now => {
@@ -410,9 +475,9 @@ async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (fr
         carry: new HeldQueue(recipes),
         stepTicksLeft: () => undefined,
     };
-    const r = await interpret(walkTo(ctx, x, z + 60, 0), { driver });
+    const r = await interpret(walkTo(ctx, x, z + tiles, tolerance), { driver });
     expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
-    return { ticks: driver.state().tick - s.tick, casts, clicks: clicks.length };
+    return { ticks: driver.state().tick - s.tick, casts, clicks: clicks.length, refused };
 }
 
 const enters = (a: XZ, b: XZ) => a.x >> 6 !== b.x >> 6 || a.z >> 6 !== b.z >> 6;
@@ -428,6 +493,21 @@ describe('casts on a walk', () => {
         expect(alch.casts).toBeGreaterThanOrEqual(2);
         expect(alch).toMatchObject({ ticks: plain.ticks, clicks: plain.clicks });
     });
+
+    // Holds of each length, so that one ends short of, at and past the tile a leg's next click goes out on.
+    test.each([3, 4, 5, 6, 7])(
+        'of a %i-tick hold: no click goes out in it, and it costs at most a tick',
+        async hold => {
+            const spell: HeldRecipe = { ...ALCH, cast: { ...ALCH.cast!, hold } };
+            for (const tiles of [44, 47, 50, 53, 56]) {
+                const plain = await walkCasting(from(3203), [], () => false, tiles, 2);
+                const cast = await walkCasting(from(3203), [spell], () => false, tiles, 2);
+                expect(cast.casts).toBeGreaterThanOrEqual(2);
+                expect(cast.refused).toBe(0);
+                expect(cast.ticks - plain.ticks).toBeLessThanOrEqual(1);
+            }
+        },
+    );
 
     test('a standstill in a hold is waited out, not clicked again', async () => {
         let once = true;

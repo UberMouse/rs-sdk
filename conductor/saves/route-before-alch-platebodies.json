@@ -1,6 +1,6 @@
 {
     "name": "route-before-alch-platebodies",
-    "purpose": "Iron Man route, the account before leg alch-platebodies: c5time5 (played fresh, never helped) at tick 156641 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from alch-platebodies): yew-kit, yew-alch, dusty-key.",
+    "purpose": "Iron Man route, the account before leg alch-platebodies (leg gone: magic-smithing-99 has its work): c5time5 (played fresh, never helped) at tick 156641 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from alch-platebodies): yew-kit, yew-alch, dusty-key.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"

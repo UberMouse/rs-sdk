@@ -1,6 +1,6 @@
 // Fresh Iron Man, part 6 (conductor5's magic-smithing route, Magic 66 already trained in part 4): a rune pickaxe (on
-// the coins part 4's yews made), the first Magic Guild visit, iron ore at Port Khazard, superheating to Magic and Smithing
-// 99, and the platebodies it forges alched. Measured at 100 ms ticks on conductor5 (journal c5:c5-magic-smithing).
+// the coins part 4's yews made), the first Magic Guild visit, and one loop from the Port Khazard iron to Magic and Smithing 99
+// (plans/khazard-platebodies.ts).
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, oreNeed, owned } from '@conductor/plans/lib/ironman';
@@ -91,22 +91,11 @@ export default defineRoute({
             maxTicks: 2_000,
         },
         {
-            name: 'iron-ore-khazard',
-            plan: 'iron-ore-ironman',
-            until: v => done(v) || owned(v, 'Iron ore') >= oreNeed(v),
-            maxTicks: 30_000, // measured 8,600 for 811 ore
-        },
-        {
-            name: 'superheat-magic-smithing-99',
-            plan: 'superheat-banked-west',
+            // no bank between the ore, the bars and the platebodies, which are alched on the run back to the rocks
+            name: 'magic-smithing-99',
+            plan: 'khazard-platebodies',
             until: done,
-            maxTicks: 10_000, // measured 3,600
-        },
-        {
-            name: 'alch-platebodies',
-            plan: 'alch-platebodies',
-            until: v => owned(v, 'Iron platebody') === 0 || owned(v, 'Nature rune') === 0,
-            maxTicks: 3_000, // measured 651 for 120
+            maxTicks: 15_000,
         },
     ],
 });

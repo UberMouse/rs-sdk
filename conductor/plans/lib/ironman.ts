@@ -74,7 +74,7 @@ export function yewNaturesAffordable(v: PlanView): number {
 export const AXE_COAL = 6;
 
 // --- Magic and Smithing: superheating iron ore ---
-const MAGIC_PER_CAST = 1325;
+export const MAGIC_PER_CAST = 1325;
 /** Smithing XP one ore is worth, smelted by the cast and forged into platebodies. */
 const SMITHING_PER_ORE = 937.5;
 /** Spare ore: the superheat plan withdraws 25 a visit. */

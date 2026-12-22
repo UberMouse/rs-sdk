@@ -1,6 +1,6 @@
 {
     "name": "route-before-superheat-magic-smithing-99",
-    "purpose": "Iron Man route, the account before leg superheat-magic-smithing-99: c5time5 (played fresh, never helped) at tick 153467 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from superheat-magic-smithing-99): yew-kit, yew-alch, dusty-key, guild-runes.",
+    "purpose": "Iron Man route, the account before leg superheat-magic-smithing-99 (leg gone: magic-smithing-99 has its work): c5time5 (played fresh, never helped) at tick 153467 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from superheat-magic-smithing-99): yew-kit, yew-alch, dusty-key, guild-runes.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"

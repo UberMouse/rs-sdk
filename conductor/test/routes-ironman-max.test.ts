@@ -7,7 +7,6 @@ import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
-import alch from '../plans/alch-platebodies';
 import { RC_VISIT } from '../plans/guild-runes-rc';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import {
@@ -193,7 +192,7 @@ const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
 
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('the pickaxe, runes and ore once superheating is done', () => {
-        for (const leg of ['buy-pickaxe', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, done())).toBe(true);
+        for (const leg of ['buy-pickaxe', 'guild-runes', 'magic-smithing-99']) expect(met(leg, done())).toBe(true);
     });
     // a knights top-up on a restart in a later quest would bank that quest's items
     test('the opening coin top-up once fm-wc-99 has its axe, however few coins are left', () => {
@@ -297,14 +296,21 @@ describe('a leg stays met once a later leg has spent its stock', () => {
             expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
         }
     });
-    test('a restart between the casts and the anvil does not go back for ore or natures', () => {
+    test('a restart anywhere in the ore loop does not go back for natures', () => {
         const start = afterPart5();
-        const [ore, natures] = [oreNeed(view(start)), naturesWanted(view(start))];
-        // 25 casts: the Magic XP and the smelting's Smithing XP are in, the forging's is not
-        const w = start.skill('Magic', 66, xpForLevel(66) + 25 * 1325).skill('Smithing', 87, xpForLevel(87) + 25 * 310);
+        const natures = naturesWanted(view(start));
         const bought = { 'Law rune': 400, 'Water rune': 300, 'Air rune': 1500, 'Fire rune': 150, 'Earth rune': 150 };
-        const left = { ...bought, 'Iron ore': ore - 25, 'Nature rune': natures - 25, 'Iron bar': 25 };
-        for (const leg of ['guild-runes', 'iron-ore-khazard']) expect(met(leg, w, left)).toBe(true);
+        const loop = (casts: number, plates: number, alched: number) =>
+            met(
+                'guild-runes',
+                start
+                    .skill('Magic', 66, xpForLevel(66) + casts * 1325 + alched * 1625)
+                    .skill('Smithing', 87, xpForLevel(87) + casts * 312.5 + plates * 3125),
+                { ...bought, 'Nature rune': natures - casts - alched, 'Iron bar': casts - plates * 5 },
+            );
+        expect([loop(0, 0, 0), loop(12, 0, 0), loop(25, 0, 0), loop(25, 5, 0), loop(25, 5, 5)]).toEqual(
+            Array(5).fill(true),
+        );
     });
     test('a restart in the Guild store does not go back to earn what the runes bought cost', () => {
         const w = afterPart5().player({ at: { x: 2595, z: 3088, level: 1 } });
@@ -504,11 +510,5 @@ describe('gathering plans', () => {
         expect(picks(plagueKit, paid)).toEqual(
             expect.arrayContaining(['buckets-varrock', 'rope', 'snape', 'to-funch']),
         );
-    });
-    test('alch casts while platebodies and natures are held, else banks', () => {
-        const w = afterPart5().inv('Iron platebody', 1, { id: 1115 }).inv('Nature rune', 5, { id: 561 });
-        expect(picks(alch, w)[0]).toBe('alch');
-        expect(picks(alch, afterPart5(), { 'Iron platebody': 100, 'Nature rune': 100 })[0]).toBe('bank');
-        expect(alch.until!(view(afterPart5()))).toBe(true);
     });
 });

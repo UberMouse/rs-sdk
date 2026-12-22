@@ -354,6 +354,38 @@ export const METHODS: MethodDef[] = [
         notes: 'The plan carries the pickaxe and the nature runes and mines until full; the floor wields the pickaxe. Neither carries coal: iron with coal superheats to steel from Smithing 30.',
     },
     {
+        id: 'iron-khazard-superheat-platebody-alch',
+        name: 'Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back',
+        family: 'mining',
+        at: { level: 0, x: 2628, z: 3140 },
+        area: 11,
+        params: { rock: 'iron' },
+        sink: {
+            mode: 'process',
+            steps: [
+                { family: 'superheat', at: 'here', params: { ore: 'iron_ore' } },
+                { family: 'smithing', at: { level: 0, x: 2613, z: 3080 }, params: { product: 'iron_platebody' } },
+            ],
+            end: 'drop',
+        },
+        plans: ['khazard-platebodies'],
+        measured: [
+            {
+                xpPerHour: { mining: 740_303, magic: 1_396_000, smithing: 793_182 },
+                level: { mining: 54, magic: 90, smithing: 87 },
+                tool: 'rune_pickaxe',
+                worn: ['staff_of_fire'],
+                bot: 'conductor4w5',
+                date: '2026-12-22',
+                hours: 0.69,
+                from: 'stats.ts conductor4w5 --methods, the run to Magic and Smithing 99; the staff is wielded in its first phases',
+            },
+        ],
+        notes:
+            'The floor model has no High Alchemy step and no casts on the walks: the plan alchs the platebodies on the ' +
+            'run back (Magic XP and 336 coins each), so nothing is in fact dropped.',
+    },
+    {
         id: 'superheat-iron-varrock-east-platebody',
         name: 'Banked iron ore superheated at Varrock East, smithed into platebodies at the south-east anvil',
         family: 'withdraw',

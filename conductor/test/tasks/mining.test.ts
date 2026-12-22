@@ -1,6 +1,8 @@
 import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import mining from '../../tasks/mining';
+import { heatingIron } from '../../tasks/spell-items';
+import { TimelineDriver } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate, logged } from '../simulate';
@@ -273,6 +275,86 @@ describe('mining: a full inventory', () => {
             timeline: quarry.inv('Logs', 27).series(1),
         });
         expect(r.result.reason).toBe('stop-full: inventory full with no Copper ore/Tin ore');
+    });
+});
+
+describe('mining: count and makeRoom', () => {
+    test('count ends the run after that many ores mined in it, whatever was held', async () => {
+        const start = quarry.inv('Copper ore', 5);
+        const r = await simulate(mining, {
+            params: { ...PARAMS, onFull: 'stop', count: 1 },
+            timeline: start.series(20, (w, i) => (i >= 4 ? w.inv('Copper ore', 6).skill('Mining', 1, 25) : w)),
+        });
+        expect(r.result.reason).toBe('stop-count: mined 1 ores');
+        expect(r.sends).toEqual([MINE]);
+    });
+
+    test('a full pack drops what makeRoom names with the next click, and stops full once it is all ore', async () => {
+        const packed = quarry.inv('Copper ore', 26).inv('Coins', 1680, { id: 995 });
+        const r = await simulate(mining, {
+            params: { ...PARAMS, onFull: 'stop', makeRoom: ['^coins$'] },
+            timeline: packed.series(20, (w, i) =>
+                i >= 5 ? quarry.inv('Copper ore', 27).skill('Mining', 1, 25) : i >= 1 ? w.inv('Coins', 0) : w,
+            ),
+        });
+        expect(r.sends).toEqual(['drop Coins for room', MINE]);
+        expect(r.result.reason).toBe('stop-full: inventory full: 27 ores');
+    });
+});
+
+describe('mining: casts carried between the rocks', () => {
+    const IRON = 2092;
+    /** An iron ore to heat, with the level, the runes and a pack with room. */
+    const heating = base.skill('Mining', 60, 0).skill('Magic', 60, 0).inv('Iron ore', 1, { id: 440 });
+    const fuelled = heating.inv('Nature rune', 50, { id: 561 });
+    const params = { rock: 'iron', onFull: 'stop', count: 1 };
+    const run = async (w: World) => {
+        const sentAt: number[] = [];
+        // running to the rock: 2 tiles a tick from the click on it
+        const driver: TimelineDriver = new TimelineDriver(w.series(1), {
+            react: a => {
+                if (a.type !== 'interactLoc') return undefined;
+                const from = driver.state().tick;
+                const at = driver.state().player!.worldX;
+                return s =>
+                    world(s)
+                        .player({ at: { x: Math.min(a.x - 1, at + 2 * (s.tick - from)), z: ROCK.z } })
+                        .build();
+            },
+            respond: () => {
+                sentAt.push(driver.state().tick);
+                return undefined;
+            },
+        });
+        return { ...(await simulate(mining, { params, driver, carry: heatingIron() })), sentAt };
+    };
+    const HEAT = 'superheat 440';
+
+    test('with the next rock far enough it clicks the rock, casts on the run, then clicks the rock again', async () => {
+        const r = await run(rocks(fuelled, IRON, ROCK.x + 5));
+        expect(r.steps[0]).toBe('cast-on-the-way');
+        expect(r.sends.slice(0, 3)).toEqual([MINE, expect.stringContaining(HEAT), MINE]);
+        const [, cast, again] = r.sentAt;
+        expect(again! - cast!).toBe(3);
+    });
+    test("with a map square's edge on the run it does not cast", async () => {
+        // x 3264 is the next square
+        const w = rocks(fuelled.player({ at: { x: 3260, z: 3220 } }), IRON, 3266, 3220);
+        expect((await run(w)).steps[0]).toBe('mine');
+    });
+    test('beside the rock it mines and does not cast', async () => {
+        const r = await run(rocks(fuelled, IRON, 3223, 3218));
+        expect(r.steps[0]).toBe('mine');
+        expect(r.sends[0]).toBe(MINE);
+    });
+    test('with every rock mined out it casts standing', async () => {
+        const r = await run(rocks(fuelled, DEPLETED));
+        expect(r.steps[0]).toBe('cast-on-the-way');
+        expect(r.sends[0]).toContain(HEAT);
+    });
+    test('with no Nature rune it only mines', async () => {
+        const r = await run(rocks(heating, IRON, ROCK.x + 5));
+        expect(r.steps[0]).toBe('mine');
     });
 });
 

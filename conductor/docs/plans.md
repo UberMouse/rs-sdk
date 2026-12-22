@@ -141,12 +141,13 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   being reached: a use cancels that interaction). A `bank` phase works what is left standing before it opens the bank;
   another task leaves the rest in the pack, so keep a phase that works them for a walk that was too short. When the game
   takes nothing three times running the queue stops with a log line and the walk goes on, the items still held.
-  Three recipe kinds go further than an instant item action: `cast` (High Alchemy: `alching(ids)` of
-  `tasks/spell-items.ts`) is sent only where the walk's next click comes after the cast's delay (a cast does not
+  Three recipe kinds go further than an instant item action: `cast` (High Alchemy: `alching(ids)`, and
+  Superheat Item: `heatingIron()`, of `tasks/spell-items.ts`) is sent only where the walk's next click comes after the cast's delay (a cast does not
   stop a path already clicked) and no map square's edge comes in it (`castMeetsEdge`; learnings/walking.md); `make` (glassblowing: `blowing()` of
   `tasks/crafting.ts`) opens the menu and takes Make 10, which any walk click or held action cancels, so the queue
   holds its other actions while it runs and starts it again after a click; `drop` clears the product. Every walk clicks
   as far along its route as one leg goes (`legEnd`, `walk/plane.ts`), so few clicks land on a cast or a make.
+  `mining` also sends a carried cast itself, on the run to the next rock.
 - `defaults: { onFail?, maxFails? }` gives every phase that sets none of its own that `onFail` and
   `maxFails`; a phase's own option wins.
 - A phase's params are parsed up front (see "Params up front" under the safety rails).
