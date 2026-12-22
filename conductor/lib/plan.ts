@@ -299,6 +299,11 @@ export interface PlanDef {
      */
     maxIdlePhases?: number;
     /**
+     * Whether every walk of every phase may cast a spellbook teleport (WalkOptions.spells), for a plan whose account
+     * carries teleport runes for that (lib/teleport-kit.ts). Without the runes nothing is cast. Default false.
+     */
+    spells?: boolean;
+    /**
      * Items the plan expects held when it starts and does not fetch itself (pack plus worn). Checked once, before any
      * phase: a short one ends the plan `failed` with `plan needs 1 Pot (held 0), 12 Nails (held 0)`. Not `requires`,
      * as the plan consumes them. `needsUnless` is the restart gate: when it holds at the start (the quest already

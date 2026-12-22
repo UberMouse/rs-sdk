@@ -162,6 +162,8 @@ export interface ExecuteOptions {
     bank?: Readonly<Record<string, number>>;
     /** Item actions the run does while it walks (TaskContext.carry); recorded with the run's inputs, as `bank` is. */
     carry?: readonly HeldRecipe[];
+    /** The plan's `spells` (ActionContext.walkSpells); recorded with the run's inputs, as `bank` is. */
+    walkSpells?: boolean;
     botName: string;
     runId: string;
     /** Where the event sink writes; reported in the result. */
@@ -415,6 +417,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         },
         ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
+        ...(opts.walkSpells && { walkSpells: true }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
         noteBank: counts => driver.noteBank?.(counts),
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),

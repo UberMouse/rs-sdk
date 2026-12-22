@@ -201,6 +201,7 @@ export const walkToMaiden: Cond = v => !maidenNear(v) && standFor(v) !== undefin
 
 export default questSteps(ID, {
     name: 'holy-grail',
+    spells: true,
     description:
         'Holy Grail to done: Arthur, Merlin, Entrana High Priest, Galahad napkin, Seers gear, Draynor Manor whistles, ships to Karamja, six heads, Black Knight Titan, Fisherman bell, Fisher King, Percival, restored realm grail, Arthur. Needs the lite client (reads the quest journal).',
     requires: {

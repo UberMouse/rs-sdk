@@ -440,7 +440,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
     const { maxTicks, reserve, noTime } = walkBudget(ctx, opts, own);
     if (noTime) return noTime;
     const deadline = start.tick + maxTicks;
-    const rec = newLearned(ctx, opts.met ?? [], opts.spells === true);
+    const rec = newLearned(ctx, opts.met ?? [], opts.spells === true || ctx.walkSpells === true);
     let madeMove = false;
     for (let hop = 0; hop <= MAX_WALK_HOPS; hop++) {
         const s = ctx.state();

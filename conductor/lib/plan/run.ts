@@ -67,9 +67,13 @@ export interface RunPlanOptions {
     nextTick?(): Promise<BotWorldState>;
     /**
      * A new phase run; `index` counts the plan's phase runs from 0. `inputs.bank` is the bank record it starts with
-     * (ExecuteOptions.bank), for the run's recorded inputs.
+     * (ExecuteOptions.bank) and `walkSpells` the plan's `spells`, for the run's recorded inputs.
      */
-    newPhaseRun(phase: Phase, index: number, inputs?: { bank?: Record<string, number> }): PhaseRun;
+    newPhaseRun(
+        phase: Phase,
+        index: number,
+        inputs?: { bank?: Record<string, number>; walkSpells?: boolean },
+    ): PhaseRun;
     /** Phases in a row that change nothing before the plan fails. Default in rails.ts. */
     maxIdlePhases?: number;
     /** The same phase ending done this many times in a row with no progress (rails.ts DEFAULT_MAX_NO_PROGRESS_DONES). */

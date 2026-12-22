@@ -56,6 +56,7 @@ const hunt = (name: string, target: string, meat: string, area: [number, number,
 
 export default questSteps(ID, {
     name: 'druidic-ritual',
+    spells: true,
     description:
         'Druidic Ritual: four raw meats (Lumbridge chickens, cows, giant rats; Taverley bears), Kaqemeex, Sanfew, Cauldron of Thunder, Sanfew, Kaqemeex.',
     // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.

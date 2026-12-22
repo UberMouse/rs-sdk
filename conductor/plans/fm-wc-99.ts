@@ -17,6 +17,7 @@ const kit = (v: { inv(i: RegExp): number }) => hasAxe(v) && v.inv(/^tinderbox$/i
 
 export default definePlan({
     name: 'fm-wc-99',
+    spells: true,
     description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows), then oaks to Woodcutting 99.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
