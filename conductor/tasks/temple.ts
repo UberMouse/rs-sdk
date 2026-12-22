@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import type { BotWorldState } from '../../sdk/types';
 import { closeModalUntil } from '../actions/modal';
 import { pickPiece, repair, REPAIR_QUIET_TICKS, REPAIR_SPELL_TICKS } from '../actions/repair';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
@@ -47,6 +48,7 @@ interface Mem {
 }
 type Ctx = TaskContext<z.infer<typeof Params>, Mem>;
 const HAMMER = /^(flamtaer )?hammer$/i;
+const craftingXp = (s: BotWorldState) => findSkill(s, 'Crafting')?.experience ?? 0;
 
 export default defineTask({
     name: 'temple',
@@ -122,11 +124,11 @@ export default defineTask({
                 ctx.memory.piece = { x: piece.x, z: piece.z };
                 ctx.memory.since ??= ctx.state().tick;
                 const left = (ctx.params.ticks ?? Infinity) - (ctx.state().tick - ctx.memory.since);
+                const xp = craftingXp(ctx.state());
                 const r = yield* repair(ctx, piece, Math.min(REPAIR_SPELL_TICKS, left));
-                if (r.ok) {
-                    REPAIR_FAILS.clear(ctx);
-                    return;
-                }
+                // Clicks that paid before they went quiet (a shade broke in) are no failure in a row.
+                if (r.ok || craftingXp(ctx.state()) > xp) REPAIR_FAILS.clear(ctx);
+                if (r.ok) return;
                 if (r.reason === 'pool-empty') {
                     ctx.memory.spent = true;
                     yield* closeModalUntil(ctx, 'message', s => !s.dialog.isOpen, CLOSE_TICKS);

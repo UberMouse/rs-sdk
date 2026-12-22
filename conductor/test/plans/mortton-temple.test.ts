@@ -124,7 +124,7 @@ describe('mortton-temple: the quest', () => {
         expect(next({ pack: { ...KIT, 'Tarromin potion (unf)': 1, Tarromin: 1 } })).toBe('brew');
     });
     test('Razmire, the shades until five remains, and Razmire again', () => {
-        const serum = { ...KIT, 'Serum 207 (3)': 1 };
+        const serum = { ...KIT, 'Serum 207 (3)': 1, Swordfish: 4 };
         expect(next({ stage: 'mortton_made_serum', pack: serum })).toBe('razmire-job-serum');
         expect(next({ stage: 'mortton_made_serum', pack: serum, npcs: ['Razmire Keelgan'] })).toBe('razmire-job');
         expect(next({ stage: 'mortton_kill_shades', pack: serum })).toBe('look-for-shades');
@@ -211,6 +211,69 @@ describe('mortton-temple: the dead ends', () => {
         expect(morttonDeadEnd(view({ ...trained, bank: { Coins: 0 } }))).toBe(true);
         expect(morttonDeadEnd(view({ ...trained, bank: rich }))).toBe(false);
         expect(morttonDeadEnd(view({ done: true, pack: { Coins: 5_000 }, bank: {} }))).toBe(true); // the hammer is gone
+    });
+});
+
+describe('mortton-temple: other players at the walls, the altar, the pyre and the shop', () => {
+    const FLAME = { name: 'Flaming Fire altar', options: ['Pray-at'], x: 3506, z: 3316 };
+    const SETS = { Plank: 4, 'Limestone brick': 4, 'Swamp paste': 20 };
+    const PYRE = { name: 'Funeral Pyre', x: 3504, z: 3275 };
+    const SERUM = { 'Serum 207 (2)': 1 };
+    test('their flame does not stop our repair before the altar answers us', () => {
+        const pack = { ...HAMMER, ...SETS, ...SERUM, 'Olive oil(3)': 1, 'Loar remains': 1 };
+        const s = { stage: 'mortton_rebuild_temple', at: STAND, locs: [FLAME], pack };
+        expect(next(s)).toBe('repair');
+        const after = { ...s, done: true, pack: { 'Flamtaer hammer': 1, ...SETS, ...SERUM } };
+        expect(next(after)).toBe('repair'); // a restart: no sanctity of its own yet
+        expect(next({ ...after, counts: { sanctified: 1 } })).toBe('dip-serum');
+    });
+    test('sanctity is worked with an empty pool only once sets are bought', () => {
+        const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Loar remains': 1, ...SERUM };
+        const spent = { stocked: 1, 'pool-empty': 1 };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, locs: [FLAME], pack, counts: spent };
+        expect(next(s)).toBe('to-razmire');
+        expect(next({ ...s, pack: { ...pack, ...SETS } })).toBe('sanctify');
+        const r = { code: 'pool-empty', xpGained: { Crafting: 20_000 } };
+        expect(phaseOf('sanctify').counts!(r as never, view(s))).toEqual(['pool-empty', 'sanctified']);
+    });
+    test('a pyre others laid on our tile is waited for, and only our own logs take the remains', () => {
+        const pack = { ...HAMMER, 'Pyre logs': 1, 'Loar remains': 1, 'Olive oil(3)': 1, ...SERUM };
+        const at = [3503, 3277] as const;
+        const s = { stage: 'mortton_created_pyre_logs', at, pack };
+        expect(next({ ...s, locs: [{ ...PYRE, id: 4094 }] })).toBe('pyre-taken');
+        expect(next({ ...s, locs: [{ ...PYRE, id: 4096 }] })).toBe('pyre-taken');
+        expect(next({ ...s, locs: [{ ...PYRE, id: 4093 }] })).toBe('lay-logs');
+        const ours = { ...s, stage: 'mortton_logs_on_pyre', pack: { ...pack, 'Pyre logs': 0 } };
+        expect(next({ ...ours, locs: [{ ...PYRE, id: 4094 }] })).toBe('lay-remains');
+        expect(next({ ...ours, locs: [{ ...PYRE, id: 4095, options: ['Light'] }] })).toBe('light-pyre');
+    });
+    const SHOP = { done: true, at: [3489, 3296] as const, npcs: ['Razmire Keelgan'] };
+    const SPENT = { stocked: 1, 'pool-empty': 1 };
+    test('an emptied shelf is waited for: no set is counted that did not come', () => {
+        const s = { ...SHOP, pack: { 'Flamtaer hammer': 1, Coins: 20_000, Plank: 3 }, counts: SPENT };
+        expect(next(s)).toBe('supplies');
+        for (const status of ['done', 'failed']) {
+            expect(next({ ...s, last: { phase: 'supplies', status } })).toBe('restock');
+        }
+        const counts = (inventoryDelta: Record<string, number>) =>
+            phaseOf('supplies').counts!({ status: 'done', inventoryDelta } as never, view(s));
+        expect(counts({})).toEqual([]);
+        expect(counts({ 'Swamp paste': 4, 'Limestone brick': 3 })).toEqual([]);
+        expect(counts({ 'Swamp paste': 5, 'Limestone brick': 3 })).toEqual(['stocked']);
+        const params = phaseOf('supplies').params as (v: PlanView) => { buy: { item: string; count: number }[] };
+        const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
+        expect(full).toEqual(['Swamp paste', 'Limestone brick']);
+    });
+    test('a hammer sold out is waited for', () => {
+        const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };
+        expect(next(s)).toBe('general-store');
+        expect(next({ ...s, last: { phase: 'general-store', status: 'failed' } })).toBe('restock-hammer');
+    });
+    test('food is fetched for the shades once the last is eaten, if the bank has some', () => {
+        const s = { stage: 'mortton_kill_shades', npcs: ['Loar Shadow'], pack: { ...KIT, ...SERUM } };
+        expect(next({ ...s, bank: { Swordfish: 5 } })).toBe('kit');
+        expect(next({ ...s, bank: {} })).toBe('shades');
+        expect(next({ ...s, pack: { ...s.pack, Swordfish: 1 }, bank: { Swordfish: 5 } })).toBe('shades');
     });
 });
 

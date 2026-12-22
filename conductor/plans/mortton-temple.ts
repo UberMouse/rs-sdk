@@ -70,6 +70,9 @@ const SET_COINS = 300;
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
 const PASTE_PER_SET = 5;
+/** Above a trip's own climb (79 and some 30): others drained the shelf, and the next stock is waited for. */
+const MAX_PASTE_PRICE = 100;
+const MAX_BRICK_PRICE = 60;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -97,7 +100,9 @@ const ashes = inv('Ashes');
 const logs = inv('Logs');
 const remains = inv(REMAINS);
 const hammer = inv(HAMMER);
-const sets = tally(v => Math.min(v.inv(PLANK), v.inv(BRICK), Math.floor(v.inv(PASTE) / PASTE_PER_SET)));
+const setsOf = (has: (item: string) => number) =>
+    Math.min(has(PLANK), has(BRICK), Math.floor(has(PASTE) / PASTE_PER_SET));
+const sets = tally(v => setsOf(i => v.inv(i)));
 
 // ---- the stage ----
 export const MOVERS = [
@@ -157,6 +162,11 @@ const PYRE_LOGS_ID = 4094;
 const pyreAt = (v: PlanView) => v.state.nearbyLocs.find(l => l.x === PYRE[0] && l.z === PYRE[1]);
 const pyreLaid: Cond = v => pyreAt(v)?.id === PYRE_LOGS_ID;
 const pyreReady: Cond = v => pyreAt(v)?.options.some(o => /^light$/i.test(o)) ?? false;
+const BARE_PYRE_ID = 4093;
+const pyreBusy: Cond = v => (pyreAt(v)?.id ?? BARE_PYRE_ID) !== BARE_PYRE_ID;
+/** Our own logs are on a pyre; before that whatever lies there is another player's. */
+const onPyre = stageIs(ID, 'mortton_logs_on_pyre');
+const laidBones: Cond = v => v.lastDone('lay-remains');
 
 // ---- what is due ----
 /**
@@ -164,18 +174,22 @@ const pyreReady: Cond = v => pyreAt(v)?.options.some(o => /^light$/i.test(o)) ??
  * drains meanwhile. 120 ticks gave 27%.
  */
 const SANCTIFIED_XP = 15_000;
-const sanctified = (r: { xpGained: Record<string, number> }) =>
-    (r.xpGained.Crafting ?? 0) >= SANCTIFIED_XP ? ['sanctified'] : [];
+const worked = (r: { code?: string; xpGained: Record<string, number> }) => [
+    ...(r.code === 'pool-empty' ? ['pool-empty'] : []),
+    ...((r.xpGained.Crafting ?? 0) >= SANCTIFIED_XP ? ['sanctified'] : []),
+];
 /** The altar shows, and this run has not worked enough for it, or was refused for want of sanctity. */
 const sanctifyDue = all(
     cremating,
     any(unlit, flaming),
     hammer.some,
+    not(all(onPyre, any(pyreLaid, pyreReady))), // it burns out in 49 ticks
     any(
         v => v.count('sanctified') === 0,
         v => v.lastFailed('light-altar', 'dip-oil', 'dip-serum'),
         // the refusal is a box, which reads as an answer
         all(v => v.lastDone('dip-serum'), holySerum.none),
+        all(v => v.lastDone('dip-oil'), sacredOil.none),
     ),
 );
 /** The pool ran out since the last sets were bought. A run that knows neither asks the walls, unless none was ever put in. */
@@ -274,10 +288,19 @@ const ashesDue = all(
     v => !banked(v, 'Ashes'),
 );
 
+const FOOD = ['Swordfish', 'Shark'];
+const remainsDue = any(
+    all(hunted, remains.lt(5)),
+    all(any(toUlsquire, askTemple, building, cremating), remains.none, not(pyreReady)),
+);
+/** The fights want food in the pack (tasks/combat): some fetched once the last is eaten. */
+const foodDue = all(any(hunting, remainsDue), v => FOOD.every(f => v.inv(f) === 0) && banked(v, FOOD[0]!));
+
 const kitDue = all(
     not(all(finished(ID), v => setsLeft(v) === 0)),
     any(
         coinsDue,
+        foodDue,
         all(serumDue, ashes.none, v => banked(v, 'Ashes')),
         all(ashesDue, not(burnsHere), v => burnsWithBank(v, 1)),
     ),
@@ -376,17 +399,11 @@ const STREETS = [
     { x: 3480, z: 3303 },
 ];
 const shadeSeen: Cond = v => nearNpc(v, /^Loar Sha(dow|de)$/);
-const remainsDue = any(
-    all(hunted, remains.lt(5)),
-    all(any(toUlsquire, askTemple, building, cremating), remains.none, not(pyreReady)),
-);
-const FOOD = ['Swordfish', 'Shark'];
 /** Shades hit for little at Defence 80: the few fish are for bad luck. */
 const SHADE_FIGHT = {
     skill: 'Strength' as const,
     allowMaxed: true,
     food: FOOD,
-    minFood: 1,
     eatBelow: 0.4,
     respawnWaitTicks: 20,
 };
@@ -404,6 +421,8 @@ export default questSteps(ID, {
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
     until: done99,
     fails: { skip: 4 },
+    // A shelf others emptied is asked again every 100 ticks, ten times.
+    maxIdlePhases: 20,
     dialog: true,
     progress: v =>
         [
@@ -455,18 +474,35 @@ export default questSteps(ID, {
         ),
 
         // Sanctity is lost with a logout, the walls are not, and others may have built them.
-        task('sanctify', temple, { ticks: 200 }, sanctifyDue, { counts: sanctified }),
+        task('sanctify', temple, { ticks: 200 }, [sanctifyDue, any(sets.some, not(poolEmpty))], { counts: worked }),
         // ---- the rite, first while the altar shows (its flame and the pyre last 99 and 49 ticks) ----
-        op('light-pyre', 'Funeral Pyre', 'Light', atPyre, [logged, pyreReady, 'Tinderbox'], { on: PYRE, skip: 6 }),
-        use('lay-remains', REMAINS, 'Funeral Pyre', atPyre, [logged, pyreLaid, remains.some], { on: PYRE }),
+        op('light-pyre', 'Funeral Pyre', 'Light', atPyre, [onPyre, pyreReady, 'Tinderbox'], { on: PYRE, skip: 6 }),
+        use('lay-remains', REMAINS, 'Funeral Pyre', atPyre, [onPyre, pyreLaid, remains.some, not(laidBones)], {
+            on: PYRE,
+        }),
+        // Another player's, gone within 49 ticks of each step.
+        task('pyre-taken', wait, { ticks: 60 }, [logged, pyreBusy, any('Pyre logs', laidBones)], {
+            until: any(not(pyreBusy), all(onPyre, pyreReady)),
+        }),
         use('dip-oil', /^Olive oil/, 'Flaming Fire altar', ALTAR, [
             cremating,
             flaming,
+            not(sanctifyDue),
             inv(/^Olive oil/i).some,
             sacredOil.lt(LOG_DOSES),
             '!Pyre logs',
         ]),
-        use('dip-serum', /^Serum 207 \(/, 'Flaming Fire altar', ALTAR, [flaming, serum.some, holySerum.none]),
+        use('dip-serum', /^Serum 207 \(/, 'Flaming Fire altar', ALTAR, [
+            flaming,
+            serum.some,
+            holySerum.none,
+            not(sanctifyDue),
+            // below its stage, or short of sanctity, the altar only answers with a box
+            any(
+                cremating,
+                all(finished(ID), v => v.count('sanctified') > 0 && !v.lastDone('dip-serum')),
+            ),
+        ]),
         op(
             'light-altar',
             'Fire altar',
@@ -475,6 +511,7 @@ export default questSteps(ID, {
             [
                 unlit,
                 'Tinderbox',
+                not(sanctifyDue),
                 any(
                     all(cremating, inv(/^Olive oil/i).some, sacredOil.lt(LOG_DOSES), '!Pyre logs'),
                     all(oiled, serum.some, holySerum.none, not(razmireHoly)),
@@ -616,9 +653,11 @@ export default questSteps(ID, {
                 trade: '^Trade-General-Store$',
                 buy: [{ item: HAMMER, count: 1, maxUnitPrice: 15_000 }],
             },
-            [razmireUp, hammerDue],
-            { max: 3 },
+            [razmireUp, hammerDue, v => !v.lastFailed('general-store')],
+            { skip: 10 },
         ),
+        // Three on the shelf, one back in 10 ticks.
+        task('restock-hammer', wait, { ticks: 30 }, [razmireUp, hammerDue]),
         task(
             'buy-oil',
             shop,
@@ -638,27 +677,34 @@ export default questSteps(ID, {
                     shop,
                     v => {
                         const n = tripSets(v);
-                        const short = (item: string, count: number, minCount: number) => ({
-                            item,
-                            count: Math.max(1, count - v.inv(item)),
-                            minCount,
-                        });
+                        const short = (item: string, count: number, maxUnitPrice?: number) =>
+                            v.inv(item) >= count
+                                ? []
+                                : [{ item, count: count - v.inv(item), minCount: 0, maxUnitPrice }];
                         return {
                             npc: 'Razmire Keelgan',
                             trade: '^Trade-Builders-Store$',
-                            buy: [short(PASTE, n * PASTE_PER_SET, 0), short(PLANK, n, 0), short(BRICK, n, 0)],
+                            buy: [
+                                ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
+                                ...short(PLANK, n),
+                                ...short(BRICK, n, MAX_BRICK_PRICE),
+                            ],
                         };
                     },
                     {
                         name: 'supplies',
-                        when: v => due(v) && !v.lastDone('supplies'),
+                        when: v => due(v) && !v.lastDone('supplies') && !v.lastFailed('supplies'),
                         onFail: 'continue',
-                        maxFails: 4,
-                        counts: r => (r.status === 'done' ? ['stocked'] : []),
+                        maxFails: 10,
+                        counts: (r, v) => (setsOf(i => v.inv(i) + (r.inventoryDelta[i] ?? 0)) > 0 ? ['stocked'] : []),
                     },
                 ),
-                // The shelf held no whole set: others bought it empty. Paste comes back one in 10 ticks.
-                phase(wait, { ticks: 100 }, { name: 'restock', when: v => due(v) && v.lastDone('supplies') }),
+                // The shelf held no whole set, or only at a price: others bought it empty. One of each comes back in 10 ticks.
+                phase(
+                    wait,
+                    { ticks: 100 },
+                    { name: 'restock', when: v => due(v) && (v.lastDone('supplies') || v.lastFailed('supplies')) },
+                ),
             ];
         }),
         // Cured for good he answers a plain talk; a new run finds out by asking, once.
@@ -710,8 +756,9 @@ export default questSteps(ID, {
                         !v.questDone(ID) &&
                         (unlit(v) || flaming(v)) &&
                         (cremating(v) || v.said(/allowed to light the holy fire altar/i, 5)),
-                    counts: r => [...(r.code === 'pool-empty' ? ['pool-empty'] : []), ...sanctified(r)],
+                    counts: worked,
                     maxFails: 4,
+                    onFail: 'continue',
                 },
             ),
         ),
