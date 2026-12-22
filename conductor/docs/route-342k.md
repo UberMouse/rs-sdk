@@ -179,7 +179,7 @@ yews' end from Fletching 98, 3,857 ticks for 88 bows (43.8 a bow); `entrana-buck
 |---|---|---|---|---|---|
 | 26 | knight-coins (the Iron Man route: about 11,700 after the yews, see above). M covers Dragon longsword 100k + natures 84k + misc 15k minus 62k banked = 137k. T and R take natures from Slayer loot and add a 32k rune pickaxe: 85k. | 12,000 | 7,300 | 7,300 | conductor4 knight-coins 165k in 14,203 ticks = 11.6 gp/tick (`roadmap.md:41`) |
 | 27 | food-stock. M is 600 sharks; T/R are a top-up only. | 9,000 | 1,000 | 1,000 | est (`part3.ts` `>= 600`) |
-| 28 | buy-dragon-dagger (30k coins, not the longsword's 100k: the yews' coins then cover the route and the knight leg, 67k or about 5,800 ticks, is skipped; `slayer-rate.md` Weapon, amulet and specials) | 1,500 | 1,500 | 1,500 | est |
+| 28 | buy-dragon-dagger (30k coins, not the longsword's 100k: the yews' coins then cover the route and the knight leg, about 39k or 2,262 ticks by the current ledger, is skipped; `slayer-rate.md` Weapon, amulet and specials) | 1,500 | 1,500 | 1,500 | est |
 | 29 | dusty-key | 1,200 | 1,200 | 1,200 | est |
 | 30 | QP to 32 + anti-dragon shield (R only: Cook's Assistant + 2 small quests, then Oziach/Duke) | 0 | 0 | 2,500 | model |
 | | **Subtotal** | **23,700** | **11,000** | **13,500** | |
