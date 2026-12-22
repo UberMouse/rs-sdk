@@ -35,9 +35,13 @@ const MAX_ROUTES = 50;
 
 /** How close an intermediate waypoint must be passed. */
 const WAYPOINT_PASS = 2;
-/** The longest leg `longLegs` makes, in route tiles (inside the client's scene), and how much longer than its straight line. */
+/** The longest leg `legEnd` makes, in route tiles, and how much longer than its straight line. */
 const LONG_LEG_TILES = 36;
 const LONG_LEG_WIND = 1.4;
+/** A leg is not run past a waypoint this near an NPC the route goes round. */
+const BLOCKER_TILES = 2;
+/** Tiles south of the Wilderness in which a leg keeps to the route's own turns. */
+const WILDERNESS_MARGIN = 18;
 /** Waypoints in a row the bot does not move toward before it tries a door and re-routes. */
 const STUCK_WAYPOINTS = 3;
 /** Routes in a row that bring the bot no closer before it tries a door, then gives up. */
@@ -350,29 +354,46 @@ export function* walkOnPlane(
 
         const shut = new Set(doors.map(tileKey));
         let stuckInARow = 0;
-        // A run carrying a make or a cast (a walk click cancels a make, and one sent during a cast's delay is
-        // discarded) clicks only where the route has gone far enough, and at every waypoint by a door not seen
-        // open. Each click of a moving bot also costs a tick standing.
-        let clicks = waypoints;
-        if (w.ctx.carry?.wantsLongLegs()) {
-            const closed = new Set(doors.filter(d => !seenOpen(w.ctx.state(), d)).map(tileKey));
-            clicks = longLegs(pos, waypoints, wp => nearDoor(closed, wp));
-        }
-        /** The first waypoint not left behind by a door that walked the bot through. */
-        let ahead = 0;
-        for (const [at, wp] of clicks.entries()) {
-            if (at < ahead) continue;
+        const blockers = npcTiles(ctx.state());
+        // The client's own path knows no NPC in the way and no border to keep to: there the route's own turns are clicked.
+        const stop = (wp: Point) =>
+            nearDoor(new Set(doors.filter(d => !seenOpen(ctx.state(), d)).map(tileKey)), wp) ||
+            blockers.some(b => chebyshev(b, wp) <= BLOCKER_TILES) ||
+            (destinationTame && isInWilderness(start.player!.level, wp.x, wp.z + WILDERNESS_MARGIN));
+        const inScene = (wp: Point) => sceneReach(w, pos, wp).inside;
+        /** The first waypoint the bot has not passed. */
+        let at = 0;
+        while (at < waypoints.length) {
             if (outOfTime(w)) return timedOut();
+            at = legEnd(pos, waypoints, at, stop, inScene);
+            let wp = waypoints[at]!;
             if (shut.size > 0 && nearDoor(shut, wp) && chebyshev(pos, wp) <= DOOR_REACH) {
                 const from = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
-                const door = yield* openDoorBy(w, doors, shut, wp);
+                const opened = yield* openDoorBy(w, doors, shut, wp);
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
                 if (done()) return { ok: true, message: 'Arrived' };
+                const door = opened === 'already-open' ? undefined : opened;
+                if (door) {
+                    // A click beyond the door goes out at once. One on this side waits to see whether the door walks the
+                    // bot through (walkedThrough), as it would walk it back.
+                    const p = posOf(ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
+                    const next = waypoints[legEnd(p, waypoints, at, stop, inScene)]!;
+                    if (doorSide(door, next) === doorSide(door, from)) yield* pause(w, 1);
+                }
                 const here = w.ctx.state().player;
                 if (door && here && walkedThrough(door, from, posOf(here), [routeStart, ...waypoints])) {
                     pos = posOf(here);
-                    ahead = pastDoor(clicks, at, door, pos);
-                    if (at < ahead) continue;
+                    const ahead = pastDoor(waypoints, at, door, pos);
+                    if (at < ahead) {
+                        at = ahead;
+                        continue;
+                    }
+                }
+                // With the door open the leg may go on through it, and a click on the tile the bot stands on costs a tick.
+                if (opened && here) {
+                    pos = posOf(here);
+                    at = legEnd(pos, waypoints, at, stop, inScene);
+                    wp = waypoints[at]!;
                 }
             }
 
@@ -390,6 +411,7 @@ export function* walkOnPlane(
                     break;
                 }
             } else stuckInARow = 0;
+            at++;
         }
 
         const remaining = chebyshev(pos, target);
@@ -467,31 +489,29 @@ function routeTiles(from: Point, waypoints: readonly Waypoint[], target: Point):
 }
 
 /**
- * The waypoints of `route` to click from `from` so that each leg is as long as it may be: the route's turns between two
- * clicks are left to the client's own path, so a leg ends where the next waypoint would make it more than
- * LONG_LEG_TILES of route, or so winding that running the straight line's ticks (awaitLeg's limit) would not cover it.
- * The last waypoint and every `keep` one stay.
+ * The waypoint of `path` to click from `from`, at `first` or later: the farthest one, as the client's own path takes the
+ * turns between. A click costs a tick when it lands on an odd tile or late, and cancels a make or is lost in a cast's
+ * delay. The leg stays within LONG_LEG_TILES of route and `inScene` (a click outside the client's scene stops at its
+ * edge), is not so winding that running the straight line's ticks (awaitLeg's limit) would not cover it, and stops at
+ * a `stop` waypoint and at the one before it. A waypoint the bot stands on is passed, unless it is the last.
  */
-export function longLegs<P extends Point>(from: Point, path: readonly P[], keep: (wp: P) => boolean): P[] {
-    const out: P[] = [];
-    let anchor: Point = from;
-    let tiles = 0;
-    for (const [i, wp] of path.entries()) {
-        const next = path[i + 1];
-        tiles += chebyshev(i === 0 ? from : path[i - 1]!, wp);
-        const grown = next ? tiles + chebyshev(wp, next) : 0;
-        const cut =
-            !next ||
-            keep(wp) ||
-            keep(next) ||
-            grown > LONG_LEG_TILES ||
-            grown > chebyshev(anchor, next) * LONG_LEG_WIND + WAYPOINT_PASS;
-        if (!cut) continue;
-        out.push(wp);
-        anchor = wp;
-        tiles = 0;
+export function legEnd(
+    from: Point,
+    path: readonly Point[],
+    first: number,
+    stop: (wp: Point) => boolean,
+    inScene: (wp: Point) => boolean,
+): number {
+    let i = first;
+    while (i < path.length - 1 && chebyshev(from, path[i]!) === 0) i++;
+    let tiles = chebyshev(from, path[i]!);
+    for (; i < path.length - 1; i++) {
+        const next = path[i + 1]!;
+        tiles += chebyshev(path[i]!, next);
+        if (stop(path[i]!) || stop(next) || !inScene(next)) break;
+        if (tiles > LONG_LEG_TILES || tiles > chebyshev(from, next) * LONG_LEG_WIND + WAYPOINT_PASS) break;
     }
-    return out;
+    return i;
 }
 
 /** Which side of the door's wall `p` is on (angle: 0 west edge of its tile, 1 north, 2 east, 3 south). */

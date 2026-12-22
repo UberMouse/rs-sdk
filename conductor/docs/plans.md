@@ -134,8 +134,8 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   `tasks/spell-items.ts`) is sent only on a leg at least `CAST_CLEARANCE_TILES` long, so the walk click that ends it
   does not land in the cast's delay (a cast does not stop a path already clicked); `make` (glassblowing: `blowing()` of
   `tasks/crafting.ts`) opens the menu and takes Make 10, which any walk click or held action cancels, so the queue
-  holds its other actions while it runs and starts it again after a click; `drop` clears the product. A walk whose
-  queue carries a cast or a make recipe, ready or not, clicks long legs (`longLegs`, `walk/plane.ts`) in place of one click a waypoint.
+  holds its other actions while it runs and starts it again after a click; `drop` clears the product. Every walk clicks
+  as far along its route as one leg goes (`legEnd`, `walk/plane.ts`), so few clicks land on a cast or a make.
 - `defaults: { onFail?, maxFails? }` gives every phase that sets none of its own that `onFail` and
   `maxFails`; a phase's own option wins.
 - A phase's params are parsed up front (see "Params up front" under the safety rails).

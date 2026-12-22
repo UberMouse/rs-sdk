@@ -81,7 +81,7 @@ describe('walkTo: slashable webs', () => {
     test('a web on the route is slashed open, then walked through', async () => {
         const w = await walk(slashAnswers('cut'));
         expect(w.result).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['Slash Web', 'walk to (3210, 3205)', 'walk to (3210, 3215)']);
+        expect(w.sends).toEqual(['Slash Web', 'walk to (3210, 3215)']);
         expect(w.logs).toContain('walk: slashed the Web at (3210, 3205)');
         expect(w.at).toEqual(DEST);
     });

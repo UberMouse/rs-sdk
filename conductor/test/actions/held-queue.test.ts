@@ -15,7 +15,6 @@ import {
 } from '../../actions/held-queue';
 import { clearLockedDoors, walkTo } from '../../actions/walk';
 import { seenOpen } from '../../actions/walk/doors';
-import { longLegs } from '../../actions/walk/plane';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { PACKETS_A_TICK, wait } from '../../core/op';
@@ -328,11 +327,10 @@ describe('a queued cast', () => {
         expect((await stepping(bows, [ALCH], 6, 20, alched, new HeldQueue([ALCH]), false)).sent).toEqual([]);
     });
 
-    test('is never sent standing, is not standing work, and asks a walk for long legs', async () => {
+    test('is never sent standing and is not standing work', async () => {
         const queue = new HeldQueue([ALCH]);
         expect((await stepping(bows, [ALCH], 6, undefined)).sent).toEqual([]);
         expect(queue.hasWork(bows)).toBe(false);
-        expect(queue.wantsLongLegs()).toBe(true);
     });
 
     test('needs its runes: without them nothing is sent', async () => {
@@ -437,28 +435,6 @@ describe('seenOpen', () => {
     test('a closed door, or one out of view, is not', () => {
         expect(seenOpen(closed, at)).toBe(false);
         expect(seenOpen(world().build(), { x: 3260, z: 3221 })).toBe(false);
-    });
-});
-
-describe('longLegs', () => {
-    const route = Array.from({ length: 20 }, (_, i) => ({ x: 3200, z: 3200 + 4 * (i + 1) }));
-    const from = { x: 3200, z: 3200 };
-
-    test('keeps a click per 36 tiles of route and the end', () => {
-        expect(longLegs(from, route, () => false).map(p => p.z - 3200)).toEqual([36, 72, 80]);
-    });
-
-    test('a kept waypoint and the one before it are clicked', () => {
-        expect(longLegs(from, route, p => p.z === 3212).map(p => p.z - 3200)).toEqual([8, 12, 48, 80]);
-    });
-
-    test('a winding route is cut where the straight line falls short of it', () => {
-        const u = [
-            { x: 3200, z: 3210 },
-            { x: 3206, z: 3210 },
-            { x: 3206, z: 3200 },
-        ];
-        expect(longLegs(from, u, () => false)).toEqual([u[1]!, u[2]!]);
     });
 });
 

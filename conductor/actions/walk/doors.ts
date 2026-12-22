@@ -162,7 +162,7 @@ export function* openDoorBy(
     doors: readonly DoorInfo[],
     shut: Set<string>,
     wp: Point,
-): Op<DoorInfo | undefined> {
+): Op<DoorInfo | 'already-open' | undefined> {
     for (const door of doors) {
         if (w.barred.has(tileKey(door))) continue;
         if (w.avoided.has(doorKey(door))) return undefined;
@@ -179,8 +179,7 @@ export function* openDoorBy(
         }
         if (r === 'opened' || r === 'already-open') {
             shut.delete(key);
-            yield* pause(w, 1);
-            return r === 'opened' ? door : undefined;
+            return r === 'opened' ? door : r;
         } else if (r === 'locked') {
             w.avoided.set(doorKey(door), door);
             // The toll gate is locked only while the bot has no coins, which changes: not remembered.

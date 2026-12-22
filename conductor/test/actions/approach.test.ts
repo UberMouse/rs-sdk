@@ -2,15 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { approach, APPROACH_TRIES, decideApproach, npcTarget } from '../../actions/approach';
-import { readRecording } from '../../core/drivers/recording';
+import { collisionPaths } from '../../actions/paths';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import { defineTask } from '../../lib/task';
 import combat from '../../tasks/combat';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
-import { replayRun } from '../../tools/lib/replay';
 import { z } from 'zod/v4';
 import { dialogScript } from '../dialog-script';
 import { door, fakePaths, noCrossings } from '../paths';
+import { walking } from '../react';
 import { simulate, type Simulation } from '../simulate';
 import { type World, world } from '../world';
 
@@ -483,11 +484,20 @@ describe('approach in a fight', () => {
     });
 });
 
+/** A decoded state's skills are a Proxy, which a scripted world cannot clone. */
+const plain = (s: BotWorldState): BotWorldState => ({ ...s, skills: [...s.skills] });
+
 test('the recorded Cook hand-in opens the kitchen door instead of failing outside it', async () => {
     // A live run on tick-end publication that walked to (3211,3218), 3 tiles from the Cook and outside his wall.
     const recording = readRecording(join(import.meta.dir, '../fixtures/approach/cook-kitchen-door.ticks.ndjson.gz'));
-    expect(recording.records.findLast(r => r.k === 'end')).toMatchObject({ status: 'failed' });
-    const report = await replayRun(recording, talk);
-    expect(report.divergence?.expected).toContain('talk-failed');
-    expect(report.divergence?.got).toContain('"x":3207,"z":3217');
+    const decoder = new StateDecoder();
+    const states = recording.records.flatMap(r => (r.k === 'p' ? [plain(decoder.decode(r.d, r.x))] : []));
+    const outside = states.findIndex(s => s.player?.worldX === 3211 && s.player.worldZ === 3218);
+    const r = await simulate(talk, {
+        params: recording.header.run.params as never,
+        timeline: states.slice(outside),
+        react: walking(),
+        pathfinder: collisionPaths,
+    });
+    expect(r.sends[0]).toBe('Open Door');
 });

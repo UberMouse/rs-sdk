@@ -17,8 +17,9 @@ import {
 } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
+import { legEnd } from '../../actions/walk/plane';
 import { ticks } from '../../core/op';
-import { door, type FakePaths, fakePaths, type Router, straightPaths } from '../paths';
+import { door, type FakePaths, fakePaths, type Router, straightPaths, turning } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
 
@@ -45,10 +46,10 @@ interface Run {
 
 /** Walks to (x, z) from the first state, with sends moving the bot (`walking`). */
 async function walk(states: BotWorldState[], x: number, z: number, tolerance?: number, opts: Run = {}) {
-    const paths = opts.paths ?? straightPaths();
+    const { paths, turns } = turning(opts.paths ?? straightPaths());
     const sentAt: number[] = [];
     const driver: TimelineDriver = new TimelineDriver(states, {
-        react: walking((a, s) => opts.react?.(a, s), opts.blocked),
+        react: walking((a, s) => opts.react?.(a, s), opts.blocked, turns),
         respond: a => {
             sentAt.push(driver.state().tick);
             return opts.respond?.(a);
@@ -114,7 +115,7 @@ describe('walkTo: partial routes (ported from sdk/test/walkto-partial-path.test.
         const paths = fakePaths(full({ x: 3165, z: 3430 }, { x: 3175, z: 3436 }));
         const w = await walk(standing(start), 3175, 3436, 2, { paths });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['walk to (3165, 3430)', 'walk to (3175, 3436)']);
+        expect(w.sends).toEqual(['walk to (3175, 3436)']);
     });
 
     test('rejects non-numeric coordinates instead of walking', async () => {
@@ -191,14 +192,18 @@ describe('walkTo: the Wilderness', () => {
 
 describe('walkTo: tolerance (ported from sdk/test/walkto-tolerance.test.ts)', () => {
     test('tolerance 0 reaches the exact tile; an intermediate waypoint is only passed within 2', async () => {
-        const paths = fakePaths(full({ x: 3205, z: 3200 }, { x: 3210, z: 3200 }));
-        const w = await walk(standing({ x: 3200, z: 3200 }), 3210, 3200, 0, { paths });
+        // Further than one leg goes.
+        const paths = fakePaths(full({ x: 3235, z: 3200 }, { x: 3240, z: 3200 }));
+        const states = world()
+            .player({ at: { x: 3200, z: 3200 } })
+            .series(1);
+        const w = await walk(states, 3240, 3200, 0, { paths });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.at()).toEqual({ x: 3210, z: 3200 });
-        // Running 2 tiles a tick, the bot is within 2 of (3205, 3200) at tick 2, one tick before it
+        expect(w.at()).toEqual({ x: 3240, z: 3200 });
+        // Running 2 tiles a tick, the bot is within 2 of (3235, 3200) at tick 17, one tick before it
         // could stand on it: the next leg goes then.
-        expect(w.sends).toEqual(['walk to (3205, 3200)', 'walk to (3210, 3200)']);
-        expect(w.sentAt).toEqual([0, 2]);
+        expect(w.sends).toEqual(['walk to (3235, 3200)', 'walk to (3240, 3200)']);
+        expect(w.sentAt).toEqual([0, 17]);
     });
 
     test('tolerance 1 accepts a diagonally adjacent tile, with no route asked for', async () => {
@@ -341,7 +346,7 @@ describe('walkTo: doors', () => {
             react: doorAnswers('open'),
         });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3205)', 'walk to (3200, 3215)']);
+        expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3215)']);
         expect(w.at()).toEqual(DEST);
     });
 
@@ -352,13 +357,7 @@ describe('walkTo: doors', () => {
             react: doorAnswers('ignore', 'open'),
         });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual([
-            'Open Door',
-            'walk to (3200, 3204)',
-            'Open Door',
-            'walk to (3200, 3205)',
-            'walk to (3200, 3215)',
-        ]);
+        expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3204)', 'Open Door', 'walk to (3200, 3215)']);
         // The first open waited its full DOOR_OPEN_TICKS.
         expect(w.sentAt[1]).toBe(DOOR_OPEN_TICKS);
     });
@@ -370,13 +369,7 @@ describe('walkTo: doors', () => {
             react: doorAnswers('armour', 'armour', 'open'),
         });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual([
-            'Open Door',
-            'Open Door',
-            'Open Door',
-            'walk to (3200, 3205)',
-            'walk to (3200, 3215)',
-        ]);
+        expect(w.sends).toEqual(['Open Door', 'Open Door', 'Open Door', 'walk to (3200, 3215)']);
         expect(w.sentAt[2]).toBeLessThan(DOOR_OPEN_TICKS);
     });
 
@@ -413,7 +406,7 @@ describe('walkTo: doors', () => {
             .loc('Door', DOOR.x, DOOR.z, { id: DOOR_ID, options: ['Open'] });
         const w = await walk(shut.series(1), beyond.x, beyond.z, 0, { paths, react: opens });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toContain(`walk to (${inside.x}, ${inside.z})`);
+        expect(w.sends).toEqual(['Open Door', `walk to (${beyond.x}, ${beyond.z})`]);
     });
 
     test('a locked door is routed around from the next route on', async () => {
@@ -459,10 +452,11 @@ describe('walkTo: doors', () => {
                     : { success: true, reachedDestination: true, waypoints: route(DOOR, to) },
             [DOOR],
         );
+        const { paths: routed, turns } = turning(paths);
         const driver = new TimelineDriver(corridor(), {
-            react: walking(doorAnswers('locked'), wall),
+            react: walking(doorAnswers('locked'), wall, turns),
         });
-        const mk = () => ({ state: () => driver.state(), pathfinder: paths });
+        const mk = () => ({ state: () => driver.state(), pathfinder: routed });
         const opens = () => driver.commands.filter(c => c.type === 'send' && c.action.reason === 'Open Door').length;
         const go = (x: number, z: number) => interpret(walkTo(mk(), x, z, 0), { driver });
         await go(north.x, north.z);
@@ -537,7 +531,7 @@ describe('walkTo: doors', () => {
             react: doorAnswers('open'),
         });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['Unlock Door', 'walk to (3200, 3205)', 'walk to (3200, 3215)']);
+        expect(w.sends).toEqual(['Unlock Door', 'walk to (3200, 3215)']);
     });
 
     test('an Unlock that needs a key fails cleanly: routed around once, no retry loop', async () => {
@@ -599,7 +593,7 @@ describe('walkTo: doors', () => {
     test('a door the scene does not show (only the collision data has it) is walked past', async () => {
         const w = await walk(corridor({ doorOptions: null }), DEST.x, DEST.z, 0, { paths: throughDoor });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['walk to (3200, 3205)', 'walk to (3200, 3215)']);
+        expect(w.sends).toEqual(['walk to (3200, 3215)']);
     });
 
     test('a door already open is walked through with no Open sent', async () => {
@@ -608,7 +602,7 @@ describe('walkTo: doors', () => {
             blocked: wall,
         });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['walk to (3200, 3205)', 'walk to (3200, 3215)']);
+        expect(w.sends).toEqual(['walk to (3200, 3215)']);
     });
 
     test('a gate no route knows is opened once the walk stops getting closer', async () => {
@@ -812,5 +806,43 @@ describe('walkTo: legs beyond the client scene', () => {
         const w = await walk(standing(west), far.x, far.z, 2, { paths: fakePaths(full(far)), blocked: () => true });
         expect(w.result().ok).toBe(false);
         expect(w.sends.length).toBeLessThan(20);
+    });
+});
+
+const no = () => false;
+const yes = () => true;
+const atDoorstep = (p: Tile) => p.z === 3212;
+
+describe('legEnd', () => {
+    const path = Array.from({ length: 20 }, (_, i) => ({ x: 3200, z: 3200 + 4 * (i + 1) }));
+    const from = { x: 3200, z: 3200 };
+
+    test('a leg is 36 tiles of route', () => {
+        expect(legEnd(from, path, 0, no, yes)).toBe(8);
+        expect(legEnd(path[8]!, path, 9, no, yes)).toBe(17);
+        expect(legEnd(path[17]!, path, 18, no, yes)).toBe(19);
+    });
+
+    test('a leg ends at the last waypoint in the scene', () => {
+        expect(legEnd(from, path, 0, no, p => p.z <= 3216)).toBe(3);
+    });
+
+    test('a stop waypoint and the one before it are clicked', () => {
+        expect(legEnd(from, path, 0, atDoorstep, yes)).toBe(1);
+        expect(legEnd(path[1]!, path, 2, atDoorstep, yes)).toBe(2);
+    });
+
+    test('a winding route is cut where the straight line falls short of it', () => {
+        const u = [
+            { x: 3200, z: 3210 },
+            { x: 3206, z: 3210 },
+            { x: 3206, z: 3200 },
+        ];
+        expect(legEnd(from, u, 0, no, yes)).toBe(1);
+    });
+
+    test('a waypoint the bot stands on is passed, unless it is the last', () => {
+        expect(legEnd(path[0]!, path, 0, p => p.z <= 3208, yes)).toBe(1);
+        expect(legEnd(path[19]!, path, 19, no, yes)).toBe(19);
     });
 });

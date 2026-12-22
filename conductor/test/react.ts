@@ -49,11 +49,13 @@ const RUN_TILES = 2;
  * The bot walks as the server runs it: from where it stood at the send, RUN_TILES a tick (a diagonal
  * step while both axes differ) to a walk's destination, and stays there; a newer walk takes over from
  * where the bot then stands. `blocked(from, to, state)` refuses a step (a wall, a shut door), which
- * ends that tick's movement. Everything else falls back to `fallback` (default `consume`).
+ * ends that tick's movement. `turns` gives the tiles the way there from `at` bends at (the client finds its own path); straight
+ * without it. Everything else falls back to `fallback` (default `consume`).
  */
 export function walking(
     fallback: React = consume,
     blocked: (from: Tile, to: Tile, state: BotWorldState) => boolean = () => false,
+    turns: (to: Tile, at: Tile) => Tile[] = () => [],
 ): React {
     let latest = 0;
     return (action, state) => {
@@ -62,11 +64,14 @@ export function walking(
         if (!p) return undefined;
         const walk = ++latest;
         let at: Tile = { x: p.worldX, z: p.worldZ };
+        const way = [...turns(action, at), { x: action.x, z: action.z }];
         return s => {
             // A newer walk replaced this one: retire.
             if (walk !== latest) return s;
             for (let i = 0; i < RUN_TILES; i++) {
-                const next = { x: at.x + Math.sign(action.x - at.x), z: at.z + Math.sign(action.z - at.z) };
+                while (way.length > 1 && way[0]!.x === at.x && way[0]!.z === at.z) way.shift();
+                const to = way[0]!;
+                const next = { x: at.x + Math.sign(to.x - at.x), z: at.z + Math.sign(to.z - at.z) };
                 if ((next.x === at.x && next.z === at.z) || blocked(at, next, s)) break;
                 at = next;
             }

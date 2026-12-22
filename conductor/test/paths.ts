@@ -83,6 +83,37 @@ export function fakePaths(
 export const straightPaths = (): FakePaths =>
     fakePaths((from, to) => ({ success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] }));
 
+type Tile = { x: number; z: number };
+
+/**
+ * `routes`, and the tiles the way from `at` to a click on one of its routes bends at (`walking`'s `turns`): the client
+ * walks to a click by its own path, which bends where the route does. A waypoint clicked but not yet reached is still
+ * one of them.
+ */
+export function turning(routes: FakePaths): { paths: FakePaths; turns: (to: Tile, at: Tile) => Tile[] } {
+    const same = (a: Tile, b: Tile) => a.x === b.x && a.z === b.z;
+    let route: Tile[] = [];
+    let clicked = 0;
+    return {
+        paths: {
+            ...routes,
+            findPath: (...q) => {
+                const r = routes.findPath(...q);
+                route = r.waypoints.map(({ x, z }) => ({ x, z }));
+                clicked = 0;
+                return r;
+            },
+        },
+        turns(to, at) {
+            const end = route.findIndex((t, i) => i >= clicked && same(t, to));
+            if (end < 0) return [];
+            const bends = route.slice(clicked, end);
+            clicked = end;
+            return bends[0] && same(bends[0], at) ? bends.slice(1) : bends;
+        },
+    };
+}
+
 /** The sends of a walk without its long legs' interim hops (walkTo's INTERIM_REASON): one send per waypoint. */
 export const withoutInterim = (sends: string[]): string[] => sends.filter(s => !s.startsWith(INTERIM_REASON));
 

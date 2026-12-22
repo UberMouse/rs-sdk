@@ -24,7 +24,7 @@
 // clearPendingAction) but keeps its walk, so a queue is stepped only on a walk's own legs, never while a door, a bank
 // booth or an NPC is being reached, and never under an open dialog or modal, which the send would close or be refused by.
 // The same call, and every walk click, empties the player's weak queue: while a make runs nothing else is sent, a
-// walk's new click restarts it (`walked`), and a walk asks for long legs (`wantsLongLegs`).
+// walk's new click restarts it (`walked`).
 import { resolveSkillDialogProduct } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
 import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
@@ -184,11 +184,6 @@ export class HeldQueue {
     /** The pack holds something to do standing still (not a cast), and the queue has not stopped. */
     hasWork(s: BotWorldState): boolean {
         return !this.stopped && (this.canMake(s) || nextUses(s, this.recipes, 1).length > 0);
-    }
-
-    /** The queue carries a make (which a walk click cancels) or a cast (during whose delay a click is discarded): walkTo clicks long legs. */
-    wantsLongLegs(): boolean {
-        return !this.stopped && this.recipes.some(r => r.make || r.cast);
     }
 
     /** A walk has clicked a new leg, which empties the server's weak queue: the make starts over. */
