@@ -3,6 +3,7 @@
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
+import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import { MAX_XP } from '@conductor/lib/xp';
@@ -34,8 +35,7 @@ const SCROLL = 'A magic scroll';
 // estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
 const lawBought = (v: PlanView) =>
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
-    (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
-const TRIP_LAWS = 3;
+    (xpOf(v, 'Runecraft') > 0 && TRIP_RUNES.every(r => owned(v, r.name) >= r.count));
 const outOfDungeonForRunes = outOfDungeon(lawBought);
 
 /**
@@ -93,13 +93,15 @@ export default defineRoute({
             plan: 'guild-runes-rc',
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
-            // a short shelf: the loop starts on what there is, and a rerun buys the restocked rest
+            // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
+            // elementals have no such source and the store holds 3,000 of each, so the whole loop's are asked for.
             enough: v =>
-                owned(v, 'Law rune') >= Math.min(100, runecraftLaws(v)) &&
-                owned(v, 'Water rune') >= 100 &&
-                owned(v, 'Air rune') >= 100 &&
+                owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS &&
                 // one a Law altar trip: without them the loop runs out of Law runes
-                owned(v, 'Fire rune') >= LAW_TRIPS,
+                owned(v, 'Fire rune') >= LAW_TRIPS &&
+                Object.entries(RC_VISIT).every(
+                    ([rune, count]) => rune === 'Law rune' || owned(v, rune) >= count(v) - SPARE_CASTS,
+                ),
             maxTicks: 3_000,
         },
         {

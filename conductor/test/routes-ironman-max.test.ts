@@ -201,7 +201,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);
         for (const leg of ['rc-coins', 'rc-runes']) {
-            expect(met(leg, mid, { 'Law rune': 3 })).toBe(true);
+            expect(met(leg, mid, { 'Law rune': 3, 'Water rune': 3, 'Air rune': 3 })).toBe(true);
+            // out of Water, as a loop that shared it with the potions ends: bought again
+            expect(met(leg, mid, { 'Law rune': 3, 'Air rune': 3 })).toBe(false);
             expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
         }
     });

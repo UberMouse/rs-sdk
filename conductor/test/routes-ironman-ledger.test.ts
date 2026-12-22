@@ -4,6 +4,7 @@
 // each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Every flow names
 // the run it was measured in, or says it is modelled. The order of parts 7 and 8 does not change the sums. A leg that is
 // not listed moves none of these.
+import { RC_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
 import { routeView } from '../lib/route';
 import { IRONMAN_COINS } from '../plans/knight-coins';
@@ -16,6 +17,7 @@ import {
     naturesWanted,
     oreNeed,
     runecraftLaws,
+    LAW_TRIPS,
     runePrice,
     SLAYER_LAWS,
     SLAYER_RUNES,
@@ -25,7 +27,7 @@ import {
 } from '../plans/lib/ironman';
 import { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import route from '../routes/ironman';
-import { xpForLevel } from '../lib/xp';
+import { MAX_XP, xpForLevel } from '../lib/xp';
 import { world } from './world';
 
 /** The account at part 6: c5time5's levels after the yews (before-ranged-40 save). */
@@ -45,6 +47,9 @@ const HERBLORE_LAWS = 200;
 const SLAYER_PART = 267_620 / 998_458;
 /** Each rune c5time5 cast from Slayer 1 to 80, scaled to the whole block. */
 const slayerUse = (used: number) => Math.round(used / SLAYER_PART);
+/** The account at part 9, and the body altar trips of 4,500 XP left after what the Law trips pay. */
+const RC_START = routeView(world().skill('Runecraft', 1, 0).build(), new Map());
+const BODY_TRIPS = Math.ceil((MAX_XP - LAW_TRIPS * 5_937) / 4_500);
 const RC_LAWS = runecraftLaws(routeView(world().skill('Runecraft', 1, 0).build(), new Map()));
 
 /**
@@ -98,7 +103,8 @@ const BLOCK_ELEMENTALS = 3_000;
 /** 675 Water and 675 Air from a full store: about 22k, with margin. */
 const RC_ELEMENTALS = 27_000;
 
-type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal';
+type Elemental = 'Water rune' | 'Air rune' | 'Fire rune';
+type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal' | Elemental;
 type Flow = Partial<Record<Stock, number>>;
 /** `topUp`: the leg earns until that many are held, and nothing when they already are. */
 const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
@@ -158,16 +164,39 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'slayer-99': { flow: { 'Law rune': -slayerUse(13) }, run: C5 },
     'rc-runes': {
         flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
+        // every elemental the loop casts, bought here whatever the potions left of the earlier visit's
+        topUp: {
+            'Water rune': RC_VISIT['Water rune'](RC_START),
+            'Air rune': RC_VISIT['Air rune'](RC_START),
+            'Fire rune': RC_VISIT['Fire rune']!(RC_START),
+        },
         run: 'model: the store price curve',
     },
-    'body-runecraft-99': { flow: { 'Law rune': -RC_LAWS }, run: 'model' },
+    'body-runecraft-99': {
+        flow: {
+            'Law rune': -RC_LAWS,
+            'Water rune': -(3 * BODY_TRIPS + LAW_TRIPS),
+            'Air rune': -(3 * BODY_TRIPS + 6 * LAW_TRIPS),
+            'Fire rune': -LAW_TRIPS,
+        },
+        run: 'model: 3 Water and 3 Air a body trip, 1 Water, 6 Air and 1 Fire a Law trip',
+    },
 };
 
 /** More left at the end than this was earned for nothing. */
-const SURPLUS: Record<Stock, number> = { Coins: 30_000, 'Nature rune': 80, 'Law rune': 50, 'Bow string': 300, Coal: 4 };
+const SURPLUS: Record<Stock, number> = {
+    Coins: 30_000,
+    'Nature rune': 80,
+    'Law rune': 50,
+    'Bow string': 300,
+    Coal: 4,
+    'Water rune': 100,
+    'Air rune': 100,
+    'Fire rune': 10,
+};
 
 function walk() {
-    const held: Record<Stock, number> = { Coins: 0, 'Nature rune': 0, 'Law rune': 0, 'Bow string': 0, Coal: 0 };
+    const held = Object.fromEntries(Object.keys(SURPLUS).map(k => [k, 0])) as Record<Stock, number>;
     const short: string[] = [];
     for (const leg of route.legs) {
         const entry = LEDGER[leg.name];
