@@ -740,6 +740,25 @@ describe('interact: an item used on an NPC', () => {
         expect(r.sends).toEqual(['use Bucket on Cow']);
     });
 
+    test('a sheep that gets away from the shears is tried again at once', async () => {
+        let n = 0;
+        const r = await simulate(interact, {
+            params: { target: 'npc', name: '^sheep$', use: { item: '^shears$' }, expect: 'you get some wool' },
+            timeline: world().inv('Shears', 1, { id: 1735 }).npc('Sheep', 3201, 3200, { index: 5 }).series(60),
+            react: a => {
+                if (a.type !== 'useItemOnNpc') return undefined;
+                n++;
+                return s =>
+                    world(s)
+                        .message(n === 1 ? 'The sheep manages to get away from you!' : 'You get some wool.')
+                        .build();
+            },
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(2);
+        expect(r.driver.ticksElapsed).toBeLessThan(12);
+    });
+
     test('a discarded op is retried on another cow', async () => {
         const sent: BotAction[] = [];
         let n = 0;
