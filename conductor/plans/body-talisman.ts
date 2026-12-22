@@ -1,7 +1,7 @@
 // A Body talisman for the Runecraft loop, dropped by the Guards of East Ardougne.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { orShark, upTo } from '@conductor/plans/lib/phases';
+import { orShark, takeBestWeapon, upTo } from '@conductor/plans/lib/phases';
 import { bestWeapon, foodCount, MELEE_WEAPONS } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
@@ -11,8 +11,6 @@ const FOOD = ['Tuna', 'Swordfish', 'Salmon', 'Shark'];
 const food = (v: PlanView) => foodCount(v, FOOD);
 /** No melee weapon worn or carried: a leg before took everything off, or left a staff in the hand. */
 const unarmed = (v: PlanView) => bestWeapon(v) === undefined;
-/** One weapon, the best the bank holds: the entries share a total of one. */
-const WEAPON = MELEE_WEAPONS.map(w => ({ ...upTo(w, 1), fillTo: { items: MELEE_WEAPONS, count: 1 } }));
 
 export default definePlan({
     name: 'body-talisman',
@@ -27,7 +25,7 @@ export default definePlan({
             v => ({
                 area: place('bank:ardougne-south-bank').area(5),
                 depositAllExcept: ['Coins', ...MELEE_WEAPONS],
-                withdraw: [upTo('Tuna', 10), ...orShark('Swordfish', 4), ...(unarmed(v) ? WEAPON : [])],
+                withdraw: [upTo('Tuna', 10), ...orShark('Swordfish', 4), ...(unarmed(v) ? takeBestWeapon : [])],
             }),
             { name: 'bank', when: v => food(v) < 3 || (unarmed(v) && v.runs('bank') === 0) },
         ),
