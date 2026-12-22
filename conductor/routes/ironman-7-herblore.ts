@@ -98,7 +98,7 @@ export default defineRoute({
             until: v => owned(v, PESTLE) > 0,
             maxTicks: 2_000,
         },
-        { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: v => v.questDone('eadgar'), maxTicks: 22_000 }, // measured 10,550
+        { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: v => v.questDone('eadgar'), maxTicks: 22_000 }, // measured ~2,400 with the errand items banked, ~4,500 without
         // again after the quests, which ate from the stock
         {
             name: 'goutweed-food',
