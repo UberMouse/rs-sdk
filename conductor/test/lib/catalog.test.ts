@@ -120,6 +120,7 @@ describe('catalogEntry', () => {
             'losing-fight',
             'low-hp',
             'no-prayer',
+            'pack-full',
             'players-near',
         ]);
         expect(await codes('talk')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
@@ -134,7 +135,7 @@ describe('catalogEntry', () => {
             'no-finisher',
             'nothing-reached',
             'out-of-prayer',
-            'pack-full-loot',
+            'pack-full',
             'task-complete',
             'time-up',
             'too-strong',

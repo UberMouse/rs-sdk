@@ -145,13 +145,13 @@ function wildernessRefusal(s: BotWorldState, p: CombatParams): string | null {
 function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
     settleKill(ctx);
     notePackFull(ctx);
-    return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full-loot' };
+    return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full' };
 }
 
 /** Food items the `eat` make-room mode must keep: the last one, or `minFood` of a Wilderness run. */
 const roomFoodReserve = (p: CombatParams) => (p.wilderness ? Math.max(p.minFood, 1) : 1);
 
-/** The `make-room` and `pack-full-loot` steps' condition: wanted loot the full pack cannot take, `lootMakeRoom` set to one of `modes`. */
+/** The `make-room` and `no-room` steps' condition: wanted loot the full pack cannot take, `lootMakeRoom` set to one of `modes`. */
 const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
     ctx.params.onFull === 'continue' &&
     modes.includes(ctx.params.lootMakeRoom) &&
@@ -207,7 +207,7 @@ export default defineTask({
         '`stopOnTaskComplete`, on Slayer completion; `finisher` uses a Rock hammer (gargoyle) or ' +
         'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. ' +
         'Refuses a Wilderness area unless `wilderness`. ' +
-        'With a full pack, `lootMakeRoom` ignores wanted loot, fails (`pack-full-loot`) or makes room. ' +
+        'With a full pack, `lootMakeRoom` ignores wanted loot, fails (`pack-full`) or makes room. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
         'Failing loot is left a while, or the run fails `loot-failing` if nothing has been picked up since.',
     rules: [
@@ -240,7 +240,7 @@ export default defineTask({
         'out-of-prayer':
             'The unprotected hits are not survivable and either the prayer points are spent with no prayer potion held, or a protection prayer click does not take twice (failed).',
         'loot-failing': `${LOOT_FAIL_LIMIT} pickups in a row failed and none has succeeded since the run began or the last give-up (failed).`,
-        'pack-full-loot':
+        'pack-full':
             'Wanted loot lies in reach, the pack has no room for it and `lootMakeRoom` cannot make any (failed).',
         'too-strong':
             'The only matching NPCs in reach are above the level limit; raise `maxLevelGap` or train first (failed).',
@@ -709,7 +709,7 @@ export default defineTask({
             },
         },
         {
-            name: 'pack-full-loot',
+            name: 'no-room',
             // The `fail` mode: a wanted item in reach and no slot for it ends the run instead of fighting on unnoticed.
             when: ctx => needsRoom(ctx, ['fail']),
             *run(ctx) {

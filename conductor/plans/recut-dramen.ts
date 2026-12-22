@@ -80,7 +80,6 @@ export default definePlan({
                 area: { x: 2845, z: 9761, radius: 14 },
                 food: ['Swordfish'],
                 loot: ['Bronze axe', 'Iron axe'],
-                lootMakeRoom: 'eat',
                 maxLevelGap: 60,
             },
             {

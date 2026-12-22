@@ -527,8 +527,8 @@ export const Params = z
             .default('ignore')
             .describe(
                 'With `onFull` `continue`, when a wanted `loot` item lies in reach and the pack has no free slot and no held ' +
-                    'stack to add it to (bones for `buryBones` never count): `ignore` (default) fights on, leaving it; ' +
-                    '`fail` ends the run `failed` (code `pack-full-loot`) once the fight is over; ' +
+                    'stack to add it to (bones for `buryBones` never count): `ignore` (default) fights on, leaving it (a plan sets `eat` or `fail` for loot it is after); ' +
+                    '`fail` ends the run `failed` (code `pack-full`) once the fight is over; ' +
                     '`eat` eats one `food` item, keeping the last one (or `minFood` with `wilderness`); ' +
                     '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
                     'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',

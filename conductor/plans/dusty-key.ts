@@ -44,7 +44,7 @@ export default definePlan({
             'velrak',
             { npc: '^Velrak the explorer$', at: at(2931, 9685, 2) },
             v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') > 0,
-            undefined,
+            { obtains: ['Dusty key'] },
             { choices: ['know anywhere good', 'Yes please'] },
         ),
         phase(
@@ -56,7 +56,6 @@ export default definePlan({
                 weapon: bestWeapon(v),
                 food: [...FOODS],
                 loot: ['Jail key'],
-                lootMakeRoom: 'eat' as const,
                 area: { x: 2932, z: 9696, radius: 6 },
                 respawnWaitTicks: 40,
             }),

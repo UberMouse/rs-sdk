@@ -59,10 +59,10 @@ export const fishPattern = (kinds: readonly Food[] = FOODS): RegExp => new RegEx
 
 /** The cooked Trout Death Plateau's Tenzing takes: not for eating until the quest is done (nothing later catches Trout). */
 export const DEATH_TROUT = 10;
-const reserved = (v: PlanView, f: Food) => (f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0);
+export const reservedFood = (v: PlanView, f: string) => (f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0);
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
-export const bankedFish = (v: PlanView, f: Food) => Math.max(0, (v.bank(f) ?? 0) - reserved(v, f));
+export const bankedFish = (v: PlanView, f: Food) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));
 const hp = (kinds: readonly Food[], n: (f: Food) => number) => kinds.reduce((sum, f) => sum + n(f) * foodHeal(f), 0);
 /** Fish of `kinds` in the pack. */
 export const packFish = (v: PlanView, kinds: readonly Food[] = FOODS) => kinds.reduce((n, f) => n + v.inv(f), 0);
@@ -85,7 +85,7 @@ export function takeFish(v: PlanView, count: number, { first = 'strong', minHeal
     const strong = fishHealing(minHeal);
     const kinds = first === 'strong' ? strong : strong.toReversed();
     return kinds.flatMap(f => {
-        const most = reserved(v, f) > 0 ? Math.min(count, bankedFish(v, f)) : count;
+        const most = reservedFood(v, f) > 0 ? Math.min(count, bankedFish(v, f)) : count;
         return most > 0 ? [{ item: f, count: most, upTo: true, fillTo: { items: [...FOODS], count } }] : [];
     });
 }

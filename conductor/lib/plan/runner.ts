@@ -26,6 +26,7 @@ import { errMessage } from '../util';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { Rails } from './rails';
+import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish, killedResult } from './result';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
@@ -65,6 +66,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     let running: Phase | null = null;
     /** The phase just refused under attack and where, to be run again if the escape left no phase applying. */
     let fled: Refused | null = null;
+    /** The phase a pack slot was just freed for: run next, whatever its `when` says of what was given up. */
+    let roomFor: Selection | null = null;
     try {
         for (;;) {
             const s = observe(run, opts.state());
@@ -77,9 +80,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const over = planOver(run, s, v, planReads);
             if (over) return await endPlan(run, over);
 
-            const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
+            const chosen: Selection | null =
+                unlessMet(roomFor, v) ?? selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
             const escaped: Refused | null = fled;
             fled = null;
+            roomFor = null;
             if (!chosen) {
                 const none: PlanEnd = {
                     status: 'failed',
@@ -93,6 +98,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 return finish(run, none);
             }
             const { phase, summary } = chosen;
+            const slot = needsSlot(phase, v) && !run.roomMade.has(phase.name) ? spareSlot(run, v) : null;
+            if (slot) {
+                await freeSlot(run, chosen, slot);
+                roomFor = chosen;
+                continue;
+            }
             const observes = phase.task.observes === true;
             const skipped = rails.skip;
             // A look between an acting run and the next leaves that run's skip for the next acting selection.
@@ -108,7 +119,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const ended = await runPhase(
                 run,
                 phase,
-                { params: () => run.walkOuts.begin(phase, keepKit(def, phase, s, v), s), state: s, at: selectedAt },
+                {
+                    params: () => run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
+                    state: s,
+                    at: selectedAt,
+                },
                 {
                     externalStop: st => stop.check(st),
                     // A plan ending here leaves a fight it has a way out of to that phase: waiting it out only loses HP.
@@ -137,6 +152,19 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             // Aged before the settle, so a journal still open in the settle's reads is a sight after the run.
             if (!observes) run.journalSeen.aged();
             addRun(run, summary, ended);
+            const now = viewOf(run, stateOrNull(run) ?? s);
+            const cut = stop.planEnd !== null || stop.error !== null || stop.phaseUntil;
+            const packFull = !cut && endedPackFull(phase, result, now, ended.startTick);
+            const spare = packFull && !run.roomMade.has(phase.name) ? spareSlot(run, now) : null;
+            if (spare) {
+                emitPhaseEnd(run, phase.name, ended);
+                await freeSlot(run, chosen, spare);
+                roomFor = chosen;
+                rails.skip = skipped;
+                rails.interrupted();
+                continue;
+            }
+            if (!packFull) run.roomMade.delete(phase.name);
             run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
             if (!observes) run.last = lastOf(phase, result);
             countNames(run, phase, result, v);
@@ -366,11 +394,13 @@ interface Refused {
  * the `when` stands. Never once its `until` holds.
  */
 function stillWanted(refused: Refused | null, s: BotWorldState, v: PlanView): Selection | null {
-    if (!refused || !onlyWalkedShort(refused.at, s)) return null;
-    const { phase } = refused.entry;
-    const { until } = phase;
-    if (until && ask(phase, 'until', () => until(v))) return null;
-    return refused.entry;
+    return refused && onlyWalkedShort(refused.at, s) ? unlessMet(refused.entry, v) : null;
+}
+
+/** `entry`, unless its phase's `until` holds by now. */
+function unlessMet(entry: Selection | null, v: PlanView): Selection | null {
+    const until = entry?.phase.until;
+    return until && ask(entry.phase, 'until', () => until(v)) ? null : entry;
 }
 
 /** The plan's `progress` as the idle rail compares it; a throwing one reads as no change (select.ts logs it). */

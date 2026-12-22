@@ -126,7 +126,6 @@ export default questSteps(ID, {
                 p: {
                     food: ['Salmon', 'Trout', 'Tuna', 'Lobster', 'Swordfish'],
                     loot: ['Goblin mail'],
-                    lootMakeRoom: 'eat',
                     skill: 'Strength',
                     allowMaxed: true,
                 },

@@ -3,8 +3,7 @@
 // 1,187 ticks against 1,473, because the Mithril's warrior-coins phase (406 ticks) costs more than its faster kills save.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import { place } from '@conductor/lib/places';
-import { bankAt, buy, one, walk } from '@conductor/plans/lib/phases';
+import { buy, one, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import thieving from '@conductor/tasks/thieving';
@@ -20,6 +19,8 @@ export default definePlan({
     description: 'Attack then Defence to 40 on Falador farm cows with a Steel scimitar bought from Zeke (Al Kharid)',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     until: done,
+    // What thieving-40 can leave in a full pack beside its food: Zeke's scimitar needs a slot.
+    expendable: ['Raw shrimps', 'Raw anchovies'],
     phases: [
         phase(
             combat,
@@ -57,13 +58,6 @@ export default definePlan({
         walk('to-farm', { x: 3027, z: 3307 }, v => hasScim(v) && v.state.player?.level === 0 && !atFarm(v), undefined, {
             tolerance: 6,
         }),
-        // thieving-40 can leave the pack full of fish: the shop needs a free slot.
-        bankAt(
-            'make-room',
-            place('bank:al-kharid-bank').area(5),
-            { keep: ['Coins', 'Wooden shield'] },
-            v => !hasScim(v) && v.full && v.inv('Coins') >= 400,
-        ),
         buy(
             'scimitar',
             'Zeke',

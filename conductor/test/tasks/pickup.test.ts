@@ -204,9 +204,11 @@ describe('pickup: failed pickups', () => {
         );
     });
 
-    test('a full inventory is its own message', async () => {
+    test('a full inventory ends the run at the first refusal, with its own code', async () => {
         const r = await simulate(pickup, { params: PARAMS, timeline: refusedWith(NO_SPACE) });
-        expect(r.result.reason).toBe('pickup: 3 pickups in a row failed (last: Inventory is full)');
+        expect(r.result.reason).toBe('pickup: Inventory is full');
+        expect(r.result.code).toBe('pack-full');
+        expect(r.sends).toEqual([TAKE]);
     });
 
     test('no pickup within the wait is a timeout', async () => {
@@ -275,7 +277,8 @@ describe('pickup: nothing to pick up', () => {
             params: PARAMS,
             timeline: inside.series(5, (w, i) => w.inv('Logs', i >= 2 ? 28 : 27)),
         });
-        expect(r.result.reason).toBe('pickup: inventory is full');
+        expect(r.result.reason).toBe('pack-full: no inventory slot for 1 of the wanted items: Knife');
+        expect(r.result.code).toBe('pack-full');
     });
 
     test('just outside the area, walks in rather than waiting', async () => {
@@ -304,10 +307,12 @@ describe('pickup: nothing to pick up', () => {
 });
 
 describe('pickup: preflight', () => {
-    test('refuses without a free slot per wanted item', async () => {
+    test('a pack with no slot for a wanted item fails pack-full before the walk', async () => {
         const r = await simulate(pickup, { params: PARAMS, timeline: spawn.inv('Logs', 28).series(1) });
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('preflight: 0 free inventory slots, need up to 1 for new items');
+        expect(r.result.reason).toBe('pack-full: no inventory slot for 1 of the wanted items: Knife');
+        expect(r.result.code).toBe('pack-full');
+        expect(r.sends).toEqual([]);
     });
 
     test('refuses an area reaching the Wilderness', async () => {

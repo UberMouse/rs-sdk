@@ -348,6 +348,16 @@ describe('shop: failures', () => {
         );
     });
 
+    test('no slot for the first purchase fails pack-full, with nothing sent but the open and close', async () => {
+        const r = await simulate(shop, {
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 1 }] },
+            timeline: standing.inv('Coins', 100).inv('Logs', 27).series(1),
+            react,
+        });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'pack-full' });
+        expect(r.sends).toEqual([OPEN, CLOSE]);
+    });
+
     test('a purchase that does not land fails the run with the coins left', async () => {
         const r = await simulate(shop, {
             params: { ...NPC, buy: [{ item: 'Hammer', count: 2 }] },

@@ -175,7 +175,8 @@ export interface Phase {
     /**
      * Items this phase gets or makes (bought, spun, carved) that its params do not name, for the `assumed-items`
      * warning (lib/plan-warnings.ts): a bank phase that withdraws one is then not assumed to find it in the bank.
-     * Documentation to the lint only; the runner does not read it.
+     * The runner frees a pack slot for one before a talk or an interaction, and has combat make room for one it loots
+     * (lib/plan/room.ts).
      */
     obtains?: string[];
     /**
@@ -311,6 +312,11 @@ export interface PlanDef {
      * need is exact.
      */
     bankNeeds?: PlanNeed[];
+    /**
+     * Items, by exact name, the plan can do without: what the runner drops, a slot at a time, when a phase finds the pack
+     * full and there is no spare food, bones, vial or jug to give up first (lib/plan/room.ts).
+     */
+    expendable?: string[];
     /**
      * What to say loudly, once, the first time it holds (a supply run dry), keyed by the message. Listed in the
      * result's `warnings`; the plan goes on.

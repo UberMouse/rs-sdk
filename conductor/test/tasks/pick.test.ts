@@ -80,11 +80,13 @@ describe('pick: finishing', () => {
     test('a full inventory with no flax fails; one short of count fails naming the count', async () => {
         const none = await simulate(pick, { params: PARAMS, timeline: field.inv('Tinderbox', 28).series(1) });
         expect(none.result.reason).toBe('finish: inventory full with no Flax');
+        expect(none.result.code).toBe('pack-full');
         const short = await simulate(pick, {
             params: { ...PARAMS, count: 20 },
             timeline: field.inv('Flax', 5).inv('Tinderbox', 23).series(1),
         });
         expect(short.result.reason).toBe('full-short: inventory full with 5 of 20 Flax');
+        expect(short.result.code).toBe('pack-full');
         expect(short.sends).toEqual([]);
     });
 

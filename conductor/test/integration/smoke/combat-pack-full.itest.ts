@@ -45,7 +45,7 @@ for (const [mode, extra] of [
     ['eat', { food: ['Trout'] }],
 ] as const) {
     test(
-        `combat with a full pack and lootMakeRoom ${mode} (no food held) fails pack-full-loot`,
+        `combat with a full pack and lootMakeRoom ${mode} (no food held) fails pack-full`,
         async () => {
             await withFixtureBot(
                 FIXTURE,
@@ -59,7 +59,7 @@ for (const [mode, extra] of [
                     );
                     const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                     expect(run.result.status, detail).toBe('failed');
-                    expect(run.result.code, detail).toBe('pack-full-loot');
+                    expect(run.result.code, detail).toBe('pack-full');
                     expect(run.result.reason, detail).toContain("can't loot Bones");
                 },
                 { connect: false },

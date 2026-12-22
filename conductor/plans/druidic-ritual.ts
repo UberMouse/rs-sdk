@@ -49,7 +49,7 @@ const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(
 
 const hunt = (name: string, target: string, meat: string, area: [number, number, number]) =>
     fight(name, target, area, [`!${meat}`, not(anyEnchanted), food.ge(3), v => !v.questDone(ID)], {
-        p: { ...FIGHT, loot: [meat], lootMakeRoom: 'eat' },
+        p: { ...FIGHT, loot: [meat] },
         until: held(meat),
     });
 

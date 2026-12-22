@@ -193,7 +193,7 @@ type Trade = SellTrade | BuyTrade;
  * handing its rest to the next run before the step's budget runs short.
  */
 type Ending =
-    | { kind: 'fail'; message: string }
+    | { kind: 'fail'; message: string; full?: boolean }
     | { kind: 'cut-off'; what: string; message: string }
     | { kind: 'yield' };
 
@@ -266,13 +266,21 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
  * A purchase that stopped short of `t.count`: made if `minCount` arrived (noted for the done reason,
  * with `note`), else the run fails with `failure`.
  */
-function* shortBuy(ctx: Ctx, t: BuyTrade, got: number, why: string, note: string, failure: string): Op<Ending | null> {
+function* shortBuy(
+    ctx: Ctx,
+    t: BuyTrade,
+    got: number,
+    why: string,
+    note: string,
+    failure: string,
+    full = false,
+): Op<Ending | null> {
     if (t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;
     }
-    return { kind: 'fail', message: failure };
+    return { kind: 'fail', message: failure, full };
 }
 
 /**
@@ -335,6 +343,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                 r.message,
                 '',
                 `buy ${t.item} x${t.count} failed (${r.reason}, got ${total}): ${r.message}; ${coins} coins left`,
+                r.reason === 'no-inventory-space',
             );
         }
         if (limit === undefined) break;
@@ -423,6 +432,7 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
                     r.message,
                     '',
                     `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
+                    r.reason === 'no-inventory-space',
                 );
                 failed ??= short;
             }
@@ -518,6 +528,7 @@ export default defineTask({
         'Needs at least one sell or buy; with nothing to sell it needs coins in the inventory. A shop in the Wilderness (`at`) is refused.',
         'Every `sell` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
     ],
+    outcomes: { 'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.' },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,
     memory: (): ShopMemory => ({ tradesMade: 0, coinsReceived: 0, coinsSpent: 0, inFlight: null, short: [] }),
@@ -612,7 +623,10 @@ export default defineTask({
                         `${ending.what} cut off ${FAIL_LIMIT} times in a row; last: ${ending.message}`,
                     );
                 }
-                if (ending?.kind === 'fail') return { fail: ending.message };
+                // Only with nothing traded: the runner repeats a run that ends so, and would trade the rest twice.
+                const untouched = ctx.memory.coinsSpent === 0 && ctx.memory.coinsReceived === 0;
+                if (ending?.kind === 'fail')
+                    return { fail: ending.message, ...(ending.full && untouched && { code: 'pack-full' }) };
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
             },

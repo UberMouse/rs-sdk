@@ -149,6 +149,8 @@ export class PlanRun {
     readonly safe = safeSpotTracker();
     /** Escapes made for each phase since a run of it last started (escape.ts). */
     readonly escapes = new Map<string, number>();
+    /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
+    readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;
     /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
     planTicks = 0;

@@ -126,7 +126,7 @@ const keyFight = (name: string, target: string, x: number, z: number, radius: nu
     fight(name, target, [x, z, radius], '!Key', {
         skip: 6,
         until: held('Key'),
-        p: { ...MELEE, loot: ['Key'], lootMakeRoom: 'eat', maxLevelGap: 20, respawnWaitTicks: 40 },
+        p: { ...MELEE, loot: ['Key'], maxLevelGap: 20, respawnWaitTicks: 40 },
     });
 
 export default questSteps(ID, {

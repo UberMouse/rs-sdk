@@ -89,6 +89,7 @@ export default defineTask({
         `A plant may vanish briefly after a pick; the task waits up to ${ticksToSeconds(NO_LOC_GIVE_UP_TICKS)} s for a respawn, then fails "area depleted: no reachable <loc> in radius N for Ns" with \`area\`, "no reachable <loc> nearby for Ns" without. ` +
         UNDER_ATTACK_NOTE,
     rules: ['Refuses an `area` reaching the Wilderness.'],
+    outcomes: { 'pack-full': 'The inventory filled with fewer of `item` than wanted.' },
     spots: [
         "Seers' Village flax field: `area` {x:2743,z:3445,radius:10} (the field spans x 2732-2755, z 3433-3456); verified.",
     ],
@@ -105,14 +106,17 @@ export default defineTask({
                 const n = held(ctx);
                 if (ctx.params.count !== undefined) return { done: `picked ${n} ${ctx.params.item}` };
                 return n === 0
-                    ? { fail: `inventory full with no ${ctx.params.item}` }
+                    ? { fail: `inventory full with no ${ctx.params.item}`, code: 'pack-full' }
                     : { done: `inventory full: ${n} ${ctx.params.item}` };
             },
         },
         {
             name: 'full-short',
             when: ctx => ctx.params.count !== undefined && ctx.inventoryFull(),
-            run: ctx => ({ fail: `inventory full with ${held(ctx)} of ${ctx.params.count} ${ctx.params.item}` }),
+            run: ctx => ({
+                fail: `inventory full with ${held(ctx)} of ${ctx.params.count} ${ctx.params.item}`,
+                code: 'pack-full',
+            }),
         },
         ...plants.steps,
     ],

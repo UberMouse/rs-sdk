@@ -2890,8 +2890,8 @@ describe('combat: loot with a full pack', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toContain("pack full: can't loot Feather");
-        expect(r.result.code).toBe('pack-full-loot');
-        expect(r.steps.at(-1)).toBe('pack-full-loot');
+        expect(r.result.code).toBe('pack-full');
+        expect(r.steps.at(-1)).toBe('no-room');
         expect(r.events.some(e => JSON.stringify(e).includes('[loot-skip] Feather at'))).toBe(true);
     });
 
@@ -2910,7 +2910,7 @@ describe('combat: loot with a full pack', () => {
             params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
         });
-        expect(none.result.code).toBe('pack-full-loot');
+        expect(none.result.code).toBe('pack-full');
         const junk = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'drop-junk', lootJunk: ['Junk 3'] },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
@@ -2927,7 +2927,7 @@ describe('combat: loot with a full pack', () => {
             react: consume,
         });
         expect(r.sends).not.toContain('Eat Trout');
-        expect(r.result.code).toBe('pack-full-loot');
+        expect(r.result.code).toBe('pack-full');
         expect(r.result.reason).toContain('no spare food (reserve 1, 1 held');
         expect(r.result.reason).toContain('28 slots used');
     });
@@ -2937,7 +2937,7 @@ describe('combat: loot with a full pack', () => {
             params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'drop-junk', lootJunk: ['Rubbish'] },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
         });
-        expect(r.result.code).toBe('pack-full-loot');
+        expect(r.result.code).toBe('pack-full');
         expect(r.result.reason).toContain('no junk to drop (lootJunk ["Rubbish"])');
         expect(r.result.reason).toContain('28 slots used');
     });
@@ -2949,9 +2949,9 @@ describe('combat: loot with a full pack', () => {
                 timeline: killedThenDrop(w => fullWithFood(w.ground('Bones', COOP.x + 1, COOP.z + 1, 1, { id: 526 }))),
                 stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
             });
-            expect(r.result.code, lootMakeRoom).not.toBe('pack-full-loot');
+            expect(r.result.code, lootMakeRoom).not.toBe('pack-full');
             expect(r.steps, lootMakeRoom).not.toContain('make-room');
-            expect(r.steps, lootMakeRoom).not.toContain('pack-full-loot');
+            expect(r.steps, lootMakeRoom).not.toContain('no-room');
             expect(r.events.some(e => JSON.stringify(e).includes('[loot-skip]'))).toBe(false);
         }
     });
@@ -2962,13 +2962,13 @@ describe('combat: loot with a full pack', () => {
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(w) : w)),
         });
         expect(open.sends).toContain('take Feather');
-        expect(open.result.code).not.toBe('pack-full-loot');
+        expect(open.result.code).not.toBe('pack-full');
         const stack = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(heldStackFullPack(w)) : w)),
         });
         expect(stack.sends).toContain('take Feather');
-        expect(stack.result.code).not.toBe('pack-full-loot');
+        expect(stack.result.code).not.toBe('pack-full');
     });
 
     test('the default ignores a full pack: no failure, a rate-limited [loot-skip] line per item', async () => {
@@ -2977,7 +2977,7 @@ describe('combat: loot with a full pack', () => {
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
             stops: [{ kind: 'ticks', amount: 40 }] as unknown as StopCondition[],
         });
-        expect(r.result.code).not.toBe('pack-full-loot');
+        expect(r.result.code).not.toBe('pack-full');
         const lines = r.events.filter(e => JSON.stringify(e).includes('[loot-skip] Feather at'));
         expect(lines.length).toBeGreaterThan(0);
         expect(lines.length).toBeLessThan(4);

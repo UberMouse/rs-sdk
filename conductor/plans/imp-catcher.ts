@@ -50,7 +50,6 @@ export default questSteps('imp', {
                 {
                     p: {
                         loot: BEADS,
-                        lootMakeRoom: 'eat',
                         food: ['Swordfish'],
                         respawnWaitTicks: s.wait,
                         skill: 'Strength',

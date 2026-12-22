@@ -232,6 +232,10 @@ const held = (state: BotWorldState, name: string) => countItems(state, exactName
 /** The first wanted item still short of its count. */
 const missing = (ctx: Ctx) => ctx.params.items.find(w => held(ctx.state(), w.item) < w.count);
 
+/** The wanted items none of which is held: each needs a slot of its own. */
+const newItems = (ctx: Ctx) => ctx.params.items.filter(w => held(ctx.state(), w.item) === 0).map(w => w.item);
+const slotsShort = (ctx: Ctx) => newItems(ctx).length - (INVENTORY_SLOTS - ctx.state().inventory.length);
+
 /**
  * Walks to the tile beside a blocked-tile `item` that the take is tried from: the four sides in a fixed order
  * (north first), the next one after each refusal (with `telegrab` the first try is a cast from where the bot stands, so
@@ -257,7 +261,7 @@ function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
  */
 function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
     const { area, maxWaitTicks } = ctx.params;
-    if (ctx.inventoryFull()) return { fail: 'inventory is full' };
+    if (ctx.inventoryFull()) return { fail: 'inventory is full', code: 'pack-full' };
     // Only the radius..radius+WORK_REACH strip: returnToAreaStep handles anything farther out.
     if (ctx.distanceTo(area.x, area.z) > area.radius) {
         const failure = yield* walkToArea(ctx, area);
@@ -299,6 +303,7 @@ export default defineTask({
         attacked: 'The bot was in combat while picking up, or (with `wilderness`) a player attacked it.',
         'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
         'no-prayer': NO_PRAYER,
+        'pack-full': 'The pack has no slot for a wanted item.',
     },
     spots: [
         'Panning tray on a Table: `area` {x:3369,z:3379,radius:4}.',
@@ -324,9 +329,6 @@ export default defineTask({
 
     preflight(ctx) {
         const s = ctx.state();
-        const slotsFree = INVENTORY_SLOTS - s.inventory.length;
-        const need = ctx.params.items.length;
-        if (slotsFree < need) return `${slotsFree} free inventory slots, need up to ${need} for new items`;
         if (ctx.params.wilderness)
             return (
                 wildernessWorkRefusal(ctx.params.area) ?? wildernessFoodRefusal(foodCount(s), 1, 'a Wilderness pickup')
@@ -400,6 +402,15 @@ export default defineTask({
                 };
             },
         },
+        {
+            // Before the walk: a trip that cannot take what it is for is not worth making.
+            name: 'pack-full',
+            when: ctx => slotsShort(ctx) > 0,
+            run: ctx => ({
+                fail: `no inventory slot for ${slotsShort(ctx)} of the wanted items: ${newItems(ctx).join(', ')}`,
+                code: 'pack-full',
+            }),
+        },
         returnToAreaStep<PickupParams>(params => params.area),
         {
             name: 'players-near',
@@ -468,6 +479,7 @@ export default defineTask({
                 yield* log(`pickup of ${item.name} at (${item.x},${item.z}) failed: ${picked.message}`);
                 // A take refused from this side (a wall between) is tried from the next side.
                 if (blocked && picked.reason === 'cant-reach') ctx.memory.standTries += 1;
+                if (picked.reason === 'inventory-full') return { fail: picked.message, code: 'pack-full' };
                 const limit = failLimit(blocked, ctx.params.telegrab);
                 if (fails.add() >= limit) return { fail: `${limit} pickups in a row failed (last: ${picked.message})` };
             },
