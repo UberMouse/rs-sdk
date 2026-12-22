@@ -29,6 +29,8 @@ Taken from what the user had to point out on the conductor4 run.
 | Claim debt (12-23) | Every unproven number the route leans on, against the recordings (`.durable-state/claimdebt/`) | The route is about 366k clean, not 335.7k: Eadgar's Ruse 10,550 not 4,500, Slayer 86.6-92.6k/gh not 100k, overhead 11% not 2.5% (`route-joint.md`) | before the route is re-solved |
 | XP source sweep (12-23) | Every `stat_advance` against the route's methods (`.durable-state/sourcesweep/`) | Nothing large: Edgeville monkeybars from Agility 16 to 52 save ~475 ticks (0 with an early Tourist Trap); wine, skullball, gnomeball, arena spikes, `watchshortcut` rejected with their arithmetic | when upstream content changes |
 | No-delay census (12-23) | Every held, use and button script with no `p_delay` | A second held use per tick saves 0.5 a use, only while standing: likely under 500 ticks on the route | if a recording shows thousands of standing uses |
+| Near misses (12-23) | Ticks with HP within one or two hits of an attacker present, 2.7M recorded ticks (`.durable-state/nearmiss/`) | 19 of 30 deaths followed a failed run's blocking screenshot (fixed in c531806c0); about one death expected in a full run (0-3). A phase that fails under attack gets one eat; prayer running out ends the run mid-fight | after each full run |
+| Random stretches (12-23) | 47 random 200-tick windows read as a strong player would, each pattern then counted over 984k ticks (`.durable-state/randomwatch/`) | The client publishes before the tick is fully read, so bots may act a tick late (under test); free targets clicked while another monster attacks; packs full of uneaten fish block herbs | every retrospective, new seed |
 
 ## Untried
 
@@ -38,7 +40,6 @@ Taken from what the user had to point out on the conductor4 run.
 | Rival's splits | What per-skill rates does a 38 h run imply; which skill are we furthest from | large: says where to look |
 | Luck budget | P90, not mean, of drop-gated steps (talismans, keys, seeds) in the runs | failures, hours of tail |
 | Stops per 10k ticks | Unattended stops per route-length and the cost of each recovery (reliability engineering) | 42k overhead |
-| Near misses | HP under 15% with no death, one food from empty | deaths |
 | Stock dwell time | Items gathered long before use, or never (lean: work in progress) | medium |
 | Unlock lag | XP earned on an old method after the better one unlocked | small to medium |
 | Never-run code | Task params and branches no recording ever took | code to delete, latent failures |
