@@ -47,7 +47,8 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 - **Location:** Yanille; store at (2595, 3087) level 1 ([shop page](../shops/magic-guild-store.md)).
 - **Requirement:** Magic 66 to pass the door (`areas/area_yanille/scripts/magic_guild.rs2:11-13`), no quest.
 - **Store stock:** nature 1000, fire 3000, death/law/chaos/blood 1000 each, staves 2 (`areas/area_yanille/configs/magic_guild/magic_guild.inv:15-31`). The only shops with nature runes are this one and Lundail (250, Mage Arena cellar, Wilderness ~55). Prices ramp 1% per unit bought (delta 10, `shop/scripts/shop.rs2:145-152`), so 1,000 nature runes (base 20) cost ~94,750 gp in one visit. Bought in game: 820 nature runes in one visit (four buys of 205) cost about 73k gp; 400 law and 600 air runes also bought there (plans `magic-guild-natures`, `magic-guild-law-air`). A later `magic-guild-natures` run paid 73,150 gp and took 339 ticks. [v 2026-12-21 conductor5 local]
-- The price of a small buy depends on how far earlier visits drew the stock down: Law runes (base 40) cost 87-109 gp each over a 60-rune buy, and 150-165 gp soon after 360 had been bought; Nature runes cost 114-120 gp after about 800 had been bought the day before. Budget coins above the base price. [v 2026-12-22 conductor5 local]
+- The price depends on how far earlier visits drew the stock down. Law runes: 87-109 gp each over a 60-rune buy and 150-165 gp soon after 360 had been bought; about a day later 73 gp for the first one (20 averaged 77), then 124 gp on average over a lot of 237, and 158-168 gp for lots of 68 and 14 bought about half an hour after that. Nature runes: 107-120 gp, and a flat 120 gp over later lots of 8 to 105. Water and Air averaged under 10 gp. Budget coins above the base price. [v 2026-12-22 conductor5 local]
+- A rune supply round trip from the Ardougne South bank (buy, Ardougne Teleport back) took 250-400 ticks at 100 ms. [v 2026-12-22 conductor5 local]
 
 ## Superheat Item
 
@@ -58,7 +59,7 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 ## High Level Alchemy
 
 - Alching armour already in the bank is a fast source of coins: 120 Iron platebodies with banked Nature runes, at Varrock West, gave 40,320 gp (336 each) and 195,000 Magic XP (1,625 a cast) in 651 ticks, 61.9 gp a tick, banking included (26 platebodies withdrawn at a time at most). The figure leaves out the cost of making the platebodies and buying the runes, so it does not compare the whole method with [thieving](thieving.md). [v 2026-12-21 conductor5 local]
-- A Willow longbow alchs for 192 gp. [v 2026-12-22 conductor5 local]
+- A Willow longbow alchs for 192 gp; with a Nature rune at 110-130 gp that nets about 70 gp a cast (about 5 ticks a cast, fire runes or staff and the cost of the bow not counted), so for coins it is no better per tick than pickpocketing [Knights of Ardougne](thieving.md). [v 2026-12-22 conductor5 local]
 
 ## Notes
 
