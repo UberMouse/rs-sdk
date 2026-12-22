@@ -489,6 +489,8 @@ threshold or a signal.
 lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status, reason }`, and
   `bankDelta`, the bank as last seen open less as first seen open (the bank changes only while
   open, so that is the plan's change to it; absent when the plan never saw the bank open).
+  `run-task.ts` keeps the bank as last seen in `conductor/runs/<bot>/bank.json` (`lib/bank-record.ts`) and a route
+  started next takes it instead of opening a bank first, if XP, pack and worn items are still as they were then.
   A plan that ends done after at least one phase reads `PLAN_SETTLE_TICKS` more states (`runPlan`'s optional
   `nextTick`) before building the result, so reward XP published after the `until` holds (a quest's lump)
   appears in the plan total but in no phase's `xpGained`.

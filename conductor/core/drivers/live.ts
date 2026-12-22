@@ -53,6 +53,8 @@ export class LiveDriver implements Driver {
         private readonly sinks: Sinks,
         private readonly stallMs: number,
         private readonly recorder?: Recorder,
+        /** Driver.noteBank: the process keeps the bank for the next one (lib/bank-record.ts). */
+        readonly noteBank?: (counts: ReadonlyMap<string, number>) => void,
     ) {
         this.pin = pinOf(sdk);
         const raw = sdk.getState();

@@ -86,6 +86,7 @@ import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
+import { bankRecordPath, recordBank } from './lib/bank-record';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
@@ -754,6 +755,9 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
     })();
 }
 
+/** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
+let keptBank: ReadonlyMap<string, number> | null = null;
+
 /** The RESULT was printed before the run's screenshots settled. */
 let printedEarly = false;
 
@@ -761,6 +765,10 @@ const run = await runScript(
     async ({ sdk }) => {
         handleKillSignals(sdk);
         startTick = sdk.getState()?.tick ?? null;
+        const recorder = recordBank(sdk, { path: bankRecordPath(botName), server: env.server ?? '', warn });
+        keptBank = recorder.kept;
+        // every end but SIGKILL, the signal paths' included
+        process.on('exit', () => recorder.save(resultLine.printed?.status === 'failed'));
         try {
             await runJob(sdk);
         } finally {
@@ -908,7 +916,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             return;
         }
     }
-    let bank = newAccountBank(sdk.getState());
+    let bank = newAccountBank(sdk.getState()) ?? keptBank;
+    if (bank === keptBank && bank) print('run-task: bank taken from the last run, not opened');
     let bankUnread: string | undefined;
     if (!bank && routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe, stops);
