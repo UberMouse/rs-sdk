@@ -1,11 +1,17 @@
 // food-stock: the cooked-fish count is a parameter, checked against the bank.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import type { TaskResult } from '../../lib/task';
+import catherbyFallback from '../../plans/catherby-shark-fallback';
+import catherbySwordfish from '../../plans/catherby-swordfish';
+import toolsFood from '../../plans/tools-food';
 import { kebabStock } from '../../plans/kebab-stock';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
 import slayerFood, { slayerKebabs } from '../../plans/slayer-food';
+
+type Bank = { withdraw?: { item: string; fillTo?: { items: string[]; count: number } }[] };
 
 const view = (o: {
     shark?: number;
@@ -86,6 +92,20 @@ describe('food-stock', () => {
         const done = { prep: 1 };
         expect(names(plan, view({ runs: done, inv: { Harpoon: 1 } }))).toEqual(['get-knife', 'fishing']);
         expect(names(plan, view({ runs: done, inv: { Harpoon: 1, Knife: 1 } }))).toEqual(['fishing']);
+    });
+    test('the knife and logs are topped up: a trip that kept some takes no more than it is short', () => {
+        for (const p of [plan, catherbySwordfish, catherbyFallback]) {
+            const takes = p.phases.flatMap(ph => (ph.task.name === 'bank' ? ((ph.params as Bank).withdraw ?? []) : []));
+            const beat = takes.filter(t => t.item === 'Knife' || t.item === 'Logs');
+            expect(beat.length).toBeGreaterThan(0);
+            for (const t of beat) expect(t.fillTo).toEqual({ items: [t.item], count: t.item === 'Knife' ? 1 : 3 });
+        }
+    });
+    test('only failed log chops count against restocking', () => {
+        const logs = toolsFood.phases.find(ph => ph.name === 'beat-logs')!;
+        const counted = (status: string) => logs.counts!({ status } as TaskResult, view({}));
+        expect(counted('done')).toEqual([]);
+        expect(counted('failed')).toEqual(['beat-logs-failed']);
     });
     test('first run banks to get the harpoon, then buys one if the bank had none', () => {
         expect(names(plan, view({}))).toContain('prep');

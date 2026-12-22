@@ -109,7 +109,7 @@ const METHOD_NAMES = Object.keys(METHODS) as [MethodName, ...MethodName[]];
 const PLAIN_PER_CHANCE = 0.14;
 
 /** The catches a tick plain fishing gets with `method` at `level`, or undefined for a method with no `rolls`. */
-export function plainCatches(method: MethodName, level: number): number | undefined {
+function plainCatches(method: MethodName, level: number): number | undefined {
     const { rolls }: Method = METHODS[method];
     if (!rolls) return undefined;
     // stat_random: the chance runs from (low + 1)/256 at level 1 to (high + 1)/256 at 99.
@@ -127,8 +127,8 @@ const SPOT_NAME = /^fishing spot$/i;
 const WHIRLPOOL_IDS = new Set([403, 404, 405, 406]);
 
 /**
- * The methods `tick3` works, each with the ticks between its beats. Shark is left out: at a 215 ms round trip its
- * beats took 19 and 20 sharks in 600 ticks against 19 and 18 the plain way, and cut 7 and 8 logs. A harpoon click only rolls on the tick the
+ * The methods `tick3` works, each with the ticks between its beats. Shark is left out: its beats catch no more than
+ * plain fishing and cut logs (learnings/fletching.md). A harpoon click only rolls on the tick the
  * clock is due and a stale one re-arms it for 5, so it beats every tick: the knife in front of each click keeps
  * a late packet from locking it out of phase. A fly click also reaches the roll from 1 or 2 ticks early, and the
  * next beat would cancel that, so it beats once a roll.
@@ -337,7 +337,7 @@ export default defineTask({
         'With a small `area` the spot can be away from it for up to ~3.5 minutes per hop, and the task waits for it, failing ' +
         `("area depleted", naming a spot visible outside the area) only after ${ticksToSeconds(NO_SPOT_GIVE_UP_TICKS)} s with none. ` +
         'It also fails when the bait runs out. ' +
-        `\`tick3\` beats end after ${BEAT_DRY_TICKS} dry ticks, or when harpoon or shark gain nothing. ` +
+        `\`tick3\` beats end after ${BEAT_DRY_TICKS} dry ticks, or when harpoon beats gain nothing over plain fishing. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
@@ -372,8 +372,8 @@ export default defineTask({
         if (refused) return refused;
         const s = ctx.state();
         if (ctx.params.tick3) {
-            const none = BEAT_PERIOD[ctx.params.method] ? undefined : ctx.params.method;
-            if (none) return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${none}`;
+            if (!BEAT_PERIOD[ctx.params.method])
+                return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${ctx.params.method}`;
         }
         for (const k of kinds(ctx.params)) {
             const low = refuseSkillLevel(s, 'Fishing', METHODS[k].level, k);
@@ -419,6 +419,8 @@ export default defineTask({
                 const period = BEAT_PERIOD[picked.kind];
                 if (!period) return { fail: `tick3 has no beat for ${picked.kind}` };
                 ctx.memory.noSpotSinceTick = null;
+                // The beats replace any cast under way, so `fish` must click again rather than resume it.
+                ctx.memory.fishing = null;
                 yield* noteMethod(ctx, picked.kind);
                 return yield* timedBeat(ctx, {
                     memory: ctx.memory,
@@ -426,10 +428,7 @@ export default defineTask({
                     what: 'fish',
                     period,
                     items,
-                    plain:
-                        period === 1
-                            ? plainCatches(picked.kind, findSkill(ctx.state(), 'Fishing')?.baseLevel ?? 1)
-                            : undefined,
+                    plain: plainCatches(picked.kind, findSkill(ctx.state(), 'Fishing')?.baseLevel ?? 1),
                     click: () => {
                         const now = pickKind(ctx);
                         if (!now) return null;

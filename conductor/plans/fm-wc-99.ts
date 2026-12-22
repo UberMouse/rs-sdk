@@ -102,7 +102,7 @@ export default definePlan({
             v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && !nearDraynor(v),
         ),
         beatLogs(
-            { x: 3100, z: 3247, radius: 9 },
+            { x: 3085, z: 3243, radius: 6 },
             v => v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
         ),
         phase(

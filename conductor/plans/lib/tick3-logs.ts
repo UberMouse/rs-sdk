@@ -21,10 +21,12 @@ export const beatLogs = (
                 v.inv('Logs') === 0 &&
                 v.free >= count &&
                 hasAxe(v) &&
-                v.runs('beat-logs') < 2 &&
+                v.count('beat-logs-failed') < 2 &&
                 when(v),
             until: v => v.inv('Logs') >= count,
             obtains: ['Logs'],
+            // Only failures are bounded: a long leg restocks as often as beats cut the logs away.
+            counts: r => (r.status === 'done' ? [] : ['beat-logs-failed']),
             onFail: 'continue',
         },
     );

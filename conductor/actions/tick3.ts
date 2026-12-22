@@ -13,8 +13,6 @@ import { findSkill } from '../lib/util';
 import type { ActionContext } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
-/** Ticks between the beats of a method that rolls once a beat (the roll is 2 ticks after the click lands). */
-export const BEAT_ROLL_TICKS = 3;
 /** skill_multi3:make1_a, the arrow shafts button (server/content/pack/interface.pack). */
 export const SHAFTS_MAKE_ONE = 8889;
 /** The only log used: its menu's first button is arrow shafts, level 1 Fletching. */
@@ -36,8 +34,8 @@ export const BEAT_DRY_TICKS = 600;
  * 600 at the plain rate. A smaller margin also drops good beats on bad luck: at 4 catches, ones running 1.8 times
  * the plain rate last a median of 1,000 ticks.
  */
-export const CLEARLY_BETTER = 1.25;
-export const BEHIND_CATCHES = 10;
+const CLEARLY_BETTER = 1.25;
+const BEHIND_CATCHES = 10;
 
 /** Beats judged against the plain rate since they were last on it or ahead. */
 export interface BeatScore {

@@ -6,7 +6,7 @@ import { bankHp, FISH, fishPattern } from '@conductor/lib/food';
 import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
-import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
+import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import type { PlanView } from '@conductor/lib/plan';
@@ -65,7 +65,7 @@ export const foodStock = (
                 bankArea,
                 {
                     keep: ['Coins', ...BEAT_KEEP],
-                    take: [upTo('Harpoon', 1), upTo('Coins', 100), upTo('Knife', 1), upTo('Logs', 3)],
+                    take: [upTo('Harpoon', 1), upTo('Coins', 100), BEAT_KNIFE, BEAT_LOG_STOCK],
                 },
                 v => v.runs('prep') === 0,
                 { optionalItems: ['Knife', 'Logs'] },
@@ -82,7 +82,7 @@ export const foodStock = (
             bankAt(
                 'bank-cooked',
                 bankArea,
-                { keep: KEEP, take: [upTo('Logs', 3)] },
+                { keep: KEEP, take: [BEAT_LOG_STOCK] },
                 v => !rawHeld(v) && (v.inv(cooked) > 0 || (v.full && v.inv(rawAny) > 0)),
                 { optionalItems: ['Logs'] },
             ),

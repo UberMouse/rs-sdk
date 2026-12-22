@@ -498,6 +498,27 @@ describe('fishing: tick3', () => {
         expect(logged(r)).not.toContain('tick3: no knife or Logs left, going on the normal way');
     });
 
+    test('after harpoon beats the shark fallback is clicked again, not resumed', async () => {
+        const net = kit.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: ['Net', 'Harpoon'] });
+        const r = await simulate(fishing, {
+            params: { ...params, fallback: 'shark' },
+            timeline: net.series(30, (w, i) => {
+                // A shark at tick 3 (the cast is then resumed), another at tick 7 with the harpoon spot back.
+                const sharks = i >= 7 ? 2 : i >= 3 ? 1 : 0;
+                const fished = w.inv('Raw shark', sharks, { id: 383 }).skill('Fishing', 99, sharks * 100);
+                return i >= 6 && i < 11
+                    ? fished.npc('Fishing spot', HOP.x, HOP.z, { index: 9, options: HARPOON })
+                    : fished;
+            }),
+            stops: [{ kind: 'ticks', ticks: 20 }],
+        });
+        const clicked = r.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : [],
+        );
+        expect(clicked).toContain(9);
+        expect(clicked.at(-1)).toBe(7);
+    });
+
     test('shark as the method is refused', async () => {
         const r = await simulate(fishing, { params: { method: 'shark', tick3: true }, timeline: pier.series(2) });
         expect(r.result.reason).toBe('preflight: tick3 works harpoon, lure, not shark');
@@ -592,7 +613,7 @@ describe('fishing: tick3', () => {
 
     test('without a knife and Logs it fishes the normal way; a method with no beat is refused', async () => {
         const bare = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).series(30);
-        const none = await simulate(fishing, { params, timeline: bare, stops: ['ticks:20'] });
+        const none = await simulate(fishing, { params, timeline: bare, stops: [{ kind: 'ticks', ticks: 20 }] });
         expect(none.result.stepRuns['fish-tick3']).toBeUndefined();
         expect(logged(none)[0]).toBe('tick3: no knife or Logs left, going on the normal way');
         const net = await simulate(fishing, {

@@ -2,7 +2,7 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
-import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
+import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 
@@ -38,7 +38,7 @@ export default definePlan({
             bankArea,
             {
                 keep: ['Coins', ...BEAT_KEEP],
-                take: [upTo('Harpoon', 1), upTo('Coins', 2000), upTo('Knife', 1), upTo('Logs', 3)],
+                take: [upTo('Harpoon', 1), upTo('Coins', 2000), BEAT_KNIFE, BEAT_LOG_STOCK],
             },
             v => v.runs('prep') === 0,
             { optionalItems: ['Knife', 'Logs'] },
@@ -55,7 +55,7 @@ export default definePlan({
         bankAt(
             'bank-cooked',
             bankArea,
-            { keep: KEEP, take: [upTo('Logs', 3)] },
+            { keep: KEEP, take: [BEAT_LOG_STOCK] },
             v => v.inv(cooked) > 0 && v.inv(rawAny) === 0,
             { optionalItems: ['Logs'] },
         ),

@@ -134,7 +134,7 @@ export default defineTask({
     ],
     params: Params,
     ...trees.task,
-    // Beats with no XP go on for BEAT_DRY_TICKS before the step fails them.
+    // Beats with no XP go on for BEAT_DRY_TICKS before the step gives them up.
     silent: [...trees.task.silent, BEAT_DRY_TICKS],
 
     preflight(ctx) {
