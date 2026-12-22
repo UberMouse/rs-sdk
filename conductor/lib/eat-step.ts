@@ -2,8 +2,8 @@
 // that did nothing. The engine's low-HP guard (lib/interrupts.ts) eats on its own below its line; this step tops HP
 // up above it.
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { eat, type EatResult } from '../actions/eat';
-import { log } from '../core/op';
+import { eat, EAT_DELAY_TICKS, type EatResult } from '../actions/eat';
+import { log, ticks } from '../core/op';
 import { sureFirst } from './food';
 import type { ReasonStreak } from './streak';
 import type { Step } from './task';
@@ -43,6 +43,8 @@ export function eatStep<P, M extends object = object>(opts: EatStepOptions<P>): 
             const r = yield* eat(ctx, food);
             if (r.ok) {
                 if (!opts.keepOnSuccess) opts.streak.clear(ctx);
+                // Sent sooner, the next eat is dropped with no answer, and its wait sat out.
+                if (opts.wants(ctx.state(), ctx.params)) yield* ticks(EAT_DELAY_TICKS);
                 return;
             }
             if (opts.logFailure) yield* log(opts.logFailure(food, r));
