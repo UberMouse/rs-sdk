@@ -871,6 +871,7 @@ Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothe
 Review findings `task-review` deferred because their fix needs work outside the reviewed change
 (most findings are fixed in the same pass).
 
+- route-bank: a restarted route's bank open walks from wherever the bot stands, before any prep: from the storeroom to Seers, or out of the Taverley dragon room with nothing flicked, instead of teleporting (robustness R5)
 - quest facts: a talk that moves neither the stage nor a flag has no entry (Shamus' "How do I get to Zanaris again?" from stage 2), so a lost-city rehearsal ends 79 of 400 cases stuck at him; needs a new entry kind in `wiki/world/quest-facts` and in `conductor/rehearse` (game-semantics G1)
 - quest facts: item sources whose obj comes from a proc parameter or struct are missed with no `notRead` (the troll prison key pickpocket, `eadgar_ground_troll_thistle_potion`); the reader must follow them (game-semantics G1)
 - quest facts: an alternative dialogue answer that is not the last one is not listed ("What makes you think it's out here?", Lost City start) (game-semantics G1)
