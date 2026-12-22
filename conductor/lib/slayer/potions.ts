@@ -94,7 +94,9 @@ export const strengthBrewable = (v: PlanView) =>
         : 0;
 /** A long fight, no Strength potion held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
-    LONG_FIGHTS.includes(v.slayer?.key ?? '') && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
+    LONG_FIGHTS.includes(v.slayer?.key ?? '') &&
+    heldCount(BOOSTS[0]!, v) === 0 &&
+    banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
 /**
  * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
  * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.
