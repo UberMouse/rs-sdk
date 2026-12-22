@@ -357,7 +357,7 @@ export default questSteps(ID, {
 
         // --- the secret path; the rocks beyond it need Climbing boots worn, which Tenzing sells in his hut ---
         ...pathNorth(all(on, not(freedGodric)), {
-            rocks: on,
+            rocks: all(on, boots),
             stile: on,
             toStile: all(on, boots),
             atHut: [
@@ -379,6 +379,26 @@ export default questSteps(ID, {
                 go('through-hut', { x: 2817, z: 3561 }, [on, hut], { tol: 1 }),
             ],
         }),
+        // A death takes the boots, the coins and the fish, and leaves the bot in Lumbridge: once a run, what the climb and
+        // the fights need again. The bank may be short of fish by now; the climb goes on with what there is.
+        task(
+            'refit',
+            bankTask,
+            {
+                depositAllExcept: ['Coins', ...FOOD, MELEE_WEAPON.name, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                withdraw: [
+                    { item: 'Coins', count: 300, upTo: true },
+                    ...FOOD.map(f => ({
+                        item: f,
+                        count: START_FISH - 1,
+                        upTo: true,
+                        fillTo: { items: FOOD, count: START_FISH - 1 },
+                    })),
+                ],
+            },
+            [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
+            { optionalItems: ['Coins', ...FOOD] },
+        ),
         go('to-hut', { x: 2825, z: 3555 }, [on, not(boots), surface, posX.ge(2830), posZ.lt(3580)], {
             tol: 1,
             p: { waypoints: HUT_WAY },

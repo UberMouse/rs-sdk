@@ -199,3 +199,36 @@ describe('troll-stronghold food floor', () => {
         expect(fed(resumed, {}, 'supplies')).toBe(true);
     });
 });
+
+// Lumbridge, the quest begun, Dad beaten; the Climbing boots, the coins and the fish are gone.
+const SWORD = { name: 'Dragon longsword', id: 1305 };
+const dead = world()
+    .player({ at: { x: 3222, z: 3218 } })
+    .quests({ troll: 'started' })
+    .equipment(SWORD);
+const boots = (w: World) => w.equipment(SWORD, { name: 'Climbing boots', id: 3105 });
+const pick = (w: World, ran: string[]) => {
+    const v = planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => 'I have defeated the Troll Champion.', age: () => 0 } as never,
+        slayer: undefined,
+    });
+    return plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
+};
+
+describe('troll-stronghold after a death on the climb', () => {
+    test('coins and fish from the bank once, then Tenzing for new boots', () => {
+        expect(pick(dead, [])).toBe('refit');
+        expect(pick(dead.inv('Coins', 300), ['refit'])).toBe('to-hut');
+        expect(pick(boots(dead), ['refit'])).toBe('to-stile');
+    });
+
+    test('the rocks are climbed only in the boots', () => {
+        const rocks = dead.player({ at: { x: 2857, z: 3609 } });
+        expect(pick(rocks, ['refit']) ?? '').not.toMatch(/^rocks/);
+        expect(pick(boots(rocks), ['refit'])).toBe('rocks-1');
+    });
+});
