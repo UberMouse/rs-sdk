@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { TELEPORT_WAIT_TICKS } from '../../actions/teleport';
 import { TimelineDriver } from '../../core/drivers/timeline';
+import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import {
     EPILOGUE_GRACE_TICKS,
     EPILOGUE_TICKS,
@@ -377,6 +378,17 @@ describe('escapeSpell and safeSpotTracker', () => {
         t.observe(
             fighting(30)
                 .player({ at: { x: 3210, z: 3210 } })
+                .build(),
+        );
+        expect(t.spot()).toEqual({ x: 3200, z: 3200, level: 0 });
+    });
+
+    test('a combat flag held up only by an old hit is out of combat', () => {
+        const t = safeSpotTracker();
+        t.observe(
+            calm(30)
+                .tick(100)
+                .player({ inCombat: true, lastDamageTick: 100 - COMBAT_FLAG_TICKS - 1, at: { x: 3200, z: 3200 } })
                 .build(),
         );
         expect(t.spot()).toEqual({ x: 3200, z: 3200, level: 0 });

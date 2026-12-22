@@ -32,7 +32,7 @@ import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import { waitForLiveClient, runScript } from '../sdk/runner';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
-import { LiveDriver } from './core/drivers/live';
+import { LiveDriver, pinOf } from './core/drivers/live';
 import { executeTask, TICK_STALL_MS } from './lib/engine';
 import {
     epilogueSummary,
@@ -415,13 +415,19 @@ const print = (line: string) => {
     if (!resultLine.printed) console.log(line);
 };
 
+/** The state now, read as the drivers read it (pinOf): the combat flags in server ticks. */
+const readPinned = (sdk: BotSDK) => {
+    const s = sdk.getState();
+    return s && pinOf(sdk)(s);
+};
+
 // `--check` acts on nothing: an observe connection (never a controller, so no lease to refuse), one state read.
 if (args.check && 'route' in job) {
     let sdk: BotSDK | undefined;
     try {
         sdk = await connectSdk(env, 'observe');
         if (!(await waitForLiveClient(sdk))) throw new Error('no live game client is attached');
-        const state = sdk.getState();
+        const state = readPinned(sdk);
         if (!state) throw new Error('no world state from client');
         const { def, plans } = job.route;
         const failures = routeFailureLedger(routeFailuresPath(botName), def.name);
@@ -514,7 +520,7 @@ function withEpilogue(
             append({ type: 'epilogue', ...epilogue });
             say(epilogueSummary(epilogue));
             // The final position, HP and combat state are the bot's now.
-            return withEpilogueResult(result, epilogue, sdk.getState());
+            return withEpilogueResult(result, epilogue, readPinned(sdk));
         } finally {
             driver.close();
             if (epilogueDriver === driver) epilogueDriver = null;
@@ -773,7 +779,7 @@ const killedLeg = () => new Promise<never>(() => {});
  */
 async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe: SafeTracker): Promise<void> {
     // runRoute's first state read is not caught there: a lost client is a failed route here, with a RESULT.
-    const first = sdk.getState();
+    const first = readPinned(sdk);
     if (!first) {
         r.result = routeEnd('no world state from client', false);
         return;
@@ -814,7 +820,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     }
     if (stopping()) return;
     const underAttack = () => {
-        const s = sdk.getState();
+        const s = readPinned(sdk);
         return !!s && (!!s.player?.combat.inCombat || attackers(s).length > 0);
     };
     // what each leg's log names its route by: stats.ts counts the legs of one runId as one route run
@@ -890,7 +896,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 return loaded.def;
             },
             readState: () => {
-                const s = sdk.getState();
+                const s = readPinned(sdk);
                 if (!s) throw new Error('no world state from client');
                 return s;
             },

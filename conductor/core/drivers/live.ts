@@ -9,12 +9,19 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { poisonPin } from '../../lib/poison';
+import { settleCombatFlags } from '../../lib/combat-flag';
 
-/** One memory of the poisoning per bot, shared by every driver on its SDK (a run's and its epilogue's). */
+/**
+ * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory of
+ * the poisoning per bot, shared by every driver on its SDK (a run's and its epilogue's).
+ */
 const pins = new WeakMap<BotSDK, (s: BotWorldState) => BotWorldState>();
 export const pinOf = (sdk: BotSDK) => {
     let pin = pins.get(sdk);
-    if (!pin) pins.set(sdk, (pin = poisonPin()));
+    if (!pin) {
+        const poison = poisonPin();
+        pins.set(sdk, (pin = s => settleCombatFlags(poison(s))));
+    }
     return pin;
 };
 

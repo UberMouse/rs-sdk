@@ -47,6 +47,7 @@ import {
 import { nearestBank } from './banks';
 import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt } from './poison';
 import type { TaskResult } from './task';
+import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
 import { isLowHp } from './threat';
@@ -651,7 +652,9 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
     // The last fresh hit taken with nothing facing a player, since the poisoning.
     let unfaced: number | null = null;
     return {
-        observe(s) {
+        observe(raw) {
+            // out of combat as the run's own states say it (lib/combat-flag.ts)
+            const s = settleCombatFlags(raw);
             poisoned = poisonedAt(s, poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
             if (poisoned === null) unfaced = null;

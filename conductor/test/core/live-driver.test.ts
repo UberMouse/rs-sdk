@@ -3,8 +3,9 @@ import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotWorldState, ConnectionState } from '../../../sdk/types';
 import { LiveDriver } from '../../core/drivers/live';
 import { TickStall } from '../../core/interpret';
+import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import type { Sinks } from '../../lib/task';
-import { worldState } from '../world';
+import { world, worldState } from '../world';
 
 const OK: ActionResult = { success: true, message: 'ok' };
 
@@ -169,6 +170,18 @@ describe('LiveDriver', () => {
         fake.publish(worldState(2));
         expect((await next).gameMessages).toEqual([poisoned]);
         expect(d.state().gameMessages).toEqual([poisoned]);
+        d.close();
+    });
+
+    test('a combat flag held up only by a hit more than COMBAT_FLAG_TICKS old reads as down', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const stale = world().player({ inCombat: true, lastDamageTick: 100 - COMBAT_FLAG_TICKS - 1 });
+        fake.publish(stale.tick(100).build());
+        expect(d.state().player!.combat.inCombat).toBe(false);
+        const next = d.nextTick();
+        fake.publish(stale.tick(101).build());
+        expect((await next).player!.combat.inCombat).toBe(false);
         d.close();
     });
 

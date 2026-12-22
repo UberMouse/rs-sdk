@@ -54,7 +54,9 @@ const inCombat = state?.player?.combat.inCombat ?? false;
 const isAnimating = (state?.player?.animId ?? -1) !== -1;
 ```
 
-`combat.inCombat` stays true for ~20 ticks after a kill while the target index is already -1, so do not use it to decide that the next fight has started or that the bot is still busy; check the target. [v 2026-10-16 conductor2w3 local]
+`combat.inCombat` stays true for ~20 ticks (at 400 ms) after a kill while the target index is already -1, so do not use it to decide that the next fight has started or that the bot is still busy; check the target. [v 2026-10-16 conductor2w3 local]
+
+The client holds the flag for a fixed real time after a hit (lite 8 s, browser 6 s), whatever the server's tick length. With no target, conductor states end it 32 ticks after the last recorded hit (`conductor/lib/combat-flag.ts`); raw `sdk` reads do not. From the client code (`server/webclient/src/lite/protocol/entities.ts`, `client/Client.ts`), not measured in a run.
 
 ## Safe Training Locations
 
