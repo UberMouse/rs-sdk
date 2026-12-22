@@ -23,6 +23,7 @@ const TABLE: Row[] = [
     ['bank:grand-tree-bank', undefined, { x: 2448, z: 3482, level: 1 }],
     ['bank:ardougne-south-bank', undefined, { x: 2655, z: 3283, level: 0 }],
     ['bank:yanille-bank', undefined, { x: 2613, z: 3092, level: 0 }],
+    ['bank:canifis-bank', undefined, { x: 3512, z: 3480, level: 0 }],
     ['range:catherby', { x: 2817, z: 3443 }, { x: 2817, z: 3443, level: 0 }],
     ['range:asgarnia', { x: 3039, z: 3366 }, { x: 3039, z: 3366, level: 0 }],
     ['anvil:varrock', { x: 3247, z: 3404 }, { x: 3247, z: 3404, level: 0 }],

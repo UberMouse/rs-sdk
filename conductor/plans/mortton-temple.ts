@@ -534,6 +534,8 @@ export default questSteps(ID, {
                 }),
                 {
                     name: 'kit',
+                    // for the lint, which does not read withdrawals made at run time
+                    obtains: ['Coins', 'Tinderbox'],
                     when: v => c.stage.every(x => x(v)) && kitDue(v),
                     optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', ...BANK_AXES, 'Swordfish'],
                     onFail: 'continue',

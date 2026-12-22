@@ -281,6 +281,7 @@ describe("the temple's kit from a real account without Ashes", async () => {
     const shot = { ...maxed, levels: { ...maxed.levels, Ranged: 99, Hitpoints: 85 } };
     const before = def.legs.slice(0, def.legs.indexOf(leg('nature-spirit')) + 1).flatMap(questsOf);
     test.each([
+        ['ghast-arrows', s, { ...s, bank }, [], []],
         ['serum-diary', s, quest, [], []],
         ['mortton-temple', s, inTown, [], ['mortton']],
         ['ghast-ranged', maxed, trained, ['mortton'], []],
