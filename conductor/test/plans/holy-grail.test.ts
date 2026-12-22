@@ -284,6 +284,10 @@ describe('the Titan', () => {
         });
         expect([phaseOf('titan').onFail, phaseOf('titan').maxFails]).toEqual(['retry', 3]);
     });
+    test('level 120 is in reach of the Iron Man, combat 76 at this leg', () => {
+        for (const name of ['titan', 'titan-melee'])
+            expect(76 + (phaseOf(name).params as { maxLevelGap: number }).maxLevelGap).toBeGreaterThanOrEqual(120);
+    });
     test('plain melee only with no point to switch a prayer on', () => {
         expect(phaseOf('titan-melee').when!(view(ready))).toBe(false);
         expect(next({ ...ready, prayer: 0 })).toBe('titan-melee');

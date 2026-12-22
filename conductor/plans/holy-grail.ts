@@ -161,7 +161,8 @@ const titanAhead = all(
 const TITAN = {
     weapon: 'Excalibur',
     food: ['Swordfish', 'Lobster'],
-    maxLevelGap: 40,
+    // he is level 120, the Iron Man about 76 here
+    maxLevelGap: 60,
     skill: 'Strength' as const,
     allowMaxed: true,
 };

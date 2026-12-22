@@ -5,6 +5,7 @@ import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import type { PlanView } from '@conductor/lib/plan';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
+import { scimitarPreps } from '@conductor/plans/lib/scimitar';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { treeKitHeld } from '@conductor/plans/knife-prep';
@@ -101,6 +102,8 @@ export default defineRoute({
             name: 'elemental-workshop',
             plan: 'elemental-workshop',
             prep: [
+                // its key is cut with a blade: only an account that comes without the scimitar goes for it here
+                ...scimitarPreps('elemental_workshop'),
                 {
                     name: 'ew-prep',
                     plan: 'ew-prep',

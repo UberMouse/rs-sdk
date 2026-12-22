@@ -320,6 +320,9 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
     expect(early.map(p => p.name)).toEqual([]);
 });
 
+/** The account as magic-to-66-blast leaves it. */
+const staff = () => world().quests({}).equipment({ name: 'Staff of air', id: 1381 });
+
 describe('a prep is left out once its quest has begun', () => {
     test.each([
         ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit', 'priestperil'],
@@ -332,6 +335,23 @@ describe('a prep is left out once its quest has begun', () => {
         // Oak logs: clear-pack's own end holds on a pack with none of what it banks
         expect(await met(route, prep, world().quests({}).inv('Oak logs'))).toBe(false);
         expect(await met(route, prep, questStarted(quest).inv('Oak logs'))).toBe(true);
+    });
+
+    test('the scimitar the Staff of air took the place of is wielded again before the quests that fight or cut', async () => {
+        const id = 1329;
+        for (const [route, leg, quest] of [
+            ['ironman-3-quests-crafting', 'priest-in-peril', 'priestperil'],
+            ['ironman-4-unlocks', 'elemental-workshop', 'elemental_workshop'],
+        ] as const) {
+            const take = [route, `${leg}/take-scimitar`] as const;
+            const wield = [route, `${leg}/wield-scimitar`] as const;
+            expect(await met(...take, staff(), { 'Mithril scimitar': 1 })).toBe(false);
+            expect(await met(...take, staff(), { 'Mithril scimitar': 0 })).toBe(true);
+            expect(await met(...take, staff().inv('Mithril scimitar', 1, { id }), {})).toBe(true);
+            expect(await met(...take, questStarted(quest), { 'Mithril scimitar': 1 })).toBe(true);
+            expect(await met(...wield, staff().inv('Mithril scimitar', 1, { id }))).toBe(false);
+            expect(await met(...wield, world().equipment({ name: 'Mithril scimitar', id }))).toBe(true);
+        }
     });
 
     test('knights-sword/clear-pack leaves what ks-prep has made, and still banks the leg before', async () => {
