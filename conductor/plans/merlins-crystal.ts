@@ -7,8 +7,9 @@
 //     picked right after Morgan's talk, so it is the "Morgan done" marker; it is never used up).
 //   * Lit candle + Excalibur + no Bat bones = the summon is done (the bones are dropped on the floor away from the
 //     symbol after the chant, so the "bones held" state means not yet bound).
-//   * Dialog history (10 pages) tells the talk-only stages and the altar words apart inside one run; after a restart
-//     those steps are repeated, which is harmless.
+//   * Dialog history (10 pages) and, after a restart, the quest journal tell the talk-only stages and the altar words
+//     apart. Gawain and Lancelot offer what the plan asks only once, so those talks cannot be repeated; asking the Candle
+//     maker and the Lady of the Lake again can.
 // Needs: melee gear (combat ~50), lobsters (the Wilderness altar phases need 3, via minFood), a Bread, a Tinderbox, a Bucket, a crush weapon.
 import { at, locOp } from '@conductor/plans/lib/phases';
 import {
@@ -32,6 +33,7 @@ import {
     posX,
     posZ,
     questSteps,
+    readJournal,
     raw,
     saidLine,
     stage,
@@ -41,6 +43,7 @@ import {
     total,
     useEach,
     who,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 import { lvl } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
@@ -58,14 +61,21 @@ const bones = inv('Bat bones');
 const exc = inv('Excalibur');
 const level = tally(lvl);
 
-const gawainDone = saidLine(/guarded by some renegade knights/i);
-const lancelotDone = saidLine(/deliveries by boat|sea entrance/i);
-const morganSeen = saidLine(/Setting him free won't be easy|will go do all that/i);
-const altarSeen = saidLine(/small inscription|It reads: 'Snarthon/i);
+const says = (re: RegExp) => written(ID, re);
+const gawainDone = any(saidLine(/guarded by some renegade knights/i), says(/Gawain (think|told me)/));
+const lancelotDone = any(saidLine(/deliveries by boat|sea entrance/i), says(/Fortress is not completely impenetrable/));
+const morganSeen = any(
+    saidLine(/Setting him free won't be easy|will go do all that/i),
+    says(/Morgan Le Faye told me how I could break the spell/),
+);
+const altarSeen = any(
+    saidLine(/small inscription|It reads: 'Snarthon/i),
+    says(/magic words from the Chaos Altar memorised/),
+);
 const askedSeen = saidLine(/bad luck to make black candles|FULL of wax|Nope, not yet|any wax yet/i);
 const ladySeen = saidLine(/set a test for you|upstairs room of the jeweller/i);
-const boundSeen = saidLine(/The deed is done/i);
-const freedSeen = saidLine(/set Merlin free|already freed Merlin/i);
+const boundSeen = any(saidLine(/The deed is done/i), says(/forced him to aid me/));
+const freedSeen = any(saidLine(/set Merlin free|already freed Merlin/i), says(/I freed Merlin by shattering/));
 
 const s4 = any(total(repel, wax, candle, lit, exc).some, morganSeen);
 const inKeep = inBox(2763, 2790, 3395, 3412);
@@ -113,6 +123,7 @@ export default questSteps(ID, {
         excalibur: exc.some,
     },
     steps: [
+        readJournal(ID, 'arthur-start'),
         // --- open dialogs left by interact / combat, answered first ---
         stage(
             dialogOpen,
