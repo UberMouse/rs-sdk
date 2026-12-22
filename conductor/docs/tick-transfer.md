@@ -71,7 +71,7 @@ save's own units. One run an arm, three for knights; load 7-21 on 16 cores.
   over the 1,500 ticks reads -19%. The phases both arms finished took the same ticks.
 - **Knights**: the earlier gap does not show. Three runs an arm differ among themselves by 12% (stuns and walking).
   The delayed rows under "Real server" were taken with the older publish mode.
-- **Route**: with no block over 5%, the 243,057 ticks of `route-342k.md` stand. Applying the point differences to the
+- **Route**: with no block over 5%, the 241,058 ticks of `route-342k.md` stand. Applying the point differences to the
   seven blocks (167,353 of the ticks) would take off about 1,400, which is inside their noise. Not covered: a gateway
   on the remote server (above, a tick more on every click), and the 3-tick methods.
 
