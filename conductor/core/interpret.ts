@@ -38,6 +38,11 @@ export interface Guard {
     policy: 'abort' | 'suspend';
     /** Also fires inside `uninterruptible` sections (death, wilderness). */
     critical?: boolean;
+    /**
+     * A life is at stake (low HP): no suspend guard spends ticks inside its handler, and it fires inside a suspend
+     * guard's.
+     */
+    urgent?: boolean;
     /** Given the state the guard fired on. Return the outcome directly when nothing needs doing in game. */
     run(state: BotWorldState): GuardOutcome | Op<GuardOutcome>;
     /**
@@ -122,12 +127,14 @@ const isOp = (x: GuardOutcome | Op<GuardOutcome>): x is Op<GuardOutcome> =>
  * The guards on while `guard`'s own op runs. Under an abort guard: the critical ones (death while
  * regenerating HP), those ranked above it, and the suspend ones (a level-up dialog); not a lower
  * abort guard, which would cancel the handler of a more urgent one (eating while under attack).
- * Under a suspend guard: none.
+ * Under an urgent guard: no suspend ones. Under a suspend guard: the urgent and critical ones.
  */
 export function guardsUnder(guards: readonly Guard[], guard: Guard): Guard[] {
-    if (guard.policy === 'suspend') return [];
+    if (guard.policy === 'suspend') return guards.filter(g => g !== guard && (g.urgent || g.critical));
     const rank = guards.indexOf(guard);
-    return guards.filter((g, i) => g !== guard && (g.critical || i < rank || g.policy === 'suspend'));
+    return guards.filter(
+        (g, i) => g !== guard && (g.critical || i < rank || (g.policy === 'suspend' && !guard.urgent)),
+    );
 }
 
 /** A forwarded command as logs name it: a send by its action, as many sends may be in flight in one op. */

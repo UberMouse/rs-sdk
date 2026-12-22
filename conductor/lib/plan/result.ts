@@ -1,6 +1,7 @@
 // A plan run's PlanResult: the phase summaries (tally), the result built from the run so far, finish (settle, emit, log) and the result of a plan killed from outside.
 import { countsDelta, endWorld, gainsSince } from '../run-ledger';
-import { tickRateFields } from '../tick-rate';
+import { inDanger } from '../interrupts';
+import { rateForResult, tickRateFields } from '../tick-rate';
 import type { TaskStatus } from '../task';
 import { xpGainedSince } from '../util';
 import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan';
@@ -116,11 +117,13 @@ export async function finish(run: PlanRun, { status, reason, code, phase, ranOut
     // The plan's duration is up to its end; the settle's ticks are not the plan's work.
     run.endedAt = run.now();
     if (status === 'done') await settleXp(run);
-    // Resolved by now but for a plan shorter than the measurement; bounded by it.
-    await run.opts.tickRate?.done;
+    // As a task's (lib/engine.ts): a failed plan that leaves the bot in danger does not wait for the measurement.
+    const s = stateOrNull(run);
+    const rate = await rateForResult(run.opts.tickRate, status !== 'done' && !!s && inDanger(s));
     run.rateLog.note();
     const result: PlanResult = {
         ...build(run, status, reason, code),
+        ...tickRateFields(rate),
         ...(phase && { failedPhase: phase }),
         ...(ranOut && { ranOut }),
     };

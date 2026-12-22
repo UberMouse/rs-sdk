@@ -129,6 +129,18 @@ export interface TickRateSource {
     done: Promise<TickRate>;
 }
 
+/**
+ * The tick rate a run's result records. `urgent` (the bot is left in danger) does not wait for the measurement, which
+ * takes seconds: a rate not yet known is recorded as unknown.
+ */
+export async function rateForResult(
+    source: TickRateSource | undefined,
+    urgent: boolean,
+): Promise<TickRate | undefined> {
+    if (!source) return undefined;
+    return urgent ? (source.get() ?? { tickMsUnknown: true }) : source.done;
+}
+
 /** A source already known (a test, a caller that measured). */
 export function knownTickRate(rate: TickRate | number): TickRateSource {
     const r = typeof rate === 'number' ? { tickMs: rate } : rate;

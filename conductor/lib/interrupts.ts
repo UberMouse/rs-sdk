@@ -90,6 +90,8 @@ export interface TaskGuard<E extends object = object, N extends string = string>
     policy: 'abort' | 'suspend';
     /** Also fires inside `uninterruptible` sections. */
     critical?: boolean;
+    /** Never waits on a dialog or interface guard, and interrupts their handlers (Guard.urgent). */
+    urgent?: boolean;
     /** Fresh state for a new episode. */
     episode(): E;
     /** Pure: the engine calls it often, several times a tick inside waits. */
@@ -197,6 +199,7 @@ interface LowHpEpisode {
 export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
     name: 'low-hp',
     policy: 'abort',
+    urgent: true,
     outcomes: {
         'low-hp':
             'The low-HP guard gave up out of fire or with no food: none held in a fight or while HP fell, HP not regenerating, a failed eat, or the eat cap.',
@@ -223,6 +226,10 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
             episode.regenTicks += REGEN_SLICE_TICKS;
             if (episode.regenTicks > REGEN_CAP_TICKS)
                 return { fail: `${where} not regenerating: no HP gained in ${REGEN_CAP_TICKS} ticks`, code: 'low-hp' };
+            // The server runs no health regeneration under an open box, and no dialog or interface guard runs under
+            // this one: a level-up box or a leftover modal is closed here. An eat closes them itself.
+            const boxes = { dialogs: isLevelUp(s), modals: closableInterface(s) };
+            if (boxes.dialogs || boxes.modals) yield* dismiss(run, boxes);
             yield* ticks(REGEN_SLICE_TICKS);
             return;
         }
@@ -426,6 +433,9 @@ export const ownFight = (s: BotWorldState): boolean => {
     const target = s.nearbyNpcs.find(n => n.index === c.targetIndex);
     return !!target && target.healthPercent !== 0 && target.options.some(o => ATTACK_OPTION.test(o));
 };
+
+/** Under attack, in its own fight, or low on HP: a bot nothing is watching is not safe like this. */
+export const inDanger = (state: BotWorldState): boolean => isAttacked(state) || ownFight(state) || isLowHp(state);
 
 interface UnderAttackEpisode {
     /** The bot's highest hp this episode: the baseline for the unknown-attacker hp-loss check. */

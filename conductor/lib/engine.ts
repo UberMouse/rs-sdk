@@ -21,6 +21,7 @@ import {
     findFood,
     guardLabel,
     GUARDS,
+    inDanger,
     isAttacked,
     lowHpGuard,
     ownFight,
@@ -28,7 +29,7 @@ import {
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
-import { tickRateFields, type TickRateSource } from './tick-rate';
+import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
@@ -542,11 +543,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
         await runOnEnd();
-        // Resolved by now but for a run shorter than the measurement; bounded by it.
-        const rate = await opts.tickRate?.done;
+        // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
+        const left = stateOrNull();
+        const urgent = status !== 'done' && !!left && inDanger(left);
+        const rate = await rateForResult(opts.tickRate, urgent);
         rateLog.note();
         // A rendering client answers well inside this, so the result still names its screenshot.
-        if (shot) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
+        if (shot && !urgent) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
         const extra = parsed.success ? readDiagnostics() : {};
@@ -651,6 +654,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         name: guardLabel(g.name),
         policy: g.policy,
         critical: g.critical,
+        urgent: g.urgent,
         when: s =>
             g.when(s, ctx) &&
             !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
