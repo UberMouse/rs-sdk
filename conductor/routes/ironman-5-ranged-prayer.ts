@@ -1,13 +1,13 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon longsword, Nature
-// Spirit, Ranged 99 on its ghasts and Prayer 99 at the Bone Yard. The yews of part 4 made most of the coins; knights make
-// up the rest. maxTicks about 1.5-2x the measured or estimated figure.
-import { boneYardDone } from '@conductor/plans/bone-yard-ironman';
+// Spirit and Ranged 99 on its ghasts (Prayer 89 with them; the rest comes after Slayer, part 8). The yews of part 4 made
+// most of the coins; knights make up the rest. maxTicks about 1.5-2x the measured or estimated figure.
 import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
 import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -92,17 +92,16 @@ export default defineRoute({
             until: haveDL,
             maxTicks: 4_000, // est 1,500
         },
-        // Bought on the way to the chickens: Lowe sells them, and ranged-prep buys its bow there.
+        // fletch-arrows (part 4) made them: Lowe's, on the way to the chickens, only when Hickton's shelf was too short for it.
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
             // not once the quest has begun: the stock plan banks the pack, the quest's items with it
             until: v =>
                 natureBegun(v) ||
-                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL ||
+                // the Iron arrows of ranged-prep make up the rest
+                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL * (2 / 3) ||
                 v.level('Ranged') >= 50,
-            // a short shelf: the Iron arrows of ranged-prep make up the rest
-            enough: v => owned(v, 'Steel arrow') >= GHAST_STEEL * (2 / 3),
             maxTicks: 3_000,
         },
         {
@@ -174,6 +173,8 @@ export default defineRoute({
             until: v => v.questDone('druidspirit'),
             maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
         },
+        // Mort'ton is 115 ticks from the quest's end: the diary there makes Serum 207 of part 7's Tarromin.
+        { name: 'serum-diary', plan: 'serum-diary', until: diaryRead, maxTicks: 2_000 }, // est 260, the way back included
         // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
         // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on
         // to Prayer 99 here with the Dragon sword (about 19,500 ticks against 17,150).
@@ -182,14 +183,6 @@ export default defineRoute({
             plan: 'ghast-ranged',
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99,
             maxTicks: 20_000,
-        },
-        // Nothing is worn and a death costs the fish and the walk back: the plan ends on one, and is started again.
-        {
-            name: 'bone-yard-prayer',
-            plan: 'bone-yard-ironman',
-            restartsOnDeath: 3,
-            until: boneYardDone,
-            maxTicks: 30_000, // measured 17,048 from Prayer 89
         },
     ],
 });

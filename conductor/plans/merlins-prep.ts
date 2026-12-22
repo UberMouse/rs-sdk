@@ -1,5 +1,6 @@
 // Merlin's Crystal prep: Bread, Tinderbox, Bucket. Banked ones first (upTo skips what the bank lacks), then the default
 // shops: Lumbridge general store (Tinderbox, Bucket), Ardougne baker's stall (Bread).
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { buy } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -7,6 +8,7 @@ import bank from '@conductor/tasks/bank';
 const bread = (v: { inv(i: string): number }) => v.inv('Bread');
 export default definePlan({
     name: 'merlins-prep',
+    spells: true,
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
     until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
     // No phase gets the swordfish but the bank.
@@ -30,6 +32,7 @@ export default definePlan({
                     'Black candle',
                     'Lit black candle',
                     'Bat bones',
+                    ...TELEPORT_KIT,
                 ],
                 withdraw: [
                     { item: 'Bucket', count: 1, upTo: true },

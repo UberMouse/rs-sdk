@@ -12,6 +12,12 @@
 3. Use knife on logs -> arrow shafts (15 per normal log) [v 2026-10-09 conductor1 local]
 4. Use Feathers on Arrow shafts -> Headless arrows (1 feather + 1 shaft each, done in batches). [v 2026-10-09 conductor1 local]
 
+## Arrows to 70 (plan `fletch-arrows`, the Iron Man route's way to the yews)
+
+- 600 Steel and 159 Mithril arrowtips (Hickton, Catherby) plus 51 logs of shafts and 759 Feathers take Fletching 1 to 70 in about 1,020 ticks from the Gnome Stronghold, one restart included, against 3,570 for Seers willow longbows. Coins: 18,300 for the tips, 4,551 for 613 Feathers (Fishing Guild). [v 2026-12-23 c5quest2 local, 200 ms ticks]
+- A shop price rises 1% of base for each unit under default stock, to 6x: 600 Steel arrowtips cost about 14,000, not 3,600. Hickton's tips restock one in 40 ticks, so a second buyer in the same world finds the shelf bare. [server data `catherby.inv`, `shop.rs2`; bare shelf v 2026-12-23]
+- Feathering and tipping have no delay, so a stack is made into arrows at five uses a tick and can gain twenty levels in one tick. Each queues a level-up page with the same text; only the dialog's `pageId` tells them apart (`dismiss` reads it). [v 2026-12-23 c5quest2 local]
+
 ## Notes
 - `bot.fletchLogs()` returns at the first XP drop while the batch keeps running; wait for the logs to leave the inventory before the next step. [v 2026-10-09 conductor1 local]
 - Observed: 13 logs -> 195 shafts, Fletching 1->17 in 1 min (~12 logs/min, ~139k XP/hr). 95 feathers on shafts -> 95 headless arrows, 17->27 in 40 s. Rates: `wiki/skills/fletching.md`. [v 2026-10-09 conductor1 local]

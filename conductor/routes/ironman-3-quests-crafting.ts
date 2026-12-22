@@ -9,7 +9,7 @@ import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 
-/** The strings the fletching takes (fletch-40, fletch-70, the yews), and a few over. */
+/** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
 const stringsDone = (v: PlanView) =>
@@ -44,8 +44,6 @@ export default defineRoute({
             until: v => v.questDone('runemysteries'),
             maxTicks: 3_000, // est 800, measured 1,023-1,931
         },
-        // est 750, measured 880-1,633
-        { name: 'restless-ghost', plan: 'restless-ghost', until: v => v.questDone('priest'), maxTicks: 3_000 },
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
@@ -54,7 +52,7 @@ export default defineRoute({
                     name: 'priest-kit',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins'],
+                        depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
                         withdraw: [
                             { item: 'Pot', count: 1 },
                             { item: 'Bronze pickaxe', count: 1 },

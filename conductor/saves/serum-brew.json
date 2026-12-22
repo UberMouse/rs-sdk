@@ -1,0 +1,205 @@
+{
+    "name": "serum-brew",
+    "purpose": "Serum 207 in goutweed-potions: at Falador West bank, Herblore 60, the diary read (varp 339=5), Diary, 20 Tarromin, 12 Ashes and 30 Vials of water banked with runes, coins and Swordfish; Eadgar's Ruse and Plague City done",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2946,
+                "z": 3369,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 80,
+                "Strength": 80,
+                "Defence": 90,
+                "Hitpoints": 95,
+                "Prayer": 60,
+                "Magic": 80,
+                "Herblore": 60,
+                "Agility": 70,
+                "Thieving": 70
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1381,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 20000
+                },
+                {
+                    "id": 3395,
+                    "count": 1
+                },
+                {
+                    "id": 253,
+                    "count": 20
+                },
+                {
+                    "id": 592,
+                    "count": 12
+                },
+                {
+                    "id": 227,
+                    "count": 30
+                },
+                {
+                    "id": 563,
+                    "count": 200
+                },
+                {
+                    "id": 555,
+                    "count": 200
+                },
+                {
+                    "id": 554,
+                    "count": 200
+                },
+                {
+                    "id": 373,
+                    "count": 200
+                },
+                {
+                    "id": 1590,
+                    "count": 1
+                },
+                {
+                    "id": 233,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "165": 29,
+                "317": 50,
+                "335": 110,
+                "339": 5
+            }
+        }
+    },
+    "sha1": "3a1cf30815824973e011594bbfce7fd584729d75",
+    "createdAt": "2026-12-22T16:43:33.065Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2946,
+            "z": 3369,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 80,
+            "Defence": 90,
+            "Strength": 80,
+            "Hitpoints": 95,
+            "Prayer": 60,
+            "Magic": 80,
+            "Herblore": 60,
+            "Agility": 70,
+            "Thieving": 70
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1381,
+                "name": "staff_of_air",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 20000
+            },
+            {
+                "id": 3395,
+                "name": "serum_book",
+                "count": 1
+            },
+            {
+                "id": 253,
+                "name": "tarromin",
+                "count": 20
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 12
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 30
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 200
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 200
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 200
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 200
+            },
+            {
+                "id": 1590,
+                "name": "dusty_key",
+                "count": 1
+            },
+            {
+                "id": 233,
+                "name": "pestle_and_mortar",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "165": 29,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "317": 50,
+            "335": 110,
+            "339": 5
+        },
+        "ironman": null
+    }
+}

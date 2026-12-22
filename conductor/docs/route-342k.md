@@ -14,15 +14,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 |---|---|---|
 | **Parts 1 to 4** | | |
 | Opening to Thieving 99, with Waterfall and Restless Ghost | 6,505 | measured: opening replay (run id not given to me) |
-| catherby-swordfish | 5,205 | measured: c5time5 replay |
-| catherby-shark | 3,322 | measured: c5time5 before-catherby-shark |
+| fly-85, Fishing 1 to 86 and Cooking 1 to 82 | 4,589 | measured: conductor4w5 2026-12-22T17-10-32-113Z to 17-24-52-113Z, four runs on one save |
+| mithril-scimitar | 150 | model: estimate |
+| harpoon-99, Fishing 85 to 99 | 5,900 | measured: c5tick, Tick3's figure by FlyReview (its last part: 2026-12-22T17-08-39-769Z, 3,670 ticks from Fishing 92) |
 | agility-99 | 7,961 | measured: AgilityLap |
 | rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
 | priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
 | druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
 | jungle-potion | 2,638 | measured: c5time5 before-jungle-potion |
 | crafting80, stopped at 310 strings | 4,600 | model: replay 5,166 less the strings not made |
-| opening-coins (knights, 22,000 to 65,000) | 2,490 | model: 17.3 coins a tick |
+| opening-coins (knights, 7,000 to 65,000) | 3,355 | model: 17.3 coins a tick |
 | fm-wc-99 | 10,129 | measured: c5time5 replay |
 | knights-sword and prep | 4,103 | measured: c5time5 before-knights-sword |
 | elemental-workshop and prep | 1,211 | measured: c5time5 before-elemental-workshop |
@@ -30,56 +31,57 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | holy-grail and prep | 3,234 | measured: c5time5 replay |
 | magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
 | lost-city | 2,085 | measured: c5time5 before-lost-city |
-| fletch-40 and fletch-70 | 3,657 | measured: c5time5 before-fletch-99 |
-| entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
+| entrana-buckets and entrana-glass, to 76,250 short of 99 | 11,400 | model: 679,700 XP after 310 strings and the workshop, at 64.7 a tick measured, and 900 of errand; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
-| yews to Fletching 99, alched on the spot | 8,383 | measured: c5time5 before-yew-alch, 9,182 less 799 lost to a fault since fixed |
+| fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
+| yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
-| knight-coins (71,500 coins, to 250,000) | 4,134 | model: 17.3 coins a tick |
+| knight-coins (39,100 coins, to 223,000) | 2,262 | model: 17.3 coins a tick |
 | buy-dragon-longsword | 440 | measured: c5time5 before-buy-dragon-longsword |
-| ghast-arrows | 290 | measured: c5time5 before-to-lowe and before-steel-arrows |
 | ranged-prep | 865 | measured: c5time5 before-ranged-prep |
 | Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
 | to Canifis | 204 | measured: c5time5 before-to-canifis |
 | ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
-| Bone Yard to 938,000 Prayer XP | 14,900 | model: 28.4 XP a tick, c5time5 ranged-99-replay (17,048 to 99) |
 | **Part 6** | | |
 | pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
 | **Part 7** | | |
 | death-plateau, troll-stronghold, eadgars-ruse | 7,000 | measured: c5time5, 9,107 less a ~2,100 Ranarr hunt that is being fixed (4,662 on a worker whose bank held the errands) |
 | dusty-key and pestle | 1,400 | model: estimate |
-| herblore-99, Herblore 81 to 99 (Eadgar's Ruse pays 275,000 XP) | 24,535 | measured: HerbReview |
+| herblore-99, Herblore 81 to 99 (Eadgar's Ruse pays 275,000 XP) | 23,483 | measured: c5time5 live, 403 of them fish |
 | **Part 8** | | |
 | slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
 | slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
 | Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
-| prayer-top-up | 0 | model: Slayer buries what is short |
+| burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
+| Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
 | **Part 9** | | |
 | body-talisman | 3,159 | measured: the run the route comment cites |
 | plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
-| **Total** | **283,044** | 153,554 measured, 129,490 modelled |
+| **In the route, not yet in the rows above** | | |
+| the quest legs' teleports, with the Magic leg and a Guild visit after the catherby legs | -5,400 | model: TeleReview and LegReplay, net of the visit |
+| Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
+| **Total** | **270,373** | 143,151 measured, 127,222 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
-| Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
-| Slayer's prep errands merged into the rune visits | -1,503 |
-| Herblore split round Slayer (in review; worked out before the goutweed leg began at 81) | -3,000 |
-| **Total with these** | **273,141** |
+| One shopping leg after the opening: armour, runes, Bronze bars, Shantay passes (HoldingsAudit; covers most of the Slayer prep merge) | -3,400 |
+| Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
+| **Total with these** | **266,090** |
 
-Against 342,000: 283,044 leaves 58,956 (17%) for failures and idle, 273,141 leaves 68,859 (20%). At conductor5's 11% overhead they are 314,200 and 303,200.
+Against 342,000: 270,373 leaves 71,627 (21%) for failures and idle, 266,090 leaves 75,910 (22%). At conductor5's 11% overhead they are 300,100 and 295,400.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
-- The Law altar lowers the knights' target from 320,000 to 250,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
-- The `magic-to-66` to yews order and the coins: the Waterfall armour is assumed bought inside the opening.
+- The Law altar lowers the knights' target by 70,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
+- The account has Defence 1 and no armour until Slayer: no run has played parts 3 and 4 that way.
 
 ## 0. Verdict first
 
@@ -131,7 +133,7 @@ Quests before training: Protect from Melee (Prayer 47 from Restless Ghost), flic
 - It replaces rows 1, 2, 3 and 5 of Part I and rows 10 and 16 of Part II: 15,122 ticks for a mean of 6,001.
 - It does not give what those rows also gave: 60k coins (it ends with about 22k; the other 38k are about 3,300 ticks of knights at 11.6 gp a tick, where they are needed), Defence 40 (15,789 XP) and the 11 Bread. Row 4 (tools-food: Fishing 67, Cooking 70, axe) stays. So the net gain is about 9,100 ticks, or about 5,800 with the coins made up.
 - Thin spot: prayer points are down to 2-6 on the walk out of the falls, as each shadow spider attack halves them (which alone cannot take the last point). The points held in all three runs; one later run had none left there, a fight at the tombstone having been waited out with the prayer unflicked (fixed: those uses hand the fight on). At 0 the walk out goes unprotected.
-- `ironman.ts` still runs the old Part I: the switch, and moving rows 10 and 16 out of parts 3 and 4, is open.
+- Part 1 of `ironman.ts` runs it: tutorial, the opening, `fly-85` (Fishing 1 to 85, in place of row 4), then `mithril-scimitar`, the weapon the old rows gave (1,040 gp, beside the bank `fly-85` ends at). Rows 10 and 16 are gone. Defence stays 1 until Slayer, so no leg buys or needs armour; that Priest in Peril, Merlin's Crystal and the Wilderness laps are survived that way is not yet shown by a run.
 
 ### Part II: unlock quests, XP lumps, Crafting, Fletching, Woodcutting/Firemaking
 
@@ -160,7 +162,7 @@ The 2026-12-23 replay figures are plan ticks: failed tries and preps come on top
 
 #### Yews and glass (the Iron Man route since 2026-12-23)
 
-Rows 24-26 of the route are now: fletch-40, entrana-glass, yew-kit, fletch-70, yew-alch-ironman, then knight-coins at the start of part 5. 64.7 XP a tick for glass (measured) puts Crafting 80 to 99 at about 9,350 ticks, about 10,250 with its errand, against 12,833 spinning on today's code (c5time5 replay): glass still wins by about 2,600. Neither method sells anything, so coins do not change it: the strings spinning makes are surplus to the 619 that crafting80 banks. Yews to Fletching 99 (230 Yew longbows) took 9,135 ticks on c5time5 (799 of them on a pack fault since fixed), 362k Magic XP and 17.4 coins a tick net of the Nature rune; 60 more bows took 2,830 (47.2 a bow, 16.1 coins a tick). The route makes 300.
+Rows 24-26 of the route are now: entrana-glass, yew-kit, fletch-arrows (Fletching 1-70 on arrows, `learnings/fletching.md`), yew-alch-ironman, then knight-coins at the start of part 5. 64.7 XP a tick for glass (measured) puts Crafting 80 to 99 at about 9,350 ticks, about 10,250 with its errand, against 12,833 spinning on today's code (c5time5 replay): glass still wins by about 2,600. Neither method sells anything, so coins do not change it: the strings spinning makes are surplus to the 619 that crafting80 banks. Yews to Fletching 99 (230 Yew longbows) took 9,135 ticks on c5time5 (799 of them on a pack fault since fixed), 362k Magic XP and 17.4 coins a tick net of the Nature rune; 60 more bows took 2,830 (47.2 a bow, 16.1 coins a tick). The route makes 300.
 
 Coins (`test/routes-ironman-ledger.test.ts` holds the sum): the legs after the yews spend about 413k (Dragon longsword 100k, pickaxe 32k, Magic Guild runes 166k, Runecraft 115k to 180k), the yews leave about 256k held, and knights make up the rest to 390k. Law runes are one price curve (40 coins and 1% of base more for each sold, 1,000 in stock, one back in 300 ticks): the route buys about 1,000 (400 at part 6, up to 100 before Slayer, about 525 to 675 for Runecraft, where the store is still about 150 short). Yews pay more a tick than knights (11.5), but Nature runes bound them: the Guild store holds 1,000, restocks one in 300 ticks and part 6 buys about 875. The yews' Magic XP saves part 6 only about 35 casts, since Smithing sets the ore count.
 

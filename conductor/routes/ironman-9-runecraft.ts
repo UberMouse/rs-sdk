@@ -3,6 +3,7 @@
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
+import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import { MAX_XP } from '@conductor/lib/xp';
@@ -25,7 +26,9 @@ import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun, px, pz } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
 import { inRoom } from '@conductor/tasks/goutweed';
+import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
+import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
 
 const SCROLL = 'A magic scroll';
@@ -33,15 +36,23 @@ const SCROLL = 'A magic scroll';
 // estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
 const lawBought = (v: PlanView) =>
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
-    (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
-const TRIP_LAWS = 3;
+    (xpOf(v, 'Runecraft') > 0 && TRIP_RUNES.every(r => owned(v, r.name) >= r.count));
 const outOfDungeonForRunes = outOfDungeon(lawBought);
+/** The Law talisman is held or banked, or the route buys every Law rune (LAW_TRIPS 0). */
+const lawTalisman = (v: PlanView) => done(v) || LAW_TRIPS === 0 || owned(v, 'Law talisman') > 0;
+/** Dunstan's smithy, Burthorpe. */
+const DUNSTAN = { x: 2919, z: 3573 };
+/** What the talisman's trip keeps: the rest is banked, as Dunstan gives nothing to a full pack. */
+const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
 /**
  * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Under
  * goutweedHp, so the food plan reaches it; the plan itself cannot fish, and ends the route short of it.
  */
-const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(Math.max(0, MAX_XP - xpInHand(v)) / 300));
+const toSteal = (v: PlanView) => Math.max(0, MAX_XP - xpInHand(v));
+const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(toSteal(v) / 300));
+/** Law runes for the rest of Herblore: 108 went on 697,000 XP of goutweed (c5time5), and a few casts to brew what is banked. */
+const herbloreLaws = (v: PlanView) => Math.min(25, 6 + Math.ceil(toSteal(v) / 6_500));
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atTrolls = (v: PlanView) => north(v) || inRoom(v.floor, px(v), pz(v));
@@ -56,6 +67,13 @@ export default defineRoute({
             prep: [
                 ...outOfDungeon(atTrolls),
                 {
+                    // Slayer's teleports may have cast them all, and the plan ends the route short of 3
+                    name: 'herblore-laws',
+                    plan: 'guild-runes-rc',
+                    until: v => atTrolls(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
+                    maxTicks: 3_000,
+                },
+                {
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
@@ -65,6 +83,32 @@ export default defineRoute({
             ],
             until: herbloreDone,
             maxTicks: 120_000,
+        },
+        // Troll Stronghold's reward, which the Law altar trips need: without it the Laws run out after ten trips. Skipped
+        // while it is held or banked. Dunstan gives another only to an account that has none, bank included.
+        {
+            name: 'law-talisman',
+            prep: [
+                ...outOfDungeon(lawTalisman),
+                {
+                    name: 'talisman-pack',
+                    task: bank,
+                    params: { depositAllExcept: TALISMAN_PACK },
+                    until: v => lawTalisman(v) || v.state.inventory.every(i => TALISMAN_PACK.includes(i.name)),
+                    maxTicks: 2_000,
+                },
+                {
+                    name: 'to-dunstan',
+                    task: travel,
+                    params: { to: { ...DUNSTAN, level: 0 }, tolerance: 4, flee: true },
+                    until: v => lawTalisman(v) || v.within({ ...DUNSTAN, radius: 8 }),
+                    maxTicks: 2_000,
+                },
+            ],
+            task: talk,
+            params: { npc: '^Dunstan$', choices: ['another law talisman'] },
+            until: lawTalisman,
+            maxTicks: 100,
         },
         {
             name: 'rc-coins',
@@ -79,13 +123,15 @@ export default defineRoute({
             plan: 'guild-runes-rc',
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
-            // a short shelf: the loop starts on what there is, and a rerun buys the restocked rest
+            // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
+            // elementals have no such source and the store holds 3,000 of each, so the whole loop's are asked for.
             enough: v =>
-                owned(v, 'Law rune') >= Math.min(100, runecraftLaws(v)) &&
-                owned(v, 'Water rune') >= 100 &&
-                owned(v, 'Air rune') >= 100 &&
+                owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS &&
                 // one a Law altar trip: without them the loop runs out of Law runes
-                owned(v, 'Fire rune') >= LAW_TRIPS,
+                owned(v, 'Fire rune') >= LAW_TRIPS &&
+                Object.entries(RC_VISIT).every(
+                    ([rune, count]) => rune === 'Law rune' || owned(v, rune) >= count(v) - SPARE_CASTS,
+                ),
             maxTicks: 3_000,
         },
         {

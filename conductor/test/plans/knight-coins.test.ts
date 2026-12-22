@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { KNIGHT_AREA } from '../../plans/lib/knights';
-import defaultPlan, { knightCoins } from '../../plans/knight-coins';
+import defaultPlan, { IRONMAN_COINS, knightCoins } from '../../plans/knight-coins';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
     ({
@@ -24,9 +24,9 @@ const at = (x: number, z: number) =>
 
 describe('knight-coins target', () => {
     const plan = knightCoins(190_000);
-    test("the default export is the fresh route's 250k", () => {
-        expect(defaultPlan.until!(view({ bank: 250_000 }))).toBe(true);
-        expect(defaultPlan.until!(view({ bank: 249_999 }))).toBe(false);
+    test("the default export is the fresh route's IRONMAN_COINS", () => {
+        expect(defaultPlan.until!(view({ bank: IRONMAN_COINS }))).toBe(true);
+        expect(defaultPlan.until!(view({ bank: IRONMAN_COINS - 1 }))).toBe(false);
     });
     test('before the bank has been seen it is opened, so banked coins count before any thieving', () => {
         expect(names(plan, view({ food: 5 }))[0]).toBe('check-bank');

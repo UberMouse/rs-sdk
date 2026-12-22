@@ -1769,6 +1769,19 @@
             }
         }
     },
+    "read": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "item": {
+                "type": "string"
+            },
+            "lastPage": {
+                "type": "string"
+            }
+        },
+        "required": ["item", "lastPage"]
+    },
     "runecraft": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

@@ -66,6 +66,7 @@ describe('firemaking: lighting', () => {
         expect(r.result.xpGained).toEqual({ Firemaking: 120 });
         expect(walks).toEqual([]);
         expect(logged(r)).toEqual(['line: (3230,3240) west to (3227,3240)']);
+        expect(r.result.diagnostics?.litTiles).toEqual(['3230,3240', '3229,3240', '3228,3240']);
     });
 
     test('burns only the exact log type asked for', async () => {
@@ -431,7 +432,7 @@ const pick = (
     const ctx: Pick<PickCtx, 'state' | 'params' | 'memory' | 'pathfinder'> = {
         state: () => w.build(),
         params: { logs: 'Logs', area },
-        memory: { line: null, bad: new Set(bad), lit: 0 },
+        memory: { line: null, bad: new Set(bad), lit: 0, litTiles: [] },
         pathfinder: fakePaths(() => ({ success: false, waypoints: [] }), [], blocked, cutEdge),
     };
     return pickLine(ctx as unknown as PickCtx, logs);

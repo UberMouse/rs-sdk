@@ -6,7 +6,9 @@
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
 // berries (Super defence, cadantine) are picked at the two spawns in Wilderness level 37, in one trip near the end.
-// Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them.
+// Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them. The Tarromin
+// left makes Serum 207 with banked Ashes (fires of plans/fm-wc-99.ts, Slayer's demons) once the diary is read
+// (plans/serum-diary.ts); after the first serum the Diary goes to the Varrock Apothecary for 8,375 XP.
 // The next leg is chosen from what the bank, the pack and the position
 // show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
 // short of them the plan ends at the bank and says so. Marrentill and tarromin past those stay banked.
@@ -48,6 +50,7 @@ import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
 import boneRoute from '@conductor/tasks/bone-route';
 import { isInWilderness } from '@conductor/lib/wilderness';
+import { DIARY, diaryRead } from '@conductor/plans/serum-diary';
 import eat from '@conductor/tasks/eat';
 import fill from '@conductor/tasks/fill';
 import { inRoom } from '@conductor/tasks/goutweed';
@@ -143,7 +146,7 @@ const NOT_STAFF = `^(?!${STAFF}$)`;
 interface Potion {
     herb: string;
     leaf: string;
-    secondary: 'newt' | 'snape' | 'scale' | 'chocolate' | 'berries' | 'roots' | 'horn' | 'wine';
+    secondary: 'newt' | 'snape' | 'scale' | 'chocolate' | 'berries' | 'roots' | 'ashes' | 'horn' | 'wine';
     level: number;
     xp: number;
 }
@@ -159,12 +162,13 @@ const POTIONS: readonly Potion[] = [
     { herb: 'harralander', leaf: 'Harralander', secondary: 'chocolate', level: 26, xp: 1687 },
     { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: SUPER_DEFENCE_XP },
     { herb: 'tarromin', leaf: 'Tarromin', secondary: 'roots', level: 12, xp: 1250 },
+    { herb: 'tarromin', leaf: 'Tarromin', secondary: 'ashes', level: 15, xp: 1250 },
     { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
     { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
 type Secondary = Potion['secondary'];
-/** Slayer's drops only: a leaf counts no further than the ones banked. */
-const NOT_FETCHED: readonly Secondary[] = ['roots', 'horn'];
+/** Other plans' leavings only: a leaf counts no further than the ones banked. */
+const NOT_FETCHED: readonly Secondary[] = ['roots', 'ashes', 'horn'];
 const SECONDARY: Record<Secondary, string> = {
     snape: 'Snape grass',
     scale: 'Dragon scale dust',
@@ -172,10 +176,21 @@ const SECONDARY: Record<Secondary, string> = {
     chocolate: 'Chocolate dust',
     berries: 'White berries',
     roots: 'Limpwurt root',
+    ashes: 'Ashes',
     horn: 'Unicorn horn dust',
     wine: WINE,
 };
-const GROUPS: readonly Secondary[] = ['snape', 'scale', 'newt', 'chocolate', 'berries', 'roots', 'horn', 'wine'];
+const GROUPS: readonly Secondary[] = [
+    'snape',
+    'scale',
+    'newt',
+    'chocolate',
+    'berries',
+    'roots',
+    'ashes',
+    'horn',
+    'wine',
+];
 const RAW_SCALE = 'Blue dragon scale';
 const CHOCOLATE_BAR = 'Chocolate bar';
 /** What a secondary is banked or held as before it is ground. */
@@ -184,7 +199,9 @@ const UNF = 'Unfinished potion';
 const unfId = (p: Potion) => HERBS.find(h => h.key === p.herb)!.unf;
 
 const herbLevel = (v: PlanView) => v.level('Herblore');
-const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && herbLevel(v) >= p.level);
+/** The game lets the bot make it: the level, and for a serum the diary. */
+const able = (v: PlanView, p: Potion) => herbLevel(v) >= p.level && (p.secondary !== 'ashes' || diaryRead(v));
+const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && able(v, p));
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const have = (v: PlanView, item: string) => banked(v, item) + v.inv(item);
 /** Banked leaves of the group that the level makes a potion of. */
@@ -193,7 +210,10 @@ const leaves = (v: PlanView, s: Secondary) => unlocked(v, s).reduce((n, p) => n 
 const bankedUnf = (v: PlanView, s: Secondary) =>
     unlocked(v, s).length > 0 && v.count(`unf-none-${s}`) === 0 ? banked(v, UNF) : 0;
 /** Potions a batch of the group can make now. */
-const potions = (v: PlanView, s: Secondary) => Math.min(leaves(v, s) + bankedUnf(v, s), banked(v, SECONDARY[s]));
+const potions = (v: PlanView, s: Secondary) =>
+    Math.min(leaves(v, s) + bankedUnf(v, s), Math.max(0, banked(v, SECONDARY[s]) - grassKept(v, s)));
+/** The Snape grass Plague City's kit takes (plans/plague-kit.ts), kept while that costs no trip: once finishing, a grass trip picks it on top. */
+const grassKept = (v: PlanView, s: Secondary) => (s === 'snape' && !v.questDone('elena') && !finishing(v) ? 1 : 0);
 /** Leaves (banked and held) the group lacks a secondary for. */
 const deficit = (v: PlanView, s: Secondary) =>
     unlocked(v, s).reduce((n, p) => n + have(v, p.leaf), 0) -
@@ -218,17 +238,30 @@ const noBerries = (v: PlanView) => v.count('no-berries') >= NO_BERRIES;
  * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport: no more
  * leaves than the banked secondary finishes.
  */
-const brewableLeaves = (v: PlanView, p: Potion) =>
-    NOT_FETCHED.includes(p.secondary) ||
-    (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
-    (p.secondary === 'chocolate' && !ardougne(v))
-        ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
-        : banked(v, p.leaf);
+const brewableLeaves = (v: PlanView, p: Potion): number =>
+    // The Tarromin the roots take is not there for the Ashes.
+    p.secondary === 'ashes'
+        ? Math.max(0, Math.min(banked(v, p.leaf) - banked(v, SECONDARY.roots), banked(v, SECONDARY.ashes)))
+        : NOT_FETCHED.includes(p.secondary) ||
+            (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
+            (p.secondary === 'chocolate' && !ardougne(v))
+          ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
+          : banked(v, p.leaf);
+/** The Apothecary takes the Diary once a serum is made (a banked one shows it), for two teleports. */
+const SERUM = 'Serum 207 (3)';
+const DIARY_XP = 8375;
+const NO_TRADE = 2;
+/** Law runes owned that the trade's two casts are spent from: the rest cover a storeroom trip and the way home. */
+const TRADE_LAW = 8;
+const diaryWorth = (v: PlanView) =>
+    banked(v, DIARY) > 0 && banked(v, SERUM) > 0 && v.count('no-trade') < NO_TRADE && herbLevel(v) < 99;
+const tradeDue = (v: PlanView) =>
+    diaryWorth(v) && have(v, 'Law rune') >= TRADE_LAW && have(v, 'Fire rune') > 2 && have(v, 'Water rune') > 1;
+const inVarrock = (v: PlanView) => !below(v) && v.within({ x: 3205, z: 3412, radius: 30 });
 /** The Herblore XP held, with what the banked leaves' potions will pay. */
 export const xpInHand = (v: PlanView) => {
-    const level = herbLevel(v);
-    const potionXp = POTIONS.filter(p => level >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
-    return (findSkill(v.state, 'Herblore')?.experience ?? 0) + potionXp;
+    const potionXp = POTIONS.filter(p => able(v, p)).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
+    return (findSkill(v.state, 'Herblore')?.experience ?? 0) + potionXp + (tradeDue(v) ? DIARY_XP : 0);
 };
 /** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
 const finishing = (v: PlanView) => xpInHand(v) >= xpForLevel(99);
@@ -268,7 +301,7 @@ const vials = (v: PlanView) => v.inv('Vial of water');
 const brewable = (v: PlanView) =>
     POTIONS.some(
         p =>
-            herbLevel(v) >= p.level &&
+            able(v, p) &&
             v.inv(SECONDARY[p.secondary]) > 0 &&
             ((v.inv(p.leaf) > 0 && vials(v) > 0) || v.state.inventory.some(i => i.id === unfId(p))),
     );
@@ -628,7 +661,7 @@ export default definePlan({
             herblore,
             (v: PlanView) => ({
                 mode: 'all' as const,
-                pairs: POTIONS.filter(p => herbLevel(v) >= p.level).map(p => ({
+                pairs: POTIONS.filter(p => able(v, p)).map(p => ({
                     unf: p.herb,
                     secondary: SECONDARY[p.secondary],
                 })),
@@ -661,7 +694,9 @@ export default definePlan({
         phase(
             pickup,
             (v: PlanView) => {
-                const room = finishing(v) ? Math.max(1, Math.min(v.free, deficit(v, 'snape'))) : v.free;
+                const room = finishing(v)
+                    ? Math.max(1, Math.min(v.free, deficit(v, 'snape') + (v.questDone('elena') ? 0 : 1)))
+                    : v.free;
                 return {
                     area: SNAPE_SPAWNS,
                     items: [
@@ -690,6 +725,43 @@ export default definePlan({
                 };
             },
             { name: 'wine', when: onWine, obtains: [WINE], onFail: 'retry', maxFails: 3 },
+        ),
+        // The Diary for the Apothecary's training. Above `stash`, which would bank it again.
+        phase(
+            interact,
+            {
+                target: 'npc',
+                name: '^Apothecary$',
+                at: { x: 3195, z: 3404, tolerance: 3 },
+                use: { item: `^${DIARY}$` },
+                choices: ["Yes, I'll trade it"],
+            },
+            {
+                name: 'diary-trade',
+                when: v => inVarrock(v) && v.inv(DIARY) > 0 && v.count('no-trade') < NO_TRADE,
+                counts: r => ((r.inventoryDelta[DIARY] ?? 0) < 0 ? [] : ['no-trade']),
+                onFail: 'continue',
+                maxFails: NO_TRADE + 1,
+            },
+        ),
+        phase(
+            teleport,
+            { spell: 'falador' },
+            {
+                name: 'diary-home',
+                when: v => inVarrock(v) && v.inv('Law rune') > 0 && v.inv('Water rune') > 0,
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            teleport,
+            { spell: 'varrock' },
+            {
+                name: 'to-varrock',
+                when: v => home(v) && !wild(v) && v.lastDone('diary-kit') && v.inv(DIARY) > 0,
+                onFail: 'continue',
+                counts: r => (r.status === 'done' ? [] : ['no-trade']),
+            },
         ),
         // Everything gathered, bought, exchanged or brewed goes in, cleaning and grinding on the walk.
         phase(
@@ -728,6 +800,20 @@ export default definePlan({
                 buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: WATER_PRICE }],
             },
             { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
+        ),
+        phase(
+            bank,
+            {
+                area: BANK,
+                depositAllExcept: ['Law rune', 'Water rune', 'Fire rune'],
+                withdraw: [
+                    { item: 'Law rune', count: 2, upTo: true, fillTo: { items: ['Law rune'], count: 2 } },
+                    { item: 'Water rune', count: 1, upTo: true, fillTo: { items: ['Water rune'], count: 1 } },
+                    { item: 'Fire rune', count: 1, upTo: true, fillTo: { items: ['Fire rune'], count: 1 } },
+                    { item: DIARY, count: 1, upTo: true },
+                ],
+            },
+            { name: 'diary-kit', when: v => choosing(v) && tradeDue(v) && !v.lastDone('diary-kit') },
         ),
         // Law and Water for Ardougne Teleport and the way home, Coins, and the pestle for the bars.
         phase(
@@ -789,6 +875,7 @@ export default definePlan({
         batch('chocolate'),
         batch('berries'),
         batch('roots'),
+        batch('ashes'),
         batch('horn'),
         batch('wine'),
         phase(

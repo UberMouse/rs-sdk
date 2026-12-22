@@ -4,6 +4,7 @@
 // each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Every flow names
 // the run it was measured in, or says it is modelled. The order of parts 7 and 8 does not change the sums. A leg that is
 // not listed moves none of these.
+import { RC_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
 import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
@@ -18,6 +19,7 @@ import {
     naturesWanted,
     oreNeed,
     runecraftLaws,
+    LAW_TRIPS,
     runePrice,
     SLAYER_LAWS,
     SLAYER_RUNES,
@@ -27,7 +29,7 @@ import {
 } from '../plans/lib/ironman';
 import { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import route from '../routes/ironman';
-import { xpForLevel } from '../lib/xp';
+import { MAX_XP, xpForLevel } from '../lib/xp';
 import { world } from './world';
 
 /** The account at part 6: c5time5's levels after the yews (before-ranged-40 save). */
@@ -41,12 +43,15 @@ const ORE = oreNeed(atPart6);
 const PLATES = Math.floor(ORE / 5);
 /** c5time5's saves of 2026-12-22, from the yews to Slayer 80. */
 const C5 = 'c5time5 2026-12-22';
-/** Law runes of the goutweed trips (model: the faster Herblore plan's). */
-const HERBLORE_LAWS = 200;
+/** Law runes of the goutweed trips: 108 measured for 697,000 XP (c5time5), with a margin. */
+const HERBLORE_LAWS = 130;
 /** Of Slayer XP 1 to 99, the part c5time5 had done at Slayer 80. */
 const SLAYER_PART = 267_620 / 998_458;
 /** Each rune c5time5 cast from Slayer 1 to 80, scaled to the whole block. */
 const slayerUse = (used: number) => Math.round(used / SLAYER_PART);
+/** The account at part 9, and the body altar trips of 4,500 XP left after what the Law trips pay. */
+const RC_START = routeView(world().skill('Runecraft', 1, 0).build(), new Map());
+const BODY_TRIPS = Math.ceil((MAX_XP - LAW_TRIPS * 5_937) / 4_500);
 const RC_LAWS = runecraftLaws(routeView(world().skill('Runecraft', 1, 0).build(), new Map()));
 
 /**
@@ -100,21 +105,24 @@ const BLOCK_ELEMENTALS = 3_000;
 /** 675 Water and 675 Air from a full store: about 22k, with margin. */
 const RC_ELEMENTALS = 27_000;
 
-type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal';
+type Elemental = 'Water rune' | 'Air rune' | 'Fire rune';
+type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal' | Elemental;
 type Flow = Partial<Record<Stock, number>>;
 /** `topUp`: the leg earns until that many are held, and nothing when they already are. */
 const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
+    'knights-99': { flow: { Coins: 22_000 }, run: 'saves/opening-after-knights.json' },
+    'fly-85': { flow: { Coins: -3_400 }, run: 'model: 500 Feathers were 3,205, and the rod and net' },
+    'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
+    // the staves and the casting runes
+    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
+    // 35 Law, 150 Air and the other elementals for the quest legs' teleports
+    'guild-runes-teleport': { flow: { Coins: -3_100 }, run: 'model: the store price curve' },
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4
     'elemental-workshop': { flow: { Coal: AXE_COAL }, run: 'conductor5' },
     'opening-coins': { topUp: { Coins: OPENING_COINS }, run: 'its plan target' },
-    // the Waterfall armour; then fire and Woodcutting, the quest preps and the Magic leg's staves and runes
-    waterfall: { flow: { Coins: -12_475 }, run: C5 },
-    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
     // 72 at Lost City and 550 before it
     'lost-city': { flow: { Coins: -622 }, run: C5 },
-    // the Guild visit for the quest legs' teleports, about 60 Law runes and elementals (model; its leg is not in yet)
-    'holy-grail': { flow: { Coins: -4_000 }, run: 'model' },
     'yew-kit': {
         flow: {
             'Nature rune': YEW_BOWS + EARLY_NATURES,
@@ -124,7 +132,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         },
         run: 'model: the store price curve',
     },
-    'fletch-70': { flow: { 'Bow string': -57 }, run: C5 },
+    // 600 Steel and 159 Mithril arrowtips measured at 18,300; the 759 Feathers at 6,360 with none banked, by the price curve
+    'fletch-arrows': { flow: { Coins: -25_000 }, run: 'c5quest2 2026-12-23' },
     // 768 coins a High Alch
     'yew-alch': {
         flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 },
@@ -133,8 +142,6 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
     'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
     'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
-    // 550 cost c5time5 24,237
-    'ghast-arrows': { flow: { Coins: -27_500 }, run: C5 },
     // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
     'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },
     'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
@@ -160,16 +167,39 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'slayer-99': { flow: { 'Law rune': -slayerUse(13) }, run: C5 },
     'rc-runes': {
         flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
+        // every elemental the loop casts, bought here whatever the potions left of the earlier visit's
+        topUp: {
+            'Water rune': RC_VISIT['Water rune'](RC_START),
+            'Air rune': RC_VISIT['Air rune'](RC_START),
+            'Fire rune': RC_VISIT['Fire rune']!(RC_START),
+        },
         run: 'model: the store price curve',
     },
-    'body-runecraft-99': { flow: { 'Law rune': -RC_LAWS }, run: 'model' },
+    'body-runecraft-99': {
+        flow: {
+            'Law rune': -RC_LAWS,
+            'Water rune': -(3 * BODY_TRIPS + LAW_TRIPS),
+            'Air rune': -(3 * BODY_TRIPS + 6 * LAW_TRIPS),
+            'Fire rune': -LAW_TRIPS,
+        },
+        run: 'model: 3 Water and 3 Air a body trip, 1 Water, 6 Air and 1 Fire a Law trip',
+    },
 };
 
 /** More left at the end than this was earned for nothing. */
-const SURPLUS: Record<Stock, number> = { Coins: 30_000, 'Nature rune': 80, 'Law rune': 50, 'Bow string': 300, Coal: 4 };
+const SURPLUS: Record<Stock, number> = {
+    Coins: 30_000,
+    'Nature rune': 80,
+    'Law rune': 50,
+    'Bow string': 300,
+    Coal: 4,
+    'Water rune': 100,
+    'Air rune': 100,
+    'Fire rune': 10,
+};
 
 function walk(legs: readonly Leg[] = route.legs) {
-    const held: Record<Stock, number> = { Coins: 0, 'Nature rune': 0, 'Law rune': 0, 'Bow string': 0, Coal: 0 };
+    const held = Object.fromEntries(Object.keys(SURPLUS).map(k => [k, 0])) as Record<Stock, number>;
     const short: string[] = [];
     for (const leg of legs) {
         const entry = LEDGER[leg.name];
@@ -228,11 +258,11 @@ describe('the Iron Man route ledger', () => {
         ['alch-platebodies', 'death-plateau'],
         ['body-runecraft-99', 'mining-99'],
         ['herblore-to-slayer', 'body-runecraft-99'],
-        ['melee40', 'tools-food'],
-        ['melee-chickens', 'thieving-40'],
+        ['fight-arena', 'knights-99'],
+        ['fly-85', 'harpoon-99'],
         ['herblore-to-slayer', 'slayer-food'],
         ['slayer-99', 'herblore-99'],
-        ['slayer-99', 'prayer-top-up'],
+        ['slayer-99', 'bone-yard-prayer'],
     ])('%s put off holds %s back', (first, then) => {
         expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
     });
@@ -270,12 +300,7 @@ describe('the Iron Man route ledger', () => {
 
     // the yews' coins cover them: what is left of earlier visits' runes has restocked in the store
     test('the Runecraft coin leg is skipped with the ledger coins and the runes left over', () => {
-        const before = world()
-            .skill('Runecraft', 1, 0)
-            .inv('Coins', 98_000)
-            .inv('Law rune', 200)
-            .inv('Water rune', 250)
-            .build();
+        const before = world().skill('Runecraft', 1, 0).inv('Coins', 47_000).inv('Law rune', 71).build();
         const leg = route.legs.find(l => l.name === 'rc-coins')!;
         expect(leg.until(routeView(before, new Map()))).toBe(true);
     });

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
-import plan from '../../plans/goutweed-potions';
+import plan, { xpInHand } from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 
 const HOME = { x: 2945, z: 3368 };
@@ -27,6 +27,8 @@ interface Setup {
     elena?: boolean;
     /** What the run has counted so far. */
     counted?: Record<string, number>;
+    /** Herbi Flax's diary read. */
+    diary?: boolean;
 }
 
 /** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
@@ -48,6 +50,7 @@ function view({
     unf = [],
     elena = true,
     counted = {},
+    diary = false,
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -85,6 +88,7 @@ function view({
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
         level: (skill: string) => (skill === 'Magic' ? 99 : level),
         count: (name: string) => counted[name] ?? 0,
+        quest: () => (diary ? 'started' : 'none'),
         questDone: (id: string) => id !== 'elena' || elena,
         within: (s: { x: number; z: number; radius?: number }) =>
             Math.max(Math.abs(at.x - s.x), Math.abs(at.z - s.z)) <= (s.radius ?? 0),
@@ -117,7 +121,7 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
         const bank = { 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 9 };
         expect(next(view({ bank }))).toBe('batch-snape');
         expect(next(view({ bank: { ...bank, 'Vial of water': 0 } }))).toBe('ardougne-kit');
-        expect(next(view({ elena: false, bank: { ...bank, 'Vial of water': 0 } }))).toBe('vial-kit');
+        expect(next(view({ elena: false, bank: { ...bank, 'Snape grass': 10, 'Vial of water': 0 } }))).toBe('vial-kit');
         expect(next(view({ bank: { 'Guam leaf': 9, 'Vial of water': 9 } }))).toBe('vial-kit');
         expect(next(view({ bank: { 'Guam leaf': 9, 'Vial of water': 9, 'Eye of newt': 9 } }))).toBe('batch-newt');
         expect(next(view({ bank: { 'Ranarr weed': 8, 'Snape grass': 9, 'Vial of water': 9 } }))).toBe('restock');
@@ -408,6 +412,7 @@ const wearing = (v: PlanView, ...names: string[]) => {
     (v as { worn: unknown }).worn = (n: string) => (names.includes(n) ? 1 : 0);
     return v;
 };
+const worth = (b: Record<string, number>, diary = true) => xpInHand(view({ bank: b, diary, xp: 0 }));
 const cadantines = (cadantine: number) => ({ Cadantine: cadantine, 'Vial of water': 9 });
 
 describe('goutweed-potions: White berries', () => {
@@ -521,5 +526,62 @@ describe('goutweed-potions: White berries', () => {
         const bank = cadantines(22);
         expect(next(view({ level: 72, bank, counted: { 'no-berries': 1 } }))).toBe('berry-kit');
         expect(next(view({ level: 72, bank, counted: { 'no-berries': 2 } }))).toBe('restock');
+    });
+});
+
+describe('goutweed-potions: the Snape grass of Plague City', () => {
+    const bank = { 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 9 };
+    test('one stays banked until the quest is done, but not when it would cost a trip near 99', () => {
+        expect(next(view({ bank, elena: false }))).toBe('restock');
+        expect(next(view({ bank: { ...bank, 'Snape grass': 10 }, elena: false }))).toBe('batch-snape');
+        expect(next(view({ bank }))).toBe('batch-snape');
+        expect(next(view({ bank, elena: false, level: 98, xp: xpForLevel(99) - 1000 }))).toBe('batch-snape');
+    });
+});
+
+describe('goutweed-potions: Serum 207', () => {
+    const bank = { Tarromin: 20, Ashes: 12, 'Vial of water': 20 };
+    const SERUM = 'Serum 207 (3)';
+    const VARROCK = { x: 3213, z: 3424 };
+
+    test('brews Tarromin with banked Ashes, and only once the diary is read', () => {
+        expect(next(view({ bank, diary: true }))).toBe('batch-ashes');
+        expect(next(view({ bank }))).toBe('restock');
+        expect(next(view({ bank, diary: true, level: 14 }))).toBe('restock');
+        const held = { Tarromin: 9, Ashes: 9, 'Vial of water': 9 };
+        const brew = plan.phases.find(p => p.name === 'brew')!;
+        expect(brew.when!(view({ held, diary: true }))).toBe(true);
+        expect(brew.when!(view({ held }))).toBe(false);
+    });
+
+    test('counts no Tarromin twice where Limpwurt roots take some, nor any without the Ashes', () => {
+        expect(worth(bank)).toBe(12 * 1250);
+        expect(worth({ ...bank, 'Limpwurt root': 15 })).toBe(20 * 1250);
+        expect(worth({ Tarromin: 20 })).toBe(0);
+        expect(worth(bank, false)).toBe(0);
+    });
+
+    test('takes the Diary to the Apothecary once a serum is made, and comes home', () => {
+        const due = { Diary: 1, [SERUM]: 9 };
+        expect(next(view({ bank: due }))).toBe('diary-kit');
+        expect(next(view({ bank: { Diary: 1 } }))).toBe('restock');
+        const held = { 'Law rune': 2, 'Water rune': 1, 'Fire rune': 1, Diary: 1 };
+        expect(next(view({ bank: due, held, last: { phase: 'diary-kit' } }))).toBe('to-varrock');
+        expect(next(view({ at: VARROCK, bank: due, held }))).toBe('diary-trade');
+        const { Diary: _, ...runes } = held;
+        expect(next(view({ at: VARROCK, bank: due, held: runes }))).toBe('diary-home');
+    });
+
+    test('gives the trade up after two failures, and banks the Diary again', () => {
+        const counted = { 'no-trade': 2 };
+        const held = { 'Law rune': 1, 'Water rune': 1, Diary: 1 };
+        expect(next(view({ at: VARROCK, held, counted }))).toBe('diary-home');
+        expect(next(view({ held, counted }))).toBe('stash');
+        expect(next(view({ bank: { Diary: 1, [SERUM]: 9 }, counted }))).toBe('restock');
+    });
+
+    test('a restart in Varrock, the bank unseen, still trades', () => {
+        const held = { 'Law rune': 1, 'Water rune': 1, Diary: 1 };
+        expect(next(view({ at: VARROCK, bank: null, held }))).toBe('diary-trade');
     });
 });

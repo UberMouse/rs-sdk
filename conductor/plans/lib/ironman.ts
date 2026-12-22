@@ -136,7 +136,7 @@ export const ROPES = 20;
 /**
  * Law runes held after each Magic Guild visit. The store's price rises 1% of base for each rune it is short, and one rune
  * comes back in 300 ticks, so the route's purchases are spread about evenly over its visits
- * (test/routes-ironman-ledger.test.ts). Herblore casts about 200 of them, the Slayer block SLAYER_LAWS and Runecraft
+ * (test/routes-ironman-ledger.test.ts). Herblore casts about 110 of them, the Slayer block SLAYER_LAWS and Runecraft
  * RC_LAWS_WITH_ALTAR. A visit earlier than the runes are needed buys for the later ones.
  */
 export const YEW_KIT_LAWS = 100;
@@ -147,7 +147,7 @@ export const YEW_KIT_LAWS = 100;
 export const LAW_TRIPS: number = 24;
 /** Law runes bought for Runecraft with the altar: enough to reach its trips. */
 const RC_LAWS_WITH_ALTAR = 40;
-export const GUILD_LAWS = LAW_TRIPS ? 220 : 350;
+export const GUILD_LAWS = LAW_TRIPS ? 150 : 350;
 /**
  * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test, and every plan and leg of the route that buys, fetches or wields it read this. A poisoned Dragon dagger

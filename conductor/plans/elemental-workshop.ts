@@ -121,6 +121,7 @@ const puzzleLoc = (
 
 export default questSteps(ID, {
     name: 'elemental-workshop',
+    spells: true,
     description:
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
@@ -135,7 +136,7 @@ export default questSteps(ID, {
     // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
+        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 },
     ],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },
@@ -253,7 +254,7 @@ export default questSteps(ID, {
                             told(p => p.turns === 0),
                         ),
                     ),
-                    eat('make-room', FOOD, [v => v.free < 2, food.gt(8)], { skip: 6 }),
+                    eat('make-room', FOOD, [v => v.free < 2, food.gt(6)], { skip: 6 }),
                     search('leather', 'Boxes', [2724, 9894, 2], ['!Leather', ran('leather').none], {
                         on: [2724, 9894],
                         skip: 3,
@@ -311,6 +312,16 @@ export default questSteps(ID, {
                     mix('cut', SLASH, 'Battered book', 'Battered key', ['Battered book', held(SLASH), begun(ID)], {
                         max: 3,
                     }),
+                    // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
+                    // held), it eats fish first
+                    eat('cut-room', FOOD, [
+                        v => v.free < 2,
+                        food.some,
+                        'Battered book',
+                        not(held(SLASH)),
+                        wielding,
+                        begun(ID),
+                    ]),
                     task(
                         'unwield',
                         itemsTask,

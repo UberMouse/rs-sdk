@@ -1,0 +1,115 @@
+{
+    "name": "ash-sweep",
+    "purpose": "fm-wc-99's ash sweep: at the Draynor willows, Firemaking 60, Woodcutting 60, Steel axe, Tinderbox and Knife held, coins banked",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3094,
+                "z": 3247,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 60,
+                "Strength": 60,
+                "Defence": 60,
+                "Hitpoints": 60,
+                "Firemaking": 60,
+                "Woodcutting": 60
+            },
+            "inventory": [
+                {
+                    "id": 1353,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 946,
+                    "count": 1
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 1000
+                }
+            ]
+        }
+    },
+    "sha1": "e3b3943ae0389b235cf6c59222f1963cc9e441a5",
+    "createdAt": "2026-12-22T16:45:23.418Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3094,
+            "z": 3247,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 60,
+            "Defence": 60,
+            "Strength": 60,
+            "Hitpoints": 60,
+            "Woodcutting": 60,
+            "Firemaking": 60
+        },
+        "inventory": [
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

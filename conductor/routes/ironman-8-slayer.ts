@@ -1,5 +1,6 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
-// melee level still under 99. Chaeldar takes combat 70 and Lost City; the parts before give combat 126.
+// melee level still under 99, and then the Bone Yard, which tops Prayer up. Chaeldar takes combat 70 and Lost City; the parts
+// before give combat 120 or more.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
@@ -8,6 +9,8 @@ import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { findSkill } from '@conductor/lib/util';
 import {
     ARMOUR,
+    GOUTWEED_EATEN,
+    goutweedHp,
     MELEE_PATTERN,
     MELEE_WEAPON,
     owned,
@@ -32,6 +35,12 @@ const WEAPON = MELEE_WEAPON.name;
 const KEPT_AT_SLAYER_1 = 0.75;
 /** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 140;
+const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
+/**
+ * Fish HP for the Bone Yard: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
+ * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
+ */
+const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
 
@@ -121,15 +130,26 @@ export default defineRoute({
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)
         },
-        // what the kills did not bury of the Prayer XP part 5 left (plans/bone-yard-ironman.ts)
+        // The rest of Prayer, at the Wilderness Bone Yard. It comes after Slayer so that the bones Slayer buries (about
+        // 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could leave them) all count. Nothing is
+        // worn and a death costs the fish and the walk back: the plan ends on one, and is started again.
         {
-            name: 'prayer-top-up',
+            name: 'bone-yard-prayer',
             plan: 'bone-yard-prayer',
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
-            prep: outOfDungeon(v => v.level('Prayer') >= 99),
+            prep: [
+                ...outOfDungeon(prayerDone),
+                {
+                    // fished here when the block ate it: the last of Herblore, next, takes what is over
+                    name: 'yard-food',
+                    plan: 'goutweed-food',
+                    until: v => prayerDone(v) || ownedHp(v, GOUTWEED_EATEN) >= Math.min(YARD_HP, goutweedHp(v)),
+                    maxTicks: 6_000,
+                },
+            ],
             restartsOnDeath: 3,
-            until: v => v.level('Prayer') >= 99,
-            maxTicks: 5_000,
+            until: prayerDone,
+            maxTicks: 30_000, // 17,048 measured from Prayer 89
         },
     ],
 });

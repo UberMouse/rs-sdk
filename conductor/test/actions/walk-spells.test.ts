@@ -100,6 +100,14 @@ describe('walkTo by spell teleport', () => {
         expect(w.driver.state().inventory.find(i => i.name === 'Law rune')?.count).toBe(1);
     });
 
+    test("a plan's spells (ctx.walkSpells) casts for a walk that does not opt in", async () => {
+        const driver = new TimelineDriver([equipped.build()], { react: game() });
+        const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkSpells: true };
+        await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: false }), { driver });
+        const casts = driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent');
+        expect(casts).toHaveLength(1);
+    });
+
     test('opted out (spells: false) it walks', async () => {
         const w = await walk(equipped.build(), game(), { spells: false });
         expect(w.casts).toEqual([]);

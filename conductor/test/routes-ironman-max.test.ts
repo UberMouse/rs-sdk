@@ -6,7 +6,9 @@ import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
+import { OPENING_COINS } from '../plans/knight-coins-opening';
 import alch from '../plans/alch-platebodies';
+import { RC_VISIT } from '../plans/guild-runes-rc';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import {
     goutweedHp,
@@ -19,6 +21,8 @@ import {
     SLAYER_FOOD_HP,
     slayerHp,
 } from '../plans/lib/ironman';
+import { STEEL_ARROWS } from '../plans/fletch-arrows';
+import { GHAST_STEEL } from '../plans/ghast-arrows';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
@@ -116,6 +120,39 @@ describe('what is still needed', () => {
 const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
 const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
 
+test('the glass leg leaves Zanaris before its plan takes the Dramen staff off', () => {
+    const [first] = legNamed('entrana-glass').prep!;
+    const w = at(afterPart5(), 'Crafting', 80);
+    expect(first!.until(view(w.player({ at: { x: 3220, z: 9592 } })))).toBe(false);
+    expect(first!.until(view(w.player({ at: { x: 3202, z: 3173 } })))).toBe(true);
+});
+
+describe('the Law talisman', () => {
+    const [leg, preps] = [legNamed('law-talisman'), legNamed('law-talisman').prep!];
+    test("Troll Stronghold's, held or banked, leaves nothing to do", () => {
+        expect(met('law-talisman', afterPart5(), { 'Law talisman': 1 })).toBe(true);
+        expect(met('law-talisman', afterPart5().inv('Law talisman', 1, { id: 1458 }))).toBe(true);
+        expect(met('law-talisman', afterPart5())).toBe(false);
+    });
+    // Dunstan does not offer one to an account whose bank holds it: with the bank unread the route opens it first
+    test('the route reads the bank before it asks Dunstan', () => expect(predicateReadsBank(leg.until)).toBe(true));
+    test('the pack is banked before the walk, for the slot the talisman takes', () => {
+        const pack = preps.find(p => p.name === 'talisman-pack')!;
+        expect(pack.until(view(afterPart5().inv('Coins', 5, { id: 995 })))).toBe(true);
+        expect(pack.until(view(afterPart5().inv('Tuna', 28, { id: 361 })))).toBe(false);
+    });
+});
+
+test('the Bone Yard has its fish and a lost pack of them before it starts, never more than its food plan stops at', () => {
+    const food = legNamed('bone-yard-prayer').prep!.find(p => p.name === 'yard-food')!;
+    const w = at(at(afterPart5(), 'Prayer', 90), 'Herblore', 95);
+    expect(food.until(view(w, { Tuna: 39 }))).toBe(false);
+    expect(food.until(view(w, { Tuna: 40 }))).toBe(true);
+    const near = w.skill('Herblore', 98, MAX_XP - 10_000);
+    expect(goutweedHp(view(near))).toBeLessThan(400);
+    expect(food.until(view(near, { Tuna: Math.ceil(goutweedHp(view(near)) / 10) }))).toBe(true);
+});
+
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
 
 describe('a leg stays met once a later leg has spent its stock', () => {
@@ -123,10 +160,14 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         for (const leg of ['buy-pickaxe', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, done())).toBe(true);
     });
     // a knights top-up on a restart in a later quest would bank that quest's items
-    test('the opening coin top-up once the Waterfall has begun, however few coins are left', () => {
-        expect(met('opening-coins', world(), { Coins: 64_999 })).toBe(false);
-        expect(met('opening-coins', world(), { Coins: 65_000 })).toBe(true);
-        expect(met('opening-coins', world().quests({ waterfall: 'done' }))).toBe(true);
+    test('the opening coin top-up once fm-wc-99 has its axe, however few coins are left', () => {
+        const w = at(world(), 'Firemaking', 1);
+        expect(met('opening-coins', w, { Coins: OPENING_COINS - 1 })).toBe(false);
+        expect(met('opening-coins', w, { Coins: OPENING_COINS })).toBe(true);
+        // the opening has done the quest: it says nothing about the coins
+        expect(met('opening-coins', w.quests({ waterfall: 'done' }))).toBe(false);
+        expect(met('opening-coins', w, { 'Steel axe': 1 })).toBe(true);
+        expect(met('opening-coins', at(world(), 'Firemaking', 30))).toBe(true);
     });
     test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
         const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
@@ -171,6 +212,15 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(food({ Tuna: 44 })).toBe(true);
         expect(food({ Tuna: 9, Kwuarm: 40 })).toBe(true);
     });
+    test('the last Herblore leg buys Law runes when Slayer cast them all, and not on a goutweed trip', () => {
+        const laws = (w: World, n: number) => herblorePrep('herblore-laws').until(view(w, { 'Law rune': n }));
+        const near = afterPart5().skill('Herblore', 98, MAX_XP - 130_000);
+        expect(laws(near, 24)).toBe(false);
+        expect(laws(near, 25)).toBe(true);
+        expect(laws(near.player({ at: { x: 2865, z: 10088 } }), 0)).toBe(true);
+        // its plan buys at least as many
+        expect(RC_VISIT['Law rune'](view(near))).toBeGreaterThanOrEqual(25);
+    });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
         // under way: nothing is bought or fished again until a trip's worth is out
@@ -201,7 +251,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);
         for (const leg of ['rc-coins', 'rc-runes']) {
-            expect(met(leg, mid, { 'Law rune': 3 })).toBe(true);
+            expect(met(leg, mid, { 'Law rune': 3, 'Water rune': 3, 'Air rune': 3 })).toBe(true);
+            // out of Water, as a loop that shared it with the potions ends: bought again
+            expect(met(leg, mid, { 'Law rune': 3, 'Air rune': 3 })).toBe(false);
             expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
         }
     });
@@ -296,14 +348,18 @@ test('Death Plateau starts with no more coins than it was written for: its dice 
     expect(prep.until(view(rich.quests({ death: 'started' })))).toBe(true);
 });
 
-/** A view at 400 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
+/** A view at 399 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
 const shortOfSteel = (stage: string) =>
-    ({ quest: () => stage, inv: () => 400, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
+    ({ quest: () => stage, inv: () => 399, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
 
 describe('ghast arrows', () => {
     test('a restart in Nature Spirit does not shop: the stock plan would bank the quest items', () => {
         expect(specs.get('ghast-arrows')!.until(shortOfSteel('started'))).toBe(true);
         expect(specs.get('ghast-arrows')!.until(shortOfSteel('none'))).toBe(false);
+    });
+    test("fletch-arrows' own leave nothing to buy", () => {
+        expect(met('ghast-arrows', at(afterPart5(), 'Ranged', 1), { 'Steel arrow': GHAST_STEEL })).toBe(true);
+        expect(STEEL_ARROWS).toBe(GHAST_STEEL);
     });
 });
 
@@ -328,11 +384,11 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        const stocked = { 'Nature rune': 100, 'Law rune': 200, 'Fire rune': 100 };
+        const stocked = { 'Nature rune': 100, 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
         expect(enough(view(w, stocked))).toBe(true);
         expect(enough(view(w, { ...stocked, 'Nature rune': 99 }))).toBe(false);
         // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        expect(enough(view(w, { ...stocked, 'Law rune': 199 }))).toBe(false);
+        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
     });
 });

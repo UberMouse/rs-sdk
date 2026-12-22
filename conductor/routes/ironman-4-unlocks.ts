@@ -1,8 +1,9 @@
-// Fresh Iron Man, part 4 (speedrun-route.md legs 6-7 and 20-28): the Waterfall quest, Firemaking and Woodcutting 99,
-// the unlock quests (Magic 66 on the way), Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
+// Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
+// the unlock quests, Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import type { PlanView } from '@conductor/lib/plan';
+import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
@@ -10,21 +11,9 @@ import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
-import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
-
-const held = (v: PlanView, item: string) => v.inv(item) + v.worn(item) > 0;
-/**
- * waterfall-armour's own end: the Mithril scimitar and the three armour pieces held or worn. Not any scimitar: the Steel
- * one worn since the chickens would end the shopping after a restart, and the quest plan asks for the Mithril one.
- */
-const armour = (v: PlanView) =>
-    held(v, 'Adamant full helm') &&
-    held(v, 'Mithril platebody') &&
-    held(v, 'Mithril platelegs') &&
-    held(v, 'Mithril scimitar');
 
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
@@ -51,6 +40,7 @@ const KS_KEPT = [
     'Pie shell',
     'Uncooked berry pie',
     'Redberry pie',
+    ...TELEPORT_KIT,
 ];
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
@@ -64,44 +54,15 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
-            // With the Waterfall armour bought or begun the coins are being spent: a top-up on a restart in a later quest
-            // would bank that quest's items.
-            until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
-            maxTicks: 6_000, // about 2,500 from 22,000
-        },
-        {
-            name: 'waterfall',
-            plan: 'waterfall-quest',
-            prep: [
-                {
-                    name: 'to-falador',
-                    task: travel,
-                    params: { to: { x: 3013, z: 3356, level: 0 }, tolerance: 3 },
-                    until: v => v.within({ x: 3013, z: 3356, radius: 40 }) || begun(v, 'waterfall') || armour(v),
-                    maxTicks: 1500,
-                },
-                {
-                    name: 'waterfall-armour',
-                    plan: 'waterfall-armour',
-                    until: v => begun(v, 'waterfall') || armour(v),
-                    maxTicks: 2000,
-                },
-            ],
-            until: v => v.questDone('waterfall'),
-            maxTicks: 11000,
+            // Once fm-wc-99 has bought its axe the coins are being spent: a top-up on a restart in a later quest would
+            // bank that quest's items.
+            until: v => owned(v, 'Coins') >= OPENING_COINS || owned(v, 'Steel axe') > 0 || v.level('Firemaking') > 1,
+            maxTicks: 8_000, // about 3,400 from 19,500
         },
         {
             name: 'fm-wc-99',
             plan: 'fm-wc-99',
-            prep: [
-                {
-                    name: 'leave-dungeon',
-                    task: travel,
-                    params: { to: { x: 2809, z: 3441, level: 0 }, tolerance: 4 },
-                    until: v => v.z < 6000 || v.level('Firemaking') >= 99,
-                    maxTicks: 1500,
-                },
-            ],
+            // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
             until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,
         },
@@ -171,7 +132,7 @@ export default defineRoute({
                     until: v =>
                         begun(v, 'grail') ||
                         (v.state.equipment.length === 0 &&
-                            v.state.inventory.length === 1 &&
+                            v.state.inventory.filter(i => !isTeleportRune(i.name)).length === 1 &&
                             v.inv('Coins') <= 300 &&
                             v.inv('Coins') >= 290),
                     maxTicks: 1000,
@@ -179,31 +140,6 @@ export default defineRoute({
             ],
             until: v => v.questDone('grail'),
             maxTicks: 4000,
-        },
-        // The Magic Guild in part 6 takes Magic 66: trained in one stretch here, before lost-city.
-        {
-            name: 'magic-to-66-blast',
-            plan: 'magic-blast-giants',
-            prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v => v.level('Magic') >= 66 || held(v, 'Staff of air') || owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
-                // the plan's own walk to Varrock goes by Lumbridge: get there directly first
-                {
-                    name: 'to-varrock-east',
-                    task: travel,
-                    params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
-                    until: v =>
-                        v.level('Magic') >= 66 || held(v, 'Staff of air') || v.within({ x: 3254, z: 3420, radius: 20 }),
-                    maxTicks: 1_500,
-                },
-            ],
-            // Not from among the giants; a distance, as later legs are underground too.
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
-            maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
         },
         {
             name: 'lost-city',
@@ -219,26 +155,18 @@ export default defineRoute({
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,
         },
-        // Lost City ends by Lumbridge's trees: the arrow shafts are cut there, before the walk to Entrana and the Guild
-        {
-            name: 'fletch-40',
-            plan: 'fletch-40',
-            prep: [
-                {
-                    name: 'to-lumbridge',
-                    task: travel,
-                    params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
-                    until: v => v.level('Fletching') >= 40 || v.within({ x: 3222, z: 3218, radius: 60 }),
-                    maxTicks: 1_500,
-                },
-            ],
-            until: v => v.level('Fletching') >= 40,
-            maxTicks: 3_000, // measured 624 on conductor5's shafts
-        },
         {
             name: 'entrana-glass',
             plan: 'entrana-glass-ironman',
             prep: [
+                {
+                    // Lost City ends in Zanaris, whose ladder out asks the Dramen staff worn: the plan strips first
+                    name: 'leave-zanaris',
+                    task: travel,
+                    params: { to: { x: 3202, z: 3173, level: 0 }, tolerance: 3 },
+                    until: v => v.z < 9000 || ironmanGlassDone(v),
+                    maxTicks: 500,
+                },
                 {
                     // bought at Catherby in part 2; only an account without them walks back there
                     name: 'entrana-buckets',
@@ -261,11 +189,12 @@ export default defineRoute({
             enough: axeOwned,
             maxTicks: 4_000,
         },
-        { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
+        // (part 5), and willows make up what a short shop or purse leaves
+        { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
-            // Woodcutting 99 comes on the way: fm-wc-99 leaves about 775,000 XP and these yews add a million
             until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
             maxTicks: 45_000,
         },

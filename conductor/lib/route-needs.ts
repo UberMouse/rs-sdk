@@ -38,6 +38,8 @@ export const QUEST_FACTS: Readonly<Record<string, QuestFacts>> = {
     death: { asks: ['Fishing', 'Cooking', 'Smithing', ...COMBAT], gives: ['Attack', 'Climbing boots'] },
     troll: { asks: ['death', 'Agility', ...COMBAT], gives: ['Law talisman'] },
     eadgar: { asks: ['troll', 'Herblore', 'Firemaking', ...COMBAT], gives: ['Goutweed'] },
+    // its diary only makes Serum 207, one potion of many: the herb legs go on without it
+    mortton: { asks: COMBAT, gives: [] },
     elena: { asks: [], gives: ['Mining', 'A magic scroll'] },
 };
 

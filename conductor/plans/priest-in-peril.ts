@@ -147,6 +147,7 @@ const barrier = (name: string, when: If) =>
 
 export default questSteps(ID, {
     name: 'priest-in-peril',
+    spells: true,
     description:
         'Priest in Peril to done and stage 61: Roald, knock, dog, bucket, Roald, monk key, cell door, well, monument key swap, Iron key, blessed water on the coffin, 50 rune essence to Drezel, the barrier talk.',
     requires: {
@@ -182,7 +183,17 @@ export default questSteps(ID, {
             bank,
             {
                 deposit: [{ item: 'Swordfish', count: 7 }],
-                depositAllExcept: [...PICKAXES, 'Swordfish', 'Coins', 'Pot', 'Bucket'],
+                // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
+                depositAllExcept: [
+                    ...PICKAXES,
+                    'Swordfish',
+                    'Coins',
+                    'Pot',
+                    'Bucket',
+                    'Law rune',
+                    'Air rune',
+                    'Fire rune',
+                ],
             },
             [begun(ID), v => v.free < 20, inv('Swordfish').ge(7)],
             { skip: true },

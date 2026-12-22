@@ -1,7 +1,9 @@
 // Every Iron Man leg from what the leg before REALLY left: the pack, worn gear, bank, tile, HP and Prayer points of a
 // run's before-<leg> saves (fixtures/routes/ironman-leg-starts.json). For each prep and leg not yet met it picks the
 // plan's phases as a run would and runs each one's preflight, applying what bank, unequip and equip phases move; a
-// refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). Fights are not checked: a
+// refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). The saves from the harpoon legs on
+// are of an account that trained the old way: its levels, coins and gear were edited to what the opening leaves (Defence
+// 1, no armour, 38,000 fewer coins); fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
 // preflight does not know that 4 Prayer points will not last.
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'bun:test';
@@ -51,6 +53,7 @@ function build(s: Start, h: Held, quests: readonly string[]): BotWorldState {
     for (const skill of SKILLS) w = w.skill(skill, s.levels[skill] ?? 1);
     if (slots(h.pack) > 28) throw new Error(`the pack needs ${slots(h.pack)} slots`);
     const state = w.build();
+    state.prayers = { ...state.prayers, prayerPoints: s.prayer, prayerLevel: s.levels.Prayer ?? 1 };
     state.inventory = h.pack
         .flatMap(([name, count, id, stacks]) => {
             const item = world().inv(name, 1, { id }).build().inventory[0]!;
@@ -181,7 +184,7 @@ test('no leg stalls on its first phases from what the leg before really left', a
         quests.push(...questsOf(leg));
     }
     // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
-    expect(walked.length).toBeGreaterThanOrEqual(21);
+    expect(walked.length).toBeGreaterThanOrEqual(18);
     expect(stalls).toEqual([]);
 }, 120_000);
 

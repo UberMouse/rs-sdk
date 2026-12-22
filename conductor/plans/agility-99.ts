@@ -1,6 +1,7 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank swordfish/tuna -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
 import { WILDERNESS } from '@conductor/actions/course';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
@@ -29,18 +30,23 @@ const inCompound = (v: PlanView) => {
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40);
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
+/** The teleport runes wait in the bank over the Wilderness laps, where a player could take them; no cast is made there. */
+const runesBanked = (v: PlanView) => (v.bank('Law rune') ?? 0) > 0;
+const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 /** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
 const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
 
 export default definePlan({
     name: 'agility-99',
+    spells: true,
     bankNeeds: [{ item: FOOD, count: 20, label: 'Swordfish or Tuna (for the Wilderness laps 52-99)' }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
-        'The pack is banked down to swordfish or tuna before the walk in (worn items stay on: wear nothing of value). A ' +
+        'The pack is banked down to swordfish or tuna before the walk in (worn items stay on: wear nothing of value), ' +
+        'teleport runes included; they are drawn again once out. A ' +
         'player who attacks in the Wilderness is ridden out: eat and carry on lapping (auto-retaliate may swing back ' +
         'between obstacles). A death loses what is carried and ends the run; running the plan again restocks.',
-    until: v => agl(v) >= 99 && !inWild(v),
+    until: v => done(v) && !runesBanked(v),
     phases: [
         phase(
             agility,
@@ -76,7 +82,17 @@ export default definePlan({
             { keep: ['Swordfish', 'Tuna'], take: [upTo('Swordfish', 24)] },
             v => restock(v) && atEdge(v),
         ),
-        walk('to-edge', EDGEVILLE, v => restock(v) && !atEdge(v), undefined, { tolerance: 4 }),
+        // Law first: a pack short of slots leaves the Fire and Water runes behind.
+        bankAt(
+            'runes-back',
+            { ...EDGEVILLE, radius: 5 },
+            { keep: ['Swordfish', 'Tuna', ...TELEPORT_KIT], take: TELEPORT_KIT.map(item => upTo(item, 100_000)) },
+            v => done(v) && runesBanked(v) && atEdge(v),
+            { optionalItems: TELEPORT_KIT },
+        ),
+        walk('to-edge', EDGEVILLE, v => (restock(v) || (done(v) && runesBanked(v))) && !atEdge(v), undefined, {
+            tolerance: 4,
+        }),
         phase(
             agility,
             { course: 'gnome' },
@@ -86,7 +102,7 @@ export default definePlan({
         bankAt(
             'bank-draynor',
             { x: 3092, z: 3243, radius: 5 },
-            { keep: [] },
+            { keep: TELEPORT_KIT },
             v => low(v) && v.runs('bank-draynor') === 0,
         ),
     ],
