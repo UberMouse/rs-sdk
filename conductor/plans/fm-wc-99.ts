@@ -168,13 +168,16 @@ export default definePlan({
             pickup,
             v => {
                 const lying = ownAshes(v);
+                // Half of what lies at a time: some go while the others are picked up, and a count never reached fails
+                // the run, five of which in a row end the plan.
+                const some = Math.floor(Math.min(lying.length, v.free, ashesWanted(v)) / 2);
                 return {
                     area: site(v).willowFires,
                     items: [
                         {
                             item: ASHES,
                             tiles: lying.map(({ x, z }) => ({ x, z })),
-                            count: v.inv(ASHES) + Math.max(1, Math.min(lying.length, v.free, ashesWanted(v))),
+                            count: v.inv(ASHES) + Math.max(1, some),
                         },
                     ],
                     // one gone meanwhile (its 100 ticks up, or taken) is not waited for
