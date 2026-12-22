@@ -8,7 +8,7 @@ By default the lite client publishes each tick's state on PLAYER_INFO, before it
 
 ## The conductor's walk goes round the Wilderness
 
-`walkTo` (conductor/actions/walk.ts) from outside the Wilderness to outside it never enters it: the shortest route from Edgeville bank (3111,3497) to the Dwarven Mine entrance (3018,3450) crosses the ditch near (3065,3527), 152 tiles, so the walk takes the 187-tile way round by Barbarian Village. It is `no-path` only when no way round exists. A walk into the Wilderness, or one that starts in it, takes the shortest route. [v 2026-12-23 walk-around]
+`walkTo` (conductor/actions/walk.ts) from outside the Wilderness to outside it plans no route and sends no click that enters it: near the edge it stands on each turn, and clicks only where the client's own way there stays out. The client routes a click by itself, so within 18 tiles of the edge a click on a later turn can cut the corner through the Wilderness. The shortest route from Edgeville bank (3111,3497) to the Dwarven Mine entrance (3018,3450) crosses the ditch near (3065,3527), 152 tiles, so the walk takes the 187-tile way round by Barbarian Village. It is `no-path` only when no way round exists. Only the walk's own clicks are checked: the client walks to a door it opens by its own way. A walk into the Wilderness, or one that starts in it, takes the shortest route. [v 2026-12-23 walk-around]
 
 ## Basic Walking
 

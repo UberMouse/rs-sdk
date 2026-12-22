@@ -23,7 +23,7 @@ import { ticks } from '../../core/op';
 import { configId } from '../../lib/packs';
 import { isInWilderness } from '../../lib/wilderness';
 import { door, type FakePaths, fakePaths, type Router, straightPaths, turning } from '../paths';
-import { walking } from '../react';
+import { type React, walking } from '../react';
 import { world } from '../world';
 
 type Tile = { x: number; z: number };
@@ -195,17 +195,54 @@ describe('walkTo: the Wilderness', () => {
     });
 });
 
-/** The pathfinder whose shortest route crosses the ditch, and whose route with a wall in the way does not. */
+/** A client that walks each click by its own way over the real map (`walking`'s `turns`). */
+const clientWay = (click: Tile, at: Tile) =>
+    collisionPaths.findPath({ ...at, level: 0 }, click, []).waypoints.slice(0, -1);
+
+/**
+ * The lite client's default: the state it shows trails the server by a tick, and it routes each click by its own way
+ * from the tile it shows, which the server then walks from where the bot really is. `entered` lists the Wilderness
+ * tiles stood on.
+ */
+function trailingClient(from: Tile) {
+    let at = from;
+    let way: Tile[] = [];
+    let clicked: Tile[] | undefined;
+    let moving = false;
+    const entered: string[] = [];
+    const run: Effect = s => {
+        if (clicked) way = clicked;
+        clicked = undefined;
+        const shown = at;
+        for (let i = 0; i < 2 && way.length; i++) {
+            const to = way[0]!;
+            at = { x: at.x + Math.sign(to.x - at.x), z: at.z + Math.sign(to.z - at.z) };
+            if (isInWilderness(0, at.x, at.z)) entered.push(`${at.x},${at.z}`);
+            if (at.x === to.x && at.z === to.z) way.shift();
+        }
+        return world(s).player({ at: shown }).build();
+    };
+    const react: React = (action, state) => {
+        if (action.type !== 'walkTo') return undefined;
+        const p = state.player!;
+        clicked = collisionPaths.findPath({ x: p.worldX, z: p.worldZ, level: 0 }, action, []).waypoints;
+        if (moving) return undefined;
+        moving = true;
+        return run;
+    };
+    return { react, entered };
+}
+
+/**
+ * The pathfinder whose shortest route from west of 3100 to the destination crosses the ditch, and whose route with a
+ * wall in the way does not; any other query is open ground.
+ */
 const roundable = () =>
-    fakePaths((from, to, _avoid, occupied = []) =>
-        occupied.length
-            ? {
-                  success: true,
-                  reachedDestination: true,
-                  waypoints: route({ x: 3090, z: 3495 }, { x: 3100, z: 3495 }, { x: to.x, z: to.z }),
-              }
-            : clipping(from, to, []),
-    );
+    fakePaths((from, to, _avoid, occupied = []) => {
+        const open = { success: true, reachedDestination: true, waypoints: route(to) };
+        if (occupied.length) return { ...open, waypoints: route({ x: 3090, z: 3495 }, { x: 3100, z: 3495 }, to) };
+        return from.x === 3090 && to.x === 3100 ? clipping(from, to, []) : open;
+    });
 
 describe('walkTo: round the Wilderness', () => {
     test('the way round is walked when the shortest route crosses it', async () => {
@@ -237,22 +274,43 @@ describe('walkTo: round the Wilderness', () => {
         expect(w.sends).toEqual([]);
     });
 
-    test('Edgeville bank to the Dwarven Mine entrance on the real map keeps south of the ditch', async () => {
-        const bank = { x: 3111, z: 3497 };
-        // The shortest route, which the walk refused, goes through the Wilderness.
-        const straight = collisionPaths.findPath({ ...bank, level: 0 }, { x: 3018, z: 3450 }, []);
-        expect(straight.waypoints.some(t => isInWilderness(0, t.x, t.z))).toBe(true);
-        const driver = new TimelineDriver(standing(bank), { react: walking() });
+    test.each([
+        ['Edgeville bank to the Dwarven Mine entrance', { x: 3111, z: 3497 }, { x: 3018, z: 3450 }, 0, undefined],
+        ['along the ditch, the first turn 2 tiles off', { x: 3212, z: 3517 }, { x: 3316, z: 3517 }, 1, undefined],
+        // No route reaches this tile: the walk ends where the routes stop, past the corner.
+        ['out of the east side', { x: 3400, z: 3540 }, { x: 3302, z: 3490 }, 0, { x: 3335, z: 3513 }],
+    ])('%s: no tile the client walks is in the Wilderness', async (_name, from, to, tolerance, stops) => {
+        const entered: string[] = [];
+        // Every tile of the client's way is looked at.
+        const see = (_from: Tile, step: Tile) => {
+            if (isInWilderness(0, step.x, step.z)) entered.push(`${step.x},${step.z}`);
+            return false;
+        };
+        const driver = new TimelineDriver(standing(from), { react: walking(undefined, see, clientWay) });
         const run = await interpret(
-            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, 3018, 3450, 0),
+            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tolerance),
             { driver },
         );
-        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
-        const clicks = driver.commands.flatMap(c =>
-            c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : [],
-        );
-        expect(clicks.length).toBeGreaterThan(0);
-        expect(clicks.filter(c => isInWilderness(0, c.x, c.z))).toEqual([]);
+        expect(entered).toEqual([]);
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: !stops } });
+        const end = driver.state().player!;
+        const want = stops ?? to;
+        expect(Math.max(Math.abs(end.worldX - want.x), Math.abs(end.worldZ - want.z))).toBeLessThanOrEqual(tolerance);
+    });
+
+    test('along the ditch under a state that trails, the first turn is stood on before the next click', async () => {
+        const client = trailingClient({ x: 3212, z: 3517 });
+        const driver = new TimelineDriver(standing({ x: 3212, z: 3517 }), { react: client.react });
+        await interpret(walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, 3316, 3517, 1), {
+            driver,
+        });
+        expect(client.entered).toEqual([]);
+        expect(driver.state().player!.worldX).toBeGreaterThanOrEqual(3315);
+    });
+
+    test('the shortest route from Edgeville bank to the Dwarven Mine entrance does cross the ditch', () => {
+        const straight = collisionPaths.findPath({ x: 3111, z: 3497, level: 0 }, { x: 3018, z: 3450 }, []);
+        expect(straight.waypoints.some(t => isInWilderness(0, t.x, t.z))).toBe(true);
     });
 });
 

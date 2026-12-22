@@ -99,8 +99,10 @@ export function turning(routes: FakePaths): { paths: FakePaths; turns: (to: Tile
             ...routes,
             findPath: (...q) => {
                 const r = routes.findPath(...q);
-                route = r.waypoints.map(({ x, z }) => ({ x, z }));
-                clicked = 0;
+                const next = r.waypoints.map(({ x, z }) => ({ x, z }));
+                // The same route asked for again (the walker's look at the client's way to a click) keeps its place.
+                if (next.length !== route.length || next.some((t, i) => !same(t, route[i]!))) clicked = 0;
+                route = next;
                 return r;
             },
         },

@@ -17,8 +17,9 @@
 // - A door open the client refuses to send fails that attempt at once instead of waiting for nothing.
 // - A walk just after a login waits for the skill levels before it plans (LEVELS_WAIT_TICKS).
 // - A walk from outside the Wilderness (the surface one, or the Edgeville dungeon's) to a destination outside it
-//   never enters it: where the shortest route crosses it the way round is walked, and with none it is `no-path`;
-//   upstream walks whatever the pathfinder returns.
+//   keeps out of it: where the shortest route crosses it the way round is walked, and with none it is `no-path`;
+//   near its edge each turn is stood on and a click is sent only where the client's own way to it stays out
+//   (walk/plane.ts safeClick). Upstream walks whatever the pathfinder returns.
 // - A closed slashable web (SLASH_WEBS in paths.ts, the Varrock Sewers one among them) is a door the route may cross:
 //   the walk sends Slash on it (the server needs a slash weapon wielded) and repeats on "You fail to cut
 //   through it." up to WEB_SLASH_ATTEMPTS times; upstream has no web handling and fails `no-path`.

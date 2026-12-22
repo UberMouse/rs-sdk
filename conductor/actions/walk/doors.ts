@@ -6,6 +6,7 @@ import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { log, type Op, send, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
 import { TICK_MS } from '../../lib/util';
+import { isInWilderness } from '../../lib/wilderness';
 import type { ActionContext } from '../context';
 import { interactLoc } from '../interact';
 import { isEastOfToll, isTollGate, payToll, TOLL_MAX_TICKS } from '../toll';
@@ -74,6 +75,10 @@ export interface Walk {
     noBlade?: Point;
     /** The caller's `WalkOptions.done`: a waypoint leg ends the tick it holds, as a run's leg is many ticks. */
     done?: (s: BotWorldState) => boolean;
+    /** The walk may not enter the Wilderness: no door inside it is opened, no tile in it walked to beside one. */
+    tame?: boolean;
+    /** The tile the bot was seen on before the one it is on now. */
+    before?: Point;
 }
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
@@ -250,11 +255,14 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
 }
 
 /** Locs with an Open or Slash option within DOOR_REACH, nearest first, the barred doors left out. */
-const openables = (w: Walk) =>
-    w.ctx
-        .state()
-        .nearbyLocs.filter(l => isShut(l) && l.distance <= DOOR_REACH && !w.barred.has(tileKey(l)))
+const openables = (w: Walk) => {
+    const s = w.ctx.state();
+    const level = s.player?.level ?? 0;
+    return s.nearbyLocs
+        .filter(l => isShut(l) && l.distance <= DOOR_REACH && !w.barred.has(tileKey(l)))
+        .filter(l => !(w.tame && isInWilderness(level, l.x, l.z)))
         .sort((a, b) => a.distance - b.distance);
+};
 
 /**
  * Opens the door at `at`: Open on it, letting the server walk the bot there; if that neither opens it
@@ -373,7 +381,9 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
         { x: door.x, z: door.z + 1 },
         { x: door.x - 1, z: door.z },
         { x: door.x + 1, z: door.z },
-    ].sort((a, b) => manhattan(a) - manhattan(b));
+    ]
+        .filter(c => !(w.tame && isInWilderness(p.level, c.x, c.z)))
+        .sort((a, b) => manhattan(a) - manhattan(b));
     // The nearest side may be across a wall.
     for (const side of sides) {
         if (outOfTime(w)) return false;
@@ -429,11 +439,12 @@ export function* awaitLeg(
         }
         const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
         const p = s.player;
-        if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };
         if (p && (p.worldX !== last.x || p.worldZ !== last.z)) {
+            w.before = last;
             last = posOf(p);
             lastMoveTick = s.tick;
         }
+        if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };
         if (cut?.(s) || s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
             return { arrived: false, state: s };
     }

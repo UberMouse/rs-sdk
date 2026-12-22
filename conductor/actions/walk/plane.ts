@@ -206,7 +206,8 @@ export function walkBudget(
  * less `reserveTicks`), wherever the bot then stands; `no-time` is a step with no ticks left to walk in,
  * nothing sent. A walk to a destination outside the Wilderness (surface or Edgeville dungeon) that starts outside
  * it keeps out of it: where the shortest route crosses it the way round is walked (roundWilderness), and with no way
- * round the walk is `no-path`.
+ * round the walk is `no-path`. Near the edge each turn is stood on, and a click is checked against the client's own
+ * way to it (safeClick).
  */
 export function* walkOnPlane(
     ctx: ActionContext,
@@ -275,6 +276,13 @@ export function* walkOnPlane(
     // manual and recovery use).
     const destinationTame =
         !isInWilderness(start.player.level, x, z) && !isInWilderness(start.player.level, pos.x, pos.z);
+    w.tame = destinationTame;
+    const floor = start.player.level;
+    /** Close enough to the Wilderness that the client's own path to a click could stray into it. */
+    const nearEdge = (p: Point) =>
+        destinationTame && floor === 0 && squareReachesWilderness(p.x, p.z, WILDERNESS_MARGIN);
+    /** The click the bot may still be walking to: a leg is passed short of it. */
+    let heading: Point | undefined;
 
     for (let i = 0; i < MAX_ROUTES; i++) {
         if (outOfTime(w)) return timedOut();
@@ -361,12 +369,13 @@ export function* walkOnPlane(
         const stop = (wp: Point) =>
             nearDoor(new Set(doors.filter(d => !seenOpen(ctx.state(), d)).map(tileKey)), wp) ||
             blockers.some(b => chebyshev(b, wp) <= BLOCKER_TILES) ||
-            (destinationTame && start.player!.level === 0 && squareReachesWilderness(wp.x, wp.z, WILDERNESS_MARGIN));
+            nearEdge(wp);
         const inScene = (wp: Point) => sceneReach(w, pos, wp).inside;
         /** The first waypoint the bot has not passed. */
         let at = 0;
         while (at < waypoints.length) {
             if (outOfTime(w)) return timedOut();
+            let first = at;
             at = legEnd(pos, waypoints, at, stop, inScene);
             let wp = waypoints[at]!;
             if (shut.size > 0 && nearDoor(shut, wp) && chebyshev(pos, wp) <= DOOR_REACH) {
@@ -399,13 +408,40 @@ export function* walkOnPlane(
                 }
             }
 
+            // Near the Wilderness the click is checked against the client's own way to it, which may not be the route's.
+            let click: Point = wp;
+            /** The waypoint the leg leaves the bot heading for when it clicks short of `wp`. */
+            let short: number | undefined;
+            if (chebyshev(pos, wp) > 0 && [pos, wp, heading ?? pos].some(nearEdge)) {
+                // A bot stopped on its last click is where it shows. A moving one is ahead of or behind it.
+                const origins = heading ? [pos, w.before ?? pos, heading] : [pos];
+                const safe = safeClick(w, [pos, ...waypoints.slice(first, at + 1)], origins, inScene);
+                if (!safe) {
+                    yield* log(`walk: no click from (${pos.x}, ${pos.z}) keeps out of the Wilderness; routing again`);
+                    // A tick for a moving bot to get where it was going.
+                    yield* pause(w, 1);
+                    heading = undefined;
+                    break;
+                }
+                if (chebyshev(safe.tile, wp) > 0) {
+                    click = safe.tile;
+                    short = first + safe.passed;
+                }
+            }
+
             // Intermediate waypoints only need passing near; the last must honour the caller's
-            // tolerance, or a tolerance under 2 could never be met.
-            const last = wp === end;
-            const leg = yield* walkLeg(w, wp, last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS, pos);
+            // tolerance, or a tolerance under 2 could never be met. Near the Wilderness a turn is stood on: from short
+            // of it the client's way to the next click could cut the corner through it.
+            const last = click === end;
+            const exact = !last && nearEdge(click);
+            const pass = last ? Math.min(WAYPOINT_PASS, tolerance) : exact ? 0 : WAYPOINT_PASS;
+            const leg = yield* walkLeg(w, click, pass, pos);
             // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
             pos = leg.pos;
+            heading = leg.status !== 'stuck' && chebyshev(pos, click) > 0 ? click : undefined;
             if (chebyshev(pos, target) <= tolerance || done()) return { ok: true, message: 'Arrived' };
+            // A turn not stood on is not passed: a new route from here, not a click past it.
+            if (leg.status === 'stuck' && exact) break;
             if (leg.status === 'stuck') {
                 if (++stuckInARow >= STUCK_WAYPOINTS) {
                     yield* tryOpenDoor(w);
@@ -415,7 +451,8 @@ export function* walkOnPlane(
             } else stuckInARow = 0;
             // A leg that ran out of ticks still moving (walking, not running) has not passed its waypoint: going on
             // past it would skip a turn a leg has to stop at. The last one is left for a new route.
-            if (leg.status !== 'progress' || last) at++;
+            if (short !== undefined) at = short;
+            else if (leg.status !== 'progress' || last) at++;
         }
 
         const remaining = chebyshev(pos, target);
@@ -488,6 +525,48 @@ function roundWilderness(
         if (gap(round) <= near && !round.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return round;
     }
     return undefined;
+}
+
+/** The tiles stepped on from `a` (excluded) to `b`, diagonally first and then straight. */
+function tilesTo(a: Point, b: Point): Point[] {
+    const out: Point[] = [];
+    for (let t = a; t.x !== b.x || t.z !== b.z;) {
+        t = { x: t.x + Math.sign(b.x - t.x), z: t.z + Math.sign(b.z - t.z) };
+        out.push(t);
+    }
+    return out;
+}
+
+/** Whether the way the client would take by itself from `from` to a click on `to` enters the Wilderness. */
+function strays(w: Walk, from: Point, to: Point): boolean {
+    if (chebyshev(from, to) === 0) return false;
+    const level = w.ctx.state().player?.level ?? 0;
+    let at = from;
+    for (const wp of w.paths.findPath({ ...from, level }, to, []).waypoints) {
+        if (tilesTo(at, wp).some(t => isInWilderness(level, t.x, t.z))) return true;
+        at = wp;
+    }
+    return false;
+}
+
+/**
+ * The tile to click for a leg along `line` (the bot's tile, then the route's waypoints up to the one the leg is for):
+ * the farthest tile of it that the client's way reaches from every one of `origins` (where the bot may be when the
+ * click lands) without entering the Wilderness, with `passed` the waypoints of the line at or before it. Undefined
+ * when there is none.
+ */
+function safeClick(
+    w: Walk,
+    line: readonly Point[],
+    origins: readonly Point[],
+    inScene: (p: Point) => boolean,
+): { tile: Point; passed: number } | undefined {
+    const tiles = line.slice(1).flatMap((to, i) => {
+        const steps = tilesTo(line[i]!, to);
+        return steps.map((tile, k) => ({ tile, passed: k === steps.length - 1 ? i + 1 : i }));
+    });
+    const from = [...new Map(origins.map(o => [tileKey(o), o])).values()];
+    return tiles.findLast(({ tile }) => inScene(tile) && from.every(o => !strays(w, o, tile)));
 }
 
 /** The pathfinder's route from `from` with the `walled` tiles shut, and round the NPCs standing now. */
