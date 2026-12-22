@@ -760,6 +760,9 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 /** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
 let keptBank: ReadonlyMap<string, number> | null = null;
 
+/** Ticks after a death before the next leg of a `--go-on` route starts. */
+const RESPAWN_SETTLE_TICKS = 20;
+
 /** The RESULT was printed before the run's screenshots settled. */
 let printedEarly = false;
 
@@ -964,7 +967,12 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     };
     // what each leg's log names its route by: stats.ts counts the legs of one runId as one route run
     const routeRunId = `${fileStamp()}-route-${r.def.name}`;
+    /** `--go-on` plays on after a death: the last leg run's. */
+    let died = false;
     const legRun = async (lr: LegRun): Promise<LegResult> => {
+        // Right after a respawn the death message is still of this tick and the combat flag still up: a run started then
+        // ends `died` at once, a second death that never was. An unreadable state is the run's to report.
+        if (died) await sdk.waitForTicks(RESPAWN_SETTLE_TICKS).catch(() => {});
         // a shadow's finding is trusted only when its client kept up (lib/shadow.ts trusted)
         const lag = args.shadow ? sampleStateAge(sdk, () => rate.get()?.tickMs) : null;
         let stateAgeP95: number | undefined;
@@ -974,6 +982,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         } finally {
             stateAgeP95 = lag?.stop();
         }
+        died = !!args.goOn && (result.code === 'died' || result.epilogue?.ended === 'died');
         return stateAgeP95 === undefined ? result : { ...result, stateAgeP95 };
     };
     const runLegPlan = async (lr: LegRun): Promise<PlanResult> => {

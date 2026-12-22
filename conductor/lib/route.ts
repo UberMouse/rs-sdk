@@ -1125,6 +1125,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
         bankStale ||= r.epilogue?.actions.some(a => BANK_ACTION.test(a)) ?? false;
         // logged out, or still poisoned or under attack
+        fatal ||= r.code === 'died' || r.epilogue?.ended === 'died';
         unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
         return { r, v, failure, unjudged };
     };
@@ -1224,6 +1225,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let legsRun = 0;
     /** The last run left a bot no other leg may start on (`--go-on` ends the route on it). */
     let unfit = false;
+    /** The bot died in the last run, or in its epilogue. */
+    let fatal = false;
     try {
         return await legs();
     } catch (e) {
@@ -1446,6 +1449,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             }
             const ranBefore = legsRun;
             unfit = false;
+            fatal = false;
             const stop = await playLeg(leg);
             if (!stop) {
                 open.splice(open.indexOf(leg), 1);
@@ -1466,8 +1470,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (unfit) return stop;
             // unmet requires ran nothing, and say nothing of the bot
             if (stop.stop.kind !== 'requires-unmet') inARow++;
-            if (stop.stop.code === 'died') deaths++;
-            putOff(leg, stop.stop, true);
+            if (fatal) deaths++;
+            putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, true);
         }
         const failed = [...off.values()].map(p => p.said);
         const worst = failed[0];

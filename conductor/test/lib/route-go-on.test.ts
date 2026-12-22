@@ -196,7 +196,7 @@ describe('runRoute with goOn', () => {
     });
 
     test('a failed leg whose epilogue did not leave the bot safe ends the route', async () => {
-        for (const ended of ['logged out', 'poisoned']) {
+        for (const ended of ['timeout', 'poisoned']) {
             const { result, ran } = await play([AGILITY, WOOD], {
                 tries: { agility: ['fails'] },
                 end: { epilogue: { ended, actions: [] } } as unknown as Partial<PlanResult>,
@@ -225,6 +225,16 @@ describe('runRoute with goOn', () => {
         const twice = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails'], wood: ['fails'] }, end });
         expect(twice.ran).toEqual(['agility', 'wood']);
         expect(twice.result.stop).toMatchObject({ kind: 'put-off', code: 'died' });
+    });
+
+    test('a death in the epilogue counts as one', async () => {
+        const end = { epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
+        const { ran, result } = await play([AGILITY, WOOD, THIEF], {
+            tries: { agility: ['fails'], wood: ['fails'] },
+            end,
+        });
+        expect(ran).toEqual(['agility', 'wood']);
+        expect(result.stop.code).toBe('died');
     });
 
     test("a silent client ends the route and leaves the leg's ledger alone", async () => {
