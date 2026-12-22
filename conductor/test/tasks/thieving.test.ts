@@ -10,7 +10,7 @@ import {
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
 import { stepBudgetTicks } from '../../lib/task';
-import thieving, { AFTER_WALK_TICKS, PICKPOCKET_NPCS } from '../../tasks/thieving';
+import thieving, { AFTER_WALK_TICKS, EAT_AFTER_STUN_TICKS, PICKPOCKET_NPCS } from '../../tasks/thieving';
 import { consume, walking } from '../react';
 import { simulate, logged } from '../simulate';
 import { door, fakePaths, noCrossings } from '../paths';
@@ -165,7 +165,7 @@ describe('thieving: pickpocketing', () => {
         expect(picks[1]! - picks[0]!).toBeGreaterThanOrEqual(3 + STUN_TICKS);
     });
 
-    test('food is eaten during the stun, and the next pick still waits it out', async () => {
+    test('nothing is eaten inside a stun: the meal goes with a pick once the stale delay has passed', async () => {
         const eatTicks: number[] = [];
         const t = thief(['caught', 'success'], (a, s) => {
             const used = consume(a, s);
@@ -173,7 +173,7 @@ describe('thieving: pickpocketing', () => {
             eatTicks.push(s.tick);
             return st => {
                 const u = used(st);
-                return u.player ? { ...u, player: { ...u.player, hp: 15 } } : u;
+                return u.player ? { ...u, player: { ...u.player, hp: 20 } } : u;
             };
         });
         // HP 14 of 23 is over eatBelow (0.6); the stun's damage, on tick 4, puts it under.
@@ -182,16 +182,26 @@ describe('thieving: pickpocketing', () => {
             timeline: castle
                 .player({ hp: 14, maxHp: 23 })
                 .inv('Shrimps', 2)
-                .series(40, (w, i) => (i >= 4 ? w.player({ hp: eatTicks.length ? 15 : 12, maxHp: 23 }) : w)),
+                .series(60, (w, i) => (i >= 4 ? w.player({ hp: eatTicks.length ? 20 : 12, maxHp: 23 }) : w)),
             react: t.react,
-            stops: xp(8),
+            stops: xp(24),
         });
-        expect(r.result.reason).toBe('reached +8 Thieving xp');
-        expect(r.sends).toEqual([PICK, 'Eat Shrimps', PICK]);
-        const [first, second] = t.sendTicks;
-        // Sent as soon as the HP drop is published, not after the stun.
-        expect(eatTicks[0]! - first!).toBeLessThanOrEqual(5);
-        expect(second! - first!).toBeGreaterThanOrEqual(3 + STUN_TICKS);
+        expect(r.result.reason).toBe('reached +24 Thieving xp');
+        expect(r.sends.filter(x => x === 'Eat Shrimps')).toEqual(['Eat Shrimps']);
+        const second = t.sendTicks[1]!;
+        // Stunned from the first pick: STUN_TICKS from the fail message, two ticks after the send.
+        expect(eatTicks[0]!).toBeGreaterThanOrEqual(second + EAT_AFTER_STUN_TICKS);
+        expect(eatTicks[0]!).toBe(t.sendTicks[r.sends.indexOf('Eat Shrimps')]!);
+    });
+
+    test('a food that is never used up fails the run after three eats', async () => {
+        const r = await simulate(thieving, {
+            params: { ...PARAMS, food: ['Shrimps'] },
+            timeline: castle.inv('Shrimps', 2).series(1, w => w.player({ hp: 5 })),
+            react: thief(['success'], () => undefined).react,
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('pickpocket: could not eat Shrimps: nothing was used up');
     });
 
     test('a stop on the XP of a success cuts in before the next pick, the XP published after the message', async () => {
@@ -217,7 +227,7 @@ describe('thieving: pickpocketing', () => {
         expect(r.sends).toEqual([PICK]);
     });
 
-    test('HP under eatBelow but over half: the eat step eats between attempts', async () => {
+    test('HP under eatBelow but over half: the eat goes out with a pick, costing no tick', async () => {
         const t = thief(['success']);
         const r = await simulate(thieving, {
             params: { ...PARAMS, food: ['Shrimps'] },
@@ -228,8 +238,9 @@ describe('thieving: pickpocketing', () => {
             react: t.react,
             stops: xp(8),
         });
-        expect(r.sends[0]).toBe('Eat Shrimps');
-        expect(r.steps[0]).toBe('eat');
+        expect(r.sends.slice(0, 2)).toEqual(['Eat Shrimps', PICK]);
+        // The pick is not a tick behind the eat.
+        expect(t.sendTicks[0]).toBe(0);
     });
 
     test('without food and in combat (targeting the Man), low HP waits to regenerate instead of failing', async () => {

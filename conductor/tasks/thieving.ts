@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../actions/approach';
-import { EAT_WAIT_TICKS } from '../actions/eat';
+import { EAT_ATTEMPT_TICKS, sendEat } from '../actions/eat';
 import {
     PICKPOCKET_APPROACH_TICKS,
     PICKPOCKET_OPTION,
@@ -14,15 +14,15 @@ import {
 } from '../actions/pickpocket';
 import { collisionPaths } from '../actions/paths';
 import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
-import { log, type Op, ticks, wait } from '../core/op';
+import { log, type Op, ticks } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
-import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { foodInInventory, wantsToEat } from '../lib/eat-step';
 import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { LOW_HP_FRACTION } from '../lib/threat';
-import { exactName } from '../lib/util';
+import { countItemId, exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
 interface PickpocketNpc {
@@ -75,6 +75,13 @@ const PICK_RETRY_TICKS = 1;
 const BLOCKED_LIMIT = 4;
 const EAT_FAIL_LIMIT = 3;
 /**
+ * The first tick past `stunnedUntil` an eat no longer delays a pick. Each eat adds 3 to `%action_delay`
+ * (consume.rs2), which a catch leaves set to the end of the stun, and a pick op sent while it is ahead is held
+ * until it passes: an eat inside the stun, or just after it, costs those 3 ticks. From here the stale delay plus 3
+ * is already past, so the eat goes out with the next pick and costs nothing.
+ */
+export const EAT_AFTER_STUN_TICKS = 3;
+/**
  * An NPC further than this is walked to first (the walkTo op opens the doors on the way). Nearer ones get the
  * pickpocket op at once: the server walks the bot after them, so a knight that wandered off costs no tick of its own.
  * Past the client's view, so in practice only a target behind a shut door is walked to.
@@ -100,8 +107,8 @@ const PICK_FAILS = failStreak({
     worstTicks: WALK_MAX_TICKS + AFTER_WALK_TICKS,
     what: 'pickpockets',
 });
-/** One failed eat: its wait (EAT_WAIT_TICKS). */
-const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_WAIT_TICKS });
+/** One failed eat: the attempts that pass before it is judged. */
+const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_ATTEMPT_TICKS });
 /** One refused attempt: the send and the op's waits, then the stun wait it sets. */
 const BLOCKED = failStreak({
     name: 'blocked',
@@ -111,8 +118,7 @@ const BLOCKED = failStreak({
 
 /**
  * The watchdog waits for the longest silent failure streak, so each reports its own reason: the looks for a
- * target, the walks back to the area, the regen wait, the eat step's failed eats (each waiting out EAT_WAIT_TICKS)
- * and the fail streaks.
+ * target, the walks back to the area, the regen wait, the failed eats and the fail streaks.
  */
 const SILENT = [
     NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS,
@@ -156,6 +162,8 @@ type ThievingParams = z.infer<typeof Params>;
 interface ThievingMemory {
     /** The tick the stun from the last caught attempt ends; attempts sent before it are dropped silently. */
     stunnedUntil: number;
+    /** The eat sent and not yet seen to use the food up. */
+    meal?: { id: number; name: string; held: number; tick: number };
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
 }
@@ -208,6 +216,33 @@ function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
     );
 }
 
+/**
+ * Sends an eat of `food` with no wait of its own, so the pick goes out on the same tick (the server runs both),
+ * and judges the one before it: a food still held EAT_ATTEMPT_TICKS later counts toward EAT_FAILS. Nothing is
+ * eaten inside a stun or just after one (EAT_AFTER_STUN_TICKS); the low-HP guard still eats there when it must.
+ */
+function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
+    const s = ctx.state();
+    const meal = ctx.memory.meal;
+    if (meal) {
+        const used = countItemId(s, meal.id) < meal.held;
+        if (!used && s.tick < meal.tick + EAT_ATTEMPT_TICKS) return;
+        ctx.memory.meal = undefined;
+        if (used) EAT_FAILS.clear(ctx);
+        else {
+            const failed = EAT_FAILS.missWith(ctx, `could not eat ${meal.name}: nothing was used up`);
+            if (failed) return failed;
+        }
+    }
+    if (s.tick < ctx.memory.stunnedUntil + EAT_AFTER_STUN_TICKS || !wantsToEat(s, ctx.params)) return;
+    const food = foodInInventory(s, ctx.params)!;
+    const held = countItemId(s, food.id);
+    const sent = yield* sendEat(food);
+    if (!sent.ok) return EAT_FAILS.missWith(ctx, `could not eat ${food.name}: ${sent.message}`);
+    ctx.memory.meal = { id: food.id, name: food.name, held, tick: s.tick };
+    return;
+}
+
 /** Walks to a far NPC, then picks its pocket. */
 function* walkAndPick(ctx: Ctx, npc: NearbyNpc): Op<PickpocketResult> {
     if (npc.distance > PICK_WALK_BEYOND) {
@@ -224,7 +259,7 @@ export default defineTask({
         'Pickpockets one kind of NPC, repeating until stopped. ' +
         'It picks the nearest free, reachable one, and with none opens the way to one behind a shut door. A caught attempt stuns the bot (' +
         `${STUN_TICKS} ticks, ${PICKPOCKET_NPCS.hero!.stun} for a Hero) and deals damage (1 to 4 by NPC); the NPC does not fight back. ` +
-        'Eats `food` when low; with no food held it waits ' +
+        'Eats `food` when low, together with the next pick and not inside a stun (it would lengthen it); with no food held it waits ' +
         'for HP to regenerate, and fails if it does not. When no free NPC is in the area it waits, and fails after ' +
         `${NO_TARGET_LIMIT} looks (${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks). Loot (coins) accumulates. ` +
         'Refuses an NPC with no pickpocket config, one above the Thieving level, and an area reaching the Wilderness.',
@@ -259,12 +294,6 @@ export default defineTask({
             },
         },
         returnToAreaStep<ThievingParams>(params => params.area),
-        eatStep<ThievingParams>({
-            wants: wantsToEat,
-            food: foodInInventory,
-            streak: EAT_FAILS,
-            failText: (food, r) => `could not eat ${food.name}: ${r.message}`,
-        }),
         {
             name: 'regen',
             when: ctx => needsRegen(ctx.state(), ctx.params),
@@ -283,14 +312,10 @@ export default defineTask({
         {
             name: 'stunned',
             // Any pickpocket sent inside the stun is dropped silently, so wait it out (memory survives an
-            // aborting guard, which resumes here). Food is not refused by a stun (consume.rs2 has no stun check), so
-            // the wait ends as soon as the eat step wants to run. An eat's 3-tick skill delay is added to the stun
-            // (`%action_delay + $skill_delay`): eating in it neither gains nor loses against eating after it, as the
-            // next attempt is at the stun's end + 3 either way.
+            // aborting guard, which resumes here). Nothing is eaten in it: see EAT_AFTER_STUN_TICKS.
             when: ctx => ctx.memory.stunnedUntil > ctx.state().tick,
             *run(ctx) {
-                const left = ctx.memory.stunnedUntil - ctx.state().tick;
-                yield* wait('stun', s => wantsToEat(s, ctx.params), left);
+                yield* ticks(ctx.memory.stunnedUntil - ctx.state().tick);
             },
         },
         {
@@ -302,6 +327,8 @@ export default defineTask({
                     yield* ticks(NO_PLAYER_WAIT_TICKS);
                     return;
                 }
+                const starved = yield* eatWithPick(ctx);
+                if (starved) return starved;
                 const target = pickTarget(state, ctx.params);
                 const noTarget = ctx.streak('noTarget');
                 if (!target) {
