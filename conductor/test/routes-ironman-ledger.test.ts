@@ -6,7 +6,7 @@
 // not listed moves none of these.
 import { describe, expect, test } from 'bun:test';
 import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
-import { waitsFor } from '../lib/route-needs';
+import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
@@ -218,14 +218,21 @@ describe('the Iron Man route ledger', () => {
         expect(short).toEqual([]);
     });
 
+    test('every leg the needs tables name is one of the route', () => {
+        const names = new Set(route.legs.map(l => l.name));
+        expect([...Object.keys(ALSO_GIVES), ...EATERS].filter(n => !names.has(n))).toEqual([]);
+    });
+
     // alch coins are counted on, and the essence ends Mining: neither is in the leg's until
     test.each([
         ['alch-platebodies', 'death-plateau'],
         ['body-runecraft-99', 'mining-99'],
-        ['herblore-99', 'body-runecraft-99'],
+        ['herblore-to-slayer', 'body-runecraft-99'],
         ['melee40', 'tools-food'],
         ['melee-chickens', 'thieving-40'],
-        ['herblore-99', 'slayer-food'],
+        ['herblore-to-slayer', 'slayer-food'],
+        ['slayer-99', 'herblore-99'],
+        ['slayer-99', 'prayer-top-up'],
     ])('%s put off holds %s back', (first, then) => {
         expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
     });

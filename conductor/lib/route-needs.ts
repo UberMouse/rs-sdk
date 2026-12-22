@@ -54,12 +54,14 @@ const LEAVES: Readonly<Record<string, readonly (string | RegExp)[]>> = {
 };
 
 /** The legs that eat or count the banked fish, by name: of two the later never goes first. */
-const EATERS = new Set(['herblore-99', 'slayer-food', 'slayer-99']);
+export const EATERS = new Set(['herblore-to-slayer', 'herblore-99', 'slayer-food', 'slayer-99']);
 
 /** What a leg of the route leaves that its `until` does not say, by the leg's name. */
-const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: string[] }>> = {
+export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: string[] }>> = {
     'alch-platebodies': { items: ['Coins'] },
     'yew-alch': { items: ['Coins'] },
+    // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
+    'slayer-99': { skills: ['Herblore', 'Prayer'], items: ['Coins'] },
     // its essence is what ends Mining: iron mined in its place would be ticks thrown away
     'body-runecraft-99': { skills: ['Mining'] },
 };
