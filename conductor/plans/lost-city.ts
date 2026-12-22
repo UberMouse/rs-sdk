@@ -69,7 +69,8 @@ const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3400), posZ.lt(3600
 const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
 
 // Dialog markers.
-const spoken = saidLine(/Dramenwood staffs|ship from Port Sarim|magically disappears|ending up in the shed/i);
+// Shamus' last page, the only one that shows after the server has saved that he told the way.
+const spoken = saidLine(/leprechaun magically disappears/i);
 const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
 const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);

@@ -17,7 +17,13 @@ interface Held {
     said?: string[];
 }
 /** A view on the mainland (Port Sarim side) after Shamus has spoken, holding `inv` and wearing `worn`. */
-const view = ({ inv = [], worn = [], x = 3100, z = 3240, said = ['Dramenwood staffs'] }: Held): PlanView =>
+const view = ({
+    inv = [],
+    worn = [],
+    x = 3100,
+    z = 3240,
+    said = ['The leprechaun magically disappears.'],
+}: Held): PlanView =>
     ({
         state: {
             player: { worldX: x, worldZ: z, level: 0, combat: { inCombat: false } },
@@ -114,6 +120,16 @@ describe('lost-city Shamus', () => {
         });
         expect(r.result.reason).toBe('talk: talked to ^Shamus$, 1 choice made');
         expect(r.result.status).toBe('done');
+    });
+
+    test.each([
+        "Otherwise Yer'll just be ending up in the shed.",
+        'Dramenwood staffs are crafted from branches of the Dramen tree, so they are.',
+        'The monks are running a ship from Port Sarim to Entrana, I hear too.',
+    ])('a talk cut short at "%s" is not told: he is asked again', line => {
+        const v = view({ inv: [...KIT, 'Bronze axe'], said: [line] });
+        expect(phase(lostCity, 'stash').when!(v)).toBe(false);
+        expect(phase(lostCity, 'chop-leprechaun').when!(v)).toBe(true);
     });
 
     test('what he repeats shows the way was told: the boat leg follows, not another chop', () => {
