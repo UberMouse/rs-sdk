@@ -198,6 +198,8 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
     name: 'low-hp',
     policy: 'abort',
     outcomes: {
+        'low-hp':
+            'The low-HP guard gave up out of fire or with no food: none held in a fight or while HP fell, HP not regenerating, a failed eat, or the eat cap.',
         'losing-fight':
             'The low-HP guard gave up under fire: repeated eats without HP gain, or the eat cap reached; a plan may flee on it.',
     },
@@ -216,17 +218,17 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
 
         const food = findFood(s);
         if (!food) {
-            if (p?.combat.inCombat || hpFell) return { fail: `${where}, no food` };
+            if (p?.combat.inCombat || hpFell) return { fail: `${where}, no food`, code: 'low-hp' };
             if (hpRose) episode.regenTicks = 0;
             episode.regenTicks += REGEN_SLICE_TICKS;
             if (episode.regenTicks > REGEN_CAP_TICKS)
-                return { fail: `${where} not regenerating: no HP gained in ${REGEN_CAP_TICKS} ticks` };
+                return { fail: `${where} not regenerating: no HP gained in ${REGEN_CAP_TICKS} ticks`, code: 'low-hp' };
             yield* ticks(REGEN_SLICE_TICKS);
             return;
         }
         if (++episode.eats > MAX_EATS_PER_EPISODE) {
             const fail = `${where} after ${MAX_EATS_PER_EPISODE} eats`;
-            return underFire(s) ? { fail, code: 'losing-fight' } : { fail };
+            return { fail, code: underFire(s) ? 'losing-fight' : 'low-hp' };
         }
         if (
             underFire(s) &&
@@ -263,7 +265,7 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
                 return;
             }
             const f = findFood(now);
-            if (!f) return { fail: `${where}, no food` };
+            if (!f) return { fail: `${where}, no food`, code: 'low-hp' };
             eaten = f;
             r = yield* eat(run, f, EAT_ATTEMPT_TICKS);
         }
@@ -286,7 +288,7 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
         }
         if (!r.ok) {
             const after = retries > 0 ? ` (after ${retries} held retries)` : '';
-            return { fail: `${where}: could not eat ${eaten.name}: ${r.message}${after}` };
+            return { fail: `${where}: could not eat ${eaten.name}: ${r.message}${after}`, code: 'low-hp' };
         }
         yield* log(`low hp: ${where}: ate ${eaten.name}, +${r.hpGained} hp`);
     },

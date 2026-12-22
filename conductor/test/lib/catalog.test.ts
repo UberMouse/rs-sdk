@@ -19,9 +19,10 @@ import type { TaskDef } from '../../lib/task';
 
 /** The death guard's code, which every task lists: no task can turn that guard off. */
 const DIED = deathGuard.outcomes?.died ?? '';
-/** The low-HP guard's code, which every task lists too. */
+/** The low-HP guard's codes, which every task lists too. */
+const STARVED = lowHpGuard.outcomes?.['low-hp'] ?? '';
 const LOSING = lowHpGuard.outcomes?.['losing-fight'] ?? '';
-const SHARED = { died: DIED, 'losing-fight': LOSING };
+const SHARED = { died: DIED, 'losing-fight': LOSING, 'low-hp': STARVED };
 
 /** The outcome codes `--list <name>` shows, sorted. */
 const codes = async (name: string) => Object.keys(catalogEntry(await loadTask(name)).outcomes ?? {}).sort();
@@ -113,14 +114,22 @@ describe('catalogEntry', () => {
     });
 
     test('pickup, talk, interact and combat list the codes their plans branch on', async () => {
-        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight', 'no-prayer', 'players-near']);
-        expect(await codes('talk')).toEqual(['died', 'losing-fight', 'unreachable']);
+        expect(await codes('pickup')).toEqual([
+            'attacked',
+            'died',
+            'losing-fight',
+            'low-hp',
+            'no-prayer',
+            'players-near',
+        ]);
+        expect(await codes('talk')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
         expect(await codes('combat')).toEqual([
             'dialog',
             'died',
             'kills',
             'loot-failing',
             'losing-fight',
+            'low-hp',
             'no-attackers',
             'no-finisher',
             'nothing-reached',
@@ -128,8 +137,8 @@ describe('catalogEntry', () => {
             'task-complete',
             'too-strong',
         ]);
-        expect(await codes('woodcutting')).toEqual(['attacked', 'died', 'losing-fight']);
-        expect(await codes('interact')).toEqual(['died', 'losing-fight', 'unreachable']);
+        expect(await codes('woodcutting')).toEqual(['attacked', 'died', 'losing-fight', 'low-hp']);
+        expect(await codes('interact')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
     });
 });
 

@@ -36,7 +36,7 @@ export interface JournalLine {
     result?: string;
     verdict: string;
     commit?: string;
-    /** A run line's plan end code (PlanResult.code: `plan-requires`, `plan-needs`, `plan-kit`), when one ended it. */
+    /** A run line's end code (the result's `code`: a plan's own, or a task's or the engine's), when it had one. */
     code?: string;
     /** Extra fields; a boolean only from a tool (a shadow finding's `trusted`): the CLI's `--field` writes no boolean. */
     [extra: string]: string | number | boolean | undefined;

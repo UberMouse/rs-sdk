@@ -186,6 +186,29 @@ const bankCount =
         return n;
     };
 
+/**
+ * TaskResult.code for the engine's own refusals and ends, which no task declares: a reader (tools/failure-patterns.ts)
+ * classes a run by it where the reason may be reworded.
+ */
+export type EngineCode =
+    | 'invalid-params'
+    | 'bad-declaration'
+    | 'bad-stop'
+    | 'under-attack'
+    | 'preflight'
+    | 'threw'
+    | 'async'
+    | 'no-step'
+    | 'no-effect-loop'
+    | 'no-change'
+    | 'tick-stall'
+    | 'step-timeout'
+    | 'command-cap'
+    | 'unexpected';
+
+/** An End the engine makes itself. */
+const engineEnd = (status: TaskStatus, code: EngineCode, reason: string): End => ({ status, reason, code });
+
 /** `by` is the step or guard that ended the run (TaskResult.endedBy), `code` its outcome's (TaskResult.code). */
 type End = { status: TaskStatus; reason: string; by?: string; code?: string };
 
@@ -240,10 +263,11 @@ function ended(name: string, outcome: Outcome, declared: ReadonlySet<string>, wh
     if (!outcome || !('fail' in outcome || 'done' in outcome)) return null;
     const { code } = outcome;
     if (code !== undefined && !declared.has(code)) {
-        return {
-            status: 'error',
-            reason: `${who} "${name}" ended with outcome code "${code}", which it does not declare`,
-        };
+        return engineEnd(
+            'error',
+            'bad-declaration',
+            `${who} "${name}" ended with outcome code "${code}", which it does not declare`,
+        );
     }
     const end: End =
         'fail' in outcome
@@ -252,10 +276,8 @@ function ended(name: string, outcome: Outcome, declared: ReadonlySet<string>, wh
     return code === undefined ? end : { ...end, code };
 }
 
-const unexpected = (name: string, r: Interpretation<Outcome>): End => ({
-    status: 'error',
-    reason: `step "${name}" ended unexpectedly: ${JSON.stringify(r)}`,
-});
+const unexpected = (name: string, r: Interpretation<Outcome>): End =>
+    engineEnd('error', 'unexpected', `step "${name}" ended unexpectedly: ${JSON.stringify(r)}`);
 
 /**
  * Delegates to `op`, counting each command other than a wait with `count`. When `count` reports the
@@ -488,8 +510,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 if (e) return { ...e, reason: `${end.reason}; ${e.reason}` };
             }
         } catch (e) {
-            if (e instanceof TickStall) return { status: 'stuck', reason: `${end.reason}; ${e.message}` };
-            return { status: 'error', reason: `${end.reason}; settle fight threw: ${errMessage(e)}` };
+            if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
+            return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
         }
     };
 
@@ -560,6 +582,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         return result;
     };
 
+    const refuse = (status: TaskStatus, code: EngineCode, reason: string) => finish(status, reason, undefined, code);
+
     emit({
         type: 'start',
         task: def.name,
@@ -571,43 +595,50 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     rateLog.started();
 
     if (!parsed.success) {
-        return finish(
+        return refuse(
             'error',
+            'invalid-params',
             `invalid params: ${parsed.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')}`,
         );
     }
-    if (badDeclaration) return finish('error', badDeclaration);
+    if (badDeclaration) return refuse('error', 'bad-declaration', badDeclaration);
     try {
         validateStops(stops, initial);
     } catch (e) {
-        return finish('error', errMessage(e));
+        return refuse('error', 'bad-stop', errMessage(e));
     }
     // A task built without defineTask (a cast, JSON) bypasses the AllowableGuard type.
     // `allowGuards` counts too: it must not be a way round the refusal.
     const allowed: readonly string[] = [...(def.allow ?? []), ...(def.allowGuards?.(ctx.params) ?? [])];
     const critical = GUARDS.filter(g => g.critical && allowed.includes(g.name)).map(g => g.name);
-    if (critical.length) return finish('error', `task allows critical guard(s): ${critical.join(', ')}`);
+    if (critical.length)
+        return refuse('error', 'bad-declaration', `task allows critical guard(s): ${critical.join(', ')}`);
     // Guards share episodes, step counts and the suspend bookkeeping by name.
     const names = [...GUARDS, ...(def.guards ?? []), ...paramGuards].map(g => g.name);
     const clashes = names.filter((n, i) => names.indexOf(n) !== i);
-    if (clashes.length) return finish('error', `task guard name(s) taken: ${[...new Set(clashes)].join(', ')}`);
+    if (clashes.length)
+        return refuse('error', 'bad-declaration', `task guard name(s) taken: ${[...new Set(clashes)].join(', ')}`);
     // A plain `z.object` drops a key it does not have, so a misspelt or stale param would run on its default.
     const unknown = unknownParamsReason(def, opts.rawParams ?? {});
-    if (unknown) return finish('failed', `${PREFLIGHT_REASON}${unknown}`);
+    if (unknown) return refuse('failed', 'invalid-params', `${PREFLIGHT_REASON}${unknown}`);
     say(`start ${JSON.stringify(ctx.params)}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`);
 
     const start = initial.player;
     // The client's inCombat flag outlasts a fight: only an attacker or a recent hit refuses the start.
     if (start && isAttacked(initial) && !def.startInCombat?.(ctx.params, initial))
-        return finish('failed', `in combat at (${start.worldX},${start.worldZ}); handle the attacker first`);
+        return refuse(
+            'failed',
+            'under-attack',
+            `in combat at (${start.worldX},${start.worldZ}); handle the attacker first`,
+        );
     try {
         const refused: unknown = def.preflight?.(ctx);
         if (strayPromise(refused))
-            return finish('error', 'preflight returned a promise: async preflights are not supported');
-        if (refused) return finish('failed', `${PREFLIGHT_REASON}${String(refused)}`);
+            return refuse('error', 'async', 'preflight returned a promise: async preflights are not supported');
+        if (refused) return refuse('failed', 'preflight', `${PREFLIGHT_REASON}${String(refused)}`);
     } catch (e) {
         emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
-        return finish('error', `preflight threw: ${errMessage(e)}`);
+        return refuse('error', 'threw', `preflight threw: ${errMessage(e)}`);
     }
 
     // Each guard's episode state, from when it first runs until its `when` is next checked false.
@@ -678,7 +709,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             lastTick = s.tick;
             lastTickAt = t;
         } else if (t - lastTickAt > TICK_STALL_MS) {
-            return { status: 'stuck', reason: `client stopped publishing ticks for ${TICK_STALL_MS / 1000}s` };
+            return engineEnd('stuck', 'tick-stall', `client stopped publishing ticks for ${TICK_STALL_MS / 1000}s`);
         }
         rateLog.note();
         const sig = progressSignature(s);
@@ -686,10 +717,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             signature = sig;
             lastProgressAt = t;
         } else if (t - lastProgressAt > stuckAfterMs) {
-            return {
-                status: 'stuck',
-                reason: `no XP, position, HP or inventory change for ${Math.round(stuckAfterMs / 1000)}s (last step: ${lastStep})`,
-            };
+            return engineEnd(
+                'stuck',
+                'no-change',
+                `no XP, position, HP or inventory change for ${Math.round(stuckAfterMs / 1000)}s (last step: ${lastStep})`,
+            );
         }
         const stop = checkStops(stops, s, xpBefore, t - startedAt, elapsedTicks);
         if (stop) return { status: 'done', reason: stop };
@@ -749,10 +781,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                     checkRun(s) ??
                     overrun ??
                     (s.tick - startTick > stepBudgetTicks
-                        ? {
-                              status: 'stuck' as const,
-                              reason: `step "${name}" ran over ${stepBudgetTicks} ticks (${stepTimeoutMs / 1000}s)`,
-                          }
+                        ? engineEnd(
+                              'stuck',
+                              'step-timeout',
+                              `step "${name}" ran over ${stepBudgetTicks} ticks (${stepTimeoutMs / 1000}s)`,
+                          )
                         : null);
                 if (e) ending = e;
             }
@@ -761,10 +794,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         /** Counts one command; true for the first past the cap this tick. */
         const count = () => {
             if (++commandsThisTick !== MAX_STEP_COMMANDS + 1) return false;
-            overrun = {
-                status: 'failed',
-                reason: `step "${name}" yielded over ${MAX_STEP_COMMANDS} commands in one tick (a loop that never waits?)`,
-            };
+            overrun = engineEnd(
+                'failed',
+                'command-cap',
+                `step "${name}" yielded over ${MAX_STEP_COMMANDS} commands in one tick (a loop that never waits?)`,
+            );
             return true;
         };
 
@@ -832,7 +866,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 if (!step) {
                     noEffectSteps = 0;
                     // Nothing applicable can be a transient state (mid-animation); give it a few ticks.
-                    if (++idleLoops > MAX_IDLE_LOOPS) return finish('failed', 'no step applies to the current state');
+                    if (++idleLoops > MAX_IDLE_LOOPS)
+                        return refuse('failed', 'no-step', 'no step applies to the current state');
                     await driver.nextTick();
                     continue;
                 }
@@ -846,7 +881,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                     // and a string or number makes `'fail' in x` throw, which surfaces as the step having
                     // thrown.
                     if (strayPromise(out))
-                        return finish('error', `step "${step.name}" returned a promise: async steps are not supported`);
+                        return refuse(
+                            'error',
+                            'async',
+                            `step "${step.name}" returned a promise: async steps are not supported`,
+                        );
                     stepEnd = isOp(out) ? await runOp(step.name, out, guards) : endOf(step.name, out);
                 } finally {
                     running = null;
@@ -857,8 +896,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                         if (s.tick !== noEffectTick) noEffectSteps = 0;
                         noEffectTick = s.tick;
                         if (++noEffectSteps > MAX_NO_EFFECT_STEPS)
-                            return finish(
+                            return refuse(
                                 'stuck',
+                                'no-effect-loop',
                                 `step ${step.name} completed ${noEffectSteps} times with no tick or state change`,
                             );
                     } else noEffectSteps = 0;
@@ -873,9 +913,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             if (stepEnd) return finish(stepEnd.status, stepEnd.reason, stepEnd.by, stepEnd.code);
         }
     } catch (e) {
-        if (e instanceof TickStall) return finish('stuck', e.message);
-        if (e instanceof AsyncGuard) return finish('error', e.message);
+        if (e instanceof TickStall) return refuse('stuck', 'tick-stall', e.message);
+        if (e instanceof AsyncGuard) return refuse('error', 'async', e.message);
         emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
-        return finish('error', `${lastStep ?? 'setup'} threw: ${errMessage(e)}`);
+        return refuse('error', 'threw', `${lastStep ?? 'setup'} threw: ${errMessage(e)}`);
     }
 }

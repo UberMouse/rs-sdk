@@ -38,6 +38,8 @@ Does the task fit the catalog the conductor plans with, and reuse what exists?
   `conductor/test/integration/smoke/<name>.itest.ts`, on ground no other itest uses. A new or
   changed op has `conductor/test/actions/<op>.test.ts` and `integration/actions/<op>.itest.ts`.
   Flag tests that only restate the code, or that would pass on the pre-change code.
+  A fix for a live failure has a test that replays the failing run's recording or a fixture captured
+  from it (`tools/capture-state.ts`), not only a scripted world its author wrote.
 - **T9 Op layering.** An op in `conductor/actions` starts with `// Ported from sdk/actions.ts
   <method> @ <sha>` (or, with no upstream method, `// Not ported: sdk/actions.ts has no <thing>
   method; closest upstream is <method> @ <sha>.`) and a paragraph on how it differs from upstream; returns a tagged union (no
@@ -63,7 +65,7 @@ Types, async hygiene, naming, comments and style are the `code-quality` lens.
 - **B** — engine behaviour re-implemented in a way that fights it (its own watchdog, swallowing
   the death interrupt); a description that promises what the code doesn't do; duplicated logic
   whose copies already differ; a T7 `await` in a step; a
-  T8 missing unit test (where T8 asks for one), missing smoke (any changed task) or missing op test; a T9 op
+  T8 missing unit test (where T8 asks for one), a live-failure fix tested on scripted worlds only, missing smoke (any changed task) or missing op test; a T9 op
   that handles threats or dialogs itself; a T10 plan matching reason text, or a code returned and not declared.
 - **C** — hard-coding that only matters for future spots; a raw `send` where an op exists
   but the effect is checked; naming.

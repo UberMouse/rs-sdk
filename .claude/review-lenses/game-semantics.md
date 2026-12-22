@@ -35,6 +35,9 @@ Does the code's model of the game match how the game and the SDK actually behave
   `level` (floor) where floors matter.
 - **G7 Requirements are the game's.** Level, item, quest and membership requirements claimed in
   preflight, params or description match the game data (`wiki/`, `learnings/`), not guesses.
+- **G8 Quest stage.** A quest plan reads a stage the quest tab cannot tell from the `journal` task,
+  not from items held, position or dialog history: those are stand-ins that a rerun, a death or a
+  banked item makes wrong.
 
 ## Bands
 

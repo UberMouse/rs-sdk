@@ -277,7 +277,10 @@ export interface TaskResult {
      * the run ended some other way (a stop, the watchdog, the step budget, a preflight refusal).
      */
     endedBy?: string;
-    /** The code the outcome that ended the run carried (TaskDef.outcomes); absent when it carried none or the run ended some other way. */
+    /**
+     * Why the run ended, by name: the code of the outcome that ended it (TaskDef.outcomes), or the engine's own for a
+     * refusal or end of its making (EngineCode in lib/engine.ts); absent for a `done` or a fail that carried none.
+     */
     code?: string;
     params: unknown;
     durationMs: number;

@@ -92,7 +92,7 @@ describe('outcome codes', () => {
         const r = await runDef(def, timeline(5));
         expect(r.result.status).toBe('error');
         expect(r.result.reason).toBe('step "decide" ended with outcome code "full", which it does not declare');
-        expect(r.result.code).toBeUndefined();
+        expect(r.result.code).toBe('bad-declaration');
         expect(r.result.endedBy).toBeUndefined();
     });
 
@@ -177,8 +177,7 @@ describe('outcome codes through the fight settle', () => {
             coded({ done: 'won', code: 'won' }),
             fighting(30, t => ({ hp: t >= 10 ? 4 : 10 })),
         );
-        expect(starved.result).toMatchObject({ status: 'failed', endedBy: 'interrupt:low-hp' });
-        expect(starved.result.code).toBeUndefined();
+        expect(starved.result).toMatchObject({ status: 'failed', endedBy: 'interrupt:low-hp', code: 'low-hp' });
     });
 });
 
@@ -186,5 +185,29 @@ test('a code that is not a string, from untyped JS, ends the run error', async (
     const outcome = { fail: 'x', code: 3 } as unknown as Outcome;
     const r = await runDef(defineTask(task([decides(outcome)], { outcomes: { three: 'Three.' } })), timeline(5));
     expect(r.result.status).toBe('error');
-    expect(r.result.code).toBeUndefined();
+    expect(r.result.code).toBe('bad-declaration');
+});
+
+const plain = (extra: Partial<TaskDef> = {}) => defineTask(task([waits], extra));
+
+describe("the engine's own ends carry a code", () => {
+    test('a preflight refusal and a start under attack', async () => {
+        const refused = await runDef(plain({ preflight: () => 'no pickaxe' }), timeline(5));
+        expect(refused.result).toMatchObject({ reason: 'preflight: no pickaxe', code: 'preflight' });
+        const hit = await runDef(
+            plain(),
+            timeline(5).map(s => attackedFrom(world(s), 3).build()),
+        );
+        expect(hit.result).toMatchObject({ status: 'failed', code: 'under-attack' });
+    });
+
+    test('a bad param', async () => {
+        const r = await runDef(plain({ params: z.object({ n: z.number() }) }), timeline(5));
+        expect(r.result).toMatchObject({ status: 'error', code: 'invalid-params' });
+    });
+
+    test('a step that runs over its budget', async () => {
+        const r = await runDef(plain({ stepTimeoutMs: 2000 }), timeline(100));
+        expect(r.result).toMatchObject({ status: 'stuck', code: 'step-timeout' });
+    });
 });

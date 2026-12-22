@@ -54,7 +54,12 @@ written down somewhere the agent didn't read is a different finding from missing
    last retro by who caught them (the user, an agent, a check). Any miss the user caught, or a
    row whose "Check added" is still pending, is a finding. Propose the L1 rule, L2 signal or
    skeptic line that would have caught it.
-7. **Code habits behind the failures** (user, 2026-12-22): group the window's failed runs and `fix`
+7. **Code habits behind the failures** (user, 2026-12-22): start from
+   `bun conductor/tools/failure-patterns.ts --since <last retro> --against <the one before>`
+   (ISO times): stops, lost ticks and stops per 100k ticks for each habit, then the code sites left
+   today. Report the change per habit since the last retrospective, and each site count against the
+   one the last retrospective recorded (write today's into the roadmap). Then, for what the tool
+   leaves in `other` and for new habits, group the window's failed runs and `fix`
    commits by the habit in the code that caused them, not by task. Examples: each task handling
    "under attack" on its own, success judged by a message instead of the state, an area one tile
    too tight, a failure reported as `done`, the same phase group copied between plans. For each:
