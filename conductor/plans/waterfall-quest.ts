@@ -10,6 +10,4 @@ export default waterfallPlan({
     gear: GEAR,
     // The Waterfall gear the bank-gear phase withdraws: no default shop sells it (waterfall-armour buys the set).
     bankNeeds: GEAR.map(item => ({ item })),
-    // For Arhein's rope and Betty's runes (95 gp) when the bank has none.
-    kit: [{ item: 'Coins', count: 95, optional: true }],
 });

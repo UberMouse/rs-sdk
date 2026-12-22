@@ -42,7 +42,8 @@ export default definePlan({
     requires: { ...QUEST_TAB_REQUIRED },
     // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.
     bankNeeds: [{ item: 'Swordfish', count: 3 }],
-    needsUnless: v => FOOD.reduce((n, f) => n + v.inv(f), 0) >= 3 || v.quest('druid') === 'done',
+    // With the four meats held, raw or enchanted, no hunt is left and no food is needed.
+    needsUnless: v => food(v) >= 3 || allRaw(v) || anyEnch(v) || v.quest('druid') === 'done',
     phases: [
         phase(
             bank,

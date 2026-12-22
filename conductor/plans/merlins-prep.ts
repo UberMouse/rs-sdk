@@ -9,8 +9,7 @@ export default definePlan({
     name: 'merlins-prep',
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
     until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
-    // The coins buy whatever of bread, tinderbox and bucket the bank has none of; no phase gets the swordfish but the bank.
-    kit: [{ item: 'Coins', count: 30, optional: true }],
+    // No phase gets the swordfish but the bank.
     bankNeeds: [{ item: 'Swordfish', count: 8 }],
     needsUnless: v => v.questDone('arthur') || v.held('Excalibur') > 0,
     progress: v => [bread(v), v.inv('Tinderbox'), v.inv('Bucket'), v.runs('bank-prep')].join('|'),
@@ -37,6 +36,8 @@ export default definePlan({
                     { item: 'Tinderbox', count: 1, upTo: true },
                     { item: 'Bread', count: 1, upTo: true },
                     { item: 'Swordfish', count: 12, upTo: true },
+                    // for whatever of bread, tinderbox and bucket the bank has none of
+                    { item: 'Coins', count: 30, upTo: true },
                 ],
             },
             { name: 'bank-prep', when: v => v.runs('bank-prep') === 0 },

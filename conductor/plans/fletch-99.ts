@@ -97,10 +97,10 @@ export default definePlan({
                 obtains: ['Willow logs'],
             },
         ),
-        // ---- 1-40: axe from the Draynor bank first
+        // ---- 1-40: axe from the Al Kharid bank first (the Draynor jail guards aggro on the walk east)
         bankAt(
             'bank-axe',
-            { x: 3092, z: 3243, radius: 3, level: 0 },
+            { x: 3269, z: 3167, radius: 3, level: 0 },
             { keep: ['Knife', 'Steel axe', 'Swordfish'], take: [upTo('Steel axe', 1)] },
             v => v.level('fletching') < 40 && v.inv('Steel axe') === 0 && v.worn('Steel axe') === 0,
         ),

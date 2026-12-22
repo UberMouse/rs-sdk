@@ -1,7 +1,7 @@
 // Firemaking + Woodcutting 1 -> 99 from Catherby: bank junk, steel axe (Bob's), tinderbox (Lumbridge general),
 // Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99, then Draynor north oaks (dropped) to WC 99.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, buy, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import firemaking from '@conductor/tasks/firemaking';
 import woodcutting from '@conductor/tasks/woodcutting';
@@ -18,13 +18,30 @@ export default definePlan({
     // The kit costs 201 gp (Steel axe 200, Tinderbox 1); a run that holds it already buys nothing.
     bankNeeds: [{ item: 'Coins', count: 201 }],
     needsUnless: kit,
-    // Fetched when banked: the coins are what buy-axe and buy-tinderbox spend.
-    kit: [
-        { item: 'Tinderbox', optional: true },
-        { item: 'Coins', count: 201, optional: true },
-    ],
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
     phases: [
+        // A banked tinderbox is taken; the coins, when the bank has them, are what buy-axe and buy-tinderbox spend.
+        bankAt(
+            'bank-start',
+            undefined,
+            { keep: ['Coins'], take: [upTo('Tinderbox', 1), upTo('Coins', 201)] },
+            v => v.runs('bank-start') === 0 && !kit(v),
+            { optionalItems: ['Tinderbox'] },
+        ),
+        buy(
+            'buy-axe',
+            'Bob',
+            { x: 3232, z: 3203 },
+            [{ item: 'Steel axe', count: 1, maxUnitPrice: 250 }],
+            v => !hasAxe(v) && v.runs('bank-start') > 0,
+        ),
+        buy(
+            'buy-tinderbox',
+            'Shop keeper',
+            { x: 3212, z: 3247 },
+            [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }],
+            v => v.inv(/^tinderbox$/i) === 0 && hasAxe(v),
+        ),
         phase(
             firemaking,
             { logs: 'Logs', area: { x: 3230, z: 3240, radius: 6 } },
@@ -53,21 +70,6 @@ export default definePlan({
                     v.inv('Logs') > 0 && v.inv(/^tinderbox$/i) > 0 && v.level('Firemaking') >= 30 && nearDraynor(v),
                 until: v => v.inv('Logs') === 0,
             },
-        ),
-        bankAt('bank-start', undefined, { keep: ['Coins'] }, v => v.runs('bank-start') === 0 && !kit(v)),
-        buy(
-            'buy-axe',
-            'Bob',
-            { x: 3232, z: 3203 },
-            [{ item: 'Steel axe', count: 1, maxUnitPrice: 250 }],
-            v => !hasAxe(v) && v.runs('bank-start') > 0,
-        ),
-        buy(
-            'buy-tinderbox',
-            'Shop keeper',
-            { x: 3212, z: 3247 },
-            [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }],
-            v => v.inv(/^tinderbox$/i) === 0 && hasAxe(v),
         ),
         walk('to-lumbridge', { x: 3200, z: 3222 }, v => kit(v) && v.level('Firemaking') < 30 && !nearLumb(v)),
         phase(

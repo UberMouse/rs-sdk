@@ -22,8 +22,6 @@ export const foodStock = (target: number) =>
     definePlan({
         name: 'food-stock',
         description: 'Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked sharks and swordfish',
-        // For Harry's harpoon when the bank holds none.
-        kit: [{ item: 'Coins', count: 100, optional: true }],
         until: v => bankedFood(v) >= target && v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
@@ -42,7 +40,13 @@ export const foodStock = (target: number) =>
                     ],
                 },
             ),
-            bankAt('prep', bankArea, { keep: ['Coins'], take: [upTo('Harpoon', 1)] }, v => v.runs('prep') === 0),
+            // the coins, when the bank has them, are for Harry's harpoon when it holds none
+            bankAt(
+                'prep',
+                bankArea,
+                { keep: ['Coins'], take: [upTo('Harpoon', 1), upTo('Coins', 100)] },
+                v => v.runs('prep') === 0,
+            ),
             buy(
                 'buy-harpoon',
                 'Harry',

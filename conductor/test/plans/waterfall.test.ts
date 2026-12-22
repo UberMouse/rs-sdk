@@ -45,7 +45,7 @@ describe('waterfall-quest', () => {
         const withdraw = (phaseOf(quest, 'bank-start').params as { withdraw: { item: string; fillTo?: unknown }[] })
             .withdraw;
         expect(withdraw.map(w => w.item)).toEqual(expect.arrayContaining(['Rope', 'Salmon', 'Trout', 'Swordfish']));
-        for (const w of withdraw.filter(x => x.item !== 'Rope'))
+        for (const w of withdraw.filter(x => x.item !== 'Rope' && x.item !== 'Coins'))
             expect(w.fillTo).toMatchObject({ count: 18, items: expect.arrayContaining(['Salmon', 'Trout']) });
     });
 
