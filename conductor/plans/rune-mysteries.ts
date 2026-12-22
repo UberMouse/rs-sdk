@@ -3,8 +3,14 @@
 // basement, via the ground floor ladder, never upstairs: a lesser demon lives on the top floor) takes it and
 // gives the research package; Aubury (Varrock rune shop) takes the package, and on a second talk gives the
 // research notes; Sedridor takes the notes: the quest is complete and the talisman comes back.
+// While at Aubury it also buys what the Waterfall Quest's 6 air, 6 earth and 6 water runes are short of (4 gp each at his
+// default stock), so that quest needs no trip to Betty: they ride in the pack to the next bank run. The coins are taken from
+// the bank first (the pack holds none on the fresh route), which also shows which runes the bank already holds. Skipped once
+// Waterfall has begun.
 // Dialog texts from server/content/scripts/areas/{area_lumbridge/duke_horacio,area_wizard_tower/sedridor,area_varrock/aubury}.rs2.
-import { inv, questSteps, ran, talk, who } from '@conductor/plans/lib/quest-steps';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { bank, inv, questSteps, ran, raw, staged, talk, upTo, who } from '@conductor/plans/lib/quest-steps';
+import shop from '@conductor/tasks/shop';
 
 // The NPC names are unanchored patterns, as the plan always matched them.
 const duke = who(/Duke Horacio/, { x: 3211, z: 3221, level: 1 });
@@ -12,6 +18,13 @@ const sedridor = who(/Sedridor/, { x: 3104, z: 9570, level: 0, tolerance: 2 });
 const aubury = who(/Aubury/, { x: 3252, z: 3402, tolerance: 2 });
 const notes = inv(/^notes$/i);
 const pkg = inv('Research package');
+const RUNES = ['Air rune', 'Earth rune', 'Water rune'];
+const RUNE_COUNT = 6;
+const RUNE_COINS = 100;
+const runeShortfall = (v: PlanView) =>
+    RUNES.map(item => ({ item, count: RUNE_COUNT - v.inv(item) - (v.bank(item) ?? 0) })).filter(r => r.count > 0);
+const wantsRunes = (v: PlanView) => v.quest('waterfall') === 'none' && runeShortfall(v).length > 0;
+const nearAubury = (v: PlanView) => v.within({ x: 3252, z: 3402, radius: 10 });
 
 export default questSteps('runemysteries', {
     name: 'rune-mysteries',
@@ -20,6 +33,23 @@ export default questSteps('runemysteries', {
     // The quest tab and the item handed on: talisman, package, notes.
     flags: { talisman: 'Air talisman', package: 'Research package', notes: notes.some },
     steps: [
+        // Coins for the Waterfall runes, before the first talk: the fresh route starts this beside the Edgeville bank.
+        bank(
+            'rune-coins',
+            undefined,
+            { take: [upTo('Coins', RUNE_COINS)] },
+            [v => v.runs('rune-coins') === 0, v => v.coins < RUNE_COINS, wantsRunes, ran('duke').none],
+            { skip: 1 },
+        ),
+        // Before Sedridor, while the bot is still beside the shop.
+        raw(c =>
+            phase(shop, v => ({ npc: 'Aubury', at: { x: 3253, z: 3402 }, buy: runeShortfall(v) }), {
+                name: 'waterfall-runes',
+                when: staged(c, notes.some, wantsRunes, nearAubury, v => v.coins >= RUNE_COINS / 2),
+                onFail: 'continue',
+                maxFails: 2,
+            }),
+        ),
         // The finish: Sedridor takes the notes (no choices) and completes the quest.
         talk('sedridor-notes', sedridor, notes.some),
         // Aubury has the package: talk again for his notes.
