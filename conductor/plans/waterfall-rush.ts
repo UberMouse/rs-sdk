@@ -101,8 +101,11 @@ const kitCost = (v: PlanView) =>
 const poor: Cond = v => v.inv('Coins') < kitCost(v);
 /** Two looks for the dropped runes and they are not there. */
 const runesGone = all(ran('take-runes').ge(2), not(runes(6)));
-/** Pillars that already had their `rune`, from before a death: each refusal leaves one over. */
-const refused = (v: PlanView, rune: string) => v.count(`${rune} refused`);
+/**
+ * Pillar `i` has its `rune`: it took or refused one in this run, or enough of the six are spent (the pillars fill in
+ * order, so each rune spent is a pillar full from the first on, more when some were full before a death).
+ */
+const pillarFull = (v: PlanView, rune: string, i: number) => v.count(`${rune} on ${i}`) > 0 || v.inv(rune) < 6 - i;
 const anyRune = any(...RUNES.map(held));
 /** Hudon was spoken to (the raft's own dialog, or his), which the bookcase asks for. */
 const hudon = any(saidPage(/maybe i could help|i'm fine alone/i), written(ID, /I found Hudon a short raft ride/));
@@ -176,21 +179,19 @@ export default questSteps(ID, {
             stage(
                 [pillarRoom, AMULET],
                 protect('falls-off', false, praying),
-                // a pillar short of a rune drops a boulder for 20: what is left over must be what full pillars refused
+                // a pillar short of a rune drops a boulder for 20; runes left over are those full pillars refused
                 use(
                     'statue',
                     AMULET,
                     'Statue of Glarial',
                     [2565, 9915, 1, 0],
-                    v => RUNES.every(r => v.inv(r) === refused(v, r)),
+                    v => RUNES.every(r => PILLARS.every((_, i) => pillarFull(v, r, i))),
                     {
                         ...RUN,
                         expect: 'ground raises',
                     },
                 ),
-                // A rune a phase, each on its own count: a pillar refuses a rune it already has, so a plan begun again
-                // with a pillar half done gives it only what it lacks. New runes after a death are too many for that:
-                // the refusals are counted.
+                // A rune a phase: a pillar refuses a rune it already has, so one half done gets only what it lacks.
                 ...PILLARS.flatMap(([x, z, stand], i) =>
                     RUNES.map(rune =>
                         use(
@@ -198,16 +199,13 @@ export default questSteps(ID, {
                             rune,
                             'Pillar',
                             [stand, z, 1, 0],
-                            v => v.inv(rune) >= 6 - i && v.count(`${rune} refused ${i}`) === 0,
+                            v => !pillarFull(v, rune, i),
                             {
                                 on: [x, z],
                                 ...RUN,
                                 expect: 'You place the rune on the stand|You remember putting that type of rune',
-                                // either line ends it: with no rune spent, the pillar had one
-                                counts: r =>
-                                    r.status === 'done' && !r.inventoryDelta?.[rune]
-                                        ? [`${rune} refused`, `${rune} refused ${i}`]
-                                        : [],
+                                // either line ends it with the rune on the pillar
+                                counts: r => (r.status === 'done' ? [`${rune} on ${i}`] : []),
                             },
                         ),
                     ),
