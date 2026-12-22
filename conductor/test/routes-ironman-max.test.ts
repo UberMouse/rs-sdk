@@ -133,6 +133,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 199 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 200 }))).toBe(true);
+        // restocked, one teleport cast, no kill yet
+        const casting = afterPart5().inv('Law rune', 29, { id: 563 });
+        expect(gate(view(casting, { 'Law rune': 170 }))).toBe(true);
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);

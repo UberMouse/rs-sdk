@@ -39,9 +39,11 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            // Asked before every phase: the first restock puts Law runes in the pack and the first cast spends one, while
+            // Slayer is still 1.
             requires: {
                 [`${SLAYER_LAWS} Law runes banked for teleports`]: v =>
-                    v.level('Slayer') >= 2 || owned(v, 'Law rune') >= SLAYER_LAWS,
+                    v.level('Slayer') >= 2 || v.inv('Law rune') > 0 || owned(v, 'Law rune') >= SLAYER_LAWS,
             },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [
