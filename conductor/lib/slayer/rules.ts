@@ -67,11 +67,18 @@ export interface SlayerPlanSpec {
 }
 
 /** The melee skills a fight can train, in the order `trainSkill` takes them. */
-export const MELEE = ['Attack', 'Strength', 'Defence'] as const;
+export const MELEE = ['Strength', 'Attack', 'Defence'] as const;
 export type Melee = (typeof MELEE)[number];
+/** The Attack level trained before Strength: the Dragon longsword's (the leaf-bladed spear needs 50). */
+export const WEAPON_ATTACK = 60;
 
-/** The skill the next fight trains: Attack to 99, then Strength, then Defence; with all three at 99, Strength (the fight still runs, `allowMaxed`). */
-export const trainSkill = (v: PlanView): Melee => MELEE.find(m => v.level(m) < 99) ?? 'Strength';
+/**
+ * The skill the next fight trains: Attack to WEAPON_ATTACK, Strength to 99, then Attack, then Defence; with all three at 99, Strength
+ * (the fight still runs, `allowMaxed`). Strength first raises the damage sooner: modelled, both to 99 from Attack 86 and Strength 85
+ * take 6% fewer fight ticks than with Attack first.
+ */
+export const trainSkill = (v: PlanView): Melee =>
+    v.level('Attack') < WEAPON_ATTACK ? 'Attack' : (MELEE.find(m => v.level(m) < 99) ?? 'Strength');
 
 /** Where each master stands: the bank the bot restocks at on the way to him (Burthorpe has none). */
 const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {

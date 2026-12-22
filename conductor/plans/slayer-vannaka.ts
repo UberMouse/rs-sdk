@@ -14,7 +14,7 @@
 // Slayer Tower (Priest in Peril done, Slayer 50 for bloodveld, 45 infernal mages, 5 crawling hands): the plan talks to
 // Drezel once (stage 60 -> 61, the barrier talk the quest tab cannot show), passes the holy barrier, fights from Morytania
 // and leaves by the temple's east trapdoor; a barrier that stays shut (no stage 61) sends the task down the reroll path.
-// Melee training: Attack to 99, then Strength, then Defence (lib/slayer/rules.ts trainSkill), as Slayer carries them.
+// Melee training: Attack to 60, Strength to 99, then Attack, then Defence (lib/slayer/rules.ts trainSkill), as Slayer carries them.
 // Slayer-shop gear (bought once at Vannaka's shop with the coins in the pack, fetched from the bank (up to its price) when the pack is short, then worn or used by the fight; lib/slayer/spots.ts
 // SLAYER_GEAR): banshees (Earmuffs, 200 gp, Slayer 15; Tower ground floor), rockslugs (Bag of salt, 10 gp each, 70 a time, finishes
 // them at 4 HP; Slayer 20), cockatrice and basilisks (Mirror shield, Slayer 25 and 40), turoth and kurask (Leaf-bladed spear, 31000

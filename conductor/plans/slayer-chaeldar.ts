@@ -32,7 +32,7 @@
 // gangplank on the far quay; `via` walks on, and `sail-home` (the customs officer) leaves whenever nothing there is left to fight or the fish run
 // low: the bank is on the mainland (Draynor, Ardougne), so the restock carries the 60 coins of the two legs too (Brimhaven adds the fee) (lib/slayer/rules.ts `isleFare`).
 //
-// Melee training: Attack to 99, then Strength, then Defence (lib/slayer/rules.ts trainSkill).
+// Melee training: Attack to 60, Strength to 99, then Attack, then Defence (lib/slayer/rules.ts trainSkill).
 // Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
 // specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other

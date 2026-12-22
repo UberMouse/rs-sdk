@@ -8,7 +8,7 @@
 // Fremennik dungeon; see plans/slayer-chaeldar.ts for both).
 // Crawling hands are fought in the Slayer Tower with Priest in Peril done (the plan makes Drezel's barrier talk, then passes
 // the barrier); with the barrier shut the plan ends `plan requires ...` there, as Turael takes back none of his own kinds.
-// Melee training: Attack to 99, then Strength, then Defence (lib/slayer/rules.ts trainSkill).
+// Melee training: Attack to 60, Strength to 99, then Attack, then Defence (lib/slayer/rules.ts trainSkill).
 // Monkeys are fought on Karamja beside the volcano's road: the Port Sarim boat (Captain Tobias, 30 coins), the gangplank at Musa Point, back by the
 // customs officer (30 coins; Karamja has no bank, so the restock carries both fares). See plans/slayer-chaeldar.ts.
 // Burthorpe has no bank: fish come from Falador West.

@@ -292,8 +292,11 @@ describe('choosing the phase', () => {
         }
     });
 
-    test('the melee skill is Attack to 99, then Strength, then Defence; all three at 99 still fights', () => {
-        expect(skill({})).toBe('Attack');
+    test('the melee skill is Attack to 60, Strength to 99, then Attack, then Defence; all three at 99 still fights', () => {
+        expect(skill({ Attack: 59, Strength: 1 })).toBe('Attack');
+        expect(skill({ Attack: 60, Strength: 98 })).toBe('Strength');
+        expect(skill({ Attack: 86, Strength: 85 })).toBe('Strength');
+        expect(skill({ Attack: 98, Strength: 99 })).toBe('Attack');
         expect(skill({ Attack: 99 })).toBe('Strength');
         expect(skill({ Attack: 99, Strength: 99 })).toBe('Defence');
         expect(skill({ Attack: 99, Strength: 99, Defence: 99 })).toBe('Strength');
