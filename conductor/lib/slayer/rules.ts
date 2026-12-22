@@ -5,7 +5,7 @@
 import { attackers, isAttacked, recentlyHit } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
-import { FISH } from '../food';
+import { FISH, fishForHp } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt, poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
@@ -113,25 +113,25 @@ export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
 const REROLL_FOOD = 4;
 /**
- * Fish eaten a kill at a flicked fight at 100 ms. At 200 ms with every switch landing hellhounds need almost none, so it is
- * a ceiling on what a departure tops up for, not a floor; `minFood` is the floor. Only the infernal mages' figure is
- * reproduced from the run logs; docs/slayer-rate.md ("Fish a kill") has each beside what the logs give.
+ * Fish HP eaten a kill at a flicked fight at 100 ms. At 200 ms with every switch landing hellhounds need almost none, so it
+ * is a ceiling on what a departure tops up for, not a floor; `minFood` is the floor. Trolls, hellhounds and infernal mages
+ * are from the run logs, fire giants and cave crawlers above them; docs/slayer-rate.md ("Fish a kill") has each.
  */
-const FISH_PER_KILL: Partial<Record<string, number>> = {
-    trolls: 2.2,
-    hellhounds: 0.55,
-    'infernal mages': 0.49,
-    'fire giants': 0.26,
-    'cave crawlers': 0.22,
+const HP_PER_KILL: Partial<Record<string, number>> = {
+    trolls: 32.6,
+    hellhounds: 7.9,
+    'infernal mages': 6.9,
+    'fire giants': 4.4,
+    'cave crawlers': 2.8,
 };
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
 const TOPUP_MIN_SHORT = 4;
 /**
- * The fish to set out with, at most `reach` (what the pack takes): a flicked fight those its kills left eat, never under the
- * spot's `floor`; an unflicked one all the pack takes.
+ * The fish to set out with, at most `reach` (what the pack takes): a flicked fight enough for the `hp` its kills left eat,
+ * in the fish held and banked, never under the spot's `floor`; an unflicked one all the pack takes.
  */
-export const fishToSetOut = (kills: number, perKill: number, floor: number, reach: number, flicked: boolean) =>
-    flicked ? Math.max(floor, Math.min(reach, Math.ceil(perKill * kills))) : reach;
+export const fishToSetOut = (v: PlanView, hp: number, floor: number, reach: number, flicked: boolean) =>
+    flicked ? Math.max(floor, Math.min(reach, fishForHp(v, hp))) : reach;
 /** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
 const FLICK_MIN_FOOD = 4;
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
@@ -848,7 +848,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const flicked = flickReady(s.attack, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
-        const want = fishToSetOut(v.slayer!.left, FISH_PER_KILL[s.key] ?? 0, minFood(s, v), reach, flicked);
+        const hp = (HP_PER_KILL[s.key] ?? 0) * v.slayer!.left;
+        const want = fishToSetOut(v, hp, minFood(s, v), reach, flicked);
         const short = flicked ? TOPUP_MIN_SHORT : 1;
         if (n < minFood(s, v) || want - n < short || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);

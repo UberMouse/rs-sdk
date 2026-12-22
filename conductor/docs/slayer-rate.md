@@ -9,11 +9,11 @@ copies of conductor4's save) and a method-skeptic's challenge of the first draft
 **About 94k XP a game hour on main now, and about 100k with super potions. Nothing here shows 115.5k or 125k.** These are a model checked against the recordings,
 not a whole-plan run on the new code:
 
-| Plan | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, less the 2.6% the model reads high |
-|---|---:|---:|---:|
-| Old flick | 101.0k | 89k | 87k |
-| New flick (on main) | 92.8k | 97k | 94k |
-| New flick and super potions | 87.4k | 103k | 100k |
+| Plan                        | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, less the 2.6% the model reads high |
+| --------------------------- | ---------------------: | -----------: | ---------------------------------------: |
+| Old flick                   |                 101.0k |          89k |                                      87k |
+| New flick (on main)         |                  92.8k |          97k |                                      94k |
+| New flick and super potions |                  87.4k |         103k |                                     100k |
 
 The check (M): conductor4 made **86.6k an hour over 86,680 in-phase ticks**, Slayer 71 to 97 (833,760 XP, failed phases and rerolls in, gaps between runs out),
 nearly all of it on the old flick, where the model reads 88.9k for the same levels. The 75-77k quoted before is the first 51,729 of those ticks,
@@ -29,18 +29,18 @@ The Tower's second floor is 4.7% of tasks in all (abyssal 1.9, nechryael 1.4, ga
 
 Fights in the first 65,498 in-phase ticks of those runs, 605,540 Slayer XP (M):
 
-| Kind | Kills | Ticks/kill | XP/tick |
-|---|---:|---:|---:|
-| Lesser demon | 314 | 47.9 | 16.5 |
-| Cockatrice | 115 | 23.2 | 15.9 |
-| Basilisk | 66 | 47.9 | 15.6 |
-| Pyrefiend | 56 | 30.3 | 14.8 |
-| Black demon | 85 | 122.7 | 12.8 |
-| Baby blue dragon | 82 | 49.0 | 10.2 |
-| Cave crawler | 68 | 22.0 | 10.0 |
-| Hellhound, begun at 0 prayer points | 13 | 179.2 | 6.5 |
-| Rockslug | 67 | 62.7 | 4.3 |
-| Turael (spiders, monkeys, dwarves) | 194 | 31.1 | 2.6 |
+| Kind                                | Kills | Ticks/kill | XP/tick |
+| ----------------------------------- | ----: | ---------: | ------: |
+| Lesser demon                        |   314 |       47.9 |    16.5 |
+| Cockatrice                          |   115 |       23.2 |    15.9 |
+| Basilisk                            |    66 |       47.9 |    15.6 |
+| Pyrefiend                           |    56 |       30.3 |    14.8 |
+| Black demon                         |    85 |      122.7 |    12.8 |
+| Baby blue dragon                    |    82 |       49.0 |    10.2 |
+| Cave crawler                        |    68 |       22.0 |    10.0 |
+| Hellhound, begun at 0 prayer points |    13 |      179.2 |     6.5 |
+| Rockslug                            |    67 |       62.7 |     4.3 |
+| Turael (spiders, monkeys, dwarves)  |   194 |       31.1 |     2.6 |
 
 Phases outside fights: assign 4,301 (19 x 226), via 2,137 (13 x 164), reroll 1,636 (5 x 327), boats 1,436, restock 1,209 (8 x 151),
 leave Zanaris 576, settle and finish 664, failed phases 1,623. A Turael reroll costs far more than its trip: 15% of the ticks for 2.8% of the XP
@@ -48,21 +48,21 @@ leave Zanaris 576, settle and finish 664, failed phases 1,623. A Turael reroll c
 
 Remeasured on `c5slay` (M), old flick unless it says new:
 
-| Kind | Kills | Ticks/kill | Was taken to be |
-|---|---:|---:|---:|
-| Fire giants, Brimhaven's first layer | 17 | 94 (58 on the giant, 9 on wild dogs, 26 between fights) | 137, a 3-kill sample |
-| Hellhounds, points up | 29 and 22 | 86 and 92 | 179 |
-| Hellhounds, points up, new flick | 52 | 78 | |
+| Kind                                 |     Kills |                                              Ticks/kill |      Was taken to be |
+| ------------------------------------ | --------: | ------------------------------------------------------: | -------------------: |
+| Fire giants, Brimhaven's first layer |        17 | 94 (58 on the giant, 9 on wild dogs, 26 between fights) | 137, a 3-kill sample |
+| Hellhounds, points up                | 29 and 22 |                                               86 and 92 |                  179 |
+| Hellhounds, points up, new flick     |        52 |                                                      78 |                      |
 
 ### Potions: 55 hellhounds from one save, new flick, one run each (M)
 
-| | No potions | Super attack + super strength |
-|---|---:|---:|
-| Ticks for the run, bank trip included | 5,105 | 4,817 (-5.6%) |
-| Ticks from one kill to the next, ± standard error | 77.6 ± 3.1 | 71.4 ± 3.2 |
-| Hits landed | 501 | 467 |
-| XP per landed hit | 12.9 | 13.8 |
-| Fish eaten | 22 | 20 |
+|                                                   | No potions | Super attack + super strength |
+| ------------------------------------------------- | ---------: | ----------------------------: |
+| Ticks for the run, bank trip included             |      5,105 |                 4,817 (-5.6%) |
+| Ticks from one kill to the next, ± standard error | 77.6 ± 3.1 |                    71.4 ± 3.2 |
+| Hits landed                                       |        501 |                           467 |
+| XP per landed hit                                 |       12.9 |                          13.8 |
+| Fish eaten                                        |         22 |                            20 |
 
 The kill times alone do not separate (6.2 ± 4.5), but the hits do: fewer and harder, by 7%, as the hit formula says for the boost held (+11 on average, of 19).
 The boost is not higher because a dose waits for a gap between two kills, and with the new flick hellhounds leave few: one dose came 1,400 ticks late.
@@ -70,10 +70,10 @@ Drinking inside the fight would hold about +14 and is worth some 2% more (model)
 
 ### Prayer refill: 30 hellhounds begun at 0 points (M, old flick, one run each)
 
-| | Before | Refill (on main, e9ee90f5f) |
-|---|---:|---:|
-| Ticks | 4,349, provisional: the machine was overloaded | 2,790, altar trip included |
-| Outcome | two more bank trips, then died | 9 fish eaten, alive |
+|         |                                         Before | Refill (on main, e9ee90f5f) |
+| ------- | ---------------------------------------------: | --------------------------: |
+| Ticks   | 4,349, provisional: the machine was overloaded |  2,790, altar trip included |
+| Outcome |                 two more bank trips, then died |         9 fish eaten, alive |
 
 ## conductor5, Slayer 1 to 90, whole plan (2026-12-22, 100 ms ticks)
 
@@ -83,21 +83,21 @@ against 200-400 ms, so the fight rates read a little low. 1 to 90: 535,100 Slaye
 
 A monster's ticks run from its assignment to the next one, so travel, restocks and deaths are in them.
 
-| Monster | Ticks | Slayer XP | XP/tick overall | XP/tick in fights |
-|---|---:|---:|---:|---:|
-| Hellhounds | 23,838 | 207,640 | 8.7 | 10.4 |
-| Trolls (a Thrower Troll follows and holds single combat) | 7,155 | 34,450 | 4.8 | 6.6 |
-| Fire giants | 6,978 | 81,030 | 11.6 | 13.3 |
-| Cave crawlers | 6,022 | 27,280 | 4.5 | 11.5 |
-| Infernal mages | 5,756 | 45,600 | 7.9 | 14.3 |
-| Pyrefiends | 5,341 | 66,150 | 12.4 | 14.9 |
-| Blue dragons | 3,756 | 30,000 | 8.0 | 10.7 |
-| Bears | 3,359 | 14,750 | 4.4 | 4.7 |
-| Crawling hands | 2,314 | 11,840 | 5.1 | - |
-| Monkeys | 1,933 | 2,100 | 1.1 | 1.9 |
-| Dwarves | 1,097 | 6,560 | 6.0 | - |
-| Ghosts | 1,031 | 6,000 | 5.8 | - |
-| Goblins | 902 | 1,100 | 1.2 | - |
+| Monster                                                  |  Ticks | Slayer XP | XP/tick overall | XP/tick in fights |
+| -------------------------------------------------------- | -----: | --------: | --------------: | ----------------: |
+| Hellhounds                                               | 23,838 |   207,640 |             8.7 |              10.4 |
+| Trolls (a Thrower Troll follows and holds single combat) |  7,155 |    34,450 |             4.8 |               6.6 |
+| Fire giants                                              |  6,978 |    81,030 |            11.6 |              13.3 |
+| Cave crawlers                                            |  6,022 |    27,280 |             4.5 |              11.5 |
+| Infernal mages                                           |  5,756 |    45,600 |             7.9 |              14.3 |
+| Pyrefiends                                               |  5,341 |    66,150 |            12.4 |              14.9 |
+| Blue dragons                                             |  3,756 |    30,000 |             8.0 |              10.7 |
+| Bears                                                    |  3,359 |    14,750 |             4.4 |               4.7 |
+| Crawling hands                                           |  2,314 |    11,840 |             5.1 |                 - |
+| Monkeys                                                  |  1,933 |     2,100 |             1.1 |               1.9 |
+| Dwarves                                                  |  1,097 |     6,560 |             6.0 |                 - |
+| Ghosts                                                   |  1,031 |     6,000 |             5.8 |                 - |
+| Goblins                                                  |    902 |     1,100 |             1.2 |                 - |
 
 Where the ticks went, 1 to 90 (these overlap the table): low-rate monsters taken ~7,300; assignment and reroll travel ~6,260; death and rebuild ~8,100; flee legs and a
 finishing loop on dead wild dogs ~4,700; restocks ~3,000.
@@ -106,14 +106,14 @@ finishing loop on dead wild dogs ~4,700; restocks ~3,000.
 
 A `slayer-chaeldar` draft reached 94 in 18,996 ticks: 171,240 Slayer XP, **9.0 a tick (81k a game hour)**, 10.6 in fights, no death. One run.
 
-| Task | XP/tick whole task | XP/tick in fights |
-|---|---:|---:|
-| Hellhounds | 11.4 | 12.6 |
-| Pyrefiends | 10.3 | 14.7 |
-| Blue dragons (babies) | 10.0 | 10.6 |
-| Ghosts (reroll) | 6.6 | 9.6 |
-| Bears (reroll) | 4.5 | 5.3 |
-| Goblins (reroll) | 1.6 | 2.3 |
+| Task                  | XP/tick whole task | XP/tick in fights |
+| --------------------- | -----------------: | ----------------: |
+| Hellhounds            |               11.4 |              12.6 |
+| Pyrefiends            |               10.3 |              14.7 |
+| Blue dragons (babies) |               10.0 |              10.6 |
+| Ghosts (reroll)       |                6.6 |               9.6 |
+| Bears (reroll)        |                4.5 |               5.3 |
+| Goblins (reroll)      |                1.6 |               2.3 |
 
 2,855 ticks were outside fights: five assignments at Chaeldar 883, six restocks 658, three Turael rerolls 435, two walks to the pyrefiends 401, leaving Zanaris
 six times 163, the rest about 315. The three rerolls were abyssal demons (the Tower's second floor, not fought), basilisks (no
@@ -130,17 +130,17 @@ Mirror shield owned) and fire giants (72 coins, too few for the Brimhaven way in
 
 ## Ranking (ticks saved over 1 to 99, each alone, model unless marked)
 
-| # | Fix | Saves | State |
-|---|---|---:|---|
-| 1 | Flick fix (swing 6.73 to 5.95) | 8.2k | **on main** |
-| 2 | Pray before a fight begun without points | 0 normally, up to 8.5k if every hellhound task began at 0 | **on main**; a death avoided |
-| 3 | Attack and Strength potions, drunk between kills | 5.4k super, at the boost measured | **built**, branch `slayer-rate`; Super strength needs limpwurt roots |
-| 4 | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) | at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials. The two weapon swaps each cost no attack tick (`equip.rs2`), but the price (~1.8k ticks, model) eats the gain over the Dragon longsword's own special (0.7k) |
-| 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 1.0k at the 100 ticks a kill measured, nothing past ~108 | not built: not worth fetching a Dragonfire shield for Slayer alone. With one already owned, the ~128 blue dragon kills of 1 to 99 also pay ~230k Prayer XP (1,800 a bone) and a hide each. M: 32 kills in 3,213 ticks, bone buried and hide taken, conductor4w6, another bot in the room |
-| 6 | Overhead per task, 100 ticks less | 2-3k | the shed walk is not it: 177 tiles is the shortest way from the teleport landing (88 ticks, 108 taken) |
-| 7 | Amulet of power | 2.5k | dropped for now: no shop stocks one, and the enchant's cosmic rune is a rare drop |
-| 8 | Fire giants at another spot | 1-2k | the Waterfall Dungeon has 10 spawns and no dogs, but needs Glarial's amulet and a rope in, with no walker route |
-| 9 | Tower floor 2; bronze dragons; Turael spots | 0.9-1.4k each | not built; floor 2 has cost deaths |
+| #   | Fix                                                                                             |                                                     Saves | State                                                                                                                                                                                                                                                                                    |
+| --- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Flick fix (swing 6.73 to 5.95)                                                                  |                                                      8.2k | **on main**                                                                                                                                                                                                                                                                              |
+| 2   | Pray before a fight begun without points                                                        | 0 normally, up to 8.5k if every hellhound task began at 0 | **on main**; a death avoided                                                                                                                                                                                                                                                             |
+| 3   | Attack and Strength potions, drunk between kills                                                |                         5.4k super, at the boost measured | **built**, branch `slayer-rate`; Super strength needs limpwurt roots                                                                                                                                                                                                                     |
+| 4   | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) |                                              at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials. The two weapon swaps each cost no attack tick (`equip.rs2`), but the price (~1.8k ticks, model) eats the gain over the Dragon longsword's own special (0.7k)                                                                   |
+| 5   | Adult blue dragons instead of babies (1,050 XP against 510)                                     |  1.0k at the 100 ticks a kill measured, nothing past ~108 | not built: not worth fetching a Dragonfire shield for Slayer alone. With one already owned, the ~128 blue dragon kills of 1 to 99 also pay ~230k Prayer XP (1,800 a bone) and a hide each. M: 32 kills in 3,213 ticks, bone buried and hide taken, conductor4w6, another bot in the room |
+| 6   | Overhead per task, 100 ticks less                                                               |                                                      2-3k | the shed walk is not it: 177 tiles is the shortest way from the teleport landing (88 ticks, 108 taken)                                                                                                                                                                                   |
+| 7   | Amulet of power                                                                                 |                                                      2.5k | dropped for now: no shop stocks one, and the enchant's cosmic rune is a rare drop                                                                                                                                                                                                        |
+| 8   | Fire giants at another spot                                                                     |                                                      1-2k | the Waterfall Dungeon has 10 spawns and no dogs, but needs Glarial's amulet and a rope in, with no walker route                                                                                                                                                                          |
+| 9   | Tower floor 2; bronze dragons; Turael spots                                                     |                                             0.9-1.4k each | not built; floor 2 has cost deaths                                                                                                                                                                                                                                                       |
 
 ### Potion supply
 
@@ -157,22 +157,25 @@ A dose lasts about 1,000 ticks when drunk again at half the boost, so ~70,000 fi
   needs the XP. Past 99 Herblore it is the whole 160.
 - The route has no hill giant leg worth the name (only `magic-blast-giants`, 1,304 ticks), so they are not a supply.
 
-### Fish a kill (`FISH_PER_KILL`, lib/slayer/rules.ts)
+### Fish a kill (`HP_PER_KILL`, lib/slayer/rules.ts)
 
-The values the code holds were given to the change that added it as "measured at 100 ms"; the script that made them is not
-kept. Re-derived from conductor5's 16 `slayer-chaeldar` run logs (`conductor/runs/conductor5/*-plan-slayer-chaeldar.ndjson`,
-2026-12-21/22, 100 ms): fish gone from the pack in every phase run of a task (bank and shop runs left out, so flees and walks
-count) over the fight runs' `diagnostics.kills`. Worst is the highest single fight run of 10 kills or more.
+The code counts HP, and turns it into fish with the ones held and banked (`fishForHp`, lib/food.ts). The fish-a-kill values
+first given to the change that added it as "measured at 100 ms" were from a script that is not kept. Re-derived from
+conductor5's 16 `slayer-chaeldar` run logs (`conductor/runs/conductor5/*-plan-slayer-chaeldar.ndjson`, 2026-12-21/22,
+100 ms): fish gone from the pack in every phase run of a task (bank and shop runs left out, so flees and walks count) over
+the fight runs' `diagnostics.kills`. HP is each fish at its own heal (Shark 20, Swordfish 14, Tuna 10, the only kinds
+eaten). Worst is the highest single fight run of 10 kills or more.
 
-| Task | In the code | Logs: fish / kills | Logs: a kill | Worst fight run |
-|---|---:|---:|---:|---:|
-| Trolls | 2.2 | 82 / 33 | 2.49 | - (no run of 10 kills that ate much: most was eaten in runs with no kill) |
-| Hellhounds | 0.55 | 194 / 264 | 0.73 | 1.07 |
-| Infernal mages | 0.49 | 38 / 78 | 0.49 | 0.31 |
-| Fire giants | 0.26 | 19 / 87 | 0.22 | 0.21 |
-| Cave crawlers | 0.22 | 20 / 126 | 0.16 | 0.24 |
+| Task           | In the code, HP a kill | Logs: fish / kills | Logs: fish a kill | Logs: HP a kill |                                              Worst fight run, fish a kill |
+| -------------- | ---------------------: | -----------------: | ----------------: | --------------: | ------------------------------------------------------------------------: |
+| Trolls         |                   32.6 |            82 / 33 |              2.49 |            32.6 | - (no run of 10 kills that ate much: most was eaten in runs with no kill) |
+| Hellhounds     |                    7.9 |          194 / 264 |              0.73 |             7.9 |                                                                      1.07 |
+| Infernal mages |                    6.9 |            38 / 78 |              0.49 |             6.8 |                                                                      0.31 |
+| Fire giants    |                    4.4 |            19 / 87 |              0.22 |             3.7 |                                                                      0.21 |
+| Cave crawlers  |                    2.8 |           20 / 126 |              0.16 |             2.0 |                                                                      0.24 |
 
-Pyrefiends: 6 / 226, so none listed. Only the infernal mages' figure matches; do not quote the others as measured here.
+Fire giants and cave crawlers keep the first values (0.26 and 0.22 fish a kill), above the logs, converted at the mean heal
+of the fish the logs show eaten there (16.8 and 12.6). Pyrefiends: 6 / 226, so none listed.
 
 ### Waits at the end of a fight
 

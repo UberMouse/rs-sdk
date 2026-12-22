@@ -2684,16 +2684,23 @@ describe('leaving under attack, through the plan runner', () => {
     });
 });
 
+/** A view with an empty pack and a bank of one kind of fish. */
+const fishBank = (name: string) => view({ fish: 0, bankFish: 0, bankItems: { [name]: 200 } });
+
 describe('setting out with the fish the kills eat', () => {
-    // kills left, fish a kill, the spot's floor, what the pack takes, flicked -> fish to set out with
+    // HP the kills eat, Lobsters (12) in the pack, the spot's floor, what the pack takes, flicked -> fish to set out with
     test.each([
-        ['hellhounds, a whole task', 60, 0.55, 4, 24, true, 24],
-        ['hellhounds, a few left', 10, 0.55, 4, 24, true, 6],
-        ['the floor holds for a monster that eats nothing', 70, 0, 4, 24, true, 4],
-        ['the floor holds over a short tail', 3, 0.26, 4, 24, true, 4],
-        ['unflicked: all the pack takes', 3, 0, 5, 16, false, 16],
-    ] as const)('%s', (_, kills, rate, floor, reach, flicked, want) => {
-        expect(fishToSetOut(kills, rate, floor, reach, flicked)).toBe(want);
+        ['hellhounds, a whole task', 474, 4, 4, 24, true, 24],
+        ['hellhounds, a few left', 79, 4, 4, 24, true, 7],
+        ['the floor holds for a monster that eats nothing', 0, 2, 4, 24, true, 4],
+        ['the floor holds over a short tail', 13, 0, 4, 24, true, 4],
+        ['unflicked: all the pack takes', 0, 0, 5, 16, false, 16],
+    ] as const)('%s', (_, hp, held, floor, reach, flicked, want) => {
+        expect(fishToSetOut(view({ fish: held, bankFish: 200 }), hp, floor, reach, flicked)).toBe(want);
+    });
+    test('the weaker the banked fish, the more of them the same kills take', () => {
+        expect(fishToSetOut(fishBank('Shark'), 158, 4, 24, true)).toBe(8);
+        expect(fishToSetOut(fishBank('Trout'), 158, 4, 24, true)).toBe(23);
     });
 
     const HOUNDS = {
@@ -2712,6 +2719,11 @@ describe('setting out with the fish the kills eat', () => {
     test('a fish or two short is no trip, nor is one made from beyond the walk-in', () => {
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 21 }))).not.toBe('topup');
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, at: [2946, 3368] }))).not.toBe('topup');
+    });
+    test('10 Lobsters and 20 kills left: a trip for Trout, none for Sharks', () => {
+        const short = { ...HOUNDS, fish: 10, kills: 20, bankFish: 0 };
+        expect(chosen(chaeldar, view({ ...short, bankItems: { Trout: 200 } }))).toBe('topup');
+        expect(chosen(chaeldar, view({ ...short, bankItems: { Shark: 200 } }))).not.toBe('topup');
     });
     test('enough for the kills left, or an empty bank, means no trip', () => {
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 6, kills: 10 }))).not.toBe('topup');
