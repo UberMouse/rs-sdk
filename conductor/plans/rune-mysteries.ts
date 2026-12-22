@@ -9,7 +9,7 @@
 // Waterfall has begun.
 // Dialog texts from server/content/scripts/areas/{area_lumbridge/duke_horacio,area_wizard_tower/sedridor,area_varrock/aubury}.rs2.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { bank, inv, questSteps, ran, raw, staged, talk, upTo, who } from '@conductor/plans/lib/quest-steps';
+import { bank, inv, questSteps, ran, raw, staged, started, talk, upTo, who } from '@conductor/plans/lib/quest-steps';
 import shop from '@conductor/tasks/shop';
 
 // The NPC names are unanchored patterns, as the plan always matched them.
@@ -57,6 +57,11 @@ export default questSteps('runemysteries', {
         talk('aubury-package', aubury, pkg.some, { ch: ['sent here with a package'] }),
         talk('sedridor-talisman', sedridor, ['Air talisman', ran('sedridor-talisman').none], {
             ch: ['looking for the head wizard', 'Ok, here you are', 'Yes, certainly'],
+        }),
+        // Begun with nothing in hand: a restart forgot aubury-package and he holds the notes, or the notes were lost and he has
+        // duplicates. At any other stage he opens his shop menu and the talk fails: the Duke is asked then.
+        talk('aubury-again', aubury, [started('runemysteries'), '!Air talisman', ran('aubury-again').lt(2)], {
+            skip: 3,
         }),
         talk('duke', duke, { ch: ['quests for me', 'Sure, no problem'] }),
     ],
