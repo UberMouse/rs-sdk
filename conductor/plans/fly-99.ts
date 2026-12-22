@@ -47,11 +47,11 @@ const cook = (name: string, food: string, level: number) =>
         { name, when: v => !cookingDone(v) && v.level('Cooking') >= level && v.inv(food) > 0, onFail: 'continue' },
     );
 const dropOf = (name: string, item: string, when: (v: PlanView) => boolean) =>
-    phase(
-        items,
-        { drop: [{ item: `^${item}$` }] },
-        { name, when: v => v.inv(item) > 0 && when(v), onFail: 'continue' },
-    );
+    phase(items, v => ({ drop: [{ item: `^${item}$`, count: Math.max(1, v.inv(item)) }] }), {
+        name,
+        when: v => v.inv(item) > 0 && when(v),
+        onFail: 'continue',
+    });
 
 export default definePlan({
     name: 'fly-99',
