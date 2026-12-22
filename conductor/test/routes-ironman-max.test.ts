@@ -8,12 +8,13 @@ import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
 import alch from '../plans/alch-platebodies';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
-import { goutweedHp, naturesWanted, oreNeed, runecraftRunes, slayerHp } from '../plans/lib/ironman';
+import { goutweedHp, MELEE_WEAPON, naturesWanted, oreNeed, runecraftRunes, slayerHp } from '../plans/lib/ironman';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
 import slayerSupplies from '../plans/slayer-supplies';
 import bodyTalisman from '../plans/body-talisman';
+import { MELEE_WEAPONS } from '../plans/lib/view';
 import { type World, world } from './world';
 
 const SKILLS = [
@@ -285,6 +286,18 @@ describe('gathering plans', () => {
     test('body-talisman banks without food and kills guards with it', () => {
         expect(picks(bodyTalisman, afterPart5())[0]).toBe('bank');
         expect(picks(bodyTalisman, afterPart5().inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
+    });
+    test('body-talisman takes one banked melee weapon when a staff is left worn, food held or not', () => {
+        const worn = afterPart5().inv('Tuna', 8, { id: 361 }).equipment({ name: 'Staff of fire', id: 1387 });
+        expect(picks(bodyTalisman, worn)[0]).toBe('bank');
+        const { params } = bodyTalisman.phases[0]!;
+        const p = (typeof params === 'function' ? params(view(worn)) : params) as {
+            withdraw: { item: string; fillTo?: { items: string[]; count: number } }[];
+        };
+        const weapons = p.withdraw.filter(w => w.fillTo?.count === 1);
+        expect(weapons[0]!.item).toBe(MELEE_WEAPON.name);
+        expect(weapons.map(w => w.item)).toEqual(MELEE_WEAPONS);
+        expect(picks(bodyTalisman, worn.inv('Dragon longsword', 1, { id: 1305 }))[0]).toBe('guards');
     });
     test('plague-kit fetches first, then shops for what is short', () => {
         expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');

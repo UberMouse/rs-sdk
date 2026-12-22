@@ -53,7 +53,10 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
     definePlan({
         name,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
-        description: 'Knights of Ardougne with banked fish, the weakest first; coins banked at Ardougne South',
+        description:
+            'Knights of Ardougne with banked fish, the weakest first; coins banked at Ardougne South. With Magic 55 and a ' +
+            'Staff of fire (worn, and left on) it High Alchs banked Yew longbows and Iron platebodies in the stuns, using ' +
+            'banked Nature runes',
         until: v => banked(v) >= target,
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
@@ -78,15 +81,17 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                     when: v => nearArdougne(v) && banked(v) < target && total(v) >= target && v.inv('Coins') > 0,
                 },
             ),
+            // The fish go too, or a pack full of them has nothing to deposit; restock takes them back.
             phase(
                 bank,
-                { area: bankArea, deposit: [], depositAllExcept: [...FOOD, ...ALCH_KIT] },
+                { area: bankArea, deposit: [], depositAllExcept: ALCH_KIT },
                 { name: 'clear-pack', when: v => nearArdougne(v) && coinsLost(v) },
             ),
-            // Once a run: the staff first, as notes are taken for a whole visit.
+            // Once a run: the staff first, as notes are taken for a whole visit. Both visits bank the fish too, so a
+            // pack full of them still has room for the notes, the runes and the coins; restock takes them back.
             phase(
                 bank,
-                { area: bankArea, depositAllExcept: FOOD, withdraw: [upTo(STAFF, 1)], wear: [STAFF] },
+                { area: bankArea, depositAllExcept: [], withdraw: [upTo(STAFF, 1)], wear: [STAFF] },
                 {
                     name: 'take-staff',
                     optionalItems: [STAFF],
@@ -102,7 +107,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                 bank,
                 v => ({
                     area: bankArea,
-                    depositAllExcept: FOOD,
+                    depositAllExcept: [],
                     withdraw: [
                         ...ALCHS.map(a => ({ ...upTo(a.item, 10_000), ids: [a.id] })),
                         upTo(NATURE, alchsBanked(v)),

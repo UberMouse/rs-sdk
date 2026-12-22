@@ -2,22 +2,14 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
 import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { has } from '@conductor/plans/lib/view';
+import { has, MELEE_WEAPONS } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 
 /** Velrak's cell: the door at (2931,9690) shuts behind the bot, and the talk leaves it on the cell side. */
 export const inCell = (v: { x: number; z: number }) => v.x >= 2929 && v.x <= 2934 && v.z >= 9680 && v.z <= 9689;
 
-/** Jailer weapons, best first: the fight takes the first one held or worn, else whatever is wielded. */
-const WEAPONS = [
-    'Dragon longsword',
-    'Rune scimitar',
-    'Adamant longsword',
-    'Adamant scimitar',
-    'Mithril scimitar',
-    'Steel scimitar',
-];
-const bestWeapon = (v: PlanView) => WEAPONS.find(w => v.held(new RegExp(`^${w}$`, 'i')) > 0);
+/** The fight takes the first weapon held or worn, else whatever is wielded. */
+const bestWeapon = (v: PlanView) => MELEE_WEAPONS.find(w => v.held(new RegExp(`^${w}$`, 'i')) > 0);
 
 export default definePlan({
     name: 'dusty-key',

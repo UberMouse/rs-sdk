@@ -387,6 +387,19 @@ describe('thieving: an alch inside the stun', () => {
         }
     });
 
+    test('a stun step held up past the point where the cast would end with the stun sends none', async () => {
+        const t = caster(['caught', 'success']);
+        // A dialog over the start of the stun: the guard clears it inside the step's wait, which ends late.
+        const r = await simulate(thieving, {
+            params: { ...PARAMS, alch: [BOW] },
+            timeline: kit(5).series(40, (w, i) => (i >= 4 && i <= 10 ? w.dialog({ text: 'Well done.' }) : w)),
+            react: t.react,
+            stops: xp(8),
+        });
+        expect(r.sends.filter(s => s === PICK)).toHaveLength(2);
+        expect(t.casts).toEqual([]);
+    });
+
     test('casts that use nothing up end the alching after three, not the run', async () => {
         const t = caster(['caught', 'caught', 'caught', 'caught', 'caught', 'success'], false);
         const r = await run(t, kit(5));

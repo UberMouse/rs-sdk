@@ -94,6 +94,7 @@ describe('knight-coins: alchs in the stuns', () => {
                     ? (o.food ?? 5)
                     : ((o.pack ?? []) as (typeof NOTES)[]).filter(i => i.name === n).reduce((a, i) => a + i.count, 0),
             worn: () => (o.worn ? 1 : 0),
+            full: (o.pack?.length ?? 0) >= 28,
             level: () => o.magic ?? 70,
             questDone: () => true,
         }) as unknown as PlanView;
@@ -126,6 +127,19 @@ describe('knight-coins: alchs in the stuns', () => {
             ...[noRunes, noStaff, noBows].map(bank => stock({ bank })),
         ])
             expect(names(plan, v)[0]).toBe('thieving');
+    });
+
+    test('a pack full of fish is banked with everything else, leaving room for the runes and coins', () => {
+        for (const held of [27, 28]) {
+            const pack = Array.from({ length: held }, (_, slot) => ({ id: 373, name: 'Swordfish', count: 1, slot }));
+            const full = { bank: banked, pack, food: held };
+            const first = stock(full);
+            // With 28 and no Coins stack the pack is cleared first, and the fish must be among what goes.
+            expect(names(plan, first)[0]).toBe(held === 28 ? 'clear-pack' : 'take-staff');
+            if (held === 28) expect(paramsOf('clear-pack', first).depositAllExcept).not.toContain('Swordfish');
+            expect(paramsOf('take-staff', first).depositAllExcept).toEqual([]);
+            expect(paramsOf('take-alchs', stock({ ...full, worn: true })).depositAllExcept).toEqual([]);
+        }
     });
 
     test('a restock keeps the notes and runes, and leaves their slots and one for the coins', () => {
