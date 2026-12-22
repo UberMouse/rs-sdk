@@ -29,7 +29,10 @@ const DUKE_PAGES: Page[] = [
     null,
 ];
 const clicks = (r: Simulation) =>
-    r.driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickDialogOption');
+    r.driver.commands.filter(
+        // pages' own clicks: the continues sent ahead with them are not pages answered
+        c => c.type === 'send' && c.action.type === 'clickDialogOption' && !c.action.ahead,
+    );
 /** The world index of each NPC an op went to. */
 const talkedTo = (r: Simulation) =>
     r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []));
@@ -533,7 +536,7 @@ describe('talk: guards', () => {
         const script = dialogScript(DUKE_PAGES);
         const r = await simulate(talk, {
             params: dukeParams,
-            timeline: castle.inv('Shrimps', 1).series(60, (w, i) => w.player({ hp: i >= 6 && i < 9 ? 3 : 10 })),
+            timeline: castle.inv('Shrimps', 1).series(60, (w, i) => w.player({ hp: i >= 3 && i < 6 ? 3 : 10 })),
             react: orConsume(script.react),
         });
         expect(r.result.status).toBe('done');

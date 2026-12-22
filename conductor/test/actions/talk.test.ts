@@ -26,8 +26,8 @@ const run = async (pages: Page[], choices: RegExp[], progress: TalkProgress = { 
     });
     return { ...r, progress };
 };
-const clickIndexes = (sends: { type: string; optionIndex?: number }[]) =>
-    sends.filter(s => s.type === 'clickDialogOption').map(s => s.optionIndex);
+const clickIndexes = (sends: { type: string; optionIndex?: number; ahead?: boolean }[]) =>
+    sends.filter(s => s.type === 'clickDialogOption' && !s.ahead).map(s => s.optionIndex);
 
 const page = (i: number, tick: number) =>
     base
