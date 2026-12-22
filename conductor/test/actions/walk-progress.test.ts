@@ -110,7 +110,7 @@ describe('a walk with no net progress', () => {
         const { results, driver } = await walkAll(start(A), scripted(route), 400);
         expect(results[results.length - 1]!.ok).toBe(true);
         expect(driver.state().tick).toBeGreaterThan(NO_PROGRESS_TICKS);
-    }, 30_000);
+    }, 120_000);
 
     test('a route that changes plane is progress, however far the stairs lead from the target', async () => {
         // The castle's stairs to the first floor, the bot far from the target and stalled on the ground floor for

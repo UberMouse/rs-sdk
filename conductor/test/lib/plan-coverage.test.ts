@@ -192,4 +192,4 @@ test('the coverage checks run over every promoted plan without throwing', async 
         }
     }
     console.log(`coverage warnings over the promoted plans: ${found.length}\n${found.join('\n')}`);
-}, 30_000); // loads every promoted plan: ~5.4 s on a loaded machine, past the 5 s default
+}, 120_000); // loads every promoted plan: ~5.4 s on a loaded machine, past the 5 s default

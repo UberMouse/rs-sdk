@@ -196,7 +196,7 @@ describe.each([...PARTS, 'ironman'])('%s', async name => {
             expect(s.draft).toBeUndefined();
             if (s.plan) expect(existsSync(join(REPO_ROOT, 'conductor/plans', `${s.plan}.ts`))).toBe(true);
         }
-    }, 30_000); // lints every plan of the route: 10-11 s on a loaded machine, past the 5 s default
+    }, 120_000); // lints every plan of the route: 10 s alone, over 30 with seven suites beside it
 
     test('a check from a fresh account with an empty bank names the first leg as next', () => {
         const check = routeCheck(def, {

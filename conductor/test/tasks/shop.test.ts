@@ -1045,7 +1045,7 @@ describe('shop: a long trip', () => {
         expect(r.result.stepRuns).toEqual({ trade: 3, finish: 1 });
         expect(logged(r).some(m => m.endsWith('the step runs again for the rest'))).toBe(true);
         // About 900 scripted ticks under ~80 effect overlays: ~1.5 s, which a loaded machine can push past bun's 5 s.
-    }, 20_000);
+    }, 120_000);
 });
 
 describe('shop: purchases sent together', () => {
