@@ -80,18 +80,16 @@ export default defineRoute({
             maxTicks: 4_000,
         },
         {
+            // skipped without a poison banked; a leg of its own, as the amulet's may have nothing to do
+            name: 'poison-dagger',
+            plan: 'poison-dagger',
+            until: v => v.level('Slayer') >= 2 || !poisonWanted(v),
+            maxTicks: 1_000,
+        },
+        {
             // Beside the Shantay passes' shop, then on to Zanaris, where Chaeldar is.
             name: 'power-amulet',
             plan: 'power-amulet',
-            prep: [
-                {
-                    // skipped without a poison banked
-                    name: 'poison-dagger',
-                    plan: 'poison-dagger',
-                    until: v => v.level('Slayer') >= 2 || !poisonWanted(v),
-                    maxTicks: 1_000,
-                },
-            ],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average

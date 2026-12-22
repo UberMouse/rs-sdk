@@ -2,11 +2,12 @@
 // gives two Diamonds and two Gold bars, the Zanaris door man takes one Diamond a visit), a Ball of wool and Dommik's mould,
 // then the enchant. Its Cosmic rune no shop in reach stocks. The ghasts of part 5 drop two at 1/128 and the ghasts task picks
 // them up, about 4 routes in 5; without one the Otherworldly beings of Zanaris, beside Chaeldar, drop two at 5/128, about 26
-// kills or 900 ticks at 99s. The amulet is worth about 2,500 (conductor/tools/damage.ts).
+// kills or 900 ticks at 99s. The amulet is worth about 2,500 ticks of the
+// block (conductor/tools/damage.ts).
 import { FOODS, takeFish } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
-import { AMULET } from '@conductor/lib/slayer/rules';
+import { AMULET, prayerParams } from '@conductor/lib/slayer/rules';
 import { owned } from '@conductor/plans/lib/ironman';
 import { buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
@@ -50,13 +51,16 @@ const packed = (v: PlanView) =>
 /** The amulet lacks only the rune. */
 const runeless = (v: PlanView) => holds(v, STRUNG) && v.inv(COSMIC) === 0 && packed(v);
 
-/** No amulet yet, the levels to make one, and every piece held or banked (a bank not seen yet counts as having them). */
+/** No amulet yet, the levels to make one, and every need held or banked (a bank not seen yet counts as having them). */
 export const amuletWanted = (v: PlanView) =>
     v.worn(AMULET) + owned(v, AMULET) === 0 &&
     v.level('Crafting') >= 70 &&
     v.level('Magic') >= 57 &&
     v.questDone('zanaris') &&
-    (owned(v, DIAMOND_AMULET) > 0 || v.bank('Coins') === undefined || PIECES.every(n => owned(v, n.item) >= n.count));
+    (owned(v, DIAMOND_AMULET) > 0 ||
+        v.bank('Coins') === undefined ||
+        ([...PIECES, RUNES, { item: 'Coins', count: COINS }].every(n => owned(v, n.item) >= n.count) &&
+            v.held(STAFF) + (v.bank(STAFF) ?? 0) > 0));
 
 export default definePlan({
     name: 'power-amulet',
@@ -107,8 +111,8 @@ export default definePlan({
                 allowMaxed: true,
                 weapon: dragonWeapon(v),
                 special: true,
-                prayers: ['Protect from Melee', 'Ultimate Strength'],
-                flick: 'Protect from Melee' as const,
+                // none with no prayer points, which the task refuses
+                ...prayerParams('melee', v),
                 loot: [COSMIC, 'Law rune', 'Nature rune'],
                 food: [...FOODS],
                 eatBelow: 0.4,

@@ -47,7 +47,7 @@ const banked = (bank: Record<string, number> | undefined, levels: Record<string,
     }) as unknown as PlanView;
 
 describe('amuletWanted', () => {
-    const all = { Diamond: 1, 'Gold bar': 1, 'Ball of wool': 1, Coins: 5000 };
+    const all = { Diamond: 1, 'Gold bar': 1, 'Ball of wool': 1, Coins: 5000, 'Earth rune': 10, 'Dramen staff': 1 };
     test('only with every piece and both levels, and until there is one', () => {
         expect(amuletWanted(banked(undefined))).toBe(true);
         expect(amuletWanted(banked(all))).toBe(true);
@@ -56,6 +56,9 @@ describe('amuletWanted', () => {
         expect(amuletWanted(banked({ ...all, 'Amulet of power': 1 }))).toBe(false);
         expect(amuletWanted(banked(all, { Crafting: 69 }))).toBe(false);
         expect(amuletWanted(banked(all, { Magic: 56 }))).toBe(false);
+        // what the plan's bank visit needs too: short of one, the leg is skipped, not failed
+        for (const short of [{ 'Earth rune': 9 }, { 'Dramen staff': 0 }, { Coins: 99 }])
+            expect(amuletWanted(banked({ ...all, ...short }))).toBe(false);
     });
 });
 
@@ -74,5 +77,18 @@ describe('poison-dagger', () => {
         expect(poisonWanted(banked({ ...both, 'Weapon poison': 0 }))).toBe(false);
         expect(poisonWanted(banked({ ...both, 'Dragon dagger(p)': 1 }))).toBe(false);
         expect(poisonWanted(banked({ Coins: 1, 'Weapon poison': 3, 'Dragon longsword': 1 }))).toBe(false);
+    });
+});
+
+const beingsParams = (points: number) =>
+    (powerAmulet.phases.find(p => p.name === 'beings')!.params as (v: PlanView) => { prayers?: string[] })({
+        ...banked({}),
+        state: { inventory: [], prayers: { prayerPoints: points } },
+    } as unknown as PlanView);
+
+describe('the beings fight', () => {
+    test('prays with points, and fights on without: the task refuses a prayer with none', () => {
+        expect(beingsParams(30).prayers).toEqual(['Protect from Melee', 'Ultimate Strength']);
+        expect(beingsParams(0).prayers).toBeUndefined();
     });
 });

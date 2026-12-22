@@ -151,6 +151,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // quest-food and slayer-food are met by the fish parts 2 and 5 leave banked: they run only when an account is short.
         // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost,
         // ghast-arrows only when Hickton was short for fletch-arrows.
+        // poison-dagger runs only with a Weapon poison banked, which the walk brews none of.
         expect(
             walk.unrun.filter(
                 id =>
@@ -164,6 +165,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'ghast-arrows',
                         // harpoon-99 banked its fish: only what other legs ate of them
                         'goutweed-food',
+                        'poison-dagger',
                     ].includes(id),
             ),
         ).toEqual([]);
