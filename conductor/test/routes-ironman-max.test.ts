@@ -484,10 +484,13 @@ describe('death-plateau', () => {
 describe('gathering plans', () => {
     test('body-talisman banks without food and kills guards with it', () => {
         expect(picks(bodyTalisman, afterPart5())[0]).toBe('bank');
-        expect(picks(bodyTalisman, afterPart5().inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
+        const armed = afterPart5().equipment({ name: 'Dragon dagger', id: 1215 });
+        expect(picks(bodyTalisman, armed.inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
     });
-    test('body-talisman takes one banked melee weapon when a staff is left worn, food held or not', () => {
-        const worn = afterPart5().inv('Tuna', 8, { id: 361 }).equipment({ name: 'Staff of fire', id: 1387 });
+    test('body-talisman takes one banked melee weapon when a staff or nothing is left worn, food held or not', () => {
+        const bare = afterPart5().inv('Tuna', 8, { id: 361 });
+        expect(picks(bodyTalisman, bare)[0]).toBe('bank');
+        const worn = bare.equipment({ name: 'Staff of fire', id: 1387 });
         expect(picks(bodyTalisman, worn)[0]).toBe('bank');
         const { params } = bodyTalisman.phases[0]!;
         const p = (typeof params === 'function' ? params(view(worn)) : params) as {

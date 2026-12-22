@@ -19,6 +19,7 @@
 import {
     all,
     any,
+    bank,
     begun,
     buy,
     type Cond,
@@ -50,17 +51,21 @@ import {
     stage,
     started,
     talk,
+    task,
     total,
     use,
     who,
     wear,
+    wieldBest,
     worn,
     within,
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
-import { bestWeapon, nearNpc } from '@conductor/plans/lib/view';
+import { takeBestWeapon } from '@conductor/plans/lib/phases';
+import { bestWeapon, MELEE_WEAPONS, nearNpc } from '@conductor/plans/lib/view';
+import wait from '@conductor/tasks/wait';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
@@ -139,6 +144,16 @@ const needOut = all(on, not(needIsland));
 // In the swamp: off the island, out of the grotto, the ghasts not yet all dealt with.
 const roam = all(not(allThree), not(onIsland), not(inGrotto));
 
+/** The altar above Drezel's dungeon. */
+const ALTAR = { x: 3415, z: 3488, level: 0 };
+const atAltar = within(ALTAR.x, ALTAR.z, 4, ALTAR.level);
+const BLOOM_POINTS = 80;
+const prayDue = all(
+    not(begun(ID)),
+    anySickle.some,
+    v => v.state.prayers.prayerPoints < Math.min(BLOOM_POINTS, v.level('Prayer')),
+);
+
 const drezel = who('Drezel', { x: 3438, z: 9895, tolerance: 3, met: MET });
 // The island's Grotto door: Enter summons Filliman (with his talk's choices) or leads below.
 const door = (name: string, when: If, ch?: string[]) => op(name, 'Grotto', 'Enter', [3440, 3336], when, { ch });
@@ -183,6 +198,13 @@ export default questSteps(ID, {
             ],
             [begun(ID), west, sickleLost],
         ),
+        bank(
+            'arm',
+            undefined,
+            { take: takeBestWeapon },
+            [begun(ID), west, v => bestWeapon(v) === undefined, v => v.runs('arm') === 0],
+            { optionalItems: MELEE_WEAPONS },
+        ),
         talk('amulet', who('Father Urhney', { x: 3235, z: 3153, tolerance: 2 }), [west, noAmulet], {
             ch: ["I've lost the amulet"],
         }),
@@ -222,16 +244,16 @@ export default questSteps(ID, {
                 [any(blessed.none, allThree), not(just('grotto-talk'))],
                 { skip: 4 },
             ),
-            // The talk's pages (the blessing, the pouch, the reward) are still being clicked through when the interact ends.
-            cont('after-talk', just('grotto-talk')),
+            // The interact ends in a gap of the talk (the blessing, the pouch, the reward): its next page is a few ticks off.
+            task('after-talk', wait, { ticks: 10 }, just('grotto-talk'), { until: dialogOpen }),
             op('grotto-exit', 'Grotto', 'Exit', [3442, 9734, 1, 0], [blessed.some, not(allThree)]),
         ),
         // ---- the ghasts: a filled pouch makes the one that attacks visible ----
         stage(
             blessed.some,
+            // `reveal` starts the fight, which the bot answers with what it wields
+            wieldBest('wield', undefined, { max: 2 }),
             fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
-                // a death leaves the hand empty, ranged-prep a bow in it
-                weapon: bestWeapon,
                 p: {
                     level: 30,
                     skill: 'Strength',
@@ -241,7 +263,8 @@ export default questSteps(ID, {
                     maxLevelGap: 20,
                     respawnWaitTicks: 60,
                 },
-                until: allThree,
+                // the next one is unseen until the pouch is used on it: nothing to wait for
+                until: any(allThree, not(ghastVisible)),
                 skip: 6,
             }),
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
@@ -369,6 +392,9 @@ export default questSteps(ID, {
             expect: 'pass through the holy barrier',
             skip: 4,
         }),
+        // Bloom, cast with the blessed sickle, costs prayer points: a top-up on the way, once the sickle is made.
+        op('pray', 'Altar', 'Pray-at', undefined, [prayDue, atAltar], { skip: 2 }),
+        go('to-altar', ALTAR, [prayDue, not(atAltar)], { tol: 2, p: { met: PP }, skip: 2 }),
         talk('start', drezel, [not(begun(ID)), anySickle.some], {
             ch: ['anything else interesting', 'what is it', 'go and look for him', "I'm sure"],
             max: 3,
