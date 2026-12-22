@@ -2,6 +2,9 @@
 import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
 import runeMysteries from '../../plans/rune-mysteries';
+import talkTask from '../../tasks/talk';
+import { dialogScript } from '../dialog-script';
+import { simulate } from '../simulate';
 import { type World, world } from '../world';
 
 const AT_AUBURY = { x: 3253, z: 3401 };
@@ -62,7 +65,7 @@ describe('rune-mysteries begun, with nothing in hand', () => {
         expect(pick(begun())).toBe('aubury-again');
         expect(pick(begun(), {}, { 'aubury-again': 1 })).toBe('aubury-again');
         expect(pick(begun(), {}, { 'aubury-again': 2 })).toBe('sedridor-again');
-        expect(pick(begun(), {}, { 'aubury-again': 2, 'sedridor-again': 1 })).toBe('duke');
+        expect(pick(begun(), {}, { 'aubury-again': 2, 'sedridor-again': 1 })).toBe('duke-again');
     });
 
     test('a package replaced by Sedridor goes to Aubury', () => {
@@ -73,9 +76,25 @@ describe('rune-mysteries begun, with nothing in hand', () => {
     test('not before the quest has begun, nor with the talisman, the package or the notes', () => {
         expect(pick(world().quests({ waterfall: 'started' }))).toBe('duke');
         expect(pick(begun().inv('Air talisman'))).toBe('sedridor-talisman');
-        expect(pick(begun().inv('Air talisman'), {}, { 'sedridor-talisman': 1 })).toBe('duke');
+        expect(pick(begun().inv('Air talisman'), {}, { 'sedridor-talisman': 1 })).toBe('duke-again');
         expect(pick(begun().inv('Research package', 1, { id: 290 }))).toBe('aubury-package');
         expect(pick(begun().inv('Notes', 1, { id: 291 }))).toBe('sedridor-notes');
+    });
+
+    // duke_horacio.rs2: with the quest begun his one menu leads straight to the new talisman.
+    test('a lost talisman is got back from the Duke with one answer', async () => {
+        const menu = ['Have you any quests for me?', 'Where can I find money?'];
+        const run = (name: string) =>
+            simulate(talkTask, {
+                params: runeMysteries.phases.find(p => p.name === name)!.params as { npc: string; choices: string[] },
+                timeline: world()
+                    .player({ at: { x: 3211, z: 3221, level: 1 } })
+                    .npcBeside('Duke Horacio', { options: ['Talk-to'] })
+                    .series(40),
+                react: dialogScript([[], menu, [], null]).react,
+            });
+        expect((await run('duke-again')).result.status).toBe('done');
+        expect((await run('duke')).result.status).toBe('failed');
     });
 
     test('a refusal (he opens his shop menu at any other stage) goes on to the next step', () => {

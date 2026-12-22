@@ -69,6 +69,8 @@ export default questSteps('runemysteries', {
             ch: ['Yes, certainly'],
             skip: 3,
         }),
+        // The quest begun and the talisman lost: he gives another, with nothing to accept.
+        talk('duke-again', duke, started('runemysteries'), { ch: ['quests for me'] }),
         talk('duke', duke, { ch: ['quests for me', 'Sure, no problem'] }),
     ],
 });
