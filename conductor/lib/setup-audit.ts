@@ -248,10 +248,12 @@ function betterWeapon(style: HitStyle, a: SetupAccount, worn: Map<Slot, ItemData
 
 /**
  * The melee weapon in the pack to wield over a staff in hand (a Dramen staff left on after Zanaris): a melee run that
- * names no `weapon` would hit with the staff. Undefined when the staff is not in hand or nothing carried beats it.
+ * names no `weapon` would hit with the staff. Undefined when the staff is not in hand, the run asks for a weapon in
+ * `wear`, or nothing carried beats it.
  */
 export function weaponOverStaff(phase: SetupPhase, a: SetupAccount): string | undefined {
     if (styleOf(phase.skill) !== 'melee' || phase.weapon) return undefined;
+    if (phase.wear.some(name => itemData(name)?.slot === 'weapon')) return undefined;
     const worn = effectiveWorn(phase, a);
     if (worn.get('weapon')?.category !== 'weapon_staff') return undefined;
     return betterWeapon('melee', { ...a, bank: null }, worn)?.name;

@@ -259,7 +259,10 @@ function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
     }
     if (now - ctx.memory.noItemSinceTick >= maxWaitTicks) {
         // Reasons stay in seconds, as plans and logs have always read them.
-        return { fail: `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s` };
+        // One lying in the area now is one `takeable` refused.
+        const left = ctx.state().groundItems.find(g => exactName(want).test(g.name) && inArea(area, g));
+        const why = left ? ` (the one at (${left.x}, ${left.z}) is left: not a lone item on a spawn tile)` : '';
+        return { fail: `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}` };
     }
     const seen = (s: BotWorldState) => outsideSighting(s, area, s.groundItems, g => exactName(want).test(g.name));
     yield* trackIdle(ctx, ctx.memory.areaWatch, seen, ticks(WAIT_TICKS));

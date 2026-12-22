@@ -654,6 +654,19 @@ describe('combat: style and equipment', () => {
         expect(r.sends).toEqual(['Wield Steel scimitar', ATTACK]);
     });
 
+    test('with a staff asked for in `wear`, leaves it in hand over a better weapon carried', async () => {
+        const held = coop
+            .skill('Attack', 5, 0)
+            .equipment({ name: 'Staff of air', id: 1381 })
+            .inv('Steel scimitar', 1, { ...sword, id: 1325 });
+        const r = await simulate(combat, {
+            params: { ...PARAMS, wear: ['Staff of air'] },
+            timeline: kill(held),
+            stops: xp(25),
+        });
+        expect(r.sends).toEqual([ATTACK]);
+    });
+
     test('with an unstrung and a strung bow of one name, wields the strung one', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, weapon: 'Magic shortbow' },

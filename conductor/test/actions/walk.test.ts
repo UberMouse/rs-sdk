@@ -396,6 +396,26 @@ describe('walkTo: doors', () => {
         expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3215)']);
     });
 
+    test('an ordinary door opened from the far side of its line keeps the waypoints past it', async () => {
+        // East of the building and level with its south wall's inside: round to the doorstep, then in through the door.
+        const east = { x: DOOR.x + 6, z: DOOR.z };
+        const step = { x: DOOR.x, z: DOOR.z - 1 };
+        const inside = { x: DOOR.x, z: DOOR.z + 2 };
+        const beyond = { x: DOOR.x + 8, z: DOOR.z + 2 };
+        const paths = fakePaths(full(step, DOOR, inside, beyond), [{ ...DOOR, angle: 3 }]);
+        // The server walks the bot to the doorstep and opens the door, which stays open.
+        const opens = (action: BotAction): Effect | undefined =>
+            action.type === 'interactLoc'
+                ? s => ({ ...world(s).player({ at: step }).build(), nearbyLocs: s.nearbyLocs.map(openAt) })
+                : undefined;
+        const shut = world()
+            .player({ at: east })
+            .loc('Door', DOOR.x, DOOR.z, { id: DOOR_ID, options: ['Open'] });
+        const w = await walk(shut.series(1), beyond.x, beyond.z, 0, { paths, react: opens });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toContain(`walk to (${inside.x}, ${inside.z})`);
+    });
+
     test('a locked door is routed around from the next route on', async () => {
         const paths = fakePaths(
             (_from, _to, avoid) =>

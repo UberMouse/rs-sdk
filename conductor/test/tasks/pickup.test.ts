@@ -55,13 +55,18 @@ describe('pickup: picking up', () => {
         const items = [{ item: 'Knife', count: 1, tiles: [KNIFE] }];
         const beside = inside.ground('Knife', KNIFE.x + 1, KNIFE.z);
         const stacked = spawn.ground('Knife', KNIFE.x, KNIFE.z);
-        for (const lying of [beside, stacked]) {
+        for (const [lying, x] of [
+            [beside, KNIFE.x + 1],
+            [stacked, KNIFE.x],
+        ] as const) {
             const r = await simulate(pickup, {
                 params: { area: AREA, items, maxWaitTicks: 25 },
                 timeline: lying.series(1),
             });
             expect(r.sends).toEqual([]);
-            expect(r.result.reason).toBe('pickup: no Knife appeared in the area within 10s');
+            expect(r.result.reason).toBe(
+                `pickup: no Knife appeared in the area within 10s (the one at (${x}, ${KNIFE.z}) is left: not a lone item on a spawn tile)`,
+            );
         }
         const r = await simulate(pickup, {
             params: { area: AREA, items },

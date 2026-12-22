@@ -277,6 +277,7 @@ export function* walkOnPlane(
             }
         }
         const { waypoints } = path;
+        const routeStart = pos;
         const wild = destinationTame ? waypoints.find(wp => isInWilderness(wp.level, wp.x, wp.z)) : undefined;
         if (wild)
             return {
@@ -341,7 +342,7 @@ export function* walkOnPlane(
                 const door = yield* openDoorBy(w, doors, shut, wp);
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
                 const here = w.ctx.state().player;
-                if (door && here && walkedThrough(door, from, posOf(here))) {
+                if (door && here && walkedThrough(door, from, posOf(here), [routeStart, ...waypoints])) {
                     pos = posOf(here);
                     ahead = pastDoor(clicks, at, door, pos);
                     if (at < ahead) continue;
@@ -470,12 +471,26 @@ export function longLegs<P extends Point>(from: Point, path: readonly P[], keep:
 const doorSide = (d: DoorInfo, p: Point) =>
     d.angle === 0 ? p.x >= d.x : d.angle === 1 ? p.z > d.z : d.angle === 2 ? p.x > d.x : p.z >= d.z;
 
+/** Whether `path` goes through the doorway (straight across the door's edge) from the side of `from` to that of `to`. */
+const crossesDoorway = (d: DoorInfo, path: readonly Point[], from: Point, to: Point) =>
+    path.some((b, i) => {
+        const a = path[i - 1];
+        const inLine = (p: Point) => (d.angle === 1 || d.angle === 3 ? p.x === d.x : p.z === d.z);
+        return (
+            !!a && inLine(a) && inLine(b) && doorSide(d, a) === doorSide(d, from) && doorSide(d, b) === doorSide(d, to)
+        );
+    });
+
 /**
  * The open itself took the bot across the doorway (the Taverley cauldron doors walk it through and shut behind it):
- * it was on one side when Open was sent and stands next to the door on the other.
+ * it was on one side when Open was sent and stands next to the door on the other, the way the route crosses it. The
+ * side alone is not enough: it is a whole half-plane, which a walk round a building leaves without using the door.
  */
-const walkedThrough = (d: DoorInfo, from: Point, to: Point) =>
-    d.shape === 0 && doorSide(d, from) !== doorSide(d, to) && chebyshev(to, d) <= 1;
+const walkedThrough = (d: DoorInfo, from: Point, to: Point, path: readonly Point[]) =>
+    d.shape === 0 &&
+    doorSide(d, from) !== doorSide(d, to) &&
+    chebyshev(to, d) <= 1 &&
+    crossesDoorway(d, path, from, to);
 
 /**
  * The first waypoint of `path` from `i` on that is neither behind a bot walked through `door` nor where it stands:

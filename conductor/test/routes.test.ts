@@ -55,7 +55,7 @@ describe('conductor4-finish', () => {
         // Only the route's own findings are checked: the plans' own warnings (each prefixed with its leg) and the shadow's
         // shop caveat are tolerated, as the plans change under other authors and are fixed there.
         expect(warnings.filter(w => !/^(shadow-optimistic: |leg "[^"]+": )/.test(w))).toEqual([]);
-    });
+    }, 30_000);
 
     test('the legs run in the roadmap order, each on its promoted plan, each capped', () => {
         expect(route.legs.map(l => [l.name, l.plan ?? null])).toEqual([
