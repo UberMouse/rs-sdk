@@ -371,10 +371,8 @@ export default defineTask({
         const refused = missingSupply(ctx);
         if (refused) return refused;
         const s = ctx.state();
-        if (ctx.params.tick3) {
-            if (!BEAT_PERIOD[ctx.params.method])
-                return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${ctx.params.method}`;
-        }
+        if (ctx.params.tick3 && !BEAT_PERIOD[ctx.params.method])
+            return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${ctx.params.method}`;
         for (const k of kinds(ctx.params)) {
             const low = refuseSkillLevel(s, 'Fishing', METHODS[k].level, k);
             if (low) return low;
@@ -415,12 +413,12 @@ export default defineTask({
             *run(ctx) {
                 const picked = pickKind(ctx);
                 const items = beatWith(ctx.memory, ctx.state());
+                // The beats replace any cast under way, so `fish` must click again rather than resume it.
+                ctx.memory.fishing = null;
                 if (!picked || !items) return yield* waitForSpot(ctx);
                 const period = BEAT_PERIOD[picked.kind];
                 if (!period) return { fail: `tick3 has no beat for ${picked.kind}` };
                 ctx.memory.noSpotSinceTick = null;
-                // The beats replace any cast under way, so `fish` must click again rather than resume it.
-                ctx.memory.fishing = null;
                 yield* noteMethod(ctx, picked.kind);
                 return yield* timedBeat(ctx, {
                     memory: ctx.memory,

@@ -20,7 +20,7 @@ export const BEAT_LOG = /^logs$/i;
 const KNIFE = /^knife$/i;
 
 /**
- * How long beats may go without XP before a task gives up: 200 rolls. A 1-in-10 roll goes that long by luck
+ * How long beats may go without XP before they are given up: 200 rolls. A 1-in-10 roll goes that long by luck
  * under once in 1e9; a 1-in-40 one (magic with a bronze axe) under once in 100, which is still no tighter than
  * the plain chop's fail streak.
  */

@@ -25,7 +25,7 @@ export const beatLogs = (
                 when(v),
             until: v => v.inv('Logs') >= count,
             obtains: ['Logs'],
-            // Only failures are bounded: a long leg restocks as often as beats cut the logs away.
+            // A long leg restocks as often as beats cut the logs away; two failed chops in the plan run end that.
             counts: r => (r.status === 'done' ? [] : ['beat-logs-failed']),
             onFail: 'continue',
         },
