@@ -46,4 +46,9 @@ unless a line carries a run tag.
 - Razmire keeps two shops: `Trade-General-Store` (hammer, oil, Vial of water) and `Trade-Builders-Store` (the sets).
 - [shops/razmiregeneralstore.md](../shops/razmiregeneralstore.md) lists the Flamtaer hammer at 1 gp. That is wrong: he
   asks 13,000. [v 2026-12-23 conductor4w8 local]
+- The Smashed table gives its herbs once per account. One Tarromin and one Ashes make 3 doses; the quest takes two
+  serums, so 2 Ashes. With none, two own fires in town give them in about 160 ticks (Ashes lie 100-200 ticks after the
+  light, for 100 ticks). [v 2026-12-23 mortton5 local]
+- A trade with a Razmire who looks cured can fail to open, three tries in a row [v 2026-12-23 mortton5 local]. By
+  `razmire_keelgan.rs2` he turns back when the player's own dose has worn off; not confirmed as the cause of that run.
 - Paste is 31 coins and rises about 1.2 a unit bought; one comes back in 10 ticks. Planks 1, bricks 21.

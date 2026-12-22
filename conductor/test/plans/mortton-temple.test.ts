@@ -105,6 +105,8 @@ const next = (s: Setup) => plan.phases.find(p => p.when?.(view(s)) ?? true)?.nam
 const KIT = { Coins: MORTTON_COINS, Ashes: 2, Tinderbox: 1, 'Steel axe': 1 };
 const HAMMER = { Coins: 20_000, 'Flamtaer hammer': 1, Ashes: 1, Tinderbox: 1, Logs: 1 };
 const STAND = [3503, 3316] as const;
+const kitOf = (s: Setup) =>
+    (phaseOf('kit').params as (v: PlanView) => { depositAllExcept: string[]; withdraw: { item: string }[] })(view(s));
 
 describe('mortton-temple: the kit', () => {
     test('is fetched from the bank when it did not come along, and not when it did', () => {
@@ -292,7 +294,13 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(counts({})).toEqual([]);
         expect(counts({ 'Swamp paste': 4, 'Limestone brick': 3 })).toEqual([]);
         expect(counts({ 'Swamp paste': 5, 'Limestone brick': 3 })).toEqual(['stocked']);
-        const params = phaseOf('supplies').params as (v: PlanView) => { buy: { item: string; count: number }[] };
+        const params = phaseOf('supplies').params as (v: PlanView) => {
+            buy: { item: string; count: number; minCount: number; maxUnitPrice: number }[];
+        };
+        for (const b of params(view(s)).buy) {
+            expect(b.minCount).toBe(0); // the price paid is checked only with it
+            expect(b.maxUnitPrice).toBeGreaterThan(0);
+        }
         const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
         expect(full).toEqual(['Limestone brick', 'Swamp paste']);
     });
@@ -306,6 +314,42 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next({ ...s, bank: { Swordfish: 5 } })).toBe('kit');
         expect(next({ ...s, bank: {} })).toBe('shades');
         expect(next({ ...s, pack: { ...s.pack, Swordfish: 1 }, bank: { Swordfish: 5 } })).toBe('shades');
+    });
+});
+
+describe('mortton-temple: after a death', () => {
+    const LOST = { 'table-searched': 1 };
+    test('a banked Tarromin is fetched once the table is spent', () => {
+        const s = { stage: 'mortton_rebuild_temple', pack: { ...HAMMER, 'Vial of water': 1 }, counts: LOST };
+        const next1 = next({ ...s, pack: { ...s.pack, 'Olive oil(3)': 1, 'Loar remains': 1 }, bank: { Tarromin: 1 } });
+        expect(next1).toBe('kit');
+    });
+    test('the rite gets its Tinderbox and what makes a log', () => {
+        const pack = { 'Flamtaer hammer': 1, Coins: 20_000, 'Olive oil(3)': 1, 'Loar remains': 1, 'Serum 207 (2)': 1 };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, bank: { Tinderbox: 1, Logs: 5 } };
+        expect(next({ ...s, pack: { ...pack, Logs: 1 } })).toBe('kit');
+        expect(next({ ...s, pack: { ...pack, Tinderbox: 1 } })).toBe('kit');
+        expect(next({ ...s, pack: { ...pack, Tinderbox: 1, Logs: 1 } })).not.toBe('kit');
+    });
+    test('after the quest only coins are fetched, unless a serum is still wanted', () => {
+        const done = { done: true, pack: { 'Flamtaer hammer': 1 } };
+        const cured = { ...done, pack: { ...done.pack, 'Serum 207(p) (1)': 1 } };
+        expect(kitOf(cured).withdraw.map(w => w.item)).toEqual(['Coins']);
+        expect(kitOf(done).withdraw.map(w => w.item)).toContain('Tarromin');
+        const spare = { ...done.pack, Ashes: 2, Tarromin: 1, Coins: 5_000 };
+        expect(next({ done: true, pack: { ...spare, 'Serum 207(p) (1)': 1 }, bank: {} })).toBe('shed');
+        expect(next({ done: true, pack: spare, bank: {}, counts: { 'razmire-sick': 1 } })).not.toBe('shed');
+    });
+    test('any axe held stays held', () => {
+        expect(kitOf({ pack: { 'Rune axe': 1 } }).depositAllExcept).toContain('Rune axe');
+    });
+    test('Ashes that could not be taken are tried again', () => {
+        const counts = { 'lit-1': 1, 'lit-1-3490,3290': 1 };
+        const pack = { Coins: MORTTON_COINS, Tinderbox: 1, Logs: 1, 'Vial of water': 1, 'Unidentified tarromin': 1 };
+        const s = { pack, bank: { Coins: 0 }, runs: { 'burn-for-ashes': 1 }, counts };
+        expect(next({ ...s, ashesAt: [[3490, 3290]] })).toBe('pick-ashes');
+        const failed = view({ ...s, ashesAt: [[3490, 3290]], last: { phase: 'pick-ashes', status: 'failed' } });
+        expect(phaseOf('ashes-again').when!(failed)).toBe(true);
     });
 });
 

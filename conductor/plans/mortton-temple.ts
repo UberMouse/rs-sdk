@@ -1,5 +1,5 @@
 // Shades of Mort'ton to done (50,000 Crafting and 50,000 Herblore XP), then Crafting 99 on the walls of its temple with the
-// Flamtaer hammer: 96 Crafting XP a tick measured at 82-85, against 65 for Entrana glass (plans/entrana-glass.ts, the fallback).
+// Flamtaer hammer: 92 Crafting XP a tick measured from 68 to 99, against 65 for Entrana glass (plans/entrana-glass.ts, the fallback).
 // Goes after serum-diary. [server scripts: quests/quest_mortton, minigames/game_mortton]
 //   * Serum 207 (Tarromin from the Smashed table, a Vial of water, Ashes) cures Razmire or Ulsquire for 200 ticks a dose.
 //   * Razmire's job is five Loar shades; he takes two remains, Ulsquire one, the pyre one. Then Razmire trades, and Ulsquire,
@@ -71,9 +71,10 @@ const SMALL_COINS = 200;
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
 const PASTE_PER_SET = 5;
-/** Opening prices, 31 and 21 at full stock, above which others drained the shelf and its next stock is waited for. */
-const MAX_PASTE_PRICE = 60;
-const MAX_BRICK_PRICE = 40;
+/** What a lot of ten may cost apiece: above a trip's own climb (79 and some 30) others drained the shelf, which is waited for. */
+const MAX_PASTE_PRICE = 100;
+const MAX_BRICK_PRICE = 60;
+const MAX_PLANK_PRICE = 10;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -301,11 +302,37 @@ const remainsDue = any(
 /** The fights want food in the pack (tasks/combat): some fetched once the last is eaten. */
 const foodDue = all(any(hunting, remainsDue), v => FOOD.every(f => v.inv(f) === 0) && banked(v, FOOD[0]!));
 
+/** The table is spent: only a banked Tarromin makes another serum. */
+const tarrominDue = all(
+    serumDue,
+    tarromin.none,
+    v => v.count('table-searched') > 0,
+    v => banked(v, 'Tarromin'),
+);
+/** A death in the rite took what lights the altar, or what the pyre logs are made of. */
+const riteDue = all(
+    cremating,
+    any(
+        all('!Tinderbox', v => banked(v, 'Tinderbox')),
+        all(
+            not(onPyre),
+            logs.none,
+            '!Pyre logs',
+            v => v.inv(AXE) === 0,
+            v => ['Logs', ...BANK_AXES].some(i => banked(v, i)),
+        ),
+    ),
+);
+/** The quest is done and Razmire's shop open for good: only coins are needed any more. */
+const settled = all(finished(ID), any(razmireHoly, holySerum.some));
+
 const kitDue = all(
     not(all(finished(ID), v => setsLeft(v) === 0)),
     any(
         coinsDue,
         foodDue,
+        tarrominDue,
+        riteDue,
         all(serumDue, ashes.none, v => banked(v, 'Ashes')),
         all(ashesDue, not(burnsHere), v => burnsWithBank(v, 1)),
     ),
@@ -313,7 +340,12 @@ const kitDue = all(
 );
 
 /** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again. */
-const serumLost = all(serumDue, tarromin.none, v => v.count('table-searched') > 0);
+const serumLost = all(
+    serumDue,
+    tarromin.none,
+    v => v.count('table-searched') > 0,
+    v => !banked(v, 'Tarromin'),
+);
 const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
 const nextBuy = (v: PlanView) => hammerCoins(v) + SET_COINS;
@@ -380,6 +412,16 @@ const surplusFish = (v: PlanView) => {
 const dropAll = (v: PlanView, names: string[]) => ({
     drop: names.map(i => ({ item: exactName(i).source, count: v.inv(i) })),
 });
+const heldAxes = (v: PlanView) => v.state.inventory.filter(i => AXE.test(i.name)).map(i => i.name);
+const QUEST_KIT = [
+    topUp('Ashes', 2),
+    // For a death that lost the serum: the table gives its Tarromin once.
+    topUp('Tarromin', 1),
+    topUp('Tinderbox', 1),
+    topUp('Logs', FIRE_LOGS),
+    ...BANK_AXES.map(a => topUp(a, 1)),
+    topUp('Swordfish', 4),
+];
 const CANIFIS = place('bank:canifis-bank').area(3);
 const KEEP = [
     'Coins',
@@ -487,17 +529,8 @@ export default questSteps(ID, {
                 bankTask,
                 v => ({
                     area: CANIFIS,
-                    depositAllExcept: KEEP,
-                    withdraw: [
-                        topUp('Coins', coinsWanted(v)),
-                        topUp('Ashes', 2),
-                        // For a death that lost the serum: the table gives its Tarromin once.
-                        topUp('Tarromin', 1),
-                        topUp('Tinderbox', 1),
-                        topUp('Logs', FIRE_LOGS),
-                        ...BANK_AXES.map(a => topUp(a, 1)),
-                        topUp('Swordfish', 4),
-                    ],
+                    depositAllExcept: [...KEEP, ...heldAxes(v)],
+                    withdraw: [topUp('Coins', coinsWanted(v)), ...(settled(v) ? [] : QUEST_KIT)],
                 }),
                 {
                     name: 'kit',
@@ -520,7 +553,7 @@ export default questSteps(ID, {
         raw(c =>
             phase(items, v => dropAll(v, spentHeld(v)), {
                 name: 'shed',
-                when: v => c.stage.every(x => x(v)) && v.questDone(ID) && spentHeld(v).length > 0,
+                when: v => c.stage.every(x => x(v)) && settled(v) && spentHeld(v).length > 0,
             }),
         ),
 
@@ -639,6 +672,8 @@ export default questSteps(ID, {
             max: 2,
             counts: r => (r.status === 'done' ? ['table-searched'] : []),
         }),
+        // A take that failed: again, until the Ashes are gone.
+        task('ashes-again', wait, { ticks: 40 }, [serumDue, v => fires(v) > 0, v => v.lastFailed('pick-ashes')]),
         // Both fires' Ashes; someone else may take them, and the wait's end says so.
         raw(c =>
             phase(
@@ -712,7 +747,11 @@ export default questSteps(ID, {
         task(
             'buy-oil',
             shop,
-            { npc: 'Razmire Keelgan', trade: '^Trade-General-Store$', buy: [{ item: 'Olive oil(3)', count: 1 }] },
+            {
+                npc: 'Razmire Keelgan',
+                trade: '^Trade-General-Store$',
+                buy: [{ item: 'Olive oil(3)', count: 1, maxUnitPrice: 50 }],
+            },
             [razmireUp, oilDue],
         ),
         task(
@@ -728,13 +767,15 @@ export default questSteps(ID, {
                     shop,
                     v => {
                         const n = tripSets(v);
-                        const short = (item: string, count: number, maxUnitPrice?: number) =>
-                            v.inv(item) >= count ? [] : [{ item, count: count - v.inv(item), maxUnitPrice }];
+                        const short = (item: string, count: number, maxUnitPrice: number) =>
+                            v.inv(item) >= count
+                                ? []
+                                : [{ item, count: count - v.inv(item), minCount: 0, maxUnitPrice }];
                         return {
                             npc: 'Razmire Keelgan',
                             trade: '^Trade-Builders-Store$',
                             buy: [
-                                ...short(PLANK, n),
+                                ...short(PLANK, n, MAX_PLANK_PRICE),
                                 ...short(BRICK, n, MAX_BRICK_PRICE),
                                 ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
                             ],

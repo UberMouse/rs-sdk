@@ -113,9 +113,11 @@ Smelt a gold bar with a mould at a furnace. Gems can be added for bonus stats.
 - Repairing the temple at (3506, 3316) from Crafting 20, with the Flamtaer hammer (13,000 coins, counts as 40 levels for
   the success roll and the amount): one swing in 4 ticks, repeating by itself until a level-up. Measured at 82-85: 82,600
   XP in 911 ticks with 52 ticks of the probe's own waits, about 96 a tick, HP untouched at combat 88.
-  [v 2026-12-23 conductor4w8 local] By the script's formula about 81 a tick at 68 and 112 at 99
-  (`minigames/game_mortton/scripts/flamtaer_temple.rs2`).
-- A set (1 Plank, 1 Limestone brick, 5 Swamp paste) is 800 units, about 10,000 XP. The pool holds 15,000 and is the
+  [v 2026-12-23 conductor4w8 local] Walls and shop trips from 68 to 99: 823,950 XP in 8,959 ticks, 92 a tick.
+  [v 2026-12-23 conductor4w8 local]
+- Quest and training together: Crafting 82 to 99 in 7,410 ticks and 31,600 coins, from the diary's shelf with the kit in
+  the pack and every wall broken (quest done at tick 1,353). [v 2026-12-23 mortton5 local]
+- A set (1 Plank, 1 Limestone brick, 5 Swamp paste) is 800 units, about 9,800 XP and 300 coins at 8 a trip. The pool holds 15,000 and is the
   player's own; the walls are shared. Finished walls pay the same (Reinforce).
 - Task `temple`, plan `conductor/plans/mortton-temple.ts`; the quest: [shades-of-mortton.md](../quests/shades-of-mortton.md).
 
