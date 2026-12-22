@@ -1,0 +1,48 @@
+# Investigation angles
+
+The retrospective's log of ways to look for problems. Each retrospective asks the routine questions, carries out
+at least one angle not yet in **Tried** (one it invented counts; so does one from **Untried**), and updates both
+tables. One row each; details go in the roadmap or a knowledge page.
+
+## Routine questions (every retrospective)
+
+Taken from what the user had to point out on the conductor4 run.
+
+| Kind | Question | What the user caught |
+|---|---|---|
+| Rules | What does `server/content` allow that we never do? Read the scripts behind the three costliest activities. | prayer flicking, quick prayers, faster ticks |
+| Strong player | For each slot, style, stand tile, stop in an errand: what would a veteran do? | mithril armour while ranging, no dragonfire shield, iron V rocks, buying runes and arrows in one visit |
+| Looks stupid | Per activity, what is the yield per trip and XP per tick, and would a watcher wince? | 2 free slots for essence, coins banked every 300, food not banked, idle fishing |
+| Cheaper feedback | What makes a test or a run slower than it must be? | tick speed, more instances, 1-minute plan tests |
+| Own process | Which finding did the user make that no check of ours could have? Add the check. | watchdog, code habits, slow reviewers |
+| Start again | With today's corpus, what would we build differently? | declarative plans, functional core |
+| Is it true? | Which generated or remembered fact does a run lean on, unchecked? | Catherby spots, sheep without wool |
+
+## Tried
+
+| Angle (date) | Question and data | Found | Repeat |
+|---|---|---|---|
+| Spend ledger (12-23) | Where did each coin go? Inventory and shop deltas in conductor4/5 tick recordings | c4 spent 291k, c5 312k: Dragon longsword 100k (6k ticks at the route's 0.06/coin, 10k at recorded knight gp), natures 73-76k, law 48k, rune pickaxe 32k. The longsword's value is still "prove first" in `speedrun-route.md` and was bought twice | after each full run |
+| Server floor (12-23) | Ticks between XP drops against the server script's delay | Harpoon catches land every 6 ticks (2,100 intervals), the script's own floor. Standing stringing ran 2-3 ticks a bow and mixing 2 a potion against a cap of 5 sends a tick; today's held queue gets about 1. Gathering rolls on `%action_delay = map_clock`, shared with other actions (tick manipulation, untested here) | when a method or op changes |
+| Run energy (12-23) | Moving ticks at walking pace with no energy, conductor4/5/c5fresh recordings | Nothing: no walking tick had energy under 1; one-tile steps are agility obstacles | only if agility order moves late |
+
+## Untried
+
+| Angle | Question, data, hit | Likely prize |
+|---|---|---|
+| Tick manipulation trial | Does a needle-on-leather (+2) or an eat, then the resource click, roll early? One worker, harpoon then yew | large: every fish, log, ore, essence |
+| No-delay census | Every `opheld`/`if_button` script with no `p_delay`; which are XP or coins | medium |
+| Claim debt | Every "unproven", "estimate", "prove first" note we then acted on; rank by ticks riding on it | large |
+| Rival's splits | What per-skill rates does a 38 h run imply; which skill are we furthest from | large: says where to look |
+| Luck budget | P90, not mean, of drop-gated steps (talismans, keys, seeds) in the runs | failures, hours of tail |
+| Stops per 10k ticks | Unattended stops per route-length and the cost of each recovery (reliability engineering) | 42k overhead |
+| Near misses | HP under 15% with no death, one food from empty | deaths |
+| Stock dwell time | Items gathered long before use, or never (lean: work in progress) | medium |
+| Unlock lag | XP earned on an old method after the better one unlocked | small to medium |
+| Never-run code | Task params and branches no recording ever took | code to delete, latent failures |
+| Counterfactual replay | `replay.ts` with a changed rule over old recordings: ticks where it decides otherwise | medium |
+| Order constraints | Which route orderings the server scripts really require | medium |
+| XP source sweep | Every `stat_advance` with its cost; sources no plan lists | medium |
+| Real-server premortem | 400 ms, lag, other players, shared shop stock: what breaks | failures |
+| Agent economy | Tokens per tick saved, by dispatch type | tokens |
+| Hand-off loss | What a brief or report dropped that the next agent had to find again | waste |

@@ -10,6 +10,16 @@ the **bot** should do (methods, objectives, tasks) and how the **agents** work (
 knowledge). You don't run tasks or edit task code, knowledge pages or agent prompts; you edit
 `conductor/roadmap.md` and report proposals.
 
+## 0. New angles (user, 2026-12-22: think of new ways to investigate, don't wait to be told)
+
+Read `conductor/docs/investigation-angles.md` before anything else. Every retrospective:
+
+- answers its routine questions for the window;
+- carries out at least one angle nobody has tried: invent some of your own first (borrow from profilers,
+  speedrunning, incident review, the server source), then pick the best prize for its cost, yours or listed;
+- records it in that file, with what it found (also when nothing) and when to repeat it, and adds any new
+  untried ideas. This file is yours to edit; leave it uncommitted.
+
 ## 1. Game outcomes
 
 - The conductor's journal (path in the prompt), the entries since the last retrospective.
@@ -69,4 +79,5 @@ Proposals for the conductor:
 Code habits: <habit> — <runs / fix commits, against the last retro> — <sites left> — <what stops it>
 Roadmap edits: <one line each, or "none">
 Spend since last retro: <tokens and wall time per agentType, from corpus/stats>
+Angles: <routine questions answered; new angle tried and its result>
 ```
