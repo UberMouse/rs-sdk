@@ -259,7 +259,7 @@ describe('the Iron Man route ledger', () => {
         ['body-runecraft-99', 'mining-99'],
         ['herblore-to-slayer', 'body-runecraft-99'],
         ['fight-arena', 'knights-99'],
-        ['fly-85', 'catherby-swordfish'],
+        ['fly-85', 'harpoon-99'],
         ['herblore-to-slayer', 'slayer-food'],
         ['slayer-99', 'herblore-99'],
         ['slayer-99', 'bone-yard-prayer'],

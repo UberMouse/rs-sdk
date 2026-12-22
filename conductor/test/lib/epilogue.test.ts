@@ -198,6 +198,25 @@ describe('epilogue: field bug, ranged attacker and a death before it', () => {
         expect(e?.actions).toEqual([]);
         expect(driver.commands.filter(c => c.type === 'send')).toEqual([]);
     });
+
+    test('what shows as danger is left alone the tick after a death, not later', async () => {
+        const respawned = world()
+            .player({ hp: 85, maxHp: 85, inCombat: true, lastDamageTick: 0 })
+            .message('Oh dear, you are dead!');
+        const after = (tick: number) =>
+            runEpilogue(
+                new TimelineDriver(
+                    respawned.tick(tick).series(60, w => w),
+                    { react: walking() },
+                ),
+                {
+                    runStartTick: 0,
+                    leave: { exposed: () => 'an attacker' },
+                },
+            );
+        expect(await after(1)).toMatchObject({ ended: 'died', actions: [] });
+        expect((await after(2))?.ended).not.toBe('died');
+    });
 });
 
 describe('epilogue: under attack at the end of a run', () => {

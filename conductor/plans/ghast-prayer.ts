@@ -67,7 +67,7 @@ const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
  * The second box is the bank below the temple, where a walk east dead-ends.
  */
-const west = (v: PlanView) => v.z < 4000 && (v.x < 3400 || (v.x < 3424 && v.z > 3440 && v.z < 3482));
+export const west = (v: PlanView) => v.z < 4000 && (v.x < 3400 || (v.x < 3424 && v.z > 3440 && v.z < 3482));
 
 const HUNT = {
     // Sixteen spawns within 12 tiles of the centre.

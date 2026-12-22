@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
 import type { LegFailure } from '../../lib/route';
 import {
+    codeHash,
     legFingerprint,
     readRouteFailures,
     routeFailureLedger,
@@ -112,6 +113,25 @@ describe('legFingerprint', () => {
         expect(legFingerprint({ name: 'other', draft: 'd.ts', until }, 'source 1')).toBe(a);
         expect(legFingerprint({ name: 'a', plan: 'p', until }, 'source 2')).not.toBe(a);
         expect(legFingerprint({ name: 'a', plan: 'p', until, params: { n: 1 } }, 'source 1')).not.toBe(a);
+    });
+
+    test('the shared code counts: a repair in a task or a library is a fresh try', () => {
+        const leg = { name: 'a', plan: 'p', until };
+        expect(legFingerprint(leg, 'source', undefined, 'code 1')).not.toBe(
+            legFingerprint(leg, 'source', undefined, 'code 2'),
+        );
+        const dir = mkdtempSync(join(tmpdir(), 'code-hash-'));
+        try {
+            mkdirSync(join(dir, 'sub'));
+            writeFileSync(join(dir, 'sub/a.ts'), 'one');
+            const was = codeHash([dir]);
+            writeFileSync(join(dir, 'notes.md'), 'no code');
+            expect(codeHash([dir])).toBe(was);
+            writeFileSync(join(dir, 'sub/a.ts'), 'two');
+            expect(codeHash([dir])).not.toBe(was);
+        } finally {
+            rmSync(dir, { recursive: true });
+        }
     });
 
     test("a leg's route-file fields count: maxTicks, the requires keys, the prep names", () => {

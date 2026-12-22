@@ -450,11 +450,12 @@ export function* epilogue(
     const exposed = (s: BotWorldState) => leave?.exposed(s) ?? null;
     // The bot died during the run (the death guard ended it): what the state shows now is the respawn, whose combat
     // flag and full HP say nothing about a fight. Nothing to defend.
-    // A bot that went back into danger since is looked after all the same.
+    // A bot that went back into danger since is looked after all the same; the tick after the death it cannot have, but
+    // still shows the fatal fight's flag.
     if (
         runStartTick !== undefined &&
         diedSince(first, runStartTick) &&
-        !(leave && (exposed(first) || endangered(first)))
+        (diedSince(first, startTick - 1) || !(leave && (exposed(first) || endangered(first))))
     ) {
         return {
             actions: [],

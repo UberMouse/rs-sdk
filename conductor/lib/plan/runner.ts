@@ -6,7 +6,7 @@
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
 import { endangered } from '../epilogue';
-import { findFood, guardLabel, lowForAttackers, recentlyHit } from '../interrupts';
+import { diedSince, findFood, guardLabel, lowForAttackers, recentlyHit } from '../interrupts';
 import { poisonOnly } from '../poison';
 import {
     invalidParams,
@@ -42,6 +42,14 @@ const PLAN_UNTIL = 'plan until met';
 export const WAY_OUT_TICKS = 500;
 
 export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
+    const result = await playPlan(def, opts);
+    // A run that starts in the tick of the death message takes it for its own death: the next leg would end at once.
+    const { nextTick, state } = opts;
+    if (result.code === 'died' && nextTick && diedSince(state(), state().tick)) await nextTick().catch(() => null);
+    return result;
+}
+
+async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
     const parsed = parsePhases(def);
     const run = new PlanRun(def, opts, paramsOf(def, parsed));
 

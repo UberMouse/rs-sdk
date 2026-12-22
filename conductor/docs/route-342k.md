@@ -16,8 +16,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | Opening to Thieving 99, with Waterfall and Restless Ghost | 6,505 | measured: opening replay (run id not given to me) |
 | fly-85, Fishing 1 to 86 and Cooking 1 to 82 | 4,589 | measured: conductor4w5 2026-12-22T17-10-32-113Z to 17-24-52-113Z, four runs on one save |
 | mithril-scimitar | 150 | model: estimate |
-| catherby-swordfish, from Fishing 86 and Cooking 82 | 1,500 | model: 5,205 (c5time5 replay, from Cooking 70) by the Cooking XP left |
-| catherby-shark, from Fishing 86 | 2,700 | model: 3,322 (c5time5, from Fishing 80) by the Fishing XP left |
+| harpoon-99, Fishing 85 to 99 | 5,900 | measured: c5tick, Tick3's figure by FlyReview (its last part: 2026-12-22T17-08-39-769Z, 3,670 ticks from Fishing 92) |
 | agility-99 | 7,961 | measured: AgilityLap |
 | rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
 | priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
@@ -32,7 +31,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | holy-grail and prep | 3,234 | measured: c5time5 replay |
 | magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
 | lost-city | 2,085 | measured: c5time5 before-lost-city |
-| entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
+| entrana-buckets and entrana-glass, to 76,250 short of 99 | 11,400 | model: 679,700 XP after 310 strings and the workshop, at 64.7 a tick measured, and 900 of errand; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
@@ -67,7 +66,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | **In the route, not yet in the rows above** | | |
 | the quest legs' teleports, with the Magic leg and a Guild visit after the catherby legs | -5,400 | model: TeleReview and LegReplay, net of the visit |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **266,343** | 137,251 measured, 129,092 modelled |
+| **Total** | **270,373** | 143,151 measured, 127,222 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -75,9 +74,9 @@ Planned and not in the route yet (modelled):
 |---|---|
 | One shopping leg after the opening: armour, runes, Bronze bars, Shantay passes (HoldingsAudit; covers most of the Slayer prep merge) | -3,400 |
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **262,060** |
+| **Total with these** | **266,090** |
 
-Against 342,000: 266,343 leaves 75,657 (22%) for failures and idle, 262,060 leaves 79,940 (23%). At conductor5's 11% overhead they are 295,600 and 290,900.
+Against 342,000: 270,373 leaves 71,627 (21%) for failures and idle, 266,090 leaves 75,910 (22%). At conductor5's 11% overhead they are 300,100 and 295,400.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

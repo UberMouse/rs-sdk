@@ -1,34 +1,25 @@
-// Fresh Iron Man, part 2 (speedrun-route.md legs 8-9): Fishing and Cooking 99 at Catherby, banking the sharks and
-// swordfish later legs eat.
+// Fresh Iron Man, part 2 (speedrun-route.md legs 8-9): Fishing and Cooking 99 at Catherby, banking the tuna
+// and swordfish later legs eat.
 // Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';
+import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
-import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import travel from '@conductor/tasks/travel';
-
-/** Of the 104 a run banked by Cooking 85: Agility's 24, and the quests' and the Magic leg's withdrawals after it. */
-const SWORDFISH = 80;
 
 export default defineRoute({
     name: 'ironman-2-fishing',
     legs: [
         {
-            name: 'catherby-swordfish',
-            plan: 'catherby-swordfish',
-            // fly-85 may end at both levels: the Swordfish are asked for too, as Agility's laps start with 20 and Merlin's
-            // Crystal with 8. Eaten from Agility on.
+            name: 'harpoon-99',
+            plan: 'harpoon-99',
+            // the banked fish feed every leg from Agility on: once it has begun they are being eaten
             until: v =>
-                v.level('Fishing') >= 80 &&
-                v.level('Cooking') >= 85 &&
-                (owned(v, 'Swordfish') >= SWORDFISH || v.level('Agility') > 1),
-            maxTicks: 13_000,
-        },
-        {
-            name: 'catherby-shark',
-            plan: 'catherby-shark-fallback',
-            until: v => v.level('Fishing') >= 99 && v.level('Cooking') >= 99,
-            maxTicks: 6_500,
+                v.level('Fishing') >= 99 &&
+                v.level('Cooking') >= 99 &&
+                (bankHp(v, GOUTWEED_EATEN) >= goutweedHp(v) || v.level('Agility') > 1),
+            maxTicks: 11_000, // about 4,800
         },
         // Arhein's, by the Catherby bank, for entrana-glass in part 4: a long walk from anywhere the bot is later
         {

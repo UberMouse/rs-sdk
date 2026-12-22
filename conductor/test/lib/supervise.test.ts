@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { FAILED_IN_A_ROW_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     END_WAIT_MS,
@@ -204,6 +205,16 @@ describe('supervise', () => {
         expect(fixed.starts.at(-1)).toBe(5 * MIN);
         const idle = await run({ runs: [...stops, done] });
         expect(idle.starts.at(-1)! - idle.starts.at(-2)!).toBe(1000 + IDLE_RETRY_MS);
+        // legs that failed one after another leave others to play: no long wait
+        const inARow = stops.map(r => ({
+            ...r,
+            end: {
+                ...r.end,
+                result: { ...r.end.result!, stop: { ...r.end.result!.stop, code: FAILED_IN_A_ROW_CODE } },
+            },
+        }));
+        const more = await run({ runs: [...inARow, done] });
+        expect(more.starts.at(-1)! - more.starts.at(-2)!).toBe(1000 + BACKOFF_MS[PUT_OFF_TRIES]!);
         // one that did a leg is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);

@@ -59,12 +59,11 @@ const FRESH: Account = {
     questPoints: 0,
 };
 
-/** What a leg leaves that neither its plan nor its `until` shows. Amounts marked c5fresh are that run's bank deltas. */
-const C5FRESH = 'measured on c5fresh, 2026-12-21';
+/** What a leg leaves that neither its plan nor its `until` shows. */
 const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
-    'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
+    'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
     'waterfall-rush': { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
@@ -158,6 +157,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',
+                        // harpoon-99 banked its fish: only what other legs ate of them
+                        'goutweed-food',
                     ].includes(id),
             ),
         ).toEqual([]);
@@ -273,12 +274,13 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met('ironman-1-start', 'fly-85', w.skill('Fishing', 99))).toBe(true);
     });
 
-    test('catherby-swordfish: not on the levels alone, which fly-85 may reach, and met once Agility eats them', async () => {
-        const w = low().skill('Fishing', 86).skill('Cooking', 85).skill('Agility', 1);
-        const leg = ['ironman-2-fishing', 'catherby-swordfish'] as const;
-        expect(await met(...leg, w, { Swordfish: 79 })).toBe(false);
-        expect(await met(...leg, w, { Swordfish: 80 })).toBe(true);
+    test('harpoon-99: not on the levels alone, and met once Agility eats its fish', async () => {
+        const w = low().skill('Fishing', 99).skill('Cooking', 99).skill('Agility', 1).skill('Herblore', 1);
+        const leg = ['ironman-2-fishing', 'harpoon-99'] as const;
+        expect(await met(...leg, w, { Swordfish: 100, Tuna: 99 })).toBe(false);
+        expect(await met(...leg, w, { Swordfish: 100, Tuna: 100 })).toBe(true);
         expect(await met(...leg, w.skill('Agility', 52))).toBe(true);
+        expect(await met(...leg, w.skill('Fishing', 98), { Swordfish: 200, Tuna: 200 })).toBe(false);
     });
 
     test('serum-diary: met by the diary read, whatever became of the book', async () => {

@@ -42,8 +42,23 @@ const view = (o: {
 const names = (p: ReturnType<typeof foodStock>, v: PlanView) =>
     p.phases.filter(ph => !ph.when || ph.when(v)).map(ph => ph.name);
 
+/** The phases chosen with the bot at that x. */
+const chosenAt = (x: number, o: Parameters<typeof view>[0] = {}) =>
+    names(foodStock(3000), { ...view(o), x } as PlanView);
+
 describe('food-stock', () => {
     const plan = foodStock(3000);
+    test('a start east of White Wolf Mountain takes banked fish for the walk, once', () => {
+        expect(chosenAt(3269)).toContain('walk-food');
+        expect(chosenAt(3269, { inv: { Salmon: 10 } })).not.toContain('walk-food');
+        expect(chosenAt(3269, { runs: { 'walk-food': 1 } })).not.toContain('walk-food');
+        expect(chosenAt(2656)).not.toContain('walk-food');
+    });
+    test('a further goal keeps it fishing until met', () => {
+        const levels = foodStock(100, 'x', undefined, 'fish', { what: 'w', met: v => v.level('Fishing') >= 99 });
+        expect(levels.until!(view({ shark: 100, cooking: 90 }))).toBe(false);
+        expect(levels.until!(view({ shark: 100 }))).toBe(true);
+    });
     test('default is 2,800 HP of any fish', () => {
         expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 139 } }))).toBe(false);
         expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 140 } }))).toBe(true);

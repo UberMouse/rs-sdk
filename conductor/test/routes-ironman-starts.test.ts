@@ -184,7 +184,7 @@ test('no leg stalls on its first phases from what the leg before really left', a
         quests.push(...questsOf(leg));
     }
     // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
-    expect(walked.length).toBeGreaterThanOrEqual(19);
+    expect(walked.length).toBeGreaterThanOrEqual(18);
     expect(stalls).toEqual([]);
 }, 120_000);
 
