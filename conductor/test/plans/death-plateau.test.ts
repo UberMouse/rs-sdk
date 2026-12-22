@@ -1,0 +1,122 @@
+// The Death Plateau plan's way up: the secret path, with Protect from Missiles only on the stretch near the Thrower
+// Trolls, and the teleport-first start.
+import { describe, expect, test } from 'bun:test';
+import { prayerIndex } from '../../actions/prayer';
+import type { PlanView } from '../../lib/plan';
+import plan from '../../plans/death-plateau';
+
+const MISSILES = prayerIndex('Protect from Missiles') ?? -1;
+
+interface Opts {
+    x: number;
+    z: number;
+    quest?: 'none' | 'started';
+    held?: Record<string, number>;
+    missiles?: boolean;
+    messages?: string[];
+    supplied?: boolean;
+}
+
+const view = (o: Opts): PlanView => {
+    const held = o.held ?? {};
+    const count = (item: string | RegExp) =>
+        Object.entries(held)
+            .filter(([k]) => (typeof item === 'string' ? k === item : item.test(k)))
+            .reduce((a, [, c]) => a + c, 0);
+    return {
+        quest: () => o.quest ?? 'started',
+        questDone: () => false,
+        questStarted: () => (o.quest ?? 'started') !== 'none',
+        held: count,
+        inv: count,
+        runs: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
+        last: null,
+        lastFailed: () => false,
+        x: o.x,
+        z: o.z,
+        floor: 0,
+        bank: () => undefined,
+        free: 28 - Object.keys(held).length,
+        level: () => 57,
+        journalSays: () => undefined,
+        journalAge: () => undefined,
+        hp: { current: 87, max: 87 },
+        state: {
+            equipment: [],
+            inventory: Object.entries(held).map(([name, n], slot) => ({ slot, id: slot, name, count: n })),
+            player: { worldX: o.x, worldZ: o.z, level: 0, combat: { inCombat: false } },
+            recentDialogs: [],
+            gameMessages: (o.messages ?? []).map(text => ({ text, type: 0 })),
+            nearbyNpcs: [],
+            groundItems: [],
+            dialog: { isOpen: false, options: [] },
+            interface: { isOpen: false },
+            modalOpen: false,
+            skills: [{ name: 'Prayer', level: 99, baseLevel: 99, xp: 0 }],
+            prayers: { activePrayers: Array.from({ length: 30 }, (_, i) => o.missiles === true && i === MISSILES) },
+        },
+    } as unknown as PlanView;
+};
+
+const active = (o: Opts) => plan.phases.filter(p => p.when?.(view(o))).map(p => p.name);
+const going = { held: { 'Secret way map': 1 } };
+
+describe('death-plateau start', () => {
+    test('a long way off it goes to Denulth, casting the teleport if it can', () => {
+        const o = { quest: 'none' as const, x: 2945, z: 3369 };
+        expect(active(o)).toContain('to-denulth');
+        const go = plan.phases.find(p => p.name === 'to-denulth')!;
+        expect((go.params as { spells: boolean }).spells).toBe(true);
+        expect(active({ ...o, x: 2896, z: 3528 })).not.toContain('to-denulth');
+    });
+});
+
+describe('death-plateau secret path', () => {
+    test('the near part is walked without the prayer', () => {
+        expect(active({ ...going, x: 2830, z: 3600 })).toContain('path-near');
+        expect(active({ ...going, x: 2830, z: 3600 })).not.toContain('missiles-on');
+    });
+
+    test('near the throwers the prayer goes on, and the far end of the path is walked', () => {
+        const o = { ...going, x: 2842, z: 3605 };
+        expect(active(o)).toContain('missiles-on');
+        expect(active(o)).toContain('path-forth');
+        expect(active({ ...o, missiles: true })).not.toContain('missiles-on');
+    });
+
+    test('back out of their reach the prayer goes off', () => {
+        expect(active({ ...going, x: 2835, z: 3602, missiles: true })).toContain('missiles-off');
+        expect(active({ ...going, x: 2855, z: 3607, missiles: true })).not.toContain('missiles-off');
+    });
+
+    test('on the way back from the scout it leaves the throwers first, then takes the path home', () => {
+        const o = { x: 2857, z: 3608, messages: ['There are no trolls on the secret path.'] };
+        expect(active(o)).toContain('path-back-east');
+        expect(active({ ...o, x: 2830, z: 3600 })).toContain('path-back');
+    });
+});
+
+describe('death-plateau supplies the bank lacks', () => {
+    const o = { quest: 'none' as const, x: 2945, z: 3369, supplied: true };
+
+    test('no Iron bar: ore is mined, then smelted', () => {
+        expect(active({ ...o, held: { Trout: 10 } })).toContain('mine-iron');
+        expect(active({ ...o, held: { Trout: 10, 'Iron ore': 3 } })).toContain('smelt-iron');
+        expect(active({ ...o, held: { Trout: 10, 'Iron bar': 1 } })).not.toContain('mine-iron');
+    });
+
+    test('short of Trout: the gear is bought, the fish lured and cooked', () => {
+        const held = { 'Iron bar': 1, Trout: 3 };
+        expect(active({ ...o, held })).toContain('fishing-gear');
+        const gear = { ...held, 'Fly fishing rod': 1, Feather: 30 };
+        expect(active({ ...o, held: gear })).toContain('lure-trout');
+        expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).toContain('cook-trout');
+        expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).not.toContain('lure-trout');
+        expect(active({ ...o, held: { ...gear, Trout: 10 } })).not.toContain('cook-trout');
+    });
+
+    test('nothing is made before the bank was asked, nor once the quest is on', () => {
+        expect(active({ ...o, supplied: false, held: {} })).not.toContain('mine-iron');
+        expect(active({ ...o, quest: 'started' as const, held: {} })).not.toContain('mine-iron');
+    });
+});

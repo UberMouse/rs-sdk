@@ -1,20 +1,21 @@
 // Eadgar's Ruse (server/content/scripts/quests/quest_eadgar; id eadgar, varp eadgar_quest 10..100, 110 done).
 // Start: Death Plateau and Troll Stronghold done with Mad Eadgar freed (the troll-stronghold plan frees him), Herblore 31.
-// Iron Man safe: the pineapple, vodka and vial are bought, the grain picked, the chickens and the Ranarr herb dropped by
-// kills, the logs, pestle and food banked.
-// Routes: the secret path (lib/troll-path.ts), then the Secret Door (2827,3647) into the prison, or the pass cave and the
-// ridge to the cave entrance (2892,3672) with Protect from Missiles on.
+// Iron Man safe: everything an errand gets is taken from the bank when it holds it (the Drunk parrot can be caught long
+// before the quest, and banked), else bought (pineapple, vodka, vial), picked (grain) or dropped by kills (chickens,
+// Ranarr herb). The logs, pestle and food are banked.
+// Routes: up by the secret path (lib/troll-path.ts) and the Secret Door (2827,3647) into the Stronghold, and from there
+// through it to the cave: no way goes near a Thrower Troll. Down by Falador Teleport when the pack holds its runes,
+// else the same way back on foot.
 import { fishHealing, fishPattern } from '@conductor/lib/food';
-import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
-import type { PlanView } from '@conductor/lib/plan';
-import { place } from '@conductor/lib/places';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import {
     all,
     any,
     bank,
     buy,
     cont,
+    type Cond,
     dialogOpen,
     fight,
     floor,
@@ -22,6 +23,7 @@ import {
     inBox,
     inCombat,
     inv,
+    just,
     mix,
     not,
     op,
@@ -29,6 +31,7 @@ import {
     posZ,
     questSteps,
     ran,
+    raw,
     stack,
     talk,
     tally,
@@ -39,16 +42,22 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
 import { climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
+import goutweed, { inRoom as storeroom } from '@conductor/tasks/goutweed';
 import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pick from '@conductor/tasks/pick';
-import prayer from '@conductor/tasks/prayer';
 
 const ID = 'eadgar';
 const FOOD = fishHealing(10);
+const FOOD_ITEM = fishPattern(FOOD);
+// Under this many HP the bot eats before going on: no walk of the quest has cost more (a crossing past the throwers,
+// which no way here takes, cost up to 72 in the recordings).
+const HP_FLOOR = 70;
+const RUNES = ['Law rune', 'Air rune', 'Water rune'];
 const NO_THANKS = { ch: ['No thanks'] };
 const TOOLS = ['Coins', 'Pestle and mortar', 'Tinderbox', 'Knife', 'Willow logs'];
 
@@ -91,6 +100,8 @@ const inside = posZ.ge(10000);
 const prison = all(inside, floor(0));
 const kitchen = all(inside, floor(1));
 const cave = all(inside, floor(2), posX.ge(2880));
+const fireNear: Cond = v => v.state.nearbyLocs.some(l => /^Fire$/i.test(l.name) && l.distance <= 8);
+const inStore: Cond = v => storeroom(v.floor, v.x, v.z);
 const plateau = all(floor(0), posX.ge(2878), posZ.ge(3660), posZ.lt(3700));
 const south = all(v => v.floor <= 1, posZ.lt(3550), posX.gt(2822));
 const outside = all(floor(0), not(inside));
@@ -100,15 +111,7 @@ const mountain = all(
     not(plateau),
     not(all(posX.le(2822), posZ.lt(3612))),
 );
-const ridgeStart = inBox(2904, 2916, 3678, 3692, 0);
-// Coming back south the Thrower Trolls north of the ridge start keep the bot in combat, and a task cannot start in combat:
-// the crossing is one walk on, through the pass cave, with Protect from Missiles on until the bot is out of their reach.
-const ridgeBack = all(outside, posX.ge(2880), posZ.ge(3640));
 const atSecretDoor = all(posX.le(2840), posZ.ge(3640));
-
-const MISSILES = 'Protect from Missiles';
-const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const trollOnMe = (v: PlanView) =>
     v.state.nearbyNpcs.some(m => /^(Mountain|Thrower) Troll$/.test(m.name) && m.inCombat && m.distance <= 8);
 
@@ -122,6 +125,21 @@ const DRAWERS = [2852, 10050, 1, 1] as const;
 const FUNCH = { x: 2493, z: 3488 };
 const FARM = { x: 2648, z: 3347 };
 
+// What an errand has made or been given, kept in the pack when the junk is banked.
+const ERRAND_ITEMS = [
+    ...RUNES,
+    'Vial of water',
+    'Drunk parrot',
+    'Ranarr weed',
+    'Unfinished potion',
+    'Troll potion',
+    'Grain',
+    'Raw chicken',
+    'Alco-chunks',
+    'Pineapple chunks',
+    'Vodka',
+    'Pineapple',
+];
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
 
 const tale = story({ south, prison, kitchen, cave, plateau }, [
@@ -131,24 +149,56 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'supplies',
         any(
             past(60),
-            all('Pestle and mortar', 'Tinderbox', stack(/logs$/i).ge(2), v => v.inv(fishPattern(FOOD)) >= 3),
             gotGround,
+            all(
+                any(past(10), ran('supplies').some),
+                'Pestle and mortar',
+                'Tinderbox',
+                stack(/logs$/i).ge(1),
+                v => v.inv(FOOD_ITEM) >= 1,
+            ),
         ),
         undefined,
-        bank('supplies', undefined, {
-            keep: TOOLS,
-            take: [
-                { item: 'Willow logs', count: 2, upTo: true },
-                ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
-                { item: 'Coins', count: 300, upTo: true },
-            ],
-        }),
-    ),
-    // Its phase leads the plan (below): a Prayer refill comes before anything else.
-    beat(
-        'altar',
-        any(past(100), v => prayerPoints(v) >= 30),
-        undefined,
+        // What the bank holds of the errands' ends is taken now (`upTo`: none is fine, the errand then runs). 25 slots
+        // before food: the grain and chickens are handed in at Eadgar's second visit, ahead of the thistle and robe.
+        bank(
+            'supplies',
+            undefined,
+            {
+                keep: [...TOOLS, ...RUNES, 'Drunk parrot', 'Ranarr weed', 'Vial of water', 'Grain', 'Raw chicken'],
+                take: [
+                    { item: 'Willow logs', count: 2, upTo: true },
+                    { item: 'Coins', count: 300, upTo: true },
+                    // for the pineapple, when no Drunk parrot is banked
+                    { item: 'Knife', count: 1, upTo: true },
+                    { item: 'Law rune', count: 4, upTo: true },
+                    { item: 'Air rune', count: 12, upTo: true },
+                    { item: 'Water rune', count: 4, upTo: true },
+                    { item: 'Drunk parrot', count: 1, upTo: true },
+                    { item: 'Ranarr weed', count: 1, upTo: true },
+                    { item: 'Vial of water', count: 1, upTo: true },
+                    { item: 'Grain', count: 10, upTo: true },
+                    { item: 'Raw chicken', count: 5, upTo: true },
+                    ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
+                ],
+            },
+            {
+                // Each saves a walk when the bank holds it; the plan gets it itself otherwise.
+                optionalItems: [
+                    'Law rune',
+                    'Air rune',
+                    'Water rune',
+                    'Drunk parrot',
+                    'Ranarr weed',
+                    'Vial of water',
+                    'Grain',
+                    'Raw chicken',
+                    'Coins',
+                    'Knife',
+                    ...FOOD,
+                ],
+            },
+        ),
     ),
     beat(
         'funch',
@@ -200,6 +250,16 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'druids',
         any(gotUnf, ranarr.some, herb.some),
         undefined,
+        // The druids' tower is entered by picking its door (Thieving 46), which fails now and then; it shuts behind the bot.
+        go('to-druids', { x: 2566, z: 3356, level: 0 }, not(inBox(2552, 2575, 3350, 3362, 0)), { tol: 1 }),
+        op(
+            'druids-door',
+            'Door',
+            'Pick Lock',
+            [2566, 3356, 1],
+            [inBox(2552, 2575, 3350, 3362, 0), not(inBox(2560, 2564, 3354, 3358, 0))],
+            { on: [2565, 3356], expect: 'manage to pick the lock', retry: 12 },
+        ),
         fight('druids', 'Chaos druid', [2562, 3357, 13], {
             p: { ...FIGHT, food: FOOD, eatBelow: 0.5, loot: ['Herb'], maxLevelGap: 30 },
             until: any(herb.some, ranarr.some),
@@ -210,6 +270,10 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'identify',
         any(gotUnf, ranarr.some, herb.none),
         undefined,
+        // A herb above the account's level is banked, and the druids killed on for another.
+        bank('identify-junk', undefined, { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] }, v =>
+            v.lastFailed('identify'),
+        ),
         task('identify', herblore, { mode: 'clean' }, { skip: true, obtains: ['Ranarr weed'] }),
     ),
     beat('unf', gotUnf, undefined, task('unf', herblore, { mode: 'unfinished', herbs: ['ranarr'] })),
@@ -267,11 +331,12 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
     ),
     beat(
         'burn',
-        any(gotDried, ran('burn').some),
+        any(gotDried, fireNear),
         'plateau',
         task('burn', firemaking, { logs: 'Willow logs', area: { x: 2892, z: 3680, radius: 8 } }),
     ),
-    beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire')),
+    // A fire that burns out under the use is lit again (the burn beat is then not done).
+    beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire', undefined, { skip: 3 })),
     beat('grind', gotGround, undefined, mix('grind', 'Pestle and mortar', 'Dried thistle', 'Ground thistle')),
     // Tegid parts with his robe only once Eadgar has asked for it.
     beat(
@@ -297,30 +362,58 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'drawers-search',
         any(past(100), key.some),
         'kitchen',
-        op('drawers-search', 'Kitchen Drawers', 'Search', DRAWERS, { on: [2852, 10049, 1] }),
+        // the open drawers show a tick or two after the Open: the search is tried again till they do
+        op('drawers-search', 'Kitchen Drawers', 'Search', DRAWERS, { on: [2852, 10049, 1], retry: 5 }),
     ),
     // The door shuts again behind the player: once unlocked it is opened again from the east side. A guard past it knocks
     // the player out to (2865,10088).
     beat(
         'storeroom-door',
-        all(past(100), not(all(prison, posX.ge(2870), posX.le(2880)))),
+        any(v => v.questDone(ID), 'Goutweed', all(past(100), inStore)),
         'prison',
         op('storeroom-door', 'Storeroom Door', 'Open', [2870, 10085, 1], { on: [2869, 10085] }),
     ),
+    // The goutweed task steps round the patrolling guards, whose clubs cost HP and the way back.
     beat(
         'crate',
         any(v => v.questDone(ID), 'Goutweed'),
         'prison',
-        op('crate', 'Goutweed Crate', 'Search', [2856, 10073, 1], { on: [2856, 10074] }),
+        // Just through the door the goutweed task cannot step off (its collision data reads the shut door as open): the
+        // bot walks to where a knockout lands, which is where it starts from.
+        go('to-landing', { x: 2865, z: 10088, level: 0 }, [within(2869, 10085, 2, 0)], { tol: 1, p: { flee: true } }),
+        task('crate', goutweed, { count: 1 }, { retry: 3 }),
     ),
     beat('sanfew-end', v => v.questDone(ID), 'south', talk('sanfew-end', SANFEW, { ch: [] })),
 ]);
 
-const { isNext, nextAt, elsewhere } = tale;
+const { isNext, nextAt } = tale;
 const toStronghold = nextAt('prison', 'kitchen');
 const toCave = nextAt('cave', 'plateau');
 const north = any(toStronghold, toCave);
 const southward = nextAt('south');
+// Falador Teleport's runes (Magic 37); a worn Staff of air stands for the air runes.
+const hasTele: Cond = v =>
+    v.level('Magic') >= 37 &&
+    v.inv('Law rune') >= 1 &&
+    v.inv('Water rune') >= 1 &&
+    (v.inv('Air rune') >= 3 || v.worn('Staff of air') > 0);
+// The beats that move the quest's stage: the journal is read again after one of them.
+const STAGE_BEATS = [
+    'sanfew-start',
+    'burntmeat-1',
+    'eadgar-1',
+    'eadgar-2',
+    'hide-parrot',
+    'eadgar-3',
+    'eadgar-4',
+    'eadgar-5',
+    'rack-parrot',
+    'eadgar-6',
+    'burntmeat-2',
+    'storeroom-door',
+    'to-store',
+    'dialog',
+];
 
 export default questSteps(ID, {
     name: 'eadgars-ruse',
@@ -329,7 +422,10 @@ export default questSteps(ID, {
     requires: { 'Herblore 31': v => v.level('Herblore') >= 31 },
     // The tools the tasks refuse to start without; the consumables come from the `supplies` beat, so a resumed run never
     // goes back to a bank for what the quest used up.
-    kit: [{ item: 'Pestle and mortar' }, { item: 'Tinderbox' }, { item: 'Knife' }, { item: 'Coins', count: 300 }],
+    kit: [{ item: 'Pestle and mortar' }, { item: 'Tinderbox' }],
+    // No phase fetches these. The rest of what the supplies bank takes only saves a walk: an errand gets it otherwise.
+    bankNeeds: [{ item: 'Willow logs' }],
+    needsUnless: v => v.questStarted(ID),
     progress: v => `${stageOf(v)}|${tale.next(v)}`,
     steps: [
         task(
@@ -339,13 +435,24 @@ export default questSteps(ID, {
             [
                 v => v.questStarted(ID),
                 not(inCombat),
-                v => (v.journalAge(ID) ?? 1) >= 1,
+                any(
+                    v => v.journalAge(ID) === undefined,
+                    all(v => (v.journalAge(ID) ?? 0) >= 1, just(...STAGE_BEATS)),
+                    v => (v.journalAge(ID) ?? 0) >= 6,
+                ),
                 v => journalReadBlocker(v.state) === null,
             ],
             { skip: 6 },
         ),
         cont('dialog', dialogOpen, { skip: true }),
-        op('altar', /^Altar/, /^Pray/, place('altar:east-ardougne').at({ tolerance: 2 }), isNext('altar'), { skip: 2 }),
+        raw(
+            phase(eat, v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, HP_FLOOR / v.hp.max) }), {
+                name: 'eat-up',
+                when: v => !inCombat(v) && v.hp.current < Math.min(HP_FLOOR, v.hp.max) && v.inv(FOOD_ITEM) > 0,
+                onFail: 'continue',
+                maxFails: 3,
+            }),
+        ),
         // Trolls that attack the bot are fought off before anything else (the quest clicks are refused in a fight).
         fight(
             'troll-defend',
@@ -358,28 +465,6 @@ export default questSteps(ID, {
                 skip: 6,
             },
         ),
-        // --- inside the stronghold ---
-        // The Secret Door lands on the prison side; the way to the kitchen goes up the prison stairs and out through the
-        // prison door (it opens for anyone past Troll Stronghold's prison stage), and back through it on the way out.
-        op(
-            'prison-door-in',
-            'Prison Door',
-            'Unlock',
-            [2846, 10106, 1, 1],
-            [not(toStronghold), inBox(2840, 2847, 10100, 10112, 1)],
-            { on: [2848, 10107], skip: 3 },
-        ),
-        op(
-            'prison-door-out',
-            'Prison Door',
-            'Unlock',
-            [2850, 10106, 1, 1],
-            [nextAt('kitchen'), inBox(2849, Infinity, 10100, 10112, 1)],
-            { on: [2848, 10107], skip: 3 },
-        ),
-        // A walk keeps the bot's floor unless told another: these take the stairs.
-        go('stairs-up', { x: 2844, z: 10056, level: 1 }, [nextAt('kitchen'), prison], { tol: 2, skip: 4 }),
-        go('stairs-down', { x: 2870, z: 10085, level: 0 }, [nextAt('prison'), kitchen], { tol: 2, skip: 4 }),
 
         // --- between errands ---
         // Back down from Funch's floor before the next errand; grinding and mixing are done where the bot stands.
@@ -391,37 +476,13 @@ export default questSteps(ID, {
                 tol: 2,
             },
         ),
-        // The druids' tower door is locked (Thieving 82 picks it); the picked door stays open for a while.
-        op(
-            'druids-door',
-            'Door',
-            'Pick Lock',
-            [2566, 3356, 1],
-            [isNext('druids'), inBox(2552, 2575, 3350, 3362, 0), v => v.lastFailed('druids')],
-            { on: [2565, 3356], skip: 4 },
-        ),
         // Clean junk herbs fill the pack and the loot then fails ("no free reachable druid"): bank them, and take a banked
         // Ranarr weed if an earlier grind left one.
         bank(
             'junk-herbs',
             undefined,
             {
-                keep: [
-                    ...TOOLS,
-                    ...FOOD,
-                    'Vial of water',
-                    'Drunk parrot',
-                    'Ranarr weed',
-                    'Herb',
-                    'Unfinished potion',
-                    'Troll potion',
-                    'Grain',
-                    'Raw chicken',
-                    'Alco-chunks',
-                    'Pineapple chunks',
-                    'Vodka',
-                    'Pineapple',
-                ],
+                keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS, 'Herb'],
                 take: [{ item: 'Ranarr weed', count: 1, upTo: true }],
             },
             any(
@@ -429,52 +490,76 @@ export default questSteps(ID, {
                     isNext('druids'),
                     any(v => v.free < 4, ran('junk-herbs').none),
                 ),
-                all(isNext('wheat', 'chickens'), v => v.free < 4, grain.lt(10)),
+                all(isNext('wheat'), v => v.free < 4, grain.lt(10)),
             ),
+        ),
+        // A full pack takes no grain or raw chicken: the herbs are no more use by then.
+        bank(
+            'junk-pack',
+            undefined,
+            { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] },
+            all(isNext('wheat', 'chickens'), v => v.free < 1),
+            { skip: 3 },
         ),
 
         ...tale.steps,
 
-        // --- the ridge to and from the cave plateau, Protect from Missiles on ---
-        task('ridge-off', prayer, { off: [MISSILES] }, [toCave, plateau, not(ridgeStart), missiles]),
-        task('ridge-off-r', prayer, { off: [MISSILES] }, [not(toCave), not(ridgeBack), missiles]),
-        go('ridge-cross', { x: 2892, z: 3674, level: 0 }, [toCave, ridgeStart, missiles], { tol: 2, skip: 4 }),
-        task('ridge-on', prayer, { on: [MISSILES] }, [toCave, ridgeStart, not(missiles)]),
-        go('ridge-cross-r', { x: 2897, z: 3531, level: 0 }, [not(toCave), ridgeBack, missiles], {
-            tol: 3,
-            p: { flee: true },
-            skip: 6,
+        // --- the way down: teleported, or on foot from where the Stronghold lets out ---
+        go('tele-south', { x: 2900, z: 3425, level: 0 }, [southward, not(south), hasTele], {
+            tol: 6,
+            p: { spells: true },
+            skip: 4,
         }),
-        task('ridge-on-r', prayer, { on: [MISSILES] }, [not(toCave), plateau, not(missiles)]),
-        op('cave-in', 'Cave Entrance', 'Enter', [2892, 3670, 2], [nextAt('cave'), plateau], { on: [2892, 3672] }),
-        op('cave-out', 'Cave Exit', 'Exit', [2892, 10074, 2, 2], [cave, elsewhere('cave')], { on: [2892, 10072, 2] }),
-        op('stronghold-out', 'Exit', 'Open', [2824, 10051, 2, 0], [inside, not(cave), elsewhere('prison', 'kitchen')], {
-            on: [2823, 10048],
-        }),
-        op('secret-door', 'Secret Door', 'Open', [2827, 3645, 1], [toStronghold, mountain, atSecretDoor], {
-            on: [2827, 3647],
-        }),
-        go('to-secret-door', { x: 2827, z: 3645, level: 0 }, [toStronghold, mountain, not(atSecretDoor)], {
+        go('walk-out', { x: 2827, z: 3645, level: 0 }, [southward, not(hasTele), any(inside, plateau)], {
             tol: 2,
             skip: 4,
         }),
-        go('to-ridge', { x: 2910, z: 3683, level: 0 }, [toCave, mountain, not(ridgeStart)], { tol: 2, skip: 4 }),
+        // --- the way up and about the Stronghold ---
+        op('cave-in', 'Cave Entrance', 'Enter', [2892, 3670, 2], [nextAt('cave'), plateau], { on: [2892, 3672] }),
+        go('to-cave', { x: 2893, z: 3671, level: 0 }, [toCave, inside, not(all(cave, nextAt('cave')))], {
+            tol: 2,
+            skip: 4,
+        }),
+        go(
+            'to-rack',
+            { x: 2828, z: 10095, level: 0 },
+            [isNext('hide-parrot', 'rack-parrot'), any(cave, plateau, kitchen)],
+            {
+                tol: 3,
+                skip: 4,
+            },
+        ),
+        go('to-kitchen', { x: 2844, z: 10056, level: 1 }, [nextAt('kitchen'), any(cave, plateau, prison)], {
+            tol: 2,
+            skip: 4,
+        }),
+        // The walk ends a tile short of the door, on its east side: walked through, it spends the key unread.
+        go(
+            'to-store',
+            { x: 2870, z: 10085, level: 0 },
+            [isNext('storeroom-door'), any(kitchen, prison), not(within(2870, 10085, 1, 0))],
+            {
+                tol: 1,
+                skip: 4,
+            },
+        ),
+        op('secret-door', 'Secret Door', 'Open', [2827, 3645, 1], [north, mountain, atSecretDoor], {
+            on: [2827, 3647],
+        }),
+        go('to-secret-door', { x: 2827, z: 3645, level: 0 }, [north, mountain, not(atSecretDoor)], {
+            tol: 2,
+            skip: 4,
+        }),
 
         // --- between Burthorpe and the mountain ---
         go('to-burthorpe-n', { x: 2897, z: 3531, level: 0 }, [north, south, posZ.lt(3520)], { tol: 3 }),
         ...pathNorth(north),
+        ...pathSouth(all(southward, not(hasTele))),
         go(
             'to-taverley',
             { x: 2897, z: 3430, level: 0 },
-            [southward, floor(0), posX.gt(2822), posZ.lt(3566), posZ.gt(3440)],
+            [southward, floor(0), posX.gt(2822), posZ.lt(3566), posZ.gt(3440), not(hasTele)],
             { tol: 3 },
         ),
-        ...pathSouth(southward, {
-            if: any(
-                all(ridgeStart, not(missiles)),
-                all(posX.ge(2870), posZ.ge(3612), not(inside), not(plateau), not(ridgeStart)),
-            ),
-            skip: 4,
-        }),
     ],
 });

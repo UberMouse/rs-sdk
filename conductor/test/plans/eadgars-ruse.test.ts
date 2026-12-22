@@ -2,7 +2,6 @@
 // pack holds, and a step runs only in its own region (south of the stronghold, the prison, Eadgar's cave, the plateau).
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import { prayerIndex } from '../../actions/prayer';
 import plan from '../../plans/eadgars-ruse';
 
 interface Opts {
@@ -15,11 +14,9 @@ interface Opts {
     quest?: 'none' | 'started' | 'done';
     inCombat?: boolean;
     dialogOpen?: boolean;
-    missiles?: boolean;
     last?: { phase: string; status: string };
+    fire?: boolean;
 }
-
-const MISSILES = prayerIndex('Protect from Missiles') ?? -1;
 
 const view = (o: Opts): PlanView => {
     const held = o.held ?? {};
@@ -33,7 +30,10 @@ const view = (o: Opts): PlanView => {
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
-        runs: () => 0,
+        // the supplies bank has been run
+        runs: (name: string) => (name === 'supplies' ? 1 : 0),
+        x: o.x,
+        z: o.z,
         last: o.last ?? null,
         lastFailed: (name: string) => o.last?.phase === name && o.last.status !== 'done',
         free: 28 - Object.keys(held).length,
@@ -43,6 +43,7 @@ const view = (o: Opts): PlanView => {
         journalAge: () => (o.journal === undefined ? undefined : (o.journalAge ?? 0)),
         hp: { current: 90, max: 93 },
         state: {
+            equipment: [],
             inventory: Object.entries(held).map(([name, n], slot) => ({ slot, id: slot, name, count: n })),
             tick: 1,
             player: {
@@ -54,12 +55,12 @@ const view = (o: Opts): PlanView => {
             recentDialogs: [],
             gameMessages: [],
             nearbyNpcs: [],
+            nearbyLocs: o.fire ? [{ name: 'Fire', distance: 2 }] : [],
             groundItems: [],
             dialog: { isOpen: o.dialogOpen ?? false, options: [] },
             interface: { isOpen: false },
             modalOpen: false,
             skills: [{ name: 'Prayer', level: 84, baseLevel: 84, xp: 0 }],
-            prayers: { activePrayers: Array.from({ length: 30 }, (_, i) => o.missiles === true && i === MISSILES) },
         },
     } as unknown as PlanView;
 };
@@ -71,16 +72,17 @@ const active = (o: Opts) => plan.phases.filter(p => p.when?.(view(o))).map(p => 
 const SOUTH = { x: 2897, z: 3426 };
 const CAVE = { x: 2890, z: 10086, level: 2 };
 const PLATEAU = { x: 2893, z: 3671 };
-const RIDGE_START = { x: 2911, z: 3683 };
 const HELD = { 'Pestle and mortar': 1, Tinderbox: 1, 'Willow logs': 2, Swordfish: 4 };
 
 const J = {
     started: 'I have to speak to Sanfew',
-    parrot: 'I need to bring Eadgar a parrot from the Zoo',
+    parrot: 'I got the parrot Eadgar wanted',
     plan: 'Mad Eadgar has a plan',
     hid: 'I hid the parrot under the rack',
+    potionPlan: 'Eadgar needs a fake human to give the Troll Cook',
     potion: 'I made the Troll potion and gave it to Mad Eadgar',
-    storeroom: 'I unlocked the storeroom',
+    fakeMan: "I got Eadgar's fake man",
+    storeroom: "I've unlocked the storeroom",
 };
 
 describe('eadgars-ruse story stage', () => {
@@ -93,7 +95,11 @@ describe('eadgars-ruse story stage', () => {
         const read = phase('journal-read');
         expect(read.when!(view({ ...SOUTH }))).toBe(true);
         expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 0 }))).toBe(false);
-        expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 2 }))).toBe(true);
+        // after a beat that moves the stage, or when it is old
+        expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 2 }))).toBe(false);
+        expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 6 }))).toBe(true);
+        const after = { phase: 'eadgar-1', status: 'done' };
+        expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 1, last: after }))).toBe(true);
         expect(read.when!(view({ ...SOUTH, journalAge: 2, inCombat: true }))).toBe(false);
         expect(read.when!(view({ ...SOUTH, journalAge: 2, dialogOpen: true }))).toBe(false);
         expect(read.when!(view({ ...SOUTH, quest: 'none' }))).toBe(false);
@@ -119,10 +125,34 @@ describe('eadgars-ruse regions', () => {
         const talk = plan.phases.find(p => p.name === 'eadgar-2')!;
         expect((talk.params as { choices: string[] }).choices).toEqual(['No thanks']);
     });
+});
 
-    test('going back south from the cave, the way out is the cave exit', () => {
-        const o = { held, journal: J.potion, journalAge: 0, ...CAVE };
-        expect(active(o)).toContain('cave-out');
+const RUNES = { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 };
+
+describe('eadgars-ruse the ways there and back', () => {
+    const held = { ...HELD, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5, 'Drunk parrot': 1 };
+    const south = { held: { ...held, Goutweed: 1 }, journal: J.storeroom, journalAge: 0 };
+    const north = { held, journal: J.plan, journalAge: 0 };
+
+    test('with the runes the way south is Falador Teleport, from the cave or the stronghold', () => {
+        const o = { ...south, held: { ...south.held, ...RUNES } };
+        expect(next({ ...o, ...CAVE })).toBe('tele-south');
+        expect((phase('tele-south').params as { spells: boolean }).spells).toBe(true);
+    });
+
+    test('without them it walks out by the secret door and down the secret path', () => {
+        expect(next({ ...south, ...CAVE })).toBe('walk-out');
+        expect(active({ ...south, ...CAVE })).not.toContain('tele-south');
+    });
+
+    test('the way up goes by the secret door and through the stronghold to the cave', () => {
+        expect(next({ ...north, x: 2827, z: 3645 })).toBe('secret-door');
+        expect(next({ ...north, x: 2823, z: 10050 })).toBe('to-cave');
+        expect(next({ ...north, ...PLATEAU })).toBe('cave-in');
+    });
+
+    test('no phase turns Protect from Missiles on: no thrower reaches that way', () => {
+        expect(plan.phases.map(p => p.name).filter(n => /ridge|missiles|altar/.test(n))).toEqual([]);
     });
 });
 
@@ -135,65 +165,77 @@ describe('eadgars-ruse next step', () => {
         expect(next({ held, journal: J.hid, journalAge: 0, ...CAVE })).toBe('eadgar-3');
     });
 
-    test("no druid in reach at the tower: its locked door is picked before the pack's junk is banked", () => {
+    test("the druids' locked door is picked from outside the tower, not from inside it", () => {
         const held = { ...HELD, 'Drunk parrot': 1, 'Vial of water': 1 };
         const o = { held, journal: J.plan, journalAge: 0, x: 2566, z: 3356 };
-        expect(next({ ...o, last: { phase: 'druids', status: 'failed' } })).toBe('druids-door');
-        expect(next(o)).toBe('junk-herbs');
-    });
-});
-
-describe('eadgars-ruse ridge', () => {
-    const held = { ...HELD, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5, 'Drunk parrot': 1 };
-    const going = { held, journal: J.plan, journalAge: 0 };
-
-    test('going to the cave, Protect from Missiles goes on at the ridge start and the crossing waits for it', () => {
-        expect(active({ ...going, ...RIDGE_START })).toContain('ridge-on');
-        expect(active({ ...going, ...RIDGE_START, missiles: true })).toContain('ridge-cross');
-    });
-
-    test('coming back, the crossing goes on through the pass cave while a thrower troll holds the bot in combat', () => {
-        const back = { held, journal: J.potion, journalAge: 0, x: 2911, z: 3690 };
-        expect(active({ ...back, missiles: true })).toContain('ridge-cross-r');
-        expect(active({ ...back, missiles: true })).not.toContain('ridge-off-r');
-        const cross = plan.phases.find(p => p.name === 'ridge-cross-r')!;
-        expect((cross.params as { flee: boolean }).flee).toBe(true);
-    });
-
-    test('out of their reach, the prayer goes off', () => {
-        const out = { held, journal: J.potion, journalAge: 0, x: 2897, z: 3560 };
-        expect(active({ ...out, missiles: true })).toContain('ridge-off-r');
+        expect(active(o)).toContain('druids-door');
+        expect(active({ ...o, x: 2563 })).not.toContain('druids-door');
+        expect(active({ ...o, x: 2563 })).toContain('druids');
+        expect(active({ ...o, x: 2615, z: 3332 })).toContain('to-druids');
     });
 });
 
 describe('eadgars-ruse stronghold', () => {
     const held = { ...HELD, 'Fake man': 1 };
-    const FAKE_MAN = "I got Eadgar's fake man";
 
-    test('the kitchen is reached by the stairs from the prison floor, the storeroom by the stairs down', () => {
-        const up = { held, journal: FAKE_MAN, journalAge: 0, x: 2823, z: 10050, level: 0 };
-        expect(active(up)).toContain('stairs-up');
+    test('the errands inside are walked to: the rack, the kitchen, the storeroom', () => {
+        const done = { ...held, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5 };
+        const hide = { held: { ...done, 'Drunk parrot': 1 }, journal: J.parrot, journalAge: 0 };
+        expect(active({ ...hide, ...CAVE })).toContain('to-rack');
+        const cook = { held, journal: J.fakeMan, journalAge: 0, x: 2823, z: 10050, level: 0 };
+        expect(next(cook)).toBe('to-kitchen');
         const down = { held, journal: J.storeroom, journalAge: 0, x: 2852, z: 10050, level: 1 };
-        expect(active(down)).toContain('stairs-down');
+        expect(active(down)).toContain('to-store');
     });
 
     test('the drawers are opened once: they shut by themselves, and Open would close them', () => {
-        const o = {
-            held,
-            journal: 'I should get the key to the storeroom',
-            journalAge: 0,
-            x: 2852,
-            z: 10050,
-            level: 1,
-        };
+        const o = { held, journalAge: 0, x: 2852, z: 10050, level: 1 };
         expect(
             active({ ...o, journal: 'The Troll Cook told me the key to the storeroom is in a fake bottom' }),
         ).toContain('drawers-open');
     });
 
-    test('the storeroom door is opened again from the east side once it is unlocked', () => {
-        const o = { held, journal: J.storeroom, journalAge: 0, x: 2870, z: 10085, level: 0 };
-        expect(active(o)).toContain('storeroom-door');
-        expect(active({ ...o, x: 2860 })).not.toContain('storeroom-door');
+    test('the storeroom door is opened from the east side once it is unlocked', () => {
+        const o = { held, journal: J.storeroom, journalAge: 0, x: 2872, z: 10085, level: 0 };
+        expect(next(o)).toBe('storeroom-door');
+    });
+
+    test('just through the door the bot walks to the landing, then the goutweed task takes the goutweed', () => {
+        const o = { held, journal: J.storeroom, journalAge: 0, level: 0 };
+        expect(next({ ...o, x: 2869, z: 10084 })).toBe('to-landing');
+        expect(next({ ...o, x: 2865, z: 10088 })).toBe('crate');
+        expect(phase('crate').params).toEqual({ count: 1 });
+    });
+});
+
+describe('eadgars-ruse errand faults', () => {
+    const done = { ...HELD, 'Unfinished potion': 1, 'Drunk parrot': 1 };
+    const full = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [`Junk ${i}`, 1]));
+
+    test('a full pack at the chickens is emptied of junk, grain or no grain', () => {
+        const held = { ...done, Grain: 10, 'Raw chicken': 4, ...full };
+        const o = { held, journal: J.started, journalAge: 0, x: 2818, z: 3561, quest: 'none' as const };
+        expect(active(o)).toContain('junk-pack');
+    });
+
+    test('a herb too high to clean is banked', () => {
+        const held = { ...HELD, Herb: 1, 'Drunk parrot': 1, 'Vial of water': 1 };
+        const o = { held, journal: J.plan, journalAge: 0, ...SOUTH, last: { phase: 'identify', status: 'failed' } };
+        expect(active(o)).toContain('identify-junk');
+    });
+
+    test('a dried thistle needs a fire: the log is lit again when the fire is gone', () => {
+        const held = {
+            ...HELD,
+            'Unfinished potion': 1,
+            Grain: 10,
+            'Raw chicken': 5,
+            'Troll thistle': 1,
+            'Drunk parrot': 1,
+        };
+        const o = { held, journal: J.potionPlan, journalAge: 0, ...PLATEAU };
+        expect(active(o)).toContain('burn');
+        expect(active({ ...o, fire: true })).not.toContain('burn');
+        expect(active({ ...o, fire: true })).toContain('dry');
     });
 });

@@ -76,5 +76,8 @@ Stage varp troll_quest (317): 10 started, 20 Dad beaten, 30 prison entered, 40 G
 
 ### Gotchas
 
+- Dad's end-of-fight dialog can shut before anything reads it, with the bot still flagged in combat; the quest has advanced anyway (the script sets it before "Stop! You win"). [v 2026-12-22 c5quest3 local]
+- Nothing in the Generals' hall is safe without Protect from Melee: a bot left standing there unprayed took 87 HP to 11 in about 80 s and later died. [v 2026-12-22 c5quest3 local]
+
 - `combat`'s return-to-area walked the bot back out through the Exit loc when the defend area was outside the room; keep the defend area inside. [v 2026-10-31 questw2 local]
 - A `combat` run with `stopOnDialog` leaves prayers on after it ends unless `keepPrayersOn` is meant; turn them off with a `prayer` phase placed first in phase order. Plan-writing lessons are in [plans](../../conductor/docs/plans.md). [v 2026-10-31 questw2 local]

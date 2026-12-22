@@ -1,0 +1,319 @@
+{
+    "name": "troll-quests-route-start",
+    "purpose": "Fresh-route account at part 7 before Death Plateau, Troll Stronghold and Eadgar's Ruse, all supplies banked",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2945,
+                "z": 3369
+            },
+            "skills": {
+                "Attack": 85,
+                "Strength": 85,
+                "Defence": 83,
+                "Hitpoints": 87,
+                "Prayer": 99,
+                "Magic": 99,
+                "Ranged": 99,
+                "Agility": 99,
+                "Thieving": 99,
+                "Herblore": 46,
+                "Cooking": 99,
+                "Fishing": 99,
+                "Crafting": 99,
+                "Fletching": 99,
+                "Smithing": 99,
+                "Woodcutting": 99,
+                "Firemaking": 99,
+                "Mining": 85
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1161,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1121,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 2890,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1071,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 100000
+                },
+                {
+                    "id": 373,
+                    "count": 200
+                },
+                {
+                    "id": 361,
+                    "count": 20
+                },
+                {
+                    "id": 333,
+                    "count": 10
+                },
+                {
+                    "id": 2309,
+                    "count": 10
+                },
+                {
+                    "id": 2351,
+                    "count": 1
+                },
+                {
+                    "id": 563,
+                    "count": 100
+                },
+                {
+                    "id": 556,
+                    "count": 500
+                },
+                {
+                    "id": 555,
+                    "count": 200
+                },
+                {
+                    "id": 3266,
+                    "count": 1
+                },
+                {
+                    "id": 1947,
+                    "count": 10
+                },
+                {
+                    "id": 2138,
+                    "count": 5
+                },
+                {
+                    "id": 1519,
+                    "count": 10
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 233,
+                    "count": 1
+                },
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 257,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "80": 4
+            }
+        }
+    },
+    "sha1": "9506036f4eaf26a96a49868bcf0bd9741156fb05",
+    "createdAt": "2026-12-22T11:21:30.272Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2945,
+            "z": 3369,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 85,
+            "Defence": 83,
+            "Strength": 85,
+            "Hitpoints": 87,
+            "Ranged": 99,
+            "Prayer": 99,
+            "Magic": 99,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fletching": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 99,
+            "Smithing": 99,
+            "Mining": 85,
+            "Herblore": 46,
+            "Agility": 99,
+            "Thieving": 99
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 2890,
+                "name": "elemental_shield",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 100000
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 200
+            },
+            {
+                "id": 361,
+                "name": "tuna",
+                "count": 20
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 10
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 10
+            },
+            {
+                "id": 2351,
+                "name": "iron_bar",
+                "count": 1
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 100
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 500
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 200
+            },
+            {
+                "id": 3266,
+                "name": "eadgar_drunk_parrot",
+                "count": 1
+            },
+            {
+                "id": 1947,
+                "name": "grain",
+                "count": 10
+            },
+            {
+                "id": 2138,
+                "name": "raw_chicken",
+                "count": 5
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 10
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 233,
+                "name": "pestle_and_mortar",
+                "count": 1
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 257,
+                "name": "ranarr_weed",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "80": 4,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

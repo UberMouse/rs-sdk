@@ -17,6 +17,9 @@ interface Opts {
     dialogs?: string[];
     held?: string[];
     last?: { phase: string; status: string };
+    hp?: number;
+    prayer?: boolean;
+    ran?: string[];
 }
 
 const view = (o: Opts): PlanView =>
@@ -27,11 +30,12 @@ const view = (o: Opts): PlanView =>
         held: (item: string) => (o.held ?? []).filter(h => h === item).length,
         inv: (item: string | RegExp) =>
             (o.held ?? []).filter(h => (typeof item === 'string' ? h === item : item.test(h))).length,
-        runs: () => 0,
+        runs: (name: string) => (o.ran?.includes(name) ? 1 : 0),
         last: o.last ?? null,
+        level: () => (o.prayer ? 99 : 1),
         journalSays: (_id: string, re: RegExp) => (o.journal === undefined ? undefined : re.test(o.journal)),
         journalAge: () => (o.journal === undefined ? undefined : (o.journalAge ?? 0)),
-        hp: { current: 90, max: 93 },
+        hp: { current: o.hp ?? 90, max: 93 },
         state: {
             player: { worldX: o.x, worldZ: o.z, level: o.level ?? 0, combat: { inCombat: false } },
             recentDialogs: (o.dialogs ?? []).map(t => ({ text: [t] })),
@@ -41,7 +45,8 @@ const view = (o: Opts): PlanView =>
             dialog: { isOpen: false, options: [] },
             interface: { isOpen: false },
             modalOpen: false,
-            skills: [],
+            skills: o.prayer ? [{ name: 'Prayer', level: 99, baseLevel: 99, xp: 0 }] : [],
+            prayers: { activePrayers: [] },
         },
     }) as unknown as PlanView;
 
@@ -120,6 +125,28 @@ describe('troll-stronghold markers', () => {
         } as PlanView;
         expect(phase('stronghold-door').when!(flagged)).toBe(true);
         expect(plan.phases.map(p => p.name).filter(n => n.endsWith('-settle'))).toEqual([]);
+    });
+
+    test('the Troll Generals are not walked past under 72 HP while there is food', () => {
+        const eat = phase('eat-up');
+        const inside = { x: 2833, z: 10080, held: ['Swordfish'] };
+        expect(eat.when!(view({ ...inside, hp: 71 }))).toBe(true);
+        expect(eat.when!(view({ ...inside, hp: 72 }))).toBe(false);
+        expect(eat.when!(view({ ...inside, held: [], hp: 40 }))).toBe(false);
+        expect(eat.when!(view({ x: 2850, z: 3560, held: ['Swordfish'], hp: 40 }))).toBe(false);
+    });
+
+    test("Protect from Melee goes on before the Generals' key is taken", () => {
+        const hall = { x: 2831, z: 10086, level: 2 };
+        expect(phase('prayer-hall').when!(view({ ...hall, prayer: true }))).toBe(true);
+        expect(phase('prayer-hall').when!(view({ ...hall }))).toBe(false);
+        expect(phase('prayer-hall').when!(view({ x: 2831, z: 10086, level: 1, prayer: true }))).toBe(false);
+    });
+
+    test("after Dad's fight with no last words seen, the journal is read for the win", () => {
+        const o = { x: 2905, z: 3617, journal: 'I have to beat Dad', journalAge: 2, ran: ['dad'] };
+        expect(phase('journal-read').when!(view(o))).toBe(true);
+        expect(phase('journal-read').when!(view({ ...o, ran: [] }))).toBe(false);
     });
 });
 

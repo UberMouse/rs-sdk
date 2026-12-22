@@ -5,7 +5,7 @@ import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
-import type { PlanView } from '@conductor/lib/plan';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import {
     all,
@@ -28,6 +28,7 @@ import {
     posZ,
     questSteps,
     ran,
+    raw,
     said,
     started,
     talk,
@@ -38,6 +39,7 @@ import {
 import { HUT_WAY } from '@conductor/plans/lib/secret-path';
 import { climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
+import eat from '@conductor/tasks/eat';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
@@ -57,7 +59,11 @@ const written =
         v.journalSays(ID, re) === true;
 const on = started(ID);
 const notStarted: Cond = v => v.quest(ID) === 'none';
+// The fight's own last words: its dialog can shut before anything reads it.
+const dadWon: Cond = v =>
+    v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
 const dadBeaten = any(
+    dadWon,
     said(/Not hurt Dad|You win|don't need to fight him again/i),
     written(/defeated the Troll Champion/),
 );
@@ -86,6 +92,10 @@ const generals = inBox(2818, 2840, 10065, 10110, 2);
 const hut = inBox(2815, 2822, 3552, 3559, 0);
 const passMouth = inBox(2895, 2912, 3636, 3646, 0);
 
+/** The Stronghold inside, and the ground outside its door. */
+const stronghold = any(dungeon, inBox(2830, 2870, 3650, 3700, 0));
+const GENERAL_HP_FLOOR = 72;
+
 // --- fights ---
 // A troll that is on the bot: facing a player and close, or at arm's length while the bot's own flag is up (the flag
 // lingers after a kill, so alone it does not count).
@@ -103,8 +113,6 @@ const defend = (name: string, area: [number, number, number, number?], where: Co
 const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
 
 // --- Dad's end-of-fight choice ---
-const dadWon: Cond = v =>
-    v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
 // Open after a restart that lost the fight's history.
 const dadMenu = all(arena, dialogOpen, v => v.state.dialog.options.some(o => /going now/i.test(o.text)));
 const dadChoice = any(dadWon, all(dadBeaten, arena), dadMenu);
@@ -112,7 +120,9 @@ const dadChoice = any(dadWon, all(dadBeaten, arena), dadMenu);
 // The journal is read when the plan starts and again after each step that changes what it says.
 const wantJournal: Cond = v => {
     const age = v.journalAge(ID);
-    return age === undefined || (age >= 1 && just('dad', 'dad-end', 'cell-godric', 'cell-eadgar')(v));
+    // Dad's last words are lost when the dialog shuts on its own or a settle runs after the fight: the journal says it.
+    const dadUnsure = arena(v) && v.runs('dad') > 0 && !dadBeaten(v);
+    return age === undefined || (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'cell-godric', 'cell-eadgar')(v)));
 };
 const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const pickpocket = (guard: string, x: number, z: number) =>
@@ -144,6 +154,9 @@ export default questSteps(ID, {
         north: northSide,
         arena,
     },
+    // The weapon for the fights and the Climbing boots' price; the food is the supplies step's kit.
+    bankNeeds: [{ item: 'Coins', count: 12 }, { item: 'Dragon longsword' }],
+    needsUnless: v => v.quest(ID) !== 'none',
     steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
         // melee weapon (the fights need it; the pack arrives with the Staff of fire worn).
@@ -172,6 +185,25 @@ export default questSteps(ID, {
             { off: [MELEE] },
             [arena, not(dialogOpen), dadBeaten, v => prayerActive(v.state, prayerIndex(MELEE) ?? -1)],
             { skip: 3 },
+        ),
+        // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
+        // GENERAL_HP_FLOOR.
+        raw(
+            phase(
+                eat,
+                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, (GENERAL_HP_FLOOR + 8) / v.hp.max) }),
+                {
+                    name: 'eat-up',
+                    when: v =>
+                        v.quest(ID) === 'started' &&
+                        stronghold(v) &&
+                        !inCombat(v) &&
+                        v.hp.current < Math.min(GENERAL_HP_FLOOR, v.hp.max) &&
+                        food(v) > 0,
+                    onFail: 'continue',
+                    maxFails: 3,
+                },
+            ),
         ),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
         defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
@@ -229,17 +261,30 @@ export default questSteps(ID, {
         // --- the Generals' hall ---
         op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), 'Prison key'], {
             on: [2843, 10108],
+            retry: 6,
         }),
         fight('general-defend', 'Troll General', [2831, 10090, 12, 2], [floor(2), generalOnMe, not(dialogOpen)], {
             p: fightGeneral,
             until: not(generalOnMe),
             skip: true,
         }),
+        // Protect from Melee stops all of a General's hit, and nothing in the hall is safe without it: on from the moment
+        // the bot is in there until it is down the stairs.
+        task('prayer-hall', prayer, { on: [MELEE] }, [
+            generals,
+            v => !prayerActive(v.state, prayerIndex(MELEE) ?? -1),
+            v => v.level('Prayer') >= 43 && prayerPoints(v) > 0,
+        ]),
         ...['key-pickup', 'key-pickup-b'].map(name =>
             task(
                 name,
                 pickup,
-                { area: { x: 2831, z: 10090, radius: 14, level: 2 }, items: [{ item: 'Prison key', count: 1 }] },
+                {
+                    area: { x: 2831, z: 10090, radius: 14, level: 2 },
+                    items: [{ item: 'Prison key', count: 1 }],
+                    // the other Generals are on the bot while it takes the key: `prayer-hall` has Protect from Melee on
+                    ignoreAttackers: true,
+                },
                 [generals, '!Prison key', not(noKeyYet)],
                 { skip: 6 },
             ),
@@ -273,10 +318,11 @@ export default questSteps(ID, {
             on: [2906, 10036],
         }),
         op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
-        op('stronghold-door', 'Stronghold', 'Enter', undefined, [on, inBox(2830, 2852, 3650, 3700, 0)], {
+        // Entered from west of the door: from (2846,3688) the client walks round east by (2858,3691) and the step loops.
+        op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, inBox(2830, 2852, 3650, 3700, 0)], {
             on: [2839, 3689],
         }),
-        go('to-door', { x: 2846, z: 3688 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 2 }),
+        go('to-door', { x: 2841, z: 3690 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 1 }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
         op('arena-gate', 'Arena Entrance', 'Open', undefined, [on, not(dadBeaten), inBox(2890, 2896, 3612, 3625, 0)], {
@@ -332,6 +378,7 @@ export default questSteps(ID, {
             'supplies',
             bankTask,
             {
+                // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
                 depositAllExcept: ['Coins', ...FOOD, 'Dragon longsword', 'Climbing boots'],
                 // any mix of the fish, so withdrawals; `kit` takes one kind for an entry
                 withdraw: FOOD.map(f => ({

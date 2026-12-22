@@ -9,6 +9,7 @@
 //   10 Trout) -> Secret way map -> walk the secret path north-east of the hut -> Denulth (map + Combination).
 // Start save: lib:death-plateau-start (Burthorpe, 5000 coins, 10 Bread, 10 Trout, 1 Iron bar, scimitar worn).
 // Restart-safe within reason: gates read held items, position and the dialog and message history, never run counts.
+import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -26,6 +27,8 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
+    stack,
     said,
     started,
     talk,
@@ -33,9 +36,15 @@ import {
     total,
     use,
     who,
+    within,
 } from '@conductor/plans/lib/quest-steps';
 import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
 import bank from '@conductor/tasks/bank';
+import cooking from '@conductor/tasks/cooking';
+import fishing from '@conductor/tasks/fishing';
+import mining from '@conductor/tasks/mining';
+import smithing from '@conductor/tasks/smithing';
+import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 
 const ID = 'death';
@@ -80,6 +89,22 @@ const askTenzing = all(
     not(smithyDeal),
 );
 const payTenzing = all(on, 'Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10), '!Secret way map', not(scouted));
+
+const MISSILES = 'Protect from Missiles';
+const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
+const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+/** East of this on the secret path the Thrower Trolls are within a few tiles of their throwing range. */
+const EXPOSED_X = 2842;
+
+// --- what the bank was short of, before the quest starts ---
+const supplied: Cond = v => v.quest(ID) === 'none' && v.runs('supplies') > 0;
+const needIron = all(supplied, '!Iron bar');
+const needTrout = all(supplied, inv('Trout').lt(10));
+const needRawTrout = all(needTrout, total(inv('Trout'), inv('Raw trout')).lt(10));
+const IRON_MINE = { x: 2980, z: 3240, radius: 14 };
+const FURNACE = { x: 2975, z: 3368, radius: 5 };
+const TROUT_RIVER = { x: 3239, z: 3248, radius: 10 };
+const COOKING_POT = { x: 3232, z: 3238, radius: 5 };
 
 const DENULTH = who('Denulth', [2896, 3526, 2]);
 const EOHRIC = who('Eohric', [2902, 3565, 2, 1]);
@@ -135,6 +160,9 @@ export default questSteps(ID, {
         boots: any('Spiked boots', 'Secret way map'),
     },
     dialog: true,
+    // What only the bank gives: the stake.
+    bankNeeds: [{ item: 'Coins', count: 5000 }],
+    needsUnless: v => v.quest(ID) !== 'none',
     steps: [
         // The dice game's stake, the trout Tenzing takes and the iron bar Dunstan spikes the boots with, from the bank before the
         // quest starts (they are used up on the way, so a resumed run must not fetch them again).
@@ -142,10 +170,73 @@ export default questSteps(ID, {
             'supplies',
             bank,
             {
-                kit: [{ item: 'Coins', count: 5000 }, { item: '^Trout$', count: 10 }, { item: '^Iron bar$' }],
+                kit: [
+                    { item: 'Coins', count: 5000 },
+                    // a Falador Teleport, when the bank holds the runes, and the pickaxe an Iron bar may need
+                    { item: '^Law rune$', count: 1, optional: true },
+                    { item: '^Air rune$', count: 3, optional: true },
+                    { item: '^Water rune$', count: 1, optional: true },
+                    { item: 'pickaxe$', count: 1, optional: true },
+                ],
+                withdraw: [
+                    { item: 'Trout', count: 10, upTo: true },
+                    { item: 'Iron bar', count: 1, upTo: true },
+                    { item: 'Fly fishing rod', count: 1, upTo: true },
+                    { item: 'Feather', count: 30, upTo: true },
+                ],
             },
-            [notStarted, any(coins.lt(5000), inv('Trout').lt(10), '!Iron bar')],
+            [notStarted, any(ran('supplies').none, coins.lt(5000))],
+            // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
+            {
+                optionalItems: [
+                    'Law rune',
+                    'Air rune',
+                    'Water rune',
+                    'Trout',
+                    'Iron bar',
+                    'Fly fishing rod',
+                    'Feather',
+                ],
+            },
         ),
+        // No leg of the route guarantees Dunstan's Iron bar: one not banked is mined at Rimmington and smelted at
+        // Falador (a smelt fails half the time, so three ores are mined).
+        buy(
+            'pickaxe',
+            'Bob',
+            { x: 3232, z: 3203 },
+            [{ item: 'Bronze pickaxe', count: 1 }],
+            [needIron, inv('Iron ore').none, stack(/pickaxe$/i).none],
+        ),
+        task('mine-iron', mining, { rock: 'iron', onFull: 'stop', area: IRON_MINE }, [needIron, inv('Iron ore').none], {
+            until: inv('Iron ore').ge(3),
+        }),
+        task('smelt-iron', smithing, { mode: 'smelt', bar: 'iron', area: FURNACE }, [needIron, inv('Iron ore').some], {
+            until: inv('Iron bar').some,
+        }),
+        // Nor Tenzing's ten cooked Trout: what is short is lured and cooked at Lumbridge (Fishing 20, Cooking 15).
+        buy(
+            'fishing-gear',
+            'Gerrant',
+            { x: 3013, z: 3225 },
+            [
+                { item: 'Fly fishing rod', count: 1 },
+                { item: 'Feather', count: 30 },
+            ],
+            [needRawTrout, any(inv('Fly fishing rod').none, inv('Feather').none)],
+        ),
+        task('lure-trout', fishing, { method: 'lure', onFull: 'stop', area: TROUT_RIVER }, needRawTrout, {
+            until: total(inv('Trout'), inv('Raw trout')).ge(10),
+        }),
+        task('cook-trout', cooking, { food: 'Raw trout', area: COOKING_POT, dropBurnt: true }, [
+            needTrout,
+            inv('Raw trout').some,
+        ]),
+        // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
+        go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
+            tol: 5,
+            p: { spells: true },
+        }),
         // The bread Thieving 99 banked, when it is all there.
         task(
             'banked-bread',
@@ -179,14 +270,40 @@ export default questSteps(ID, {
         //     (2864..2871,3608..3615), and straight back. The troll camp (z<=3600, x 2851-2876) lies south of the path
         //     behind cliffs; a plain travel to the zone could route through it, so every leg has waypoints.
         op('stile-out', 'Stile', 'Climb-over', [2817, 3564, 1], [on, scouted, northSide, posZ.lt(3568)]),
-        go('path-back', { x: 2817, z: 3566 }, [on, scouted, northSide, posZ.ge(3568)], {
+        // The path's east end passes the Thrower Trolls' reach: Protect from Missiles is on there only.
+        task('missiles-off', prayer, { off: [MISSILES] }, [northSide, posX.lt(EXPOSED_X), missiles]),
+        go('path-back-east', { x: EXPOSED_X - 1, z: 3604 }, [on, scouted, northSide, posX.ge(EXPOSED_X)], { tol: 1 }),
+        go('path-back', { x: 2817, z: 3566 }, [on, scouted, northSide, posX.lt(EXPOSED_X), posZ.ge(3568)], {
             tol: 1,
-            p: { waypoints: SECRET_PATH.toReversed().slice(1) },
+            p: { waypoints: SECRET_PATH.toReversed().slice(3) },
         }),
-        go('path-forth', { x: 2865, z: 3609 }, [on, 'Secret way map', not(scouted), northSide], {
-            tol: 1,
-            p: { waypoints: [...SECRET_PATH.slice(1, -1), { x: 2859, z: 3609 }] },
-        }),
+        go(
+            'path-near',
+            { x: EXPOSED_X, z: 3605 },
+            [on, 'Secret way map', not(scouted), northSide, posX.lt(EXPOSED_X)],
+            {
+                tol: 1,
+                p: { waypoints: SECRET_PATH.slice(1, -3) },
+            },
+        ),
+        task('missiles-on', prayer, { on: [MISSILES] }, [
+            on,
+            'Secret way map',
+            not(scouted),
+            northSide,
+            posX.ge(EXPOSED_X - 1),
+            not(missiles),
+            v => v.level('Prayer') >= 40 && prayerPoints(v) > 0,
+        ]),
+        go(
+            'path-forth',
+            { x: 2865, z: 3609 },
+            [on, 'Secret way map', not(scouted), northSide, posX.ge(EXPOSED_X - 1)],
+            {
+                tol: 1,
+                p: { waypoints: [...SECRET_PATH.slice(-3, -1), { x: 2859, z: 3609 }] },
+            },
+        ),
         op('stile-in', 'Stile', 'Climb-over', [2817, 3561, 1], [on, 'Secret way map', not(scouted), not(northSide)]),
 
         // --- Tenzing's boots, spiked by Dunstan for Denulth's certificate ---

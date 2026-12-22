@@ -1,6 +1,6 @@
 # Eadgar's Ruse
 
-Status: completed on conductor5 with the reworked `eadgars-ruse` plan (commit acb1f027b, newer than the first promoted version): about 4,300 ticks over two runs (errands included), lowest HP 86 of 99; +276,937 Herblore (47 to 81), the 275,000 reward plus the plan's own brewing. [v 2026-12-22 conductor5 local] Requirements (Herblore 31, Death Plateau and Troll Stronghold done) and reward are in the [README](README.md) row.
+Status: done by `conductor/plans/eadgars-ruse.ts`, 2,507 ticks from `lib:eadgar-route-start`, lowest HP 69. [v 2026-12-22 c5quest3 local] An earlier version (commit acb1f027b) completed it on conductor5: about 4,300 ticks over two runs (errands included), lowest HP 86 of 99; +276,937 Herblore (47 to 81), the 275,000 reward plus the plan's own brewing. [v 2026-12-22 conductor5 local] Requirements (Herblore 31, Death Plateau and Troll Stronghold done) and reward are in the [README](README.md) row.
 
 ## Start save
 
@@ -9,6 +9,9 @@ Status: completed on conductor5 with the reworked `eadgars-ruse` plan (commit ac
 - The promoted [Troll Stronghold](troll-stronghold.md) plan frees only Godric (varp 318 = 62); an account that ran it must free Eadgar first. [v 2026-10-31 questw2 local]
 
 ## Route facts
+
+- The safe way to Eadgar's cave goes through the Stronghold: secret path, rocks (2887,3661), Secret Door (2827,3645), then the cave entrance (2893,3671). No Thrower Troll reaches any of it, so no Protect from Missiles and no altar trip. The ridge notes below are only for the old way. [v 2026-12-22 c5quest3 local]
+- A walk onto the storeroom door's tile from the east opens it and spends the key before the journal shows it. A bot just through the door (2869,10084) cannot be walked by the goutweed task, whose collision data reads the shut door as open: walk to (2865,10088) first. [v 2026-12-22 c5quest3 local]
 
 - Sanfew (2897,3426) is upstairs (L1): talk needs `at {x:2897,z:3426,level:1}` (without it "no reachable Sanfew"). Choices 'more work' then "I'll do it" start the quest. After him any outdoor `at` must give `level: 0`, else "No path ... path ends 241 tiles away". [v 2026-11-01 questw6 local]
 - Route to the cave that works: Burthorpe, hut (2825,3555), stile, secret path, rocks (2857,3612), then on to the cave entrance with Protect from Missiles on over the ridge north of the pass (2889-2891,3697-3698). [v 2026-12-22 conductor5 local]
