@@ -78,8 +78,9 @@ const DRAYNOR: Site = {
 const SEERS_FIRES = { x: 2728, z: 3511, radius: 14 };
 const SEERS: Site = {
     near: v => nearSpot(v, { x: 2715, z: 3498 }, 35),
-    trees: { x: 2710, z: 3488, radius: 24 },
-    beatTrees: { x: 2710, z: 3488, radius: 24 },
+    // Wide enough for the trees east of the bank: at 24, half of chop-trees was waiting with one standing 25 tiles off.
+    trees: { x: 2710, z: 3488, radius: 28 },
+    beatTrees: { x: 2710, z: 3488, radius: 28 },
     logFires: SEERS_FIRES,
     leftover: SEERS_FIRES,
     willows: { x: 2711, z: 3509, radius: 9 },
