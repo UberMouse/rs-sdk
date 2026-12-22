@@ -1,4 +1,5 @@
 // The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
+import { UNDERGROUND_Z } from '../connectors';
 import type { PlanView } from '../plan';
 import { place } from '../places';
 
@@ -1128,11 +1129,19 @@ export const HERBLORE_LOOT: readonly string[] = [
     'Eye of newt',
 ];
 /**
+ * The gem table every monster shares gives one on the surface only, about once in 1,000 kills (underground a Chaos talisman:
+ * drop tables/scripts/shared_droptables.rs2 randomjewel). It opens the Nature altar.
+ */
+const NATURE_TALISMAN = 'Nature talisman';
+/**
  * The loot of a kind at this Herblore level. Below 99 a herb is worth the 42 ticks a goutweed one costs (wiki/skills/herblore.md), so
  * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
  */
-export const slayerLoot = (key: string, herblore: number): { loot: string[]; lootMakeRoom?: 'eat' } => {
-    const all = SLAYER_LOOT[key] ?? [];
+export const slayerLoot = (
+    { key, area }: { key: string; area: { z: number } },
+    herblore: number,
+): { loot: string[]; lootMakeRoom?: 'eat' } => {
+    const all = [...(SLAYER_LOOT[key] ?? []), ...(area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [])];
     if (herblore >= 99) return { loot: all.filter(i => !HERBLORE_LOOT.includes(i)) };
     return { loot: all, ...(all.includes('Herb') && { lootMakeRoom: 'eat' as const }) };
 };

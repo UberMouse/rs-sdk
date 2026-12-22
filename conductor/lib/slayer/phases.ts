@@ -913,7 +913,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             target: s.target,
             skill: trainSkill(v),
             thenSkills: [...MELEE],
-            ...slayerLoot(s.key, v.level('Herblore')),
+            ...slayerLoot(s, v.level('Herblore')),
             allowMaxed: true,
             food: FOOD,
             eatBelow: 0.5,

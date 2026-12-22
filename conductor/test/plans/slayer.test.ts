@@ -329,7 +329,7 @@ describe('choosing the phase', () => {
         });
         expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
-        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: [] });
+        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: ['Nature talisman'] });
     });
 
     test('with too few fish the restock is at the spot bank, with the spot bank as its area', () => {
@@ -2330,17 +2330,22 @@ const need = (name: string): { chance: number; stack: number } | undefined =>
             ? { chance: 2, stack: 1 }
             : undefined;
 
+/** The loot of a kind fought underground. */
+const lootOf = (kind: string, herblore: number) => slayerLoot({ key: kind, area: { z: 9800 } }, herblore);
+
 describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
     const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
     test('herbs are taken, a fish eaten for room, until Herblore is 99; then nothing Herblore uses is', () => {
-        expect(slayerLoot('cockatrice', 98)).toEqual({ loot: ['Herb', 'Limpwurt root'], lootMakeRoom: 'eat' });
-        expect(slayerLoot('cockatrice', 99)).toEqual({ loot: [] });
-        expect(slayerLoot('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
+        expect(lootOf('cockatrice', 98)).toEqual({ loot: ['Herb', 'Limpwurt root'], lootMakeRoom: 'eat' });
+        expect(lootOf('cockatrice', 99)).toEqual({ loot: [] });
+        expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
         // No herb in the table: a full pack leaves coins and runes.
-        expect(slayerLoot('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends! });
-        expect(slayerLoot('hellhounds', 80)).toEqual({ loot: [] });
+        expect(lootOf('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends! });
+        expect(lootOf('hellhounds', 80)).toEqual({ loot: [] });
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
+        // The Nature talisman of the gem table: on the surface only.
+        expect(slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, 99)).toEqual({ loot: ['Nature talisman'] });
     });
 
     test('every kind is a spot the plans fight', () => {
