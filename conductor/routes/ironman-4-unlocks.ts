@@ -1,21 +1,17 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
-// the unlock quests, Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
+// the unlock quests, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
-import type { PlanView } from '@conductor/lib/plan';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { scimitarPreps } from '@conductor/plans/lib/scimitar';
-import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { treeKitHeld } from '@conductor/plans/knife-prep';
-import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
-import { inEntranaBounds } from '@conductor/tasks/crafting';
 import bank from '@conductor/tasks/bank';
-import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
 
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
@@ -45,8 +41,6 @@ const KS_KEPT = [
     'Redberry pie',
     ...TELEPORT_KIT,
 ];
-
-const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 
 // A prep's `until` also holds once its quest has begun (or, for merlins-crystal, Excalibur is held): a resume in the
 // middle would otherwise bank the quest's items or make again what the quest has used up.
@@ -197,30 +191,6 @@ export default defineRoute({
             ],
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,
-        },
-        {
-            name: 'entrana-glass',
-            plan: 'entrana-glass-ironman',
-            prep: [
-                {
-                    // Lost City ends in Zanaris, whose ladder out asks the Dramen staff worn: the plan strips first
-                    name: 'leave-zanaris',
-                    task: travel,
-                    params: { to: { x: 3202, z: 3173, level: 0 }, tolerance: 3 },
-                    until: v => v.z < 9000 || ironmanGlassDone(v),
-                    maxTicks: 500,
-                },
-                {
-                    // bought at Catherby in part 2; only an account without them walks back there
-                    name: 'entrana-buckets',
-                    plan: 'entrana-buckets',
-                    until: v => v.level('Crafting') >= 99 || bucketsOwned(v) >= BUCKET_STOCK || onEntrana(v),
-                    maxTicks: 3_000,
-                },
-            ],
-            // ashore again: a resume on the island or the boat's deck at 99 runs the rest of the plan's way home
-            until: ironmanGlassDone,
-            maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
         },
     ],
 });

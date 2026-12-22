@@ -2,7 +2,6 @@
 // the coins part 4's yews made), the first Magic Guild visit, iron ore at Port Khazard, superheating to Magic and Smithing
 // 99, and the platebodies it forges alched. Measured at 100 ms ticks on conductor5 (journal c5:c5-magic-smithing).
 import type { PlanView } from '@conductor/lib/plan';
-import { place } from '@conductor/lib/places';
 import { defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, oreNeed, owned } from '@conductor/plans/lib/ironman';
 import { runesMet } from '@conductor/plans/lib/guild-runes';
@@ -13,6 +12,8 @@ import travel from '@conductor/tasks/travel';
 
 const PICK = 'Rune pickaxe';
 const PICK_PRICE = 32_000;
+/** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
+const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;
 const hasPick = (v: PlanView) => owned(v, PICK) + v.worn(PICK) > 0;
 
 export default defineRoute({
@@ -40,11 +41,17 @@ export default defineRoute({
                     maxTicks: 2_000,
                 },
                 {
+                    // out of Morytania, when no glass took it to Port Sarim: the nearest bank there, Canifis, is the wrong way
+                    name: 'to-varrock',
+                    task: travel,
+                    params: { to: { x: 3253, z: 3420, level: 0 }, tolerance: 4, flee: true },
+                    until: v => done(v) || v.coins >= PICK_PRICE || v.held(PICK) > 0 || v.x < 3300,
+                    maxTicks: 1_500,
+                },
+                {
                     name: 'pickaxe-coins',
                     task: bank,
-                    // on the way from the ghasts to the mine: the nearest bank there, Canifis, is the wrong way
                     params: {
-                        area: place('bank:varrock-east-bank').area(5),
                         depositAllExcept: ['Coins'],
                         withdraw: [{ item: 'Coins', count: 40_000, upTo: true }],
                     },
@@ -61,6 +68,7 @@ export default defineRoute({
                     until: v =>
                         done(v) ||
                         hasPick(v) ||
+                        southOfFalador(v) ||
                         v.within({ x: 3082, z: 3424, radius: 4 }) ||
                         v.within({ x: 3018, z: 3450, radius: 40 }) ||
                         v.z > 9000,
