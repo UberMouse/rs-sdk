@@ -1,16 +1,13 @@
 // Dusty key from a fresh start in Taverley Dungeon: kill the Jailer (drops Jail key), unlock Velrak's cell, ask Velrak for the Dusty key.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { definePlan, phase } from '@conductor/lib/plan';
 import { sameSideOfDoor } from '@conductor/lib/area';
 import { FOODS } from '@conductor/lib/food';
 import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { has, MELEE_WEAPONS } from '@conductor/plans/lib/view';
+import { bestWeapon, has } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 
 /** Velrak's cell: the door at (2931,9690) shuts behind the bot, and the talk leaves it on the cell side. */
 export const inCell = (v: { x: number; z: number }) => sameSideOfDoor({ x: 2931, z: 9690 }, { x: 2931, z: 9689 }, v);
-
-/** The fight takes the first weapon held or worn, else whatever is wielded. */
-const bestWeapon = (v: PlanView) => MELEE_WEAPONS.find(w => v.held(w) > 0);
 
 export default definePlan({
     name: 'dusty-key',
@@ -52,6 +49,7 @@ export default definePlan({
                 target: 'Jailer',
                 skill: 'Strength' as const,
                 allowMaxed: true,
+                // none held: whatever is wielded
                 weapon: bestWeapon(v),
                 special: true,
                 food: [...FOODS],
