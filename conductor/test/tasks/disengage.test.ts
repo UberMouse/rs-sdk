@@ -102,18 +102,6 @@ describe('disengage', () => {
         expect(logs).not.toContain(heldOwn);
     });
 
-    test('attacked again while the combat flag is waited out is failed with code still-attacked', async () => {
-        const r = await simulate(disengage, {
-            params: {},
-            timeline: attacked(8).series(200, (w, i) =>
-                i < 4 ? w : i < 20 ? calm(8).player({ inCombat: true }) : w.player({ lastDamageTick: i }),
-            ),
-            react: walking(),
-        });
-        expect(r.result).toMatchObject({ status: 'failed', code: 'still-attacked' });
-        expect(r.result.reason).toMatch(/^disengage: attacked again: walked( x\d+)?; hp 8\/40$/);
-    });
-
     test('a death during it ends the run at the death guard', async () => {
         const r = await simulate(disengage, {
             params: {},
@@ -150,18 +138,6 @@ describe('disengage', () => {
         });
         expect(r.result).toMatchObject({ status: 'failed', code: 'poisoned' });
         expect(r.result.reason).toBe('disengage: still poisoned: walked; hp 30/40');
-    });
-
-    test('at low HP with no food it ends only once the combat flag is down', async () => {
-        const r = await simulate(disengage, {
-            params: {},
-            timeline: attacked(8).series(80, (w, i) =>
-                i < 4 ? w : i < 20 ? calm(8).player({ inCombat: true }) : calm(8),
-            ),
-            react: walking(),
-        });
-        expect(r.result.status).toBe('done');
-        expect(r.result.inCombat).toBe(false);
     });
 
     test('at low HP with food it eats, itself: no low-hp guard cuts in', async () => {

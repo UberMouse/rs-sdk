@@ -310,7 +310,13 @@ describe('guards during a generator step', () => {
     });
 
     describe('low HP with no food', () => {
-        const hurt = timeline(20, t => ({ hp: 4, food: 0, inCombat: t >= 3, xp: t >= 8 ? 25 : 0 }));
+        const hurt = timeline(20, t => ({
+            hp: 4,
+            food: 0,
+            inCombat: t >= 3,
+            ...(t >= 3 && { lastDamageTick: t }),
+            xp: t >= 8 ? 25 : 0,
+        }));
         const steps = [step('chop', chop)];
         const walker = defineTask({
             name: 'test',

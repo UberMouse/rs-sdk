@@ -395,10 +395,19 @@ describe('low HP with nothing to eat', () => {
             [idleStep],
             // Out of combat only on the first tick (the engine refuses to start in combat), so the guard
             // spends one regeneration slice before it sees the fight.
-            noFood(t => ({ hp: 4, inCombat: t >= 1 })),
+            noFood(t => ({ hp: 4, ...(t >= 1 && { inCombat: true, lastDamageTick: t }) })),
         );
         expect(r.result.reason).toBe('interrupt:low-hp: hp 4/10 at (3222,3218), no food');
         expect(r.driver.state().tick).toBeLessThanOrEqual(5);
+    });
+
+    test('a combat flag left up by a fight that is over is waited out, but not with poison', async () => {
+        const flagged = noFood(t => ({ hp: t < 12 ? 4 : 10, inCombat: t >= 1 && t < 10 }));
+        const r = await runTask([finishAt(30), idleStep], flagged);
+        expect(r.result.reason).toBe('finish: at tick 30');
+        const poisoned = flagged.map(s => world(s).message('You have been poisoned!').build());
+        const sick = await runTask([finishAt(30), idleStep], poisoned);
+        expect(sick.result.reason).toEndWith('no food');
     });
 
     test("a death during the low-HP guard's regeneration wait ends the run at once", async () => {

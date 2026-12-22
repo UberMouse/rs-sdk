@@ -1,13 +1,10 @@
 import { z } from 'zod/v4';
-import { wait } from '../core/op';
-import { COMBAT_FLAG_TICKS } from '../lib/combat-flag';
 import { epilogue, EPILOGUE_GRACE_TICKS, EPILOGUE_TICKS } from '../lib/epilogue';
-import { findFood, isAttacked, lowForAttackers } from '../lib/interrupts';
 import { defineTask } from '../lib/task';
 import { stuckWindowMs } from '../lib/watchdog';
 
-/** The epilogue's budget and grace, then the wait for the combat flag. */
-const STEP_TICKS = EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS + COMBAT_FLAG_TICKS;
+/** The epilogue's budget and grace. */
+const STEP_TICKS = EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS;
 
 const Point = z.object({
     x: z.number().describe('World tile x coordinate.'),
@@ -44,7 +41,7 @@ export default defineTask({
     allow: ['low-hp'],
     allowWilderness: () => true,
     outcomes: {
-        'still-attacked': 'Still under attack when the time ran out, or attacked again as it ended.',
+        'still-attacked': 'Still under attack when the time ran out.',
         poisoned: 'Out of combat but still poisoned: no antipoison was drunk.',
     },
     steps: [
@@ -57,12 +54,6 @@ export default defineTask({
                 if (!r) return { done: 'not under attack' };
                 const what = `${r.actions.join(', ') || 'waited'}; hp ${r.hpAfter}/${r.maxHp}`;
                 if (r.ended === 'safe') {
-                    // The combat flag outlasts the fight, and the low-hp guard fails a run at low HP with no food while
-                    // it is up: the next run must find it down, to rest instead.
-                    const s = ctx.state();
-                    if (lowForAttackers(s) && !findFood(s))
-                        yield* wait('combat flag down', x => !x.player?.combat.inCombat, COMBAT_FLAG_TICKS);
-                    if (isAttacked(ctx.state())) return { fail: `attacked again: ${what}`, code: 'still-attacked' };
                     return { done: `out of the fight: ${what}` };
                 }
                 if (r.ended === 'poisoned') return { fail: `still poisoned: ${what}`, code: 'poisoned' };

@@ -192,7 +192,9 @@ describe('travel: guards without food', () => {
     test('low HP under attack with no food fails in the shared low-hp guard', async () => {
         const r = await simulate(travel, {
             params: { to: { x: 3300, z: 3250 } },
-            timeline: base.series(30, (w, i) => attackedFrom(w, i, Infinity, 2).player({ hp: i >= 3 ? 4 : 10 })),
+            timeline: base.series(30, (w, i) =>
+                attackedFrom(w, i, Infinity, 2).player({ hp: i >= 3 ? 4 : 10, lastDamageTick: i }),
+            ),
             react: walking(),
         });
         expect(r.result.status).toBe('failed');

@@ -78,15 +78,18 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             if (over) return await endPlan(run, over);
 
             const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
-            const escaped = fled !== null;
+            const escaped: Refused | null = fled;
             fled = null;
             if (!chosen) {
                 const none: PlanEnd = {
                     status: 'failed',
-                    reason: `no phase applies${escaped ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
+                    reason: `no phase applies${escaped !== null ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
                     code: 'no-phase',
                 };
-                if (await putOff(none, s)) continue;
+                if (await putOff(none, s)) {
+                    fled = escaped;
+                    continue;
+                }
                 return finish(run, none);
             }
             const { phase, summary } = chosen;

@@ -221,7 +221,7 @@ interface LowHpEpisode {
 }
 
 /**
- * Eats when HP is low. With nothing to eat it fails the run if the bot is in combat or still losing
+ * Eats when HP is low. With nothing to eat it fails the run if the bot is attacked, poisoned or still losing
  * HP, and otherwise waits for HP to regenerate.
  */
 export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
@@ -249,7 +249,9 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
 
         const food = findFood(s);
         if (!food) {
-            if (p?.combat.inCombat || hpFell) return { fail: `${where}, no food`, code: 'low-hp' };
+            // The combat flag outlasts a fight, so it is waited out; not with poison, which goes on taking HP.
+            const poisoned = p?.combat.inCombat && poisonedAt(s) !== null;
+            if (isAttacked(s) || poisoned || hpFell) return { fail: `${where}, no food`, code: 'low-hp' };
             if (hpRose) episode.regenTicks = 0;
             episode.regenTicks += REGEN_SLICE_TICKS;
             if (episode.regenTicks > REGEN_CAP_TICKS) {
