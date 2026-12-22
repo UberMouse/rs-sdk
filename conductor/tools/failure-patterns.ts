@@ -11,12 +11,13 @@
 // time to the bot's next run (capped at 30 minutes, as 400 ms ticks). Top-level runs only, except `phase fails`.
 // Logs: <root>/conductor/runs, its worktrees' and .durable-state/worktree-runs; integration bots (`it*`) left out.
 // The site counts are this checkout's code, whatever `--root` says.
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
+import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan } from '../lib/plan';
 import { planWarnings } from '../lib/plan-warnings';
 import { errMessage, fail, parseCli } from '../lib/util';
+import { botRunDirs, runStamp, windowArgs } from './lib/history';
 
 export const HABITS = [
     'under attack',
@@ -188,34 +189,18 @@ export function tailResult(file: string): Record<string, unknown> | undefined {
     }
 }
 
-const LOG_NAME = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z-(plan-)?[a-z0-9-]+\.ndjson$/;
-
-/** The directories in `dir`; none when it is not there. */
-const dirsIn = (dir: string) =>
-    existsSync(dir)
-        ? readdirSync(dir)
-              .map(name => join(dir, name))
-              .filter(d => statSync(d).isDirectory())
-        : [];
+const LOG_NAME = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-(plan-)?[a-z0-9-]+\.ndjson$/;
 
 /** Every account's runs under `root`, a log copied between checkouts counted once. */
 export function loadRuns(root: string): Run[] {
-    // Each holds a directory per bot; an archived worktree's runs are <worktree>/<bot>/.
-    const runDirs = [
-        join(root, 'conductor/runs'),
-        ...dirsIn(join(root, '.claude/worktrees')).map(d => join(d, 'conductor/runs')),
-        ...dirsIn(join(root, '.durable-state/worktree-runs')),
-    ];
     const seen = new Set<string>();
     const runs: Run[] = [];
-    for (const dir of runDirs.flatMap(dirsIn)) {
-        const bot = dir.slice(dir.lastIndexOf('/') + 1);
-        if (/^it[0-9a-z]{10}$/.test(bot)) continue;
+    for (const { bot, dir } of botRunDirs(root)) {
         for (const name of readdirSync(dir)) {
             const m = LOG_NAME.exec(name);
             if (!m || seen.has(`${bot}/${name}`)) continue;
             seen.add(`${bot}/${name}`);
-            const start = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
+            const start = runStamp(name)!;
             const res = tailResult(join(dir, name)) as
                 | (Partial<Run> & { tickMs?: number; xpGained?: Record<string, number> })
                 | undefined;
@@ -224,12 +209,12 @@ export function loadRuns(root: string): Run[] {
             const durationMs = res?.durationMs ?? 0;
             runs.push({
                 bot,
-                plan: !!m[6],
+                plan: !!m[1],
                 start,
                 status: res ? String(res.status) : 'noresult',
                 reason: res?.reason ?? '',
                 ...(res?.code !== undefined && { code: res.code }),
-                ...(res?.partOf !== undefined && !m[6] && { partOf: res.partOf }),
+                ...(res?.partOf !== undefined && !m[1] && { partOf: res.partOf }),
                 durationMs,
                 ticks: Math.round(durationMs / tickMs),
                 xp: Object.values(res?.xpGained ?? {}).reduce((a, b) => a + b, 0),
@@ -294,18 +279,7 @@ if (import.meta.main) {
         usage,
     );
     if (positionals.length) fail(usage, 2);
-    const time = (flag: 'since' | 'against') => {
-        const text = values[flag];
-        const t = text === undefined ? undefined : Date.parse(text);
-        if (Number.isNaN(t)) fail(`bad --${flag} "${text}": expected an ISO time`, 2);
-        return t;
-    };
-    const since = time('since');
-    const against = time('against');
-    if (against !== undefined && !(since !== undefined && against < since)) {
-        fail(`--against needs a later --since\n${usage}`, 2);
-    }
-    const root = values.root === undefined ? REPO_ROOT : resolve(values.root);
+    const { since, against, root } = windowArgs(values, usage);
     const runs = loadRuns(root);
     // A table of zeros would read as "nothing stopped".
     if (!runs.length) fail(`no run logs under ${root}`, 1);

@@ -58,7 +58,10 @@ written down somewhere the agent didn't read is a different finding from missing
    `bun conductor/tools/failure-patterns.ts --since <last retro> --against <the one before>`
    (ISO times): stops, lost ticks and stops per 100k ticks for each habit, then the code sites left
    today. Report the change per habit since the last retrospective, and each site count against the
-   one the last retrospective recorded (write today's into the roadmap). Then, for what the tool
+   one the last retrospective recorded (write today's into the roadmap).
+   Also run `kx-build-slot --label near-misses -- nice -n 19 bun conductor/tools/near-misses.ts` with
+   the same two times: near deaths per 100k ticks by place and attacker, what saved the bot, and
+   deaths. Then, for what the tool
    leaves in `other` and for new habits, group the window's failed runs and `fix`
    commits by the habit in the code that caused them, not by task. Examples: each task handling
    "under attack" on its own, success judged by a message instead of the state, an area one tile
