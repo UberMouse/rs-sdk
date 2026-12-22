@@ -83,7 +83,19 @@ const SUPPLIES: Record<string, Supply> = {
         upTo: { Coins: 250_000 },
         source: "300 bows' alchs (test/routes-ironman-ledger.test.ts)",
     },
-    'prayer-99': { levels: { Hitpoints: 85 }, source: 'Ranged 99 alone pays 4.3M Hitpoints XP' },
+    'restless-ghost': { items: { 'Ghostspeak amulet': 1 }, source: "Father Aereck's quest amulet, kept" },
+    'priest-in-peril': { items: { Wolfbane: 1 }, source: "quest_priestperil: Drezel's reward" },
+    'ranged-bow': { items: { 'Magic shortbow': 1 }, source: 'plan ranged-bow: chopped, cut and strung' },
+    'ghast-arrows': { upTo: { 'Steel arrow': 600 }, source: 'plan ghast-arrows: GHAST_STEEL banked' },
+    'nature-spirit': {
+        items: { 'Silver sickle(b)': 1, 'Druid pouch': 1 },
+        source: 'the quest blesses the sickle and gives the pouch (plans/nature-spirit.ts)',
+    },
+    'ghast-ranged': {
+        levels: { Ranged: 99, Hitpoints: 85 },
+        source: 'its until; Ranged 99 alone pays 4.3M Hitpoints XP',
+    },
+    'dusty-key': { items: { 'Dusty key': 1 }, source: "Velrak's key, plan dusty-key" },
     'guild-runes': {
         upTo: {
             'Nature rune': 800,
@@ -115,6 +127,8 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
+    'nature-spirit: pack room for mould': 'quest-gear banks all but the coins just before',
+    'silver-bar: pack room for shop': 'knight-coins leaves coins and what is left of its fish',
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
     'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
@@ -234,11 +248,10 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000))).toBe(false);
     });
 
-    test('food-stock: 12 withdrawn after it, with the sword or the Dusty key got', async () => {
+    test('food-stock: 12 withdrawn after it, with the sword got', async () => {
         const short = { Swordfish: 188 };
         expect(await met(PART5, 'food-stock', low(), short)).toBe(false);
         expect(await met(PART5, 'food-stock', held(low(), 'Dragon longsword'), short)).toBe(true);
-        expect(await met(PART5, 'food-stock', held(low(), 'Dusty key'), short)).toBe(true);
         expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 

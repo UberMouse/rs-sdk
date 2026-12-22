@@ -175,3 +175,15 @@ describe('ghast-prayer', () => {
         expect(plan.needsUnless?.(view({ ranged: 99, items: [] }))).toBe(true);
     });
 });
+
+const atLevel = (level: number) => ({ level: () => level }) as unknown as PlanView;
+
+describe('ghast-ranged', () => {
+    test('ends at Ranged 99 and asks the bank for no sword', async () => {
+        const ranged = (await import('../../plans/ghast-ranged')).default;
+        expect(ranged.until!(atLevel(98))).toBe(false);
+        expect(ranged.until!(atLevel(99))).toBe(true);
+        expect(ranged.bankNeeds!.map(n => n.item)).not.toContain(SWORD);
+        expect(plan.bankNeeds!.map(n => n.item)).toContain(SWORD);
+    });
+});

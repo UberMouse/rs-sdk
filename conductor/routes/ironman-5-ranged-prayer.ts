@@ -1,13 +1,16 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): food, the Dragon longsword, the Dusty key, Ranged 99 and
-// Prayer 99. The yews of part 4 made most of the coins; knights make up the rest first. maxTicks about 1.5-2x the doc estimate.
+// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon longsword, Nature
+// Spirit, Ranged 99 on its ghasts and Prayer 99 at the Bone Yard. The yews of part 4 made most of the coins; knights make
+// up the rest. maxTicks about 1.5-2x the measured or estimated figure.
 import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { dkReady } from '@conductor/plans/dk-prep';
-import { inCell } from '@conductor/plans/dusty-key';
-import { MELEE_WEAPON, IRONMAN_HP } from '@conductor/plans/lib/ironman';
+import { MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
+import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import bank from '@conductor/tasks/bank';
+import interact from '@conductor/tasks/interact';
+import items from '@conductor/tasks/items';
+import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
@@ -15,66 +18,17 @@ const haveDL = (v: PlanView) => v.inv(MELEE_WEAPON.name) + v.worn(MELEE_WEAPON.n
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
+const PATERDOMUS = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
+const ALTAR = { x: 3415, z: 3488, level: 0 };
+const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
+const sickleGot = (v: PlanView) => natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
+/** The bar, or the sickle made of it, in the pack: the quest's plan asks for one of the two there. */
+const sickleKit = (v: PlanView) => v.inv('Silver bar') > 0 || v.inv('Silver sickle') > 0;
+const prayerPoints = (v: PlanView) => v.state.prayers.prayerPoints;
+
 export default defineRoute({
     name: 'ironman-5-ranged-prayer',
     legs: [
-        {
-            name: 'knight-coins',
-            plan: 'knight-coins',
-            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
-            // shows the sword buy has begun
-            until: v =>
-                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
-                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
-                haveDL(v),
-            maxTicks: 20_000, // about 10,000: 115k more than the yews made, at 11.5 a tick
-        },
-        {
-            name: 'food-stock',
-            plan: 'food-stock',
-            // eaten from here on: the Dragon longsword, the Dusty key or Ranged 40 show the later legs began
-            until: v =>
-                bankHp(v) >= IRONMAN_HP ||
-                haveDL(v) ||
-                v.inv('Dusty key') + bankOf(v, 'Dusty key') > 0 ||
-                v.level('Ranged') >= 40,
-            maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
-        },
-        {
-            name: 'buy-dragon-longsword',
-            plan: 'buy-dragon-longsword',
-            until: haveDL,
-            maxTicks: 4_000, // est 1,500
-        },
-        {
-            name: 'dusty-key',
-            plan: 'dusty-key',
-            prep: [
-                {
-                    name: 'dk-prep',
-                    plan: 'dk-prep',
-                    until: dkReady,
-                    maxTicks: 1_000,
-                },
-            ],
-            until: v => v.inv('Dusty key') + bankOf(v, 'Dusty key') > 0 && !inCell(v), // out of Velrak's cell
-            maxTicks: 3_500, // est 1,200
-        },
-        {
-            name: 'ranged-prep',
-            plan: 'ranged-prep',
-            prep: [
-                {
-                    name: 'leave-taverley',
-                    task: travel,
-                    params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
-                    until: v => v.z < 9000 || v.level('Ranged') >= 40,
-                    maxTicks: 2_000,
-                },
-            ],
-            until: v => v.level('Ranged') >= 40,
-            maxTicks: 3_000, // est 995
-        },
         {
             name: 'ranged-bow',
             plan: 'ranged-bow',
@@ -104,16 +58,126 @@ export default defineRoute({
             maxTicks: 4_000, // est 1,500
         },
         {
-            name: 'ranged-dragons',
-            plan: 'ranged-dragons',
-            until: v => v.level('Ranged') >= 99,
-            maxTicks: 30_000, // est 15,000
+            name: 'knight-coins',
+            plan: 'knight-coins',
+            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
+            // shows the sword buy has begun
+            until: v =>
+                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
+                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
+                haveDL(v),
+            maxTicks: 20_000, // about 10,000: 115k more than the yews made, at 11.5 a tick
+        },
+        // Nature Spirit's sickle: the East Ardougne silver stall's default stock is one bar, so no mining or smelting. The
+        // quest's plan makes the sickle of it at Al Kharid.
+        {
+            name: 'silver-bar',
+            task: shop,
+            params: {
+                npc: 'Silver merchant',
+                at: { x: 2658, z: 3316 },
+                buy: [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
+            },
+            until: v => sickleGot(v) || owned(v, 'Silver bar') > 0,
+            maxTicks: 1_000,
         },
         {
-            name: 'prayer-99',
-            plan: 'prayer-99',
+            name: 'food-stock',
+            plan: 'food-stock',
+            // eaten from here on: the Dragon longsword, the Dusty key or Ranged 40 show the later legs began
+            until: v => bankHp(v) >= IRONMAN_HP || haveDL(v) || v.level('Ranged') >= 40,
+            maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
+        },
+        {
+            name: 'buy-dragon-longsword',
+            plan: 'buy-dragon-longsword',
+            until: haveDL,
+            maxTicks: 4_000, // est 1,500
+        },
+        // Bought on the way to the chickens: Lowe sells them, and ranged-prep buys its bow there.
+        {
+            name: 'ghast-arrows',
+            plan: 'ghast-arrows',
+            until: v => owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL || v.level('Ranged') >= 50,
+            maxTicks: 3_000,
+        },
+        {
+            name: 'ranged-prep',
+            plan: 'ranged-prep',
+            prep: [
+                {
+                    name: 'leave-taverley',
+                    task: travel,
+                    params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
+                    until: v => v.z < 9000 || v.level('Ranged') >= 40,
+                    maxTicks: 2_000,
+                },
+            ],
+            until: v => v.level('Ranged') >= 40,
+            maxTicks: 3_000, // est 995
+        },
+        {
+            name: 'nature-spirit',
+            plan: 'nature-spirit',
+            prep: [
+                {
+                    name: 'quest-gear',
+                    task: bank,
+                    params: {
+                        depositAllExcept: ['Coins'],
+                        withdraw: [
+                            { item: MELEE_WEAPON.name, count: 1, upTo: true },
+                            { item: 'Adamant full helm', count: 1, upTo: true },
+                            { item: 'Silver bar', count: 1, upTo: true },
+                            { item: 'Swordfish', count: 10, upTo: true },
+                        ],
+                    },
+                    until: v =>
+                        natureBegun(v) || (v.held(MELEE_WEAPON.name) > 0 && v.inv('Swordfish') > 0 && sickleKit(v)),
+                    maxTicks: 3_000,
+                },
+                ...[MELEE_WEAPON.name, 'Adamant full helm'].map((item, i) => ({
+                    name: i === 0 ? 'wear-weapon' : 'wear-helm',
+                    task: items,
+                    params: { equip: [`^${item}$`] },
+                    until: (v: PlanView) => v.worn(item) > 0 || v.inv(item) === 0,
+                    maxTicks: 100,
+                })),
+                // Bloom, cast with the blessed sickle, costs prayer points: a top-up at the temple on the way
+                {
+                    name: 'to-altar',
+                    task: travel,
+                    params: { to: { x: 3415, z: 3488, level: 0 }, tolerance: 2, met: PATERDOMUS },
+                    until: v => natureBegun(v) || prayerPoints(v) >= 80 || v.within({ ...ALTAR, radius: 4 }),
+                    maxTicks: 2_000,
+                },
+                {
+                    name: 'pray',
+                    task: interact,
+                    params: { target: 'loc', name: '^Altar$', option: '^Pray-at$' },
+                    until: v => natureBegun(v) || prayerPoints(v) >= 80,
+                    maxTicks: 100,
+                },
+            ],
+            until: v => v.questDone('druidspirit'),
+            maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
+        },
+        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
+        // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on
+        // to Prayer 99 here with the Dragon sword (about 19,500 ticks against 17,150).
+        {
+            name: 'ghast-ranged',
+            plan: 'ghast-ranged',
+            until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99,
+            maxTicks: 20_000,
+        },
+        // Nothing is worn and a death costs the fish and the walk back: the plan ends on one, and is started again.
+        {
+            name: 'bone-yard-prayer',
+            plan: 'bone-yard-prayer',
+            restartsOnDeath: 3,
             until: v => v.level('Prayer') >= 99,
-            maxTicks: 70_000, // est 39,200
+            maxTicks: 30_000, // measured 17,048 from Prayer 89
         },
     ],
 });

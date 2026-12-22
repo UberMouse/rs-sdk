@@ -100,39 +100,50 @@ const restock = (l: Loadout) =>
         v => needsBank(v) && atBank(v) && gear(v) === l,
     );
 
-export default definePlan({
-    name: 'ghast-prayer',
-    rateSkill: 'Prayer',
-    description:
-        'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, Iron once Steel is gone) and by Dragon longsword after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
-    requires: {
-        'Nature Spirit done': v => v.questDone('druidspirit'),
-        'Lost City done': v => v.questDone('zanaris'),
-        ...levelAtLeast('attack', 60),
-        // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
-        [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} below 50, ${MAGIC_BOW} and ${STEEL} or ${IRON} below 99, then ${SWORD})`]:
-            v => !atBank(v) || itemsOf(gear(v)).every(i => stocked(v, i)),
-        [`food held or banked (${FOODS.join(', ')})`]: v => !atBank(v) || FOODS.some(f => stocked(v, f)),
-    },
-    kit: [{ item: 'Silver sickle(b)' }, { item: 'Druid pouch' }],
-    // Ranged 50 to 99 measured 1,990 Steel arrows fired and 1,420 picked up, 570 lost (one run). The Shortbow of the
-    // levels below 50 (ranged-prep leaves it) is in `requires`.
-    bankNeeds: [
-        { item: new RegExp(`^(${FOODS.join('|')})$`, 'i'), count: FOOD_HELD, label: `fish (${FOODS.join(', ')})` },
-        { item: SWORD, count: 1 },
-        { item: MAGIC_BOW, count: 1 },
-        { item: new RegExp(`^(${STEEL}|${IRON})$`, 'i'), count: 700, label: `arrows (${STEEL} and ${IRON})` },
-    ],
-    // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
-    needsUnless: v => v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && (held(v, STEEL) || held(v, IRON))),
-    until: v => v.level('Prayer') >= 99,
-    phases: [
-        walk('to-bank', BANK, v => needsBank(v) && !atBank(v), undefined, {
-            flee: true,
-            met: ['quest:druidspirit>=1'],
-            tolerance: 3,
-        }),
-        ...LOADOUTS.map(restock),
-        ...LOADOUTS.map(hunt),
-    ],
-});
+const RANGED_ONLY = 'ghast-ranged';
+
+/**
+ * The ghast hunt as `ghast-prayer` (to Prayer 99, the Dragon sword once Ranged is 99) or `ghast-ranged` (to Ranged 99
+ * only: Prayer goes on faster at the Bone Yard, plans/bone-yard-prayer.ts).
+ */
+export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
+    definePlan({
+        name,
+        rateSkill: name === RANGED_ONLY ? 'Ranged' : 'Prayer',
+        description:
+            name === RANGED_ONLY
+                ? 'Ranged to 99 on Mort Myre ghasts after Nature Spirit (with 750 Prayer XP a kill): a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, Iron once Steel is gone; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis'
+                : 'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, Iron once Steel is gone) and by Dragon longsword after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
+        requires: {
+            'Nature Spirit done': v => v.questDone('druidspirit'),
+            'Lost City done': v => v.questDone('zanaris'),
+            ...levelAtLeast('attack', 60),
+            // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
+            [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} below 50, ${MAGIC_BOW} and ${STEEL} or ${IRON} below 99, then ${SWORD})`]:
+                v => !atBank(v) || itemsOf(gear(v)).every(i => stocked(v, i)),
+            [`food held or banked (${FOODS.join(', ')})`]: v => !atBank(v) || FOODS.some(f => stocked(v, f)),
+        },
+        kit: [{ item: 'Silver sickle(b)' }, { item: 'Druid pouch' }],
+        // Ranged 50 to 99 measured 1,990 Steel arrows fired and 1,420 picked up, 570 lost (one run). The Shortbow of the
+        // levels below 50 (ranged-prep leaves it) is in `requires`.
+        bankNeeds: [
+            { item: new RegExp(`^(${FOODS.join('|')})$`, 'i'), count: FOOD_HELD, label: `fish (${FOODS.join(', ')})` },
+            ...(name === RANGED_ONLY ? [] : [{ item: SWORD, count: 1 }]),
+            { item: MAGIC_BOW, count: 1 },
+            { item: new RegExp(`^(${STEEL}|${IRON})$`, 'i'), count: 700, label: `arrows (${STEEL} and ${IRON})` },
+        ],
+        // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
+        needsUnless: v => v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && (held(v, STEEL) || held(v, IRON))),
+        until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
+        phases: [
+            walk('to-bank', BANK, v => needsBank(v) && !atBank(v), undefined, {
+                flee: true,
+                met: ['quest:druidspirit>=1'],
+                tolerance: 3,
+            }),
+            ...LOADOUTS.map(restock),
+            ...LOADOUTS.map(hunt),
+        ],
+    });
+
+export default ghastPlan('ghast-prayer');

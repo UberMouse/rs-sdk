@@ -2,6 +2,8 @@
 // Plateau and Troll Stronghold), Magic 61, Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { defineRoute } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
+import { dkReady } from '@conductor/plans/dk-prep';
+import { inCell } from '@conductor/plans/dusty-key';
 import { fishPattern, ownedHp } from '@conductor/lib/food';
 import {
     GOUTWEED_EATEN,
@@ -107,7 +109,22 @@ export default defineRoute({
             until: v => (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
             maxTicks: 20_000,
         },
-        // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
+        // The potion trips' Dusty key (nothing before them uses one), from Velrak in Taverley Dungeon
+        {
+            name: 'dusty-key',
+            plan: 'dusty-key',
+            prep: [
+                {
+                    name: 'dk-prep',
+                    plan: 'dk-prep',
+                    until: dkReady,
+                    maxTicks: 1_000,
+                },
+            ],
+            until: v => herbloreDone(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)), // out of Velrak's cell
+            maxTicks: 3_500, // est 1,200
+        },
+        // Its runes, Staff of air and coins are in the bank from the parts before (guild-runes).
         { name: 'herblore-99', plan: 'goutweed-potions', until: herbloreDone, maxTicks: 120_000 },
     ],
 });

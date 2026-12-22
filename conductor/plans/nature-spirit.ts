@@ -148,7 +148,8 @@ export default questSteps(ID, {
     // The bank holds the Wolfbane dagger and the amulet; the sickle needs a Silver bar and 10 gp for the mould.
     kit: [{ item: 'Coins', count: 10 }, { item: 'Wolfbane' }, { item: 'Ghostspeak amulet' }],
     needs: [{ item: 'Silver bar' }],
-    needsUnless: v => v.quest(ID) !== 'none',
+    // begun, or the sickle already made (a restart after the furnace)
+    needsUnless: v => v.quest(ID) !== 'none' || anySickle.ge(1)(v),
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { skip: true },
     steps: [

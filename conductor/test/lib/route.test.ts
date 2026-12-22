@@ -311,6 +311,20 @@ describe('runRoute', () => {
         expect(calls).not.toContain('epilogue run');
     });
 
+    test('a leg with restartsOnDeath runs again after a death, that many times', async () => {
+        const died = planResult('failed', 'died', { code: 'died' });
+        for (const [restarts, runs] of [
+            [undefined, 1],
+            [2, 3],
+        ] as const) {
+            const legs: Leg[] = [{ ...LEGS[0]!, ...(restarts && { restartsOnDeath: restarts }) }];
+            const { deps, calls } = scripted(BASE.build(), { attack: { result: died } });
+            const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
+            expect(r.stop).toMatchObject({ leg: 'attack', code: 'died' });
+            expect(calls.filter(c => c === 'run attack')).toHaveLength(runs);
+        }
+    });
+
     test("a plan that ran out of work with the leg's until unmet stops leg-incomplete, with a digest", async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         const extra = { code: 'plan-idle' as const, ranOut: true as const };

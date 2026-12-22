@@ -96,8 +96,11 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
     'yew-alch': { flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 } },
     'knight-coins': { topUp: { Coins: IRONMAN_COINS } },
     'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price } },
-    // c5time5: 550 Steel and 433 Iron arrows
-    'ranged-prep': { flow: { Coins: -29_300 } },
+    'silver-bar': { flow: { Coins: -150 } },
+    // Lowe's price from 12, 1% of base more for each sold: an estimate for 600 bought 200 at a time
+    'ghast-arrows': { flow: { Coins: -27_500 } },
+    // the Shortbow and 500 Iron arrows: c5time5 paid 29,300 for these and its 550 Steel together
+    'ranged-prep': { flow: { Coins: -5_300 } },
     'ranged-bow': { flow: { 'Bow string': -2 } },
     'buy-pickaxe': { flow: { Coins: -32_000 } },
     'guild-runes': {

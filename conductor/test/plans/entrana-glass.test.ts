@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/entrana-glass';
+import { ironmanGlassDone, NATURE_SPIRIT_CRAFTING } from '../../plans/entrana-glass-ironman';
+import { xpForLevel } from '../../lib/xp';
 import bank from '../../tasks/bank';
 import { bankReact } from '../react';
 import { simulate } from '../simulate';
@@ -93,5 +95,24 @@ describe('entrana-glass: the bank before sailing', () => {
         const r = await run(10, []);
         expect(r.result.status).toBe('done');
         expect(total(r.driver.state())).toBe(8);
+    });
+});
+
+const atXp = (xp: number, quest: boolean) =>
+    ({
+        ...view({ at: [3047, 3236] }),
+        level: () => (xp >= xpForLevel(99) ? 99 : 98),
+        questDone: () => quest,
+        state: { inventory: [], equipment: [], skills: [{ name: 'Crafting', experience: xp }] },
+    }) as unknown as PlanView;
+
+describe('entrana-glass-ironman', () => {
+    const short = xpForLevel(99) - NATURE_SPIRIT_CRAFTING;
+
+    test("leaves Nature Spirit's Crafting XP unblown until the quest is done", () => {
+        expect(ironmanGlassDone(atXp(short - 1, false))).toBe(false);
+        expect(ironmanGlassDone(atXp(short, false))).toBe(true);
+        expect(ironmanGlassDone(atXp(short, true))).toBe(false);
+        expect(ironmanGlassDone(atXp(xpForLevel(99), true))).toBe(true);
     });
 });

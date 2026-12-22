@@ -5,7 +5,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
-import { glassDone } from '@conductor/plans/entrana-glass';
+import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
@@ -227,7 +227,7 @@ export default defineRoute({
         },
         {
             name: 'entrana-glass',
-            plan: 'entrana-glass',
+            plan: 'entrana-glass-ironman',
             prep: [
                 {
                     // bought at Catherby in part 2; only an account without them walks back there
@@ -238,7 +238,7 @@ export default defineRoute({
                 },
             ],
             // ashore again: a resume on the island or the boat's deck at 99 runs the rest of the plan's way home
-            until: glassDone,
+            until: ironmanGlassDone,
             maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
         },
         // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille

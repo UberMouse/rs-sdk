@@ -57,6 +57,11 @@ export interface Leg extends LegSpec {
     requires?: Record<string, Predicate>;
     prep?: PrepLeg[];
     /**
+     * How many times a run of the leg that ends `died` is started again by itself (a plan whose death costs little and
+     * whose restart is the whole recovery). Default none: a death stops the route.
+     */
+    restartsOnDeath?: number;
+    /**
      * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
      * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
      * with its until unmet. A main run ignores it.
@@ -1236,9 +1241,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             }
 
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const lr = prepare(leg);
+            let lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            const { r, failure, unjudged } = await run(lr, index);
+            let ran = await run(lr, index);
+            for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
+                const again = prepare(leg);
+                if (typeof again === 'string') break;
+                lr = again;
+                ran = await run(lr, index);
+            }
+            const { r, failure, unjudged } = ran;
             ranLeg = true;
             if (r.status !== 'done') {
                 const rerun = repeated(lr, r, failure, unjudged);

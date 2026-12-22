@@ -32,80 +32,87 @@ const PORT_SARIM_DECK = { x: 3048, z: 3232, level: 1 };
 const ENTRANA_MONK = { x: 2835, z: 3336, tolerance: 2 };
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
-const done = (v: PlanView) => v.level('crafting') >= 99;
+const full = (v: PlanView) => v.level('crafting') >= 99;
 const deck = (v: PlanView) => onEntrana(v) && v.floor === 1;
-/** At 99 and ashore: off the island and off the deck of the boat home. Upstairs anywhere else still counts. */
-export const glassDone = (v: PlanView) => done(v) && !onEntrana(v) && !v.within({ ...PORT_SARIM_DECK, radius: 8 });
+/** `done` and ashore: off the island and off the deck of the boat home. Upstairs anywhere else still counts. */
+export const ashore = (done: (v: PlanView) => boolean) => (v: PlanView) =>
+    done(v) && !onEntrana(v) && !v.within({ ...PORT_SARIM_DECK, radius: 8 });
+/** The plan's end at Crafting 99. */
+export const glassDone = ashore(full);
 const restricted = (v: PlanView) =>
     v.state.equipment.length > 0 ||
     v.state.inventory.some(i => !KIT.some(k => k.toLowerCase() === i.name.toLowerCase()));
 
-export default definePlan({
-    name: 'entrana-glass',
-    description: 'Entrana glass: seaweed, sand and molten glass blown into orbs on the walks, to Crafting 99',
-    until: glassDone,
-    bankNeeds: [{ item: BUCKET, label: 'Bucket', count: BUCKETS }],
-    needsUnless: v => onEntrana(v) || done(v),
-    requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
-    phases: [
-        phase(
-            items,
-            { unequip: ['all'] },
-            {
-                name: 'strip',
-                when: v => !done(v) && !onEntrana(v) && v.state.equipment.length > 0,
-            },
-        ),
-        phase(
-            bank,
-            // Buckets held are kept, unless there are too many: then all are banked and BUCKETS taken back.
-            v => ({
-                area: DRAYNOR_BANK,
-                depositAllExcept: v.inv(BUCKET) > BUCKETS ? [PIPE] : KIT,
-                withdraw: BUCKET_WITHDRAW,
-            }),
-            {
-                name: 'bank-for-entrana',
-                when: v => !done(v) && !onEntrana(v) && (restricted(v) || v.inv(BUCKET) !== BUCKETS),
-            },
-        ),
-        talkTo(
-            'sail',
-            { npc: 'Monk of Entrana', at: MAINLAND_MONK },
-            v => !done(v) && !onEntrana(v),
-            {},
-            { choices: ['Yes, okay'], travels: true },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: ENTRANA_DECK },
-            { name: 'disembark', when: deck },
-        ),
-        phase(
-            pickup,
-            {
-                area: { x: 2822, z: 3355, radius: 3 },
-                items: [{ item: PIPE, tiles: ITEM_SPAWNS['Glassblowing pipe'] }],
-                ignoreAttackers: true,
-            },
-            { name: 'get-pipe', when: v => !done(v) && onEntrana(v) && v.inv(PIPE) === 0 },
-        ),
-        phase(
-            crafting,
-            { method: 'glass' },
-            { name: 'glass', when: v => !done(v) && onEntrana(v), carry: blowing(), until: done },
-        ),
-        talkTo(
-            'sail-home',
-            { npc: 'Monk of Entrana', at: ENTRANA_MONK },
-            v => done(v) && onEntrana(v) && v.floor === 0,
-            {},
-            { choices: ["Yes, I'm ready"], travels: true },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: PORT_SARIM_DECK },
-            { name: 'disembark-home', when: v => done(v) && !onEntrana(v) && v.floor === 1 },
-        ),
-    ],
-});
+/** The glass plan `name`, blowing until `done`; `goal` is what its description calls that. */
+export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boolean) =>
+    definePlan({
+        name,
+        description: `Entrana glass: seaweed, sand and molten glass blown into orbs on the walks, ${goal}`,
+        until: ashore(done),
+        bankNeeds: [{ item: BUCKET, label: 'Bucket', count: BUCKETS }],
+        needsUnless: v => onEntrana(v) || done(v),
+        requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
+        phases: [
+            phase(
+                items,
+                { unequip: ['all'] },
+                {
+                    name: 'strip',
+                    when: v => !done(v) && !onEntrana(v) && v.state.equipment.length > 0,
+                },
+            ),
+            phase(
+                bank,
+                // Buckets held are kept, unless there are too many: then all are banked and BUCKETS taken back.
+                v => ({
+                    area: DRAYNOR_BANK,
+                    depositAllExcept: v.inv(BUCKET) > BUCKETS ? [PIPE] : KIT,
+                    withdraw: BUCKET_WITHDRAW,
+                }),
+                {
+                    name: 'bank-for-entrana',
+                    when: v => !done(v) && !onEntrana(v) && (restricted(v) || v.inv(BUCKET) !== BUCKETS),
+                },
+            ),
+            talkTo(
+                'sail',
+                { npc: 'Monk of Entrana', at: MAINLAND_MONK },
+                v => !done(v) && !onEntrana(v),
+                {},
+                { choices: ['Yes, okay'], travels: true },
+            ),
+            phase(
+                interact,
+                { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: ENTRANA_DECK },
+                { name: 'disembark', when: deck },
+            ),
+            phase(
+                pickup,
+                {
+                    area: { x: 2822, z: 3355, radius: 3 },
+                    items: [{ item: PIPE, tiles: ITEM_SPAWNS['Glassblowing pipe'] }],
+                    ignoreAttackers: true,
+                },
+                { name: 'get-pipe', when: v => !done(v) && onEntrana(v) && v.inv(PIPE) === 0 },
+            ),
+            phase(
+                crafting,
+                { method: 'glass' },
+                { name: 'glass', when: v => !done(v) && onEntrana(v), carry: blowing(), until: done },
+            ),
+            talkTo(
+                'sail-home',
+                { npc: 'Monk of Entrana', at: ENTRANA_MONK },
+                v => done(v) && onEntrana(v) && v.floor === 0,
+                {},
+                { choices: ["Yes, I'm ready"], travels: true },
+            ),
+            phase(
+                interact,
+                { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: PORT_SARIM_DECK },
+                { name: 'disembark-home', when: v => done(v) && !onEntrana(v) && v.floor === 1 },
+            ),
+        ],
+    });
+
+export default glassPlan('entrana-glass', 'to Crafting 99', full);
