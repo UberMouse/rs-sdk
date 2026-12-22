@@ -258,11 +258,11 @@ describe('the Iron Man route ledger', () => {
         ['alch-platebodies', 'death-plateau'],
         ['body-runecraft-99', 'mining-99'],
         ['herblore-to-slayer', 'body-runecraft-99'],
-        ['melee40', 'tools-food'],
-        ['melee-chickens', 'thieving-40'],
+        ['fight-arena', 'knights-99'],
+        ['fly-85', 'catherby-swordfish'],
         ['herblore-to-slayer', 'slayer-food'],
         ['slayer-99', 'herblore-99'],
-        ['slayer-99', 'prayer-top-up'],
+        ['slayer-99', 'bone-yard-prayer'],
     ])('%s put off holds %s back', (first, then) => {
         expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
     });
