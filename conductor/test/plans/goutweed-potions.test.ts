@@ -21,6 +21,8 @@ interface Setup {
     free?: number;
     attacked?: boolean;
     unf?: number[];
+    /** Plague City done: Ardougne Teleport, so Aemad's Vials and the gnome grocers. */
+    elena?: boolean;
 }
 
 /** A view with only what the plan reads. */
@@ -37,6 +39,7 @@ function view({
     free,
     attacked = false,
     unf = [],
+    elena = true,
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -70,9 +73,9 @@ function view({
         },
         inv: (n: string) => held[n] ?? 0,
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? 0)),
-        level: () => level,
+        level: (skill: string) => (skill === 'Magic' ? 99 : level),
         count: () => 0,
-        questDone: () => true,
+        questDone: (id: string) => id !== 'elena' || elena,
         within: (s: { x: number; z: number; radius?: number }) =>
             Math.max(Math.abs(at.x - s.x), Math.abs(at.z - s.z)) <= (s.radius ?? 0),
         last: last ? { status: 'done', reason: '', ...last } : null,
@@ -98,7 +101,8 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
     test('brews a batch once nine potions can be made, buying vials and newts first', () => {
         const bank = { 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 9 };
         expect(next(view({ bank }))).toBe('batch-snape');
-        expect(next(view({ bank: { ...bank, 'Vial of water': 0 } }))).toBe('vial-kit');
+        expect(next(view({ bank: { ...bank, 'Vial of water': 0 } }))).toBe('ardougne-kit');
+        expect(next(view({ elena: false, bank: { ...bank, 'Vial of water': 0 } }))).toBe('vial-kit');
         expect(next(view({ bank: { 'Guam leaf': 9, 'Vial of water': 9 } }))).toBe('vial-kit');
         expect(next(view({ bank: { 'Guam leaf': 9, 'Vial of water': 9, 'Eye of newt': 9 } }))).toBe('batch-newt');
         expect(next(view({ bank: { 'Ranarr weed': 8, 'Snape grass': 9, 'Vial of water': 9 } }))).toBe('restock');
@@ -131,8 +135,8 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
         );
     });
 
-    test('a Harralander counts towards 99 only as far as the banked Chocolate dust brews it', () => {
-        const at = { level: 98, xp: xpForLevel(99) - 10_000 };
+    test('without Ardougne Teleport a Harralander counts towards 99 only as far as the banked Chocolate dust', () => {
+        const at = { level: 98, xp: xpForLevel(99) - 10_000, elena: false };
         const bank = { Harralander: 73, 'Ranarr weed': 2, 'Vial of water': 9 };
         expect(next(view({ ...at, bank }))).toBe('restock');
         expect(next(view({ ...at, bank: { ...bank, 'Chocolate dust': 2 } }))).toBe('restock');
@@ -191,30 +195,83 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ at: { x: 2890, z: 3679 }, held: STOCK }))).toBe('walk-in');
     });
 
-    test('buys vials after the vial kit and fills them', () => {
-        expect(next(view({ last: { phase: 'vial-kit' }, held: { Coins: 400 } }))).toBe('buy');
-        expect(next(view({ held: { Vial: 12, Coins: 300 } }))).toBe('fill');
-    });
-
-    test('a visit buys Vials and tops up to 13 newts; with Vials banked it is for newts alone', () => {
+    test('a visit for newts and empty Vials, where Ardougne cannot be reached', () => {
         const buy = plan.phases.find(p => p.name === 'buy')!.params as (v: PlanView) => { buy: unknown[] };
-        const items = (bank: Record<string, number>) =>
-            (buy(view({ bank: { 'Pestle and mortar': 1, ...bank } })).buy as { item: string; count: number }[]).map(
-                b => [b.item, b.count],
-            );
+        const items = (bank: Record<string, number>, elena = false) =>
+            (
+                buy(view({ elena, bank: { 'Pestle and mortar': 1, ...bank } })).buy as { item: string; count: number }[]
+            ).map(b => [b.item, b.count]);
         expect(items({})).toEqual([
             ['Eye of newt', 13],
             ['Vial', 13],
         ]);
         expect(items({ 'Eye of newt': 13 })).toEqual([['Vial', 26]]);
         expect(items({ 'Vial of water': 18 })).toEqual([['Eye of newt', 26]]);
+        expect(items({}, true)).toEqual([['Eye of newt', 26]]);
+    });
+
+    test('goes to Ardougne for chocolate at 20 Harralander short, with the kit and the teleport', () => {
+        const bank = { Harralander: 20, 'Ranarr weed': 2, 'Pestle and mortar': 1 };
+        expect(next(view({ bank: { ...bank, Harralander: 19 } }))).toBe('restock');
+        expect(next(view({ bank }))).toBe('ardougne-kit');
+        expect(next(view({ bank: { ...bank, 'Chocolate bar': 1 } }))).toBe('grind');
+        const held = { 'Law rune': 4, 'Water rune': 4, Coins: 5000 };
+        expect(next(view({ bank, held, last: { phase: 'ardougne-kit' } }))).toBe('to-ardougne');
+    });
+
+    test('in Ardougne buys Vials round the South bank until enough, then walks to the gnomes and teleports home', () => {
+        const at = { x: 2662, z: 3305 };
+        const held = { 'Law rune': 2, 'Water rune': 2, Coins: 5000 };
+        const short = { Harralander: 25, 'Vial of water': 0, 'Pestle and mortar': 1 };
+        const tele = { phase: 'to-ardougne' };
+        expect(next(view({ at, held, bank: short, last: tele }))).toBe('aemad');
+        const full = { ...held, 'Vial of water': 25 };
+        expect(next(view({ at, held: full, bank: short, free: 0, last: { phase: 'aemad' } }))).toBe('ardougne-bank');
+        expect(next(view({ at, held: full, bank: short, last: { phase: 'aemad', status: 'failed' } }))).toBe(
+            'ardougne-bank',
+        );
+        const enough = { Harralander: 25, 'Vial of water': 500, 'Pestle and mortar': 1 };
+        expect(next(view({ at, held, bank: enough, last: { phase: 'ardougne-bank' } }))).toBe('to-gnomes');
+        const gnomes = { x: 2448, z: 3509 };
+        expect(next(view({ at: gnomes, held, bank: enough, last: { phase: 'to-gnomes' } }))).toBe('hudo');
+        expect(next(view({ at: gnomes, held, bank: enough, last: { phase: 'hudo' } }))).toBe('to-funch');
+        expect(next(view({ at: gnomes, held, bank: enough, last: { phase: 'to-funch' } }))).toBe('funch');
+        expect(next(view({ at: gnomes, held, bank: enough, last: { phase: 'funch' } }))).toBe('from-west');
+        // a restart out west with nothing to do there goes home
+        expect(next(view({ at, held, bank: { 'Vial of water': 500 } }))).toBe('from-west');
+    });
+
+    test('teleports back from Sanfew after the swap, with the runes for it', () => {
+        const at = { x: 2897, z: 3427 };
+        const held = { Herb: 22, 'Law rune': 3, 'Water rune': 1 };
+        expect(next(view({ at, held, last: { phase: 'exchange' } }))).toBe('exchange-home');
+        expect(next(view({ at, held: { Herb: 22 }, last: { phase: 'exchange' } }))).toBe('stash');
+    });
+
+    test('camps the Chaos Temple for wine at 15 dwarf weed short, from level 72', () => {
+        const bank = { 'Dwarf weed': 15, 'Vial of water': 9 };
+        expect(next(view({ level: 72, bank }))).toBe('wine-kit');
+        expect(next(view({ level: 71, bank }))).toBe('restock');
+        expect(next(view({ level: 72, bank: { ...bank, 'Dwarf weed': 14 } }))).toBe('restock');
+        const held = { 'Law rune': 16, 'Water rune': 1 };
+        expect(next(view({ level: 72, bank, held, last: { phase: 'wine-kit' } }))).toBe('wine');
+        const wine = plan.phases.find(p => p.name === 'wine')!.params as (v: PlanView) => {
+            items: { count: number }[];
+        };
+        expect(wine(view({ level: 72, bank, held })).items[0]!.count).toBe(15);
+        expect(next(view({ level: 72, bank: { ...bank, 'Wine of zamorak': 15 } }))).toBe('batch-wine');
+    });
+
+    test('buys vials after the vial kit and fills them', () => {
+        expect(next(view({ last: { phase: 'vial-kit' }, held: { Coins: 400 } }))).toBe('buy');
+        expect(next(view({ held: { Vial: 12, Coins: 300 } }))).toBe('fill');
     });
 
     test('pays up to 12 for a Vial, whose price rises as the stock runs down', () => {
         const buy = plan.phases.find(p => p.name === 'buy')!.params as (v: PlanView) => {
             buy: { item: string; maxUnitPrice: number }[];
         };
-        expect(buy(view()).buy.find(b => b.item === 'Vial')?.maxUnitPrice).toBe(12);
+        expect(buy(view({ elena: false })).buy.find(b => b.item === 'Vial')?.maxUnitPrice).toBe(12);
     });
 
     test('a failed scales run is tried again, and the run teleports out by itself', () => {

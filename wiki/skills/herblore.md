@@ -74,6 +74,10 @@ Task `goutweed`, draft plan `conductor/plans/goutweed.ts`. [v 2026-12-22 conduct
 - Falador Teleport to Sanfew 115 ticks (with dialog), Sanfew to Falador West bank and restock ~99, Trollheim Teleport 13, walk into the storeroom ~146. Food goes mostly to the knockouts.
 - The walk in crosses the Troll Generals' room ([hazards](../../learnings/hazards.md)). At combat 126 / 99 HP no General targeted the bot in 15 crossings; lower levels are untested, and the plan's Hitpoints 85 and Defence 85 follow the hazards row's survival profile (in rune armour), so an unarmoured crossing is still unproven. [v 2026-12-22 conductor4w7 local]
 - Plan `goutweed-potions` (goutweed herbs, Snape grass and Blue dragon scale potions, one run), Herblore 70 to 85: goutweed bank to bank 42 ticks a herb; a Snape grass trip 653 ticks for 28 grass; a scale trip 478 ticks for 20 scales with Protect from Magic (flicked, no shield) and 4 Swordfish, HP 99 to 80. A Vial of water cost about 12 ticks in the plan (the Jatix, fountain, bank loop, with newts sharing the visit) and brewing about 5 a potion. A herb was worth about 1,130 XP; steady state is about 19 XP a tick, under the 22.0 modelled mostly because of the vial trips. [v 2026-12-22 conductor4w1 local, 200 ms ticks]
+- Vials of water bought filled at Aemad's (East Ardougne) with the South bank (2657,3283): 53 ticks for 24 vials over 21 rounds, 2.2 a vial plus one Ardougne Teleport; the price reaches 12 coins a vial as the stock runs down (about 4,000 coins for 500). Stock 500, one back every 30 ticks. [v 2026-12-23 conductor4w1 local instance 2]
+- Chocolate from the Tree Gnome Stronghold (Ardougne Teleport, walk, Hudo then Heckel Funch on level 1, Falador Teleport home): 260 ticks without the bank (205 of them the walk to the Grand Tree) for up to 13 bars and 10 dust. Restock is one item every 100 ticks each. A held Pestle and mortar grinds the bars. [v 2026-12-23 conductor4w1 local instance 2]
+- Wine of zamorak at the Chaos Temple (2930,3515): Telekinetic Grab takes it with no burn or stat drain and no monks. The cast has a line from the east (2933,3516), none from the south (2930,3513). From Falador West bank one wine is 123 ticks and two are 141, back by Falador Teleport. [v 2026-12-23 conductor4w1 local instance 2]
+- Falador Teleport from Sanfew reaches Falador West bank in about 20 ticks against 73 walking. [v 2026-12-23 conductor4w1 local instance 2]
 
 ## Secondary Ingredients & Sources
 
@@ -82,7 +86,7 @@ Task `goutweed`, draft plan `conductor/plans/goutweed.ts`. [v 2026-12-22 conduct
 | Eyeball | Shops (3 gp), monster drops |
 | Mistletoe | Shops (3 gp), monster drops |
 | Unicorn horn dust | Ground unicorn horns (pestle & mortar) |
-| Chocolate dust | Ground chocolate bars from Cook's Guild |
+| Chocolate dust | Chocolate bar ground with a Pestle and mortar; bars and dust sold at the Tree Gnome Stronghold grocers |
 | Blue dragon scale dust | Taverley Dungeon |
 | Wine of Zamorak | Chaos Temples (Falador, Wilderness level 38) |
 

@@ -1,18 +1,23 @@
 // Herblore to 99 on goutweed herbs, for an Iron Man: steal goutweed, swap it at Sanfew for herbs, clean them on the way to
 // the Falador West bank, and brew each into the best potion the level allows. The secondaries are gathered or bought: Snape
 // grass (Prayer 38, Fishing 50) at the two spawns west of the Crafting Guild, Blue dragon scales (Weapon poison 60, Antifire
-// 69) in Taverley Dungeon, ground on the walks, and Vials of water (Jatix, Taverley fountain) and Eye of newt (Attack 3,
-// Super attack 45) from default shop stock. Chocolate dust is used when banked (Energy potion, harralander) and never
-// fetched. The next leg is chosen from what the bank, the pack and the position show, so a restart carries on.
+// 69) in Taverley Dungeon, ground on the walks, and from default shop stock Vials of water (Aemad, East Ardougne),
+// Chocolate (Energy potion, harralander: the Tree Gnome Stronghold grocers) and Eye of newt (Jatix). Wine of zamorak
+// (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
+// the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
+// berries (cadantine) are only used when banked. The next leg is chosen from what the bank, the pack and the position
+// show, so a restart carries on.
 //
 // Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 with points left (Protect from Magic stands in
 // for the anti-dragon shield, flicked so it costs none), and banked: a worn or banked Staff of air, a Dusty key, Law,
-// Water, Fire and Coins, and fish healing 10 or more (lib/food.ts), strongest taken first.
+// Water, Fire and 3,000 Coins, and fish healing 10 or more (lib/food.ts), strongest taken first.
 //
 // Trip sizes (ticks of the 200 ms local stack; conductor/docs/route-joint.md, Live results).
+// Measured 2026-12-23: a Vial of water from Aemad 2.2 ticks, a chocolate walk about 260 for up to 23, a wine about 53
+// after a 75-tick walk out, Falador Teleport back from Sanfew about 20 ticks to the bank against 73 walking.
 // Measured: goutweed 40.7 ticks a herb; a Snape grass trip 644-653 ticks for 28 grass (125 out, 113 back, 31 a respawn
 // wave of 2); a scale trip 480-482 ticks for 22 scales with the shield (289 in, 152 gathering) and, without it, 20 scales
-// in 152 with HP 99 -> 73; brewing 4 ticks a potion; a Vial of water about 7.
+// in 152 with HP 99 -> 73; brewing 4 ticks a potion; a filled empty Vial about 14.
 // Modelled: the trip triggers. A grass trip costs about 238 ticks of walking plus 15.5 a grass, a scale trip about 330
 // plus 7 a scale, and a herb brewed instead of a new one stolen is worth 80-150 ticks, so both pay from a handful;
 // waiting for GRASS_TRIP (27) and SCALE_TRIP (22) leaves herbs banked but spends the walk once. Near level 99, when the
@@ -39,12 +44,15 @@ import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import teleport from '@conductor/tasks/teleport';
+import travel from '@conductor/tasks/travel';
 
 const PRAYER = 'Protect from Magic' as const;
 const BANK = { x: 2945, z: 3368, radius: 6 };
 const SNAPE_SPAWNS = { x: 2907, z: 3296, radius: 3 };
 const DRAGONS = { x: 2906, z: 9803, radius: 9 };
 const FOUNTAIN = { x: 2891, z: 3438, radius: 3 };
+/** Sanfew's floor of the Taverley herblore house and the ground under it. */
+const SANFEW = { x: 2898, z: 3427, radius: 6 };
 
 const SCALE_TRIP = 22;
 const GRASS_TRIP = 27;
@@ -57,6 +65,26 @@ const TRIP_HP = 0.8;
 const EAT_TO = 0.85;
 /** Under this the dragon room is left (the shared low-HP guard eats from half HP while food lasts). */
 const LEAVE_HP = 0.5;
+// Vials of water are sold filled by Aemad in East Ardougne (stock 500, one back every 30 ticks, 2 coins rising as the
+// stock runs down): 2.3 ticks a vial against 14 for an empty one from Jatix filled at the fountain. Chocolate (Energy
+// potion, harralander) is 23 a visit from the two Tree Gnome Stronghold grocers, about 285 ticks there and home.
+const ARDOUGNE_BANK = { x: 2655, z: 3283, radius: 3 };
+const AEMAD = { x: 2614, z: 3293 };
+const HUDO = { x: 2446, z: 3509, level: 1 };
+const FUNCH = { x: 2491, z: 3488, level: 1 };
+/** Herblore XP a Vial of water is brewed into, on average over the herb table: how many the rest of the way takes. */
+const XP_PER_VIAL = 1700;
+const VIAL_STOCK = 500;
+const ARDOUGNE_COINS = 5000;
+/** Harralander lacking chocolate that pays for the gnome walk, and the fewer that do once finishing. */
+const CHOCOLATE_TRIP = 20;
+const CHOCOLATE_LAST = 4;
+// Wine of zamorak (Ranging potion, dwarf weed) lies on one tile of the Chaos Temple north of Falador, back 50 ticks after
+// it is taken; Telekinetic Grab takes it without the burn, the drained stats and the monks a hand gets.
+const WINE_SPAWN = { x: 2930, z: 3515 };
+const WINE = 'Wine of zamorak';
+/** Dwarf weed lacking wine that pays for the camp north of Falador (about 75 ticks out, 50 a wine). */
+const WINE_TRIP = 15;
 /** Vials and newts bought a visit, with Coins and (when bought) a Pestle and mortar beside them. */
 const BUY_SLOTS = 26;
 /** Eyes of newt kept banked: a visit tops up to this beside its Vials. */
@@ -69,7 +97,7 @@ const COINS = 400;
 interface Potion {
     herb: string;
     leaf: string;
-    secondary: 'newt' | 'snape' | 'scale' | 'chocolate';
+    secondary: 'newt' | 'snape' | 'scale' | 'chocolate' | 'berries' | 'wine';
     level: number;
     xp: number;
 }
@@ -82,6 +110,9 @@ const POTIONS: readonly Potion[] = [
     { herb: 'irit', leaf: 'Irit leaf', secondary: 'newt', level: 45, xp: 2500 },
     { herb: 'guam', leaf: 'Guam leaf', secondary: 'newt', level: 3, xp: 625 },
     { herb: 'harralander', leaf: 'Harralander', secondary: 'chocolate', level: 26, xp: 1687 },
+    // never fetched (Isafdar, the Wilderness and drops): the ones already banked
+    { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: 3750 },
+    { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
 type Secondary = Potion['secondary'];
 const SECONDARY: Record<Secondary, string> = {
@@ -89,9 +120,14 @@ const SECONDARY: Record<Secondary, string> = {
     scale: 'Dragon scale dust',
     newt: 'Eye of newt',
     chocolate: 'Chocolate dust',
+    berries: 'White berries',
+    wine: WINE,
 };
-const GROUPS: readonly Secondary[] = ['snape', 'scale', 'newt', 'chocolate'];
+const GROUPS: readonly Secondary[] = ['snape', 'scale', 'newt', 'chocolate', 'berries', 'wine'];
 const RAW_SCALE = 'Blue dragon scale';
+const CHOCOLATE_BAR = 'Chocolate bar';
+/** What a secondary is banked or held as before it is ground. */
+const UNGROUND: Partial<Record<Secondary, string>> = { scale: RAW_SCALE, chocolate: CHOCOLATE_BAR };
 const UNF = 'Unfinished potion';
 const unfId = (p: Potion) => HERBS.find(h => h.key === p.herb)!.unf;
 
@@ -110,10 +146,14 @@ const potions = (v: PlanView, s: Secondary) => Math.min(leaves(v, s) + bankedUnf
 const deficit = (v: PlanView, s: Secondary) =>
     unlocked(v, s).reduce((n, p) => n + have(v, p.leaf), 0) -
     have(v, SECONDARY[s]) -
-    (s === 'scale' ? have(v, RAW_SCALE) : 0);
-/** Banked leaves of a potion that can still be brewed: Chocolate dust is never fetched, so no more than it finishes. */
+    (UNGROUND[s] ? have(v, UNGROUND[s]) : 0);
+/** Ardougne Teleport, the way to Aemad and the gnome grocers. */
+const ardougne = (v: PlanView) => v.questDone('elena') && v.level('Magic') >= 51;
+/** White berries are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
 const brewableLeaves = (v: PlanView, p: Potion) =>
-    p.secondary === 'chocolate' ? Math.min(banked(v, p.leaf), banked(v, SECONDARY.chocolate)) : banked(v, p.leaf);
+    p.secondary === 'berries' || (p.secondary === 'chocolate' && !ardougne(v))
+        ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
+        : banked(v, p.leaf);
 /** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
 const finishing = (v: PlanView) => {
     const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
@@ -129,7 +169,9 @@ const food = (v: PlanView) => packFish(v, EATEN);
 const below = (v: PlanView) => pz(v) > 6400;
 /** Taverley Dungeon east of the gate and the dragon room. */
 const inDungeon = (v: PlanView) => px(v) >= 2880 && px(v) <= 2945 && pz(v) >= 9750 && pz(v) <= 9900;
-const home = (v: PlanView) => !below(v) && !north(v) && !inRoom(v.floor, px(v), pz(v));
+/** East Ardougne and the walk west from it to the Tree Gnome Stronghold. */
+const west = (v: PlanView) => !below(v) && px(v) >= 2370 && px(v) < 2700 && pz(v) >= 3200 && pz(v) <= 3560;
+const home = (v: PlanView) => !below(v) && !north(v) && !inRoom(v.floor, px(v), pz(v)) && !west(v);
 const prayerOn = (v: PlanView) => prayerActive(v.state, prayerIndex(PRAYER)!);
 
 const cleanableIds = (v: PlanView) => HERBS.filter(h => herbLevel(v) >= h.cleanLevel).map(h => h.grimy);
@@ -153,17 +195,41 @@ const cargo = (v: PlanView) => v.state.inventory.filter(i => !KEPT.has(i.name.to
 const atRest = (v: PlanView) => home(v) && v.inv('Goutweed') === 0 && v.inv('Vial') === 0 && !brewable(v);
 const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefined && cargo(v) === 0;
 
-/** Vials (and newts) the next batch lacks. */
-const vialsDue = (v: PlanView) => {
+/** The next batch's group and its size, for what it lacks of vials and newts. */
+const nextBatch = (v: PlanView) => {
     const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
-    if (!s) return false;
-    const n = Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s));
-    return banked(v, 'Vial of water') < n || (s === 'newt' && banked(v, 'Eye of newt') < n);
+    return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
 };
-/** Eyes of newt to buy this visit; Vials take the other slots. */
-const newtsToBuy = (v: PlanView, slots: number) =>
-    banked(v, 'Vial of water') >= VIALS_ENOUGH ? slots : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
+const vialsLack = (v: PlanView) => {
+    const b = nextBatch(v);
+    return !!b && banked(v, 'Vial of water') < b.n;
+};
+const newtsLack = (v: PlanView) => {
+    const b = nextBatch(v);
+    return b?.s === 'newt' && banked(v, 'Eye of newt') < b.n;
+};
+/** Vials (or newts) the next batch lacks. */
+const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
+/** Vials still to buy at Aemad's for the rest of the way to 99, the pack's counted. */
+const vialsWanted = (v: PlanView) => {
+    const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
+    const rest = Math.min(VIAL_STOCK, Math.ceil(Math.max(0, xpForLevel(99) - xp) / XP_PER_VIAL));
+    return rest - banked(v, 'Vial of water') - vials(v);
+};
 const noPestle = (v: PlanView) => have(v, 'Pestle and mortar') === 0;
+const chocolateDue = (v: PlanView) =>
+    ardougne(v) &&
+    !noPestle(v) &&
+    herbLevel(v) >= 26 &&
+    deficit(v, 'chocolate') >= (finishing(v) ? CHOCOLATE_LAST : CHOCOLATE_TRIP);
+const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
+/** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached. */
+const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !ardougne(v));
+/** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
+const newtsToBuy = (v: PlanView, slots: number) =>
+    ardougne(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
+        ? slots
+        : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
 
 /** A scale trip is worth it, and there are prayer points to switch Protect from Magic on with. */
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP) && v.state.prayers.prayerPoints > 0;
@@ -186,6 +252,17 @@ const onGrass = (v: PlanView) =>
     (v.lastDone('grass-kit') ||
         v.lastFailed('grass') ||
         (!v.lastDone('grass') && v.within({ ...SNAPE_SPAWNS, radius: 8 }) && v.inv('Snape grass') > 0));
+
+const wineDue = (v: PlanView) => v.level('Magic') >= 33 && deficit(v, 'wine') >= atLeast(v, WINE_TRIP);
+/** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
+const onWine = (v: PlanView) =>
+    home(v) &&
+    !v.full &&
+    v.inv('Law rune') >= 2 &&
+    v.inv('Water rune') >= 1 &&
+    (v.lastDone('wine-kit') ||
+        v.lastFailed('wine') ||
+        (!v.lastDone('wine') && v.within({ ...WINE_SPAWN, radius: 8 }) && v.inv(WINE) > 0));
 
 const carried = [...cleaning(), ...grinding()];
 
@@ -228,7 +305,7 @@ const trip = (name: string, when?: (v: PlanView, base: boolean) => boolean): Pha
 export default definePlan({
     name: 'goutweed-potions',
     description:
-        'Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass and Blue dragon scales gathered and Vials and Eye of newt bought.',
+        'Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales and Wine of zamorak gathered and Vials, Chocolate and Eye of newt bought.',
     until: v => v.level('Herblore') >= 99,
     requires: {
         ...goutweedPlan.requires,
@@ -252,6 +329,85 @@ export default definePlan({
             },
         ),
         phase(prayer, { off: [PRAYER] }, { name: 'prayer-off', when: v => prayerOn(v) && !inDungeon(v) }),
+        // West: Aemad's Vials round the South bank, then the gnome grocers, then Falador Teleport home.
+        phase(
+            bank,
+            { area: ARDOUGNE_BANK, depositAllExcept: ['Law rune', 'Water rune', 'Coins', 'Pestle and mortar'] },
+            {
+                name: 'ardougne-bank',
+                when: v => west(v) && vials(v) > 0 && (v.full || vialsWanted(v) <= 0 || v.lastFailed('aemad')),
+            },
+        ),
+        phase(
+            shop,
+            (v: PlanView) => ({
+                npc: 'Aemad',
+                at: AEMAD,
+                buy: [
+                    {
+                        item: 'Vial of water',
+                        count: Math.max(1, Math.min(v.free, vialsWanted(v))),
+                        minCount: 1,
+                        maxUnitPrice: 15,
+                    },
+                ],
+            }),
+            {
+                name: 'aemad',
+                // px: the gnome side of `west` has no business walking back for Vials
+                when: v => west(v) && px(v) >= 2550 && vialsWanted(v) > 0 && !v.full && !v.lastFailed('aemad'),
+                obtains: ['Vial of water'],
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            travel,
+            { to: HUDO, tolerance: 3 },
+            {
+                name: 'to-gnomes',
+                when: v =>
+                    west(v) && chocolateDue(v) && chocolateHeld(v) === 0 && v.lastDone('to-ardougne', 'ardougne-bank'),
+                onFail: 'retry',
+                maxFails: 3,
+            },
+        ),
+        phase(
+            shop,
+            {
+                npc: 'Hudo',
+                buy: [
+                    { item: CHOCOLATE_BAR, count: 8, minCount: 1, maxUnitPrice: 20 },
+                    { item: SECONDARY.chocolate, count: 5, minCount: 1, maxUnitPrice: 8 },
+                ],
+            },
+            {
+                name: 'hudo',
+                when: v => west(v) && v.lastDone('to-gnomes'),
+                obtains: [CHOCOLATE_BAR, SECONDARY.chocolate],
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            travel,
+            { to: FUNCH, tolerance: 3 },
+            {
+                name: 'to-funch',
+                when: v => west(v) && (v.lastDone('hudo') || v.lastFailed('hudo')),
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            shop,
+            {
+                npc: 'Heckel Funch',
+                buy: [
+                    { item: CHOCOLATE_BAR, count: 5, minCount: 1, maxUnitPrice: 20 },
+                    { item: SECONDARY.chocolate, count: 5, minCount: 1, maxUnitPrice: 8 },
+                ],
+            },
+            { name: 'funch', when: v => west(v) && v.lastDone('to-funch'), onFail: 'continue' },
+        ),
+        phase(teleport, { spell: 'falador' }, { name: 'from-west', when: west, onFail: 'retry', maxFails: 3 }),
         phase(
             pickup,
             (v: PlanView) => ({
@@ -283,6 +439,21 @@ export default definePlan({
         trip('leave'),
         trip('steal'),
         trip('exchange'),
+        // Falador Teleport back from Sanfew: about 20 ticks to the bank against 73 walking round by the Taverley gate.
+        phase(
+            teleport,
+            { spell: 'falador' },
+            {
+                name: 'exchange-home',
+                when: v =>
+                    v.lastDone('exchange') &&
+                    v.within(SANFEW) &&
+                    v.inv('Law rune') > 0 &&
+                    v.inv('Water rune') > 0 &&
+                    v.inv('Goutweed') === 0,
+                onFail: 'continue',
+            },
+        ),
         trip('walk-in'),
         trip('staff'),
         phase(
@@ -305,7 +476,7 @@ export default definePlan({
         phase(
             shop,
             (v: PlanView) => {
-                const pestle = noPestle(v) && herbLevel(v) >= 60 ? 1 : 0;
+                const pestle = noPestle(v) && herbLevel(v) >= 26 ? 1 : 0;
                 const newts = newtsToBuy(v, BUY_SLOTS - pestle);
                 const empties = BUY_SLOTS - pestle - newts;
                 return {
@@ -343,6 +514,21 @@ export default definePlan({
             },
             { name: 'grass', when: onGrass, onFail: 'retry', maxFails: 3 },
         ),
+        phase(
+            pickup,
+            (v: PlanView) => {
+                // A Law rune a grab, and one kept for the way home.
+                const casts = Math.max(1, Math.min(v.free, deficit(v, 'wine'), v.inv('Law rune') - 1));
+                return {
+                    area: { ...WINE_SPAWN, radius: 4 },
+                    items: [{ item: WINE, tiles: [WINE_SPAWN], count: v.inv(WINE) + casts }],
+                    telegrab: true,
+                    ignoreAttackers: true,
+                    leaveBy: 'falador' as const,
+                };
+            },
+            { name: 'wine', when: onWine, obtains: [WINE], onFail: 'retry', maxFails: 3 },
+        ),
         // Everything gathered, bought, exchanged or brewed goes in, cleaning and grinding on the walk.
         phase(
             bank,
@@ -351,6 +537,44 @@ export default definePlan({
                 name: 'stash',
                 carry: carried,
                 when: v => atRest(v) && (v.bank('Coins') === undefined || cargo(v) > 0),
+            },
+        ),
+        // Law and Water for Ardougne Teleport and the way home, Coins, and the pestle for the bars.
+        phase(
+            bank,
+            {
+                area: BANK,
+                depositAllExcept: ['Law rune', 'Water rune', 'Coins'],
+                withdraw: [
+                    { item: 'Law rune', count: 4, upTo: true, fillTo: { items: ['Law rune'], count: 4 } },
+                    { item: 'Water rune', count: 4, upTo: true, fillTo: { items: ['Water rune'], count: 4 } },
+                    {
+                        item: 'Coins',
+                        count: ARDOUGNE_COINS,
+                        upTo: true,
+                        fillTo: { items: ['Coins'], count: ARDOUGNE_COINS },
+                    },
+                    { item: 'Pestle and mortar', count: 1, upTo: true },
+                ],
+            },
+            {
+                name: 'ardougne-kit',
+                when: v =>
+                    choosing(v) &&
+                    ardougne(v) &&
+                    (vialsLack(v) || (!batchGroup(v) && chocolateDue(v))) &&
+                    !v.lastDone('ardougne-kit'),
+            },
+        ),
+        phase(
+            teleport,
+            { spell: 'ardougne' },
+            {
+                name: 'to-ardougne',
+                when: v =>
+                    atRest(v) && v.lastDone('ardougne-kit') && v.inv('Law rune') >= 2 && v.inv('Water rune') >= 2,
+                onFail: 'retry',
+                maxFails: 3,
             },
         ),
         // Grimy herbs banked above an earlier level, tried once at each level.
@@ -372,6 +596,8 @@ export default definePlan({
         batch('scale'),
         batch('newt'),
         batch('chocolate'),
+        batch('berries'),
+        batch('wine'),
         phase(
             bank,
             {
@@ -379,7 +605,7 @@ export default definePlan({
                 depositAllExcept: [],
                 withdraw: [{ item: 'Coins', count: COINS, upTo: true }],
             },
-            { name: 'vial-kit', when: v => choosing(v) && vialsDue(v) && !v.lastDone('vial-kit') },
+            { name: 'vial-kit', when: v => choosing(v) && jatixDue(v) && !v.lastDone('vial-kit') },
         ),
         // Scales a cut-short trip banked unground: withdrawn, then `stash` grinds them.
         phase(
@@ -390,9 +616,13 @@ export default definePlan({
                 withdraw: [
                     { item: 'Pestle and mortar', count: 1, upTo: true },
                     { item: RAW_SCALE, count: 26, upTo: true },
+                    { item: CHOCOLATE_BAR, count: 26, upTo: true },
                 ],
             },
-            { name: 'grind', when: v => choosing(v) && banked(v, RAW_SCALE) > 0 && !noPestle(v) },
+            {
+                name: 'grind',
+                when: v => choosing(v) && banked(v, RAW_SCALE) + banked(v, CHOCOLATE_BAR) > 0 && !noPestle(v),
+            },
         ),
         phase(
             bank,
@@ -426,8 +656,26 @@ export default definePlan({
                 when: v => choosing(v) && !scaleDue(v) && grassDue(v) && !v.lastDone('grass-kit'),
             },
         ),
+        phase(
+            bank,
+            (v: PlanView) => {
+                const law = Math.min(27, deficit(v, 'wine') + 1);
+                return {
+                    area: BANK,
+                    depositAllExcept: ['Law rune', 'Water rune'],
+                    withdraw: [
+                        { item: 'Law rune', count: law, upTo: true, fillTo: { items: ['Law rune'], count: law } },
+                        { item: 'Water rune', count: 1, upTo: true, fillTo: { items: ['Water rune'], count: 1 } },
+                    ],
+                };
+            },
+            {
+                name: 'wine-kit',
+                when: v => choosing(v) && !scaleDue(v) && !grassDue(v) && wineDue(v) && !v.lastDone('wine-kit'),
+            },
+        ),
         // The goutweed restock and the way back north, once no other leg is due.
-        trip('restock', (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && base),
+        trip('restock', (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && base),
         trip('to-trollheim', (v, base) => atRest(v) && cargo(v) === 0 && hpFrac(v) >= TRIP_HP && base),
     ],
     // Air runes are not carried: the worn staff stands in for them.
@@ -437,7 +685,7 @@ export default definePlan({
         { item: 'Water rune', count: 1 },
         { item: 'Fire rune', count: 2 },
         GOUTWEED_FOOD_NEED,
-        { item: 'Coins', count: 100 },
+        { item: 'Coins', count: 3000 },
         { item: 'Dusty key' },
     ],
 });
