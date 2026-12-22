@@ -168,7 +168,19 @@ const carved = (o: Held & { hp?: number }) => {
 };
 
 describe('lost-city out by the Magic door', () => {
-    const PACK = ['Knife', 'Dramen staff', 'Bronze axe', 'Shark', 'Shark', 'Shark'];
+    const STAVES = ['Dramen staff', 'Dramen staff', 'Dramen staff'];
+    const PACK = ['Knife', ...STAVES, 'Bronze axe', 'Shark', 'Shark', 'Shark'];
+
+    test('two spare staffs are cut at the tree first, and only there', () => {
+        const at = (staves: number, o: Held = {}) =>
+            pick(carved({ inv: ['Knife', 'Bronze axe', 'Shark', ...STAVES.slice(0, staves)], ...o }));
+        expect(at(0)).toBe('chop-dramen');
+        expect(pick(carved({ inv: ['Knife', 'Bronze axe', 'Dramen branch', 'Dramen staff'] }))).toBe('carve');
+        expect(at(1)).toBe('chop-dramen');
+        expect(at(2)).toBe('chop-dramen');
+        expect(at(3)).toBe('door-trim');
+        expect(at(1, { x: 2873, z: 9750 })).toBe('door-trim');
+    });
 
     test('everything past the knife, the staff and one food is dropped before the door', () => {
         const v = carved({ inv: PACK });

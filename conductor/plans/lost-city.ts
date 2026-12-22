@@ -7,7 +7,7 @@
 // way out is the dungeon's Magic door at (2874,9750) (areas/area_entrana/scripts/entrana_dungeon.rs2), which puts the bot at
 // (3250,3772), Wilderness level 32 (no teleport works there), then a run south to the shed. No Magic level or runes needed.
 // Death up there costs nothing: an unskulled death keeps the three most valuable items (player/scripts/death.rs2), so the bot
-// carries exactly the knife, the staff and one food through the door (everything else is dropped first; running and
+// carries the knife, the staffs and one food through the door (everything else is dropped first; running and
 // auto-retaliating never skulls), and respawns at Lumbridge.
 // Needs: Woodcutting 36, Crafting 31, melee able to kill the Tree Spirit (Att 90 Def 80 Str 95 HP 85), food in separate slots,
 // a bronze axe and a knife, nothing worn.
@@ -24,6 +24,7 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { F, locOp, unequipAll } from '@conductor/plans/lib/phases';
 import {
     all,
+    any,
     bank,
     eat,
     fight,
@@ -61,6 +62,11 @@ const hasAxe = held(AXE);
 const wornStaff = worn(/^dramen staff$/i);
 const STAFF = 'Dramen staff';
 const BRANCH = 'Dramen branch';
+/**
+ * Dramen staffs to leave the tree with: Slayer carries one for its 100,000 ticks, a death drops it (it is worth less than
+ * the gear), and a new one is a whole trip to Entrana. A spare is one more chop and carve, and waits in the bank.
+ */
+const STAVES = 3;
 
 const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900));
 const onEntrana = inBox(2816, 2885, 3328, 3412);
@@ -95,7 +101,7 @@ const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || (v.runs('stock') >
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
-// What goes through the Magic door: the knife, the staff and one food, three items, all kept on death. The rest (the axe,
+// What goes through the Magic door: the knife, the staffs and one food: a death keeps three of them, a staff at the least. The rest (the axe,
 // spare food, anything picked up) is dropped where the bot stands.
 const EXIT_FOOD = 1;
 const isFood = (name: string) => /^(Shark|Swordfish)$/i.test(name);
@@ -122,6 +128,14 @@ const SHED_STAND = { x: 3202, z: 3171 };
 
 const TREE = { x: 2860, z: 9738 };
 const SWAMP = { x: 3148, z: 3203 };
+/** A staff held, at the tree with the axe: the spares are cut now or not at all. */
+const cutsSpare = (v: PlanView) =>
+    v.inv(STAFF) > 0 &&
+    v.inv(STAFF) < STAVES &&
+    hasAxe(v) &&
+    near(v, TREE.x, TREE.z, 6) &&
+    v.runs('chop-dramen') < 2 * STAVES &&
+    !demonOnMe(v);
 
 export default questSteps(ID, {
     name: 'lost-city',
@@ -141,7 +155,7 @@ export default questSteps(ID, {
             inDungeon(v) ? 'dungeon' : '',
             spiritDead(v) ? 'spirit' : '',
             held(BRANCH)(v) ? 'branch' : '',
-            held(STAFF)(v) || wornStaff(v) ? 'staff' : '',
+            `staff ${v.inv(STAFF)}${wornStaff(v) ? ' worn' : ''}`,
         ].join('|'),
     steps: [
         // --- out of the Wilderness: nothing else runs there (every other task ends at the Wilderness guard) ---
@@ -151,7 +165,7 @@ export default questSteps(ID, {
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
         mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
         stage(
-            [inDungeon, held(STAFF)],
+            [inDungeon, held(STAFF), not(cutsSpare)],
             // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
             flee('door-run', [DOOR_STAND.x, DOOR_STAND.z], demonOnMe, { tol: 1, skip: 4 }),
             eat('door-eat', '^(Shark|Swordfish)$', [hurt, v => extras(v).some(e => isFood(e.item.slice(1, -1)))]),
@@ -204,9 +218,16 @@ export default questSteps(ID, {
                     },
                 },
             ),
-            op('chop-dramen', 'Dramen tree', '^Chop', [TREE.x, TREE.z, 2], [hasAxe, `!${BRANCH}`, `!${STAFF}`], {
-                skip: 6,
-            }),
+            op(
+                'chop-dramen',
+                'Dramen tree',
+                '^Chop',
+                [TREE.x, TREE.z, 2],
+                [hasAxe, `!${BRANCH}`, any(`!${STAFF}`, cutsSpare)],
+                {
+                    skip: 6,
+                },
+            ),
             // The axe comes off the Entrana zombies.
             fight('get-axe', 'Zombie', [2847, 9761, 8], [not(hasAxe), `!${BRANCH}`, `!${STAFF}`], {
                 p: {
