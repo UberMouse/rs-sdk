@@ -794,7 +794,8 @@ describe('a Magic leg put off for want of runes', async () => {
 
     test('an empty Guild shelf is waited for while its Laws are worth it, and never holds the route up', () => {
         const visit = leg('guild-runes-teleport');
-        const with66 = world().skill('Magic', 66, xpForLevel(66)).skill('Agility', 1, 0).build();
+        const fresh = ['Agility', 'Firemaking', 'Fletching'].reduce((w, skill) => w.skill(skill, 1, 0), world());
+        const with66 = fresh.skill('Magic', 66, xpForLevel(66)).build();
         const laws = (n: number) => routeView(with66, new Map([['Law rune', n]]));
         for (const [n, worth] of [
             [0, false],
