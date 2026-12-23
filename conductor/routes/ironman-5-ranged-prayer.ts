@@ -140,6 +140,7 @@ export default defineRoute({
             until: v => v.level('Crafting') >= 99,
             // entrana-glass finishes Crafting then
             deadEnds: Object.keys(MORTTON_DEAD_ENDS),
+            standIn: 'entrana-glass',
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },

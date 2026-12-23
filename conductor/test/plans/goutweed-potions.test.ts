@@ -1219,20 +1219,25 @@ async function playVials(
         requires: undefined,
         phases: plan.phases.map(p => driver.standIn(p)),
     };
-    const { result } = await simulatePlan(def, { driver, waitsOut: true });
-    return { ran: driver.ran, result, w: driver };
+    const { result, runs } = await simulatePlan(def, { driver, waitsOut: true });
+    /** How each visit to Aemad ended. */
+    const visits = runs.filter(r => r.phase === 'aemad').map(r => r.result);
+    return { ran: driver.ran, result, w: driver, reasons: visits.map(r => r.reason), visits };
 }
 const lacks = (result: { soldOut?: readonly { item: string; shop: string }[] }) =>
     result.soldOut?.map(l => `${l.item} at ${l.shop}`);
 const aemadVisits = (ran: string[]) => ran.filter(n => n === 'aemad').length;
 
 describe('goutweed-potions: a shelf of Aemad that sells no Vials', () => {
-    for (const [aemad, what] of [
-        ['bare', 'sold out'],
-        ['dear', 'dearer than the limit'],
+    for (const [aemad, what, reason] of [
+        ['bare', 'sold out', 'Vial of water is out of stock'],
+        ['dear', 'dearer than the limit', 'above maxUnitPrice 15'],
     ] as const)
         test(`${what}: one visit, then Jatix, then Razmire, and the route hears of every shelf`, async () => {
-            const { ran, result } = await playVials(aemad);
+            const { ran, result, reasons, visits } = await playVials(aemad);
+            expect(reasons).toEqual([expect.stringContaining(reason)]);
+            const { counts: countsOfVisit } = plan.phases.find(p => p.name === 'aemad')!;
+            expect(countsOfVisit!(visits[0]!, view())).toEqual(['bare-Aemad-Vial of water']);
             expect(ran.slice(0, 7)).toEqual([
                 'stash',
                 'ardougne-kit',

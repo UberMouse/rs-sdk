@@ -111,6 +111,7 @@ export default defineRoute({
             insteadOf: 'magic-to-66-blast',
             plan: 'magic-paladins',
             deadEnds: ['no-cast'],
+            standIn: 'magic-to-66-giants',
             restartsOnDeath: 1,
             until: v => v.level('Magic') >= 66 && !inRoom(v),
             maxTicks: 6_000,
@@ -279,6 +280,7 @@ export default defineRoute({
             enough: axeSettled,
             // others kept the castle chest: fm-wc-99 buys a Steel axe, which the yews are cut with too
             deadEnds: ['chest-camped'],
+            standIn: 'fm-wc-99',
             maxTicks: 4_000,
         },
         // at Seers, with yew-kit's Adamant axe; else at Draynor with a Steel one from Bob
