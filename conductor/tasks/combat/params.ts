@@ -647,6 +647,12 @@ export const Params = z
                     '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
                     'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',
             ),
+        roomFor: z
+            .array(z.string().trim().min(1))
+            .optional()
+            .describe(
+                'With `lootMakeRoom`: the `loot` worth giving an item up for (and the bones of `boneSlot`). The rest is taken with a slot free and left lying without. Unset, all of `loot`.',
+            ),
         roomFood: z
             .number()
             .int()
