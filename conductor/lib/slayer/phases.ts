@@ -101,6 +101,7 @@ import {
     trainSkill,
     VANNAKA_WEST_X,
     worn,
+    NEXT_ROOM_PHASE,
     SPARSE_FIGHT_PHASE,
     KEEP,
     missedKey,
@@ -1093,6 +1094,22 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 maxFails: 3,
             },
         ),
+        // Out of a room of the task that others hold, to its other one. The fights end while the bot stands in the held room (`crowdLeft`),
+        // so none could begin there: this one ends with the way out of it, and the fight goes on from there.
+        phase(combat, fightParams, {
+            name: NEXT_ROOM_PHASE,
+            when: v => {
+                const s = r.spotOf(v);
+                return s !== undefined && fightHere(s, v) && r.movesOn(s, v);
+            },
+            until: v => {
+                const s = r.spotOf(v);
+                return finished(v) || s === undefined || r.fightSpent(s, v) || !r.movesOn(s, v);
+            },
+            counts: r.fightCounts,
+            onFail: fightEnds.onFail,
+            maxFails: FIGHT_MAX_FAILS,
+        }),
         phase(combat, fightParams, {
             name: 'fight',
             // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.

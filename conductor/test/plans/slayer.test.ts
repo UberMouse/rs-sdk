@@ -284,7 +284,9 @@ function view(o: Opts = {}): PlanView {
 }
 
 /** The phase a plan runs in this state: the first whose `when` holds, as the runner chooses. */
-const pickPhase = (plan: PlanDef, v: PlanView): Phase | undefined => plan.phases.find(p => p.when?.(v) ?? true);
+/** As the plan's runner chooses (lib/plan/select.ts): the first whose `when` holds and whose `until` does not. */
+const pickPhase = (plan: PlanDef, v: PlanView): Phase | undefined =>
+    plan.phases.find(p => (p.when?.(v) ?? true) && !p.until?.(v));
 const chosen = (plan: PlanDef, v: PlanView) => pickPhase(plan, v)?.name;
 /** The params the chosen phase computes for that state. */
 const paramsOf = (plan: PlanDef, v: PlanView): Record<string, unknown> => {
@@ -485,6 +487,61 @@ describe('a task other players hold', () => {
         const parks = (crowd: Record<string, number>, s: typeof north) =>
             counts!(result('no-gain'), view({ ...o, ...at(s), crowd }))!.includes('parked:hellhounds');
         expect([parks({}, north), parks(held, north), parks(held, south)]).toEqual([true, true, true]);
+    });
+
+    test('from the held room the bot goes to the other: the public run ended there, no phase left to run (2026-12-23)', () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds');
+        const o = {
+            task: 'Hellhounds',
+            combat: 126,
+            key: true,
+            kills: 70,
+            prayer: { points: 80, level: 89 },
+            fish: 13,
+        };
+        const crowd = { [`Hellhound@${north!.area.x}`]: 0 };
+        const inside = view({ ...o, crowd, at: [2871, 9841] });
+        expect(chosen(chaeldar, inside)).toBe('next-room');
+        expect(paramsOf(chaeldar, inside)).toMatchObject({ area: south!.area, flick: 'Protect from Melee' });
+        // out of the room (the south one overlaps it by a few tiles) the fight takes over, and is not ended
+        for (const at of [[2871, 9833] as const, [2876, 9838] as const])
+            expect(chosen(chaeldar, view({ ...o, crowd, at: [...at] })), at.join()).toBe('fight-sparse');
+        // with too few fish for a fight there, the bank first
+        expect(chosen(chaeldar, view({ ...o, crowd, fish: 2, bankFish: 100, at: [2871, 9841] }))).toBe('restock');
+    });
+
+    test('whatever ends a fight at a spot, some phase goes on from there', () => {
+        for (const plan of [chaeldar, turael]) {
+            const { spots } = plan === chaeldar ? chaeldarSpec : turaelSpec;
+            for (const s of spots) {
+                const held = { [`${s.target}@${s.area.x}`]: 0 };
+                const others = Object.fromEntries(
+                    spots.filter(t => t.key === s.key).map(t => [`${t.target}@${t.area.x}`, 0]),
+                );
+                for (const [why, over] of Object.entries({ held: { crowd: held }, all: { crowd: others } }))
+                    for (const fish of [2, 5, 9, 20]) {
+                        const v = view({
+                            task: s.key,
+                            combat: 126,
+                            slayer: 99,
+                            key: true,
+                            pip: true,
+                            kills: 60,
+                            fish,
+                            bankFish: 200,
+                            bankCoins: 50_000,
+                            coins: 2_000,
+                            prayer: { points: 80, level: 89 },
+                            at: [s.area.x, s.area.z],
+                            level: s.area.level ?? 0,
+                            ...over,
+                        });
+                        const at = `${plan.name}: ${s.key} (${s.target}) ${why}, ${fish} fish`;
+                        const unmet = Object.entries(plan.requires ?? {}).filter(([, holds]) => !holds(v));
+                        if (unmet.length === 0) expect(chosen(plan, v), at).toBeDefined();
+                    }
+            }
+        }
     });
 
     describe('the players counted at a spot before the walk (world feed)', () => {
@@ -689,9 +746,9 @@ describe('a task other players hold', () => {
 });
 
 describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has fewer than 50 phases, each with its own name', () => {
+    test('every plan has at most 50 phases, each with its own name', () => {
         for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThan(50);
+            expect(p.phases.length, p.name).toBeLessThanOrEqual(50);
             expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
         }
     });

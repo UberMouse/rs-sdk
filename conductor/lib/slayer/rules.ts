@@ -265,6 +265,8 @@ export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
 export const SPARSE_FIGHT_PHASE = 'fight-sparse';
+/** The fight that walks out of a room of the task other players hold, to its other room. */
+export const NEXT_ROOM_PHASE = 'next-room';
 export const DREZEL_PHASE = 'tower-drezel';
 export const BARRIER_PHASE = 'tower-barrier';
 export const EXIT_PHASE = 'morytania-climb';
@@ -274,7 +276,7 @@ export const CAST_OUT_PHASE = 'cast-out';
 /** What `CAST_OUT_PHASE` counts when its cast landed (`PlanView.count`): a failed cast is no way out made. */
 export const CAST_OUT_COUNT = 'cast-out';
 /** The phases whose run can end on the low-HP guard's `losing-fight`. */
-const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, 'finish'];
+const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, NEXT_ROOM_PHASE, 'finish'];
 
 export const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
 /** The bank holds a gem, as last seen open: a restock banks the spare ones. */
@@ -1706,6 +1708,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollCounts,
         crowdNoteOf,
         crowdLeft,
+        movesOn,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,
