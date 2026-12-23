@@ -1,5 +1,6 @@
 // One phase run, from its start event to its closed log: what runPlan does for each phase it chooses, and kit.ts for the
 // bank run that fetches the kit.
+import { Ran } from '../ran';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import { watchBank } from '../bank-memory';
@@ -61,12 +62,14 @@ export async function runPhase(
             pos: { x: state.player.worldX, z: state.player.worldZ, level: state.player.level },
         }),
     });
+    const ran = phaseRun.ran ?? new Ran();
     const flight: InFlight = {
         phase: phase.name,
         run: phaseRun,
         startedAt: start.at ?? run.now(),
         startTick: state.tick,
         xpAtStart: Object.fromEntries(state.skills.map(k => [k.name, k.experience])),
+        ran,
         result: null,
     };
     run.inFlight = flight;
@@ -77,7 +80,7 @@ export async function runPhase(
                 run,
                 phaseRun,
                 start.params(),
-                { ...(bank && { bank }), ...(walkSpells && { walkSpells }) },
+                { ran, ...(bank && { bank }), ...(walkSpells && { walkSpells }) },
                 extra,
             ),
         );
@@ -102,7 +105,7 @@ function executeOptions(
     run: PlanRun,
     phaseRun: PhaseRun,
     rawParams: unknown,
-    inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells'>,
+    inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells' | 'ran'>,
     extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;

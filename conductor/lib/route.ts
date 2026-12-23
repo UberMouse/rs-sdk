@@ -264,6 +264,7 @@ const VIEW_KEYS = Object.keys({
     hp: 1,
     runs: 1,
     count: 1,
+    tally: 1,
     last: 1,
     x: 1,
     z: 1,
@@ -327,6 +328,8 @@ export interface RouteLegRow {
     reason: string;
     xpGained: Record<string, number>;
     timeShare: TimeShareResult | null;
+    /** The plan's (TaskResult.ran); absent where it is not known, and for a leg left out. */
+    ran?: Record<string, number>;
     floorCheck?: FloorResult;
     /** The plan's own prep end (PlanEndCode), when that ended it. */
     code?: string;
@@ -771,6 +774,7 @@ const ranRow = (name: string, spec: LegSpec, r: LegResult, ticks: number): Route
     reason: r.reason,
     xpGained: r.xpGained,
     timeShare: r.timeShare ?? null,
+    ...(r.ran && { ran: r.ran }),
     ...(r.floorCheck && { floorCheck: r.floorCheck }),
     ...(r.code !== undefined && { code: r.code }),
     ...(r.stateAgeP95 !== undefined && { stateAgeP95: r.stateAgeP95 }),

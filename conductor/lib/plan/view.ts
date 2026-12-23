@@ -52,6 +52,7 @@ export function recordReads(v: PlanView, reads: Reads): PlanView {
                 note(key, value);
                 return value;
             }
+            if (key === 'tally') return value;
             return (...args: unknown[]) => {
                 const out: unknown = value.apply(target, args);
                 note(`${key}(${args.map(argText).join(', ')})`, out);
@@ -85,6 +86,8 @@ export interface PlanViewContext {
     slayer: SlayerTask | null | undefined;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** Where `PlanView.tally` counts; nowhere when absent. */
+    tally?: (name: string) => void;
 }
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
@@ -134,6 +137,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return summary.runs;
         },
         count: name => ctx.counted?.get(name) ?? 0,
+        tally: name => ctx.tally?.(name),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -200,5 +204,6 @@ export const viewWith = (
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
         counted: run.counted,
+        tally: name => run.tally(name),
         ...other,
     });

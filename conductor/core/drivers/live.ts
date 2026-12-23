@@ -25,7 +25,7 @@ import { settleCombatFlags } from '../../lib/combat-flag';
 function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
     const s = sdk.getState();
     const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
-    return why ? { success: false, message: why } : null;
+    return why ? { success: false, message: why, reason: 'not-ours' } : null;
 }
 
 /**
@@ -225,17 +225,22 @@ export class LiveDriver implements Driver {
     private refusedBuy(a: { slot: number; amount: number }): ActionResult | null {
         const s = this.sdk.getState();
         const line = s?.shop.isOpen ? s.shop.shopItems.find(i => i.slot === a.slot) : undefined;
-        if (!s || !line) return { success: false, message: `no shop open with anything on slot ${a.slot}: not bought` };
+        if (!s || !line)
+            return {
+                success: false,
+                message: `no shop open with anything on slot ${a.slot}: not bought`,
+                reason: 'not-bought',
+            };
         if (this.asked.on !== s) this.asked = { on: s, units: new Map() };
         const asked = this.asked.units.get(a.slot) ?? 0;
         const left = { ...line, count: line.count - asked };
         const why = buyRefusal(s.shop, left, a.amount, true);
-        if (why) return { success: false, message: why.message };
+        if (why) return { success: false, message: why.message, reason: 'not-bought' };
         const most = mostSaved(s.shop, line, a.amount);
         const dearOne = a.amount === 1 && isDear(s.shop, line);
         if (dearOne ? !dearMayGo(most) : most > leftInLife()) {
             const message = `${a.amount} ${line.name} not bought: could save ${most} coins, and an Iron Man's status has ${leftInLife()} left`;
-            return { success: false, message };
+            return { success: false, message, reason: 'not-bought' };
         }
         const saves = orderAdvantage(s.shop, left, a.amount);
         if (saves > 0) {
@@ -243,7 +248,7 @@ export class LiveDriver implements Driver {
                 countSaved(s.shop.title, line.id, saves);
             } catch (e) {
                 const message = `${line.name} not bought: the ${saves} coins it saves cannot be kept (${errMessage(e)})`;
-                return { success: false, message };
+                return { success: false, message, reason: 'not-bought' };
             }
         }
         noteBuy(this.sdk, s, line, a.amount, saves);

@@ -9,6 +9,7 @@ import { type Driver, type Guard, guardsUnder, interpret, type Interpretation, T
 import type { ActionContext, WalkSpells } from '../actions/context';
 import { HeldQueue, type HeldRecipe } from '../actions/held-queue';
 import type { Pathfinder } from '../actions/paths';
+import { Ran } from './ran';
 import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
 import { eat } from '../actions/eat';
@@ -217,6 +218,8 @@ export interface ExecuteOptions {
     handsOver?: (end: EndedRun) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
+    /** Where the run counts what acted (TaskResult.ran), for a caller that reports it of a killed one; default its own. */
+    ran?: Ran;
 }
 
 /** The bank memory's count of an item by name, case aside: 0 for one it does not hold. */
@@ -430,16 +433,27 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     };
     /** Walks that left a better teleport out for want of its runes (actions/walk/hops.ts logs each). */
     let teleportsLeftOut = 0;
+    const ran = opts.ran ?? new Ran();
+    const robbed = (owner: string): boolean | null => {
+        const known = driver.robbed(owner);
+        if (known) ran.add('robbed');
+        else if (known === null) ran.add('robbed not known');
+        return known;
+    };
     const ctx: TaskContext<unknown, object> = {
         botName,
         params: parsed.success ? parsed.data : undefined,
         state: () => driver.state(),
         log: (msg, data) => {
-            if (data?.teleportLeftOut !== undefined) teleportsLeftOut++;
+            if (data?.teleportLeftOut !== undefined) {
+                teleportsLeftOut++;
+                ran.add('teleport left out');
+            }
             say(msg);
             emit({ type: 'log', msg, data });
         },
         startTick: initial.tick,
+        tally: name => ran.add(name),
         task: { name: def.name, ...(def.silent && { silent: def.silent }), stuckAfterMs },
         memory: def.memory?.() ?? {},
         previousPos: null,
@@ -458,7 +472,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(opts.walkSpells && { walkSpells: opts.walkSpells }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
         noteBank: note => driver.noteBank(note),
-        robbed: owner => driver.robbed?.(owner) ?? false,
+        robbed,
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
         inventoryFull: () => driver.state().inventory.length >= INVENTORY_SLOTS,
@@ -475,16 +489,22 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const view: Driver = {
         state: () => driver.state(),
         nextTick: () => driver.nextTick(),
-        midTick: () => driver.midTick(),
-        send: action => {
+        midTick: async () => {
+            const held = await driver.midTick();
+            ran.add(held ? 'held' : 'not held');
+            return held;
+        },
+        send: async action => {
             if (TARGETED_SEND.test(action.type)) lastTarget = action.reason;
-            return driver.send(action);
+            const sent = await driver.send(action);
+            if (!sent.success) ran.add(`refused:${sent.reason ?? action.type}`);
+            return sent;
         },
         scan: radius => driver.scan(radius),
         log: ctx.log,
         screenshot: takeScreenshot,
         noteBank: note => driver.noteBank(note),
-        robbed: owner => driver.robbed?.(owner) ?? false,
+        robbed,
         now: () => driver.now(),
     };
 
@@ -699,6 +719,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             ...endWorld(s),
             screenshots,
             logFile,
+            ran: ran.report(),
             ...(extra.diagnostics && Object.keys(extra.diagnostics).length > 0 && { diagnostics: extra.diagnostics }),
             ...(extra.warnings && extra.warnings.length > 0 && { warnings: extra.warnings }),
             ...(keepsDialog && { holdsDialog: true as const }),
@@ -801,6 +822,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
                 !(g.name === lowHpGuard.name && holdsDialog(s));
             const waits = holds && !!g.waits?.(s);
+            if (waits && !waiting.has(g.name)) ran.add(`${guardLabel(g.name)} put off`);
             if (waits) waiting.add(g.name);
             else waiting.delete(g.name);
             return holds && !waits;
@@ -811,6 +833,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         run: s => {
             const label = guardLabel(g.name);
             stepRuns[label] = (stepRuns[label] ?? 0) + 1;
+            ran.add(label);
             let episode = episodes.get(g.name);
             if (!episode) {
                 episode = g.episode();

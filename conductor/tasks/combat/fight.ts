@@ -46,6 +46,7 @@ import {
 import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
+    busyInRange,
     busyTarget,
     cappedWithoutFood,
     cutOffTargets,
@@ -320,7 +321,10 @@ export function* walkAndAttack(
  */
 export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     const verdict = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
-    if (verdict?.passedOver) yield* log(passedOverLine(verdict.passedOver));
+    if (verdict?.passedOver) {
+        ctx.tally('passed over');
+        yield* log(passedOverLine(verdict.passedOver));
+    }
     if (verdict?.kind === 'gained') {
         attackFails(ctx).clear(ctx);
         gainedOne(ctx);
@@ -399,6 +403,7 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const picked = kept ? undefined : others?.target ? others : pickTarget(ctx.state(), params);
     const target = kept ?? (locked(ctx) ? attackerNow(ctx) : undefined) ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
+    if (!kept && busyInRange(ctx.state(), ctx.params)) ctx.tally('busy skipped');
     if (target) {
         noTarget.reset();
         return { target };
@@ -418,6 +423,7 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const busy = busyTarget(ctx.state(), ctx.params);
     if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
         ctx.memory.loneTriedAt = tick;
+        ctx.tally('busy tried');
         noTarget.reset();
         return { target: busy };
     }

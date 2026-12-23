@@ -45,6 +45,8 @@ export interface RunInputs {
     bot: string;
     runId: string;
     logFile: string;
+    /** The code that ran (lib/build.ts); absent in recordings before 2026-12-24. */
+    build?: string;
     params: unknown;
     stops: StopCondition[];
     progressEveryMs?: number;
@@ -103,7 +105,7 @@ export type Rec =
      */
     | { k: 'robbed'; tick: number; owner: string; v: boolean | null; n?: never; w?: never }
     /** The run's result. */
-    | ({ k: 'end'; status: string; reason: string } & Timing)
+    | ({ k: 'end'; status: string; reason: string; ran?: Record<string, number> } & Timing)
     /**
      * An external stop (ExecuteOptions.externalStop) ended the run on its `check`th call, on the state
      * of `tick`. Untimed: it is no driver event, so the replay drops it from the stream and the records
@@ -293,7 +295,14 @@ export class Recorder {
                 if (e.type === 'result') {
                     for (const id of pending) this.failed(id, new Error('unanswered when the run ended'));
                     pending.clear();
-                    this.guard(() => this.write({ k: 'end', status: String(e.status), reason: String(e.reason) }));
+                    this.guard(() =>
+                        this.write({
+                            k: 'end',
+                            status: String(e.status),
+                            reason: String(e.reason),
+                            ran: e.ran as Record<string, number>,
+                        }),
+                    );
                 }
                 sinks.event(e);
             },

@@ -1,6 +1,8 @@
 // What run-task.ts shares between a task run and a plan's phase runs (the NDJSON log, the recording,
 // the live driver, the result of a run that never produced one) and its argument parsing, kept out of
 // the CLI's process handling so tests can reach them.
+import { BUILD } from './build';
+import { Ran } from './ran';
 import type { Way } from './way';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -392,7 +394,7 @@ export interface RunLog {
     /**
      * Appends one event, stamped with the wall-clock time `t` that stats.ts orders results by. A log
      * takes one `result`, the first: a later one (the run's own after a kill wrote one) is dropped,
-     * so stats never counts a run twice.
+     * so stats never counts a run twice. The `start` and `result` events say which `build` ran (lib/build.ts).
      */
     append(event: Record<string, unknown>): void;
     /** It holds its result. */
@@ -411,7 +413,8 @@ export function openRunLog(dir: string, runId: string): RunLog {
                 if (ended) return;
                 ended = true;
             }
-            appendFileSync(logFile, JSON.stringify({ t: Date.now(), ...event }) + '\n');
+            const build = (event.type === 'start' || event.type === 'result') && { build: BUILD };
+            appendFileSync(logFile, JSON.stringify({ t: Date.now(), ...event, ...build }) + '\n');
         },
         get ended() {
             return ended;
@@ -436,11 +439,11 @@ export class ResultLine {
         return this.shown;
     }
 
-    /** Prints `result` (a task's, a plan's or a route's) unless a result is already printed; true when it printed. */
+    /** Prints `result` (a task's, a plan's or a route's) with the `build` it ran on, unless a result is already printed; true when it printed. */
     print(result: Printable): boolean {
         if (this.shown) return false;
         this.shown = result;
-        this.out(`RESULT ${JSON.stringify(result)}`);
+        this.out(`RESULT ${JSON.stringify({ ...result, build: BUILD })}`);
         return true;
     }
 }
@@ -503,6 +506,8 @@ export interface LiveRun extends RunLog {
     driver: LiveDriver;
     sinks: Sinks;
     recorder: Recorder | null;
+    /** What of the run acted: its executeTask is given it, so that `kill` reports it too (TaskResult.ran). */
+    ran: Ran;
     /** Closes the driver, then the recording. */
     close(): void;
     /**
@@ -542,6 +547,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
     const startedAt = Date.now();
     const log = openRunLog(o.dir, freshRunId(o.dir, o.task));
     const { runId, logFile } = log;
+    const ran = new Ran();
     const logSinks: Sinks = {
         event: event => log.append(event),
         print: o.print,
@@ -560,6 +566,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             bot: o.bot,
             runId,
             logFile,
+            build: BUILD,
             params: o.params,
             stops: o.stops,
             ...(o.partOf !== undefined && { partOf: o.partOf }),
@@ -591,6 +598,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         driver,
         sinks,
         recorder,
+        ran,
         close() {
             try {
                 driver.close();
@@ -601,7 +609,10 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         kill(reason, durationMs = Date.now() - startedAt) {
             recorder?.close();
             const open = !log.ended;
-            const result = errorResult({ ...o, ...rateNow() }, reason, durationMs, open ? log : null);
+            const result = {
+                ...errorResult({ ...o, ...rateNow() }, reason, durationMs, open ? log : null),
+                ran: ran.report(),
+            };
             if (open) log.append({ type: 'result', ...result });
             return result;
         },

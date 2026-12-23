@@ -2997,6 +2997,7 @@ describe('the result and the plan log', () => {
         // The plan's duration ends where it ended, not after the ticks it then reads for late XP.
         const ticks = r.driver.state().tick - PLAN_SETTLE_TICKS;
         expect(r.result).toEqual({
+            ran: {},
             task: 'plan:test-plan',
             bot: 'tester',
             runId: 'plan-1',
@@ -3683,6 +3684,81 @@ describe('runPlan: a phase run that holds its dialog', () => {
         );
         expect(killed).not.toBeNull();
         expect('holdsDialog' in killed!).toBe(false);
+    });
+});
+
+const takenTwice = () =>
+    scripted('taken', [{ fail: `none${OTHERS_THERE}` }, { fail: `none${OTHERS_THERE}` }, { done: 'got it' }]);
+const gotIt = (v: PlanView) => v.lastDone('taken');
+
+describe('ran', () => {
+    /** Counts itself, then waits for good. */
+    const counts = defineTask({
+        ...watch,
+        name: 'counts',
+        steps: [
+            {
+                name: 'count',
+                when: () => true,
+                run: ctx => {
+                    ctx.tally('counted');
+                    return { done: 'counted' };
+                },
+            },
+        ],
+    });
+
+    test("a plan's result sums what its phase runs counted and adds its own, a predicate's once a selection", async () => {
+        const r = await sim(
+            plan(
+                [
+                    phase(
+                        counts,
+                        {},
+                        {
+                            when: v => {
+                                v.tally('fallback');
+                                v.tally('fallback');
+                                return true;
+                            },
+                        },
+                    ),
+                ],
+                v => v.runs('counts') >= 2,
+            ),
+        );
+        expect(r.result.ran).toEqual({ counted: 2, fallback: 2 });
+    });
+
+    test('a wait for what other players had is counted by its kind', async () => {
+        expect((await sim(plan([phase(takenTwice(), {})], gotIt))).result.ran).toEqual({ crowded: 2 });
+        expect((await sim(plan([phase(takenTwice(), {}, { lone: true })], gotIt))).result.ran).toEqual({
+            'lone-wait': 2,
+        });
+    });
+
+    test('a kill reports what the phase run in progress had counted', async () => {
+        const killed: PlanResult[] = [];
+        let kill: ((reason: string) => PlanResult) | undefined;
+        const stops = defineTask({
+            ...counts,
+            steps: [
+                {
+                    name: 'count',
+                    when: () => true,
+                    run: ctx => {
+                        ctx.tally('counted');
+                        killed.push(kill!('killed by SIGINT'));
+                        return { done: 'counted' };
+                    },
+                },
+            ],
+        });
+        await sim(
+            plan([phase(stops, {})], v => v.runs('counts') >= 2),
+            { onKillable: k => (kill = k) },
+        );
+        expect(killed.map(k => k.ran)).toEqual([{ counted: 1 }, { counted: 2 }]);
     });
 });
 

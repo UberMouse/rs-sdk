@@ -57,6 +57,8 @@ export interface PlanView {
      * the plan, never reset (a later count above an earlier one says "since").
      */
     count(name: string): number;
+    /** Counts, once a selection, that a fallback named `name` did what it is for (TaskResult.ran). */
+    tally(name: string): void;
     /**
      * The previous phase run, or null before the first has ended. `code` and `endedBy` are its result's
      * (TaskResult.code, TaskResult.endedBy), absent where the result has none: branch on `code`, not on `reason`.
