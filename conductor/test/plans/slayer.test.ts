@@ -11,7 +11,14 @@ import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
 import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
-import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
+import {
+    definePlan,
+    phase as planPhase,
+    type Phase,
+    type PlanDef,
+    type PlanView,
+    type Predicate,
+} from '../../lib/plan';
 import { bankArea, SLAYER_CROWD_AREAS } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
@@ -432,7 +439,7 @@ describe('a task other players hold', () => {
             expect(now).toEqual({});
             expect(chosen(chaeldar, view({ ...slugs, counts: now }))).toBe('reroll');
             const skipped = after(2, slugs, {}, now);
-            expect(skipped).toEqual({ 'rerolled:rockslugs': 2 });
+            expect(skipped).toEqual({ 'skipped:rockslugs': 2 });
             expect(chosen(chaeldar, view({ ...slugs, counts: skipped }))).not.toBe('reroll');
         });
     });
@@ -3478,6 +3485,54 @@ describe("monkeys over the zoo's fence", () => {
     });
 });
 
+/** Chaeldar's own reroll, fights and assignment, as waits, with the masters' lines at the ticks `said` gives. */
+const phasesPlayed = async (said: Record<number, string>, ticks: number) => {
+    const wait = (name: string, when: Predicate, until?: Predicate) =>
+        planPhase(
+            waitTask,
+            { ticks: until ? 300 : 5 },
+            { name, when, counts: phaseOf(chaeldar, name).counts, ...(until && { until }) },
+        );
+    const played = [
+        wait('reroll', phaseOf(chaeldar, 'reroll').when!),
+        wait(
+            'fight-sparse',
+            v => !!v.slayer,
+            v => v.slayer === null,
+        ),
+        wait(
+            'slayer-assign',
+            v => v.slayer === null,
+            v => !!v.slayer,
+        ),
+        planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined }),
+    ];
+    // The rules read the runs of the plan's other phases, which are never chosen here.
+    const others = chaeldar.phases
+        .filter(p => !played.some(q => q.name === p.name))
+        .map(p => ({ ...p, when: () => false }));
+    const plan = definePlan({ name: 'test-plan', phases: [...played, ...others] });
+    const timeline = world()
+        .player({ at: { x: 3094, z: 3492 }, combatLevel: 126 })
+        .inv('Lobster', 20, { id: 379 })
+        .inv('Coins', 5000)
+        .skill('Attack', 99)
+        .skill('Strength', 99)
+        .skill('Defence', 99)
+        .skill('Hitpoints', 99)
+        .skill('Slayer', 80)
+        .skill('Prayer', 70)
+        // The bot moves on: two rerolls done in one place end the plan by the runner's idle rail, before the bound is asked.
+        .series(ticks, (w, i) => {
+            const walked = w.player({ at: { x: 3094 + Math.floor(i / 10), z: 3492 } });
+            return said[i] ? walked.message(said[i]!) : walked;
+        });
+    // Waits gain nothing: the rails for a plan that gets nowhere are not what is played here.
+    const rails = { maxIdlePhases: 99, maxNoProgressDones: 99, maxWaits: 99 };
+    const r = await simulatePlan(plan, { timeline, stops: [{ kind: 'ticks', ticks: ticks - 10 }], ...rails });
+    return r.runs.map(x => x.phase).filter(p => p !== 'gem');
+};
+
 describe('the slow-task skip (lib/slayer/yield.ts)', () => {
     test('the verdict of the measured kinds at the lengths Chaeldar gives', () => {
         const v = skipVerdict('rockslugs', 67)!;
@@ -3552,22 +3607,139 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(paramsOf(chaeldar, slugs()).note).toBeDefined();
         const reroll = phaseOf(chaeldar, 'reroll');
         const counted = (status: string) => reroll.counts!(ended(status), slugs());
-        expect(counted('done')).toEqual(['rerolled:rockslugs']);
+        expect(counted('done')).toEqual(['skipped:rockslugs']);
         expect(counted('failed')).toEqual([
-            'rerolled:rockslugs',
+            'skipped:rockslugs',
             'reroll-missed:rockslugs',
             'reroll-missed:rockslugs@0',
         ]);
         // A stop or an interrupt is not a miss: the skip may be tried again.
-        expect(counted('stopped')).toEqual(['rerolled:rockslugs']);
-        expect(counted('error')).toEqual(['rerolled:rockslugs']);
+        expect(counted('stopped')).toEqual(['skipped:rockslugs']);
+        expect(counted('error')).toEqual(['skipped:rockslugs']);
     });
 
     test('the skip is bounded: after two skip rerolls of the kind that handed it back, the fight goes on', () => {
-        expect(chosen(chaeldar, slugs({ counts: { 'rerolled:rockslugs': 1 } }))).toBe('reroll');
+        expect(chosen(chaeldar, slugs({ counts: { 'skipped:rockslugs': 1 } }))).toBe('reroll');
         expect(
-            chosen(chaeldar, slugs({ counts: { 'rerolled:rockslugs': 2 }, pack: [[BAG_OF_SALT.item, 30]] })),
+            chosen(chaeldar, slugs({ counts: { 'skipped:rockslugs': 2 }, pack: [[BAG_OF_SALT.item, 30]] })),
         ).not.toBe('reroll');
+    });
+
+    describe('the bound is of a kind handed back, not of a kind drawn again', () => {
+        const TROLLS: Opts = { task: 'Trolls', kills: 75, combat: 126, fish: 24, bankFish: 40, at: [2809, 3441] };
+        const BATS: Opts = { ...TROLLS, task: 'Bats', kills: 30 };
+        const HANDED_BACK = { 'skipped:trolls': 2 };
+
+        /** A plan run's memory as the runner keeps it: a run is added before its phase is asked what it counts. */
+        const planRun = (from: Record<string, number> = {}) => {
+            const counts = { ...from };
+            const ran: Record<string, number> = {};
+            const now = (o: Opts) => view({ ...o, counts: { ...counts }, ran: { ...ran } });
+            const run = (name: string, o: Opts, r = ended('done')) => {
+                ran[name] = (ran[name] ?? 0) + 1;
+                for (const k of phaseOf(chaeldar, name).counts!(r, now(o))) counts[k] = (counts[k] ?? 0) + 1;
+            };
+            return {
+                next: (o: Opts) => chosen(chaeldar, now(o)),
+                rerollDue: (o: Opts) => phaseOf(chaeldar, 'reroll').when!(now(o)),
+                reroll: (o: Opts) => run('reroll', o),
+                /** The task is fought to its end, in two runs, and the master gives the next one. */
+                done: (o: Opts) => {
+                    run('fight-sparse', o);
+                    run('fight-sparse', o);
+                    run('slayer-assign', { ...o, task: null });
+                },
+                run,
+            };
+        };
+
+        test('trolls drawn four times in one run are rerolled each time', () => {
+            const plan = planRun();
+            for (const draw of [1, 2, 3, 4]) {
+                expect(plan.next(TROLLS), `draw ${draw}`).toBe('reroll');
+                plan.reroll(TROLLS);
+                plan.done(BATS);
+            }
+        });
+
+        test('trolls handed back again and again are fought after two rerolls, and so is the next draw of them', () => {
+            const plan = planRun();
+            for (const again of [1, 2]) {
+                expect(plan.next(TROLLS), `reroll ${again}`).toBe('reroll');
+                plan.reroll(TROLLS);
+            }
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            // Trolls done is no task of another kind.
+            plan.done(TROLLS);
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            plan.done(TROLLS);
+            plan.done(BATS);
+            expect(plan.next(TROLLS)).toBe('reroll');
+        });
+
+        test('two rerolls are taken back whole, and the next hand-back is bounded at two again', () => {
+            const plan = planRun(HANDED_BACK);
+            plan.done(BATS);
+            plan.reroll(TROLLS);
+            expect(plan.next(TROLLS)).toBe('reroll');
+            plan.reroll(TROLLS);
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+        });
+
+        test('another kind fought but not done takes nothing back', () => {
+            const plan = planRun(HANDED_BACK);
+            plan.run('fight-sparse', BATS);
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            // The master was asked and gave none.
+            plan.run('slayer-assign', { ...BATS, task: null }, ended('failed'));
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            // Given back for a troll task before it was done: the next task from the master ends the trolls.
+            plan.reroll(BATS);
+            plan.done(TROLLS);
+            expect(plan.next(TROLLS)).toBe('fight-sparse');
+        });
+
+        test.each([
+            ['losing-fight', 2],
+            ['nothing-reached', 1],
+        ])(
+            'however many trolls were skipped, they are given up after the same number of fights ended %s: %i',
+            (code, limit) => {
+                const plan = planRun();
+                for (let draw = 0; draw < 4; draw++) {
+                    plan.reroll(TROLLS);
+                    plan.done(BATS);
+                }
+                // A failed reroll ends the skips of the kind: from here on it is fought.
+                plan.run('reroll', TROLLS, ended('failed'));
+                for (let fight = 0; fight < limit; fight++) {
+                    expect(plan.rerollDue(TROLLS), `after ${fight}`).toBe(false);
+                    plan.run('fight-sparse', TROLLS, result(code));
+                }
+                expect(plan.rerollDue(TROLLS)).toBe(true);
+            },
+        );
+
+        const COMPLETE = "You've completed your task, return to a Slayer Master.";
+        const slugsGiven = 'Your new task is to kill 67 Rockslugs.';
+
+        test('through the plan runner: a slow kind drawn four times', async () => {
+            const said: Record<number, string> = { 1: slugsGiven };
+            for (const draw of [0, 1, 2, 3])
+                Object.assign(said, {
+                    [draw * 40 + 5]: 'Your new task is to kill 30 Bats.',
+                    [draw * 40 + 20]: COMPLETE,
+                    [draw * 40 + 40]: slugsGiven,
+                });
+            const once = ['reroll', 'fight-sparse', 'slayer-assign'];
+            expect((await phasesPlayed(said, 160)).slice(0, 12)).toEqual([...once, ...once, ...once, ...once]);
+        });
+
+        test('through the plan runner: a slow kind handed back', async () => {
+            const said = { 1: slugsGiven, 40: COMPLETE, 60: slugsGiven, 90: COMPLETE };
+            const fought = ['fight-sparse', 'slayer-assign'];
+            expect(await phasesPlayed(said, 110)).toEqual(['reroll', 'reroll', ...fought, ...fought]);
+        });
     });
 
     test('a task with no spot is rerolled with no note; the other plans never skip for the rate', () => {

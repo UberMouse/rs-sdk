@@ -60,7 +60,7 @@ After: about 30 phases, each for every task. What it needs from the engine is tw
   the task when the phase starts; the plan's start-up check and its lints treat the phase as `computed`.
 - **Counts**: `Phase.counts(result, view) => string[]` bumps named counters when a run ends and `v.count(name)` reads them. This replaces
   the `wait` latch phases (`slayer-lost`, `slayer-lost-<monster>`, `slayer-fled`, `slayer-recovered`, `slayer-park`, the reroll counters):
-  `lost`, `lost:<key>`, `fled`, `recovered`, `rested`, `parked:<key>`, `rerolled:<key>`.
+  `lost`, `lost:<key>`, `fled`, `recovered`, `rested`, `parked:<key>`, `rerolled:<key>` (for a park or losses), `skipped:<key>` (for a slow task).
 
 Files: `lib/slayer/spots.ts` (data: one row per task, plus the ways in and the gear), `lib/slayer/rules.ts` (what the view says: task,
 supplies, spot, losses; one factory per spec), `lib/slayer/phases.ts` (the phases), the three plan files (a spec each).
