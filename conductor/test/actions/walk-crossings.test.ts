@@ -417,6 +417,34 @@ describe('walkTo with a bank detour', () => {
         ]);
     });
 
+    test('a bank detour is no landing: a refused click after it is not repeated at once', async () => {
+        const play = game({ banked: TALISMAN });
+        const clicks: number[] = [];
+        let closed = false;
+        const w = await walk(
+            base.build(),
+            island([talisman(), logBalance]),
+            (a, s) => {
+                if (a.type === 'closeModal') closed = true;
+                if (a.type !== 'walkTo' || !closed) return play(a, s);
+                clicks.push(s.tick);
+                if (clicks.length > 1) return play(a, s);
+                return t => ({
+                    ...t,
+                    opFeedback: {
+                        mapFlagUnsetCount: 1,
+                        lastMapFlagUnsetTick: t.tick,
+                        opRejectedCount: 1,
+                        lastOpRejectedTick: t.tick,
+                    },
+                });
+            },
+            { bank: item => (item === 'Air talisman' ? 1 : 0) },
+        );
+        expect(w.result.ok).toBe(true);
+        expect(clicks[1]! - clicks[0]!).toBe(2);
+    });
+
     test('no bank record: no detour, the way round', async () => {
         const w = await walk(base.build(), island([talisman(), logBalance]), game({ banked: TALISMAN }));
         expect(w.sends).toEqual(['Walk-across Log balance']);
