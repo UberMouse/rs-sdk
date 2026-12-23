@@ -321,6 +321,14 @@ export default questSteps(ID, {
                 },
             ),
             talk('give-brew', guard, [armourWorn, brew.some]),
+            // Yanille's Man, 49 ticks away: the barman sells nothing to fewer than 5 coins and says no more about it
+            task(
+                'brew-coins',
+                thieving,
+                { npc: 'Man', area: { x: 2596, z: 3105, radius: 11 }, food: TUTORIAL_FOOD },
+                [sawDrunk, needsBrew, inv('Coins').lt(5)],
+                { until: inv('Coins').ge(5) },
+            ),
             talk('buy-brew', who('Khazard barman', [2566, 3140, 3]), [sawDrunk, brew.none, not(stoleKeys)], {
                 ch: ['Khali brew'],
             }),

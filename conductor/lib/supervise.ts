@@ -73,8 +73,13 @@ export const BACKOFF_MS = [0, 5_000, 15_000, 30_000, 60_000] as const;
  * legs done meanwhile, or a long run, do not bring the answer nearer, and each try costs the walk to the shop.
  */
 export const UNANSWERED_BACKOFF_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000] as const;
-/** The longest wait between logins while the line is down: nothing answers to be hammered. */
+/**
+ * The wait between logins while nothing answers, by how long that has gone on: short for a dropped line, where the bot stands
+ * in the world and a tick counts, and longer for a server that is down, which needs no knocking and costs no playtime.
+ */
 export const LINE_DOWN_WAIT_MS = 5_000;
+export const lineDownWait = (downMs: number): number =>
+    downMs < 60_000 ? LINE_DOWN_WAIT_MS : downMs < 10 * 60_000 ? Math.min(30_000, downMs / 6) : 60_000;
 /** The server answered a login and refused it (SuperviseDeps.startClient): those keep the whole of BACKOFF_MS. */
 export class LoginRefused extends Error {}
 /** A run this long got somewhere, though no leg ended in it. */
@@ -144,6 +149,7 @@ export async function supervise(
         let saidAt: number | null = null;
         /** Logins refused in a row. */
         let refused = 0;
+        const downAt = d.now();
         for (let tries = 0; !d.stopped(); tries++) {
             const why = await clientTrouble();
             if (!why) return;
@@ -154,7 +160,7 @@ export async function supervise(
                 await pause(5 * poll);
                 continue;
             }
-            await pause(refused > 0 ? backoff(refused) : Math.min(backoff(tries), LINE_DOWN_WAIT_MS));
+            await pause(refused > 0 ? backoff(refused) : Math.min(backoff(tries), lineDownWait(d.now() - downAt)));
             if (d.stopped()) return;
             d.log(`starting a client: ${why}`);
             try {
