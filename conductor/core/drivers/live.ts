@@ -51,6 +51,8 @@ interface Pending {
 
 /** Below this a tick is a fast local clock's: nothing is far away there, and half a tick is less than a busy machine's delays. */
 const HOLD_FROM_TICK_MS = 300;
+/** The longest hold: half a 400 ms tick and some. The median lags, so after a slow stretch half of it can be 1.5 ticks. */
+const HOLD_MOST_MS = 250;
 /** The arrivals a tick's length is taken from (their median), and the fewest that give one. */
 const GAPS_KEPT = 15;
 const GAPS_NEEDED = 5;
@@ -131,8 +133,10 @@ export class LiveDriver implements Driver {
     async midTick(): Promise<void> {
         if (this.gaps.length < GAPS_NEEDED) return;
         const tickMs = this.gaps.toSorted((a, b) => a - b)[this.gaps.length >> 1]!;
-        const left = this.lastTickAt + tickMs / 2 - performance.now();
-        if (tickMs >= HOLD_FROM_TICK_MS && left > 0) await new Promise(r => setTimeout(r, left));
+        const left = this.lastTickAt + Math.min(tickMs / 2, HOLD_MOST_MS) - performance.now();
+        if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return;
+        await new Promise(r => setTimeout(r, left));
+        this.recorder?.held();
     }
 
     /** A tick request refused on the spot, recorded like one rejected while pending. */

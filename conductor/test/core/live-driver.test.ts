@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotWorldState, ConnectionState } from '../../../sdk/types';
 import { LiveDriver } from '../../core/drivers/live';
+import { parseRecording, Recorder } from '../../core/drivers/recording';
 import { TickStall } from '../../core/interpret';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { mayStillSave, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
@@ -87,11 +88,11 @@ function driverOn(fake: FakeSdk, stallMs = 1000) {
 }
 
 /** The timer `midTick` sets on a driver that saw `ticks` ticks of `tickMs`, `since` ms after the last. */
-async function hold(tickMs: number, ticks: number, since: number) {
+async function hold(tickMs: number, ticks: number, since: number, recorder?: Recorder) {
     let now = 1000;
     const clock = spyOn(performance, 'now').mockImplementation(() => now);
     const fake = new FakeSdk();
-    const d = driverOn(fake);
+    const d = new LiveDriver(fake as unknown as BotSDK, sinks(), 1000, recorder);
     for (let t = 1; t <= ticks; t++) {
         now += tickMs;
         fake.publish(worldState(t));
@@ -106,6 +107,16 @@ async function hold(tickMs: number, ticks: number, since: number) {
     return asked;
 }
 
+/** The kinds of the records a driver writes on a 400 ms server, asked to hold `since` ms after the state. */
+async function recordedAfterHold(since: number) {
+    const chunks: Uint8Array[] = [];
+    const run = { task: 'test', bot: 'b', runId: 'r', logFile: 'l', params: {}, stops: [] };
+    const recorder = new Recorder({ write: b => chunks.push(b), close: () => {} }, run, () => {});
+    await hold(400, 8, since, recorder);
+    recorder.close();
+    return parseRecording(Buffer.concat(chunks)).records.map(r => r.k);
+}
+
 describe('LiveDriver', () => {
     // Public server, 2026-12-23: a beat sent on arrival of the state had 45 ms to spare, and 60 of 324 came a tick late
     describe('midTick', () => {
@@ -117,6 +128,15 @@ describe('LiveDriver', () => {
             expect(await hold(400, 8, 250)).toEqual([]);
             expect(await hold(100, 8, 0)).toEqual([]);
             expect(await hold(400, 3, 0)).toEqual([]);
+        });
+
+        test('holds no longer than 250 ms when the last ticks were slow', async () => {
+            expect(await hold(1200, 8, 0)).toEqual([250]);
+        });
+
+        test('the end of a hold is recorded, and nothing when there was none', async () => {
+            expect((await recordedAfterHold(3)).at(-1)).toBe('m');
+            expect(await recordedAfterHold(250)).not.toContain('m');
         });
     });
 
