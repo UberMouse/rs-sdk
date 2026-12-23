@@ -40,6 +40,7 @@ const GOES_ON: Record<string, string> = {
     'zaff-fire/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
     'jungle-potion/cures': 'goes without the cures',
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
+    'silver-bar/buy': 'mines the ore and smelts it',
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
     'plague-kit/buckets': 'the next store',
     'plague-kit/buckets-2': 'the next store',

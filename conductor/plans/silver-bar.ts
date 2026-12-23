@@ -36,8 +36,8 @@ const purse = (v: PlanView) => PRICE + (breadWanted(v) ? loavesShort(v, LOAVES) 
 const mines = (v: PlanView) =>
     v.level('Mining') >= 20 && v.level('Smithing') >= 20 && (v.held(PICKAXE) > 0 || v.bank(PICKAXE) !== 0);
 const barless = (v: PlanView) => v.inv(BAR) === 0 && v.inv(ORE) === 0;
-/** The shelf was looked at and had none. */
-const soldOut = (v: PlanView) => barless(v) && v.runs('buy') > 0;
+/** The shelf was looked at and had none. A pickaxe in the pack says so too: a run started again on the way to the ore goes on. */
+const soldOut = (v: PlanView) => barless(v) && (v.runs('buy') > 0 || v.held(PICKAXE) > 0);
 const onSilver = (name: string, area: { x: number; z: number; radius: number }) =>
     phase(
         mining,
@@ -78,7 +78,7 @@ export default definePlan({
             'coins',
             place('bank:ardougne-south-bank').area(3),
             {
-                keep: ['Coins', BAR, ORE, MOULD, SICKLE, ...TELEPORT_KIT, ...TREE_KIT],
+                keep: ['Coins', BAR, ORE, MOULD, SICKLE, ...tiers(PICKAXE), ...TELEPORT_KIT, ...TREE_KIT],
                 take: [...takeRunes, upTo(MOULD, 1), upTo(BAR, 1), upTo('Coins', 1_000)],
             },
             v =>
@@ -104,7 +104,7 @@ export default definePlan({
             { target: 'loc', name: '^Furnace$', use: { item: ORE }, at: FURNACE, waitTicks: 12 },
             { name: 'smelt', when: v => v.inv(ORE) > 0, obtains: [BAR], ...F(2) },
         ),
-        silverShelf('buy', 0, { when: v => barless(v) && v.runs('buy') === 0, onFail: 'continue' }),
+        silverShelf('buy', 0, { when: v => barless(v) && !soldOut(v), onFail: 'continue' }),
         // The runes for the way there and back with the pickaxe.
         bankAt(
             'pickaxe',

@@ -44,6 +44,9 @@ const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const looked = (more: Parameters<typeof view>[0] = {}) => view({ buys: 1, failed: 'buy', ...more });
 
+/** A run started again: nothing remembered, the bank not opened. */
+const again = (held: Record<string, number>) => view({ held, unseen: true });
+
 describe('silver-bar', () => {
     test('fetches coins when the route has banked them all, and with no pack room', () => {
         expect(picked(view({ coins: 0 }))).toBe('coins');
@@ -60,6 +63,16 @@ describe('silver-bar', () => {
         expect(picked(looked({ held: { pickaxe: 1, 'Silver ore': 1 } }))).toBe('smelt');
         expect(plan.until?.(view({ bar: 1 }))).toBe(true);
         expect(plan.until?.(view())).toBe(false);
+    });
+
+    test('started again on the mining trip, it goes on from what the pack holds', () => {
+        expect(picked(again({ pickaxe: 1 }))).toBe('mine');
+        expect(picked(again({ pickaxe: 1, 'Silver ore': 1 }))).toBe('smelt');
+        expect(picked(again({ pickaxe: 1, 'Silver bar': 1, 'Sickle mould': 1 }))).toBe('cast-sickle');
+        // the bank visit on the way does not put the pickaxe back
+        expect((phaseOf('coins').params as { depositAllExcept: string[] }).depositAllExcept).toContain(
+            'Bronze pickaxe',
+        );
     });
 
     test('a bank not seen yet is looked in for the pickaxe', () => {
