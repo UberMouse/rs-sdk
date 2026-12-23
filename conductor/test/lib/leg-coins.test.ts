@@ -156,6 +156,9 @@ describe('a leg that has its coins goes ahead of a blocked one', () => {
         expect(waitsFor(buys, { ...silent, coins: 60 }, { plan: shops }, { ...there, spares: false })).toBe(
             'Coins to spend',
         );
+        // and a leg that shops without stating what for waits for the earner, however much there is
+        expect(waitsFor(silent, earner, { plan: shops }, there)).toBe('Coins to spend');
+        expect(waitsFor({ ...silent, spends: 60 }, earner, { plan: shops }, there)).toBeNull();
         // one that earns takes nobody's
         expect(waitsFor(earner, { ...silent, coins: 60 }, { plan: shops })).toBeNull();
     });

@@ -44,8 +44,7 @@ export default defineRoute({
         {
             name: 'ranged-prep',
             plan: 'ranged-prep',
-            // only without the bow fletch-arrows bought
-            // a worn bow too
+            // only without the bow fletch-arrows bought, worn or not
             coins: v => (v.held(STARTER_BOW) + (v.bank(STARTER_BOW) ?? 0) > 0 ? 0 : 3_100),
             prep: [
                 // Jakut's side of the Sturdy door: a walk to another floor sees no way through it, one to the ladder opens it

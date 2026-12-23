@@ -17,7 +17,6 @@ const WITHOUT_JOURNAL: Record<string, string> = {
     'elemental-workshop':
         "the machines say again how they stand when they are used; no journal tells the puzzle's state",
     'jungle-potion': 'Trufitus gives the clue again (`clue`)',
-    'lost-city': 'Shamus tells the way again',
 
     biohazard: LOST,
     'tourist-trap': LOST,

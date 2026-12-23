@@ -895,6 +895,15 @@ describe('waitsFor', () => {
     test('an errand waits for no quest that only says it is wanted no more', () => {
         expect(why(errandTo(ropeOrEadgar), quest('troll'))).toBeNull();
         expect(why(quest('eadgar'), quest('troll'))).toBe('quest troll');
+        // nor for the quest itself, when only its plan's goal says so
+        plans['errand'] = { until: ropeOrEadgar };
+        expect(
+            why(
+                errandTo(v => v.inv('Rope') > 0),
+                quest('eadgar'),
+            ),
+        ).toBeNull();
+        delete plans['errand'];
     });
 
     test('what a leg does without, and one whose goods only save ticks, hold nothing back', () => {

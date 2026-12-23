@@ -9,6 +9,7 @@ import { describe, expect, test } from 'bun:test';
 import { holdings, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
+import type { PlanView } from '../lib/plan';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { MAGIC_COINS } from '../plans/magic-blast-giants';
 import { runesCostEmpty } from '../plans/lib/guild-runes';
@@ -446,6 +447,11 @@ describe('the Iron Man route ledger', () => {
     }, 30_000);
     test('every leg that shops states its coins', () => {
         expect(route.legs.filter(l => l.skip === undefined && shops(l) && silent(l)).map(l => l.name)).toEqual([]);
+    });
+    test('ranged-prep states no coins for a Shortbow banked or worn', () => {
+        const cost = at('ranged-prep').coins as (v: PlanView) => number;
+        const worn = { ...accountWith(1), held: (i: unknown) => (i === 'Shortbow' ? 1 : 0) };
+        expect([accountWith(1), accountWith(1, { Shortbow: 1 }), worn].map(cost)).toEqual([3_100, 0, 0]);
     });
     test('no leg takes the coins a put-off one is counted on to have', () => {
         const dagger = at('buy-dragon-dagger');
