@@ -12,14 +12,20 @@ interface Opts {
     banked?: number;
     /** Law runes in the bank. */
     laws?: number;
+    /** Items worn. */
+    worn?: number;
+    free?: number;
+    /** Runs of bank-draynor so far. */
+    draynor?: number;
 }
-const view = ({ x, z, food, agility, banked = 0, laws = 0 }: Opts): PlanView =>
+const view = ({ x, z, food, agility, banked = 0, laws = 0, worn = 0, free = 8, draynor = 1 }: Opts): PlanView =>
     ({
-        state: { player: { worldX: x, worldZ: z, level: 0 } },
+        state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
+        free,
         inv: () => food,
         level: () => agility,
         bank: () => laws,
-        runs: (name: string) => (name === 'bank-edge' ? banked : 1),
+        runs: (name: string) => (name === 'bank-edge' ? banked : name === 'bank-draynor' ? draynor : 1),
     }) as unknown as PlanView;
 
 const chosen = (o: Opts) => plan.phases.find(p => p.when?.(view(o)) ?? true)?.name;
@@ -65,6 +71,17 @@ describe('plan agility-99', () => {
         expect(chosen({ ...PLACES.edgeville, food: 24, agility: 55 })).toBe('bank-edge');
         expect(chosen({ ...PLACES.draynor, food: 24, agility: 55 })).toBe('to-edge');
         expect(chosen({ ...PLACES.edgeville, food: 24, agility: 55, banked: 1 })).toBe('enter');
+    });
+
+    test('what is worn comes off before a bank visit, and never in the Wilderness', () => {
+        const worn = { food: 0, worn: 4 };
+        expect(chosen({ ...PLACES.draynor, ...worn, agility: 1, draynor: 0 })).toBe('strip');
+        expect(chosen({ ...PLACES.draynor, food: 0, agility: 1, draynor: 0 })).toBe('bank-draynor');
+        expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55 })).toBe('strip-edge');
+        expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55, free: 0 })).toBe('bank-edge');
+        expect(chosen({ ...PLACES.edgeville, food: 0, agility: 55 })).toBe('bank-edge');
+        expect(chosen({ ...PLACES.compound, ...worn, agility: 60 })).toBe('wild-laps');
+        expect(chosen({ ...PLACES.wildPath, ...worn, agility: 60 })).toBe('leave');
     });
 
     test('the laws banked before the laps are drawn again once out, at 99', () => {

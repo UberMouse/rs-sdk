@@ -5,7 +5,7 @@ import { WILDERNESS } from '@conductor/actions/course';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, unequipAll, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 
@@ -36,13 +36,15 @@ const runesBanked = (v: PlanView) => (v.bank('Law rune') ?? 0) > 0;
 const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 /** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
 const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
+/** Worn gear goes to the bank with the pack: a death in the Wilderness would lose the staff and the armour. */
+const dressed = (v: PlanView) => v.state.equipment.length > 0 && !inWild(v);
 
 export default definePlan({
     name: 'agility-99',
     bankNeeds: [{ item: PLAIN_FOOD, count: 20 }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
-        'The pack is banked down to food before the walk in (worn items stay on: wear nothing of value), ' +
+        'What is worn comes off, and the pack is banked down to food before the walk in, ' +
         'teleport runes included; they are drawn again once out. A ' +
         'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
@@ -76,6 +78,8 @@ export default definePlan({
             undefined,
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),
+        // Without a free slot it hands over to the bank, and the next visit asks again.
+        unequipAll('strip-edge', v => restock(v) && atEdge(v) && dressed(v) && v.free > 0, { maxFails: 2 }),
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
@@ -99,6 +103,7 @@ export default definePlan({
             { name: 'gnome-laps', when: v => low(v) && atGnome(v), until: v => !low(v) },
         ),
         walk('to-gnome', GNOME, v => low(v) && !atGnome(v) && v.runs('bank-draynor') > 0),
+        unequipAll('strip', v => low(v) && v.runs('bank-draynor') === 0 && dressed(v) && v.free > 0, { maxFails: 2 }),
         bankAt(
             'bank-draynor',
             { x: 3092, z: 3243, radius: 5 },
