@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import { configId } from '../lib/packs';
-import type { Phase, PlanView } from '../lib/plan';
+import { definePlan, phase, type Phase, type PlanView } from '../lib/plan';
+import { COUNTER_TICKS } from '../lib/restock';
 import { planView } from '../lib/plan/view';
 import type { LegSpec } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
@@ -97,6 +98,12 @@ interface Purchase {
     params: Params;
     counter: Counter;
     stops: boolean;
+    phase?: Phase;
+}
+
+/** A counter where others buy each unit in the tick it comes back. */
+class Drained extends CounterDriver {
+    protected override refill(): void {}
 }
 
 const plain = (pattern: string) => pattern.replace(/[\^$]/g, '');
@@ -123,11 +130,12 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
     const unplayed = new Set<string>();
     /** Failed, and no phase of the plan can go on: `continue` never picks the phase that failed last. */
     const stuck: string[] = [];
-    const add = (id: string, params: Params, stops: boolean) => {
+    const add = (id: string, params: Params, stops: boolean, played?: Phase) => {
         const { npc, at, trade, buy = [] } = params;
         // the same order in lots, the store's per-call limit, is one line
         const key = JSON.stringify([id, npc, at, trade, buy]);
-        if (buy.length && !bought.has(key)) bought.set(key, { id, params, counter: counterOf(params), stops });
+        if (buy.length && !bought.has(key))
+            bought.set(key, { id, params, counter: counterOf(params), stops, ...(played && { phase: played }) });
     };
     for (const part of PARTS) {
         const { def: route } = await loadRoute(`ironman-${part}`);
@@ -158,7 +166,7 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
             for (const p of def.phases.filter(x => x.task.name === 'shop')) {
                 const id = `${def.name}/${p.name}`;
                 if (id in NOT_PLAYED) unplayed.add(id);
-                else add(id, read(p), ends(p));
+                else add(id, read(p), ends(p), p);
                 const applies = (x: Phase) => (!x.when || x.when(v)) && !x.until?.(v);
                 if (onFail(p) === 'continue' && applies(p) && !def.phases.some(x => x !== p && applies(x)))
                     stuck.push(id);
@@ -178,6 +186,18 @@ async function play({ params, counter }: Purchase, left: (stock: number) => numb
         failed: result.status !== 'done',
     };
 }
+
+/** The ticks one run of the purchase's phase plays at a drained counter, its own retries with it. */
+const login = async ({ params, counter, phase: p }: Purchase, waitsOut?: true) => {
+    const driver = new Drained(params.at ?? { x: 3200, z: 3200 }, counter, () => 0);
+    const { onFail = 'fail', maxFails } = p ?? {};
+    const def = definePlan({
+        name: 'counter',
+        phases: [phase(shop, params as never, { name: 'buy', onFail, ...(maxFails && { maxFails }) })],
+    });
+    await simulatePlan(def, { driver, ...(waitsOut && { waitsOut }) });
+    return driver.state().tick;
+};
 
 describe('every purchase of the route', async () => {
     const { bought, unplayed, stuck } = await purchases();
@@ -203,6 +223,16 @@ describe('every purchase of the route', async () => {
         // a failure that ends its plan is no way to go on
         expect(failed.filter(id => id in GOES_ON)).toEqual([]);
     }, 60_000);
+
+    test('with nothing ever on the shelf, a login of a route that waits logged out plays next to none of it there', async () => {
+        const slow: string[] = [];
+        for (const p of bought) {
+            const [before, after] = [await login(p), await login(p, true)];
+            if (process.env.SHELF_TICKS) console.log(`${p.id} | ${before} | ${after}`);
+            if (after > COUNTER_TICKS + 60 || after > before) slow.push(`${p.id}: ${before} -> ${after}`);
+        }
+        expect(slow).toEqual([]);
+    }, 120_000);
 
     test('one unit under stock stops none', async () => {
         const short: string[] = [];

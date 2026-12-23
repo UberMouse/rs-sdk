@@ -423,10 +423,13 @@ export async function supervise(
             return over('until');
         }
         // no failure of any kind, and the route has counted it
-        if (result?.stop.code === RESTOCK_CODE && !trouble) {
+        // though it took long to end: logged out by itself, its client looks like one in trouble
+        if (result?.stop.code === RESTOCK_CODE) {
             const ms = Math.min(RESTOCK_MAX_MS, Math.max(RESTOCK_MIN_MS, result.stop.waitMs ?? 0));
             const from = d.now();
             d.ping(`waiting ${Math.round(ms / 60_000)} minutes for a shelf (${reason})`);
+            // out on purpose, and for longer than any pause between logins: nothing about the last one
+            loginAt = null;
             // changed code does not bring the next login closer than any
             await waitOut(ms, () => d.now() - from >= RESTOCK_MIN_MS && d.codeChanged(startedAt));
             continue;

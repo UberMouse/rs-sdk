@@ -9,8 +9,10 @@ import wait from '@conductor/tasks/wait';
 
 /** One staff at a drained shelf's price and to spare. */
 export const STAFF_COINS = 2_000;
-/** 40 waits of 50 ticks: two restocks. */
+/** 40 waits of 50 ticks: two restocks. A route that may wait logged out does that instead. */
 const WAITS = 40;
+const WAITS_SHORT = 2;
+const waits = (v: PlanView) => (v.waitsOut ? WAITS_SHORT : WAITS);
 
 const short = (v: PlanView) => v.coins < STAFF_COINS && v.runs('coins') === 0;
 
@@ -25,9 +27,9 @@ export const zaffStaff = (name: string, staff: 'Staff of air' | 'Staff of fire')
             bankAt('coins', undefined, { keep: ['Coins'], take: [upTo('Coins', STAFF_COINS)] }, short),
             phase(
                 shop,
-                { npc: 'Zaff', at: { x: 3203, z: 3433 }, buy: [{ item: staff, count: 1, minCount: 0 }] },
+                { npc: 'Zaff', at: { x: 3203, z: 3433 }, buy: [{ item: staff, count: 1 }], patience: 0 },
                 { name: 'zaff', when: v => !short(v) && v.runs('zaff') <= v.runs('await'), ...F(WAITS) },
             ),
-            phase(wait, { ticks: 50 }, { name: 'await', when: v => v.runs('await') < WAITS }),
+            phase(wait, { ticks: 50 }, { name: 'await', when: v => v.runs('await') < waits(v) }),
         ],
     });

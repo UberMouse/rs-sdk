@@ -1,7 +1,7 @@
 // A leg of a `--go-on` route that ends for want of what a shelf has run out of: the route ends with it (RESTOCK_CODE), and
 // its supervisor sits the refill out with the bot logged out, where no playtime runs, then starts the route again at the
-// same leg. How often in a row is kept in conductor/runs/<bot>/restocks.json, so that a restart keeps the count; after
-// RESTOCK_TRIES the leg ends as it would without (its dead end, put off, another shop).
+// same leg. The count and the leg are kept in conductor/runs/<bot>/restocks.json, for the processes that follow; once they
+// are used up the leg ends as it would without (its dead end, put off, another shop).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { REPO_ROOT } from './env';
@@ -12,10 +12,14 @@ export const RESTOCK_CODE = 'restock';
 /** Logins are few: no wait is shorter. */
 export const RESTOCK_MIN_MS = 5 * 60_000;
 export const RESTOCK_MAX_MS = 15 * 60_000;
-/** The waits in a row for one leg or prep. */
+/** The waits in a row for one leg or prep. A row begins anew once one brought that share of what was short: at that pace it gets there. */
 export const RESTOCK_TRIES = 6;
-/** A wait this long after the last one is the first of a new row. */
-const IN_A_ROW_MS = 60 * 60_000;
+/** The waits in a row that brought nothing: somebody buys all that comes. Later runs of the leg only look, till one buys some. */
+export const RESTOCK_BARE = 2;
+/** All waits for one leg until it is done, whatever they brought. */
+export const RESTOCK_ALL = 24;
+/** While a leg may wait logged out, its plan waits this long at a counter at most (RunPlanOptions.waitsOut). */
+export const COUNTER_TICKS = 100;
 
 /** A line a purchase found empty. */
 export interface ShelfLack {
@@ -26,6 +30,8 @@ export interface ShelfLack {
     short: number;
     /** Ticks in which the shop puts one back. */
     each: number;
+    /** The purchase counts as made without any (`minCount: 0`). */
+    optional?: true;
 }
 
 /** The lacks a task run reports in its `diagnostics.soldOut`. */
@@ -39,25 +45,67 @@ export const refillMs = (lacks: readonly ShelfLack[], tickMs: number): number =>
 export const lacksText = (lacks: readonly ShelfLack[]): string =>
     lacks.map(l => `${l.short} ${l.item} at ${l.shop}`).join(', ');
 
-export interface RestockBook {
-    /** Counts one more wait for `row` (a leg's or prep's), and which it is; null once they are used up. */
-    wait(row: string): number | null;
-    /** It is done: its next wait is a first one. */
-    done(row: string): void;
+/** What one more run of a leg or prep found, and what it bought before it ended (PlanResult.bought). */
+export interface Look {
+    /** The leg that waits: the row's own, or the one a prep is for. */
+    leg: string;
+    lacks: readonly ShelfLack[];
+    bought?: Readonly<Record<string, number>>;
 }
 
-type Waits = Record<string, { tries: number; at: number }>;
+export interface RestockBook {
+    /** Counts one more wait for `row` (a leg's or prep's), and which it is; null once they are used up. */
+    wait(row: string, look: Look): number | null;
+    /** Whether `row` may still wait: its plan then waits next to nothing at the counter itself. */
+    left(row: string): boolean;
+    /** It is done: its next wait is a first one. */
+    done(row: string): void;
+    /** The leg the last wait was for: a new process plays it first. */
+    waiting(): string | null;
+    /** It was played, and ended otherwise. */
+    played(leg: string): void;
+}
+
+interface Row {
+    /** The waits of the row under way. */
+    tries: number;
+    /** The last of them that brought nothing. */
+    bare: number;
+    /** Every wait since the leg was last done. */
+    all: number;
+    /** The lines the last one was for. */
+    items: string[];
+}
+interface Kept {
+    waiting: string | null;
+    rows: Record<string, Row>;
+}
+
+const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
+const mayWait = (r: Row) => r.bare < RESTOCK_BARE && r.tries < RESTOCK_TRIES && r.all < RESTOCK_ALL;
+
+/** `was` with what the look after its last wait shows. */
+function after(was: Row, { lacks, bought = {} }: Look): Row {
+    if (!was.items.length) return was;
+    const shares = was.items.map(item => {
+        const got = bought[item] ?? 0;
+        const short = lacks.filter(l => l.item.toLowerCase() === item).reduce((n, l) => n + l.short, 0);
+        return got === 0 ? 0 : got / (got + short);
+    });
+    const best = Math.max(...shares);
+    if (best >= 1 / RESTOCK_TRIES) return { ...was, tries: 0, bare: 0 };
+    return { ...was, bare: best > 0 ? 0 : was.bare + 1 };
+}
 
 export const restocksPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'restocks.json');
 /** A loaded save is another account's past. */
 export const dropRestocks = (path: string): void => rmSync(path, { force: true });
 
-export function restockBook(o: { path: string; warn(msg: string): void; now?(): number }): RestockBook {
-    const now = o.now ?? Date.now;
-    let waits: Waits = {};
+export function restockBook(o: { path: string; warn(msg: string): void }): RestockBook {
+    let kept: Kept = { waiting: null, rows: {} };
     try {
-        const file: unknown = existsSync(o.path) ? JSON.parse(readFileSync(o.path, 'utf8')) : {};
-        if (file && typeof file === 'object') waits = file as Waits;
+        const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
+        if (file?.rows) kept = { waiting: file.waiting ?? null, rows: file.rows };
     } catch (e) {
         o.warn(`restocks not read: ${errMessage(e)}`);
     }
@@ -65,7 +113,7 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
     const keep = (): boolean => {
         try {
             mkdirSync(dirname(o.path), { recursive: true });
-            writeFileSync(`${o.path}.tmp`, JSON.stringify(waits));
+            writeFileSync(`${o.path}.tmp`, JSON.stringify(kept));
             renameSync(`${o.path}.tmp`, o.path);
             return true;
         } catch (e) {
@@ -74,16 +122,30 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
         }
     };
     return {
-        wait(row) {
-            const was = waits[row];
-            const tries = was && now() - was.at < IN_A_ROW_MS ? was.tries : 0;
-            if (tries >= RESTOCK_TRIES) return null;
-            waits[row] = { tries: tries + 1, at: now() };
-            return keep() ? tries + 1 : null;
+        wait(row, look) {
+            const seen = after(kept.rows[row] ?? NO_WAITS, look);
+            const waits = mayWait(seen);
+            kept.rows[row] = waits
+                ? {
+                      ...seen,
+                      tries: seen.tries + 1,
+                      all: seen.all + 1,
+                      items: look.lacks.map(l => l.item.toLowerCase()),
+                  }
+                : seen;
+            if (waits) kept.waiting = look.leg;
+            return keep() && waits ? seen.tries + 1 : null;
         },
+        left: row => mayWait(kept.rows[row] ?? NO_WAITS),
         done(row) {
-            if (!waits[row]) return;
-            delete waits[row];
+            if (!kept.rows[row]) return;
+            delete kept.rows[row];
+            keep();
+        },
+        waiting: () => kept.waiting,
+        played(leg) {
+            if (kept.waiting !== leg) return;
+            kept.waiting = null;
             keep();
         },
     };

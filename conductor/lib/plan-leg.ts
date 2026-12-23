@@ -45,6 +45,8 @@ export interface PlanLegContext {
     bank?: ReadonlyMap<string, number> | null;
     /** RunPlanOptions.handover. */
     handover?: Predicate;
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: true;
     /** The process's run start (ExecuteOptions.runStart). */
     runStart?: RunStart;
     bot: string;
@@ -134,6 +136,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         ...(shelves && { shelves }),
         ...(thefts && { thefts }),
         ...(ctx.handover && { handover: ctx.handover }),
+        ...(ctx.waitsOut && { waitsOut: ctx.waitsOut }),
         ...(ctx.runStart && { runStart: ctx.runStart }),
         botName: bot,
         runId,

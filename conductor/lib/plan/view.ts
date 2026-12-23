@@ -85,6 +85,8 @@ export interface PlanViewContext {
     slayer: SlayerTask | null | undefined;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: boolean;
 }
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
@@ -134,6 +136,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return summary.runs;
         },
         count: name => ctx.counted?.get(name) ?? 0,
+        ...(ctx.waitsOut && { waitsOut: true }),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -200,5 +203,6 @@ export const viewWith = (
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
         counted: run.counted,
+        waitsOut: run.opts.waitsOut === true,
         ...other,
     });

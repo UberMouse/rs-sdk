@@ -10,6 +10,7 @@ import {
     hasItsCoins,
     type Leg,
     type LegFailure,
+    type LegRun,
     type LegSpec,
     PROGRESS_CEILING,
     type PutOffLeg,
@@ -88,10 +89,11 @@ interface Setup {
     end?: Partial<PlanResult>;
     /** Called as a leg is run. */
     onRun?(leg: string): void;
+    onLeg?(run: LegRun): void;
 }
 
 /** One process of the route on a mutable state, with what it ran and put off. */
-async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, end, onRun }: Setup = {}) {
+async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, end, onRun, onLeg }: Setup = {}) {
     let state =
         start ??
         world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 1).skill('Mining', 1).build();
@@ -110,6 +112,7 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
         const how = list[Math.min(ran.filter(r => r === name).length, list.length - 1)]!;
         ran.push(name);
         onRun?.(name);
+        onLeg?.(lr);
         state = { ...state, tick: state.tick + 50 };
         const skill = { agility: 'Agility', wood: 'Woodcutting', thief: 'Thieving', mine: 'Mining' }[name];
         if (how === 'done' && skill) state = { ...world(state).skill(skill, 10).build(), tick: state.tick };
@@ -155,7 +158,7 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
 }
 
 /** A count of waits for shelves with `left` of them left. */
-const waitBook = (left = 6) => {
+const waitBook = (left = 6, first: string | null = null) => {
     const done: string[] = [];
     const waited: string[] = [];
     return {
@@ -164,8 +167,22 @@ const waitBook = (left = 6) => {
         restocks: {
             wait: (row: string) => (waited.length < left ? waited.push(row) : null),
             done: (row: string) => void done.push(row),
+            left: () => waited.length < left,
+            waiting: () => first,
+            played: () => {},
         },
     };
+};
+
+/** What a leg's plan is told of the waits, `left` of them. */
+const toldWith = async (left: number) => {
+    const runs: (true | undefined)[] = [];
+    const b = waitBook(left);
+    await play([AGILITY], {
+        over: { goOn: { restocks: b.restocks } },
+        onLeg: lr => runs.push(lr.waitsOut),
+    });
+    return runs;
 };
 
 describe('runRoute with goOn', () => {
@@ -242,6 +259,20 @@ describe('runRoute with goOn', () => {
             const start = world().tick(100).quests({ troll: 'started' }).build();
             await short(b, { tries: { troll: ['fails'] }, start, end: { ...soldOut, atCounter: true } }, [TROLL]);
             expect(b.waited).toEqual(['troll']);
+        });
+
+        // mortton-temple, passed at its dead end, stands in front of entrana-glass, whose buckets were waited for
+        test('a new process plays the leg that waits before those passed in front of it', async () => {
+            const { ran } = await short(waitBook(6, 'wood'), { tries: {} });
+            expect(ran).toEqual(['wood', 'agility']);
+            // done by now, or none of the route's
+            for (const first of ['gone', null])
+                expect((await short(waitBook(6, first), { tries: {} })).ran).toEqual(['agility', 'wood']);
+        });
+
+        test("a leg's plan is told while it has waits left", async () => {
+            expect(await toldWith(6)).toEqual([true]);
+            expect(await toldWith(0)).toEqual([undefined]);
         });
 
         test('the count is cleared when the leg is done', async () => {

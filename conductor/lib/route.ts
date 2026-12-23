@@ -287,6 +287,7 @@ const VIEW_KEYS = Object.keys({
     journalText: 1,
     journalAge: 1,
     slayer: 1,
+    waitsOut: 1,
 } satisfies Record<keyof PlanView, 1>);
 
 /** The PlanView members a predicate's source text names as words: every branch, but not what a helper reads. */
@@ -483,6 +484,8 @@ export interface LegRun {
     bank: ReadonlyMap<string, number> | null;
     /** RunPlanOptions.handover: the run's own `until`, when the route has more to run after it. */
     handover?: Predicate;
+    /** RunPlanOptions.waitsOut: the leg's waits for sold-out shelves are not used up. */
+    waitsOut?: true;
 }
 
 /**
@@ -1202,7 +1205,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (!lacks.length || capped(lr, r) || known(lr.leg.until, v) !== false) return null;
         if ((enough && known(enough, v) === true) || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;
-        const nth = book.wait(row);
+        const nth = book.wait(row, { leg: leg.name, lacks, ...(r.bought && { bought: r.bought }) });
         if (nth === null) return null;
         const ms = refillMs(lacks, tickRateFields(deps).tickMs ?? BASE_TICK_MS);
         return { ms, why: `sold out: ${lacksText(lacks)}; wait ${nth} of ${RESTOCK_TRIES} logged out` };
@@ -1328,6 +1331,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             bank: bankStale ? null : bank,
             ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
                 !deps.shadow && { handover: spec.until }),
+            ...(deps.goOn?.restocks?.left(rowName({ leg: spec, ...(prepFor && { prepFor }) })) && {
+                waitsOut: true as const,
+            }),
         };
     };
     /** A shadow run's `ticks:` stop for a leg's `shadow: {capTicks}`, else undefined. */
@@ -1670,9 +1676,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (!was || was.said.tries >= GO_ON_TRIES || spent(leg)) return false;
             return was.at !== done || was.said.code === 'died';
         };
+        /** Come back for its shelf: before the legs in front of it, which this route has passed already. */
+        let waited = goOn.restocks?.waiting() ?? null;
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk
         const next = (): Leg | undefined => {
             if (undo) reopen();
+            const back = waited === null ? undefined : open.find(l => l.name === waited);
+            waited = null;
+            if (back && back.skip === undefined && !known(back.until, readView()) && !barred(back)) return back;
             return (
                 open.find(leg => !off.has(leg) && playable(leg)) ?? open.find(leg => retryable(leg) && playable(leg))
             );
@@ -1708,6 +1719,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const playing = leg;
             deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
+            if (stop?.stop.kind !== 'restock' && stop?.stop.kind !== 'killed') goOn.restocks?.played(leg.name);
             // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
             if (fatal) {
                 deaths++;

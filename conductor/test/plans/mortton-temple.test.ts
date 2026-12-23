@@ -12,6 +12,7 @@ import plan, {
     setsLeft,
     TRIP_SETS,
     setCoins,
+    mayLogOut,
     SHELF_WAITS,
     tripSets,
     XP_PER_SET,
@@ -115,6 +116,20 @@ const HAMMER = { Coins: 20_000, 'Flamtaer hammer': 1, Ashes: 1, Tinderbox: 1, Lo
 const STAND = [3503, 3316] as const;
 const kitOf = (s: Setup) =>
     (phaseOf('kit').params as (v: PlanView) => { depositAllExcept: string[]; withdraw: { item: string }[] })(view(s));
+
+const SPENT = { stocked: 1, 'pool-empty': 1 };
+const SHOP = { done: true, at: [3489, 3296] as const, npcs: ['Razmire Keelgan'] };
+const atShelf = (pack: Record<string, number>, counts = {}) => ({
+    ...SHOP,
+    pack: { 'Flamtaer hammer': 1, Coins: 20_000, ...pack },
+    last: { phase: 'supplies', status: 'done' },
+    runs: { restock: 1 },
+    counts: { ...SPENT, stocked: 0, ...counts },
+});
+const waitingOut = (s: Setup) => {
+    const v = { ...view(s), waitsOut: true } as PlanView;
+    return [mayLogOut(v), plan.phases.find(p => p.when?.(v) ?? true)?.name];
+};
 
 describe('mortton-temple: the kit', () => {
     test('is fetched from the bank when it did not come along, and not when it did', () => {
@@ -282,8 +297,6 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next({ ...ours, locs: [{ ...PYRE, id: 4094 }] })).toBe('lay-remains');
         expect(next({ ...ours, locs: [{ ...PYRE, id: 4095, options: ['Light'] }] })).toBe('light-pyre');
     });
-    const SHOP = { done: true, at: [3489, 3296] as const, npcs: ['Razmire Keelgan'] };
-    const SPENT = { stocked: 1, 'pool-empty': 1 };
     test('an emptied shelf is waited for: no set is counted that did not come', () => {
         const s = { ...SHOP, pack: { 'Flamtaer hammer': 1, Coins: 20_000, Plank: 3 }, counts: SPENT };
         expect(next(s)).toBe('supplies');
@@ -324,6 +337,12 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next({ ...waited(SHELF_WAITS, 0), last: { phase: 'shelf-end', status: 'done' } })).toBe('shelf-end');
         expect(deadEnd(waited(SHELF_WAITS, 0))).toBe('shelves-empty');
         expect(next(waited(SHELF_WAITS, 1))).toBe('restock');
+    });
+    test('one wait where the route may log out, which a cure of a plain dose does not outlast', () => {
+        expect(waitingOut(atShelf({ 'Serum 207 (1)': 1 }))).toEqual([true, 'shelf-end']);
+        expect(waitingOut(atShelf({}))).toEqual([false, 'restock']);
+        expect(waitingOut(atShelf({}, { 'razmire-holy': 1 }))).toEqual([true, 'shelf-end']);
+        expect(plan.mayLogOut).toBe(mayLogOut);
     });
     test('a hammer sold out is waited for', () => {
         const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };

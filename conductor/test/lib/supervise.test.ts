@@ -41,6 +41,8 @@ interface Script {
     /** Whether a logout takes (default: yes). */
     logOut?(now: number, w: World): boolean;
     stopAt?: number;
+    /** The end of a route told to stop. */
+    killed?: RunEnd;
 }
 interface World {
     clients: number;
@@ -101,7 +103,7 @@ async function run(s: Script) {
                 return {
                     done,
                     stop: () => {
-                        if (live) live.finish(end('killed'));
+                        if (live) live.finish(s.killed ?? end('killed'));
                         live = null;
                     },
                 };
@@ -633,6 +635,40 @@ describe('supervise', () => {
             expect(gaps(r.starts)).toEqual(Array.from({ length: 6 }, () => 401_000));
             expect(r.logouts.length).toBeGreaterThanOrEqual(6);
             expect(r.clients.length).toBe(6);
+        });
+
+        /** How long a drop leaves the bot out after `n` waits of 20 s of play each. */
+        const out = async (n: number) => {
+            let dropAt = Infinity;
+            const r = await run({
+                runs: [
+                    ...Array.from({ length: n }, () => ({ ...waits(15 * MIN), ms: 20_000 })),
+                    { ms: Infinity, end: end('killed') },
+                    over,
+                ],
+                client: (now, w) => {
+                    if (w.clients === n && dropAt === Infinity) dropAt = now + 50_000;
+                    return w.clients === n && now >= dropAt ? 'gone' : 'running';
+                },
+                status: (now, w) => ({ ...FINE, inGame: !(w.clients === n && now >= dropAt) }),
+            });
+            return r.clients.find(c => c > dropAt)! - dropAt;
+        };
+
+        // before: 3 to 6 waits of 20 s each left it out for up to 603 s after the next drop
+        test('a logout for it is no login that did not hold: the next drop is picked up as fast as any', async () => {
+            expect(await out(6)).toBe(await out(1));
+            expect(await out(6)).toBeLessThan(30_000);
+        });
+
+        test('one that takes long to end after its own logout is waited for all the same', async () => {
+            const slow = { ...waits(15 * MIN), ms: 30_000 };
+            const r = await run({
+                runs: [slow, over],
+                status: (now, w) => ({ ...FINE, inGame: w.clients > 0 || now < 15_000 }),
+                killed: slow.end,
+            });
+            expect(r.starts[1]).toBeGreaterThanOrEqual(15 * MIN);
         });
 
         test('waits 5 to 15 minutes whatever it asks for, changed code included', async () => {

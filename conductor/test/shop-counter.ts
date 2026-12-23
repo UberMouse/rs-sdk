@@ -70,9 +70,13 @@ export class CounterDriver extends TimelineDriver {
         return this.counter.names.get(id)?.cost ?? 1;
     }
 
+    protected refill(tick: number): void {
+        for (const l of this.shelf) if (l.rate > 0 && tick % l.rate === 0 && l.count < l.base) l.count++;
+    }
+
     private step(): BotWorldState {
         const tick = this.s.tick + 1;
-        for (const l of this.shelf) if (l.rate > 0 && tick % l.rate === 0 && l.count < l.base) l.count++;
+        this.refill(tick);
         let { isOpen } = this.s.shop;
         for (const a of this.queue.splice(0)) {
             if (a.type === 'interactNpc') isOpen = true;

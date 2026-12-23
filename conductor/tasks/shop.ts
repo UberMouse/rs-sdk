@@ -729,7 +729,17 @@ export default defineTask({
     diagnostics(ctx) {
         const lacks = ctx.memory.lacks.flatMap(({ trade: t, held, each }): ShelfLack[] => {
             const short = t.count - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
-            return short > 0 ? [{ shop: ctx.params.npc.replace(/[\^$]/g, ''), item: t.item, short, each }] : [];
+            return short > 0
+                ? [
+                      {
+                          shop: ctx.params.npc.replace(/[\^$]/g, ''),
+                          item: t.item,
+                          short,
+                          each,
+                          ...(t.minCount === 0 && { optional: true as const }),
+                      },
+                  ]
+                : [];
         });
         return lacks.length ? { diagnostics: { soldOut: lacks } } : {};
     },

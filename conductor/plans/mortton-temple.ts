@@ -389,6 +389,13 @@ const broke = all(
  * longer waits, logged out (lib/restock.ts), and once those are used up the glass leg finishes Crafting.
  */
 export const SHELF_WAITS = 3;
+/**
+ * Razmire's and Ulsquire's cures of a plain dose end with a logout: it takes a dose for each the next visit asks. After the
+ * quest only Razmire is asked.
+ */
+export const mayLogOut = any(razmireHoly, holySerum.some, v => serum.ge(v.questDone(ID) ? 1 : 2)(v));
+/** The route has the longer wait, so one look more is enough. */
+const shelfWaits = (v: PlanView) => (v.waitsOut && mayLogOut(v) ? 1 : SHELF_WAITS);
 const shopTried = (...names: string[]): Cond =>
     any(
         v => v.lastDone(...names),
@@ -396,7 +403,7 @@ const shopTried = (...names: string[]): Cond =>
     );
 /** Asked once more after the last wait, and still no set. */
 const shelfGivenUp = all(
-    v => v.runs('restock') >= SHELF_WAITS * (1 + v.count('stocked')),
+    v => v.runs('restock') >= shelfWaits(v) * (1 + v.count('stocked')),
     shopTried('supplies', 'shelf-end'),
 );
 /** Razmire's shelf had no hammer or no whole set, each time it was asked. */
@@ -535,6 +542,7 @@ export default questSteps(ID, {
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
     until: done99,
     deadEnds: MORTTON_DEAD_ENDS,
+    mayLogOut,
     fails: { skip: 4 },
     // A shelf others emptied is asked again every 100 ticks, ten times.
     maxIdlePhases: 20,
