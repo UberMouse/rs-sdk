@@ -5,4 +5,4 @@ import { knightCoins } from '@conductor/plans/knight-coins';
 
 export const OPENING_COINS = 65_000;
 
-export default knightCoins(OPENING_COINS, 'knight-coins-opening');
+export default knightCoins(OPENING_COINS, 'knight-coins-opening', { loaf: true });

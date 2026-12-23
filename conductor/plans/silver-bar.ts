@@ -1,9 +1,10 @@
 // Nature Spirit's Silver bar from the East Ardougne silver merchant, the coins from the bank. The shop is every player's
 // and holds one bar, one back in 1,000 ticks (area_ardougne_east/configs/ardougne_east.inv), so a sold-out shelf is
-// waited for.
+// waited for. The baker stands beside him: Death Plateau's ten Bread are bought first (the bar ends the plan).
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { TREE_KIT } from '@conductor/plans/knife-prep';
+import { bakerStop, LOAF_GP } from '@conductor/plans/lib/baker';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import wait from '@conductor/tasks/wait';
@@ -25,6 +26,7 @@ export default definePlan({
             { keep: ['Coins', ...TREE_KIT], take: [upTo('Coins', 1_000)] },
             v => v.free === 0 || (v.coins < PRICE && v.bank('Coins') !== 0),
         ),
+        bakerStop(10, v => v.coins >= PRICE + 10 * LOAF_GP && v.free > 10 && !v.questDone('death')),
         // `follows` on both: a look at an empty shelf and the wait for it are no stall (at most 50 in a row)
         phase(
             shop,

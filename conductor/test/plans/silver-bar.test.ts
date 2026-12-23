@@ -3,13 +3,24 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/silver-bar';
 
-function view({ coins = 1_000, free = 20, bar = 0, banked = 320_000, buys = 0, waits = 0 } = {}): PlanView {
+function view({
+    coins = 1_000,
+    free = 20,
+    bar = 0,
+    banked = 320_000,
+    buys = 0,
+    waits = 0,
+    bread = 10,
+    looks = 0,
+    death = false,
+} = {}): PlanView {
     return {
         coins,
         free,
-        inv: () => bar,
-        bank: (item: string) => (item === 'Coins' ? banked : 0),
-        runs: (name: string) => (name === 'buy' ? buys : name === 'restock' ? waits : 0),
+        inv: (item: string) => (item === 'Silver bar' ? bar : 0),
+        bank: (item: string) => ({ Coins: banked, Bread: bread })[item] ?? 0,
+        questDone: () => death,
+        runs: (name: string) => ({ buy: buys, restock: waits, bread: looks })[name] ?? 0,
     } as unknown as PlanView;
 }
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
@@ -26,6 +37,20 @@ describe('silver-bar', () => {
         expect(picked(view({ buys: 1, waits: 1 }))).toBe('buy');
         expect(plan.until?.(view({ bar: 1 }))).toBe(true);
         expect(plan.until?.(view())).toBe(false);
+    });
+
+    test("Death Plateau's ten bread are bought first, in one look, for what is short", () => {
+        expect(picked(view({ bread: 0 }))).toBe('bread');
+        const params = plan.phases.find(p => p.name === 'bread')!.params as (v: PlanView) => unknown;
+        expect(params(view({ bread: 1 }))).toMatchObject({ buy: [{ item: 'Bread', count: 9, minCount: 0 }] });
+        // a short stall is not asked again, and never holds up the bar
+        expect(picked(view({ bread: 0, looks: 1 }))).toBe('buy');
+    });
+
+    test('no bread for a quest that is done, without the coins for it, or with no room', () => {
+        expect(picked(view({ bread: 0, death: true }))).toBe('buy');
+        expect(picked(view({ bread: 0, coins: 399 }))).toBe('buy');
+        expect(picked(view({ bread: 0, free: 10 }))).toBe('buy');
     });
 
     test('neither the look nor the wait counts as a stall', () => {

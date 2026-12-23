@@ -1,13 +1,14 @@
 // Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
 // at Ardougne South. Banked Yew longbows and Iron platebodies come along as notes and are High Alched one in each stun,
 // where it costs no ticks (learnings/thieving.md), as far as the Nature runes go: with Magic 55 and a Staff of fire.
-import { LAW_TRIPS, MELEE_WEAPON } from '@conductor/plans/lib/ironman';
+import { LAW_TRIPS, MELEE_WEAPON, owned } from '@conductor/plans/lib/ironman';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import thieving from '@conductor/tasks/thieving';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
+import { bakerAsked, bakerStop, LOAF_GP } from '@conductor/plans/lib/baker';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 import { upTo, walk } from '@conductor/plans/lib/phases';
 import { onKaramja } from '@conductor/plans/lib/view';
@@ -49,8 +50,10 @@ const total = (v: PlanView): number => banked(v) + v.inv('Coins');
 
 // The plan ends once `target` coins are in the bank. A run asks for another target from a draft plan file:
 // `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(100_000);`
-export const knightCoins = (target: number, name = 'knight-coins') =>
-    definePlan({
+// `loaf`: a Bread for a later quest is bought beside the knights before the last coins are banked, and picked for on top.
+export const knightCoins = (target: number, name = 'knight-coins', { loaf = false } = {}) => {
+    const goal = (v: PlanView) => target + (loaf && !bakerAsked(v) && owned(v, 'Bread') === 0 ? LOAF_GP : 0);
+    return definePlan({
         name,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
         description:
@@ -73,6 +76,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                             (v.runs('check-bank') === 0 && v.state.inventory.some(i => !FOOD.includes(i.name)))),
                 },
             ),
+            ...(loaf ? [bakerStop(1, v => nearArdougne(v) && banked(v) < target && total(v) >= goal(v))] : []),
             phase(
                 bank,
                 { area: bankArea, deposit: [], depositAllExcept: FOOD },
@@ -129,7 +133,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                 { npc: 'Knight of Ardougne', area: KNIGHT_AREA, food: FOOD, eatBelow: 0.6, alch: ALCH_NOTES },
                 {
                     when: v => v.inv(food) > 0 && nearArdougne(v) && total(v) < target,
-                    until: v => v.inv(food) === 0 || total(v) >= target,
+                    until: v => v.inv(food) === 0 || total(v) >= goal(v),
                 },
             ),
             phase(
@@ -170,6 +174,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
             ),
         ],
     });
+};
 
 // The fresh Iron Man's part 5 target: what the yews (part 4) do not cover of the weapon, the temple of
 // Mort'ton, the pickaxe and the runes of parts 6 to 9, with a little over at guild-runes, before the platebodies' alching.
