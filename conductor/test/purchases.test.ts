@@ -46,6 +46,7 @@ const GOES_ON: Record<string, string> = {
     'plague-kit/buckets-2': 'the next store',
     'plague-kit/buckets-3': 'round the three again, twice',
     'mortton-temple/supplies': 'waits 100 ticks and asks again',
+    'fletch-arrows/buy-tips': 'Iron tips to Fletching 40, then willow longbows',
     'ghast-arrows/buy-steel-arrow': 'fewer arrows',
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
     'slayer-air-runes/buy-air-rune': 'walks where it would cast',

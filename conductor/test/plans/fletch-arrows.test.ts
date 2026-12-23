@@ -28,6 +28,7 @@ const SHELF: Record<string, number> = {
     Feather: 1500,
     'Steel arrowtips': 600,
     'Mithril arrowtips': 400,
+    'Iron arrowtips': 800,
     Shortbow: 4,
     'Iron arrow': 800,
 };
@@ -75,6 +76,7 @@ const WARE_PRICE: Record<string, number> = {
     Feather: 2,
     'Steel arrowtips': 6,
     'Mithril arrowtips': 16,
+    'Iron arrowtips': 2,
     Shortbow: 50,
     'Iron arrow': 3,
 };
@@ -111,7 +113,7 @@ function run(s: Sim, name: string) {
             for (const { item, count } of params.buy!) {
                 let got = 0;
                 const full = SHELF[item]!;
-                while (got < count && s.stock[item]! > 0) {
+                while (got < count && (s.stock[item] ?? 0) > 0) {
                     const price = shopCost(WARE_PRICE[item]!, full - s.stock[item]! + 1);
                     const unit = price - shopCost(WARE_PRICE[item]!, full - s.stock[item]!);
                     if ((s.inv.Coins ?? 0) < unit) break;
@@ -142,6 +144,9 @@ function run(s: Sim, name: string) {
             break;
         case 'mithril':
             assemble(s, 'Mithril arrowtips', 'Headless arrow', 'Mithril arrow', 187.5);
+            break;
+        case 'iron':
+            assemble(s, 'Iron arrowtips', 'Headless arrow', 'Iron arrow', 62.5);
             break;
         default:
             throw new Error(`no effect for ${name}`);
@@ -180,15 +185,18 @@ const EFFECTS = Object.fromEntries(
         'headless',
         'steel',
     ]
-        .concat('mithril')
+        .concat('mithril', 'iron')
         .map(n => [n, true]),
 );
+
+const WILLOWS = ['to-seers', 'get-knife', 'bank-and-fetch'];
 
 describe('fletch-arrows: the counts', () => {
     test('from nothing: 600 Steel tips, Mithril for the rest, a Feather an arrow, a log for 15', () => {
         const a = arrows(view(fresh()));
-        expect(a.steelTips).toBe(STEEL_ARROWS);
-        const xp = a.steelTips * 162.5 + a.mithrilTips * 225;
+        const { 'Steel arrowtips': steel = 0, 'Mithril arrowtips': mithril = 0, ...others } = a.short;
+        expect([steel, others]).toEqual([STEEL_ARROWS, {}]);
+        const xp = steel * 162.5 + mithril * 225;
         expect(xp).toBeGreaterThanOrEqual(xpForLevel(70));
         expect(xp - 225).toBeLessThan(xpForLevel(70));
         expect(a.feathers).toBe(a.count);
@@ -241,11 +249,29 @@ describe('fletch-arrows: the run', () => {
         expect(s.inv['Steel arrow']).toBe(400);
     });
 
-    test('both shelves bare ends in the willows', () => {
-        const s = fresh({ stock: { Feather: 1500, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
+    test('Steel and Mithril both sold out: Iron tips to the level of the willows, then those', () => {
+        const s = fresh({ stock: { ...SHELF, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
         const done = play(s);
-        expect(done.filter(n => n === 'buy-tips')).toHaveLength(2);
-        expect(['to-seers', 'get-knife', 'bank-and-fetch', 'bank-axe']).toContain(done.at(-1)!);
+        expect(done.filter(n => n === 'buy-feathers')).toHaveLength(1);
+        expect(done).toContain('iron');
+        expect(levelForXp(s.xp)).toBe(40);
+        expect(WILLOWS).toContain(done.at(-1)!);
+    });
+
+    test('tips held above the level wait for shafts, not for ever', () => {
+        const s = fresh({ stock: { Feather: 1500, 'Steel arrowtips': 40 } });
+        play(s);
+        expect(s.inv['Steel arrow']).toBe(40);
+        expect(levelForXp(s.xp)).toBeGreaterThanOrEqual(40);
+    });
+
+    test('every shelf bare ends in the willows, whose one plain log is not cut into shafts', () => {
+        const s = fresh({ stock: { Feather: 1500 } });
+        const done = play(s);
+        expect(done.filter(n => n === 'buy-tips')).toHaveLength(3);
+        expect(WILLOWS).toContain(done.at(-1)!);
+        s.inv.Logs = 1;
+        expect(next(s)!.name).not.toBe('cut-shafts');
     });
 
     test('too few coins buy what they reach, then the willows', () => {
