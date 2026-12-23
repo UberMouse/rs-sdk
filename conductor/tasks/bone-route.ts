@@ -3,9 +3,11 @@ import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
 import {
+    noPrayerMisses,
     type PrayerMisses,
     prayerActive,
     prayerIndex,
+    PROTECT_REFUSALS,
     PROTECT_TRIES,
     protectOrLeave,
     setPrayer,
@@ -40,7 +42,7 @@ const DIRTY_RENEW_TICKS = 25;
 const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
-const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries.`;
+const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries (${PROTECT_REFUSALS} where the client refuses the click).`;
 const STEP_TIMEOUT_MS = 300_000;
 /** The walk out goes in legs this long, with a look at HP between them, and gives up after this many. */
 const LEAVE_LEG_TICKS = 8;
@@ -121,7 +123,7 @@ interface Memory {
     leaving: Outcome | null;
     /** Why the walk out did not get out, for the result's warnings. */
     leftBehind: string | null;
-    /** Failures in a row to switch `protect` on. */
+    /** Clicks in a row that did not switch `protect` on. */
     misses: PrayerMisses;
 }
 type Ctx = TaskContext<P, Memory>;
@@ -344,7 +346,7 @@ export default defineTask({
         lastFailure: null,
         leaving: null,
         leftBehind: null,
-        misses: { prayer: 0, at: 0 },
+        misses: noPrayerMisses(),
     }),
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [attackedGuard, watchGuard],
