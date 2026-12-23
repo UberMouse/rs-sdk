@@ -27,6 +27,8 @@ class GameDriver implements Driver {
     publish(): void {
         this.seen = this.game.state(this.n);
     }
+    async midTick(): Promise<void> {}
+
     nextTick(): Promise<BotWorldState> {
         this.pending ??= Promise.resolve().then(() => {
             this.pending = null;
