@@ -60,6 +60,7 @@ export default defineRoute({
         {
             name: 'shantay-shopping',
             plan: 'shantay-shopping',
+            trains: ['Smithing'],
             coins: shantayCoins,
             until: v => begun(v, 'priestperil') || shantayDone(v),
             maxTicks: 1_500,
@@ -114,6 +115,7 @@ export default defineRoute({
         {
             name: 'crafting80',
             plan: 'crafting80',
+            trains: ['Crafting'],
             // the shears
             coins: v => (v.level('Crafting') >= 10 ? 0 : 10),
             // jungle-potion ends on Karamja: take the ferry home first
