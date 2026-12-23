@@ -1,6 +1,7 @@
 // Route preps for after the Slayer block: the last kill can leave the bot where no walk starts.
 import type { PlanView } from '@conductor/lib/plan';
 import type { PrepLeg } from '@conductor/lib/route';
+import { byRimmington } from '@conductor/plans/lib/view';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 
@@ -8,7 +9,8 @@ import travel from '@conductor/tasks/travel';
  * A walk finds its way from here. Not underground (z over 4000, Zanaris included), Morytania, or Karamja and Brimhaven,
  * where the last Slayer kill can leave the bot.
  */
-const canWalkOut = (v: PlanView) => v.z < 4000 && v.x < 3400 && !(v.x >= 2720 && v.x <= 2970 && v.z < 3250);
+const canWalkOut = (v: PlanView) =>
+    v.z < 4000 && v.x < 3400 && (byRimmington(v) || !(v.x >= 2720 && v.x <= 2970 && v.z < 3250));
 /** The Falador Teleport's runes are in the pack, or the worn staff stands in for the Air runes (the Herblore trips'). */
 export const canTeleport = (v: PlanView) =>
     v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && (v.inv('Air rune') >= 3 || v.worn('Staff of air') > 0);

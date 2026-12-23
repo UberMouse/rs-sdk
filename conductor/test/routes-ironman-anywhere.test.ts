@@ -4,15 +4,24 @@
 import { expect, test } from 'bun:test';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import wayOut from '../plans/way-out';
-import { OWN, type Stranded, stranded } from '../plans/lib/way-out';
+import { outOfDungeon } from '../plans/lib/out-of-dungeon';
+import { onKaramja } from '../plans/lib/view';
+import { OWN, type Stranded, stranded, withWayOut } from '../plans/lib/way-out';
+import { TimelineDriver } from '../core/drivers/timeline';
 import { CONNECTORS, MAX_HOPS } from '../lib/connectors';
+import { chebyshev } from '../lib/util';
 import { nearestWay } from '../lib/walk-graph';
+import { WORLD } from '../lib/world-index';
 import { anywhere, STOPS } from './anywhere';
+import { walking } from './react';
 import { viewOf } from './routes-chain';
+import { simulatePlan } from './simulate';
 import { world, type World } from './world';
+import type { BotWorldState } from '../../sdk/types';
 import { getDoorAt } from '../../sdk/pathfinding';
 import { reachCollision } from '../../wiki/world/collision';
 import { STEPS } from '../../wiki/world/reach';
+import type { PlanView } from '../lib/plan';
 import { routeView } from '../lib/route';
 
 const { def } = await loadRoute('ironman');
@@ -81,10 +90,18 @@ const OUTSIDE: Record<string, At[]> = {
         [2772, 3234],
         [2683, 3271],
     ],
-    'entrana-dungeon': [[3250, 3772]],
+    // and the Taverley dungeon's black dragons, on the other side of its rock
+    'entrana-dungeon': [
+        [3250, 3772],
+        [2860, 9775],
+    ],
     entrana: [[3048, 3231, 1]],
     grail: [[2741, 3235]],
-    karamja: [[3032, 3217, 1]],
+    // and Rimmington, over the water from Musa Point
+    karamja: [
+        [3032, 3217, 1],
+        [2947, 3217],
+    ],
     'arena-block': [[2584, 3141]],
     'west-ardougne': [[2561, 3307]],
     falls: [[2511, 3463]],
@@ -156,8 +173,74 @@ test('all of a closed-off room reads as its place, and nothing past its door doe
     expect(wrong).toEqual([]);
 });
 
+/** Places a walk from Lumbridge comes to through doors that open, or over a line on the ground. */
+const JOINED: readonly (Stranded | undefined)[] = ['wilderness', 'arena-block', 'arena-ring', 'arena-cell'];
+
+test('no closed-off place holds a tile a walk from Lumbridge comes to, above ground or below', () => {
+    const [WIDTH, HEIGHT, MOST] = [4_000, 10_600, 1_000_000];
+    const keyOf = (level: number, x: number, z: number) => (level * WIDTH + x) * HEIGHT + z;
+    // the fill keeps to the zones the map has: outside them every step is open
+    const zone = (level: number, x: number, z: number) => keyOf(level, x >> 3, z >> 3);
+    const land = new Set(reachCollision.zones.map(([level, x, z]) => zone(level, x, z)));
+    const seen = new Uint8Array(4 * WIDTH * HEIGHT);
+    const queue = new Float64Array(MOST);
+    let n = 0;
+    const add = (level: number, x: number, z: number) => {
+        const key = keyOf(level, x, z);
+        if (seen[key] || !land.has(zone(level, x, z))) return;
+        if (n === MOST) throw new Error(`more than ${MOST} tiles`);
+        seen[key] = 1;
+        queue[n++] = key;
+    };
+    const climbs = Map.groupBy(CONNECTORS, ({ stand: s }) => keyOf(s.level, s.x, s.z));
+    const base = viewAt(3222, 3218);
+    // with the quests done and not: some places are closed only on one side of theirs
+    const views = [() => false, (quest: string) => ['troll', 'waterfall'].includes(quest)].map(questDone => ({
+        ...base,
+        questDone,
+    }));
+    const wrong = new Map<Stranded, { tiles: number; first: string }>();
+    add(0, 3222, 3218);
+    for (let i = 0; i < n; i++) {
+        const key = queue[i]!;
+        const [z, across] = [key % HEIGHT, Math.floor(key / HEIGHT)];
+        const [x, floor] = [across % WIDTH, Math.floor(across / WIDTH)];
+        const player = { ...base.state.player!, worldX: x, worldZ: z, level: floor };
+        for (const v of views) {
+            const place = stranded({ ...v, x, z, floor, state: { ...base.state, player } });
+            if (!place || JOINED.includes(place)) continue;
+            const caught = wrong.get(place) ?? { tiles: 0, first: `${x},${z},${floor}` };
+            wrong.set(place, { ...caught, tiles: caught.tiles + 1 });
+        }
+        for (const { to } of climbs.get(key) ?? []) add(to.level, to.x, to.z);
+        for (const [dx, dz] of STEPS) if (reachCollision.canStep(floor, x, z, dx, dz)) add(floor, x + dx, z + dz);
+    }
+    expect(n).toBeGreaterThan(350_000);
+    expect(Object.fromEntries(wrong)).toEqual({});
+}, 90_000);
+
+/** Whether the preps after the Slayer block take a walk to start from there. */
+const walks = (x: number, z: number) => outOfDungeon(() => false).every(p => p.until!(viewAt(x, z)));
+
+test('Rimmington is no part of Karamja: a walk starts from it', () => {
+    const town: At[] = [
+        [2947, 3217],
+        [2966, 3209],
+        [2955, 3197],
+    ];
+    expect(town.map(([x, z]) => [stranded(viewAt(x, z)), onKaramja(viewAt(x, z)), walks(x, z)])).toEqual(
+        town.map(() => [undefined, false, true]),
+    );
+    const island: At[] = [
+        [2950, 3147],
+        [2905, 3190],
+        [2772, 3234],
+    ];
+    expect(island.map(([x, z]) => [stranded(viewAt(x, z)), walks(x, z)])).toEqual(island.map(() => ['karamja', false]));
+});
+
 test('every step of the way out ends outside, and none opens a door from there', () => {
-    const own = ['missiles-on', 'missiles-off', 'melee-on', 'manhole-open'];
+    const own = ['missiles-on', 'missiles-off', 'melee-on', 'manhole-open', 'to-rest', 'over-rocks', 'off-rocks'];
     expect(wayOut.phases.filter(p => !p.until && !own.includes(p.name)).map(p => p.name)).toEqual([]);
     const leave = wayOut.phases.find(p => p.name === 'leave-block')!;
     const at = [viewAt(2585, 3141), viewAt(2588, 3140), viewAt(2584, 3141), viewAt(2607, 3152)];
@@ -188,15 +271,72 @@ test('Falador Teleport comes first in every place without a way on foot, and wit
         [2603, 9912],
         [2850, 3665],
         [2912, 3605],
+        // its door opens on the Wilderness, level 32
+        [2859, 9735],
+        // the caves under Karamja, and Brimhaven's jungle
+        [2830, 9520],
+        [2741, 3235],
     ];
     expect(closed.map(([x, z]) => outFrom(x, z, runes))).toEqual(closed.map(() => 'teleport-out'));
+    // the fire giants and spiders by the key's doors
+    expect(outFrom(2570, 9870, w => runes(w).quests({ waterfall: 'done' }).inv('A key', 1, { id: 293 }))).toBe(
+        'teleport-out',
+    );
+    expect(outFrom(2859, 9735, hp(40))).toBe('magic-door');
     expect(outFrom(2589, 3154, w => runes(w).skill('Magic', 36))).toBe('arena-ring');
-    expect(outFrom(2850, 3665, hp(86))).toBe('trolls-hp');
+    expect(outFrom(2850, 3665, hp(86))).toBe('to-rest');
+    expect(outFrom(2867, 3666, hp(86))).toBe('rest');
     // all of its 87, short of 95, is enough; all of 70 is not
-    expect(outFrom(2850, 3665, hp(87))).toBe('leave-trolls');
+    expect(outFrom(2850, 3665, hp(87))).toBe('over-rocks');
     expect(outFrom(2850, 3665, hp(70, 70))).toBe('trolls-hp');
     // a process begun again among the throwers goes on
-    expect(outFrom(2900, 3697, hp(30))).toBe('leave-trolls');
+    expect(outFrom(2900, 3697, hp(30))).toBe('over-rocks');
+    // past the rocks it goes on out of their reach, and only there is it asked whether the Hitpoints do for the pass
+    expect(outFrom(2912, 3685, hp(87))).toBe('to-rest');
+    expect([49, 50].map(n => outFrom(2910, 3661, hp(n)))).toEqual(['rest', 'leave-trolls']);
+});
+
+/** Heals a point every 100 ticks, as the server does. */
+class Healing extends TimelineDriver {
+    private healed(s: BotWorldState): BotWorldState {
+        const p = s.player!;
+        return { ...s, player: { ...p, hp: Math.min(p.maxHp, p.hp + Math.floor(this.ticksElapsed / 100)) } };
+    }
+    override state() {
+        return this.healed(super.state());
+    }
+    override async nextTick() {
+        return this.healed(await super.nextTick());
+    }
+}
+
+test('a bot too hurt for the ridge waits for its Hitpoints out of the trolls reach, then goes', async () => {
+    const start = world()
+        .player({ at: { x: 2850, z: 3665 }, hp: 50, maxHp: 87 })
+        .skill('Prayer', 1)
+        .skill('Magic', 1);
+    const { runs } = await simulatePlan(wayOut, {
+        driver: new Healing([start.build()], { react: walking() }),
+    });
+    // the rocks are not in this world
+    const phases = runs.map(r => r.phase);
+    expect([...new Set(phases)].slice(0, 3)).toEqual(['to-rest', 'rest', 'over-rocks']);
+    const rest = runs.findLast(r => r.phase === 'rest')!;
+    expect(rest.result.hp).toMatchObject({ current: 87 });
+    const out = withWayOut({ name: 'any', plan: 'any', until: () => false }).prep![0]!;
+    expect(out.maxTicks).toBeGreaterThan(95 * 100);
+    // of the trolls there, none comes within reach of either tile: 7 from its spawn, a thrower 20 and then 8 of a throw
+    const toRest = wayOut.phases.find(p => p.name === 'to-rest')!.params as (v: PlanView) => {
+        to: { x: number; z: number };
+    };
+    const lane = toRest(viewAt(2912, 3685)).to;
+    const near = [rest.result.finalPos!, lane].flatMap(at =>
+        WORLD.npcSpawns
+            .filter(s => /troll/.test(s.config) && !/goat/.test(s.config) && s.centre.level === 0)
+            .map(s => ({ s, left: chebyshev(s.centre, at) - (/thrower/.test(s.config) ? 28 : 8) }))
+            .filter(({ left }) => left <= 0),
+    );
+    expect(near).toEqual([]);
 });
 
 test('from the tile outside, a walk leads on', () => {
@@ -290,7 +430,7 @@ test('the way out leads from each closed-off place toward the mainland, a step a
         basement: ['west-ardougne', 'to-manhole'],
         sewer: ['west-ardougne', 'mud-pile'],
         valley: ['trolls', 'leave-trolls'],
-        ridge: ['trolls', 'leave-trolls'],
+        ridge: ['trolls', 'over-rocks'],
         plague: ['west-ardougne', 'to-manhole'],
         runeShop: [undefined, undefined],
         yanille: [undefined, undefined],

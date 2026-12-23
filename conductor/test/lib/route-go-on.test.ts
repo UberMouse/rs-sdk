@@ -30,6 +30,8 @@ import {
 } from '../../lib/route';
 import { routeOutput } from '../../lib/supervise';
 import { defineTask } from '../../lib/task';
+import { withWayOut } from '../../plans/lib/way-out';
+import wayOut from '../../plans/way-out';
 import { z } from 'zod/v4';
 import { checkStops } from '../../lib/stop';
 import { type World, world } from '../world';
@@ -429,6 +431,29 @@ describe('runRoute with goOn', () => {
             // healed a point, then with food: each is asked again
             expect([await start(51), await start(51), await start(51)]).toEqual([1, 1, 0]);
             expect(await start(51, world(hurt(51)).inv('Shark', 2, { id: 385 }).build())).toBe(1);
+        });
+
+        test('a leg refused on the trolls side by its own two failures leaves the way home to the next one', async () => {
+            const able = ['Woodcutting', 'Prayer', 'Magic'].reduce((w, k) => w.skill(k, 1), world(hurt(50)));
+            const there = able.player({ at: { x: 2850, z: 3665 } }).build();
+            const legs = [leg('troll-stronghold', 'Prayer', { until: () => false }), WOOD].map(withWayOut);
+            const records: Record<string, LegFailure> = {};
+            const tries = { 'troll-stronghold': ['fails' as const], 'way-out': ['fails' as const] };
+            const start = async () => (await play(legs, { tries, records, start: there })).ran;
+            // its own plan goes on from there, so nothing walks out before it
+            expect([await start(), await start()].flat()).toEqual([
+                'troll-stronghold',
+                'way-out',
+                'troll-stronghold',
+                'way-out',
+            ]);
+            expect(records['troll-stronghold']).toMatchObject({ count: 2 });
+            expect(records['troll-stronghold']!.refusedOn).toBeUndefined();
+            delete records['wood/way-out'];
+            expect(await start()).toEqual(['way-out']);
+            const v = { ...viewOf(world(there)), runs: () => 0, lastDone: () => false, lastFailed: () => false };
+            expect(Object.values(wayOut.requires!).every(met => met(v))).toBe(true);
+            expect(wayOut.phases.find(p => p.when!(v))?.name).toBe('to-rest');
         });
 
         describe('once its waits are used up', () => {

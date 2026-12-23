@@ -179,6 +179,19 @@ const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
     );
 const fresh = world().quests({}).skill('Prayer', 99).skill('Attack', 85).skill('Strength', 85);
 
+/** What the plan does first, the bank as last seen and the phases already run. */
+const first = (w: World, bank: Record<string, number> | null, ran: string[] = []) => {
+    const v = planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
+        last: null,
+        bank: bank && new Map(Object.entries(bank)),
+        journal: noJournal as never,
+        slayer: undefined,
+    });
+    return plan.phases.find(p => p.when?.(v))?.name;
+};
+
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
         expect(Object.keys(plan.requires!).join()).toContain('20 fish');
@@ -209,6 +222,20 @@ describe('troll-stronghold food floor', () => {
                 expect(p.optionalItems).toContain(item);
             }
         }
+    });
+
+    test('a bank stop comes first for a rune of it that is missing, with the weapon in hand too', () => {
+        const pack = fresh.player({ hp: 90, maxHp: 90 }).equipment(SWORD).inv('Shark', 23, { id: 385 });
+        const banked = { 'Law rune': 9, 'Air rune': 90, 'Water rune': 90 };
+        expect(first(pack, banked)).toBe('prep');
+        expect(first(pack.inv('Law rune', 1, { id: 563 }).inv('Air rune', 3, { id: 556 }), banked)).toBe('prep');
+        expect(first(pack, null)).toBe('prep');
+        // once, only for what the bank has, and not with the set held or the quest begun
+        expect(first(pack, banked, ['prep'])).not.toBe('prep');
+        expect(first(pack, { 'Law rune': 0, 'Water rune': 0 })).not.toBe('prep');
+        const set = pack.inv('Law rune', 1, { id: 563 }).inv('Air rune', 3, { id: 556 });
+        expect(first(set.inv('Water rune', 1, { id: 555 }), banked)).not.toBe('prep');
+        expect(first(pack.quests({ troll: 'started' }), banked)).not.toBe('prep');
     });
 
     test('a started run with its fish eaten carries on', () => {

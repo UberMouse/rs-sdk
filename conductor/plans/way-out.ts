@@ -12,6 +12,7 @@ import { canTeleport } from '@conductor/plans/lib/out-of-dungeon';
 import prayer from '@conductor/tasks/prayer';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
+import wait, { MAX_WAIT_TICKS } from '@conductor/tasks/wait';
 
 const not = (c: (v: PlanView) => boolean) => (v: PlanView) => !c(v);
 const from = (place: Stranded) => (v: PlanView) => stranded(v) === place;
@@ -38,17 +39,50 @@ const ridge = (v: PlanView) => trolls(v) && (v.z > 10_040 || (v.z > 3656 && v.z 
 const prays = (level: number) => (v: PlanView) =>
     v.level('Prayer') >= level && (v.state.prayers?.prayerPoints ?? 0) > 0;
 const canPray = prays(40);
-/** Hitpoints for the ridge without the prayer, the pack's food among them: eight crossings cost 53 to 77. */
+/** Hitpoints for the ridge without the prayer, the pack's food among them: 16 crossings to the lane's rest cost 44 to 72. */
 const BARE_HP = 95;
 const CROSSING = 77;
 const heals = (v: PlanView) =>
     v.state.inventory.reduce((n, i) => n + foodHeal(i.name) * i.count, v.state.player?.hp ?? 0);
-const closed = (v: PlanView) => trolls(v) || DEAD_ENDS.some(place => from(place)(v));
+/**
+ * Where the teleport comes first: no way on foot, or one past what hits (the trolls, the Wilderness at level 32 behind the
+ * Entrana dungeon's door, the fire giants by the falls' key doors, Karamja's jungle and the demons under it). Elsewhere the way
+ * is short and safe, and the runes are kept. In the Wilderness the teleport task does not cast.
+ */
+const TELEPORT_FIRST = [
+    ...DEAD_ENDS,
+    'trolls',
+    'entrana-dungeon',
+    'falls',
+    'karamja',
+] as const satisfies readonly Stranded[];
+const closed = (v: PlanView) => TELEPORT_FIRST.some(place => from(place)(v));
 const byTeleport = (v: PlanView) => canTeleport(v) && v.level('Magic') >= 37 && !v.lastFailed('teleport-out');
-/** Among the throwers, or past them: on costs no more than back. */
-const amongThrowers = (v: PlanView) => box(v, 2884, 2944, 3683, 3712, 0) || box(v, 2903, 2944, 3643, 3682, 0);
+/** On the ridge side of its rocks or past them, down to the pass: on costs no more than back. */
+const amongThrowers = (v: PlanView) => box(v, 2884, 2944, 3683, 3712, 0) || pastRocks(v);
+/** Over the rocks at (2910,3687): the lane down to the pass's cave, which nothing else leads to. */
+const pastRocks = (v: PlanView) =>
+    box(v, 2903, 2944, 3643, 3682, 0) || box(v, 2911, 2944, 3683, 3712, 0) || box(v, 2908, 2910, 3691, 3712, 0);
 const bare = (v: PlanView) => amongThrowers(v) || (heals(v) >= Math.min(BARE_HP, v.hp.max) && heals(v) > CROSSING);
 const pastTrolls = (v: PlanView) => byTeleport(v) || canPray(v) || missilesOn(v) || bare(v);
+/**
+ * Where nothing hits a bot that waits. Before the ridge: the hollow by the Stronghold's door. Past it: the lane's south end, for
+ * the Mountain Trolls in the pass and before Dad's arena. Every troll that hunts is 16 tiles off and more (a Mountain Troll strays 7
+ * from its spawn), a Thrower Troll 30 (it strays 20 and throws 8).
+ */
+const REST = { x: 2867, z: 3666, level: 0 };
+const LANE_REST = { x: 2910, z: 3661, level: 0 };
+/** Hitpoints for the pass without the prayer: it cost up to 26. */
+const PASS_HP = 50;
+/** Too hurt for the ridge, and healed by waiting: with the food in the pack its full Hitpoints are enough. */
+const restsBefore = (v: PlanView) =>
+    ridge(v) && !pastTrolls(v) && heals(v) + v.hp.max - (v.state.player?.hp ?? 0) > CROSSING;
+const crosses = (v: PlanView) => ridge(v) && !byTeleport(v) && !canPray(v) && !missilesOn(v);
+const restsPast = (v: PlanView) => crosses(v) && pastRocks(v) && v.z < 4000 && heals(v) < Math.min(PASS_HP, v.hp.max);
+const rests = (v: PlanView) => restsBefore(v) || restsPast(v);
+/** Past the rocks and still in the throwers' reach, whose last hits decide on the rest: it is asked for at the lane's end. */
+const underThrowers = (v: PlanView) => crosses(v) && pastRocks(v) && v.z > 3668;
+const restAt = (v: PlanView) => (pastRocks(v) ? LANE_REST : REST);
 const DOWN = { x: 2946, z: 3368, level: 0 };
 const TROLL_WALK = { tolerance: 4, flee: true, met: ['quest:troll>=10', 'quest:troll>=20'] };
 
@@ -56,19 +90,19 @@ export default definePlan({
     name: 'way-out',
     description: 'From an island, a ship, the Wilderness or a closed-off dungeon to where walks start',
     spells: false,
-    progress: v => `${stranded(v)}|${v.coins}`,
+    progress: v => `${stranded(v)}|${v.coins}|${rests(v) ? v.hp.current : ''}`,
     requires: {
         "Falador Teleport's runes and Magic 37, or a place with a way out on foot (not the Fight Arena's ring and cells, nor the falls' Chalice room without A key)":
             v => byTeleport(v) || !DEAD_ENDS.some(place => stranded(v) === place),
-        [`Prayer points for Protect from Missiles, Falador Teleport's runes, or ${BARE_HP} Hitpoints (or all of them), food counted, for the trolls' ridge`]:
-            v => !ridge(v) || pastTrolls(v),
+        [`Prayer points for Protect from Missiles, Falador Teleport's runes, or over ${CROSSING} Hitpoints once healed, food counted, for the trolls' ridge`]:
+            v => !ridge(v) || pastTrolls(v) || rests(v),
     },
     deadEnds: {
         ...Object.fromEntries(DEAD_ENDS.map(place => [place, (v: PlanView) => from(place)(v) && !byTeleport(v)])),
-        'trolls-hp': v => ridge(v) && !pastTrolls(v),
+        'trolls-hp': v => ridge(v) && !pastTrolls(v) && !rests(v),
     },
     phases: [
-        // 6 ticks, and the server refuses it in none of these places
+        // 6 ticks, and the server refuses it in none of them
         phase(
             teleport,
             { spell: 'falador' },
@@ -195,6 +229,40 @@ export default definePlan({
             tolerance: 3,
         }),
         // --- the trolls: by the teleport, else past their ridge under the prayer, else on what the Hitpoints and food last ---
+        // The rocks' script holds the bot for 3 ticks after it stands on the other side and drops every click. A walk made of both
+        // stood there until the next hit, which auto-retaliate answered by going back to the throwers: 2 of 4 bots died.
+        phase(
+            wait,
+            { ticks: 3, inFight: true },
+            {
+                name: 'off-rocks',
+                when: v => crosses(v) && v.lastDone('over-rocks') && pastRocks(v),
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
+        // Waited for in the game: a login starts the server's 100 ticks to the next point again.
+        phase(travel, v => ({ to: restAt(v), tolerance: 1, flee: true }), {
+            name: 'to-rest',
+            when: v => (rests(v) || underThrowers(v)) && !near(v, restAt(v).x, restAt(v).z, 2, 0),
+            onFail: 'retry',
+            maxFails: 3,
+        }),
+        phase(
+            wait,
+            { ticks: MAX_WAIT_TICKS },
+            { name: 'rest', when: rests, until: not(rests), onFail: 'retry', maxFails: 3 },
+        ),
+        // By themselves, for `off-rocks`.
+        locOp(
+            'over-rocks',
+            '^Rocks$',
+            '^Climb$',
+            at(2909, 3687, 0),
+            v => crosses(v) && bare(v) && !pastRocks(v),
+            { onFail: 'retry', maxFails: 3 },
+            { tile: tile(2910, 3687), escape: true, handOver: true },
+        ),
         phase(
             prayer,
             { on: [MISSILES], handOver: true },

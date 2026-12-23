@@ -94,6 +94,9 @@ const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => ({
     upTo: true,
     fillTo: { items: [rune], count },
 }));
+/** A rune of it is missing, and the bank has it or was not seen yet. */
+const homeShort: Cond = v =>
+    Object.entries(HOME_RUNES).some(([rune, count]) => v.inv(rune) < count && (v.bank(rune) ?? 1) > 0);
 // Asked only before the quest: a started run has eaten some and goes on. Right after `supplies` only the pack counts
 // (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
 const fedToStart: Cond = v => {
@@ -226,7 +229,7 @@ export default questSteps(ID, {
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
-        // melee weapon (the fights need it; the pack arrives with the Staff of fire worn).
+        // melee weapon (the fights need it; the pack arrives with the Staff of fire worn) and the way home.
         task(
             'prep',
             bankTask,
@@ -235,7 +238,7 @@ export default questSteps(ID, {
                 withdraw: HOME_KIT,
                 kit: [{ item: WEAPON, count: 1 }],
             },
-            [ran('prep').none, v => v.held(WEAPON) === 0],
+            [ran('prep').none, any(v => v.held(WEAPON) === 0, all(notStarted, homeShort))],
             { optionalItems: HOME },
         ),
         wieldBest('wield-weapon', WEAPON),

@@ -7,7 +7,7 @@ import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { EXCALIBUR } from '@conductor/plans/lib/named';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isInWilderness } from '@conductor/lib/wilderness';
-import { begun, box, onKaramja } from '@conductor/plans/lib/view';
+import { begun, box, byRimmington, onKaramja } from '@conductor/plans/lib/view';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 
 /** The ships' decks a ferry lands on, by the tile of the gangplank ashore. */
@@ -26,9 +26,11 @@ const PLACES = {
     deck: v => DECKS.some(d => onDeck(v, d.box)),
     // less the strip of Taverley's coast in those bounds
     entrana: v => v.floor === 0 && inEntranaBounds(v.x, v.z) && !(v.x > 2872 && v.z > 3390),
-    'entrana-dungeon': v => box(v, 2818, 2878, 9728, 9783, 0),
+    // the Taverley dungeon's black dragons are the other side of its rock
+    'entrana-dungeon': v =>
+        box(v, 2818, 2878, 9728, 9760, 0) || box(v, 2818, 2849, 9761, 9770, 0) || box(v, 2818, 2846, 9771, 9783, 0),
     // with Brimhaven and the caves under both; the way between them goes west of x 2720
-    karamja: v => box(v, 2690, 2970, 2870, 3249, 0) || box(v, 2690, 2880, 9450, 9660, 0),
+    karamja: v => (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) || box(v, 2690, 2880, 9450, 9660, 0),
     grail: v => box(v, 2600, 2850, 4601, 4800),
     // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>
@@ -122,7 +124,8 @@ export function withWayOut(leg: Leg): Leg {
             const at = stranded(v);
             return at === undefined || (OWN[leg.name]?.(at, v) === true && !earns(leg, at, v));
         },
-        maxTicks: 3_000,
+        // the wait for Hitpoints on the trolls' side, a point every 100 ticks, and the walk after it
+        maxTicks: 12_000,
     };
     const prep = leg.prep ?? [];
     const teleport = prep.findIndex(p => p.name === 'teleport-out');
