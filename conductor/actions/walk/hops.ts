@@ -9,8 +9,9 @@ import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, sameTile, type Tile } from '.
 import { inFight } from '../../lib/interrupts';
 import { configId, objInfo } from '../../lib/packs';
 import { questProgress } from '../../lib/quests';
-import { countItems, findSkill, INVENTORY_SLOTS } from '../../lib/util';
+import { countItems, exactName, findSkill, INVENTORY_SLOTS } from '../../lib/util';
 import {
+    BANK_DETOUR_TICKS,
     type Detour,
     type Hop,
     type Move,
@@ -31,6 +32,7 @@ import {
     castWhenFree,
     LAW_RUNE,
     missingRunes,
+    shortRunes,
     staffSupplies,
     TELEPORT_NAMES,
     TELEPORT_WAIT_TICKS,
@@ -331,10 +333,20 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
         spells === true ||
         (ofRoute ? leavesKept(s, spell, spells.keep, counted) : leavesKept(s, spell, spells.leaves, undefined));
     const runesFor = (spell: TeleportSpell) => !missingRunes(s, spell).length && leaves(spell);
-    const cast = spellWay(s, from, targets, search, plain, rec, runesFor);
-    const best = cast ?? plain;
+    // each spell's way on is searched once: the choices below differ in the runes only
+    const ways = new Map<TeleportName, Way | undefined>();
+    const onwardOf = (name: TeleportName) => {
+        if (!ways.has(name)) ways.set(name, nearestWay(TELEPORTS[name].dest, targets, search));
+        return ways.get(name);
+    };
+    const best = spellWay(s, from, onwardOf, search, plain, rec, runesFor) ?? plain;
+    const fetched = ofRoute && best && detour && fetchWay(s, from, onwardOf, search, best, rec, detour, leaves);
+    if (fetched) {
+        rec.dry = undefined;
+        return fetched;
+    }
     // The same choice with runes to spare: a better spell than the one made is left out for want of them.
-    const wanted = spellWay(s, from, targets, search, plain, rec, () => true);
+    const wanted = spellWay(s, from, onwardOf, search, plain, rec, () => true);
     const first = wanted?.hops[0];
     rec.dry =
         wanted && best && first?.kind === 'spell' && wanted.runTicks < best.runTicks
@@ -403,16 +415,67 @@ export function leavesKept(
 }
 
 /**
+ * What the runes of a walk's cast must save, the way by the bank counted, to be taken from it: a Law rune is some 240 coins
+ * and a slot of a shelf others empty, 20 to 30 ticks of earning, and those left are for the later walks, whose casts save
+ * 40 at the least and some 130 on average (test/route-casts.test.ts).
+ */
+export const FETCH_MIN_SAVING_TICKS = 50;
+
+/** A rune's config name, as the bank detour withdraws it. */
+const runeObj = (name: string) => name.toLowerCase().replace(' ', '');
+
+/**
+ * The way that takes the runes of its one cast from the bank nearest by and casts there, when that saves
+ * FETCH_MIN_SAVING_TICKS over `held`, the best way with what the pack holds; undefined otherwise. For a leg begun elsewhere
+ * than planned, whose runes stayed in the bank. The pack needs a free slot for each rune it has none of, and only until the
+ * cast: it takes no more than that spends, so nothing is carried on into a death or out of a slot count. `leaves` is the
+ * route's word on what later legs need, pack and bank together.
+ */
+function fetchWay(
+    s: BotWorldState,
+    from: Tile,
+    onwardOf: (name: TeleportName) => Way | undefined,
+    search: WalkSearch,
+    held: Way,
+    rec: Learned,
+    detour: Detour,
+    leaves: (spell: TeleportSpell) => boolean,
+): Way | undefined {
+    const banked = (spell: TeleportSpell) => {
+        const short = shortRunes(s, spell);
+        return (
+            leaves(spell) &&
+            short.every(r => detour.bank(runeObj(r.name)) >= r.count) &&
+            short.filter(r => !countItems(s, exactName(r.name))).length <= detour.free
+        );
+    };
+    const onward = spellWay(s, from, onwardOf, search, held, rec, banked);
+    const limit = held.runTicks - FETCH_MIN_SAVING_TICKS - BANK_DETOUR_TICKS;
+    const [cast, ...rest] = onward?.hops ?? [];
+    if (!onward || onward.runTicks > limit || cast?.kind !== 'spell') return undefined;
+    const takes = shortRunes(s, TELEPORTS[cast.spell]).map(r => ({ obj: runeObj(r.name), count: r.count }));
+    const toBank = nearestWay(from, detour.banks, search);
+    if (!takes.length || !toBank || toBank.runTicks + onward.runTicks > limit) return undefined;
+    const stand = detour.banks[toBank.target]!;
+    return {
+        target: onward.target,
+        runTicks: toBank.runTicks + BANK_DETOUR_TICKS + onward.runTicks,
+        chain: [...toBank.chain, ...onward.chain],
+        hops: [...toBank.hops, { kind: 'bank', stand, withdraw: takes, requires: [[]] }, { ...cast, stand }, ...rest],
+    };
+}
+
+/**
  * The way that casts the spellbook teleport saving the most ticks over `plain` (at least SPELL_MIN_SAVING_TICKS), or
  * undefined: a spell the account can cast now (Magic level, its quest, `runesFor`) whose destination
  * is not given up on, cast outside the Wilderness above level 20 and on to a way from its landing. Runes in the bank
- * are not drawn on: only a walk's own bank detour withdraws, and only what a crossing requires. The cast is the way's
- * first hop, made where the bot stands; with no plain way there is none to beat, so none is offered.
+ * are fetchWay's. The cast is the way's first hop, made where the bot stands; with no plain way there is none to beat, so
+ * none is offered.
  */
 function spellWay(
     s: BotWorldState,
     from: Tile,
-    targets: readonly Tile[],
+    onwardOf: (name: TeleportName) => Way | undefined,
     search: WalkSearch,
     plain: Way | undefined,
     rec: Learned,
@@ -430,7 +493,7 @@ function spellWay(
         if (quest && !search.account.met?.has(`quest:${quest}`)) continue;
         if (rec.avoid.has(spellKey(name)) || rec.skipped.has(spellKey(name))) continue;
         const landing = spell.dest;
-        const onward = nearestWay(landing, targets, search);
+        const onward = onwardOf(name);
         if (!onward) continue;
         const total = SPELL_CAST_TICKS + onward.runTicks;
         if (total + SPELL_MIN_SAVING_TICKS > plain.runTicks || (best && total >= best.runTicks)) continue;

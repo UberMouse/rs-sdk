@@ -51,6 +51,7 @@ import { type WalkOptions, type WalkResult, WALK_RESERVE_TICKS, WALK_TOLERANCE, 
 import { posOf } from './walk/doors';
 
 export {
+    FETCH_MIN_SAVING_TICKS,
     HOP_REPEAT_LIMIT,
     MAX_FALLS,
     NO_PROGRESS_TICKS,

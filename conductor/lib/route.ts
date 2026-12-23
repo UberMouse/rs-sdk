@@ -165,7 +165,7 @@ export interface RouteDef {
     name: string;
     /**
      * Every walk of every leg and prep may cast a spellbook teleport that saves SPELL_MIN_SAVING_TICKS with runes in the
-     * pack. A leg's own `spells`, its plan's or a phase's can refuse it. defineRoute writes it on the legs, so they carry
+     * pack, or FETCH_MIN_SAVING_TICKS with runes it takes from a bank by the way. A leg's own `spells`, its plan's or a phase's can refuse it. defineRoute writes it on the legs, so they carry
      * it into a route made of routes.
      */
     spells?: true;

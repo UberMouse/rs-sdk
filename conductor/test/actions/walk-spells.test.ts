@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
+    FETCH_MIN_SAVING_TICKS,
     MAX_SILENT_CASTS,
     SPELL_CAST_TICKS,
     SPELL_MIN_SAVING_TICKS,
@@ -16,7 +17,7 @@ import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
 import { straightPaths } from '../paths';
-import { walking } from '../react';
+import { bankReact, walking } from '../react';
 import { world } from '../world';
 
 // Port Sarim to the Lumbridge castle courtyard: about 100 run ticks on foot over the world index's graph.
@@ -230,6 +231,104 @@ describe('walkTo by spell teleport', () => {
             expect(await leaveCasts(1, {}, { fight: true })).toBe(0);
             expect(await leaveCasts(1, {}, { fight: true, own: true })).toBe(1);
         });
+    });
+});
+
+describe("the runes of a walk's one cast, from a bank by the way", () => {
+    // Falador's east bank, some 130 run ticks from the Lumbridge castle courtyard.
+    const BANK = { x: 3013, z: 3355 };
+    const STOCK = { 'Law rune': 20, 'Air rune': 60, 'Earth rune': 20 };
+    /** What a walk to DEST clicks but the ground, and what the pack holds after it. */
+    async function trip({
+        from = { x: BANK.x + 8, z: BANK.z + 6 },
+        banked = STOCK,
+        real = banked,
+        first = base,
+        keep = {},
+        spells = { keep } as { keep: Record<string, number> } | null,
+        own,
+    }: {
+        from?: { x: number; z: number };
+        /** The bank on record, and what it holds. */
+        banked?: Record<string, number>;
+        real?: Record<string, number>;
+        first?: ReturnType<typeof world>;
+        keep?: Record<string, number>;
+        spells?: { keep: Record<string, number> } | null;
+        own?: WalkOptions['spells'];
+    }) {
+        const cast = game();
+        const bank = bankReact(Object.entries(real).map(([name, count]) => ({ name, count })));
+        const start = first
+            .player({ at: from })
+            .loc('Bank booth', BANK.x, BANK.z - 1, { options: ['Use'] })
+            .build();
+        const driver = new TimelineDriver([start], { react: walking((a, s) => bank(a, s) ?? cast(a, s)) });
+        const ctx = {
+            ...OP_ALONE,
+            state: () => driver.state(),
+            pathfinder: straightPaths(),
+            bank: (name: string) => banked[name] ?? 0,
+            ...(spells && { walkSpells: spells }),
+        };
+        const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, own === undefined ? {} : { spells: own }), {
+            driver,
+        });
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        const sent = driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type !== 'walkTo' ? [c.action.reason] : [],
+        );
+        return { sent, pack: driver.state().inventory.map(i => i.name) };
+    }
+    const FETCHED = [
+        'Use Bank booth',
+        'withdraw Earth rune',
+        ...Array(3).fill('withdraw Air rune'), // one a click
+        'withdraw Law rune',
+        'close bank',
+        'cast Lumbridge Teleport',
+    ];
+
+    test('it goes by the bank, takes what the one cast spends and casts there: nothing is carried on', async () => {
+        const { sent, pack } = await trip({});
+        expect(sent).toEqual(FETCHED);
+        expect(pack).toEqual([]);
+    });
+
+    test('it takes only what the pack is short of', async () => {
+        const { sent } = await trip({ first: base.inv('Air rune', 100).inv('Law rune', 1) });
+        expect(sent).toEqual(['Use Bank booth', 'withdraw Earth rune', 'close bank', 'cast Lumbridge Teleport']);
+    });
+
+    test('it needs a slot for each rune the pack has none of', async () => {
+        const full = (free: number, w = base) => w.inv('Logs', 28 - free - w.build().inventory.length);
+        expect((await trip({ first: full(3) })).sent).toEqual(FETCHED);
+        expect((await trip({ first: full(2) })).sent).toEqual([]);
+        const some = base.inv('Air rune', 1);
+        expect((await trip({ first: full(2, some) })).sent).toContain('cast Lumbridge Teleport');
+        expect((await trip({ first: full(1, some) })).sent).toEqual([]);
+    }, 20_000);
+
+    test('runes the bank is short of, or that a later leg casts, stay: it walks', async () => {
+        expect((await trip({ banked: { ...STOCK, 'Law rune': 0 } })).sent).toEqual([]);
+        expect((await trip({ keep: { 'Law rune': 20 } })).sent).toEqual([]);
+        expect((await trip({ keep: { 'Law rune': 19 } })).sent).toEqual(FETCHED);
+    }, 20_000);
+
+    test("only on the route's leave: a plan's own casts, and one that refuses, go without", async () => {
+        expect((await trip({ own: true })).sent).toEqual([]);
+        expect((await trip({ spells: null })).sent).toEqual([]);
+    });
+
+    test('a way by the bank that saves under FETCH_MIN_SAVING_TICKS is not gone', async () => {
+        // from Port Sarim the bank is 73 run ticks the other way: 83 with the cast, against 127 on foot
+        expect(127 - 83).toBeLessThan(FETCH_MIN_SAVING_TICKS);
+        expect((await trip({ from: FAR })).sent).toEqual([]);
+    });
+
+    test('the bank holds none of what the record says: on foot from there', async () => {
+        const { sent } = await trip({ real: { Logs: 5 } });
+        expect(sent).toEqual(['Use Bank booth', 'close bank']);
     });
 });
 

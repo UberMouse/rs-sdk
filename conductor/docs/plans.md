@@ -179,7 +179,9 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   it, the tiles, the Hitpoints). Every phase run then prays through them, in or out, eats up on the run before them, and
   stops at the gate to eat only under the least Hitpoints. The Slayer plans take theirs from the spots' `way`.
 - Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
-  spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
+  spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. Without them it goes by the nearest bank
+  for the runes of that one cast, when that saves 50 all told and there is a free slot for each (`fetchWay` in
+  `actions/walk/hops.ts`). A plan run by itself walks. What refuses:
     - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
       counts its own casts. In doubt refuse, and open it once a cast there has been played;
     - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
