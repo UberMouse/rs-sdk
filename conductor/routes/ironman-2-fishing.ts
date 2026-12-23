@@ -104,8 +104,8 @@ export default defineRoute({
             plan: 'guild-runes-teleport',
             onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
-            // a magic leg put off leaves the runes to guild-runes-teleport-late (part 4), or to a restart between two legs
-            until: teleportRunesDone,
+            // Part 3 begun, the runes are guild-runes-teleport-late's (part 4), which earns no coins for them.
+            until: v => teleportRunesDone(v) || v.level('Agility') > 1,
             enough: () => true, // a shelf others emptied: the walks are on foot
             maxTicks: 1_500, // measured 498 from Edgeville
         },

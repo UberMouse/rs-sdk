@@ -3,7 +3,7 @@
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
-import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -13,6 +13,7 @@ import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
 import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { tipsBought } from '@conductor/plans/fletch-arrows';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
@@ -109,7 +110,8 @@ export default defineRoute({
             onlySaves: true,
             // with what is there: stealing for them could cost more than the casts save
             spends: v => runesCostEmpty(v, TELEPORT_VISIT),
-            until: teleportRunesDone,
+            // a purse under one Law rune's price buys nothing there
+            until: v => teleportRunesDone(v) || owned(v, 'Coins') < RUNE_COST['Law rune'],
             enough: () => true,
             maxTicks: 3_000,
         },
@@ -260,7 +262,10 @@ export default defineRoute({
             plan: 'fletch-arrows',
             // with less it is some thousand ticks of willows, and no Steel arrows for the ghasts; under what yew-kit leaves, so
             // only a purse lost since is earned again
-            coins: v => (v.level('Fletching') >= 70 ? 0 : 20_000),
+            // Paid once the tips are there: only Hickton's Shortbow and Iron arrows come after them, which ranged-prep buys
+            // else. A death takes tips, arrows and purse together, so the coins are earned again: without any, the plan is
+            // refused at its first shop, and the willows from a low level cost more.
+            coins: v => (v.level('Fletching') >= 70 || tipsBought(v) ? 0 : 20_000),
             spends: 45_000,
             until: v => v.level('Fletching') >= 70,
             maxTicks: 6_000,
