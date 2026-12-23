@@ -660,11 +660,11 @@ const CUT_OFF: [leg: string, at: At, its: (w: World) => World, next: string, not
 ];
 
 /** What the leg does first from there: a prep, or a phase of its plan. */
-const nextOf = (name: string, [x, z]: At, change: (w: World) => World) => {
+const nextOf = (name: string, [x, z]: At, change: (w: World) => World, bank = BANKED) => {
     const leg = def.legs.find(l => l.name === name)!;
     const start = SKILLS.reduce((w, s) => w.skill(s, 1), world().player({ at: { x, z }, hp: 60, maxHp: 87 }));
     const v = {
-        ...routeView(change(start).build(), BANKED),
+        ...routeView(change(start).build(), bank),
         runs: () => 0,
         timesDone: () => 0,
         lastDone: () => false,
@@ -681,4 +681,20 @@ test('a leg cut off on its own trip through a closed-off place goes on there', (
     expect(CUT_OFF.map(([leg, at, , , not]) => [leg, nextOf(leg, at, not)])).toEqual(
         CUT_OFF.map(([leg]) => [leg, 'way-out']),
     );
+});
+
+// 12 Swordfish held, 168 HP: the yard asks for 400, Herblore's goutweed for more
+const yard = (bank: Map<string, number>) =>
+    nextOf('bone-yard-prayer', [3243, 3737], w => fed(w).skill('Hitpoints', 99), bank);
+const berries = (bank: Map<string, number>) => nextOf('herblore-99', [3180, 3700], berryRun, bank);
+
+test('with a prep of its own due, which no task may play in the Wilderness, the leg comes out first', () => {
+    const but = (item: string, count: number) => new Map([...BANKED, [item, count]]);
+    expect([11, 12].map(sharks => yard(but('Shark', sharks)))).toEqual(['way-out', 'bones']);
+    expect([but('Shark', 3), but('Law rune', 0), but('Dusty key', 0), BANKED].map(berries)).toEqual([
+        'way-out',
+        'way-out',
+        'way-out',
+        'berries',
+    ]);
 });

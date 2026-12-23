@@ -137,17 +137,20 @@ const earns = (leg: Leg, at: Stranded, v: PlanView) =>
  * The coins it lacks are earned after both.
  */
 export function withWayOut(leg: Leg): Leg {
+    const prep = leg.prep ?? [];
     const out: PrepLeg = {
         name: WAY_OUT_PREP_NAME,
         plan: 'way-out',
         until: v => {
             const at = stranded(v);
-            return at === undefined || (OWN[leg.name]?.(at, v) === true && !earns(leg, at, v));
+            if (at === undefined) return true;
+            // no prep may play in the Wilderness: one that is due would fail there and put the leg off
+            const due = at === 'wilderness' && prep.some(p => !p.until(v));
+            return OWN[leg.name]?.(at, v) === true && !earns(leg, at, v) && !due;
         },
         // the two waits for Hitpoints on the trolls' side, a point every 100 ticks, and the walks after them
         maxTicks: 14_000,
     };
-    const prep = leg.prep ?? [];
     const teleport = prep.findIndex(p => p.name === 'teleport-out');
     if (teleport < 0) return { ...leg, prep: [out, ...prep] };
     const before = prep.slice(0, teleport);
