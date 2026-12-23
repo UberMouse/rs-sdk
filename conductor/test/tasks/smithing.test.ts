@@ -246,6 +246,25 @@ describe('smithing: smelt', () => {
         expect(r.result.inventoryDelta).toEqual({ 'Iron ore': -1, 'Iron bar': 1 });
     });
 
+    test("feed 'ore' uses each iron ore on the furnace, bar or no bar, and refuses Coal and other metals", async () => {
+        const iron = smelter(world()).skill('Smithing', 87, 3_972_294).inv('Iron ore', 2, { id: IRON_ORE });
+        const params = { mode: 'smelt', bar: 'iron', feed: 'ore' };
+        const halfLost = iron.inv('Iron ore', 1, { id: IRON_ORE });
+        const r = await simulate(smithing, {
+            params,
+            timeline: iron.series(12, (_, i) =>
+                i < 3 ? iron : i < 6 ? halfLost : iron.inv('Iron ore', 0, { id: IRON_ORE }).inv('Iron bar', 1),
+            ),
+        });
+        expect(r.result.reason).toBe('finish: out of ore for Iron bars');
+        expect(new Set(r.sends)).toEqual(new Set(['use Iron ore on Furnace']));
+        expect(r.result.inventoryDelta).toEqual({ 'Iron ore': -2, 'Iron bar': 1 });
+
+        const refused = "preflight: feed 'ore' smelts iron only, with no Coal held";
+        expect((await refusal(params, iron.inv('Coal', 1, { id: COAL }))).reason).toBe(refused);
+        expect((await refusal({ ...params, bar: 'bronze' }, ores(1))).reason).toBe(refused);
+    });
+
     test('preflight refuses a bar above the level and too little ore', async () => {
         const iron = await refusal(
             { mode: 'smelt', bar: 'iron' },

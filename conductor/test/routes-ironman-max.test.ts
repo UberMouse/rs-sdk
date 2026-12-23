@@ -17,6 +17,7 @@ import {
     IRONMAN_HP,
     LAW_TRIPS,
     MELEE_WEAPON,
+    naturesRest,
     naturesWanted,
     oreNeed,
     runecraftRunes,
@@ -405,12 +406,12 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('with too few natures sold, part 6 is left at part 7 and finished at the end of the route', () => {
         const early = ['guild-runes', 'magic-smithing-99'];
-        const late = ['guild-natures', 'magic-smithing-rest'];
+        const late = ['guild-natures', 'magic-smithing-rest', 'smithing-furnace'];
         const w = afterPart5();
         const all = [...early, ...late];
-        expect(all.map(l => met(l, w))).toEqual([false, false, false, false]);
-        expect(all.map(l => met(l, w.quests({ death: 'started' })))).toEqual([true, true, false, false]);
-        const need = naturesWanted(view(w));
+        expect(all.map(l => met(l, w))).toEqual([false, false, false, false, false]);
+        expect(all.map(l => met(l, w.quests({ death: 'started' })))).toEqual([true, true, false, false, false]);
+        const need = naturesRest(view(w));
         expect(met('guild-natures', w, { 'Nature rune': need })).toBe(true);
         expect(met('guild-natures', w, { 'Nature rune': need - 1 })).toBe(false);
         expect(all.every(l => met(l, done()))).toBe(true);
