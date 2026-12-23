@@ -64,9 +64,11 @@ function* spam(): Op<Outcome> {
     }
 }
 
+/** An item in the pack. */
+const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
+
 /** One 3-tick beat: the knife on the log, its menu, and the click. */
 function* oneBeat(): Op<Outcome> {
-    const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
     yield* beat({ knife: slot(0, 'Knife'), log: slot(1, 'Logs') }, () => act('fish'));
     return { done: 'beaten' };
 }
