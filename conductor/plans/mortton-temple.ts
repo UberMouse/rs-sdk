@@ -262,6 +262,8 @@ const oilDue = all(
 const KEPT = ['razmire-cured', 'razmire-ill', 'table-searched'];
 /** Razmire is cured for good: a holy dose was given, or he answered a plain talk. */
 const razmireHoly: Cond = v => v.count('razmire-holy') + v.count('razmire-cured') > 0;
+/** The last page a talk to him ends with while he is sick (afflicted.rs2). */
+const RAZMIRE_ILL = /^Afflicted\(Razmire\) .*doesn't make any sense at all/;
 const razmireSick: Cond = v => v.count('razmire-sick') + v.count('razmire-ill') > 0;
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
@@ -618,7 +620,10 @@ export default questSteps(ID, {
             Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
-        task('stranded', wait, { ticks: 1 }, stranded),
+        // Reads what he answered the talk before it: `counts` sees the state a phase starts from.
+        task('stranded', wait, { ticks: 1 }, stranded, {
+            counts: (_, v) => (v.said(RAZMIRE_ILL, 50) ? ['razmire-ill'] : []),
+        }),
         // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
         task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 3 }),
@@ -936,10 +941,7 @@ export default questSteps(ID, {
                 !razmireUp(v) &&
                 (razmireHoly(v) ||
                     (holySerum(v) === 0 && !razmireSick(v) && (toTell(v) || oiled(v) || v.questDone(ID)))),
-            counts: r =>
-                r.status === 'done'
-                    ? ['razmire-holy']
-                    : ['razmire-sick', ...(/the dialog closed after 0 of/.test(r.reason) ? ['razmire-ill'] : [])],
+            counts: r => [r.status === 'done' ? 'razmire-holy' : 'razmire-sick'],
         })),
         raw(c => ({
             ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {

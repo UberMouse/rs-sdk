@@ -130,10 +130,10 @@ const atShelf = (pack: Record<string, number>, counts = {}) => ({
     counts: { ...SPENT, stocked: 0, ...counts },
 });
 /** What a run of the phase leaves behind for later runs. */
-const keptOf = (name: string, status: string, reason = '') =>
-    phaseOf(name).counts!({ status, reason, inventoryDelta: {} } as never, view()).filter(c =>
-        plan.keptCounts!.includes(c),
-    );
+const keptOf = (name: string, status: string, page = '') => {
+    const v = { ...view(), said: (re: RegExp) => re.test(page) } as PlanView;
+    return phaseOf(name).counts!({ status, inventoryDelta: {} } as never, v).filter(c => plan.keptCounts!.includes(c));
+};
 const progressAt = (counts: Record<string, number>) => plan.progress!(view({ done: true, counts }));
 const waitingOut = (s: Setup) => {
     const v = { ...view(s), waitsOut: true } as PlanView;
@@ -671,10 +671,11 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         expect(plan.keptCounts).toEqual(['razmire-cured', 'razmire-ill', 'table-searched']);
     });
     test('only what is certain outlives the run: his gibberish, a holy dose given', () => {
-        expect(keptOf('razmire-wake', 'failed', 'talk: the dialog closed after 0 of 1 choices (next: /x/i)')).toEqual([
-            'razmire-ill',
-        ]);
-        expect(keptOf('razmire-wake', 'failed', 'talk: no reachable npc in sight')).toEqual([]);
+        const babble = "~ This person doesn't make any sense at all. ~";
+        expect(keptOf('stranded', 'done', `Afflicted(Razmire) ${babble}`)).toEqual(['razmire-ill']);
+        expect(keptOf('stranded', 'done', `Afflicted(Ulsquire) ${babble}`)).toEqual([]);
+        expect(keptOf('stranded', 'done')).toEqual([]);
+        expect(keptOf('razmire-wake', 'failed')).toEqual([]);
         expect(keptOf('razmire-wake', 'done')).toEqual([]);
         expect(keptOf('razmire-cure-holy', 'done')).toEqual(['razmire-cured']);
         expect(deadEnd({ ...FIELD, bank: BANK, counts: { 'razmire-ill': 1, 'table-searched': 1 } })).toBe('no-serum');
