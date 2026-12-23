@@ -11,17 +11,17 @@ import {
 } from '../../lib/client-settings';
 import { defineRoute, startRefusal } from '../../lib/route';
 
-const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1' };
+const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1', LITE_LOGIN_JITTER_MS: '0' };
 const LOGIN = "[lite-runner] 'w1' logged into localhost:8888, state published at";
 
 describe('the settings a client is started with', () => {
-    test('both on where nothing sets them, an empty line among those; the rest of the environment is kept', () => {
+    test('the defaults where nothing sets them, an empty line among those; the rest of the environment is kept', () => {
         expect(clientEnv({ HOME: '/h' }, {})).toEqual({ HOME: '/h', ...ON });
         expect(clientEnv({ LITE_PUBLISH: '' }, { LITE_PAIR_PRAYERS: '' })).toEqual(ON);
     });
 
     test('bot.env wins, then the environment', () => {
-        const off = { LITE_PUBLISH: 'player-info', LITE_PAIR_PRAYERS: '0' };
+        const off = { LITE_PUBLISH: 'player-info', LITE_PAIR_PRAYERS: '0', LITE_LOGIN_JITTER_MS: '5000' };
         expect(clientEnv({}, off)).toEqual(off);
         expect(clientEnv(off, {})).toEqual(off);
         expect(clientEnv(off, ON)).toEqual(ON);
