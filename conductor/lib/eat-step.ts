@@ -4,10 +4,10 @@
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { eat, type EatResult } from '../actions/eat';
 import { log } from '../core/op';
-import { sureFirst } from './food';
+import { nextBite } from './food';
 import type { ReasonStreak } from './streak';
 import type { Step } from './task';
-import { hpBelow } from './threat';
+import { hpBelow, hpMissing } from './threat';
 import { exactName } from './util';
 
 /** A failed eat, as the failure text and the log line read it. */
@@ -57,9 +57,11 @@ export interface FoodParams {
     eatBelow: number;
 }
 
-/** The configured food to eat: the first in the inventory, a kebab only when no other is held. */
+/** The configured food to eat (lib/food.ts `nextBite`). */
+export const configuredFood = (s: BotWorldState, p: Pick<FoodParams, 'food'>) =>
+    s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name)));
 export const foodInInventory = (s: BotWorldState, p: Pick<FoodParams, 'food'>) =>
-    sureFirst(s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name))));
+    nextBite(configuredFood(s, p), hpMissing(s));
 
 /**
  * HP is under `eatBelow` of max and configured food is held. The low-HP guard eats first below its line (`LOW_HP_FRACTION`

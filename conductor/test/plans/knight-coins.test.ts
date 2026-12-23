@@ -1,4 +1,5 @@
 // knight-coins: the coin target is a parameter, checked against banked plus carried coins.
+import { leastFood } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { KNIGHT_AREA } from '../../plans/lib/knights';
@@ -99,9 +100,7 @@ describe('knight-coins: whatever fish the bank holds', () => {
         } as unknown as PlanView;
         expect(restock.when!(v)).toBe(true);
         const params = typeof restock.params === 'function' ? restock.params(v) : restock.params;
-        const take = (params as { withdraw: { item: string; fillTo: { count: number } }[] }).withdraw;
-        expect(take.map(w => w.item)).toEqual(['Kebab', 'Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark']);
-        expect(take[0]!.fillTo.count).toBe(27);
+        expect(params).toMatchObject({ withdraw: [{ fill: leastFood(), count: 27 }] });
     });
 });
 
@@ -174,10 +173,10 @@ describe('knight-coins: alchs in the stuns', () => {
 
     test('a restock keeps the notes and runes, and leaves their slots and one for the coins', () => {
         const v = stock({ worn: true, pack: [NOTES, RUNES], food: 0, bank: { Swordfish: 100 } });
-        const p = paramsOf('restock', v) as { depositAllExcept: string[]; withdraw: { fillTo: { count: number } }[] };
+        const p = paramsOf('restock', v) as { depositAllExcept: string[]; withdraw: { count: number }[] };
         expect(p.depositAllExcept).toContain('Yew longbow');
         expect(p.depositAllExcept).toContain('Nature rune');
-        expect(p.withdraw[0]!.fillTo.count).toBe(25);
+        expect(p.withdraw[0]!.count).toBe(25);
     });
 });
 

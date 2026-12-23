@@ -7,6 +7,7 @@
 // rolled over) the "Not yet, what's the clue again?" talk puts it back. The server lets only the current stage's loc
 // give a counted herb, so each search phase is gated on its clue. Only the herb that clue asks for counts: an earlier
 // one left over (a search can give two) is ignored by Trufitus and by the plan.
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { foodCount } from '@conductor/lib/interrupts';
 import type { PlanView } from '@conductor/lib/plan';
 import {
@@ -82,7 +83,7 @@ export default questSteps(ID, {
             { x: 3092, z: 3243, radius: 5 },
             [
                 ['Coins', 300],
-                ['Swordfish', 10],
+                [PLAIN_FOOD, 10],
             ],
             [mainland, inv('Coins').lt(30)],
         ),

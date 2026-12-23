@@ -2,7 +2,7 @@
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
 import { against, STRONG } from '@conductor/plans/lib/weapon';
-import { fishHealing, fishPattern } from '@conductor/lib/food';
+import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers, isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -84,7 +84,7 @@ const START_FISH = 23;
 const fedToStart: Cond = v => {
     if (!notStarted(v) || food(v) >= START_FISH) return true;
     if (v.last?.phase === 'supplies') return false;
-    return v.bank('Coins') === undefined || food(v) + FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0) >= START_FISH;
+    return v.bank('Coins') === undefined || food(v) + (v.bank(foodOf(10)) ?? 0) >= START_FISH;
 };
 
 // --- places ---
@@ -446,12 +446,7 @@ export default questSteps(ID, {
                 depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
                 withdraw: [
                     { item: 'Coins', count: 300, upTo: true },
-                    ...FOOD.map(f => ({
-                        item: f,
-                        count: START_FISH - 1,
-                        upTo: true,
-                        fillTo: { items: FOOD, count: START_FISH - 1 },
-                    })),
+                    { fill: foodOf(10), count: START_FISH - 1 },
                 ],
             },
             [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
@@ -468,13 +463,7 @@ export default questSteps(ID, {
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
                 depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Climbing boots'],
-                // any mix of the fish, so withdrawals; `kit` takes one kind for an entry
-                withdraw: FOOD.map(f => ({
-                    item: f,
-                    count: START_FISH,
-                    upTo: true,
-                    fillTo: { items: FOOD, count: START_FISH },
-                })),
+                withdraw: [{ fill: foodOf(10), count: START_FISH }],
                 kit: [{ item: '^Coins$', count: 12 }],
             },
             [notStarted, food.lt(START_FISH)],

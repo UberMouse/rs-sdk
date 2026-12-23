@@ -1,4 +1,5 @@
 // prayer-99: one plan, flicked or not, training whichever melee skill is short of 99.
+import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { type Intent, toWield } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
@@ -55,9 +56,7 @@ describe('prayer-99: whatever fish the bank holds', () => {
         const restock = plan.phases.find(p => p.name === 'restock')!;
         const v = { ...view({ Prayer: 50 }), bank: () => 100, questDone: () => true } as unknown as PlanView;
         const params = typeof restock.params === 'function' ? restock.params(v) : restock.params;
-        const take = (params as { withdraw: { item: string }[] }).withdraw;
-        expect(take[0]!.item).toBe('Shark');
-        expect(take.map(w => w.item)).toContain('Tuna');
+        expect((params as { withdraw: object[] }).withdraw[0]).toMatchObject({ fill: foodOf() });
         const tuna = { ...view({ Prayer: 50 }), inv: (n: string) => (n === 'Tuna' || n === 'Dusty key' ? 10 : 0) };
         expect(fights(tuna as unknown as PlanView)).toEqual(['fight-defence']);
     });

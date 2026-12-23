@@ -1,14 +1,14 @@
 // A Body talisman for the Runecraft loop, dropped by the Guards of East Ardougne.
+import { FOODS, leastFood } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { orShark, upTo } from '@conductor/plans/lib/phases';
 import { foodCount } from '@conductor/plans/lib/view';
 import { against } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 
 const TALISMAN = 'Body talisman';
-const FOOD = ['Tuna', 'Swordfish', 'Salmon', 'Shark'];
+const FOOD = [...FOODS];
 const WEAPON = against('ardougne_guard');
 const food = (v: PlanView) => foodCount(v, FOOD);
 /** No melee weapon worn or carried: a leg before took everything off, or left a staff in the hand. */
@@ -20,14 +20,14 @@ export default definePlan({
     until: v => v.inv(TALISMAN) > 0,
     progress: v => v.state.skills.find(s => s.name === 'Strength')?.experience ?? 0,
     requires: { 'combat level 60+': v => (v.state.player?.combatLevel ?? 0) >= 60 },
-    bankNeeds: [{ item: /^(Tuna|Swordfish|Shark)$/, count: 3, label: 'Tuna, Swordfish or Shark' }],
+    bankNeeds: [{ item: leastFood(10), count: 3 }],
     phases: [
         phase(
             bank,
             {
                 area: place('bank:ardougne-south-bank').area(5),
                 depositAllExcept: ['Coins', WEAPON],
-                withdraw: [upTo('Tuna', 10), ...orShark('Swordfish', 4), WEAPON],
+                withdraw: [{ fill: leastFood(10), count: 14 }, WEAPON],
             },
             { name: 'bank', when: v => food(v) < 3 || (unarmed(v) && v.runs('bank') === 0) },
         ),

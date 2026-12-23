@@ -5,12 +5,13 @@ import { defineRoute } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
-import { fishPattern, ownedHp } from '@conductor/lib/food';
+import { fishPattern, foodOf, ownedHp } from '@conductor/lib/food';
 import {
     ARMOUR,
     belowGoutweed,
     forHerblore,
     GOUTWEED_EATEN,
+    GOUTWEED_MIN_HEAL,
     goutweedFish,
     goutweedHp,
     goutweedTripOwned,
@@ -88,12 +89,7 @@ export default defineRoute({
                         depositAllExcept: ['Coins', ...GOUTWEED_EATEN, 'Climbing boots'],
                         withdraw: [
                             { item: 'Coins', count: 100, upTo: true },
-                            ...GOUTWEED_EATEN.map(item => ({
-                                item,
-                                count: TROLL_FISH,
-                                upTo: true,
-                                fillTo: { items: GOUTWEED_EATEN, count: TROLL_FISH },
-                            })),
+                            { fill: foodOf(GOUTWEED_MIN_HEAL), count: TROLL_FISH },
                         ],
                     },
                     // room for the Climbing boots it buys on the way

@@ -14,6 +14,7 @@
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
+import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { at, one } from '@conductor/plans/lib/phases';
@@ -66,7 +67,7 @@ import essenceMine from '@conductor/tasks/essence-mine';
 import mining from '@conductor/tasks/mining';
 
 const ID = 'priestperil';
-const FOOD = ['Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Cooked meat', 'Bread'];
+const FOOD = [...FOODS];
 const MET = ['quest:priestperil>=4'];
 // Walk tokens per gate (wiki/world/gate-list.ts): the dungeon Gate 1 needs >=5, Gate 2 >=8, the cell door >=6.
 const MET5 = [...MET, 'quest:priestperil>=5'];
@@ -165,7 +166,7 @@ export default questSteps(ID, {
                 ['Pot', 1],
                 [PICKAXE, 1],
                 ['Coins', 300],
-                ['Swordfish', 10],
+                [PLAIN_FOOD, 10],
             ],
             [surface0, any(packLost, all(late, noPickaxe))],
         ),

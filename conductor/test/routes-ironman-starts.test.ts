@@ -12,7 +12,7 @@ import grailPrep from '../plans/grail-prep';
 import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
 import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
-import { type Able, type Intent, isIntent, pattern, toTake } from '../lib/intents';
+import { type Able, type Fill, type Intent, isIntent, pattern, toFill, toTake } from '../lib/intents';
 import { countOf } from './stock';
 import type { BotWorldState } from '../../sdk/types';
 import type { PlanDef, Phase } from '../lib/plan';
@@ -98,6 +98,7 @@ type Params = {
     depositAllExcept?: (string | Intent)[];
     withdraw?: (
         | Intent
+        | Fill
         | { item: string; count?: number; upTo?: boolean; fillTo?: { items: string[]; count: number } }
     )[];
     unequip?: unknown;
@@ -114,9 +115,17 @@ function apply(phase: Phase, params: Params, h: Held, who: Able): Held | undefin
             : [];
         let next: Held = { ...h, pack: h.pack.filter(s => !goes.includes(s)), bank: add(h.bank, goes) };
         for (const e of params.withdraw ?? []) {
+            const count = (stacks: Stack[]) => countOf(Object.fromEntries(stacks.map(s => [s[0], s[1]])));
+            const stock = { ...who, held: count([...next.pack, ...next.worn]), bank: count(next.bank) };
+            if ('fill' in e) {
+                for (const { item, count: n } of toFill(e, stock)) {
+                    const [bank, got] = take(next.bank, item, Math.min(n, 28 - slots(next.pack)));
+                    next = { ...next, bank, pack: add(next.pack, got) };
+                }
+                continue;
+            }
             if (isIntent(e)) {
-                const count = (stacks: Stack[]) => countOf(Object.fromEntries(stacks.map(s => [s[0], s[1]])));
-                const best = toTake(e, { ...who, held: count([...next.pack, ...next.worn]), bank: count(next.bank) });
+                const best = toTake(e, stock);
                 if (best === undefined) continue;
                 const worse = next.pack.filter(s => pattern(e).test(s[0]));
                 const [bank, got] = take(add(next.bank, worse), best, 1);

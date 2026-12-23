@@ -691,7 +691,12 @@ export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string
     bank(
         REFIT,
         area,
-        { take: take.map(([what, count]) => (isIntent(what) ? what : { item: what, count, upTo: true })) },
+        {
+            take: take.map(([what, count]) => {
+                if (!isIntent(what)) return { item: what, count, upTo: true };
+                return count > 1 ? { fill: what, count } : what;
+            }),
+        },
         all(ran(REFIT).none, lost),
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );

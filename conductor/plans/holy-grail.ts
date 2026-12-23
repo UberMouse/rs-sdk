@@ -9,6 +9,7 @@
 // move no stage, so those two still read the dialog history; repeating them is harmless.
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack but teleport runes (the Entrana boat refuses gear).
+import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
@@ -151,7 +152,7 @@ const prayerSpent: Cond = v => {
     const prayer = v.state.skills.find(k => k.name === 'Prayer');
     return !!prayer && prayer.level < Math.min(TITAN_PRAYER, prayer.baseLevel);
 };
-const food = tally(v => v.inv('Swordfish') + v.inv('Lobster'));
+const food = inv(foodOf(12));
 // Still to fight him, and on the way there: the second trip (one whistle) does not.
 const titanAhead = all(
     napkin.some,
@@ -178,7 +179,7 @@ const beaten = all(
 
 const TITAN = {
     weapon: 'Excalibur',
-    food: ['Swordfish', 'Lobster'],
+    food: fishHealing(12),
     // he is level 120, the Iron Man about 76 here
     maxLevelGap: 60,
     skill: 'Strength' as const,
@@ -376,7 +377,7 @@ export default questSteps(ID, {
             'titan-food',
             { x: 2726, z: 3492, radius: 5 },
             // not `upTo`: a short bank fails naming the shortage instead of being chosen again
-            { take: [{ item: 'Swordfish', count: TITAN_FOOD }] },
+            { take: [{ fill: PLAIN_FOOD, count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
             { max: 3 },
         ),
@@ -423,7 +424,7 @@ export default questSteps(ID, {
             'gear',
             { x: 2726, z: 3492, radius: 5 },
             // up to: the sword a death took is not in the bank (`lady`)
-            { take: [upTo('Excalibur', 1), upTo('Swordfish', 10)] },
+            { take: [upTo('Excalibur', 1), { fill: PLAIN_FOOD, count: 10 }] },
             [napkin.some, excTotal.none, mainland],
             { max: 3 },
         ),

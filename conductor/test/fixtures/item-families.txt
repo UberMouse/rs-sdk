@@ -125,6 +125,102 @@ weapon: most strength first, with what it asks to wield it
     Bronze dagger                    3   attack 1
     Bronze dagger(p)                 3   attack 1
 
+food: most fills first, with what it asks to use it
+    Manta ray                       22
+    Sea turtle                      21
+    Pineapple pizza                 20
+    Shark                           20
+    Curry                           19
+    Cooked karambwan                18
+    Anchovy pizza                   16
+    Chocolate bomb                  15
+    Tangled toad's legs             15
+    Chocolate cake                  15
+    Easter egg                      14
+    Pumpkin                         14
+    Cooked oomlie wrap              14
+    Meat pizza                      14
+    Lava eel                        14
+    Swordfish                       14
+    Bass                            13
+    Veg ball                        12
+    Worm hole                       12
+    Cake                            12
+    Lobster                         12
+    Cheese+tom batta                11
+    Fruit batta                     11
+    Toad batta                      11
+    Worm batta                      11
+    Cooked chompy                   10
+    Apple pie                       10
+    Plain pizza                     10
+    1/2pineapple pizza              10
+    2/3 chocolate cake              10
+    Tuna                            10
+    Vegetable batta                 10
+    Stew                             9
+    Salmon                           9
+    Meat pie                         8
+    Pike                             8
+    1/2 anchovy pizza                8
+    2/3 cake                         8
+    Toad crunchies                   8
+    Worm crunchies                   8
+    Trout                            7
+    1/2 meat pizza                   7
+    Cod                              7
+    Chocchip crunchies               7
+    Spicy crunchies                  7
+    Redberry pie                     6
+    Mackerel                         6
+    Ugthanki kebab                   6
+    Giant carp                       6
+    Cooked rabbit                    5
+    Half an apple pie                5
+    Herring                          5
+    1/2 plain pizza                  5
+    Chocolate slice                  5
+    Half a meat pie                  4
+    Sardine                          4
+    Slice of cake                    4
+    Bread                            4
+    Equa toad's legs                 3
+    Seasoned legs                    3
+    Spicy toad's legs                3
+    Spicy worm                       3
+    Toad's legs                      3
+    Cooked chicken                   3
+    Cooked meat                      3
+    Shrimps                          3
+    Ugthanki meat                    3
+    Half a redberry pie              3
+    Chocolate bar                    3
+    Karambwanji                      3
+    Anchovies                        3
+    Jangerberries                    2
+    Lime chunks                      2
+    Pineapple chunks                 2
+    Pineapple ring                   2
+    Spinach roll                     2
+    Banana                           2
+    King worm                        2
+    Lemon                            2
+    Lemon chunks                     2
+    Lemon slices                     2
+    Lime                             2
+    Lime slices                      2
+    Orange                           2
+    Orange chunks                    2
+    Orange slices                    2
+    Sliced banana                    2
+    Cheese                           2
+    Dwellberries                     2
+    Tomato                           2
+    Cabbage                          1
+    Equa leaves                      1
+    Pot of cream                     1
+    Kebab                            0
+
 gear, head: against fire giants
     Warrior helm                slash 5, strength 0, slash defence 33       defence 45, viking
     Berserker helm              slash 0, strength 3, slash defence 29       defence 45, viking

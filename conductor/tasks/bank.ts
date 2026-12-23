@@ -27,6 +27,7 @@ import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
 import {
     ableOf,
+    type Fill,
     type Intent,
     IntentSchema,
     isIntent,
@@ -37,6 +38,7 @@ import {
     toKeep,
     toTake,
     rivals,
+    toFill,
 } from '../lib/intents';
 import { heldCount, held as holds, wornCount } from '../lib/items';
 import { stacks } from '../lib/packs';
@@ -100,6 +102,19 @@ const Params = z.object({
                 IntentSchema.describe(
                     'One of the best the bank holds, when better than what is held or worn; a worse one in the pack is banked for it. None better, or no room: skipped.',
                 ),
+                z.object({
+                    fill: IntentSchema.describe('What to take of, best first.'),
+                    count: z.number().int().positive().describe('How many to hold in all, of every kind that serves.'),
+                    leave: z
+                        .array(
+                            z.object({
+                                item: z.string().min(1).describe('The exact name.'),
+                                count: z.number().int().positive().describe('How many stay in the bank.'),
+                            }),
+                        )
+                        .default([])
+                        .describe('What stays banked for something later.'),
+                }),
                 z.object({
                     item: z
                         .string()
@@ -221,6 +236,7 @@ type Operation =
     | { kind: 'deposit'; item: string; count?: number }
     | { kind: 'depositAllExcept'; keep: (string | Intent)[] }
     | { kind: 'best'; intent: Intent }
+    | ({ kind: 'fill' } & Fill)
     | {
           kind: 'withdraw';
           item: string;
@@ -236,7 +252,11 @@ const operationsOf = (params: BankParams): Operation[] => [
     ...params.deposit.map(d => ({ kind: 'deposit' as const, ...d })),
     ...(params.depositAllExcept ? [{ kind: 'depositAllExcept' as const, keep: params.depositAllExcept }] : []),
     ...params.withdraw.map(w =>
-        isIntent(w) ? { kind: 'best' as const, intent: w } : { kind: 'withdraw' as const, ...w },
+        isIntent(w)
+            ? { kind: 'best' as const, intent: w }
+            : 'fill' in w
+              ? { kind: 'fill' as const, ...w }
+              : { kind: 'withdraw' as const, ...w },
     ),
     ...(params.kit.length ? [{ kind: 'kit' as const, kit: params.kit, keep: params.keep }] : []),
 ];
@@ -369,6 +389,41 @@ function planBest(ctx: Ctx, { intent }: Extract<Operation, { kind: 'best' }>, vi
             for (const r of results)
                 if (!r.ok) return `withdraw best ${intent.best} (${item}) failed (${r.reason}): ${r.message}`;
             yield* log(`withdraw best ${intent.best}: ${item}${worse.map(i => `, ${i.name} banked`).join('')}`);
+            return null;
+        },
+    };
+}
+
+/** Several kinds in turn until `count` are held in all. Resumes by itself: what is held counts. */
+function planFill(ctx: Ctx, op: Extract<Operation, { kind: 'fill' }>, view: View): Planned {
+    const said = `fill ${op.fill.best} x${op.count}`;
+    const { asNotes } = ctx.params;
+    const wanted = toFill(op, stockOf(ctx, view));
+    const after: View = { ...view };
+    const moves: Move[] = [];
+    const taken = wanted.flatMap(({ item, count }) => {
+        const amount = Math.min(count, inventoryRoom(after, exactName(item), asNotes));
+        if (amount <= 0) return [];
+        const rows = withdrawalRows({ item }, after, amount);
+        applyMoves(after, rows, asNotes);
+        moves.push(...rows);
+        return [{ item, amount }];
+    });
+    const held = view.inventory.reduce((n, i) => n + (itemPattern(op.fill).test(i.name) ? i.count : 0), 0);
+    const got = held + taken.reduce((n, t) => n + t.amount, 0);
+    const note = () => {
+        const full = taken.length < wanted.length ? 'no free inventory slot' : 'bank held none';
+        if (got < op.count) noteUpToShort(ctx, { item: op.fill.best, count: op.count }, got, full);
+    };
+    if (!moves.length) return nothingToSend(`${said}: ${held} held, none taken`, note);
+    return {
+        names: taken.map(t => t.item.toLowerCase()),
+        moves,
+        *finish(results) {
+            const failed = results.find(r => !r.ok);
+            if (failed) return `${said} failed (${failed.reason}): ${failed.message}`;
+            yield* log(`${said}: ${taken.map(t => `${t.item} x${t.amount}`).join(', ')}`);
+            note();
             return null;
         },
     };
@@ -511,7 +566,14 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
         const op = ops[index]!;
         if (op.kind === 'kit') break;
         // Before it is planned: what an earlier one deposits is not listed in the bank yet, so it would be skipped.
-        const reads = op.kind === 'best' ? tiers(rivals(op.intent)) : op.kind === 'depositAllExcept' ? [] : [op.item];
+        const reads =
+            op.kind === 'best'
+                ? tiers(rivals(op.intent))
+                : op.kind === 'fill'
+                  ? tiers(op.fill)
+                  : op.kind === 'depositAllExcept'
+                    ? []
+                    : [op.item];
         if (reads.some(n => touched.has(n.toLowerCase()))) break;
         const planned =
             op.kind === 'deposit'
@@ -520,7 +582,9 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
                   ? planDepositAllExcept(ctx, op, view)
                   : op.kind === 'best'
                     ? planBest(ctx, op, view)
-                    : planWithdraw(ctx, index, op, view);
+                    : op.kind === 'fill'
+                      ? planFill(ctx, op, view)
+                      : planWithdraw(ctx, index, op, view);
         if (typeof planned === 'string') return index === first ? { round, failure: planned } : { round };
         if (planned.names.some(n => touched.has(n))) break;
         for (const n of planned.names) touched.add(n);
@@ -753,13 +817,13 @@ export default defineTask({
             Math.max(Math.abs(walkOut.x - area.x), Math.abs(walkOut.z - area.z)) > WALK_OUT_MAX_TILES
         )
             return `\`walkOut\` is more than ${WALK_OUT_MAX_TILES} tiles from \`area\``;
-        if (withdrawals.some(w => !isIntent(w) && w.fillTo && !w.upTo))
+        if (withdrawals.some(w => 'fillTo' in w && w.fillTo && !w.upTo))
             return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
         const unobtainable = ctx.params.wear.find(
             name =>
                 !holds(s, name) &&
-                !withdrawals.some(w => itemPattern(isIntent(w) ? w : w.item).test(name)) &&
+                !withdrawals.some(w => itemPattern(isIntent(w) ? w : 'fill' in w ? w.fill : w.item).test(name)) &&
                 !kit.some(k => (isIntent(k.item) ? itemPattern(k.item) : matcher(k.item)).test(name)),
         );
         if (unobtainable) return `\`wear\` ${unobtainable} is not worn, not held and not withdrawn`;

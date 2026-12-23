@@ -1,4 +1,5 @@
 // Holy Grail picks its step by the stage its journal shows (lib/quest-stage.ts), not by the items held.
+import { type ItemSpec, pattern } from '../../lib/intents';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,13 +38,13 @@ interface World {
 const view = (w: World): PlanView => {
     const { tab = 'started', text, age = 0, last, pack = {}, worn = [], at = [2757, 3500] } = w;
     const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43, ran = [], hp = 48 } = w;
-    const count = (n: string | RegExp) =>
+    const count = (n: ItemSpec) =>
         Object.entries(pack)
-            .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
+            .filter(([k]) => pattern(n).test(k))
             .reduce((a, [, c]) => a + c, 0);
     return {
         inv: count,
-        held: (n: string | RegExp) => count(n) > 0,
+        held: (n: ItemSpec) => count(n) > 0,
         quest: () => tab,
         questStarted: () => tab === 'started',
         questDone: () => tab === 'done',

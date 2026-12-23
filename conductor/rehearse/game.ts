@@ -19,6 +19,7 @@ import {
     type Stock,
     tiers,
     toKeep,
+    toFill,
     toTake,
     toWield,
 } from '../lib/intents';
@@ -1244,6 +1245,10 @@ export class Game {
         for (const w of p.withdraw ?? []) {
             if (isIntent(w)) {
                 fetchBest(w);
+                continue;
+            }
+            if (w.fill) {
+                for (const { item, count: n } of toFill(w, this.stock())) fetch(name => same(name, item), n);
                 continue;
             }
             const short = w.fillTo

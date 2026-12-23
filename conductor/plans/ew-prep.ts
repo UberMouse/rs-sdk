@@ -2,11 +2,12 @@
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
 // The key to the workshop is cut with the wielded weapon in the quest plan, so no knife is bought.
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { bankAt, buy, one, orShark, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import { BLADE, SLASHES } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
@@ -39,10 +40,10 @@ const PACK = [
 const crowded = (v: PlanView) =>
     v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal') + SPARE;
 /** A deposit of an item not held fails, so only the food held is named. */
-const FOODS = ['Swordfish', 'Shark'];
+const FOODS = tiers(PLAIN_FOOD);
 /** The bank has something to take out of the pack; with nothing, a second visit would change nothing and end the plan. */
 const slimmable = (v: PlanView) =>
-    FOODS.reduce((n, item) => n + v.inv(item), 0) > CROWDED_FOOD ||
+    v.inv(PLAIN_FOOD) > CROWDED_FOOD ||
     v.state.inventory.some(i => !FOODS.includes(i.name) && !PACK.some(p => p.toLowerCase() === i.name.toLowerCase()));
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
@@ -58,13 +59,9 @@ export default definePlan({
     description: `Elemental Workshop prep: hammer, needle, thread and ${COAL_WANTED} coal`,
     until: ewPrepDone,
     progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),
-    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks or swordfish are for the walk to Seers' Village,
+    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the food is for the walk to Seers' Village,
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
-    kit: [
-        { item: PICKAXE },
-        { item: 'Coins', count: 20 },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
-    ],
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 20 }, { item: PLAIN_FOOD, count: 10 }],
     phases: [
         // A death takes the weapon that cuts the key. The tutorial's sword is as good, where it is still banked.
         bankAt(
@@ -100,7 +97,7 @@ export default definePlan({
                 area: seersBank,
                 depositAllExcept: PACK,
                 deposit: FOODS.filter(item => v.inv(item) > 0).map(item => ({ item })),
-                withdraw: orShark('Swordfish', CROWDED_FOOD),
+                withdraw: [{ fill: PLAIN_FOOD, count: CROWDED_FOOD }],
             }),
             {
                 name: 'make-room',

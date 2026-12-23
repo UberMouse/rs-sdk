@@ -6,10 +6,7 @@ import { simulate } from '../simulate';
 import { world } from '../world';
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import { FISH as ALL_FISH } from '../../lib/food';
 import plan from '../../plans/eadgars-ruse';
-
-const FISH: readonly string[] = ALL_FISH;
 
 interface Opts {
     x: number;
@@ -259,7 +256,7 @@ describe('eadgars-ruse errand faults', () => {
 describe('eadgars-ruse supplies after a restart', () => {
     interface Supplies {
         depositAllExcept: string[];
-        withdraw: { item: string; count: number; upTo?: boolean; fillTo?: unknown }[];
+        withdraw: { item: string; count: number; upTo?: boolean; fillTo?: unknown; fill?: unknown }[];
     }
     const params = (held: Record<string, number> = {}, banked: Record<string, number> = {}) => {
         const p = phase('supplies').params as (v: PlanView) => Supplies;
@@ -280,7 +277,8 @@ describe('eadgars-ruse supplies after a restart', () => {
         const ends = { 'Drunk parrot': 1, 'Vial of water': 1, Grain: 10, 'Raw chicken': 5 };
         const { withdraw } = params({ 'Pestle and mortar': 1, Tinderbox: 1 }, ends);
         const stacks = /rune$|^Coins$/;
-        const fish = withdraw.filter(w => FISH.includes(w.item));
+        const fish = withdraw.filter(w => w.fill);
+        expect(fish.map(w => w.count)).toEqual([3]);
         const slots = withdraw
             .filter(w => !fish.includes(w) && !['Ranarr weed', 'Unfinished potion', 'Troll potion'].includes(w.item))
             .reduce((n, w) => n + (stacks.test(w.item) ? 1 : w.count), 2 + 3);
@@ -292,7 +290,7 @@ describe('eadgars-ruse supplies after a restart', () => {
     });
 
     test('every take only tops up what is held', () => {
-        expect(params().withdraw.filter(w => !w.upTo || !w.fillTo)).toEqual([]);
+        expect(params().withdraw.filter(w => !w.fill && (!w.upTo || !w.fillTo))).toEqual([]);
     });
 
     test('what an errand has made or been given is kept in the pack', () => {

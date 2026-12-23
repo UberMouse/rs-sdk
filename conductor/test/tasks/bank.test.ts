@@ -978,6 +978,37 @@ describe('bank: an intent', () => {
         );
         expect(r.result.inventoryDelta).toEqual({ 'Amulet of accuracy': -1, 'Amulet of power': 1 });
     });
+    describe('filled up to a count', () => {
+        const fish = bankReact([
+            { name: 'Shark', count: 2, id: 385 },
+            { name: 'Trout', count: 20, id: 333 },
+        ]);
+        const fill = { best: 'food', where: { sure: { min: 7 } } };
+        test('several kinds, the best first, what is held counted', async () => {
+            const w = standing.inv('Trout', 1, { id: 333 });
+            const r = await atBank({ withdraw: [{ fill, count: 5 }] }, w, fish);
+            expect(r.result.status).toBe('done');
+            expect(r.result.inventoryDelta).toEqual({ Shark: 2, Trout: 2 });
+        });
+        test('after a deposit of the same food, of what is banked then', async () => {
+            const w = standing.inv('Trout', 9, { id: 333 }).inv('Logs', 19);
+            const r = await atBank({ depositAllExcept: [], withdraw: [{ fill, count: 5 }] }, w, fish);
+            expect(r.result.inventoryDelta).toEqual({ Logs: -19, Trout: -6, Shark: 2 });
+        });
+        test('as many as the pack has room for, and the bank has: short is said, not failed', async () => {
+            const full = await atBank({ withdraw: [{ fill, count: 5 }] }, standing.inv('Logs', 25), fish);
+            expect(full.result.inventoryDelta).toEqual({ Shark: 2, Trout: 1 });
+            expect(full.result.reason).toContain('food 3/5');
+            const none = await atBank({ withdraw: [{ fill, count: 5 }] }, standing, bankReact([]));
+            expect(none.result.status).toBe('done');
+            expect(none.result.reason).toContain('food skipped (bank held none)');
+        });
+        test('what is left for later stays', async () => {
+            const leave = [{ item: 'Trout', count: 18 }];
+            const r = await atBank({ withdraw: [{ fill, count: 9, leave }] }, standing, fish);
+            expect(r.result.inventoryDelta).toEqual({ Shark: 2, Trout: 2 });
+        });
+    });
     test('as a kit entry it takes the best, whatever the stock of the others', async () => {
         const stocked = bankReact([
             { name: 'Bronze axe', count: 7, id: IDS['Bronze axe'] },
