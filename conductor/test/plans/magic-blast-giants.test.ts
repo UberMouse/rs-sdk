@@ -4,7 +4,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { leastFood } from '../../lib/food';
 import { countItems } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
-import type { EndedRun } from '../../lib/plan/rails';
+import type { EndedRun } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import plan, { AWAIT_LIMIT, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
@@ -155,7 +155,7 @@ describe('magic-blast-giants', () => {
 
     test('a rare rune over its cap is not asked for again: each ask buys one at that price', () => {
         const counted = phase('buy-death').counts!(
-            { result: { reason: 'finish: short: Death rune 1 of 95 (price)' } } as unknown as EndedRun,
+            { reason: 'finish: short: Death rune 1 of 95 (price)' } as unknown as EndedRun,
             view({}, 1, counter),
         );
         const later = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 3 }, counted };

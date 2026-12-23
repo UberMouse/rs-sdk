@@ -178,7 +178,7 @@ const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: 
                 shopping(v) && short(v) > 0 && v.coins > 0 && v.count(asked(v)) === 0 && v.count(`${name}:dear`) === 0,
             // The shop buys one before it knows the price: a shelf over the cap is not asked again, as a rare rune
             // comes back too slowly for its price to fall in this run.
-            counts: ({ result }, v) => [asked(v), ...(result.reason.includes('(price)') ? [`${name}:dear`] : [])],
+            counts: ({ reason }, v) => [asked(v), ...(reason.includes('(price)') ? [`${name}:dear`] : [])],
             ...F(BUY_FAILS),
         },
     );
