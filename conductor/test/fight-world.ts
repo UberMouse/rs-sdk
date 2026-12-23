@@ -15,12 +15,18 @@ export interface Foe extends Tile {
     hp: number;
     /** What it leaves on its tile. */
     drop?: string[];
+    /** Only its item kills it: at 0 HP it heals 1 (rockslug.rs2). */
+    finisher?: string;
     /** Turns on the bot once no other monster it fought is alive, and stays on it. */
     aggressive?: boolean;
     /** From this tick on another player fights it, and the server refuses the bot. */
     takenAt?: number;
 }
 export interface FightOptions {
+    /** What the monsters are (default Chicken). */
+    name?: string;
+    /** Damage of the bot's swings (default 1). */
+    damage?: number;
     /** The bot's HP on each tick, until it eats (10 from then on). */
     hp?: (tick: number) => number;
     /** What the bot carries. */
@@ -37,13 +43,22 @@ const SWING_TICKS = 4;
 const RUN_TILES = 2;
 const DEATH_TICKS = 3;
 const FULL_HP = 10;
+/** At or under it a `finisher` item kills. */
+const FINISH_HP = 4;
 const DRAIN_TICKS = 5;
 /** Ticks an eat puts the next swing off (consume.rs2). */
 const EAT_DELAY = 3;
 const PACKETS_PER_TICK = 5;
 const FOOD = 'Lobster';
 export const BONES = 'Big bones';
-const IDS: Record<string, number> = { Feather: 314, Herb: 2485, [BONES]: 532, [FOOD]: 379, Vial: 229 };
+const IDS: Record<string, number> = {
+    Feather: 314,
+    Herb: 2485,
+    [BONES]: 532,
+    [FOOD]: 379,
+    Vial: 229,
+    'Bag of salt': 4161,
+};
 
 export class FightDriver extends TimelineDriver {
     /** Every swing of the bot. */
@@ -147,6 +162,15 @@ export class FightDriver extends TimelineDriver {
             const item = this.ground.find(g => g.x === a.x && g.z === a.z && IDS[g.name] === a.itemId);
             this.target = item ? { item } : null;
         }
+        if (a.type === 'useItemOnNpc') {
+            const foe = this.foes.find(f => f.index === a.npcIndex && f.deadAt === null);
+            const item = this.shown.inventory.find(i => i.slot === a.itemSlot)?.name;
+            this.target = null;
+            if (!foe || !item || foe.finisher !== item || foe.hp > FINISH_HP || chebyshev(this.at, foe) > 1) return;
+            this.pack.splice(this.pack.indexOf(item), 1);
+            this.said.push({ tick: t, text: 'The rockslug shrivels up and dies.' });
+            this.kill(foe, t);
+        }
         if (a.type !== 'useInventoryItem' && a.type !== 'dropItem') return;
         // Every op on a held item clears the interaction (OpHeldHandler.ts).
         this.target = null;
@@ -171,12 +195,18 @@ export class FightDriver extends TimelineDriver {
             this.splat = f.index;
             f.hp = Math.max(0, f.hp - f.pending);
             f.pending = 0;
-            if (f.hp > 0) return;
-            f.deadAt = t;
-            this.lockedAt = t;
-            if (this.fight.slayer) this.credits.push(t + 1 + (this.fight.slayer.late ?? 0));
+            if (f.hp === 0 && !f.finisher) this.kill(f, t);
+        } else if (f.deadAt === null && f.hp === 0) {
+            f.hp = 1;
         } else if (f.deadAt !== null && t === f.deadAt + DEATH_TICKS)
             for (const name of f.drop ?? []) this.ground.push({ name, x: f.x, z: f.z });
+    }
+
+    private kill(f: FightDriver['foes'][number], t: number): void {
+        f.hp = 0;
+        f.deadAt = t;
+        this.lockedAt = t;
+        if (this.fight.slayer) this.credits.push(t + 1 + (this.fight.slayer.late ?? 0));
     }
 
     private act(t: number): void {
@@ -206,8 +236,8 @@ export class FightDriver extends TimelineDriver {
         if (chebyshev(this.at, foe) > 1 || t < this.ready) return;
         this.swings.push({ tick: t, index: foe.index });
         this.ready = t + SWING_TICKS;
-        foe.pending = 1;
-        this.xp += 4;
+        foe.pending = this.fight.damage ?? 1;
+        this.xp += foe.pending * 4;
     }
 
     private run(to: Tile, within: number): void {
@@ -231,7 +261,7 @@ export class FightDriver extends TimelineDriver {
             if (f.deadAt !== null && t >= f.deadAt + DEATH_TICKS) continue;
             const attacking = f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null);
             const inCombat = attacking || (f.takenAt !== undefined && t >= f.takenAt);
-            w = w.npc('Chicken', f.x, f.z, {
+            w = w.npc(this.fight.name ?? 'Chicken', f.x, f.z, {
                 index: f.index,
                 options: ['Attack'],
                 hp: f.hp,

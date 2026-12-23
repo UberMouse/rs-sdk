@@ -9,6 +9,7 @@ import { chebyshev, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import {
     type CombatParams,
     type Ctx,
+    finisherFor,
     type GroundWatch,
     KILL_LOOT_WINDOW_TICKS,
     LOOT_NEAR_TILES,
@@ -85,6 +86,9 @@ function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: strin
 /** Ground items within this many tiles of the player are certainly in the client's scan (radius 15): out of view means gone. */
 const SCAN_SURE_TILES = 10;
 
+/** At 0 HP and dying: a monster that only its item kills (`finisher`) shows 0, heals and fights on; it is dead once it is gone. */
+const killed = (n: NearbyNpc) => npcDead(n) && !finisherFor(n.name);
+
 /** Adds a kill site, first dropping the ones past the kill window. */
 function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>) {
     w.sites = w.sites.filter(s => state.tick - s.tick <= KILL_LOOT_WINDOW_TICKS);
@@ -109,7 +113,7 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
 export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const w = ctx.memory.ground;
     const e = w.engaged;
-    if (e && !state.nearbyNpcs.some(n => sameNpc(n, e) && !npcDead(n))) {
+    if (e && !state.nearbyNpcs.some(n => sameNpc(n, e) && !killed(n))) {
         addSite(w, state, e);
         w.lastKill = { ...e, tick: state.tick };
         w.engaged = null;
@@ -126,7 +130,7 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const p = state.player;
     if (p && fighting(state) && p.combat.targetType === 'npc') {
         const npc = state.nearbyNpcs.find(n => n.index === p.combat.targetIndex);
-        if (npc && !npcDead(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
+        if (npc && !killed(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
     }
     const entries = new Map<string, { count: number; entries: number }>();
     for (const i of state.groundItems) {

@@ -269,6 +269,22 @@ describe('combat: lootInGap', () => {
         expect(driver.refused).toBe(0);
     });
 
+    // It shows 0 HP, heals to 1 and lives on: not a kill to wait a drop out for, which would pass the salt by at every swing.
+    for (const lootInGap of [true, false])
+        test(`a rockslug hit to 0 HP by every swing gets its salt (lootInGap ${lootInGap})`, async () => {
+            const foes = [first({ hp: 9, finisher: 'Bag of salt' }), next(2, { hp: 9, finisher: 'Bag of salt' })];
+            const { driver, result } = await run(foes, {
+                name: 'Rockslug',
+                damage: 9,
+                pack: Array<string>(3).fill('Bag of salt'),
+                params: { ...SLAYER, target: 'Rockslug', finisher: true, lootInGap },
+                slayer: { left: 2 },
+                ticks: 100,
+            });
+            expect(result.code).toBe('task-complete');
+            expect(driver.swings.length).toBeLessThanOrEqual(6);
+        });
+
     test('the last of `kills` waits for its drop', async () => {
         const { driver, result } = await run([first({ drop: ['Feather'] }), next(3)], { params: { kills: 1 } });
         expect(result.code).toBe('kills');
