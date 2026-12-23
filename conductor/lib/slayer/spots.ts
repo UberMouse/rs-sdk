@@ -1244,6 +1244,11 @@ export const HERBLORE_LOOT: readonly string[] = [
     'Eye of newt',
 ];
 /**
+ * Kinds that drop only coins and runes the route has no later use for (test/routes-ironman-ledger.test.ts counts on none of the
+ * block's; c6fresh1 maxed with 48,525 coins and 4,907 Fire runes left): taken as `lootNear`, so no kill is waited out for them.
+ */
+const SPARE_LOOT_KINDS: readonly string[] = ['pyrefiends', 'jellies', 'bloodveld'];
+/**
  * The gem table every monster shares gives one on the surface only, about once in 1,000 kills (underground a Chaos talisman:
  * drop tables/scripts/shared_droptables.rs2 randomjewel). It opens the Nature altar.
  */
@@ -1272,13 +1277,14 @@ export const slayerLoot = (
     const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
     const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
     // A fight waits for the drop of a kill for `loot`, never for `lootNear`: a kind with nothing else to take is not held up.
+    const waits = listed.length > 0 && !SPARE_LOOT_KINDS.includes(key);
     const near = [
         ...(herblore < 99 && ASH_KINDS.includes(key) ? ['Ashes'] : []),
-        ...(listed.length === 0 ? talisman : []),
+        ...(waits ? [] : [...listed, ...talisman]),
         ...RUNECRAFT_LOOT,
     ];
     return {
-        loot: listed.length === 0 ? [] : [...listed, ...talisman],
+        loot: waits ? [...listed, ...talisman] : [],
         lootNear: near,
         ...(listed.includes('Herb') && { lootMakeRoom: 'eat' as const }),
     };

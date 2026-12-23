@@ -2644,11 +2644,22 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         });
         expect(lootOf('cockatrice', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
-        // No herb in the table: a full pack leaves coins and runes.
+        // Coins and runes nothing later needs: no kill is waited out for them.
         expect(lootOf('pyrefiends', 80)).toEqual({
-            loot: SLAYER_LOOT.pyrefiends!,
+            loot: [],
+            lootNear: ['Ashes', ...SLAYER_LOOT.pyrefiends!, ...RUNECRAFT_LOOT],
+        });
+        expect(lootOf('jellies', 99)).toEqual({ loot: [], lootNear: [...SLAYER_LOOT.jellies!, ...RUNECRAFT_LOOT] });
+        // No herb in the table: a full pack leaves coins and runes.
+        expect(lootOf('greater demons', 80)).toEqual({
+            loot: SLAYER_LOOT['greater demons']!,
             lootNear: ['Ashes', ...RUNECRAFT_LOOT],
         });
+        // Nor do they hold a herb or a root: for those a kill is waited out.
+        for (const k of ['pyrefiends', 'jellies', 'bloodveld']) {
+            expect(lootOf(k, 1).loot).toEqual([]);
+            for (const i of SLAYER_LOOT[k]!) expect(i).toMatch(/^Coins$| rune$/);
+        }
         // Ashes: from beside the bot and with a slot free only, and none once Herblore is 99.
         expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes', ...RUNECRAFT_LOOT] });
         expect(lootOf('lesser demons', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
