@@ -108,7 +108,7 @@ describe('ghast-prayer', () => {
     });
 
     test('can hunt with all of its kit held or known to be banked, and not on an unread bank', () => {
-        const kit = { 'Druid pouch': 19, 'Silver sickle(b)': 1, [SWORD]: 1, Tuna: FOOD_HELD };
+        const kit = { 'Druid pouch': 19, 'Silver sickle(b)': 1, [SWORD]: 1 };
         const bare = { items: [], food: {} };
         expect(canHunt(view({ ...bare, banked: kit }))).toBe(true);
         expect(canHunt(view({ items: ['Druid pouch', 'Silver sickle(b)', SWORD] }))).toBe(true);

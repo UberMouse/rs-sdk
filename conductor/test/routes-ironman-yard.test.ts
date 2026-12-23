@@ -3,14 +3,18 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from '../lib/env';
 import { definePlan, phase, type PlanResult } from '../lib/plan';
-import { defineRoute, type LegRun, routeView, runRoute } from '../lib/route';
-import { loadRoute } from '../lib/run-cli';
+import { defineRoute, type LegRun, type LegSpec, routeView, runRoute, taskLegPlan } from '../lib/route';
+import { waitsFor } from '../lib/route-needs';
+import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { xpForLevel } from '../lib/xp';
+import { ghastHp } from '../plans/ghast-food';
 import wait from '../tasks/wait';
 import { world } from './world';
 
 const { def } = await loadRoute('ironman', REPO_ROOT);
 const YARD = 'bone-yard-prayer';
 const GHASTS = 'ghast-prayer';
+const { plans } = await loadRoutePlans(def, REPO_ROOT);
 const legs = def.legs.filter(l => [YARD, GHASTS].includes(l.name));
 
 const result = (over: Partial<PlanResult>): PlanResult => ({
@@ -88,6 +92,46 @@ describe('the Bone Yard leg', () => {
     });
     test('out of work for no reason the plan knows stops the route', async () => {
         expect((await play(idle())).stop).toMatchObject({ kind: 'leg-incomplete', leg: YARD });
+    });
+});
+
+test('put off, the yard leaves the ghasts to be played; Slayer, whose bones come first, does not', () => {
+    const [yard, ghasts] = legs;
+    const sources = {
+        plan: (l: LegSpec) => plans.get(l)?.def ?? taskLegPlan(l),
+        source: (l: LegSpec) => plans.get(l)?.source,
+    };
+    const slayer = def.legs.find(l => l.name === 'slayer-99')!;
+    expect(waitsFor(ghasts!, yard!, sources) ?? []).toEqual([]);
+    expect(waitsFor(ghasts!, slayer, sources)?.length).toBeGreaterThan(0);
+});
+
+const seen = (bank: Record<string, number>, herblore: number, prayer = 92) =>
+    routeView(
+        world()
+            .player({ at: { x: 3094, z: 3492 } })
+            .skill('Prayer', prayer, xpForLevel(prayer))
+            .skill('Herblore', herblore)
+            .build(),
+        new Map(Object.entries(bank)),
+    );
+
+describe('the fish of the hunt', () => {
+    const food = legs[1]!.prep!.find(p => p.name === 'ghast-food')!;
+    test('kebabs and small fish do not count, whether Herblore still wants its own or is done', () => {
+        for (const herblore of [93, 99]) {
+            for (const bank of [{ Kebab: 200 }, { Kebab: 200, Tuna: 5 }, { Salmon: 100 }, { Trout: 100 }])
+                expect(food.until(seen({ Coins: 100, ...bank }, herblore))).toBe(false);
+            expect(food.until(seen({ Coins: 100, Tuna: 60 }, herblore))).toBe(true);
+        }
+    });
+    test('the plan that fetches them stops where the prep is met, and wants fewer near 99', () => {
+        const plan = plans.get(food)!.def;
+        const short = seen({ Coins: 100, Tuna: 40 }, 99);
+        expect([plan.until!(short), food.until(short)]).toEqual([false, false]);
+        const met = seen({ Coins: 100, Tuna: Math.ceil(ghastHp(short) / 10) }, 99);
+        expect([plan.until!(met), food.until(met)]).toEqual([true, true]);
+        expect(ghastHp(seen({}, 99, 98))).toBeLessThan(ghastHp(short));
     });
 });
 

@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99, and then the Bone Yard, which tops Prayer up, or the ghasts where other players have the
 // yard. Chaeldar takes combat 70 and Lost City; the parts before give combat 120 or more.
+import { ghastHp } from '@conductor/plans/ghast-food';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
@@ -34,6 +35,7 @@ import {
     SLAYER_VISIT_LAWS,
     slayerDone,
     slayerHp,
+    GOUTWEED_EATEN,
 } from '@conductor/plans/lib/ironman';
 import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
@@ -251,6 +253,7 @@ export default defineRoute({
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
             prep: [...outOfDungeon(v => prayerDone(v) || atGhasts(v)), YARD_FOOD],
             restartsOnDeath: 3,
+            onlySaves: true, // put off, it leaves the ghasts to be played
             until: prayerDone,
             // other players take the bones: ghast-prayer does the rest
             deadEnds: ['crowded'],
@@ -259,12 +262,21 @@ export default defineRoute({
             maxTicks: 70_000,
         },
         // Met, but where other players had the Bone Yard. A restart in the middle of it asks the yard's plan first, which ends at once
-        // while it still holds the yard for crowded (lib/pace.ts CROWD_KEPT_MS), and tries the yard again after.
+        // while it still holds the yard for crowded (lib/pace.ts CROWD_KEPT_MS), and tries the yard again after. A death costs the pouch,
+        // which nobody gives again; the plan takes one of its charges with it and leaves the rest banked, so it is started again.
         {
             name: 'ghast-prayer',
             plan: 'ghast-prayer',
             spends: 30, // the Harpoon
-            prep: [YARD_FOOD],
+            prep: [
+                {
+                    name: 'ghast-food',
+                    plan: 'ghast-food',
+                    until: v => prayerDone(v) || ownedHp(v, GOUTWEED_EATEN) >= ghastHp(v),
+                    maxTicks: 6_000,
+                },
+            ],
+            restartsOnDeath: 2,
             until: prayerDone,
             maxTicks: 35_000, // 17,042 measured from Prayer 92
         },

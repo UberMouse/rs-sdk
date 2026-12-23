@@ -350,6 +350,22 @@ describe('over a restart', () => {
         expect(ended(SPAWNS - 1, {})).toBeUndefined();
     });
 
+    test('an end that says by itself that others have the spot is a crowd, a run that never got there included', () => {
+        for (const code of ['attacked', 'died', 'no-bones', undefined]) {
+            let kept = NO_PACE;
+            const m = paceMemory(NO_PACE, r => (kept = structuredClone(r)));
+            m.begin({ ...SPEC, crowdedBy: ['attacked', 'died'] });
+            m.end({ status: 'failed', ...(code && { code }), xpGained: { [SPEC.skill]: 500 } });
+            const crowd = code === 'attacked' || code === 'died';
+            expect(m.crowd(SPEC.key)?.measured).toBe(crowd ? 0 : undefined);
+            expect(Object.keys(kept.crowds)).toEqual(crowd ? [SPEC.key] : []);
+        }
+        const m = paceMemory();
+        m.begin(SPEC);
+        m.end({ status: 'failed', code: 'died', xpGained: {} });
+        expect(m.crowd(SPEC.key)).toBeUndefined();
+    });
+
     const held = definePlan({
         name: 'held',
         phases: [phase(waitTask, { ticks: 400 }, { name: 'fight', pace: () => SPEC, until: v => !!v.outpaced(SPEC) })],

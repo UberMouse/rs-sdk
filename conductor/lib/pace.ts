@@ -40,6 +40,8 @@ export interface PaceSpec {
     target?: string;
     /** When the spot is `slow`; default WINDOW_TICKS, LOST_TICKS and OTHERS_SHARE, a Slayer reroll's. */
     gate?: SlowGate;
+    /** Codes of a phase run's end that say by themselves that others have the spot (an attack by a player): kept as a crowd that left no pay. */
+    crowdedBy?: readonly string[];
     /** Where the work is; ticks outside it (the way in, a bank trip) do not count. */
     area: Area;
 }
@@ -171,7 +173,7 @@ export interface PaceMemory {
     /** A phase run starts, with what it is held to (undefined: nothing is measured until the next). */
     begin(spec: PaceSpec | undefined): void;
     /** The phase run is over. One that failed without any of the pay at a spot wholly taken found a crowd, though it did not wait TAKEN_TICKS. */
-    end(result: { status: string; xpGained: Readonly<Record<string, number>> }): void;
+    end(result: { status: string; code?: string; xpGained: Readonly<Record<string, number>> }): void;
     observe(s: BotWorldState): BotWorldState;
     seen(key: string): PaceSeen | undefined;
     /** The spot was found hopeless, in this job or one before it, and not too long ago. */
@@ -237,7 +239,12 @@ export function paceMemory(
             last = undefined;
             counted = false;
         },
-        end({ status, xpGained }) {
+        end({ status, code, xpGained }) {
+            if (spec && code !== undefined && spec.crowdedBy?.includes(code)) {
+                const none = { ticks: 0, taken: 0 };
+                record.crowds[spec.key] = { ...takenVerdict(spec, none), others: 0, at: clock() };
+                onChange(record);
+            }
             // Counted there by this run: the ticks an earlier one left say nothing of a run that failed on the way.
             const quiet = spec && counted ? record.spots[spec.key]?.quiet : undefined;
             if (spec && quiet && status === 'failed' && !xpGained[spec.skill] && wasTaken(quiet, SLICE_TICKS)) {

@@ -1,7 +1,7 @@
 // The bone-yard-prayer plan: the way out of the swamp (the worn gear needs pack room before it comes off), and the yard left
 // to other players who take its bones.
 import { describe, expect, test } from 'bun:test';
-import type { Crowd } from '../../lib/pace';
+import type { Crowd, PaceRecord } from '../../lib/pace';
 import { type Fill, toFill } from '../../lib/intents';
 import { planParams, type PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
@@ -22,6 +22,7 @@ function view({ free = 20, worn = 6 } = {}): PlanView {
         inv: () => 0,
         outpaced: () => undefined,
         count: () => 0,
+        runs: () => 0,
     } as unknown as PlanView;
 }
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
@@ -82,9 +83,10 @@ const seen = (o: { left?: number; crowd?: Crowd; counts?: Record<string, number>
         free: 25,
         questDone: () => true,
         // an intent stands for the weapon or the food here
-        bank: (i: unknown) => (typeof i === 'string' ? (kit[i] ?? 0) : (kit['Dragon dagger'] ?? 0) && (kit.Tuna ?? 0)),
+        bank: (i: unknown) => (typeof i === 'string' ? (kit[i] ?? 0) : (kit['Dragon dagger'] ?? 0)),
         outpaced: () => o.crowd,
         count: (name: string) => o.counts?.[name] ?? 0,
+        runs: () => 0,
     } as unknown as PlanView;
 };
 /** The plan played from the yard, where no bone lies for the bot; `rival` stands in view all along. */
@@ -97,6 +99,25 @@ const play = (o: { rival: boolean; bank: Record<string, number>; ticks: number }
         stops: [{ kind: 'ticks', ticks: o.ticks }],
     });
 };
+
+/** A pace record with the yard found crowded. */
+const store = (measured?: number) => {
+    const kept = {
+        spots: {},
+        crowds: measured === undefined ? {} : { 'bone-yard': crowdOf(measured) },
+    } as PaceRecord;
+    for (const c of Object.values(kept.crowds)) c.at = Date.now();
+    const written: PaceRecord[] = [];
+    return { written, pace: { kept: () => kept, write: (r: PaceRecord) => written.push(structuredClone(r)) } };
+};
+const replay = (o: Partial<Parameters<typeof simulatePlan>[1]>) =>
+    simulatePlan(plan, {
+        timeline: bot().series(1),
+        react: walking(),
+        bank: new Map(Object.entries(KIT)),
+        stops: [{ kind: 'ticks', ticks: 3000 }],
+        ...o,
+    });
 
 describe('the yard with other players in it', () => {
     const bones = plan.phases.find(p => p.name === 'bones')!;
@@ -114,18 +135,21 @@ describe('the yard with other players in it', () => {
         expect(leaves(seen({ crowd: crowdOf(12.1), left: 12_000 }))).toEqual([false, false]);
         expect(leaves(seen({ crowd: crowdOf(12.1), left: 14_000 }))).toEqual([true, true]);
     });
-    test('left at once with no bone at all, and at the second attack', () => {
-        expect(leaves(seen({ counts: { 'no-bones': 1 } }))).toEqual([true, true]);
-        expect(leaves(seen({ counts: { attacked: 1 } }))).toEqual([false, false]);
-        expect(leaves(seen({ counts: { attacked: 2 } }))).toEqual([true, true]);
-        expect(bones.counts!({ code: 'no-bones' } as never, seen())).toEqual(['no-bones']);
-        expect(bones.counts!({ code: 'low-hp' } as never, seen())).toEqual([]);
+    test('left once a run of it was ended for the crowd, whatever is measured after', () => {
+        expect(leaves(seen({ counts: { left: 1 } }))).toEqual([true, true]);
+        expect(leaves(seen({ counts: { 'no-bones': 1, attacked: 1 } }))).toEqual([false, false]);
+        expect(bones.counts!({ status: 'done' } as never, seen())).toEqual(['left']);
+        expect(bones.counts!({ status: 'done', code: 'low-hp' } as never, seen())).toEqual([]);
+        expect(bones.counts!({ status: 'failed', code: 'no-bones' } as never, seen())).toEqual(['no-bones']);
+        expect(bones.counts!({ status: 'failed' } as never, seen())).toEqual(['fault']);
     });
     test('an account that cannot hunt the ghasts stays, however slow the yard', () => {
-        for (const missing of Object.keys(KIT)) {
+        for (const missing of Object.keys(KIT).filter(i => i !== 'Tuna')) {
             const kit = { ...KIT, [missing]: 0 };
             expect(leaves(seen({ crowd: crowdOf(3), kit }))).toEqual([false, false]);
         }
+        // the fish are fetched on the way (plan ghast-food)
+        expect(leaves(seen({ crowd: crowdOf(3), kit: { ...KIT, Tuna: 0, Kebab: 200 } }))).toEqual([true, true]);
     });
     test('still in the Wilderness it walks out, and out of it the plan ends in the dead end', () => {
         const crowd = crowdOf(5);
@@ -135,7 +159,7 @@ describe('the yard with other players in it', () => {
         expect(picked(out)).toBe('dead-end');
     });
 
-    test('a rival who takes every bone: the plan leaves after 300 ticks and says why, for the route to go on', async () => {
+    test('a rival who takes every bone: the plan leaves and says why, for the route to go on', async () => {
         const { result, runs } = await play({ rival: true, bank: KIT, ticks: 3000 });
         expect(result).toMatchObject({ ranOut: true, deadEnd: 'crowded' });
         expect(runs[0]).toMatchObject({ phase: 'bones' });
@@ -179,6 +203,80 @@ describe('the yard with other players in it', () => {
         const { result, runs } = await play({ rival: false, bank: { ...KIT, 'Druid pouch': 0 }, ticks: 3500 });
         expect(result).toMatchObject({ status: 'done' });
         expect(runs.length).toBeGreaterThan(2);
-        expect(new Set(runs.map(r => r.phase))).toEqual(new Set(['bones']));
+        expect(new Set(runs.map(r => r.phase))).toEqual(new Set(['bones', 'wait-out']));
     }, 20_000);
+    test('a restart in the yard with the crowd on record walks out to Edgeville, then ends', async () => {
+        const { result, runs } = await replay({ pace: store(5).pace });
+        expect(runs.map(r => r.result.status)).toEqual(runs.map(() => 'done'));
+        expect([...new Set(runs.map(r => r.phase))]).toEqual(['walk-out', 'dead-end']);
+        expect(result).toMatchObject({ ranOut: true, deadEnd: 'crowded' });
+        expect(result.finalPos!.z).toBeLessThan(3520);
+    });
+    test('a death there is a crowd on record: the leg started again ends at once', async () => {
+        const w = bot().build();
+        const dead = bot()
+            .player({ at: { x: 3222, z: 3218 } })
+            .message('Oh dear you are dead!')
+            .build();
+        const first = store();
+        const died = await replay({
+            pace: first.pace,
+            timeline: [...bot().series(20), { ...dead, player: { ...dead.player!, respawnCount: 1 } }].map((x, i) => ({
+                ...x,
+                tick: w.tick + i,
+            })),
+        });
+        expect(died.result.code).toBe('died');
+        const kept = first.written.at(-1)!;
+        expect(kept.crowds['bone-yard']).toMatchObject({ measured: 0 });
+        const again = await replay({
+            pace: { kept: () => kept, write: () => {} },
+            timeline: bot()
+                .player({ at: { x: 3222, z: 3218 } })
+                .series(1),
+        });
+        expect(again.result).toMatchObject({ ranOut: true, deadEnd: 'crowded' });
+        expect(new Set(again.runs.map(r => r.phase))).toEqual(new Set(['dead-end']));
+    });
+    test('a rival who goes as the bot leaves does not send it back in', async () => {
+        // 1,500 ticks behind it at half the pay, a rival in view in just a third of them; he is seen while it stands in the yard
+        const slices = Array.from({ length: 30 }, () => ({ ticks: 50, xp: 700, others: 16 }));
+        const kept = { spots: { 'bone-yard': { slices, quiet: { ticks: 0, taken: 0 }, most: 0 } }, crowds: {} };
+        for (const from of [0, 20, 40]) {
+            const timeline = Array.from({ length: 300 }, (_, tick) => {
+                const w =
+                    tick >= from && tick < from + 40 ? bot().otherPlayer('rival', 7, { x: 3228, z: 3745 }) : bot();
+                return { ...w.build(), tick };
+            });
+            const { result, runs } = await replay({ timeline, pace: { kept: () => kept, write: () => {} } });
+            expect(result).toMatchObject({ ranOut: true, deadEnd: 'crowded' });
+            expect(runs.filter(r => r.phase === 'bones').length).toBe(1);
+        }
+    }, 60_000);
+
+    const NO_KIT = new Map([['Tuna', 125]]);
+    test('without the kit, empty laps go on, each after a wait outside', async () => {
+        const { result, runs } = await replay({ bank: NO_KIT, stops: [{ kind: 'ticks', ticks: 16_000 }] });
+        const laps = runs.filter(r => r.phase === 'bones');
+        expect(laps.length).toBeGreaterThan(10);
+        expect(runs.filter(r => r.phase === 'wait-out').length).toBeGreaterThanOrEqual(laps.length - 1);
+        expect(result.code).toBeUndefined();
+    }, 120_000);
+    test('without the kit, the third attack ends the plan', async () => {
+        const s = bot().otherPlayer('rival', 7, { x: 3228, z: 3745 }).build();
+        const skulled = s.nearbyPlayers.map(p => ({ ...p, headicons: 1 }));
+        const timeline = Array.from({ length: 6000 }, (_, tick) => ({
+            ...s,
+            tick,
+            nearbyPlayers: skulled,
+            player: { ...s.player!, combat: { ...s.player!.combat, lastDamageTick: tick } },
+        }));
+        const { result, runs } = await replay({ bank: NO_KIT, timeline, stops: [{ kind: 'ticks', ticks: 5900 }] });
+        expect(runs.filter(r => r.phase === 'bones').map(r => r.result.code)).toEqual([
+            'attacked',
+            'attacked',
+            'attacked',
+        ]);
+        expect(result.status).toBe('failed');
+    }, 60_000);
 });

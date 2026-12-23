@@ -44,13 +44,15 @@ export const needsBank = (v: PlanView) =>
     v.inv(FOOD) === 0 ||
     newBow(v) ||
     !gear(v).every(i => v.held(i) > 0);
-/** The account can hunt from where it stands: the quests, and all the hunt takes held or known to be banked (an unread bank has none). */
+/**
+ * The account can hunt from where it stands: the quests, and all the hunt takes held or known to be banked (an unread bank has none).
+ * Not the fish: plans/ghast-food.ts fetches those.
+ */
 export const canHunt = (v: PlanView): boolean =>
     v.questDone('druidspirit') &&
     v.questDone('zanaris') &&
     v.level('Attack') >= 60 &&
-    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0) &&
-    v.held(FOOD) + (v.bank(FOOD) ?? 0) >= FOOD_HELD;
+    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0);
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
 /**
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
