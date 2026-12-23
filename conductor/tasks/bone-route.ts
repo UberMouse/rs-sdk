@@ -44,14 +44,22 @@ const DIRTY_RENEW_TICKS = 25;
  * taken there until the tile has been known this long, or its respawn was seen.
  */
 export const UNPROVEN_TICKS = 300;
-/** Out of view for less than a drop stays hidden (Obj.REVEAL), a tile keeps what was known of it. */
-export const OUT_OF_VIEW_TICKS = 100;
-/** Another player seen this lately may have dropped a bone on a tile out of view: a lap of the Bone Yard (325), with slack. */
+/** How long a drop is hidden from others (Obj.REVEAL). It opening in view tells it from the map's own (lib/ground-owner.ts). */
+export const HIDDEN_TICKS = 100;
+/** What the tile's times may be off by: a state may come late, and a private drop opens at 99 or 100. */
+const SLACK_TICKS = 2;
+/** So long before and after another player is seen they may be about out of view: a lap of the Bone Yard (325), with slack. */
 export const COMPANY_TICKS = 350;
+/** Nobody in view for this long: they may only have passed through. */
+const GONE_TICKS = 150;
+/** After a player who passed through the last bone in doubt is free by now: made in the last of COMPANY_TICKS, and half a lap to it. */
+const VISIT_OVER_TICKS = COMPANY_TICKS + UNPROVEN_TICKS + 150;
 /** How near a skulled player must be to be the one hitting: past a bow's or a spell's reach. */
 const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
+/** Ticks with another player in view and no bone taken before the run fails: whoever stays leaves none that is surely the map's. */
+export const CROWDED_TICKS = 300;
 const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries (${PROTECT_REFUSALS} where the client refuses the click).`;
 const STEP_TIMEOUT_MS = 300_000;
 /** The walk out goes in legs this long, with a look at HP between them, and gives up after this many. */
@@ -120,6 +128,11 @@ const Params = z.object({
 });
 
 type P = z.infer<typeof Params>;
+/** Ticks, both ends included. */
+interface Span {
+    from: number;
+    to: number;
+}
 interface Memory {
     /** Position in the route. */
     at: number;
@@ -129,14 +142,18 @@ interface Memory {
     clock: number;
     /** Tiles in view, each with whether its item lay there. */
     inView: Map<string, boolean>;
-    /** Tiles seen before and out of view now -> the tick they left it. */
-    left: Map<string, number>;
-    /** Tile -> the tick before which a bone there may be a drop that was made unseen. */
+    /** Tile -> when it was out of view, from before its first look on; the last goes on while it is not `inView`. */
+    gaps: Map<string, Span[]>;
+    /** Tile -> the tick up to which no drop was made there that could lie in it now: it was seen empty. */
+    clean: Map<string, number>;
+    /** Tile -> the tick before which a bone there may be a drop from before its first look. */
     unproven: Map<string, number>;
-    /** The tick another player was last in view, to DIRTY_RENEW_TICKS. */
-    company: number | null;
+    /** When other players were in view, to DIRTY_RENEW_TICKS. */
+    company: Span[];
     /** The tick of the last take, or of the run's first look. */
     lastTake: number | null;
+    /** The same without the hold of the first look, for the ticks with company since. */
+    lastBone: number | null;
     /** Why the last take or walk failed, for the `no-bones` reason. */
     lastFailure: string | null;
     /** Why the run is walking out; the `leave` step ends it with this once out. */
@@ -157,13 +174,43 @@ const kept = (s: BotWorldState, route: P['route']) =>
         .filter(name => !isBone({ name }))
         .reduce((n, name) => n + countItems(s, exactName(name)), 0);
 const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ });
+/**
+ * Whether a bone on the tile may be a drop of which the bot saw neither the making nor the opening: there is a tick, not over
+ * UNPROVEN_TICKS ago, at which the tile was out of view, and again HIDDEN_TICKS later, with another player about.
+ */
+function inDoubt(m: Memory, key: string, now: number): boolean {
+    if ((m.unproven.get(key) ?? 0) > now) return true;
+    const gaps = m.gaps.get(key) ?? [];
+    const since = Math.max(now - UNPROVEN_TICKS - SLACK_TICKS, (m.clean.get(key) ?? 0) + 1);
+    return gaps.some(made =>
+        gaps.some(opened =>
+            // who was there before the first look is not known
+            (made.from === -Infinity ? [{ from: -Infinity, to: Infinity }] : m.company).some(seen => {
+                const from = [since, made.from, opened.from - HIDDEN_TICKS - SLACK_TICKS, seen.from - COMPANY_TICKS];
+                const to = [made.to, opened.to - HIDDEN_TICKS + SLACK_TICKS, seen.to + COMPANY_TICKS];
+                return Math.max(...from) <= Math.min(...to);
+            }),
+        ),
+    );
+}
+/** The last tick a drop was made that would show by `tick`, at which the tile was seen empty. */
+const emptyTill = (tick: number) => tick - HIDDEN_TICKS - SLACK_TICKS;
+/** The ticks with another player in view after `tick`. */
+const companySince = (company: readonly Span[], tick: number) =>
+    company.reduce((n, seen) => n + Math.max(0, seen.to - Math.max(seen.from, tick)), 0);
+/** Adds a span, dropping those too old to matter. */
+const withSpan = (spans: readonly Span[], span: Span): Span[] => [
+    ...spans.filter(x => x.to >= span.from - UNPROVEN_TICKS - HIDDEN_TICKS - COMPANY_TICKS),
+    span,
+];
+
 /** The map's bone on `spawn`, if it may be taken: exactly one of that bone there, and the tile not held back. */
 function takeable(ctx: Ctx, spawn: P['route'][number]): GroundItem | undefined {
     const s = ctx.state();
     const key = tileKey(spawn.x, spawn.z);
     // not looked at yet, as far as the watch knows
     if (!ctx.memory.inView.has(key)) return;
-    if (Math.max(ctx.memory.notBefore.get(key) ?? 0, ctx.memory.unproven.get(key) ?? 0) > s.tick) return;
+    if ((ctx.memory.notBefore.get(key) ?? 0) > s.tick || inDoubt(ctx.memory, key, s.tick)) return;
     const there = s.groundItems.filter(g => g.x === spawn.x && g.z === spawn.z && g.name === spawn.item);
     // Two on a tile (or a stack): one is somebody's drop, so neither is touched.
     return there.length === 1 && there[0]!.count === 1 && mayTake(s, there[0]!) ? there[0] : undefined;
@@ -201,10 +248,12 @@ const freshWatch = () => ({
     notBefore: new Map<string, number>(),
     clock: 0,
     inView: new Map<string, boolean>(),
-    left: new Map<string, number>(),
+    gaps: new Map<string, Span[]>(),
+    clean: new Map<string, number>(),
     unproven: new Map<string, number>(),
-    company: null,
+    company: [],
     lastTake: null,
+    lastBone: null,
 });
 
 /** What this state tells of the spawns that the run has not noted yet, each as the change it makes to the memory. */
@@ -218,10 +267,12 @@ function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
             () =>
                 hold(m, key, until),
     );
-    const company = s.nearbyPlayers.length > 0;
-    if (company && (m.company === null || s.tick - m.company >= DIRTY_RENEW_TICKS))
-        found.push(() => (m.company = s.tick));
-    const together = company || (m.company !== null && s.tick - m.company <= COMPANY_TICKS);
+    const seen = m.company.at(-1);
+    if (s.nearbyPlayers.length > 0 && (!seen || s.tick - seen.to >= DIRTY_RENEW_TICKS))
+        found.push(() => {
+            if (seen && s.tick - seen.to <= 2 * DIRTY_RENEW_TICKS) seen.to = s.tick;
+            else m.company = withSpan(m.company, { from: s.tick, to: s.tick });
+        });
     for (const spawn of new Map(ctx.params.route.map(r => [tileKey(r.x, r.z), r])).values()) {
         const key = tileKey(spawn.x, spawn.z);
         const was = m.inView.get(key);
@@ -229,7 +280,8 @@ function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
             if (was !== undefined)
                 found.push(() => {
                     m.inView.delete(key);
-                    m.left.set(key, s.tick);
+                    if (!was) m.clean.set(key, emptyTill(s.tick - 1));
+                    m.gaps.set(key, withSpan(m.gaps.get(key) ?? [], { from: s.tick, to: Infinity }));
                 });
             continue;
         }
@@ -237,20 +289,26 @@ function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
         const has = there.length > 0;
         if (was === has) continue;
         found.push(() => {
-            const first = m.inView.size + m.left.size === 0;
+            const first = m.inView.size + m.gaps.size === 0;
             m.inView.set(key, has);
             if (was === false) {
+                m.clean.set(key, emptyTill(s.tick - 1));
                 // put down for everyone before the bot's eyes: the respawn
                 if (there.length === 1 && there[0]!.origin === 'public') m.unproven.delete(key);
                 return;
             }
             if (was !== undefined || !isBone({ name: spawn.item })) return;
-            const left = m.left.get(key);
-            m.left.delete(key);
-            if (left === undefined || (s.tick - left >= OUT_OF_VIEW_TICKS && together))
+            const gap = m.gaps.get(key)?.at(-1);
+            if (gap) gap.to = s.tick;
+            else {
+                m.gaps.set(key, [{ from: -Infinity, to: s.tick }]);
                 m.unproven.set(key, s.tick + UNPROVEN_TICKS);
+            }
             // The first look at the route: finding nothing counts from when something may be taken.
-            if (first) m.lastTake = s.tick + UNPROVEN_TICKS;
+            if (first) {
+                m.lastTake = s.tick + UNPROVEN_TICKS;
+                m.lastBone = s.tick;
+            }
         });
     }
     if (found.length) found.push(() => (m.clock = s.tick));
@@ -399,8 +457,8 @@ export default defineTask({
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
-        `A bone on a tile new to the run waits ${UNPROVEN_TICKS} ticks unless its respawn is seen; so does one out of view for ` +
-        `${OUT_OF_VIEW_TICKS} with a player seen in the last ${COMPANY_TICKS}. ` +
+        `A bone on a tile new to the run waits ${UNPROVEN_TICKS} ticks unless its respawn is seen; so does one that another player, ` +
+        `seen within ${COMPANY_TICKS}, may have dropped unseen. ` +
         'It works in the Wilderness with auto-retaliate off and ignores monsters; food held is eaten at low HP, on the way out too. ' +
         'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',
@@ -416,7 +474,7 @@ export default defineTask({
     ],
     params: Params,
     outcomes: {
-        'no-bones': `No spawn on the route had a bone to take for ${NOTHING_GIVE_UP_TICKS} ticks.`,
+        'no-bones': `No spawn on the route had a bone to take for ${NOTHING_GIVE_UP_TICKS} ticks, or ${CROWDED_TICKS} with another player in view.`,
         'low-hp': 'HP was low with no food held.',
         attacked: 'A hit landed while a skulled player in range of the bot was near.',
         stocked: '`count` of the kept items are held, or the pack is full.',
@@ -528,7 +586,16 @@ export default defineTask({
                 const { route } = ctx.params;
                 const s = ctx.state();
                 ctx.memory.lastTake ??= s.tick;
-                if (s.tick - ctx.memory.lastTake >= NOTHING_GIVE_UP_TICKS)
+                const crowded = companySince(ctx.memory.company, ctx.memory.lastBone ?? s.tick);
+                if (crowded >= CROWDED_TICKS)
+                    return {
+                        fail: `another player about for ${crowded} ticks and no bone that is surely the map's`,
+                        code: 'no-bones',
+                    };
+                const alone = s.tick - (ctx.memory.company.at(-1)?.to ?? -Infinity);
+                // a player who passed through leaves the tiles in doubt for a while: no reason to give the yard up
+                const passed = alone >= GONE_TICKS && alone < VISIT_OVER_TICKS;
+                if (s.tick - ctx.memory.lastTake >= NOTHING_GIVE_UP_TICKS && !passed)
                     return {
                         fail:
                             `no bone to take anywhere on the route for ${(NOTHING_GIVE_UP_TICKS * TICK_MS) / 1000}s` +
@@ -563,7 +630,7 @@ export default defineTask({
                 const taken = yield* pickup(ctx, item);
                 const now = ctx.state().tick;
                 hold(ctx.memory, key, now + RESPAWN_TICKS[spawn.item]);
-                if (taken.ok) ctx.memory.lastTake = now;
+                if (taken.ok) ctx.memory.lastTake = ctx.memory.lastBone = now;
                 else {
                     ctx.memory.lastFailure = `take ${spawn.item} at (${spawn.x},${spawn.z}): ${taken.message}`;
                     yield* log(ctx.memory.lastFailure);
