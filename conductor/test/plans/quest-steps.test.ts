@@ -374,7 +374,12 @@ describe('each step kind compiles to its builder call', () => {
         const handTick = phase(
             items,
             { drop: [{ item: '^Bones$', count: 1 }] },
-            { name: 'tick-s', when: (v: PlanView) => v.inv('Bones') === 6 && lib.heardPage(v, marker), maxFails: 4 },
+            {
+                name: 'tick-s',
+                when: (v: PlanView) => v.inv('Bones') === 6 && lib.heardPage(v, marker),
+                onFail: 'retry',
+                maxFails: 4,
+            },
         );
         const handTalk = talkTo(
             's',
@@ -788,6 +793,7 @@ describe('fremennik-trials excerpt', () => {
             {
                 name: 'tick-sigli-finish',
                 when: v => bonesN(v) === 5 && heard(v, /honoured to speak out for you/i),
+                onFail: 'retry',
                 maxFails: 4,
             },
         ),
