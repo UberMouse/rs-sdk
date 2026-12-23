@@ -77,6 +77,8 @@ export function trips<S>(steps: readonly Step<S>[], minTicks: number): Trip<S>[]
         const chat = stay.some(x => x.dialog && !WALKER_CHAT.has(x.task));
         const sails = () => {
             const t = stay.at(-1)!;
+            // a teleport cast at a bank jumps as far with no chat in its run: the bank was a stop
+            if (!stay.some(x => x.dialog && x.run === t.run)) return false;
             for (let k = j; k < steps.length; k++) {
                 const to = steps[k]!;
                 if (to.run !== t.run || to.tick <= t.tick || to.tick - t.tick > JOURNEY.ticks) return false;
