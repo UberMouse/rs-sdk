@@ -45,7 +45,7 @@ const view = (o: Opts): PlanView => {
         bank: (item: string) => o.bank?.[item],
         // the supplies bank has been run
         runs: (name: string) => (name === 'supplies' && !o.restarted ? 1 : 0),
-        timesDone: () => 0,
+        timesDone: (name: string) => (name === 'supplies' && !o.restarted ? 1 : 0),
         x: o.x,
         z: o.z,
         last: o.last ?? null,
@@ -336,6 +336,14 @@ describe('eadgars-ruse grain and chickens from the bank', () => {
     });
 });
 
+test('eadgars-ruse: a walk that failed is made again, as no other phase takes its place, but not on low Hitpoints', () => {
+    for (const name of ['to-cave', 'to-rack', 'to-kitchen', 'to-store', 'to-secret-door', 'walk-out', 'supplies'])
+        expect([name, phase(name).maxFails]).toEqual([name, 3]);
+    const onFail = phase('to-cave').onFail as (r: { code?: string }, v: PlanView) => string;
+    expect(onFail({}, view(PLATEAU))).toBe('retry');
+    expect(onFail({ code: 'low-hp' }, view(PLATEAU))).toBe('fail');
+});
+
 describe('eadgars-ruse chickens', () => {
     const held = { ...HELD, 'Unfinished potion': 1, 'Drunk parrot': 1, Grain: 10 };
     const o = { held, journal: J.started, journalAge: 0 };
@@ -355,15 +363,21 @@ describe('eadgars-ruse chickens', () => {
 });
 
 describe('eadgars-ruse after a death on the mountain', () => {
-    // Past the errands, in Lumbridge: the Climbing boots, the coins and the food are gone.
-    const o = { journal: J.potionPlan, journalAge: 0, held: { 'Pestle and mortar': 1, Tinderbox: 1 } };
+    // Past the errands, in Lumbridge: the Climbing boots, and the coins are gone.
+    const o = { journal: J.potionPlan, journalAge: 0, held: { 'Pestle and mortar': 1, Tinderbox: 1, Swordfish: 3 } };
     const names = (held: Record<string, number>, x: number, z: number, level = 0) =>
         active({ ...o, held: { ...o.held, ...held }, x, z, level, barefoot: true });
 
     test('the supplies once more, then new boots from Tenzing, then the rocks', () => {
         const dead = { ...o, x: 3222, z: 3218, restarted: true, barefoot: true };
         expect(next(dead)).toBe('supplies');
-        expect(next({ ...dead, held: { ...o.held, 'Climbing boots': 1 } })).not.toBe('supplies');
+        const all = { ...o.held, 'Climbing boots': 1, Coins: 30, 'Willow logs': 1, Swordfish: 3 };
+        expect(next({ ...dead, held: all })).not.toBe('supplies');
+        // the shops' coins, the thistle's log and food are fetched with the boots at hand too
+        for (const gone of ['Coins', 'Willow logs', 'Swordfish']) {
+            const held = Object.fromEntries(Object.entries(all).filter(([item]) => item !== gone));
+            expect([gone, next({ ...dead, held })]).toEqual([gone, 'supplies']);
+        }
         const potion = { 'Troll potion': 1, 'Dirty robe': 1 };
         expect(names({ ...potion, Coins: 100 }, 2897, 3531)).toContain('to-hut');
         expect(names({ ...potion, Coins: 100 }, 2818, 3555)).toContain('boots-buy');
@@ -373,6 +387,55 @@ describe('eadgars-ruse after a death on the mountain', () => {
         // on the yard's side already, as after the chickens: not over the stile without them
         expect(names({ ...potion, Coins: 100 }, 2817, 3561)).not.toContain('stile');
         expect(names({ ...potion, 'Climbing boots': 1 }, 2817, 3561)).toContain('stile');
+    });
+
+    test('with the food eaten it turns round for more, but not on the mountain with the parrot handed in', () => {
+        const held = { ...HELD, Swordfish: 0, 'Unfinished potion': 1, 'Drunk parrot': 1, Grain: 10, 'Raw chicken': 5 };
+        const at = (journal: string, x: number, z: number) => next({ journal, journalAge: 0, held, x, z });
+        expect(at(J.started, 2857, 3609)).toBe('supplies');
+        expect(at(J.hid, 2857, 3609)).toBe('rocks-1');
+        // supplied in this run, past the parrot: it goes on, the Goutweed for Sanfew in the pack
+        expect(at(J.hid, 2897, 3531)).not.toBe('supplies');
+        const fresh = { journal: J.hid, journalAge: 0, held, x: 2897, z: 3531, restarted: true };
+        expect(next(fresh)).toBe('supplies');
+        const { depositAllExcept } = (phase('supplies').params as (v: PlanView) => { depositAllExcept: string[] })(
+            view(fresh),
+        );
+        expect(depositAllExcept).toEqual(
+            expect.arrayContaining(['Goutweed', 'Fake man', 'Storeroom key', 'Dirty robe']),
+        );
+    });
+
+    test('drawn to the plateau by a troll there is a way back to the storeroom', () => {
+        expect(next({ journal: J.storeroom, journalAge: 0, held: HELD, ...PLATEAU })).toBe('to-store');
+    });
+
+    test('the supplies of a late death: boots kept or taken, more food, no grain or chickens', () => {
+        const params = (held: Record<string, number>, journal: string) =>
+            (phase('supplies').params as (v: PlanView) => Bank)(
+                view({ ...o, journal, held, x: 3222, z: 3218, restarted: true, barefoot: true }),
+            );
+        type Bank = { depositAllExcept: string[]; withdraw: { item?: string; fill?: unknown; count?: number }[] };
+        const items = (b: Bank) => b.withdraw.map(w => w.item);
+        const late = params({}, J.fakeMan);
+        expect(items(late)).toEqual(expect.arrayContaining(['Climbing boots', 'Coins']));
+        expect(items(late)).not.toContain('Grain');
+        expect(late.withdraw.find(w => w.fill)?.count).toBe(10);
+        // `held` counts the pack too: boots a death left there are not banked
+        expect(params({ 'Climbing boots': 1 }, J.fakeMan).depositAllExcept).toContain('Climbing boots');
+        const early = params({}, J.started);
+        expect(items(early)).toContain('Grain');
+        expect(early.withdraw.find(w => w.fill)?.count).toBe(3);
+    });
+
+    test('barefoot at the bank in Ardougne, the errands done, there is a way back to the hut', () => {
+        const errands = { 'Unfinished potion': 1, 'Drunk parrot': 1, Coins: 300, Grain: 10, 'Raw chicken': 5 };
+        const back = { ...o, held: { ...HELD, ...errands }, journal: J.parrot, barefoot: true };
+        expect(next({ ...back, x: 2654, z: 3284 })).toBe('to-burthorpe-n');
+        expect(next({ ...back, x: 2897, z: 3531 })).toBe('to-hut');
+        const door = { ...back, x: 2825, z: 3556 };
+        expect(next(door)).toBe('hut-door');
+        expect(next({ ...door, last: { phase: 'hut-door', status: 'done' } })).toBe('into-hut');
     });
 
     test('new boots come before the chickens in the yard', () => {

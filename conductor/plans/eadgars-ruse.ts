@@ -31,7 +31,6 @@ import {
     posZ,
     questSteps,
     did,
-    ran,
     raw,
     stack,
     staged,
@@ -54,7 +53,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pick from '@conductor/tasks/pick';
-import { PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
+import { CLIMBING_BOOTS, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const ID = 'eadgar';
 const FOOD = fishHealing(10);
@@ -147,6 +146,8 @@ const FARM = { x: 2648, z: 3347 };
 // What an errand has made or been given, kept in the pack when the junk is banked.
 const ERRAND_ITEMS = [
     ...RUNES,
+    // unworn in the pack, as a death may leave them
+    CLIMBING_BOOTS,
     'Vial of water',
     'Drunk parrot',
     'Ranarr weed',
@@ -159,6 +160,16 @@ const ERRAND_ITEMS = [
     'Vodka',
     'Pineapple',
 ];
+/** What the story hands out or has made of them: a bot begun again without food banks none of it. */
+const STORY_ITEMS = [
+    'Troll thistle',
+    'Dried thistle',
+    'Ground thistle',
+    'Dirty robe',
+    'Fake man',
+    'Storeroom key',
+    'Goutweed',
+];
 /** What Eadgar's fake man is stuffed with: fifteen slots. */
 const PACK_FILLERS = ['Grain', 'Raw chicken'];
 // What the grain, the chickens and the rest of the story still use.
@@ -170,21 +181,50 @@ const shortOfRoom: Cond = v =>
 const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
 
+const coins = inv('Coins');
+/**
+ * Food for the way: a bot that has eaten it all turns round for more, four visits at most. Once Eadgar has his parrot only
+ * a start without any does, as after a death, and not from the mountain.
+ */
+const fed = any(
+    v => v.inv(FOOD_ITEM) >= 1,
+    did('supplies').ge(4),
+    all(
+        past(60),
+        any(
+            did('supplies').some,
+            inside,
+            all(outside, posZ.ge(3563), v => v.x < 2900),
+        ),
+    ),
+);
+const logs = stack(/logs$/i);
+/**
+ * What a death takes and the errands left still use: the boots or Tenzing's price, the coins for the shops, food, the Knife for
+ * the pineapple and a log for the thistle. One visit to the bank is all it gets but for the food: what
+ * is not there, no second one finds.
+ */
+const stocked = all(
+    fed,
+    any(
+        did('supplies').some,
+        all(
+            any(boots, coins.ge(12)),
+            any(all(gotAlco, any(gotUnf, 'Vial of water')), coins.ge(20)),
+            any(gotAlco, chunks.some, 'Knife'),
+            any(gotDried, logs.ge(1)),
+        ),
+    ),
+);
+
 const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     // --- the errands, before the story asks for them: near Taverley, the gnomes and Ardougne ---
     // Little food: the pack will hold grain, chickens, chunks and potion parts.
     beat(
         'supplies',
         any(
-            // no Climbing boots: a death took them with all the rest, so once more
-            all(any(past(60), gotGround), any(boots, ran('supplies').some)),
-            all(
-                any(past(10), ran('supplies').some),
-                'Pestle and mortar',
-                'Tinderbox',
-                stack(/logs$/i).ge(1),
-                v => v.inv(FOOD_ITEM) >= 1,
-            ),
+            all(any(past(60), gotGround), stocked),
+            all(any(past(10), did('supplies').some), 'Pestle and mortar', 'Tinderbox', stack(/logs$/i).ge(1), stocked),
         ),
         undefined,
         // What the bank holds of the errands' ends is taken now (`upTo`: none is fine, the errand then runs). 25 slots
@@ -201,11 +241,12 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                         ...(parrot && (potion || has('Vial of water')) && boots(v) ? ['Coins'] : []),
                         ...(parrot || chunks.some(v) ? ['Knife'] : []),
                         ...(potion ? ['Vial of water', 'Ranarr weed', 'Herb'] : []),
+                        ...(past(70)(v) ? PACK_FILLERS : []),
                     ];
                     const left = (item: string) => !spent.includes(item);
                     return {
                         // everything an errand has made, or a restart would bank the unfinished potion and grind for another
-                        depositAllExcept: [...TOOLS, ...ERRAND_ITEMS].filter(left),
+                        depositAllExcept: [...TOOLS, ...ERRAND_ITEMS, ...STORY_ITEMS].filter(left),
                         withdraw: [
                             ...[
                                 topUp('Willow logs', 2),
@@ -223,8 +264,10 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                                 topUp('Troll potion', 1),
                                 topUp('Grain', 10),
                                 topUp('Raw chicken', 5),
+                                ...(boots(v) ? [] : [topUp(CLIMBING_BOOTS, 1)]),
                             ].filter(w => left(w.item)),
-                            { fill: foodOf(10), count: 3 },
+                            // past Eadgar's grain and chickens the pack has the room a way up among trolls asks for
+                            { fill: foodOf(10), count: past(70)(v) ? 10 : 3 },
                         ],
                     };
                 },
@@ -232,6 +275,8 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                     name: 'supplies',
                     when: staged(c),
                     obtains: ['Coins', 'Knife'],
+                    onFail: 'retry',
+                    maxFails: 3,
                     // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which
                     // the chunks need when there is no parrot.
                     optionalItems: [
@@ -246,6 +291,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                         'Troll potion',
                         'Grain',
                         'Raw chicken',
+                        CLIMBING_BOOTS,
                         'Coins',
                         'Knife',
                         ...FOOD,
@@ -490,7 +536,10 @@ export default questSteps(ID, {
     // two: one Eadgar takes, one is burnt
     bankNeeds: [{ item: 'Willow logs', count: 2 }],
     needsUnless: v => v.questStarted(ID),
-    progress: v => `${stageOf(v)}|${tale.next(v)}`,
+    // the trolls' mountain: not on with a walk that was cut short on low Hitpoints with nothing to eat
+    fails: { retryUnhurt: 3 },
+    // the trips back for food too: they are bounded (`fed`)
+    progress: v => `${stageOf(v)}|${tale.next(v)}|${v.timesDone('supplies')}`,
     steps: [
         task(
             'journal-read',
@@ -579,17 +628,14 @@ export default questSteps(ID, {
         go('tele-south', { x: 2900, z: 3425, level: 0 }, [southward, not(south), hasTele], {
             tol: 6,
             p: { spells: true },
-            skip: 4,
         }),
         go('walk-out', { x: 2827, z: 3645, level: 0 }, [southward, not(hasTele), any(inside, plateau)], {
             tol: 2,
-            skip: 4,
         }),
         // --- the way up and about the Stronghold ---
         op('cave-in', 'Cave Entrance', 'Enter', [2892, 3670, 2], [nextAt('cave'), plateau], { on: [2892, 3672] }),
         go('to-cave', { x: 2893, z: 3671, level: 0 }, [toCave, inside, not(all(cave, nextAt('cave')))], {
             tol: 2,
-            skip: 4,
         }),
         go(
             'to-rack',
@@ -597,21 +643,18 @@ export default questSteps(ID, {
             [isNext('hide-parrot', 'rack-parrot'), any(cave, plateau, kitchen)],
             {
                 tol: 3,
-                skip: 4,
             },
         ),
         go('to-kitchen', { x: 2844, z: 10056, level: 1 }, [nextAt('kitchen'), any(cave, plateau, prison)], {
             tol: 2,
-            skip: 4,
         }),
         // The walk ends a tile short of the door, on its east side: walked through, it spends the key unread.
         go(
             'to-store',
             { x: 2870, z: 10085, level: 0 },
-            [isNext('storeroom-door'), any(kitchen, prison), not(within(2870, 10085, 1, 0))],
+            [isNext('storeroom-door'), any(cave, plateau, kitchen, prison), not(within(2870, 10085, 1, 0))],
             {
                 tol: 1,
-                skip: 4,
             },
         ),
         op('secret-door', 'Secret Door', 'Open', [2827, 3645, 1], [north, mountain, atSecretDoor], {
@@ -619,13 +662,23 @@ export default questSteps(ID, {
         }),
         go('to-secret-door', { x: 2827, z: 3645, level: 0 }, [north, mountain, not(atSecretDoor)], {
             tol: 2,
-            skip: 4,
         }),
 
         // --- between Burthorpe and the mountain ---
-        go('to-burthorpe-n', { x: 2897, z: 3531, level: 0 }, [any(all(north, south), toYard), posZ.lt(3520)], {
-            tol: 3,
-        }),
+        go(
+            'to-burthorpe-n',
+            { x: 2897, z: 3531, level: 0 },
+            [
+                any(
+                    all(north, v => v.floor <= 1),
+                    toYard,
+                ),
+                posZ.lt(3520),
+            ],
+            {
+                tol: 3,
+            },
+        ),
         ...pathNorth(north, {
             rocks: all(north, boots),
             stile: all(north, boots),
