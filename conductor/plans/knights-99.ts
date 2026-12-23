@@ -32,6 +32,11 @@ const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
 const justAsked = (v: PlanView) => v.last?.phase === 'buy-food' || v.last?.phase === 'to-stall';
 const filling = (v: PlanView) =>
     v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL) || (justAsked(v) && food(v) < ENOUGH));
+/**
+ * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
+ * straight to the stall, by steps that go on.
+ */
+const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
 const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 
@@ -64,13 +69,13 @@ export default definePlan({
             {
                 name: 'buy-food',
                 // Below 60% of its Hitpoints with nothing to eat the thieving stands still, so buy while there is some left
-                when: v => food(v) < 2 && v.coins >= 60 && !atStall(v) && !justAsked(v),
+                when: v => food(v) < 2 && v.coins >= 60 && !atStall(v) && !justAsked(v) && !starving(v),
                 onFail: 'continue',
             },
         ),
         phase(
             travel,
-            { to: { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 }, tolerance: EAST_OF_STALL.radius },
+            { to: { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 }, tolerance: EAST_OF_STALL.radius, flee: true },
             { name: 'to-stall', when: v => filling(v) && !atStall(v) },
         ),
         // Seen after all, by a guard who came round: nothing to eat, so no more thefts until it can take a few hits.
@@ -85,8 +90,8 @@ export default definePlan({
         ),
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL },
-            { name: 'steal', when: v => filling(v) && stallFull(v), onFail: 'retry', maxFails: 20 },
+            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true },
+            { name: 'steal', when: v => filling(v) && (stallFull(v) || starving(v)), onFail: 'retry', maxFails: 20 },
         ),
         phase(wait, { ticks: 100, orFail: true }, { name: 'refill', when: filling, until: stallFull }),
         phase(
