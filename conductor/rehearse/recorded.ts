@@ -21,7 +21,9 @@ export interface Snap extends Shape {
     worn: string[];
     tab: QuestProgress | null;
     /** All experience together. */
-    xp: number;
+    xpSum: number;
+    xp: Record<string, number>;
+    tick: number;
     /** A dialog is open, and it is a question. */
     talks: boolean;
     asks: boolean;
@@ -59,7 +61,9 @@ const snap = (s: BotWorldState, quest: string, name: string): Snap => ({
     worn: Object.keys(bag(s.equipment)),
     said: s.recentDialogs.flatMap(d => d.text),
     tab: questProgress(s, quest),
-    xp: s.skills.reduce((n, k) => n + k.experience, 0),
+    xpSum: s.skills.reduce((n, k) => n + k.experience, 0),
+    xp: Object.fromEntries(s.skills.map(k => [k.name, k.experience])),
+    tick: s.tick,
     talks: s.dialog.isOpen,
     asks: s.dialog.isOpen && s.dialog.options.length > 1,
 });

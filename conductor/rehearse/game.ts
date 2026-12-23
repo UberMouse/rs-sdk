@@ -31,6 +31,7 @@ import { isSlotName, WORN_SLOTS } from '../tasks/items';
 import { deathOf, RESPAWN as DIED_TO } from '../tools/lib/death';
 import { baseState } from '../lib/plan-coverage';
 import { QUESTS, type QuestProgress } from '../lib/quests';
+import { levelForXp, xpForLevel } from '../lib/xp';
 import { planWay } from '../lib/walk-graph';
 import { WORLD } from '../lib/world-index';
 import { holds, value } from './conditions';
@@ -54,6 +55,7 @@ import {
     placed,
 } from './data';
 import { asksFor, dropsAtDeath, heardAt, madeAt, npcLeaves, scriptOf } from './heard';
+import type { Shelves } from './shelves';
 
 interface Live {
     npc: string;
@@ -71,6 +73,8 @@ export interface Shape {
     stage?: number;
     /** Base levels by skill name; default 70. */
     levels?: Record<string, number>;
+    /** Experience where it is more than the level's least. */
+    xp?: Record<string, number>;
     held?: Record<string, number>;
     worn?: string[];
     bank?: Record<string, number>;
@@ -102,6 +106,9 @@ export interface Effect {
     /** Levels gained, by skill; `trains` when any experience was. */
     levels: Record<string, number>;
     trains: boolean;
+    /** Experience gained, by skill, and the ticks it took: what a run with shelves counts by. */
+    xp?: Record<string, number>;
+    ticks?: number;
     at: At;
     /** A dialog was open at the end, and it was a question. */
     talks: boolean;
@@ -251,6 +258,10 @@ export class Game {
     private retaliates = true;
     /** Experience of runs that came to no level: it only shows that some was gained. */
     private xp = 0;
+    private readonly gained: Record<string, number>;
+    /** The shop that stands open, by its keeper's config and the option taken. */
+    private counter: { keeper: string; option: string; wants: string[] } | null = null;
+    private shopSaid: { tick: number; text: string }[] = [];
     /** The run has more of the same to do: run it again a tick later. */
     unfinished = false;
     /** Cupboards, chests and drawers opened, by their closed form. */
@@ -268,13 +279,20 @@ export class Game {
         shape: Shape,
         readonly rng: () => number,
         private readonly learned: Learned = () => null,
+        /** What other players leave on the shelves; without it a shop has all it is asked for, at an item's base value. */
+        readonly shelves: Shelves | null = null,
     ) {
+        this.gained = { ...shape.xp };
         this.said = [...(shape.said ?? [])];
         this.at = { ...shape.at };
         this.stage = shape.stage ?? 0;
         this.fresh = this.stage === 0;
         this.levels = Object.fromEntries(
-            baseState(1).skills.map(s => [s.name, shape.levels?.[s.name] ?? DEFAULT_LEVEL]),
+            // the client's name for it, where the lint's state has the SDK's
+            baseState(1).skills.map(({ name }) => {
+                const skill = name === 'Runecrafting' ? 'Runecraft' : name;
+                return [skill, shape.levels?.[skill] ?? DEFAULT_LEVEL];
+            }),
         );
         this.current = { ...shape.current };
         this.quests = shape.quests ?? {};
@@ -290,6 +308,23 @@ export class Game {
     private get combatLevel(): number {
         const { Attack, Strength, Defence, Hitpoints, Prayer } = this.levels;
         return Math.floor((Defence! + Hitpoints! + Prayer! / 2) / 4 + (Attack! + Strength!) * 0.325);
+    }
+
+    /** The account as it stands, for a game with another quest's facts to go on from. */
+    shape(name: string): Shape {
+        const own = this.stage >= this.facts.complete ? 'done' : this.stage > 0 ? 'started' : undefined;
+        return {
+            name,
+            at: { ...this.at },
+            levels: { ...this.levels },
+            xp: Object.fromEntries(Object.keys(this.levels).map(s => [s, this.xpOf(s)])),
+            current: { ...this.current },
+            hp: this.hp,
+            held: Object.fromEntries(this.held),
+            worn: [...this.worn],
+            bank: Object.fromEntries(this.bank),
+            quests: { ...this.quests, ...(own && { [this.facts.id]: own }) },
+        };
     }
 
     // ---- the pack ----
@@ -773,14 +808,30 @@ export class Game {
         for (const [o, n] of Object.entries(effect.loses)) this.take(o, n);
         for (const [o, n] of Object.entries(effect.gains)) this.give(o, n);
         this.worn = [...this.worn.filter(o => !effect.off.includes(o)), ...effect.on];
-        for (const [skill, n] of Object.entries(effect.levels))
-            this.levels[skill] = Math.min(99, (this.levels[skill] ?? 1) + n);
+        if (this.shelves && effect.xp) for (const [skill, n] of Object.entries(effect.xp)) this.train(skill, n);
+        else
+            for (const [skill, n] of Object.entries(effect.levels))
+                this.levels[skill] = Math.min(99, (this.levels[skill] ?? 1) + n);
+        if (this.shelves) this.clock += effect.ticks ?? 0;
         if (effect.trains) this.xp++;
         if (task !== 'items') this.at = { ...effect.at };
         this.said.push(...effect.said);
         this.asked = effect.asks;
         this.shows = effect.talks ? 'dialog' : null;
         return effect.fails;
+    }
+    /** The experience in a skill: the level's least where the start says no more. */
+    private xpOf(skill: string): number {
+        return Math.max(xpForLevel(this.levels[skill] ?? 1), this.gained[skill] ?? 0);
+    }
+    private train(skill: string, xp: number): void {
+        this.gained[skill] = this.xpOf(skill) + xp;
+        const [was, is] = [this.levels[skill] ?? 1, levelForXp(this.gained[skill])];
+        if (is <= was) return;
+        this.levels[skill] = is;
+        // a level gained raises the current one with it
+        if (skill === 'Hitpoints') this.hp += is - was;
+        else if (this.current[skill] !== undefined) this.current[skill] += is - was;
     }
     /** A recorded run changed nothing the quest's facts speak of: only where the bot is, or items of no quest. */
     private foreign({ gains, loses, on, off }: Effect): boolean {
@@ -1117,6 +1168,42 @@ export class Game {
         if (want > 0) this.give(obj, want);
         return null;
     }
+    /** Walks to the shop, for the real shop task to trade in (`shelves`). */
+    toShop(p: { npc: string; at?: { x: number; z: number; level?: number } }): string | null {
+        const why = p.at && this.walk({ ...p.at, level: p.at.level ?? this.floorOf(p.at) }, 3);
+        return why || (this.npcsLike(`^${p.npc.replace(/[\^$]/g, '')}$`).length ? null : `no ${p.npc} in view`);
+    }
+    /** The memory of the last shop run that has walked there. */
+    walked: unknown = null;
+    /** What the visit under way is for: it tells the shop of a keeper whose own script opens it. */
+    wants: string[] = [];
+    /** One of an item for the runner's kit: bought at once, or as one comes back within `patience`. */
+    buyOne(keeper: string, item: string, price: number, patience: number): boolean {
+        const [npc] = this.npcsLike(`^${keeper}$`);
+        if (!npc) return false;
+        const drawn = Math.min(this.bank.get('coins') ?? 0, Math.max(0, price - (this.held.get('coins') ?? 0)));
+        if (drawn) this.give('coins', drawn);
+        this.bank.set('coins', (this.bank.get('coins') ?? 0) - drawn);
+        for (const end = this.clock + patience; this.clock <= end; this.clock++) {
+            const lines = this.shelves!.shows(npc.npc, 'Trade', [item], this.clock)?.shopItems;
+            if (!lines) return false;
+            const at = lines.findIndex(i => same(i.name, item) && i.count > 0);
+            if (at >= 0) return this.buyFrom(npc.npc, 'Trade', at, 1);
+        }
+        return false;
+    }
+    private buyFrom(keeper: string, option: string, line: number, amount: number): boolean {
+        const coins = this.held.get('coins') ?? 0;
+        const [now, room] = [this.clock, this.free()];
+        const stacks = (o: string) => objInfo(o)?.stackable && (this.held.has(o) || room > 0);
+        const obj = configName('obj', this.shelves!.shows(keeper, option, this.wants, now)!.shopItems[line]!.id)!;
+        const r = this.shelves!.sell(keeper, option, line, { amount, coins, room: stacks(obj) ? Infinity : room, now });
+        if (r.refused) this.shopSaid.push({ tick: this.clock, text: r.refused });
+        if (!r.sold) return false;
+        this.take('coins', r.paid);
+        this.give(r.obj, r.sold);
+        return true;
+    }
     /** Sells and buys at an item's base value; whether the shop stocks it is not checked. */
     private shop(p: Params): string | null {
         if (!this.npcsLike(`^${p.npc}$`).length) return `no ${p.npc} in view`;
@@ -1319,7 +1406,7 @@ export class Game {
             name,
             level: name === 'Hitpoints' ? this.hp : (this.current[name] ?? n),
             baseLevel: n,
-            experience: n * 1000 + (name === 'Hitpoints' ? this.xp : 0),
+            experience: this.xpOf(name) + (name === 'Hitpoints' ? this.xp : 0),
         }));
         s.prayers.activePrayers = PRAYERS.map((_, i) => this.praying.has(i));
         s.prayers.prayerLevel = this.levels.Prayer!;
@@ -1367,6 +1454,17 @@ export class Game {
                 reachable: true,
             };
         });
+        const open =
+            this.counter &&
+            this.shelves!.shows(this.counter.keeper, this.counter.option, this.counter.wants, this.clock);
+        if (open) s.shop = open;
+        s.gameMessages = this.shopSaid.map(({ tick: said, text }) => ({
+            type: 0,
+            text,
+            sender: '',
+            tick: tick - (this.clock - said),
+            fromSelf: false,
+        }));
         s.nearbyLocs = this.locsInView();
         s.groundItems = this.ground
             .filter(({ at }) => at.level === this.at.level && near(at, this.at) <= VIEW)
@@ -1419,6 +1517,21 @@ export class Game {
             } as typeof s.dialog;
         return s;
     }
+    /** A send to or at a shop. */
+    private atCounter(a: BotAction): boolean {
+        if (a.type === 'interactNpc') {
+            const npc = this.around()[a.npcIndex - 1];
+            const option = npc && optionsOf(npcs.get(npc.npc)).find(o => o.opIndex === a.optionIndex)?.text;
+            if (!option || !/trade/i.test(option)) return false;
+            this.counter = { keeper: npc.npc, option, wants: this.wants };
+            return true;
+        }
+        if (!this.counter) return false;
+        if (a.type === 'shopBuy') this.buyFrom(this.counter.keeper, this.counter.option, a.slot, a.amount);
+        else if (a.type === 'closeShop' || a.type === 'closeModal') this.counter = null;
+        else return false;
+        return true;
+    }
     /** What plans look at: cupboards and chests in view, open or shut, and the fire the bot lit. */
     private locsInView(): BotWorldState['nearbyLocs'] {
         const seen = placed('locs', this.at, VIEW).flatMap(({ name, at }) => {
@@ -1444,6 +1557,7 @@ export class Game {
     }
     /** What a send of the engine's guards does: an eat, auto-retaliate set, a dialog clicked away. */
     sent(a: BotAction): void {
+        if (this.shelves && this.atCounter(a)) return;
         if (a.type === 'useInventoryItem') this.eat();
         else if (a.type === 'clickComponent' && (a.componentId === RETALIATE_ON || a.componentId === RETALIATE_OFF))
             this.retaliates = a.componentId === RETALIATE_ON;
