@@ -7,6 +7,7 @@ import type { BotWorldState, ShopItem } from '../../sdk/types';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import { readScripts } from '../../wiki/world/sources/triggers';
 import { configId } from './packs';
+import { mayStillSave } from './shop-ledger';
 
 /** What a shop charges, in thousandths of an item's cost: at its default count, and less for each unit over it. */
 export interface Prices {
@@ -129,13 +130,14 @@ export function shopAdvantage(
     return sum;
 }
 
-/** What one order may gain on the normal prices: 1,000 coins over the account's life end its status. */
-const ADVANTAGE_PER_ORDER = 5;
-/** From this much gained in all, no order may gain anything. */
-const ADVANTAGE_SPENT = 500;
-let gained = 0;
-/** What the server says the account has gained so far (`shopAdvantageGp`). */
-export const setShopAdvantage = (coins: number): void => void (gained = coins);
+/** The coins `amount` of the open shop's own `line` cost less than normal; Infinity without prices to work it out from. */
+export function orderAdvantage(shop: BotWorldState['shop'], line: ShopItem, amount: number): number {
+    const base = defaultStock(shop)?.get(line.id) ?? 0;
+    if (line.count <= base) return 0;
+    // The most of the prices that fit. Without any, or from a client that says none, any surplus is taken for too much.
+    const prices = shop.shopConfig ? shopPrices(shop) : [];
+    return prices.length ? Math.max(...prices.map(p => shopAdvantage(line, base, amount, p))) : Infinity;
+}
 
 export interface BuyRefusal {
     reason: 'unstocked' | 'overstocked';
@@ -167,11 +169,8 @@ export function buyRefusal(
             reason: 'unstocked',
             message: `${shop.title} does not stock ${line.name} by itself: a player sold it, and an Iron Man may not buy it`,
         };
-    if (line.count <= base) return null;
-    // The most of the prices that fit. Without any, or from a client that says none, any surplus is taken for too much.
-    const prices = shop.shopConfig ? shopPrices(shop) : [];
-    const gain = prices.length ? Math.max(...prices.map(p => shopAdvantage(line, base, amount, p))) : Infinity;
-    if (gain <= (gained >= ADVANTAGE_SPENT ? 0 : ADVANTAGE_PER_ORDER)) return null;
+    const gain = orderAdvantage(shop, line, amount);
+    if (gain <= mayStillSave(shop.title, line.id)) return null;
     return {
         reason: 'overstocked',
         message: `${shop.title} has ${line.count} ${line.name}, over its own ${base}: ${amount} would cost ${Number.isFinite(gain) ? `${gain} coins ` : ''}less than normal, which counts against an Iron Man`,
@@ -180,13 +179,19 @@ export function buyRefusal(
 
 /**
  * The most ticks until `amount` of an overstocked `line` may be bought, if nobody sells more of it. Null when it is not
- * overstocked, or its surplus stays.
+ * overstocked, its surplus stays, or that takes over `limit`.
  */
-export function surplusTicks(shop: BotWorldState['shop'], line: ShopItem, amount: number): number | null {
+export function surplusTicks(
+    shop: BotWorldState['shop'],
+    line: ShopItem,
+    amount: number,
+    limit: number,
+): number | null {
     if (buyRefusal(shop, line, amount)?.reason !== 'overstocked') return null;
     const rates = layoutsOf(shop).map(l => l.stock.find(i => i.id === line.id)?.rate ?? 0);
     if (!rates.length || rates.includes(0)) return null;
-    let gone = 1;
-    while (buyRefusal(shop, { ...line, count: line.count - gone }, amount)) gone++;
-    return gone * Math.max(...rates);
+    const rate = Math.max(...rates);
+    for (let gone = 1; gone * rate <= limit; gone++)
+        if (!buyRefusal(shop, { ...line, count: line.count - gone }, amount)) return gone * rate;
+    return null;
 }

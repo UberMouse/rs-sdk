@@ -9,15 +9,16 @@ import {
     classifyQuantity,
     MAX_SHOP_ACTION_PACKETS,
     MAX_SHOP_ACTION_QUANTITY,
-    nextShopStep,
     SHOP_ACTION_DEADLINE_MS,
     shortestNameMatch,
+    nextShopStep,
     validateActionQuantity,
 } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
-import { BATCH_PACKETS, log, send, sendAll, ticks, wait } from '../core/op';
-import { type BuyRefusal, buyRefusal, surplusTicks } from '../lib/shop-stock';
+import { BATCH_PACKETS, log, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
+import { leftInAll } from '../lib/shop-ledger';
+import { type BuyRefusal, buyRefusal, defaultStock, shopAdvantage, surplusTicks } from '../lib/shop-stock';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
@@ -209,13 +210,15 @@ export interface BuyOptions {
 }
 
 /** An order being bought. */
-interface Buying {
+export interface Buying {
     id: number;
     name: string;
     requested: number;
     before: number;
     /** Why the last packet did not leave the client. */
     refusedSend: string | null;
+    /** Why no more of it may be bought. */
+    refusal: BuyRefusal | null;
 }
 
 const boughtIn = (s: BotWorldState, b: Buying) => Math.max(0, countItemId(s, b.id) - b.before);
@@ -251,7 +254,7 @@ function prepareOrder(s: BotWorldState, { target, amount }: Order): Buying | Ext
             message: `No inventory space to buy ${name}`,
         };
     }
-    return { id, name, requested: valid.amount, before: countItemId(s, id), refusedSend: null };
+    return { id, name, requested: valid.amount, before: countItemId(s, id), refusedSend: null, refusal: null };
 }
 
 /** The longest a purchase waits for a shelf to lose what players sold to it. */
@@ -276,8 +279,8 @@ function* waitOutSurplus(ctx: ActionContext, orders: readonly Order[]): Op<void>
     let until = s.tick;
     for (const { target, amount } of orders) {
         const line = resolveShopItem(target, s.shop.shopItems);
-        const need = line && surplusTicks(s.shop, line, amount);
-        if (!line || need === null || need > SURPLUS_WAIT_TICKS) continue;
+        const need = line && surplusTicks(s.shop, line, amount, SURPLUS_WAIT_TICKS);
+        if (!line || need === null) continue;
         const key = `${s.shop.title}|${line.id}`;
         let w = surplusWaits.get(key);
         // one that began at a later tick was another client's
@@ -299,19 +302,78 @@ function* waitOutSurplus(ctx: ActionContext, orders: readonly Order[]): Op<void>
     yield* wait('the shelf to fall', st => !st.shop.isOpen || fallen(st), until - s.tick);
 }
 
-/** The next round's packets: what is missing of each order in turn, as 10s, 5s and 1s, up to `limit`. */
-function buyPackets(s: BotWorldState, buying: readonly Buying[], limit: number): { b: Buying; action: BotAction }[] {
+/** The amounts the Buy options take. */
+const SHOP_STEPS = [10, 5, 1];
+/** What another player can sell to a shelf in one tick. */
+const DUMP_A_TICK = 10 * PACKETS_A_TICK;
+/**
+ * What a send may put at risk of being saved with nothing left of our own limit, or every later order would go unit by
+ * unit: that limit is half the server's.
+ */
+const ALWAYS_AT_RISK = 100;
+
+/**
+ * What a send's packets for one item (their places in the send, and the units each asks for) would save if another player
+ * began to sell it to the shop as they left: the server reads PACKETS_A_TICK of ours a tick, and as many of theirs first.
+ */
+export function dumpAdvantage(
+    shop: BotWorldState['shop'],
+    line: ShopItem,
+    packets: readonly { at: number; units: number }[],
+): number {
+    const base = defaultStock(shop)?.get(line.id);
+    // the live client always gives the prices
+    if (!base || !shop.shopConfig) return 0;
+    let bought = 0;
+    let sum = 0;
+    for (const { at, units } of packets) {
+        const dumped = (Math.floor(at / PACKETS_A_TICK) + 1) * DUMP_A_TICK;
+        const count = line.count + dumped - bought;
+        sum += shopAdvantage({ count, baseCost: line.baseCost }, base, units, shop.shopConfig);
+        bought += units;
+    }
+    return sum;
+}
+
+/**
+ * The next round's packets: what is missing of each order in turn, as 10s, 5s and 1s, up to `limit`. Of an item only as
+ * much as may be saved in all (lib/shop-ledger.ts) should its shelf be filled up meanwhile; but one unit of each goes in
+ * the first tick's packets whatever it costs, as no smaller send is any safer.
+ */
+export function buyPackets(
+    s: BotWorldState,
+    buying: readonly Buying[],
+    limit: number,
+): { b: Buying; action: BotAction }[] {
     const out: { b: Buying; action: BotAction }[] = [];
+    const most = Math.max(leftInAll(), ALWAYS_AT_RISK);
     for (const b of buying) {
         const line = s.shop.shopItems.find(i => i.id === b.id);
-        if (!line) continue;
+        if (!line || b.refusal) continue;
+        const packets: { at: number; units: number }[] = [];
+        const fits = (units: number) => dumpAdvantage(s.shop, line, [...packets, { at: out.length, units }]) <= most;
+        // a dear item goes in smaller steps, all of the size its first may have
+        const largest = SHOP_STEPS.find(fits) ?? (out.length < PACKETS_A_TICK ? 1 : 0);
+        if (!largest) continue;
         for (let left = b.requested - boughtIn(s, b); left > 0 && out.length < limit;) {
-            const step = nextShopStep(left);
-            out.push({ b, action: { type: 'shopBuy', slot: line.slot, amount: step, reason: `buy ${b.name}` } });
-            left -= step;
+            const at = out.length;
+            const units = Math.min(largest, nextShopStep(left));
+            if (packets.length && !fits(units)) break;
+            packets.push({ at, units });
+            out.push({ b, action: { type: 'shopBuy', slot: line.slot, amount: units, reason: `buy ${b.name}` } });
+            left -= units;
         }
     }
     return out;
+}
+
+/** Stops the orders whose shelf others have filled up since: what is missing would save too much. */
+function stopOverstocked(s: BotWorldState, buying: readonly Buying[]): void {
+    for (const b of buying) {
+        const line = s.shop.shopItems.find(i => i.id === b.id);
+        const missing = b.requested - boughtIn(s, b);
+        if (line && missing > 0) b.refusal = buyRefusal(s.shop, line, missing);
+    }
 }
 
 /** What an order came to as of `s`. */
@@ -330,6 +392,7 @@ function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
         const closed = `Shop closed with ${b.name} x${amountBought} of ${b.requested} bought`;
         return { ok: false, reason: 'shop-not-open', amountBought, message: closed };
     }
+    if (b.refusal) return { ok: false, ...b.refusal, amountBought };
     const short = `Bought ${b.name} x${amountBought} of ${b.requested} requested`;
     if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short };
     if (b.refusedSend !== null) return { ok: false, reason: 'send-failed', amountBought, message: b.refusedSend };
@@ -366,6 +429,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
             s = ctx.state();
         }
         const limit = Math.min(BATCH_PACKETS, MAX_SHOP_ACTION_PACKETS - packets);
+        stopOverstocked(s, buying);
         const round = buyPackets(s, buying, limit);
         if (round.length === 0) break;
         packets += round.length;

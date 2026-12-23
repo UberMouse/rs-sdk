@@ -16,7 +16,7 @@ Every new account starts as an Iron Man and loses it silently and for good: one 
 | `pvp_loot` | taking what a killed player carried | the same; and the bot kills none |
 | `party_room` | taking a party room drop | the same |
 | `shop_unstocked` | buying one unit of what the shop's default stock lacks **or lists as 0** (Hickton's mithril arrows; anything sold to a general store) | `conductor/lib/shop-stock.ts`: outcome `unstocked` |
-| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save more than 5 coins, or anything once the server's total is at 500 |
+| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: a surplus gone within 300 ticks is waited for, else outcome `overstocked`, when one item would save more than 25 coins in a shop visit (5 while the server's total cannot be read) or 500 in all. `conductor/lib/shop-ledger.ts` counts it before each send, on disk |
 | `pvp_xp` | over 10,000 XP from fighting players in all | auto-retaliate off while a player who may attack is in view (`playerFightGuard`, `conductor/lib/interrupts.ts`); no task attacks a player |
 | `trade`, `duel_stake`, `grand_exchange` | completing a trade or a staked duel, placing an offer | no task does |
 | `legacy` | a save older than the status | not for a new account |
@@ -39,7 +39,7 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 
 ## What a refused order does to a route
 
-- The shelf over its own stock drains one unit per stock rate: 1 to 100 ticks for most goods, 300 for Law and Nature runes at the Magic Guild, 500 and more for dear single items. The cheap units are the first ones bought, so a smaller order is refused just the same until it saves 5 coins or less.
+- The shelf over its own stock drains one unit per stock rate: 1 to 100 ticks for most goods, 300 for Law and Nature runes at the Magic Guild, 500 and more for dear single items. The cheap units are the first ones bought, so a smaller order is refused just the same until it saves few enough coins.
 - Each shop has its own price step per unit over its stock (`shop_delta`: 10, 20 or 30 thousandths, 40 at Razmire's builders' shop, 1 at a few), and a unit counts from 10% off: at 30 that is the fourth unit over, or the fifth where the shop charges 130%. The client reports 10 for every shop, as the server does not send it: `shopPrices` in `conductor/lib/shop-stock.ts` reads the configs. All 267 recorded purchases of c6fresh1 cost what this says. [v 2026-12-23 recordings]
 - A purchase with `minCount: 0` ends `done` with nothing bought. 100 Iron arrows sold to Lowe: `ghast-arrows` bought 0 of 65 and the leg counted as done, short on purpose (`enough`). [v 2026-12-23 conductor4w1 local]
 
@@ -47,6 +47,7 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 
 - Another player's item on the map spawn tile of the same item and count, lying there alone when the area loads or while the spawn is taken: it looks exactly like the spawn.
 - The tick between the server's change (a reveal, a sale to the shop) and the client seeing it.
+- For a shop that tick is made cheap, not safe: a send asks only for what would save at most the rest of the 500 coins if another player sold 50 of the item a tick from then on (3 packets of 10 for Law runes at the Guild, 8 for Natures), and a surplus on the next state stops the order. A dear single item stays exposed: 10 sold in that very tick save 3,200 coins on a Rune pickaxe and 10,000 on a Dragon longsword, and either ends the status. Accepted. [worked out from shop.rs2, 2026-12-23; never seen]
 - A bot in the Wilderness that nothing drives, with auto-retaliate on: the guards run inside a task or its epilogue. It hit back once in the ticks before a run began. [v 2026-12-23 conductor4w1 local]
 - Ad-hoc scripts: `bot.pickupItem` takes an item it cannot place (a dead player's pile), and `bot.buyFromShop` and the raw `sdk.send*` calls check nothing.
 - A client started before `GroundItem.origin` existed: conductor tasks take nothing from the ground until it is restarted.

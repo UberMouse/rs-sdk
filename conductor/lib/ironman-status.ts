@@ -1,6 +1,6 @@
 // The account's Iron Man status as the server has it (`/api/ironman`): it is lost silently and for good, so a route asks
 // at its start and after each leg. Best effort: a server that gives no answer costs a log line, never the route.
-import { setShopAdvantage } from './shop-stock';
+import { savedSoFar, serverSum } from './shop-ledger';
 import { errMessage } from './util';
 
 export interface IronmanStatus {
@@ -10,11 +10,14 @@ export interface IronmanStatus {
     /** Experience from fighting players, and coins saved at overstocked shops: each ends the status past its limit. */
     pvpXp: number;
     pvpXpLimit: number;
-    shopAdvantageGp: number;
+    /** Null: not said, or its limit is not the one lib/shop-ledger.ts goes by. */
+    shopAdvantageGp: number | null;
     shopAdvantageGpLimit: number;
 }
 
 const TIMEOUT_MS = 5_000;
+/** What lib/shop-ledger.ts takes the server to allow. */
+const SHOP_LIMIT = 1_000;
 /** How long a leg's start waits for an answer still on its way: under two ticks, and then it is acted on a leg later. */
 export const STATUS_WAIT_MS = 600;
 
@@ -30,13 +33,14 @@ export async function readIronmanStatus(
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const s = (await res.json()) as Partial<IronmanStatus> | null;
     if (typeof s?.ironman !== 'boolean') throw new Error('not a status');
+    const limit = s.shopAdvantageGpLimit ?? 0;
     return {
         ironman: s.ironman,
         reason: s.reason ?? 'unknown',
         pvpXp: s.pvpXp ?? 0,
         pvpXpLimit: s.pvpXpLimit ?? 0,
-        shopAdvantageGp: s.shopAdvantageGp ?? 0,
-        shopAdvantageGpLimit: s.shopAdvantageGpLimit ?? 0,
+        shopAdvantageGp: Number.isFinite(s.shopAdvantageGp) && limit >= SHOP_LIMIT ? s.shopAdvantageGp! : null,
+        shopAdvantageGpLimit: limit,
     };
 }
 
@@ -58,25 +62,30 @@ export function ironmanWatch(d: {
     /** An account that never had the status has none to lose. */
     let none = false;
     const seen = { pvpXp: 0, shopAdvantageGp: 0 };
-    const judge = (s: IronmanStatus) => {
+    const judge = (s: IronmanStatus, savedBefore: number) => {
         if (!s.ironman && s.reason === 'legacy') {
             none = true;
             d.warn('the account is older than the Iron Man status and has none: not checked');
         } else if (!s.ironman) lost = `the account is no Iron Man any more: ${s.reason}`;
         if (s.pvpXp > seen.pvpXp) d.warn(`Iron Man: ${s.pvpXp} of ${s.pvpXpLimit} XP from fighting players`);
-        if (s.shopAdvantageGp > seen.shopAdvantageGp)
-            d.warn(`Iron Man: ${s.shopAdvantageGp} of ${s.shopAdvantageGpLimit} coins saved at overstocked shops`);
-        setShopAdvantage(s.shopAdvantageGp);
+        const saved = s.shopAdvantageGp ?? 0;
+        if (saved > seen.shopAdvantageGp)
+            d.warn(`Iron Man: ${saved} of ${s.shopAdvantageGpLimit} coins saved at overstocked shops`);
+        serverSum(s.shopAdvantageGp, savedBefore);
         seen.pvpXp = s.pvpXp;
-        seen.shopAdvantageGp = s.shopAdvantageGp;
+        seen.shopAdvantageGp = saved;
     };
     return {
         ask() {
             if (due || lost || none) return;
+            const saved = savedSoFar();
             due = d
                 .read()
-                .then(judge)
-                .catch(e => d.warn(`Iron Man status not read: ${errMessage(e)}`))
+                .then(s => judge(s, saved))
+                .catch(e => {
+                    serverSum(null);
+                    d.warn(`Iron Man status not read: ${errMessage(e)}`);
+                })
                 .finally(() => (due = null));
         },
         async lost(waitMs = STATUS_WAIT_MS) {

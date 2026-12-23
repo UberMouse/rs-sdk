@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { type IronmanStatus, ironmanWatch, readIronmanStatus } from '../../lib/ironman-status';
+import { countSaved, mayStillSave, resetShopLedger, savedSoFar } from '../../lib/shop-ledger';
 
 const KEPT: IronmanStatus = {
     ironman: true,
@@ -49,6 +50,37 @@ describe('readIronmanStatus', () => {
         expect(readIronmanStatus('', 'a', answers({ error: 'Player not found' }, 404))).rejects.toThrow('HTTP 404');
         expect(readIronmanStatus('', 'a', answers({ error: 'x' }))).rejects.toThrow('not a status');
         expect(readIronmanStatus('', 'a', answers(null))).rejects.toThrow('not a status');
+    });
+});
+
+const may = () => mayStillSave('Magic Guild Store', 563);
+const readSum = async (body: unknown) => (await readIronmanStatus('', 'a', answers(body))).shopAdvantageGp;
+
+describe('what the account may still save at overfull shelves', () => {
+    afterEach(resetShopLedger);
+    test('a sum that is not said, or counts to another limit, is no sum', async () => {
+        const { shopAdvantageGp: _, ...unsaid } = KEPT;
+        expect(await readSum(unsaid)).toBeNull();
+        expect(await readSum({ ...KEPT, shopAdvantageGpLimit: 100 })).toBeNull();
+        expect(await readSum({ ...KEPT, shopAdvantageGp: 7 })).toBe(7);
+    });
+
+    test('5 coins until the server has answered and again after no answer, else 25', async () => {
+        const w = watching({}, new Error('HTTP 502'), {}, { shopAdvantageGp: null });
+        const seen = [may()];
+        for (let i = 0; i < 4; i++) {
+            await w.next();
+            seen.push(may());
+        }
+        expect(seen).toEqual([5, 25, 5, 25, 5]);
+    });
+
+    test('what is bought while the answer is on its way is added to it', async () => {
+        const w = watching({ shopAdvantageGp: 30 });
+        w.watch.ask();
+        countSaved('Magic Guild Store', 563, 4);
+        await w.watch.lost();
+        expect(savedSoFar()).toBe(34);
     });
 });
 

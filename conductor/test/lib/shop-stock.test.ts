@@ -3,13 +3,13 @@ import type { ShopItem } from '../../../sdk/types';
 import { readConfigs } from '../../../wiki/world/sources/configs';
 import { readScripts } from '../../../wiki/world/sources/triggers';
 import { configId } from '../../lib/packs';
+import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import {
     buyRefusal,
     defaultStock,
     shopAdvantage,
     shopLayouts,
     shopPrices,
-    setShopAdvantage,
     surplusTicks,
 } from '../../lib/shop-stock';
 
@@ -96,11 +96,18 @@ describe('buyRefusal', () => {
         const shop = open('herbloreshop', { [VIAL]: 801 });
         const twoCoins = { ...shop.shopItems.find(i => i.id === VIAL)!, baseCost: 2 };
         expect(buyRefusal(shop, twoCoins, 1)).toBeNull();
-        setShopAdvantage(500);
+        serverSum(500);
         try {
             expect(buyRefusal(shop, twoCoins, 1)?.reason).toBe('overstocked');
+            resetShopLedger();
+            // 11 to 13 over at 100 coins each: 36 coins; 11 and 12: 23
+            const over = (count: number, n: number) => refuse(open('herbloreshop', { [NEWT]: count }), NEWT, n);
+            serverSum(0);
+            expect([over(812, 2), over(813, 3)]).toEqual([null, 'overstocked']);
+            serverSum(null);
+            expect(over(812, 2)).toBe('overstocked');
         } finally {
-            setShopAdvantage(0);
+            resetShopLedger();
         }
     });
 
@@ -136,7 +143,8 @@ describe('shopAdvantage', () => {
     });
 });
 
-const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) => surplusTicks(shop, lineOf(shop, id), amount);
+const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) =>
+    surplusTicks(shop, lineOf(shop, id), amount, 300);
 
 describe('surplusTicks', () => {
     test("the units that have to go, at the item's own rate", () => {

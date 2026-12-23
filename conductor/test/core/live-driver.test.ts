@@ -1,9 +1,13 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotWorldState, ConnectionState } from '../../../sdk/types';
 import { LiveDriver } from '../../core/drivers/live';
 import { TickStall } from '../../core/interpret';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
+import { mayStillSave, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
 import type { Sinks } from '../../lib/task';
 import { world, worldState } from '../world';
 
@@ -266,5 +270,66 @@ describe('LiveDriver', () => {
         expect(await buy(0)).toMatchObject({ success: false });
         expect(fake.calls).toEqual([['sendShopBuy', 0, 1]]);
         d.close();
+    });
+});
+
+describe('a purchase that saves coins', () => {
+    afterEach(resetShopLedger);
+    const NEWT = 221;
+    const TITLE = "Jatix's Herblore Shop.";
+    /** Eyes of newt at 100 coins, `over` more than the shop's own 800: 1% cheaper for each, counted from 10 over. */
+    const shelf = (over: number) => {
+        const s = world()
+            .shop(
+                [
+                    { name: 'Vial', id: 229, count: 800 },
+                    { name: 'Pestle and mortar', id: 233, count: 3 },
+                    { name: 'Eye of newt', id: NEWT, count: 800 + over, buyPrice: 100 },
+                ],
+                {},
+                TITLE,
+            )
+            .build();
+        const shopConfig = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
+        return { ...s, shop: { ...s.shop, shopConfig } };
+    };
+    const shopping = (over: number) => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        fake.state = shelf(over);
+        const buy = async () => (await d.send({ type: 'shopBuy', slot: 2, amount: 1, reason: 'test' })).success;
+        return { fake, d, buy };
+    };
+
+    test('is counted as it is sent, each packet behind those already sent on the state', async () => {
+        const { fake, d, buy } = shopping(12);
+        serverSum(0);
+        // 12 and 11; the third saves 10 more, over the visit's 25
+        expect([await buy(), await buy(), await buy()]).toEqual([true, true, false]);
+        expect(savedSoFar()).toBe(23);
+        // they never landed: sent again they count again
+        fake.state = shelf(12);
+        expect(await buy()).toBe(false);
+        // the shelf is back within what costs the normal price
+        fake.state = shelf(9);
+        expect(await buy()).toBe(true);
+        expect([savedSoFar(), fake.calls.length]).toEqual([23, 3]);
+        d.close();
+    });
+
+    test('needs the count on disk first: without it nothing goes out', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+        try {
+            writeFileSync(join(dir, 'bot'), 'a file where the folder goes');
+            openShopLedger({ path: join(dir, 'bot', 'l.json'), server: 'game', warn: () => {} });
+            const { fake, d, buy } = shopping(12);
+            serverSum(0);
+            expect(mayStillSave(TITLE, NEWT)).toBe(25);
+            expect(await buy()).toBe(false);
+            expect(fake.calls).toEqual([]);
+            d.close();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
