@@ -5,6 +5,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     BANK_TRANSFER_WAIT_TICKS,
     bankInView,
+    bankShutOff,
     CLOSE_BANK_WAIT_TICKS,
     closeBank,
     deposit,
@@ -91,6 +92,22 @@ describe('openBank', () => {
         const { result, sends } = await runOp([behindGate.build()], openBank);
         expect(result).toMatchObject({ ok: false, reason: 'no-bank-found' });
         expect(sends).toEqual([]);
+    });
+
+    test('a booth and a banker behind shut doors are no bank in view; one with a route is, and is what is clicked', async () => {
+        const shut = world()
+            .loc('Bank booth', BOOTH.x, BOOTH.z, { options: ['Bank'], reachable: false })
+            .npc('Banker', BOOTH.x + 1, BOOTH.z, { options: ['Bank'], reachable: false });
+        expect([bankInView(shut.build()), bankShutOff(shut.build())]).toEqual([false, true]);
+        const further = shut.loc('Bank booth', BOOTH.x + 5, BOOTH.z, { options: ['Bank'] }).build();
+        expect([bankInView(further), bankShutOff(further)]).toEqual([true, false]);
+        expect((await runOp([further], openBank)).sends[0]).toMatchObject({ type: 'interactLoc', x: BOOTH.x + 5 });
+        const banker = world()
+            .loc('Bank booth', BOOTH.x, BOOTH.z, { options: ['Bank'], reachable: false })
+            .npc('Banker', BOOTH.x + 1, BOOTH.z, { options: ['Bank'] })
+            .build();
+        expect(bankInView(banker)).toBe(true);
+        expect((await runOp([banker], openBank)).sends[0]).toMatchObject({ type: 'interactNpc' });
     });
 
     test('the Shantay chest: a refused click on its message box is send-failed', async () => {

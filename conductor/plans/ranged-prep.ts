@@ -20,6 +20,11 @@ const hasBow = (v: PlanView): boolean => v.held(STARTER_BOW) > 0;
 const starterBanked = (v: PlanView): boolean =>
     (v.bank(STARTER_BOW) ?? 0) > 0 && (v.bank(IRON_ARROW) ?? 0) >= MIN_ARROWS && v.runs('fetch') === 0;
 
+/** A lot of 150 arrows. With less held, what the bank has is fetched before Lowe is asked: he sells nothing for none. */
+const LOT_COINS = 500;
+const fewArrows = (v: PlanView): boolean => hasBow(v) && arrows(v) < MIN_ARROWS;
+const coinsBanked = (v: PlanView): boolean => v.inv('Coins') < LOT_COINS && (v.bank('Coins') ?? 0) > 0;
+
 /** Ticks for the least worth going with, 30 arrows, to come back to an empty shelf. */
 const ARROW_PATIENCE = 500;
 
@@ -68,7 +73,8 @@ export default definePlan({
             },
             {
                 name: 'more-arrows',
-                when: v => v.level('Ranged') < 40 && hasBow(v) && arrows(v) < MIN_ARROWS && v.free >= 3,
+                when: v =>
+                    v.level('Ranged') < 40 && fewArrows(v) && v.inv('Coins') > 0 && !coinsBanked(v) && v.free >= 3,
             },
         ),
         phase(
@@ -102,10 +108,12 @@ export default definePlan({
         ),
         phase(
             bank,
-            { area: { x: 3254, z: 3420, radius: 3 }, withdraw: [{ item: 'Coins', count: 22000 }] },
+            { area: { x: 3254, z: 3420, radius: 3 }, withdraw: [upTo('Coins', 22_000)] },
             {
                 name: 'coins',
-                when: v => v.level('Ranged') < 40 && !hasBow(v) && !starterBanked(v) && v.inv('Coins') < 3100,
+                when: v =>
+                    v.level('Ranged') < 40 &&
+                    (fewArrows(v) ? coinsBanked(v) : !hasBow(v) && !starterBanked(v) && v.inv('Coins') < 3100),
                 onFail: 'continue',
                 maxFails: 2,
             },

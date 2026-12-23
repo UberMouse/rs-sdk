@@ -13,7 +13,7 @@ const SLOTS = 28;
 const STACKS = ['Nature rune', 'Coins'];
 
 interface Opts {
-    /** Over the kit: pickaxe, hammer and 200 natures. 0 takes an item out. */
+    /** Over the kit: pickaxe, hammer and 700 natures. 0 takes an item out. */
     inv?: Record<string, number>;
     /** Over 10 Iron bars, nine of them spare. */
     bank?: Record<string, number>;
@@ -32,7 +32,7 @@ function view({
     short = {},
     unseen = false,
 }: Opts): PlanView {
-    const pack = Object.entries({ 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 200, ...inv }).filter(([, n]) => n > 0);
+    const pack = Object.entries({ 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 700, ...inv }).filter(([, n]) => n > 0);
     const slots = pack.reduce((n, [name, count]) => n + (STACKS.includes(name) ? 1 : count), 0);
     const left = { Magic: 500_000, Smithing: 500_000, ...short };
     const held = (n: string) => pack.find(([name]) => name === n)?.[1] ?? 0;
@@ -265,6 +265,30 @@ describe('khazard-platebodies: runes', () => {
         expect(starts({ inv: mid })).toBe(true);
         expect(phaseOf({ inv: mid })).toBe('to-anvil');
         expect(phaseOf({ inv: mid, at: ANVIL })).toBe('smith');
+    });
+});
+
+/** 500,000 Smithing XP is 108 platebodies: 540 bars, ten of them banked. */
+const CASTS = 530;
+const backWith = (natures: number, at = ROAD) => phaseOf({ inv: { 'Nature rune': natures, 'Iron platebody': 5 }, at });
+test('khazard-platebodies: with no Nature rune anywhere it ends before it fetches its kit', () => {
+    const none = { 'Nature rune': 0, Hammer: 0, 'Rune pickaxe': 0 };
+    expect(phaseOf({ inv: none, worn: [], bank: { Hammer: 1, 'Rune pickaxe': 1, 'Staff of fire': 1 } })).toBe(
+        'dead-end',
+    );
+});
+
+describe('khazard-platebodies: Natures short', () => {
+    test('the platebodies are alched only with what the ore left to cast does not need', () => {
+        expect(backWith(CASTS + 5)).toBe('to-mine');
+        expect(backWith(CASTS + 4)).toBe('to-mine-dropping');
+        // what the run had no time for
+        expect(backWith(CASTS + 4, ROCKS)).toBe('drop-rest');
+        expect(backWith(CASTS + 5, ROCKS)).toBe('mine');
+    });
+    test('with none to drop the way back and the rocks are the same', () => {
+        expect(phaseOf({ inv: { 'Nature rune': 5 }, at: ROAD })).toBe('to-mine');
+        expect(phaseOf({ inv: { 'Nature rune': 5 } })).toBe('mine');
     });
 });
 
