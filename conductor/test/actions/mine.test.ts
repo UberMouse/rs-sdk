@@ -3,7 +3,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { MINE_WAIT_TICKS, mine } from '../../actions/mine';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
-import { world } from '../world';
+import { type World, world } from '../world';
 
 const COPPER = /^copper ore$/i;
 const at = { x: 3285, z: 3365 };
@@ -13,12 +13,26 @@ const rock = quarry.build().nearbyLocs[0]!;
 /** The rock is mined out: the depleted rock (another loc id) stands on its tile. */
 const depleted = world().loc('Rocks', at.x, at.z, { id: 450, options: ['Mine', 'Prospect'] });
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}, target = rock) {
+async function run(
+    states: BotWorldState[],
+    opts: TimelineOptions = {},
+    target = rock,
+    mining: Parameters<typeof mine>[3] = {},
+) {
     const driver = new TimelineDriver(states, opts);
-    const r = await interpret(mine(driver, target, COPPER), { driver });
+    const r = await interpret(mine(driver, target, COPPER, mining), { driver });
     if (r.kind !== 'returned') throw new Error(`mine did not return: ${JSON.stringify(r)}`);
     return { result: r.value, driver };
 }
+
+/** One state a tick, mined with `startTicks`. */
+const go = (w: (i: number) => World) =>
+    run(
+        Array.from({ length: 40 }, (_, i) => w(i).tick(i).build()),
+        {},
+        rock,
+        { startTicks: 5 },
+    );
 
 describe('mine', () => {
     test('sends Mine on the rock and succeeds once ore arrives', async () => {
@@ -71,6 +85,33 @@ describe('mine', () => {
                 .series(20, (w, i) => (i >= 6 ? quarry.inv('Copper ore', 28).tick(i) : i >= 2 ? packed.tick(i) : w)),
         );
         expect(result).toEqual({ ok: true });
+    });
+
+    describe('with startTicks', () => {
+        const SWING = 624;
+        const beside = { x: at.x - 1, z: at.z };
+        const far = { x: at.x - 9, z: at.z };
+        const lost = { ok: false, reason: 'click-lost' };
+        test('standing with no swing for that long is a lost click', async () => {
+            const { result, driver } = await go(() => quarry.player({ at: beside }));
+            expect(result).toMatchObject(lost);
+            expect(driver.state().tick).toBe(5);
+        });
+        test('the animation of a cast before it is not a swing', async () => {
+            const { result } = await go(i => quarry.player({ at: beside, animId: i === 1 ? 725 : -1 }));
+            expect(result).toMatchObject(lost);
+        });
+        test('the run there does not count', async () => {
+            const { result, driver } = await go(i => quarry.player({ at: i < 7 ? { ...far, x: far.x + i } : beside }));
+            expect(result).toMatchObject(lost);
+            expect(driver.state().tick).toBe(12);
+        });
+        test('once a swing has begun it waits for the ore, however long the swings show nothing', async () => {
+            const { result } = await go(i =>
+                quarry.player({ at: beside, animId: i === 3 ? SWING : -1 }).inv('Copper ore', i >= 20 ? 1 : 0),
+            );
+            expect(result).toEqual({ ok: true });
+        });
     });
 
     test('ore already carried, or another ore, is not a mine', async () => {

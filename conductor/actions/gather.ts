@@ -6,6 +6,9 @@ import { countItems, INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext } from './context';
 import { type InteractResult, interactLoc } from './interact';
 
+/** High Level Alchemy and Superheat Item: one cast on the way may still show after the click. */
+const CAST_ANIMS = [713, 725];
+
 export interface GatherOptions {
     option: RegExp;
     label: string;
@@ -21,10 +24,15 @@ export interface GatherOptions {
      * the server gathers no more.
      */
     untilFull?: boolean;
+    /**
+     * End as `lost` once the player has stood still this many ticks since the click with no animation begun: the server
+     * discarded the click (it does while a spell's hold lasts).
+     */
+    startTicks?: number;
 }
 
 /** `gained` wins over the others: an item that lands as the loc goes, or takes the last slot, is a gain. */
-export type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full';
+export type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full' | 'lost';
 
 /**
  * Sends `opts.option` on `loc` and waits until more `item` is held or the loc (same tile and id) is gone.
@@ -54,8 +62,18 @@ export function* gather(
         return opts.untilFull === true && full && hadRoom;
     };
     filled(ctx.state());
-    const waited = yield* wait(opts.label, s => gained(s) || gone(s) || filled(s), opts.ticks);
+    let begun = false;
+    let still = { tick: ctx.state().tick, x: ctx.state().player?.worldX, z: ctx.state().player?.worldZ };
+    const lost = (s: BotWorldState) => {
+        const p = s.player;
+        if (opts.startTicks === undefined || !p) return false;
+        begun ||= p.animId > 0 && !CAST_ANIMS.includes(p.animId);
+        if (p.worldX !== still.x || p.worldZ !== still.z) still = { tick: s.tick, x: p.worldX, z: p.worldZ };
+        return !begun && s.tick - still.tick >= opts.startTicks;
+    };
+    const waited = yield* wait(opts.label, s => gained(s) || gone(s) || filled(s) || lost(s), opts.ticks);
     if (gained(waited.state)) return { ok: true, outcome: 'gained' };
     if (waited.kind === 'timeout') return { ok: true, outcome: 'timeout' };
-    return { ok: true, outcome: gone(waited.state) ? 'gone' : 'full' };
+    if (gone(waited.state)) return { ok: true, outcome: 'gone' };
+    return { ok: true, outcome: filled(waited.state) ? 'full' : 'lost' };
 }

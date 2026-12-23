@@ -391,6 +391,12 @@ describe('mining: casts carried between the rocks', () => {
         const [, cast, again] = r.sentAt;
         expect(again! - cast!).toBe(3);
     });
+    test('the click after the cast began no swing: it clicks again within 5 ticks of standing there', async () => {
+        const r = await run(rocks(fuelled, IRON, ROCK.x + 5));
+        const [, , again, third] = r.sentAt;
+        expect(r.sends[3]).toBe(MINE);
+        expect(third! - again!).toBeLessThanOrEqual(7);
+    });
     test("with a map square's edge on the run it does not cast", async () => {
         // x 3264 is the next square
         const w = rocks(fuelled.player({ at: { x: 3260, z: 3220 } }), IRON, 3266, 3220);

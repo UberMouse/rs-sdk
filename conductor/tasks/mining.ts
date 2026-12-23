@@ -167,6 +167,11 @@ const roomToMake = (ctx: Ctx) => {
 
 /** Ticks the click on the rock gets to show the bot running. */
 const MOVE_TICKS = 2;
+/**
+ * Ticks beside the rock with no swing before it is clicked again; one begins within 2, and shows a tick later at the real
+ * server's delay. The click after a carried cast can reach the server while the cast still holds the bot, and is lost.
+ */
+const SWING_TICKS = 5;
 
 /**
  * The run to the next rock a carried cast goes on, or undefined for no cast now. The cast costs what its hold is longer
@@ -207,7 +212,9 @@ const rocks = gathering<MiningParams>({
         return spot && walkToSpot(ctx, spot);
     },
     *take(ctx, rock) {
-        const got = yield* mine(ctx, rock, derive(ctx.params).orePattern);
+        const got = yield* mine(ctx, rock, derive(ctx.params).orePattern, {
+            ...(ctx.carry && { startTicks: SWING_TICKS }),
+        });
         if (got.ok) ctx.memory.taken++;
         // Not a failed try: the next step makes room again or stops on the full pack.
         if (!got.ok && got.reason === 'pack-full') {
