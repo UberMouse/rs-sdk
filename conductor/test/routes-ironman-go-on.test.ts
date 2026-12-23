@@ -1,0 +1,278 @@
+// The Iron Man route played by a new process after the one before it was cut off in the middle of a leg (a lost line, a kill, a
+// crash): which leg comes first, and does the route come to its end by itself. The legs, their ends and who waits for whom are the
+// route's own; what a leg does is a stub. The accounts are a real run's (routes-chain.ts). That each plan's first phases start
+// from the middle of its leg is routes-ironman-restarts.test.ts.
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NO_BANK_REACHED } from '../lib/banks';
+import type { PlanResult, PlanView } from '../lib/plan';
+import { restockBook } from '../lib/restock';
+import {
+    type Leg,
+    type LegFailure,
+    type LegRun,
+    type LegSpec,
+    type RouteResult,
+    runRoute,
+    taskLegPlan,
+} from '../lib/route';
+import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { xpForLevel } from '../lib/xp';
+import { TAKEN_OVER } from '../tools/plan-view/splits';
+import { inEntranaBounds } from '../tasks/crafting';
+import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
+
+const { def } = await loadRoute('ironman');
+const { plans } = await loadRoutePlans(def);
+const planOf = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : plans.get(spec)!.def);
+const legNo = (name: string) => def.legs.findIndex(l => l.name === name);
+const chain = chainAccounts().filter(a => legNo(a.leg) >= 0);
+const dir = mkdtempSync(join(tmpdir(), 'go-on-'));
+afterAll(() => rmSync(dir, { recursive: true }));
+let files = 0;
+
+type End = 'done' | 'cut' | 'fails' | 'nowhere' | { deadEnd: string };
+interface Game {
+    account: Account;
+    /** The legs and `<leg>/<prep>`s whose end was brought about, and those that are to do whatever the account has. */
+    met: Set<string>;
+    due: Set<string>;
+    book: string;
+    records: Record<string, LegFailure>;
+    /** How a leg or prep ends; what it changes of the account it changes here. */
+    how(name: string, game: Game): End;
+}
+const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game => ({
+    account,
+    met: new Set(),
+    due: new Set(due),
+    book: join(dir, `${files++}.json`),
+    records: {},
+    how,
+});
+
+/** One process: what it ran, and how it ended (null: cut off in the middle of its last). */
+async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null }> {
+    const real = new Map<LegSpec, LegSpec>();
+    const stub = <T extends LegSpec>(spec: T, key: string): T => {
+        const until = (v: PlanView) => g.met.has(key) || (!g.due.has(key) && spec.until(v));
+        const s = { ...spec, until };
+        real.set(s, spec);
+        return s;
+    };
+    const legs = def.legs.map((leg): Leg => ({
+        ...stub(leg, leg.name),
+        ...(leg.prep && { prep: leg.prep.map(p => stub(p, `${leg.name}/${p.name}`)) }),
+    }));
+    // a leg's copy is what the plans are asked of
+    legs.forEach((s, i) => real.set(s, def.legs[i]!));
+    const of = (spec: LegSpec) => real.get(spec) ?? spec;
+    const ran: string[] = [];
+    const cut = Promise.withResolvers<null>();
+    const play = (lr: LegRun): Promise<PlanResult> => {
+        const name = lr.prepFor ? `${lr.prepFor}/${lr.leg.name}` : lr.leg.name;
+        ran.push(name);
+        if (ran.length > 400) throw new Error(`no end: ${ran.slice(-20).join(' ')}`);
+        const end = g.how(name, g);
+        if (end === 'cut') {
+            cut.resolve(null);
+            return new Promise<never>(() => {});
+        }
+        if (end === 'done') g.met.add(name);
+        return Promise.resolve({
+            task: `plan:${name}`,
+            runId: name,
+            status: end === 'done' ? 'done' : 'failed',
+            reason:
+                end === 'nowhere'
+                    ? lr.prepFor
+                        ? `bank: preflight: ${NO_BANK_REACHED}`
+                        : "walk: can't travel to (3510,3480): No path to (3510, 3480) from (2855, 3366): unreachable"
+                    : `${name} stub`,
+            ...(typeof end === 'object' && { deadEnd: end.deadEnd, ranOut: true }),
+            xpGained: {},
+            phases: [],
+            recent: [],
+        } as unknown as PlanResult);
+    };
+    const running = runRoute(
+        { ...def, legs },
+        {
+            bot: 't',
+            stops: [],
+            plan: spec => planOf(of(spec)),
+            readState: () => stateOf(g.account),
+            bank: new Map(viewBank(g.account)),
+            runLeg: play,
+            runPrep: play,
+            appendJournal: () => {},
+            failures: {
+                records: { ...g.records },
+                set: (row, rec) => {
+                    if (rec) g.records[row] = rec;
+                    else delete g.records[row];
+                },
+            },
+            fingerprintOf: () => 'same',
+            goOn: {
+                source: spec => plans.get(of(spec))?.source,
+                restocks: restockBook({ path: g.book, warn: () => {} }),
+            },
+        },
+    );
+    return { ran, end: await Promise.race([running, cut.promise]) };
+}
+const viewBank = (a: Account) => {
+    const bank = new Map<string, number>();
+    for (const { name, count } of a.bank) bank.set(name, (bank.get(name) ?? 0) + count);
+    return bank;
+};
+
+const CRAFTING = 12;
+const crafted = (a: Account, level: number): Account => ({
+    ...a,
+    xp: a.xp.map((x, i) => (i === CRAFTING ? xpForLevel(level) : x)),
+});
+const ENTRANA: Account['at'] = [2855, 3366, 0];
+
+/**
+ * 23 Dec 2026, 18:00Z on the public server: the temple passed at its dead end, the ghasts done since, and the line lost in the
+ * middle of the glass on Entrana.
+ */
+const onTheIsland = (cuts: number): Game => {
+    const ranged = chain.find(a => a.leg === 'buy-pickaxe' && a.when === 'start')!;
+    const account = crafted({ ...ranged, done: ranged.done.filter(q => q !== 'mortton'), begun: ['mortton'] }, 80);
+    let left = cuts;
+    return gameOf(
+        account,
+        (name, g) => {
+            const leg = name.split('/')[0]!;
+            if (leg === 'entrana-glass') {
+                if (name === leg && left-- > 0) {
+                    g.account = { ...crafted(g.account, 90), at: ENTRANA };
+                    return 'cut';
+                }
+                if (name === leg) g.account = { ...crafted(g.account, 99), at: [3047, 3236, 0] };
+                return 'done';
+            }
+            if (inEntranaBounds(g.account.at[0], g.account.at[1])) return 'nowhere';
+            return leg === 'mortton-temple' ? { deadEnd: 'no-serum' } : 'done';
+        },
+        ['ghast-ranged'],
+    );
+};
+
+test('cut off in the glass on Entrana, the temple passed at its dead end: the glass goes on, and the temple is not played again', async () => {
+    const g = onTheIsland(3);
+    const first = await start(g);
+    expect(first.ran.filter(r => !r.includes('/'))).toEqual(['mortton-temple', 'ghast-ranged', 'entrana-glass']);
+    for (const _ of [2, 3]) expect((await start(g)).ran).toEqual(['entrana-glass']);
+    const last = await start(g);
+    expect(last.ran[0]).toBe('entrana-glass');
+    expect(last.ran).not.toContain('mortton-temple');
+    expect(last.end?.stop.kind).toBe('complete');
+    expect(g.records).toEqual({});
+});
+
+// ---- every leg ----
+
+const LEGS = def.legs.filter(l => !l.skip);
+/** The account in the middle of the leg, where the recorded run has one; else that at the next start it has. */
+const middleOf = (leg: string): Account =>
+    chain.find(a => a.leg === leg && a.when === 'middle') ??
+    chain.find(a => a.leg === leg && a.when !== 'start') ??
+    chain.find(a => a.when === 'start' && legNo(a.leg) >= legNo(leg)) ??
+    chain.at(-1)!;
+
+/** The leg cut off once, every leg before it done but `before`, which fails or ends at its dead end. What a new process does. */
+async function cutIn(leg: Leg, before: Leg | null) {
+    let cut = false;
+    const g = gameOf(
+        middleOf(leg.name),
+        name => {
+            if (name === leg.name && !cut) {
+                cut = true;
+                return 'cut';
+            }
+            if (cut || name.split('/')[0] !== before?.name) return 'done';
+            return before.deadEnds && !name.includes('/') ? { deadEnd: before.deadEnds[0]! } : 'fails';
+        },
+        [leg.name, ...(before ? [before.name] : [])],
+    );
+    for (const l of LEGS) if (legNo(l.name) < legNo(leg.name) && l !== before) g.met.add(l.name);
+    await start(g);
+    if (!cut) return 'not come to';
+    const { ran, end } = await start(g);
+    const first = ran[0]?.split('/')[0];
+    if (first !== leg.name) return `${first} first`;
+    return end?.stop.kind === 'complete' ? 'goes on' : `ends ${end?.stop.kind}: ${end?.stop.reason}`;
+}
+
+/** What is not gone on with, and why that is right. */
+const NOT_GONE_ON: Record<string, string> = {
+    'guild-runes-teleport-late: not come to': 'the visit is made once, by guild-runes-teleport before it (Leg.once)',
+};
+
+test('cut off in the middle of any leg, the route goes on with it and comes to its end by itself', async () => {
+    const found: string[] = [];
+    for (const leg of LEGS) found.push(`${leg.name}: ${await cutIn(leg, null)}`);
+    expect(found.filter(f => !f.endsWith(': goes on'))).toEqual(Object.keys(NOT_GONE_ON));
+}, 60_000);
+
+test('the same with a leg in front of it put off or passed at its dead end', async () => {
+    const wrong: string[] = [];
+    let played = 0;
+    for (const [i, leg] of LEGS.entries()) {
+        // the one before it; and of each with a dead end the leg after it and its stand-in
+        const fronts = LEGS.slice(0, i).filter(
+            (b, j) => j === i - 1 || (b.deadEnds && (b.standIn === leg.name || j === i - 2)),
+        );
+        for (const before of fronts) {
+            const how = await cutIn(leg, before);
+            // it waits for the one before it
+            if (how === 'not come to') continue;
+            played++;
+            if (how !== 'goes on') wrong.push(`${before.name} < ${leg.name}: ${how}`);
+        }
+    }
+    expect(wrong).toEqual([]);
+    expect(played).toBeGreaterThan(40);
+}, 60_000);
+
+/** The legs whose goal is met in their middle as the recorded run had it: the next one is played, and what was left is little. */
+const OVER: Record<string, string> = {
+    'skip-tutorial': 'its one talk ends in Lumbridge',
+    'first-coins': 'the coins are in the pack',
+    'entrana-buckets': 'the Buckets are held, only stash is left: the next bank stop does it',
+    'agility-99': 'only runes-back is left, and the next bank stop finds the runes in the bank',
+    'priest-in-peril': "only Drezel's last talk is left, which nature-spirit's own talk stands in for",
+    'opening-coins': 'only check-bank is left',
+    'buy-dragon-dagger': 'only wield-dagger is left, and the legs that fight wear it themselves',
+    'magic-smithing-99': 'three platebodies are left unalched: 1,008 coins',
+};
+
+test('by the goals as they are, with the accounts of a real run: the same leg, whatever stands before it', async () => {
+    const over = new Set<string>();
+    const wrong: string[] = [];
+    for (const account of chain.filter(a => a.when !== 'start')) {
+        const g = gameOf(account, () => 'cut');
+        restockBook({ path: g.book, warn: () => {} }).playing(account.leg);
+        const { ran } = await start(g);
+        const first = ran[0]?.split('/')[0];
+        if (first === account.leg) continue;
+        if (LEGS.find(l => l.name === account.leg)?.until(viewOf(account))) over.add(account.leg);
+        else wrong.push(`${account.leg} (${account.when}): ${first}`);
+    }
+    expect([...over].sort()).toEqual(Object.keys(OVER).sort());
+    expect(wrong).toEqual([]);
+}, 60_000);
+
+test('a leg with a stand-in names the one that is said to do the rest of it', () => {
+    const named = def.legs.flatMap(l => (l.standIn ? [[l.name, l.standIn]] : []));
+    const told = Object.entries(TAKEN_OVER).filter(([, by]) => by !== null);
+    expect(named.sort()).toEqual(told.sort());
+    for (const [leg, by] of named) expect(legNo(by!)).toBeGreaterThan(legNo(leg!));
+    for (const leg of def.legs.filter(l => l.standIn)) expect(leg.deadEnds?.length).toBeGreaterThan(0);
+});

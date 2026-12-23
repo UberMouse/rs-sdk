@@ -849,7 +849,11 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
   under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks.
   With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
   bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
-  A leg passed at a dead end, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a process an hour later did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
+  **After a restart** the leg that was being played comes first, whatever stands in front of it: the same file keeps it (`playing`) from its start until it ends by itself (done, failed, put off, a death, a wait for a shelf).
+  A kill, a client that went and the route's own `--until` leave it there. `--from`, a goal met since and a bot standing as a death leaves it (at the respawn point, no more than 3 kinds of item on it) stand above it.
+  **Not from here**: a leg or prep that found no path, no connector or no bank to walk to, having done no phase and moved the bot no more than 16 tiles, is put off without a failure in the ledger and is none of the three in a row that end the route. It comes again once another leg is done.
+  A leg passed at a dead end with a `standIn` (the later leg that does the rest) stays passed until that one has reached its goal; the stand-in, when nothing else is left to play, waits for it no more.
+  A leg passed at a dead end without one, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a process an hour later did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.
 

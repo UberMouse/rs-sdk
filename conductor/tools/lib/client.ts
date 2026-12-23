@@ -2,17 +2,7 @@
 // Only clients started here are tracked (pid file in conductor/runs/<bot>/); a client started by
 // hand or by tools/client.ts is not, and stopLiteClient leaves it alone.
 import { type ChildProcess, spawn } from 'node:child_process';
-import {
-    appendFileSync,
-    closeSync,
-    existsSync,
-    mkdirSync,
-    openSync,
-    readFileSync,
-    rmSync,
-    statSync,
-    writeFileSync,
-} from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clientEnv, pairsPrayers } from '../../lib/client-settings';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
@@ -28,8 +18,12 @@ const STOP_GRACE_MS = 5_000;
 const PID_FILE = 'lite-client.pid';
 /** In conductor/runs/<bot>/: its output. */
 const LOG_FILE = 'lite-client.log';
-/** What earlier clients of the bot wrote: a lost line or a refused login says why only there. */
+/** What earlier clients of the bot wrote, the last OLD_LOGS of them: a lost line or a refused login says why only there. */
 export const OLD_LOG_FILE = 'lite-client.old.log';
+/** An hour of a server that is down is some 60 starts (lib/supervise.ts). */
+export const OLD_LOGS = 100;
+/** The end of one client's output that is kept: what it said last says why it went. */
+export const OLD_LOG_CHARS = 20_000;
 /** Printed by the runner right before the first byte of a login. */
 const LOGGING_IN = 'sending the login';
 /**
@@ -98,13 +92,17 @@ export async function stopLiteClient(botName: string): Promise<boolean> {
     return terminate(pid, () => isRunner(pid, botName));
 }
 
+const OLD_LOG_HEAD = '--- until ';
 /** Move the last client's output to the end of OLD_LOG_FILE, before the next client starts LOG_FILE afresh. */
 export function keepLastLog(runDir: string): void {
     const log = join(runDir, LOG_FILE);
     if (!existsSync(log)) return;
-    const text = readFileSync(log, 'utf8');
+    const text = readFileSync(log, 'utf8').trimEnd();
     if (!text) return;
-    appendFileSync(join(runDir, OLD_LOG_FILE), `--- until ${statSync(log).mtime.toISOString()}\n${text.trimEnd()}\n`);
+    const old = join(runDir, OLD_LOG_FILE);
+    const before = existsSync(old) ? readFileSync(old, 'utf8').split(new RegExp(`^(?=${OLD_LOG_HEAD})`, 'm')) : [];
+    const last = `${OLD_LOG_HEAD}${statSync(log).mtime.toISOString()}\n${text.slice(-OLD_LOG_CHARS)}\n`;
+    writeFileSync(old, [...before, last].slice(-OLD_LOGS).join(''));
 }
 
 export interface LiteClient {

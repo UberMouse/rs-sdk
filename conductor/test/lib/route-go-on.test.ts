@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
 import { wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult, type PlanView } from '../../lib/plan';
+import { NO_BANK_REACHED } from '../../lib/banks';
 import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
@@ -111,7 +112,15 @@ async function play(
 ) {
     let state =
         start ??
-        world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 1).skill('Mining', 1).build();
+        // not where a death leaves the bot
+        world()
+            .tick(100)
+            .player({ at: { x: 3000, z: 3000 } })
+            .skill('Agility', 1)
+            .skill('Woodcutting', 1)
+            .skill('Thieving', 1)
+            .skill('Mining', 1)
+            .build();
     const ran: string[] = [];
     const putOff: PutOffLeg[] = [];
     const ledger: FailureLedger = {
@@ -195,6 +204,8 @@ const waitBook = (left = 6, first: string | null = null) => {
             left: () => waited.length < left,
             waiting: () => first,
             played: () => {},
+            playing: () => {},
+            cutOff: () => null,
             leave: () => {},
             isLeft: () => false,
             made: () => {},
@@ -329,7 +340,7 @@ describe('runRoute with goOn', () => {
             const next = await start('fails', { fingerprintOf: () => 'same' });
             expect(next.ran).toEqual(['wood', 'thief']);
             expect(next.result.warnings?.join()).toContain(
-                'left behind by an earlier process with no leg done since: agility',
+                'left behind by an earlier process, no leg done since or its stand-in still to do: agility',
             );
             expect((await start('done')).ran).not.toContain('agility');
             // wood done since may have brought what it lacked
@@ -926,6 +937,228 @@ describe('runRoute with goOn', () => {
         });
         expect(ran).toEqual(['mine', 'wood', 'mine']);
         expect(result.waiting).toBeUndefined();
+    });
+});
+
+/** A bot there with so many kinds of item in its pack. */
+const standing = (x: number, y: number, pack: number) => {
+    let w = world()
+        .tick(100)
+        .player({ at: { x, z: y } });
+    for (const skill of ['Agility', 'Woodcutting', 'Thieving', 'Mining']) w = w.skill(skill, 1);
+    for (let i = 0; i < pack; i++) w = w.inv(`Thing ${i}`, 1, { id: 100 + i });
+    return w.build();
+};
+
+describe('a new process after one that was cut off', () => {
+    /** `mine` cannot be played yet; the others can. */
+    const LEGS = [leg('mine', 'Mining'), AGILITY, WOOD, THIEF];
+    const fails: Try[] = ['fails'];
+    /** A process that goes down as it plays `name`. */
+    const crash = (p: ReturnType<typeof processes>, name: string, setup: Setup = {}, legs = LEGS) => {
+        const onRun = (ran: string) => {
+            if (ran === name) throw new Error('down');
+        };
+        return expect(p.start(legs, { ...setup, onRun })).rejects.toThrow('down');
+    };
+
+    test('goes on with the leg it was cut off in, before one that is put off, and as often as it is cut', async () => {
+        const p = processes();
+        await crash(p, 'wood', { tries: { mine: fails } });
+        await crash(p, 'wood');
+        expect((await p.start(LEGS)).ran).toEqual(['wood', 'mine', 'agility', 'thief']);
+        // it ended by itself: the order of the route again
+        expect((await p.start(LEGS)).ran).toEqual(['mine', 'agility', 'wood', 'thief']);
+        p.clean();
+    });
+
+    test('a client that went, a kill and the end of the route by --until are cuts; a failure and a wait for a shelf are none', async () => {
+        const second = async (setup: Setup) => {
+            const p = processes();
+            await p.start([AGILITY, WOOD], { tries: { agility: fails }, ...setup });
+            const { ran } = await p.start([AGILITY, WOOD]);
+            p.clean();
+            return ran[0];
+        };
+        const wood = { agility: fails, wood: fails };
+        const silent = { status: 'stuck' as const, reason: 'client stopped publishing ticks for 30s' };
+        const onlyWood: Setup = {
+            start: world(standing(3000, 3000, 9))
+                .skill('Agility', 10)
+                .build(),
+            tries: wood,
+        };
+        expect(await second({ tries: wood })).toBe('agility');
+        expect(await second({ ...onlyWood, end: silent })).toBe('wood');
+        let killed = false;
+        const onRun = (ran: string) => void (killed = ran === 'wood');
+        expect(await second({ tries: wood, onRun, over: { killed: () => killed } })).toBe('wood');
+        expect(await second({ tries: wood, over: { stops: [{ kind: 'ticks', ticks: 100 }] } })).toBe('wood');
+    });
+
+    test('a death since leaves the leg its turn behind those that get back what was lost', async () => {
+        const p = processes();
+        const setup = { tries: { mine: fails } };
+        const first = async (x: number, y: number, pack: number) => {
+            await crash(p, 'wood', setup);
+            return (await p.start(LEGS, { start: standing(x, y, pack) })).ran[0];
+        };
+        expect(await first(3221, 3219, 3)).toBe('mine');
+        // at work in Lumbridge, its pack with it
+        expect(await first(3221, 3219, 9)).toBe('wood');
+        expect(await first(2855, 3366, 3)).toBe('wood');
+        p.clean();
+    });
+
+    test('--from, a leg met or left out, and one refused by the ledger stand above it', async () => {
+        const p = processes();
+        await crash(p, 'wood', { tries: { mine: fails } });
+        expect((await p.start(LEGS, { over: { from: 'agility' } })).ran[0]).toBe('agility');
+        await crash(p, 'wood', { tries: { mine: fails } });
+        const start = world(standing(3000, 3000, 9))
+            .skill('Woodcutting', 10)
+            .build();
+        expect((await p.start(LEGS, { start })).ran[0]).toBe('mine');
+        const refused = { leg: 'wood', phase: 'p', reason: 'r', count: 2, planFingerprint: 'same', lastRunId: null };
+        await crash(p, 'wood', { tries: { mine: fails } });
+        const next = await p.start(LEGS, { records: { wood: refused } });
+        // its one more try comes when a leg has been done
+        expect(next.ran).toEqual(['mine', 'agility', 'thief', 'wood']);
+        p.clean();
+    });
+});
+
+/** The thief's plan asks for the levels the other trains. */
+const thiefNeedsAgility = (spec: LegSpec) =>
+    planOf(spec.plan!, spec.name === 'thief' ? { requires: { able: level('Agility', 10) } } : {});
+
+describe('a leg another stands in for after its dead end', () => {
+    const STOOD: Leg = leg('agility', 'Agility', { deadEnds: ['short'], standIn: 'thief' });
+    const deadEnd: Partial<PlanResult> = { ranOut: true, deadEnd: 'short' };
+    const passed: Setup = { tries: { agility: ['fails'], thief: ['fails'] }, end: deadEnd };
+
+    test('is not played again whatever leg is done since, until that one has reached its goal', async () => {
+        const p = processes();
+        const legs = [STOOD, WOOD, THIEF];
+        expect((await p.start(legs, passed)).ran).toEqual(['agility', 'wood', 'thief']);
+        for (let i = 0; i < 3; i++) expect((await p.start(legs, passed)).ran).toEqual(['wood', 'thief']);
+        expect((await p.start(legs, { ...passed, over: { fingerprintOf: () => 'new' } })).ran).toContain('agility');
+        expect((await p.start(legs, { ...passed, over: { from: 'agility' } })).ran).toContain('agility');
+        const start = world().tick(1).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 10).build();
+        expect((await p.start(legs, { ...passed, start })).ran).toContain('agility');
+        p.clean();
+        // a part of the route without the stand-in: the next leg done lets it come again
+        const part = processes();
+        await part.start([STOOD, WOOD], passed);
+        expect((await part.start([STOOD, WOOD], passed)).ran).toContain('agility');
+        part.clean();
+    });
+
+    test('put off, it has its retry first; then the stand-in waits for it no more', async () => {
+        const legs = [STOOD, WOOD, THIEF];
+        const { ran, result } = await play(legs, { tries: { agility: ['fails'] }, over: { plan: thiefNeedsAgility } });
+        expect(ran).toEqual(['agility', 'wood', 'agility', 'thief']);
+        expect(result.putOff).toMatchObject([{ leg: 'agility', tries: 2 }]);
+        const { standIn: _, ...alone } = STOOD;
+        const without = await play([alone, WOOD, THIEF], {
+            tries: { agility: ['fails'] },
+            over: { plan: thiefNeedsAgility },
+        });
+        expect(without.ran).toEqual(['agility', 'wood', 'agility']);
+        expect(without.result.waiting).toMatchObject([{ leg: 'thief', for: 'agility' }]);
+        const instead = await play([alone, WOOD, { ...THIEF, insteadOf: 'agility' }], {
+            tries: { agility: ['fails'] },
+            over: { plan: thiefNeedsAgility },
+        });
+        expect(instead.ran.at(-1)).toBe('thief');
+    });
+});
+
+describe('a leg that finds no way from where the bot stands', () => {
+    const ISLAND = world()
+        .tick(100)
+        .player({ at: { x: 2855, z: 3366 } })
+        .skill('Agility', 1)
+        .skill('Woodcutting', 1)
+        .skill('Thieving', 1)
+        .skill('Mining', 1)
+        .build();
+    const noPath =
+        "to-canifis failed 3 times in a row: walk: can't travel to (3510,3480): No path to (3510, 3480) from (2855, 3366): unreachable";
+    const nowhere = { reason: noPath, code: 'repeat-fail' } as Partial<PlanResult>;
+    const fails: Try[] = ['fails'];
+    const four = [AGILITY, WOOD, THIEF, leg('mine', 'Mining')];
+    const tries = { agility: fails, wood: fails, thief: fails };
+
+    test('is no failure: none is refused for it, however often, and the fourth is come to', async () => {
+        for (const reason of [
+            noPath,
+            `bank: preflight: ${NO_BANK_REACHED}`,
+            'walk: No connector from level 0 (2855, 9740) to (3222, 3218)',
+        ]) {
+            const records: Record<string, LegFailure> = {};
+            for (let i = 0; i < 3; i++) {
+                const r = await play(four, { tries, end: { ...nowhere, reason }, start: ISLAND, records });
+                // once mine is done each has one more look, and that is all
+                expect(r.ran).toEqual(['agility', 'wood', 'thief', 'mine', 'agility', 'wood', 'thief']);
+                expect(r.result.stop).toMatchObject({ kind: 'put-off', leg: 'agility' });
+                expect(r.result.stop.code).not.toBe('failed-in-a-row');
+            }
+            expect(records).toEqual({});
+        }
+    });
+
+    test('nor in a prep', async () => {
+        const prep = [{ name: 'bank', plan: 'bank', until: () => false }];
+        const legs = [AGILITY, WOOD, THIEF].map(l => ({ ...l, prep })).concat(MINE_NO_PREP);
+        const end = { reason: `bank: preflight: ${NO_BANK_REACHED}`, code: 'preflight' } as Partial<PlanResult>;
+        const r = await play(legs, { tries: { bank: fails }, end, start: ISLAND });
+        expect(r.ran).toEqual(['bank', 'bank', 'bank', 'mine', 'bank', 'bank', 'bank']);
+        expect(r.records).toEqual({});
+    });
+    const MINE_NO_PREP = [
+        { ...leg('mine', 'Mining'), prep: [] as { name: string; plan: string; until: () => false }[] },
+    ];
+
+    test('with nothing else to play the route ends at once', async () => {
+        const r = await play([AGILITY, WOOD], { tries, end: nowhere, start: ISLAND });
+        expect(r.ran).toEqual(['agility', 'wood']);
+        expect(r.result.stop.kind).toBe('put-off');
+        expect(r.putOff.map(l => l.tries)).toEqual([0, 0]);
+    });
+
+    test('one that got anywhere, or did a phase of its own, has failed as any', async () => {
+        const phases = [{ phase: 'to-bank', statuses: { done: 1 } }] as unknown as PlanResult['phases'];
+        const did = await play(four, { tries, end: { ...nowhere, phases }, start: ISLAND });
+        expect(did.ran).toEqual(['agility', 'wood', 'thief']);
+        expect(did.records.agility).toMatchObject({ count: 1 });
+        let moves = 0;
+        const readState = () => ({
+            ...ISLAND,
+            tick: 100 + moves,
+            player: { ...ISLAND.player!, worldX: 2855 + 20 * moves },
+        });
+        const went = await play(four, { tries, end: nowhere, onRun: () => void moves++, over: { readState } });
+        expect(went.result.stop.code).toBe('failed-in-a-row');
+        expect(went.records.agility).toMatchObject({ count: 1 });
+    });
+
+    test('a bank that must be read first and cannot be from there', async () => {
+        const banked = four.map(l => ({
+            ...l,
+            until: (v: PlanView) => v.bank('Rope') >= 1,
+        }));
+        const r = await play(banked, {
+            start: ISLAND,
+            over: {
+                bank: null,
+                bankUnread: `bank: preflight: ${NO_BANK_REACHED}`,
+                openBank: async () => ({ unread: 'x' }) as never,
+            },
+        });
+        expect(r.ran).toEqual([]);
+        expect(r.putOff).toMatchObject([{ leg: 'agility', tries: 0 }]);
+        expect(r.result.stop.code).not.toBe('failed-in-a-row');
     });
 });
 

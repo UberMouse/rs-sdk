@@ -172,6 +172,11 @@ function lastAlive(states: BotWorldState[]): Pick<Death, 'tile' | 'by'> {
 const nearRespawn = (t: { x: number; z: number; level: number } | null): boolean =>
     !!t && t.level === 0 && Math.max(Math.abs(t.x - RESPAWN.x), Math.abs(t.z - RESPAWN.z)) <= NEAR_RESPAWN;
 
+/** Whether the bot stands as a death leaves it: at the respawn point with no more than is kept. */
+export const asAfterDeath = (s: BotWorldState): boolean =>
+    nearRespawn(s.player && { x: s.player.worldX, z: s.player.worldZ, level: s.player.level }) &&
+    new Set(carried(s)).size <= KEPT_KINDS;
+
 /** The deaths a route is told of, kept nowhere: for a route without a file. */
 export function memoryDeaths(): DeathBook {
     const file = none('');

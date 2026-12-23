@@ -2,6 +2,7 @@
 // its supervisor sits the refill out with the bot logged out, where no playtime runs, then starts the route again at the
 // same leg. The count and the leg are kept in conductor/runs/<bot>/restocks.json, for the processes that follow; once they
 // are used up the leg ends as it would without (its dead end, put off, another shop).
+// The same file holds what else of a route outlives its process: the leg it was playing, the legs it left behind, the errands made.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { REPO_ROOT } from './env';
@@ -69,14 +70,21 @@ export interface RestockBook {
     waiting(): string | null;
     /** It was played, and ended otherwise. */
     played(leg: string): void;
-    /** It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran. */
-    leave(leg: string, as: string): void;
-    /** Whether `leg` was left behind as it is now, and no leg has been done since. */
+    /** `leg` is being played from now on; null once it has ended by itself, however. */
+    playing(leg: string | null): void;
+    /** The leg the process before was cut off in (a lost line, a kill, a crash): a new one goes on with it. */
+    cutOff(): string | null;
+    /**
+     * It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran, `standIn` the
+     * leg that does the rest of it (Leg.standIn).
+     */
+    leave(leg: string, as: string, standIn?: string): void;
+    /** Whether `leg` was left behind as it is now, and stays so: with a stand-in whatever is done since, else till a leg is. */
     isLeft(leg: string, as: string): boolean;
     /** An errand of the kind made once (Leg.once) was made: for good. */
     made(errand: string): void;
     isMade(errand: string): boolean;
-    /** A leg reached its goal: what the others lacked may be there now. */
+    /** A leg reached its goal: what the others lacked may be there now, but for those another leg stands in for. */
     reached(): void;
     /** A whole process did nothing: what was left behind over LEFT_MS ago may be what is missing. */
     idle(): void;
@@ -92,11 +100,17 @@ interface Row {
     /** The lines the last one was for. */
     items: string[];
 }
+interface Behind {
+    as: string;
+    at: number;
+    standIn?: string;
+}
 interface Kept {
     waiting: string | null;
+    playing: string | null;
     rows: Record<string, Row>;
     /** The legs left behind, each with its fingerprint and when. */
-    behind: Record<string, { as: string; at: number }>;
+    behind: Record<string, Behind>;
     /** The errands made once. */
     made: string[];
 }
@@ -124,12 +138,13 @@ export const dropRestocks = (path: string): void => rmSync(path, { force: true }
 
 export function restockBook(o: { path: string; warn(msg: string): void; now?(): number }): RestockBook {
     const now = o.now ?? Date.now;
-    let kept: Kept = { waiting: null, rows: {}, behind: {}, made: [] };
+    let kept: Kept = { waiting: null, playing: null, rows: {}, behind: {}, made: [] };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
         if (file?.rows) {
             kept = {
                 waiting: file.waiting ?? null,
+                playing: file.playing ?? null,
                 rows: file.rows,
                 behind: file.behind ?? {},
                 made: file.made ?? [],
@@ -150,10 +165,10 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             return false;
         }
     };
-    /** Drops the legs left behind at a time `which` holds for. */
-    const forget = (which: (at: number) => boolean) => {
+    /** Drops the legs left behind that `which` holds for. */
+    const forget = (which: (left: Behind) => boolean) => {
         const legs = Object.entries(kept.behind);
-        const still = legs.filter(([, l]) => !which(l.at));
+        const still = legs.filter(([, l]) => !which(l));
         if (still.length === legs.length) return;
         kept.behind = Object.fromEntries(still);
         keep();
@@ -185,8 +200,14 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             kept.waiting = null;
             keep();
         },
-        leave(leg, as) {
-            kept.behind[leg] = { as, at: now() };
+        playing(leg) {
+            if (kept.playing === leg) return;
+            kept.playing = leg;
+            keep();
+        },
+        cutOff: () => kept.playing,
+        leave(leg, as, standIn) {
+            kept.behind[leg] = { as, at: now(), ...(standIn !== undefined && { standIn }) };
             keep();
         },
         isLeft: (leg, as) => kept.behind[leg]?.as === as,
@@ -196,7 +217,7 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             keep();
         },
         isMade: errand => kept.made.includes(errand),
-        reached: () => forget(() => true),
-        idle: () => forget(at => now() - at >= LEFT_MS),
+        reached: () => forget(l => l.standIn === undefined),
+        idle: () => forget(l => now() - l.at >= LEFT_MS),
     };
 }

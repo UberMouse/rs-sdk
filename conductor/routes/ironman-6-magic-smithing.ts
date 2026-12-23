@@ -111,6 +111,7 @@ export default defineRoute({
             spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
             deadEnds: ['no-natures'],
+            standIn: 'magic-smithing-rest',
             maxTicks: 15_000,
         },
     ],

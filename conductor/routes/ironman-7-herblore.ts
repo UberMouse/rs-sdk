@@ -183,6 +183,7 @@ export default defineRoute({
             // Jatix's shelf still short after the waits logged out, or a Guild visit that brought few Law runes: part 9's
             // herblore-99 makes the rest, with a Guild visit of its own
             deadEnds: ['shelf-short', 'no-laws'],
+            standIn: 'herblore-99',
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,
         },

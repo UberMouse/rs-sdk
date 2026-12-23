@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keepLastLog, OLD_LOG_FILE } from '../../../tools/lib/client';
+import { keepLastLog, OLD_LOG_CHARS, OLD_LOG_FILE, OLD_LOGS } from '../../../tools/lib/client';
 
 let dir: string;
 beforeEach(() => {
@@ -32,4 +32,23 @@ test('a first client, or one that wrote nothing, leaves no entry', () => {
     wrote('', '2026-12-23T14:29:17Z');
     keepLastLog(dir);
     expect(existsSync(join(dir, OLD_LOG_FILE))).toBe(false);
+});
+
+test('two failed starts in a row keep the words of the client before them, and only the last starts are kept', () => {
+    const at = '2026-12-23T18:00:43Z';
+    wrote(`${'x'.repeat(OLD_LOG_CHARS)}\nconnection lost: reset\n`, at);
+    keepLastLog(dir);
+    for (const n of [1, 2]) {
+        wrote(`failed start ${n}\n`, at);
+        keepLastLog(dir);
+    }
+    expect(old()).toContain('connection lost: reset\n--- until');
+    expect(old().length).toBeLessThan(OLD_LOG_CHARS + 200);
+    for (let n = 3; n < OLD_LOGS + 3; n++) {
+        wrote(`failed start ${n}\n`, at);
+        keepLastLog(dir);
+    }
+    expect(old().match(/^--- until /gm)).toHaveLength(OLD_LOGS);
+    expect(old()).not.toContain('failed start 2\n');
+    expect(old()).toEndWith(`failed start ${OLD_LOGS + 2}\n`);
 });
