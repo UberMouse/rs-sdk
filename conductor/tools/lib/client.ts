@@ -18,8 +18,17 @@ const STOP_GRACE_MS = 5_000;
 const PID_FILE = 'lite-client.pid';
 /** In conductor/runs/<bot>/: its output. */
 const LOG_FILE = 'lite-client.log';
-/** The lite runner's exit codes for a login the server refused (3 an outdated client, 4 any other). */
-const REFUSED_EXITS: readonly (number | null)[] = [3, 4];
+/**
+ * What the start of a client that exited was: a LoginRefused with the server's code where the runner printed one (its exit 3 is
+ * login code 6, an outdated client). An Error only where the client got no answer to its first question, the archives'
+ * checksums (server/webclient/src/lite/cache.ts): the server is down or the line is, and it saw no login.
+ */
+export function startFailure(message: string, exitCode: number | null, clientLog: string): Error {
+    const code = /login refused \((-?\d+)\)/.exec(clientLog)?.[1];
+    if (code !== undefined) return new LoginRefused(`${message}: login refused (${code})`, Number(code));
+    if (exitCode === 3) return new LoginRefused(message, 6);
+    return /^\s+at (async )?fetchChecksums /m.test(clientLog) ? new Error(message) : new LoginRefused(message);
+}
 
 /** Is `pid` still this bot's lite runner? Checks the command line, so a recycled pid is never signalled. */
 function isRunner(pid: number, botName: string): boolean {
@@ -134,9 +143,10 @@ export async function startLiteClient(
             if (readFileSync(log, 'utf8').includes(READY)) return true;
             if (spawnError) throw new Error(`could not start the lite client for ${botName}: ${spawnError.message}`);
             if (exited(proc)) {
-                const Failed = REFUSED_EXITS.includes(proc.exitCode) ? LoginRefused : Error;
-                throw new Failed(
+                throw startFailure(
                     `lite client for ${botName} exited (${proc.exitCode ?? proc.signalCode}) before connecting; see ${log}`,
+                    proc.exitCode,
+                    readFileSync(log, 'utf8'),
                 );
             }
             await sleep(POLL_MS);
@@ -145,5 +155,5 @@ export async function startLiteClient(
     });
     if (ready) return { pid, log, stop };
     await stop();
-    throw new Error(`lite client for ${botName} did not connect within ${timeoutMs / 1000}s; see ${log}`);
+    throw new LoginRefused(`lite client for ${botName} did not connect within ${timeoutMs / 1000}s; see ${log}`);
 }

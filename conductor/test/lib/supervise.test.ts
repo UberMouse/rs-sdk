@@ -6,6 +6,9 @@ import {
     LOGOUT_RETRY_MS,
     LOGOUT_TRIES,
     LoginRefused,
+    LOGIN_WAIT_MS,
+    REFUSED_FOR_GOOD,
+    TOO_MANY_LOGINS,
     END_WAIT_MS,
     type BotStatus,
     IDLE_RETRY_MS,
@@ -16,6 +19,7 @@ import {
     supervise,
     withoutLooked,
 } from '../../lib/supervise';
+import { startFailure } from '../../tools/lib/client';
 
 const end = (kind: string | null, legsDone = 0, reason = 'why'): RunEnd => ({
     code: kind === 'complete' ? 0 : 1,
@@ -272,15 +276,123 @@ describe('supervise', () => {
         expect(tries.filter(t => t < 8 * MIN).length).toBeLessThan(40);
     });
 
-    test('a server that refuses the login is backed off from, to the longest wait', async () => {
-        const tries = await triesUntil(5 * MIN, () => new LoginRefused('already logged in'));
-        expect(gaps(tries).slice(0, 5)).toEqual([...BACKOFF_MS.slice(1), BACKOFF_MS.at(-1)!]);
-    });
-
     const died: RunEnd = {
         ...end('put-off', 1),
         result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DEATHS_CODE } },
     };
+
+    describe('logins that do not hold', () => {
+        const HOUR = 60 * MIN;
+        /** The most logins in any hour. */
+        const mostAnHour = (at: number[]) => Math.max(...at.map(t => at.filter(x => x >= t && x < t + HOUR).length));
+        /** Six hours of clients that each stay in the game for `lasts`, played by routes of `route`. */
+        const flapping = (lasts: number, route: { ms: number; end: RunEnd } = { ms: Infinity, end: end(null) }) => {
+            const on = (now: number, w: World) => w.clients > 0 && now < w.lastClientAt + lasts;
+            return run({
+                runs: Array.from({ length: 2_000 }, () => route),
+                client: (now, w) => (on(now, w) ? 'running' : 'gone'),
+                status: (now, w) => ({ ...FINE, inGame: on(now, w) }),
+                stopAt: 6 * HOUR,
+            });
+        };
+
+        test('refused each time: ten in the first hour, never more, and the growing wait', async () => {
+            const tries = await triesUntil(6 * HOUR, () => new LoginRefused('already logged in', 5));
+            expect(gaps(tries).slice(0, 6)).toEqual([
+                5_000,
+                5_000,
+                MIN,
+                5 * MIN,
+                LOGIN_WAIT_MS.at(-1)!,
+                LOGIN_WAIT_MS.at(-1)!,
+            ]);
+            expect(mostAnHour(tries)).toBeLessThanOrEqual(10);
+        });
+
+        test('taken, and dropped seconds later each time: the same, whatever the route was doing', async () => {
+            for (const lasts of [3_000, 30_000, 59_000]) {
+                const { clients } = await flapping(lasts);
+                expect(mostAnHour(clients)).toBeLessThanOrEqual(10);
+                expect(clients.length).toBeGreaterThan(20);
+            }
+        });
+
+        test('logged out by the supervisor itself, as the route dies at once each time: the same', async () => {
+            const { clients } = await flapping(Infinity, { ms: 0, end: end(null) });
+            expect(mostAnHour(clients)).toBeLessThanOrEqual(10);
+        });
+
+        test('taken and dropped after a minute or more: no more than thirty', async () => {
+            expect(mostAnHour((await flapping(61_000)).clients)).toBeLessThanOrEqual(30);
+        });
+
+        test('one drop comes back at once, after ten minutes that held also when some before did not', async () => {
+            // the times the client is up, one login after another
+            const up = [3_000, 3_000, 3_000, 11 * MIN, Infinity];
+            const on = (now: number, w: World) => w.clients > 0 && now < w.lastClientAt + up[w.clients - 1]!;
+            const { clients } = await run({
+                runs: Array.from({ length: 5 }, () => ({ ms: Infinity, end: end(null) })),
+                client: (now, w) => (on(now, w) ? 'running' : 'gone'),
+                status: (now, w) => ({ ...FINE, inGame: on(now, w) }),
+                stopAt: 30 * MIN,
+            });
+            const waits = clients.slice(1).map((t, i) => t - clients[i]! - up[i]!);
+            const seen = END_WAIT_MS + 1_000;
+            expect(waits[0]).toBeLessThanOrEqual(seen);
+            expect(waits[2]).toBeGreaterThanOrEqual(MIN);
+            expect(waits[3]).toBeLessThanOrEqual(seen);
+        });
+
+        test('a wrong password, a ban and a lock end it for good at the first word of it', async () => {
+            for (const code of REFUSED_FOR_GOOD) {
+                let tries = 0;
+                const r = await run({
+                    runs: [],
+                    status: () => ({ ...FINE, inGame: false }),
+                    client: () => 'gone',
+                    startClient: () => {
+                        tries++;
+                        throw new LoginRefused(`login refused (${code})`, code);
+                    },
+                });
+                expect(r).toMatchObject({ how: 'for-good', starts: [] });
+                expect(tries).toBe(1);
+                expect(r.pings).toEqual([`stopped for good (login refused (${code}))`]);
+            }
+        });
+
+        test('too many logins: ten minutes at least, from the first', async () => {
+            for (const code of TOO_MANY_LOGINS) {
+                const tries = await triesUntil(HOUR, () => new LoginRefused('too many', code));
+                expect(Math.min(...gaps(tries))).toBeGreaterThanOrEqual(10 * MIN);
+            }
+        });
+
+        test('a client that hangs in a long wait is not replaced again and again to log out with', async () => {
+            const r = await run({
+                runs: [{ ms: 1_000, end: died }],
+                status: (now, w) => ({ ...FINE, stateAge: now - Math.max(0, w.lastClientAt) }),
+                logOut: () => false,
+                stopAt: 6 * HOUR,
+            });
+            expect(r.clients.length).toBeGreaterThan(5);
+            expect(mostAnHour(r.clients)).toBeLessThanOrEqual(10);
+        });
+
+        test('the start of a client that failed: the code it was refused with, or whether it was a login at all', () => {
+            const refused = startFailure('m', 4, '[lite-runner] login refused (16): Too many login attempts');
+            expect(refused).toBeInstanceOf(LoginRefused);
+            expect((refused as LoginRefused).code).toBe(16);
+            expect((startFailure('m', 3, 'This lite client is revision 1') as LoginRefused).code).toBe(6);
+            // cut off in the middle of it
+            expect(startFailure('m', 1, 'error: socket closed\n      at async connect (x.ts:1)')).toBeInstanceOf(
+                LoginRefused,
+            );
+            const down =
+                'error: Unable to connect. Is the computer able to access the url?\n      at async fetchChecksums (cache.ts:134:23)';
+            expect(startFailure('m', 1, down)).not.toBeInstanceOf(LoginRefused);
+        });
+    });
 
     test('a long wait is sat out of the world, and the client logs in again when it ends', async () => {
         const fixed = 30 * MIN;
