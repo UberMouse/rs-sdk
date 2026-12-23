@@ -66,6 +66,8 @@ const CHAOS_CAP = 50;
 
 const FIRE_XP = xpForLevel(13);
 const BOLT_XP = xpForLevel(35);
+/** Wind Bolt's level. */
+const BOLT_1_XP = xpForLevel(17);
 const BLAST_XP = xpForLevel(41);
 const GOAL = 66;
 const GOAL_XP = xpForLevel(GOAL);
@@ -152,22 +154,35 @@ const covered = (v: PlanView) => mindShort(v) === 0;
 /** Nothing left to ask Aubury for. */
 const stocked = (v: PlanView) => covered(v) && elementShort(v).air === 0 && elementShort(v).fire === 0;
 /**
- * The XP the casts the pack can pay for are good for, elements and staffs counted: each rare rune as far as its air
- * goes, then Fire Strikes, then Wind Strikes with what air and Mind are left.
+ * The XP the Mind runes are good for on `air` Air runes, as Fire Strikes then Wind Strikes. One staff is worn at a
+ * time: a Fire Strike takes the pack's Fire runes (Staff of air) or two of its Air (Staff of fire), or both.
+ */
+function strikeXp(v: PlanView, air: number): number {
+    const [airStaff, fireStaff] = [has(v, 'Staff of air'), has(v, 'Staff of fire')];
+    const [mind, fire] = [v.inv('Mind rune'), v.inv('Fire rune')];
+    const onAir = airStaff ? Math.min(mind, Math.floor(fire / 3)) : 0;
+    const paidAir = fireStaff || (!airStaff && fire >= 3) ? Math.floor(air / 2) : 0;
+    const onFire = Math.min(mind - onAir, paidAir, fireStaff ? Infinity : Math.floor(fire / 3));
+    const winds = Math.min(mind - onAir - onFire, airStaff ? Infinity : air - 2 * onFire);
+    return (onAir + onFire) * PER_CAST.fire + winds * PER_CAST.wind;
+}
+/**
+ * The XP the casts the pack can pay for are good for, elements and staffs counted. A rare rune counts only if the
+ * Mind casts (and for Death the Chaos ones) get the level to where it can be cast; it then has the air first.
  */
 function heldXp(v: PlanView): number {
-    let air = has(v, 'Staff of air') ? Infinity : v.inv('Air rune');
-    const fire = has(v, 'Staff of fire') ? Infinity : v.inv('Fire rune');
+    const airStaff = has(v, 'Staff of air');
+    let air = v.inv('Air rune');
     const take = (runes: number, perAir: number) => {
+        if (airStaff) return runes;
         const n = Math.min(runes, Math.floor(air / perAir));
         air -= n * perAir;
         return n;
     };
-    const blasts = take(v.inv('Death rune'), 3);
-    const bolts = take(v.inv('Chaos rune'), 2);
-    const fires = take(Math.min(v.inv('Mind rune'), Math.floor(fire / 3)), has(v, 'Staff of air') ? 1 : 2);
-    const winds = take(v.inv('Mind rune') - fires, 1);
-    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + fires * PER_CAST.fire + winds * PER_CAST.wind;
+    const reach = xp(v) + strikeXp(v, air);
+    const bolts = reach >= BOLT_1_XP ? take(v.inv('Chaos rune'), 2) : 0;
+    const blasts = reach + bolts * PER_CAST.bolt >= BLAST_XP ? take(v.inv('Death rune'), 3) : 0;
+    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + strikeXp(v, air);
 }
 /** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
 const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
@@ -297,12 +312,6 @@ export default definePlan({
             v => below(v) && (trained(v) || foodN(v) < MIN_FOOD || spellFor(v) === null),
             { onFail: 'retry', maxFails: 3 },
         ),
-        bankAt(
-            'restock',
-            edgeBank,
-            { keep: KEEP, take: fish },
-            v => !below(v) && spellFor(v) !== null && !shopping(v) && (foodN(v) < MIN_FOOD || v.free < 1),
-        ),
         phase(
             shop,
             // The fire staff first: with Mind alone it saves the most. The air staff saves more with Death runes there.
@@ -327,6 +336,13 @@ export default definePlan({
         rune('buy-mind', 'Mind rune', mindShort),
         rune('buy-air', 'Air rune', v => elementShort(v).air),
         rune('buy-fire', 'Fire rune', v => elementShort(v).fire),
+        // Below the buys: one still short at the counter with enough for a trip restocks and goes.
+        bankAt(
+            'restock',
+            edgeBank,
+            { keep: KEEP, take: fish },
+            v => !below(v) && spellFor(v) !== null && !waiting(v) && (foodN(v) < MIN_FOOD || v.free < 1),
+        ),
         phase(wait, { ticks: AWAIT_TICKS }, { name: 'await', when: v => waiting(v) && atCounter(v) }),
         walk('to-counter', AUBURY, v => waiting(v) && !atCounter(v), undefined, { tolerance: 3 }),
         walk(

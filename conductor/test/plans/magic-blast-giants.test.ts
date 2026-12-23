@@ -193,6 +193,25 @@ describe('magic-blast-giants', () => {
         expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('await');
     });
 
+    test('a trip is at hand at the counter and food is short: it restocks, though the shelf is still short', () => {
+        expect(first(view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 2 }, 13, at))).toBe('restock');
+    });
+
+    test('a rare rune counts only once the Mind casts reach its level', () => {
+        const hoard = { 'Death rune': 94, 'Mind rune': 1, Salmon: 8 };
+        expect(first(view(hoard, 30, at))).toBe('await');
+        expect(first(view(hoard, 41, at))).toBe('to-giants');
+        const enough = { 'Death rune': 94, 'Mind rune': 80, 'Fire rune': 240, Salmon: 8 };
+        expect(first(view(enough, 30, at))).toBe('to-giants');
+    });
+
+    test('a Fire Strike is paid for with the one staff worn: both staffs held do not make it free', () => {
+        const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
+        const pack = { 'Mind rune': 60, 'Staff of fire': 1, 'Air rune': 3, Salmon: 8 };
+        expect(plan.deadEnds!['runes-short']!(view(pack, 13, spent))).toBe(true);
+        expect(plan.deadEnds!['runes-short']!(view({ ...pack, 'Mind rune': 300 }, 13, spent))).toBe(false);
+    });
+
     test("after the last wait it walks only for a trip's worth, else it is at its dead end", () => {
         const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
         const counted = asked.map(a => a.replace('@0', `@${AWAIT_LIMIT}`));
