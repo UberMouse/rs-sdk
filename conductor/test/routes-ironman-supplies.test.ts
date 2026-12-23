@@ -7,14 +7,25 @@ import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
 import type { PlanResult } from '../lib/plan';
 import { restockBook } from '../lib/restock';
-import { type FailureLedger, type Leg, type LegFailure, type LegSpec, type RouteResult, runRoute } from '../lib/route';
+import {
+    type FailureLedger,
+    type Leg,
+    type LegFailure,
+    type LegSpec,
+    type RouteResult,
+    routeView,
+    runRoute,
+} from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { MAX_XP, xpForLevel } from '../lib/xp';
+import { herbloreLaws } from '../plans/guild-runes-rc';
 import { naturesRest } from '../plans/lib/ironman';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);
+const specs: LegSpec[] = def.legs.flatMap(l => [l, ...(l.prep ?? [])]);
+const planOf = (spec: LegSpec) => plans.get(specs.find(l => l.name === spec.name)!);
 const chain = chainAccounts();
 const startOf = (leg: string): Account => chain.find(a => a.leg === leg && a.when === 'start')!;
 const legNo = (name: string) => def.legs.findIndex(l => l.name === name);
@@ -56,7 +67,12 @@ const bankDelta = (from: Account, to: Account): Record<string, number> => {
 type Run = Partial<PlanResult> & { account: Account };
 let files = 0;
 /** Processes one after another on the same files. `play` is a leg's run: what it leaves, and how it ended (done when not said). */
-function route(legs: Leg[], start: Account, play: (leg: string, a: Account) => Run) {
+function route(
+    legs: Leg[],
+    start: Account,
+    play: (leg: string, a: Account) => Run,
+    keptCounts?: () => ReadonlyMap<string, number>,
+) {
     const path = join(dir, `${files++}.json`);
     const records: Record<string, LegFailure> = {};
     const failures: FailureLedger = {
@@ -91,17 +107,18 @@ function route(legs: Leg[], start: Account, play: (leg: string, a: Account) => R
             {
                 bot: 't',
                 stops: [],
-                plan: spec => plans.get(def.legs.find(l => l.name === spec.name)!)!.def,
+                plan: spec => planOf(spec)!.def,
                 readState: () => stateOf(at.account),
                 bank: new Map(at.account.bank.map(s => [s.name, s.count])),
                 runPrep: run,
                 runLeg: run,
                 appendJournal: () => {},
                 failures,
+                keptCounts,
                 fingerprintOf: () => 'same',
                 goOn: {
                     deaths: memoryDeaths(),
-                    source: spec => plans.get(def.legs.find(l => l.name === spec.name)!)?.source,
+                    source: spec => planOf(spec)?.source,
                     restocks: restockBook({ path, warn: () => {}, now: () => at.now }),
                 },
             },
@@ -147,6 +164,65 @@ describe('the Law runes run out in the middle of Herblore', () => {
         expect(first.ran[0]).toBe('herblore-to-slayer');
         expect(first.ran.filter(l => order.includes(l))).toEqual(order);
         expect(first.result.stop.kind).toBe('complete');
+    });
+});
+
+/** The Law runes the rest of Herblore takes, by the counts its plan has kept. */
+const wanted = (a: Account, counts: ReadonlyMap<string, number>) =>
+    herbloreLaws(routeView(stateOf(a), new Map(a.bank.map(s => [s.name, s.count])), undefined, counts));
+
+describe('Herblore without Snape grass, after Slayer', () => {
+    const leg = def.legs[legNo('herblore-99')]!;
+    const LEGS = [{ ...bare(leg), prep: leg.prep!.filter(p => p.name === 'herblore-laws') }];
+    const start = withXp(startOf('herblore-99'), { Herblore: xpForLevel(90) });
+    const POOR = new Map([['poor-grass-late', 2]]);
+    /** The leg's runs in turn: true ends it at 99, false without Law runes. A Guild visit buys what the counts ask for. */
+    const played = (account: Account, counts: Map<string, number>, runs: boolean[]) => {
+        const visits: { had: number; got: number }[] = [];
+        const r = route(
+            LEGS,
+            account,
+            (name, a) => {
+                if (name === 'herblore-laws') {
+                    visits.push({ had: runesOf(a, 'Law rune'), got: wanted(a, counts) });
+                    return { account: withRunes(a, 'Law rune', wanted(a, counts)) };
+                }
+                if (runs.shift()) return { account: withXp(a, { Herblore: MAX_XP }) };
+                for (const [c, n] of POOR) counts.set(c, n);
+                return {
+                    account: withRunes(a, 'Law rune', 2),
+                    status: 'failed',
+                    code: 'plan-requires',
+                    reason: 'plan requires Law runes for the trips',
+                    deadEnd: 'no-laws',
+                };
+            },
+            () => counts,
+        );
+        return { ...r, visits };
+    };
+
+    test('the Law runes run out: the route buys for the trips without grass, and goes back to the leg', async () => {
+        const enough = withRunes(start, 'Law rune', wanted(start, new Map()));
+        const r = played(enough, new Map(), [false, true]);
+        const ran: string[] = [];
+        let end = await r.process();
+        ran.push(...end.ran);
+        for (let i = 0; i < 3 && end.result.stop.kind !== 'complete'; i++) {
+            end = await r.process();
+            ran.push(...end.ran);
+        }
+        expect(end.result.stop.kind).toBe('complete');
+        expect(ran).toEqual(['herblore-99', 'herblore-laws', 'herblore-99']);
+        expect(r.visits).toEqual([{ had: 2, got: wanted(start, POOR) }]);
+    });
+
+    test('a restart that knows of the poor grass buys the difference before the leg', async () => {
+        const few = withRunes(start, 'Law rune', wanted(start, new Map()));
+        expect(wanted(few, POOR)).toBeGreaterThan(wanted(few, new Map()));
+        const r = played(few, new Map(POOR), [true]);
+        expect((await r.process()).ran).toEqual(['herblore-laws', 'herblore-99']);
+        expect((await played(few, new Map(), [true]).process()).ran).toEqual(['herblore-99']);
     });
 });
 

@@ -271,6 +271,8 @@ export class PlanRun {
             this.emit({ type: 'journal', ...sight });
         });
         this.pace = paceMemory(opts.pace?.kept(), record => opts.pace?.write(record));
+        // those of every plan: one that buys for another reads what it counts by
+        for (const [name, n] of Object.entries(this.pace.keptCounts())) this.counted.set(name, n);
         this.slayerSeen = slayerMemory(change => {
             // The gem only repeats the task there is; anything else said starts or ends one.
             if (change.event !== 'gem') this.pace.clear();
