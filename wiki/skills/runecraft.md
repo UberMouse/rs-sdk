@@ -52,14 +52,14 @@ Runecraft turns rune essence into runes at an altar. Sources: `server/content/sc
 | Landing in the mine to the first essence | 11.7 | 7.9 | 7.5 |
 | Mining the rest | 96.5 (4 a piece) | 69.1 (3 a piece) | 69 |
 | Full pack to out of the mine | 11.0 | 4.0 | 4 |
-| Run to the ruins | 53.4 (3.0 standing, 11.5 one-tile) | 60.9 (4 standing, 1 one-tile) | 58 |
+| Run to the ruins | 53.4 (3.0 standing, 11.5 one-tile) | 60.9 (4 standing, 1 one-tile) | 60.8 |
 | Temple landing to the bind | 7.0 | 4.1 | 4 |
 | Bind to out of the temple | 9.0 | 7.1 | 7 |
 | Run back to the wizard and his teleport | 65.0 (10.2 standing, 14.6 one-tile) | 24.4 (6.6 standing, 2 one-tile) | 21 |
-| **Ticks a trip** | **253.7** | **177.6** | **about 171** |
-| **Runecraft XP a tick** | **16.0** | **25.3** | **26.3** |
+| **Ticks a trip** | **253.7** | **177.6** | **about 174** |
+| **Runecraft XP a tick** | **16.0** | **25.3** | **25.9** |
 
-The first two columns are measured; the last is computed from the shortest routes (`sdk/collision-data.json`) and the script delays. What is left is mostly Cromperty walking about. From the same save, six trips of `earth-runecraft-28` with 26 essence took 250 to 296 ticks (mean 272.7, 15.5 XP a tick). [v 2026-12-22 c5rune local]
+The first two columns are measured; the last is computed from the shortest routes (`sdk/collision-data.json`) and the script delays. The run to the ruins is the played one on the shortest way, 116 tiles from (2963, 3377), at two tiles every tick: 60 to 62 ticks by the landing tile. A fence corner at (2988, 3427) makes one diagonal there two steps, so a recording shows a tick of one tile that is none. 34 trips on it took 5,966 ticks (175.5 a trip), against 5,979 and 5,983 on the way before. [v 2026-12-23 tripnew, tripold local] What is left is mostly Cromperty walking about. From the same save, six trips of `earth-runecraft-28` with 26 essence took 250 to 296 ticks (mean 272.7, 15.5 XP a tick). [v 2026-12-22 c5rune local]
 
 - Mining the essence is the floor of any loop: 3 ticks a piece with a rune pickaxe, about 40% of the trip. The pickaxe's 2 ticks become 3 because the script gives the ore on the tick the action clock comes due and sets the clock again (now + 2) only a tick later. No item action shortens that: each one sets the same clock at least as far ahead (log cutting now + 2, food now + 3), and a bullroarer refuses a second swing within 8 ticks. [s skill_mining/scripts/mining.rs2] 24 essence at 3 ticks a piece measured. [v 2026-12-22 c5time5 local]
 - On a full pack the next swing opens an "inventory is too full" box; casting on the tick the pack fills avoids closing it. [v 2026-12-22 c5rune local]

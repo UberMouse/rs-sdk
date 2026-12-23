@@ -50,6 +50,20 @@ describe('beat', () => {
         expect(r.refused).toBe(`no ${type}`);
     });
 
+    test('nothing goes out before the middle of the tick', async () => {
+        const driver = new TimelineDriver(held.series(5));
+        const sentAtHold: number[] = [];
+        const timed = Object.assign(driver, {
+            midTick: async () => void sentAtHold.push(driver.commands.length),
+        });
+        await interpret(
+            beat(beatItems(driver.state())!, () => CLICK),
+            { driver: timed },
+        );
+        expect(sentAtHold).toEqual([0]);
+        expect(driver.commands.length).toBe(4);
+    });
+
     test('the click is chosen before the knife goes out', async () => {
         const driver = new TimelineDriver(held.series(5));
         let sentBefore: number | undefined;

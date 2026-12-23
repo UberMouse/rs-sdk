@@ -3,7 +3,9 @@
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
+import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
@@ -13,7 +15,7 @@ import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
-import { mainland } from '@conductor/plans/lost-city';
+import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
@@ -210,6 +212,15 @@ export default defineRoute({
         {
             name: 'yew-kit',
             plan: 'yew-kit',
+            // the axe's: a death since the shopping took the only one
+            prep: [
+                {
+                    name: 'yew-hammer',
+                    plan: 'hammer-prep',
+                    until: v => axeOwned(v) || owned(v, 'Hammer') > 0,
+                    maxTicks: 1_500,
+                },
+            ],
             // yews already made need no kit, whatever became of the axe or the runes
             until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
             // a short shelf: the bows its natures cover are alched, and the knights make up the coins
@@ -247,6 +258,13 @@ export default defineRoute({
             plan: 'ranged-bow',
             // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
             prep: [
+                {
+                    // the plan has to find one banked, and a death takes the one carried
+                    name: 'bow-knife',
+                    plan: 'knife-prep',
+                    until: v => strungMagicBow(v) || owned(v, 'Knife') > 0,
+                    maxTicks: 1_500,
+                },
                 {
                     name: 'bow-string',
                     task: bank,
@@ -359,6 +377,20 @@ export default defineRoute({
         {
             name: 'buy-dragon-dagger',
             plan: 'buy-dragon-dagger',
+            prep: [
+                {
+                    // the way into Zanaris: a death on the way there takes those Lost City cut
+                    name: 'dagger-staff',
+                    plan: 'recut-dramen',
+                    until: v =>
+                        haveWeapon(v) ||
+                        inZanaris(v) ||
+                        (v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0 &&
+                            !inWild(v) &&
+                            planeOf(v.floor, v.x, v.z) !== '0u-entrana-dungeon'),
+                    maxTicks: 3_000,
+                },
+            ],
             until: haveWeapon,
             maxTicks: 4_000, // est 150
         },
