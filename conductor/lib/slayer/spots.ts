@@ -571,8 +571,9 @@ export const TOWER_SPOTS: SlayerSpot[] = [
 ];
 
 /**
- * Several aggressive specters hit a worn-nose-peg bot for up to 8 each, and a kill costs a dozen fish or more (learnings/hazards.md:
- * combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
+ * Several aggressive specters hit a worn-nose-peg bot for up to 8 each. A kill took 13 fish with the bot alone among them and 2 with
+ * other players about (learnings/hazards.md: combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
+ * A task of more than a few is swapped for its rate (yield.ts): the reserve is for the last few, and for one whose swaps are used up.
  */
 const SPECTER_COMBAT = 110;
 const SPECTER_FOOD = { take: 28, min: 14 };
