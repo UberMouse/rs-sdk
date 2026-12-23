@@ -156,7 +156,7 @@ export const YEW_KIT_LAWS = 100;
 export const LAW_TRIPS: number = 24;
 /** Law runes bought for Runecraft with the altar: enough to reach its trips. */
 const RC_LAWS_WITH_ALTAR = 40;
-/** Law runes Herblore casts up to Slayer, with room (c6fresh1: 80, with 40 Water and 40 Fire). */
+/** Law runes Herblore casts up to Slayer, with room: 68 to 83 were cast without the Ardougne trips, 76 and 81 with them. */
 const HERBLORE_LAWS = 110;
 /** Herblore's, and the walks of the troll quests before it. */
 export const GUILD_LAWS = HERBLORE_LAWS + (LAW_TRIPS ? 40 : 240);
