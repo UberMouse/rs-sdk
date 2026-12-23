@@ -850,7 +850,13 @@ describe('the Magic legs', async () => {
 
     test('put off, the kit is asked for again before the coins are made, then the Paladins, then the giants', () => {
         const at = names.indexOf('opening-coins');
-        expect(names.slice(at - 3, at)).toEqual(['magic-kit-late', 'magic-to-66', 'magic-to-66-giants']);
+        expect(names.slice(at - 4, at)).toEqual([
+            'magic-kit-late',
+            'magic-to-66',
+            'magic-to-66-giants',
+            // whichever of them got to 66
+            'guild-runes-teleport-late',
+        ]);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         const late = ['magic-kit-late', 'magic-to-66', 'magic-to-66-giants'].map(leg);

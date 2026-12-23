@@ -38,6 +38,10 @@ Does the code's model of the game match how the game and the SDK actually behave
 - **G8 Quest stage.** A quest plan reads a stage the quest tab cannot tell from the `journal` task,
   not from items held, position or dialog history: those are stand-ins that a rerun, a death or a
   banked item makes wrong.
+- **G9 The server's other answers.** For each new op on an NPC, loc or shop, open its trigger script and
+  list the branches whose condition another player or an earlier act of this account sets (busy, taken,
+  sold out, a stall robbed before). Each is handled and tested, a purchase at every stock from 0 to what
+  it asks. A target filter stricter than the script's own check is a finding too: it idles the bot.
 
 ## Bands
 
@@ -45,7 +49,7 @@ Does the code's model of the game match how the game and the SDK actually behave
   effect, targets the wrong thing (drops the axe, chops a stump forever), or sends into a modal
   so every action silently fails.
 - **B** — the wrong model bites on a common-but-not-every-run path (a door that is sometimes
-  closed, a dialog that appears on level-up), or a timeout that a normal action exceeds.
+  closed, a dialog that appears on level-up, a G9 branch), or a timeout that a normal action exceeds.
 - **C** — correct today because of the spot or params used, wrong in a spot the params allow;
   a requirement that is stated imprecisely but not wrongly.
 - **D** — relies on game behaviour you could not confirm either way.

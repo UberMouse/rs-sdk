@@ -41,6 +41,12 @@ Does every run end, end for the right reason, and say why?
   is milliseconds. The stuck window is computed from `silent`: check that it lists every
   declared `failStreak` the task uses and a tick count for every other stretch that can leave XP,
   position, HP and inventory unchanged, and that no task sets `stuckAfterMs`.)
+- **R10 It never comes, or comes and goes.** Every wait and retry has a test in which the thing never
+  comes and one in which it comes once and goes again. Both end with a named reason within the stated
+  limit, and the ticks count in the caller's step budget, which otherwise cuts the wait short.
+- **R11 Any start.** A plan or route leg has a test for each start it can get: after a restart, after a
+  death (purse and pack lost), with a full pack, and with each item it asks about worn, banked and gone.
+  None may read as done, as not owned or as nothing to do when it isn't.
 
 ## Bands
 
@@ -50,6 +56,6 @@ Does every run end, end for the right reason, and say why?
 - **B** — a common interruption (R5) or requirement (R4) ends the run with a misleading reason
   or after wasting most of it; an R1 count that never resets (or a `ctx.counter` used for a
   streak), so long runs fail spuriously; an R3 `when` with side effects; an R9 wall-clock limit
-  in task logic.
+  in task logic; an R10 or R11 case that goes wrong or has no test.
 - **C** — an R6 reason that is vague but not wrong; a bound much larger than needed.
 - **D** — an interruption you could not show happens in the task's spots.

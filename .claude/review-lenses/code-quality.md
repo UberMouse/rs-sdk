@@ -9,7 +9,9 @@ belongs to the other lenses; this one judges the code as code.
   hiding a value that can be absent or the wrong shape at runtime (SDK state fields marked
   optional, `find` results). `ctx.memory` is typed by the task's `memory` factory and read without
   a cast or a narrowing of `unknown`. Params types come from the zod schema
-  (`z.infer`), not a hand-written copy. Unions over loose strings where the set is closed.
+  (`z.infer`), not a hand-written copy. Unions over loose strings where the set is closed. A method that
+  wrappers pass on is required in its interface, never optional and called with `?.`: a wrapper that
+  forgets it must fail to compile, not switch it off.
 - **Q2 Async hygiene.** Every promise is awaited or deliberately handled: no floating promises,
   no `async` callbacks in `forEach`, timers from `setTimeout`/`Promise.race` cleared, nothing left
   running after the step returns. In a step or op the answer is not `await` at all but `yield*` of
@@ -46,7 +48,7 @@ belongs to the other lenses; this one judges the code as code.
 - **A** — a Q1 cast or `!` hiding a value you confirmed is absent on a normal path, or a Q2
   floating promise whose rejection goes unhandled or whose effect lands after the step
   returned (interleaving with the next step's actions).
-- **B** — a Q1 hole on SDK data that can be absent (not yet seen absent); a Q2 promise or
+- **B** — a Q1 hole on SDK data that can be absent (not yet seen absent) or an optional passed-on method; a Q2 promise or
   timer leak with no observed effect; a Q5 comment that is now wrong; duplicated logic within
   the change whose copies can drift; Q7 per-loop log spam or debug logging left in.
 - **C** — Q3/Q4/Q6 clarity issues; Q5 trivial, narrating or over-long comments; magic numbers.

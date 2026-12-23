@@ -6,7 +6,7 @@ import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { kitCoins } from '@conductor/plans/magic-kit';
 import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 
@@ -67,9 +67,9 @@ export default defineRoute({
             plan: 'guild-runes-teleport',
             onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
-            // part 3 begun: the runes are being cast, and a second visit would walk back for them
-            // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
-            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1 || v.level('Magic') < 66,
+            // Part 3 begun, the runes are guild-runes-teleport-late's (part 4), which earns no coins for them.
+            until: v => teleportRunesDone(v) || v.level('Agility') > 1,
+            enough: () => true, // a shelf others emptied: the walks are on foot
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],
