@@ -71,4 +71,10 @@ test('nextNote: the check of next itself, the last good commit and the merges si
     expect(red.landed).toHaveLength(2);
     const branch = { ...good, grounded: false, commits: ['m3'] };
     expect(nextNote(note, { ...facts, records: [...facts.records, branch] })).toMatchObject({ checked: null });
+    // red types end a check before its tests: no whole one, and red all the same
+    const typed = { ...emptyRecord('t'), commits: ['m3'], code: { types: { ok: false, errors: 'TS1' } } };
+    expect(nextNote(note, { ...facts, records: [...facts.records, typed] })).toMatchObject({
+        checked: { passed: false },
+        lastGood: note.lastGood,
+    });
 });

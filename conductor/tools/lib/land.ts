@@ -1,7 +1,7 @@
 // The deciding half of tools/land.ts: whether a commit may go into `next`, the merge message, the journal line and the
 // note of what `next` holds. Nothing here runs git or writes a file.
 import type { JournalLine } from '../../lib/journal';
-import { type CheckRecord, hasFailed, openFiles } from './check';
+import { type CheckRecord, hasFailed, openFiles, stoppedEarly } from './check';
 
 export const REVIEW_FIELDS = ['rounds', 'found', 'fixed', 'deferred', 'dropped'] as const;
 export type ReviewFields = Record<(typeof REVIEW_FIELDS)[number], number>;
@@ -110,7 +110,8 @@ export interface NextFacts {
 export function nextNote(old: NextNote | undefined, facts: NextFacts, now?: Landed): NextNote {
     const whole = facts.records.filter(r => r.base !== undefined && r.grounded);
     const of = (commit: string) => whole.find(r => r.commits.includes(commit));
-    const own = of(facts.next);
+    // types and lint are red whatever it was compared with
+    const own = of(facts.next) ?? facts.records.find(r => r.commits.includes(facts.next) && stoppedEarly(r));
     const good = facts.line.findIndex(c => {
         const record = of(c);
         return record !== undefined && !hasFailed(record);

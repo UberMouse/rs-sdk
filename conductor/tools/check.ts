@@ -10,10 +10,11 @@
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
 //
-// The tests are those the change reaches (lib/test-graph.ts), and once any source changed the plan, engine and task
-// tests whole; then the type check, format and lint. The change is what differs from the nearest ancestor that had a
-// whole check, or else from where the branch left `next`; on `next` with no checked ancestor every test runs. Tests that
-// failed on that commit run again. Every step runs whatever failed before it. The answer is kept in .durable-state/checks/<state>.json of
+// First the type check, format and lint, before the place in the queue where the machine has room: a red one ends the
+// check, and no test is run. Then the tests the change reaches (lib/test-graph.ts), and once any source changed the plan,
+// engine and task tests whole. The change is what differs from the nearest ancestor that had a whole check, or else from
+// where the branch left `next`; on `next` with no checked ancestor every test runs. Tests that failed on that commit run
+// again. Every test step runs whatever failed before it. The answer is kept in .durable-state/checks/<state>.json of
 // the main checkout, the full output beside it (.log); a state is named by the files that matter, so a commit that
 // changes only learnings/ or docs/ has its answer already.
 //
@@ -22,13 +23,14 @@
 //
 // Exit code: 0 passed, 1 failed or not whole, 2 not run (a wrong call, or files that are not the commit's).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { freemem, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
     batches,
     type CheckRecord,
     chooseBase,
+    CODE_STEPS,
     type CodeStep,
     emptyRecord,
     failureLines,
@@ -49,6 +51,7 @@ import {
     recordText,
     stepLine,
     type StepResult,
+    stoppedEarly,
     TEST_STEPS,
     testsOf,
     verdictOf,
@@ -264,10 +267,31 @@ const CODE_COMMANDS: Record<CodeStep, string[][]> = {
     ],
 };
 
-function runCode(name: CodeStep, ran: Ran, log: string): StepResult {
+/** What the type check, 1.5 GB for ten seconds, must find available to run beside the queue. */
+const EARLY_MB = 4000;
+const NO_SLOT = 75;
+/** Runs a command only in a build slot that is free now; without one, or without the slots, it ends with NO_SLOT. */
+const IN_FREE_SLOT = [
+    'kx-build-slot',
+    '--label',
+    'check-types',
+    '--timeout',
+    '0',
+    '--',
+    'sh',
+    '-c',
+    `[ -n "$KX_BUILD_SLOT_HELD" ] || exit ${NO_SLOT}; exec nice "$@"`,
+    'sh',
+];
+
+/** Undefined when it is left for the queue: `early`, and no room for it now. */
+function runCode(name: CodeStep, ran: Ran, log: string, early: boolean): StepResult | undefined {
     const step: StepResult = { name, files: 0, pass: 0, fail: 0, skipped: 0, seconds: 0, failures: [] };
+    const slot = early && name === 'types';
+    if (slot && (!Bun.which('kx-build-slot') || freemem() / 1e6 < EARLY_MB)) return undefined;
     for (const command of CODE_COMMANDS[name]) {
-        const done = run(command, '');
+        const done = run(slot ? [...IN_FREE_SLOT, ...command] : command, '');
+        if (slot && done.code === NO_SLOT) return undefined;
         appendFileSync(log, `\n$ ${command.slice(1).join(' ')}\n${done.output}`);
         step.seconds += done.seconds;
         if (done.code === 0 && !done.killed) continue;
@@ -283,8 +307,8 @@ function runCode(name: CodeStep, ran: Ran, log: string): StepResult {
     return step;
 }
 
-/** Runs what `todo` holds. */
-function runPlan(todo: Plan, log: string): Ran {
+/** Runs what `todo` holds: no test once types or lint are red. `early`: only those two, as far as there is room. */
+function runPlan(todo: Plan, log: string, early = false): Ran {
     const ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
     const add = (step: StepResult): void => {
         ran.steps.push(step);
@@ -292,8 +316,12 @@ function runPlan(todo: Plan, log: string): Ran {
         ran.failures.push(...step.failures.filter(f => f.file));
         say([stepLine(step), ...failureLines(step.failures)].join('\n'));
     };
+    for (const name of todo.code) {
+        const step = runCode(name, ran, log, early);
+        if (step) add(step);
+    }
+    if (early || CODE_STEPS.some(s => ran.code[s]?.ok === false)) return ran;
     for (const name of TEST_STEPS) if (todo.tests[name].length) add(runTests(name, todo.tests[name], ran, log));
-    for (const name of todo.code) add(runCode(name, ran, log));
     return ran;
 }
 
@@ -374,7 +402,7 @@ function main(): number {
     } else {
         const enough = old?.grounded || !wasNext(subject.commit ?? git('rev-parse', 'HEAD'));
         const known = old?.base !== undefined && enough && !values.base && !values['full-routes'];
-        if (known && !values.again) {
+        if ((known || (old && stoppedEarly(old))) && !values.again) {
             if (subject.commit && !old.commits.includes(subject.commit))
                 keep(dir, key, record => addCommit(record, subject.commit));
             say(`on record, nothing run: ${recordText(old)}`);
@@ -407,35 +435,49 @@ function main(): number {
         throw new Refusal(
             `tests of ${WEB} are due and its packages are not installed: (cd ${join(root, WEB)} && bun install)`,
         );
-    const heavy = todo.code.length > 0 || testsOf(todo).length > 2;
-    if (heavy && !process.env.RS_ONETEST_HELD)
-        throughQueue(subject.commit?.slice(0, 9) ?? 'files', values.first === true);
-
     const log = join(dir, `${key}.log`);
-    let ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
-    if (!isEmpty(todo)) {
+    const runNow = (early: boolean): Ran | undefined => {
         mkdirSync(dir, { recursive: true });
         appendFileSync(log, `\n=== ${new Date().toISOString()} ${ref} in ${root}\n`);
-        ran = runPlan(todo, log);
-        if (filesNow().state.key !== key) {
-            say('the files changed while this ran: the result is not kept');
-            return 2;
+        const ran = runPlan(todo, log, early);
+        if (filesNow().state.key === key) return ran;
+        say('the files changed while this ran: the result is not kept');
+        return undefined;
+    };
+    const keepRun = (ran: Ran) =>
+        keep(dir, key, now => {
+            const sum = { ...addCommit(merged(old, now, ran, values.again === true), subject.commit), at: stamp() };
+            // What was not run, died or found no server is open: no whole check until it is run to its end.
+            if (!isEmpty(missing(plan, sum))) {
+                delete sum.base;
+                delete sum.grounded;
+            } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
+            return sum;
+        });
+    const finish = (ran: Ran): number => {
+        const { record, at } = keepRun(ran);
+        noteCheck(git, subject.commit);
+        if (stoppedEarly(record)) say('no test is run while types or lint are red');
+        say(
+            `${verdictOf(record)}, ${Math.round(record.seconds)} s of running. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}`,
+        );
+        return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
+    };
+
+    const heavy = todo.code.length > 0 || testsOf(todo).length > 2;
+    if (heavy && !process.env.RS_ONETEST_HELD) {
+        // `--again` replaces a record in one go, so that one runs whole in the queue.
+        if (todo.code.length && !values.again) {
+            const ran = runNow(true);
+            if (!ran) return 2;
+            if (CODE_STEPS.some(s => ran.code[s]?.ok === false)) return finish(ran);
+            if (ran.steps.length) keepRun(ran);
         }
+        throughQueue(subject.commit?.slice(0, 9) ?? 'files', values.first === true);
     }
-    const { record, at } = keep(dir, key, now => {
-        const sum = { ...addCommit(merged(old, now, ran, values.again === true), subject.commit), at: stamp() };
-        // What died or found no server is open: the state has no whole check until it is run to its end.
-        if (!isEmpty(missing(plan, sum))) {
-            delete sum.base;
-            delete sum.grounded;
-        } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
-        return sum;
-    });
-    noteCheck(git, subject.commit);
-    say(
-        `${verdictOf(record)}, ${Math.round(record.seconds)} s of running. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}`,
-    );
-    return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
+    if (isEmpty(todo)) return finish({ tests: {}, failures: [], code: {}, steps: [], seconds: 0 });
+    const ran = runNow(false);
+    return ran ? finish(ran) : 2;
 }
 
 try {
