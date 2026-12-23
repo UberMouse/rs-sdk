@@ -8,6 +8,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
+import { arrowCoins } from '@conductor/plans/lib/arrow-trip';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-temple';
@@ -68,7 +69,7 @@ export default defineRoute({
             maxTicks: 3_000, // est 995
         },
         // fletch-arrows (part 4) made the Steel and bought the Iron for ranged-prep and this: Lowe's, on the way to the barrier, for
-        // what they left short. Before Nature Spirit, whose prep banks the coins.
+        // what they left short. Before Nature Spirit, whose prep banks the coins; the hunt fetches its own when it runs out.
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
@@ -148,6 +149,7 @@ export default defineRoute({
             name: 'ghast-ranged',
             plan: 'ghast-ranged',
             trains: ['Ranged', 'Prayer'],
+            spends: arrowCoins,
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },

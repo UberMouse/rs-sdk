@@ -53,6 +53,8 @@ const GOES_ON: Record<string, string> = {
     'fletch-arrows/buy-tips': 'Iron tips to Fletching 40, then willow longbows',
     'ghast-arrows/buy-steel-arrow': 'fewer arrows',
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
+    'ghast-ranged/lowe-iron': 'Steel from the same counter',
+    'ghast-prayer/lowe-iron': 'Steel from the same counter',
     'slayer-air-runes/buy-air-rune': 'walks where it would cast',
     'slayer-supplies/buy-air-rune': 'slayer-air-runes asks Aubury, else it walks',
     'slayer-supplies/buy-earth-rune': 'walks',
@@ -65,6 +67,8 @@ const GOES_ON: Record<string, string> = {
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
+    'ghast-ranged/lowe-steel': 'under 100 arrows of Iron and Steel together after the waits logged out',
+    'ghast-prayer/lowe-steel': 'as in ghast-ranged',
     'guild-laws-herblore/buy': 'no Law runes for the way out of the troll camp',
     'guild-runes-ironman/buy': 'under 40 Law runes or 100 Fire runes after the waits logged out',
     'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',

@@ -1,0 +1,300 @@
+// The ghasts' bow hunt when no arrow comes back (other players about): the trip to Lowe's, played on a scripted world.
+import { describe, expect, test } from 'bun:test';
+import { MAX_SHOP_ACTION_QUANTITY } from '../../../sdk/action-quantity';
+import { type Fill, type Intent, isIntent, type ItemSpec, pattern, toFill } from '../../lib/intents';
+import { planView } from '../../lib/plan/view';
+import { costAt } from '../../lib/shop-stock';
+import { levelForXp, MAX_XP, xpForLevel } from '../../lib/xp';
+import prayer, { canHunt } from '../../plans/ghast-prayer';
+import ranged from '../../plans/ghast-ranged';
+import { arrowCoins, arrowsToGo } from '../../plans/lib/arrow-trip';
+import { IRON_ARROW as IRON, MAGIC_SHORTBOW, MITHRIL_ARROW, STEEL_ARROW as STEEL } from '../../plans/lib/named';
+import { world } from '../world';
+
+type Bag = Record<string, number>;
+const SWAMP = { x: 3462, z: 3382 };
+const CANIFIS = { x: 3512, z: 3480 };
+const VARROCK = { x: 3254, z: 3420 };
+const LUMBRIDGE = { x: 3222, z: 3218 };
+const SHOP = "Lowe's Archery Emporium";
+const FULL: Bag = { [IRON]: 1500, [STEEL]: 1000 };
+/** With the bow in hand. */
+const KIT = { 'Silver sickle(b)': 1, 'Druid pouch': 1 };
+
+interface Sim {
+    plan: typeof ranged;
+    at: { x: number; z: number };
+    xp: number;
+    prayer: number;
+    /** Pack and quiver. */
+    held: Bag;
+    bank: Bag;
+    shelf: Bag;
+    /** What the later legs need. */
+    keep: number;
+    /** Of ten arrows shot, those picked up again. */
+    back: number;
+    last: { phase: string; status: 'done' | 'failed' } | null;
+    ran: string[];
+    shot: number;
+}
+/** On the hunt at Ranged 86 with 30 arrows, the last of them. */
+const dryAt86 = (over: Partial<Sim> = {}): Sim => ({
+    plan: ranged,
+    at: SWAMP,
+    xp: xpForLevel(86),
+    prayer: xpForLevel(80),
+    held: { ...KIT, Tuna: 6, [STEEL]: 30 },
+    bank: { Tuna: 200, Coins: 120_000 },
+    shelf: { ...FULL },
+    keep: 0,
+    back: 0,
+    last: null,
+    ran: [],
+    shot: 0,
+    ...over,
+});
+
+const view = (s: Sim) => {
+    let w = world()
+        .player({ at: s.at })
+        .quests({ druidspirit: 'done', zanaris: 'done' })
+        .skill('Attack', 80)
+        .skill('Strength', 80)
+        .skill('Slayer', 1)
+        .skill('Prayer', levelForXp(s.prayer), s.prayer)
+        .skill('Ranged', levelForXp(s.xp), s.xp)
+        .equipment({ name: MAGIC_SHORTBOW, id: 861 });
+    for (const [name, count] of Object.entries(s.held)) w = w.inv(name, count, { id: 2000 });
+    return planView(w.build(), {
+        def: s.plan,
+        summaries: new Map(s.plan.phases.map(p => [p.name, { runs: s.ran.filter(r => r === p.name).length }])),
+        last: s.last as Parameters<typeof planView>[1]['last'],
+        bank: new Map(Object.entries(s.bank)),
+        journal: { text: () => undefined, age: () => undefined },
+        slayer: undefined,
+        purse: { need: 0, keep: s.keep },
+    });
+};
+const add = (bag: Bag, item: string, n: number) => {
+    bag[item] = (bag[item] ?? 0) + n;
+    if (bag[item] <= 0) delete bag[item];
+};
+
+/** A bank visit: puts away what is not kept, then takes. */
+function visit(s: Sim, keep: ItemSpec[], take: (Intent | Fill | { item: string; count: number })[]) {
+    const v = view(s);
+    for (const [item, n] of Object.entries(s.held))
+        if (!keep.some(k => pattern(k, v).test(item))) {
+            add(s.bank, item, n);
+            delete s.held[item];
+        }
+    for (const t of take)
+        for (const { item, count } of isIntent(t) ? [] : 'fill' in t ? toFill(t, view(s)) : [t]) {
+            const n = Math.min(count - (s.held[item] ?? 0), s.bank[item] ?? 0);
+            if (n <= 0) continue;
+            add(s.bank, item, -n);
+            add(s.held, item, n);
+        }
+}
+/** Buys as the shop task does: what the shelf and the coins give, a failure under `minCount`. */
+function buys(s: Sim, { item, count, minCount }: { item: string; count: number; minCount: number }) {
+    // more in one call is refused outright (validateActionQuantity)
+    expect(count).toBeLessThanOrEqual(MAX_SHOP_ACTION_QUANTITY);
+    let got = 0;
+    for (; got < count && (s.shelf[item] ?? 0) > 0; got++) {
+        const price = costAt(SHOP, item, 1, s.shelf[item]);
+        if ((s.held.Coins ?? 0) < price) break;
+        add(s.held, 'Coins', -price);
+        add(s.held, item, 1);
+        s.shelf[item]!--;
+    }
+    return got >= minCount;
+}
+
+/** One phase run; false where it failed. */
+function run(s: Sim, name: string): boolean {
+    const phase = s.plan.phases.find(p => p.name === name)!;
+    // oxlint-disable-next-line typescript/no-explicit-any
+    const params: any = typeof phase.params === 'function' ? phase.params(view(s)) : phase.params;
+    switch (name) {
+        case 'to-varrock':
+        case 'to-bank':
+        case 'to-barrier':
+            s.at = { x: params.to.x, z: params.to.z };
+            return true;
+        case 'barrier':
+            s.at = { x: 3440, z: 3485 };
+            return true;
+        case 'arrow-coins':
+            s.at = VARROCK;
+            visit(s, params.depositAllExcept, params.withdraw);
+            return true;
+        case 'restock':
+            visit(s, params.depositAllExcept, params.withdraw);
+            return true;
+        case 'lowe-iron':
+        case 'lowe-steel':
+            return params.buy.every((line: Parameters<typeof buys>[1]) => buys(s, line));
+        case 'hunt-bow': {
+            // till the pile is gone: what comes back is shot again
+            const shots = s.held[params.ammo]!;
+            delete s.held[params.ammo];
+            add(s.held, params.ammo, Math.floor((shots * s.back) / 10));
+            s.shot += shots;
+            s.xp = Math.min(MAX_XP, s.xp + shots * 5.9 * levelForXp(s.xp));
+            s.at = SWAMP;
+            return true;
+        }
+        default:
+            throw new Error(`no effect for ${name}`);
+    }
+}
+/** The phase the plan runs now, or why it ends. */
+function choose(s: Sim): { name: string } | { ends: string } {
+    const v = view(s);
+    if (s.plan.until!(v)) return { ends: 'done' };
+    const unmet = Object.entries(s.plan.requires ?? {}).find(([, holds]) => !holds(v));
+    if (unmet) return { ends: unmet[0] };
+    const name = s.plan.phases.find(p => p.when?.(v) ?? true)?.name;
+    return name ? { name } : { ends: 'no phase' };
+}
+/** Plays to the plan's end. `restart`: every phase is run by a new process, which remembers no run. `refills`: Lowe is full at each trip (`again`: from the second on). */
+function play(s: Sim, { restart = false, refills = undefined as 'again' | 'each' | undefined } = {}): string {
+    for (let i = 0; i < 200; i++) {
+        const next = choose(s);
+        if (
+            'name' in next &&
+            next.name === 'to-varrock' &&
+            (refills === 'each' || (refills && s.ran.includes('to-varrock')))
+        )
+            s.shelf = { ...FULL };
+        if ('ends' in next) return next.ends;
+        const ok = run(s, next.name);
+        s.ran.push(next.name);
+        s.last = restart ? null : { phase: next.name, status: ok ? 'done' : 'failed' };
+        if (!ok && s.plan.phases.find(p => p.name === next.name)!.maxFails === 1) return `failed ${next.name}`;
+    }
+    throw new Error(`no end: ${s.ran.slice(0, 40).join(', ')}`);
+}
+const TRIP = ['to-varrock', 'arrow-coins', 'lowe-iron', 'to-barrier', 'barrier', 'to-bank', 'restock'];
+const count = (s: Sim, name: string) => s.ran.filter(r => r === name).length;
+
+describe('arrows when none come back', () => {
+    test('dry in the middle of the leg: one trip fetches what the rest shoots, and the hunt ends at Ranged 99', () => {
+        const s = dryAt86();
+        expect(play(s)).toBe('done');
+        expect(s.ran.filter(r => r !== 'barrier').slice(0, 7)).toEqual([
+            'hunt-bow',
+            ...TRIP.filter(r => r !== 'barrier'),
+        ]);
+        expect(count(s, 'lowe-iron')).toBe(1);
+        expect(s.ran).not.toContain('lowe-steel');
+        // what the measured XP an arrow asks for, and a tenth to a fifth over for worse luck
+        const bought = FULL[IRON]! - s.shelf[IRON]!;
+        const wanted = (xpForLevel(99) - xpForLevel(86)) / (5.9 * 92);
+        expect(bought / wanted).toBeGreaterThan(1.1);
+        expect(bought / wanted).toBeLessThan(1.25);
+    });
+
+    test('from Ranged 50 one shelf of Iron is not enough: it goes again', () => {
+        const s = dryAt86({ xp: xpForLevel(50) });
+        const first = arrowsToGo(view(s));
+        expect(first).toBeGreaterThan(1500);
+        expect(play(s, { refills: 'each' })).toBe('done');
+        expect(count(s, 'lowe-iron')).toBe(2);
+    });
+
+    test("the coins are the price of the order and a fifth, and the later legs' stay", () => {
+        const s = dryAt86({ held: { ...KIT, Tuna: 6 } });
+        const price = arrowCoins(view(s));
+        expect(price).toBe(costAt(SHOP, IRON, arrowsToGo(view(s))));
+        s.at = VARROCK;
+        run(s, 'arrow-coins');
+        expect(s.held.Coins).toBe(Math.ceil(1.2 * price));
+        expect(s.held).not.toHaveProperty('Tuna');
+        // 5,000 free of 120,000: 500 Iron
+        const kept = dryAt86({ held: { ...KIT }, keep: 115_000 });
+        expect(arrowCoins(view(kept))).toBeLessThanOrEqual(5_000);
+        play(kept);
+        expect((kept.bank.Coins ?? 0) + (kept.held.Coins ?? 0)).toBeGreaterThanOrEqual(115_000);
+    });
+
+    test('dry and poor: what the coins pay for, and with next to none the plan ends at the bank as it did', () => {
+        const s = dryAt86({ bank: { Tuna: 200, Coins: 1_000 } });
+        const end = play(s);
+        expect(end).toContain('or the coins for them at Lowe');
+        expect(s.at).toEqual(CANIFIS);
+        expect(count(s, 'lowe-iron')).toBe(1);
+        // 1,000 coins are 190 Iron
+        expect(s.shot).toBeGreaterThan(180);
+        const none = dryAt86({ bank: { Tuna: 200 } });
+        expect(play(none)).toContain('or the coins for them at Lowe');
+        expect(none.ran).not.toContain('to-varrock');
+        expect(arrowCoins(view(none))).toBe(0);
+    });
+
+    test('no Iron on the shelf: Steel from the same counter', () => {
+        const s = dryAt86({ shelf: { ...FULL, [IRON]: 0 } });
+        expect(play(s, { refills: 'again' })).toBe('done');
+        const at = s.ran.indexOf('lowe-iron');
+        expect(s.ran.slice(at, at + 3)).toEqual(['lowe-iron', 'lowe-steel', 'to-barrier']);
+        expect(count(s, 'lowe-iron')).toBe(2);
+    });
+
+    test('a few of each on the shelf: they are bought, the route waits for more, and the bot stays till it has a hundred', () => {
+        const s = dryAt86({ shelf: { [IRON]: 60, [STEEL]: 10 } });
+        expect(play(s)).toBe('failed lowe-steel');
+        expect(s.held).toMatchObject({ [IRON]: 60, [STEEL]: 10 });
+        s.last = null;
+        s.shelf = { [IRON]: 50 };
+        expect(choose(s)).toEqual({ name: 'lowe-iron' });
+        expect(run(s, 'lowe-iron')).toBe(false);
+        // 120 now: worth the walk
+        s.last = null;
+        expect(choose(s)).toEqual({ name: 'to-barrier' });
+    });
+
+    test('both shelves empty: the run ends with the failed purchase, which the route waits for', () => {
+        const s = dryAt86({ shelf: {} });
+        expect(play(s)).toBe('failed lowe-steel');
+        // the process that comes back after the wait goes on at the counter
+        s.shelf = { ...FULL };
+        s.last = null;
+        expect(choose(s)).toEqual({ name: 'lowe-iron' });
+        expect(play(s)).toBe('done');
+    });
+
+    test('a restart after any phase of the trip goes on with it, there and back', () => {
+        const s = dryAt86();
+        expect(play(s, { restart: true })).toBe('done');
+        expect(count(s, 'lowe-iron')).toBe(1);
+        // died on the way to Lowe's with the coins, or back with the arrows: again from Lumbridge
+        for (const held of [KIT, { ...KIT, Coins: 1 }]) {
+            const died = dryAt86({ at: LUMBRIDGE, held: { ...held } });
+            expect(choose(died)).toEqual({ name: 'to-varrock' });
+            expect(play(died)).toBe('done');
+        }
+    });
+
+    test('nothing changes when arrows come back: no trip, and no coins asked for', () => {
+        const s = dryAt86({
+            xp: xpForLevel(50),
+            back: 7,
+            bank: { Tuna: 200, Coins: 120_000, [STEEL]: 600, [MITHRIL_ARROW]: 159 },
+        });
+        expect(arrowCoins(view(s))).toBe(0);
+        expect(play(s)).toBe('done');
+        for (const name of ['to-varrock', 'arrow-coins', 'lowe-iron', 'lowe-steel']) expect(s.ran).not.toContain(name);
+    });
+
+    test('ghast-prayer does the same below Ranged 99, for the Prayer that is left at most', () => {
+        const s = dryAt86({ plan: prayer, held: { ...KIT } });
+        expect(choose(s)).toEqual({ name: 'to-varrock' });
+        const nearly = dryAt86({ plan: prayer, held: { ...KIT }, prayer: xpForLevel(98) });
+        expect(arrowsToGo(view(nearly))).toBeLessThan(arrowsToGo(view(s)));
+        // the Bone Yard's leg may count on it
+        expect(canHunt(view(s))).toBe(true);
+        expect(canHunt(view(dryAt86({ held: { ...KIT }, bank: { Tuna: 200 } })))).toBe(false);
+    });
+});

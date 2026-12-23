@@ -76,12 +76,12 @@ const MEASURED: { name: string; constant: number; used: number; run: string }[] 
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
     { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
-    // 65 the chickens cost c6fresh1, 62 and 15 the ghasts
+    // where none comes back: 124 shot at the chickens (c6fresh2); 62 and 15 the ghasts cost, others picked up (conductor4w8)
     {
         name: 'Iron arrows (Hickton)',
         constant: STARTER_ARROWS,
-        used: 127,
-        run: 'c6fresh1 and conductor4w8, 2026-12-22',
+        used: 201,
+        run: 'c6fresh2, 2026-12-23, and conductor4w8, 2026-12-22',
     },
     { name: 'Yew longbows', constant: YEW_BOWS, used: 228, run: C5 },
 ];

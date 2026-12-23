@@ -345,7 +345,7 @@ describe('fletch-arrows: the run', () => {
 
     test('an empty shelf of Feathers, or of what ranged-prep wants, does not end the plan', async () => {
         const parts = { Knife: 1, 'Steel axe': 1, Coins: 900, 'Mithril arrowtips': 400, 'Arrow shaft': 1_100 };
-        const starter = { Shortbow: 1, 'Iron arrow': 250, 'Steel arrowtips': 600 };
+        const starter = { Shortbow: 1, 'Iron arrow': STARTER_ARROWS, 'Steel arrowtips': 600 };
         const fed = await ran({ ...parts, ...starter });
         expect(fed.slice(0, 2)).toEqual(['buy-feathers', 'buy-feathers']);
         expect(WILLOWS).toContain(fed[2]!);
