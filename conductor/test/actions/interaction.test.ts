@@ -31,6 +31,15 @@ const after = (edit: (w: World) => World, n = 3): BotWorldState[] => [
     ...Array.from({ length: n - 1 }, (_, i) => edit(w.tick(2 + i)).build()),
 ];
 
+/** A coffin opened with a 6 tick wait, its message coming `at` ticks after the send. */
+const openedAfter = (at: number) => {
+    const states = Array.from({ length: 30 }, (_, i) => {
+        const now = w.tick(2 + i);
+        return (i + 1 < at ? now : now.message('You open the coffin.')).build();
+    });
+    return runOp([w.build(), ...states], ctx => interact(ctx, coffin, /^open$/i, { waitTicks: 6 }));
+};
+
 describe('interact: the effect', () => {
     test('a game message after the send is the effect of a loc interaction', async () => {
         const { result, sends } = await runOp(
@@ -232,6 +241,15 @@ describe('interact: failures', () => {
             ok: false,
             reason: 'no-effect',
             message: `/^open$/i on Coffin showed no effect within ${INTERACT_WAIT_TICKS} ticks`,
+        });
+    });
+
+    test('waitTicks is a shorter wait for the effect: one within it counts, one after it does not', async () => {
+        expect((await openedAfter(3)).result.ok).toBe(true);
+        expect((await openedAfter(12)).result).toEqual({
+            ok: false,
+            reason: 'no-effect',
+            message: '/^open$/i on Coffin showed no effect within 6 ticks',
         });
     });
 
