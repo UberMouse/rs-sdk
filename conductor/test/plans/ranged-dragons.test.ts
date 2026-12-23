@@ -132,6 +132,15 @@ describe('ranged-dragons: what applies', () => {
         expect(phaseNames(view({ ...top, runs: { restock: 4, lowes: 1 }, last: 'lowes' }))).not.toContain('restock');
     });
 
+    test('the food eaten ends the fight done, so only one trip of arrows running out counts towards the limit', () => {
+        const fight = plan.phases.find(p => p.name === 'fight')!;
+        const items = { 'Dusty key': 1, 'Magic shortbow': 1, 'Iron arrow': 300 };
+        expect(fight.until!(view({ items: { ...items, Swordfish: 1 } }))).toBe(false);
+        expect(fight.until!(view({ items }))).toBe(true);
+        expect(phaseNames(view({ items }))).toEqual(['leave']);
+        expect(fight.maxFails).toBeGreaterThan(6);
+    });
+
     test('a better bow in the bank is fetched from the surface, and changes no fight before', () => {
         const items = { ...FOOD, Shortbow: 1, 'Iron arrow': 300, 'Steel arrow': 300 };
         const banked = { 'Magic shortbow': 1 };

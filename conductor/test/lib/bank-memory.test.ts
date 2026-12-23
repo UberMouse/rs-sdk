@@ -16,6 +16,9 @@ function seen(states: BotWorldState[], memory = bankMemory()) {
     return counts && Object.fromEntries(counts);
 }
 
+/** As written when five unstrung bows were counted as bows. */
+const OLD = new Map([['Yew longbow', 5]]);
+
 describe('bankMemory', () => {
     test('no counts before the bank is seen open; the record given until then', () => {
         expect(seen([at(1, false), at(2, false)])).toBeNull();
@@ -37,6 +40,12 @@ describe('bankMemory', () => {
             { name: 'Yew shortbow', count: 1, id: 857 },
         ];
         expect(seen([at(1, items), at(2, false)])).toEqual({ 'Yew shortbow (unstrung)': 3, 'Yew shortbow': 1 });
+    });
+
+    test('a record from before the two were told apart holds until the bank is seen, then the rows do', () => {
+        expect(seen([at(1, false)], bankMemory(OLD))).toEqual({ 'Yew longbow': 5 });
+        const items = [{ name: 'Yew longbow', count: 5, id: 66 }];
+        expect(seen([at(1, items), at(2, false)], bankMemory(OLD))).toEqual({ 'Yew longbow (unstrung)': 5 });
     });
 
     test('a withdraw lowers the count, and one that takes a stack leaves it out', () => {

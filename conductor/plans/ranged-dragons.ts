@@ -22,6 +22,8 @@ const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.sta
 const OAK = exact('Oak shortbow', 'the best bow Lowe sells for so little');
 const FOOD_MIN = 8;
 const MIN_ARROWS = 50;
+/** Fights that fail in a row: one for each kind of arrow that runs out on a trip (the six metals), and four for trouble. */
+const MAX_FAILS = 10;
 /** What the bow held shoots: a better one may be banked. */
 const arrows = (v: PlanView) => arrowsFor({ ...v, bank: () => 0 });
 const arrowsHeld = (v: PlanView) => v.held(arrows(v));
@@ -151,10 +153,10 @@ export default definePlan({
             {
                 name: 'fight',
                 when: v => ready(v) && bowHeld(v) && arrowsHeld(v) > 0,
-                until: v => v.level('Ranged') >= 99,
+                // the food eaten ends it `done`, which clears the count: what may fail in a row is one trip's
+                until: v => v.level('Ranged') >= 99 || foodN(v) === 0,
                 onFail: 'retry',
-                // a kind of arrow gone, or the food, fails a fight
-                maxFails: 60,
+                maxFails: MAX_FAILS,
             },
         ),
         phase(
