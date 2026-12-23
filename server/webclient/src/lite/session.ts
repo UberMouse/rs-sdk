@@ -1,9 +1,11 @@
 // One bot session: bootstrap the cache, log in, and pump packets on a timer.
 //
 // The loop is deliberately dumb compared to GameShell.run(): there is no redraw
-// to pace against, so we just drain the socket every LOOP_MS. The 274 server
-// ticks at 300-600ms, so 20ms polling is far below the noise floor while costing
-// almost nothing.
+// to pace against. The loop keeps the client's 20 ms frame (LOOP_MS), which entity
+// ages count in, and between two frames it drains the socket as a message comes and
+// writes as soon as something asks (`wake`). Polling alone cost up to 60 ms an answer
+// (a read, the runner's queue, a write), and 235 ms from the server that was the
+// difference between this tick and the next (conductor/docs/tick-transfer.md).
 //
 // Death policy. A session that ends never resumes itself - reconnecting is the
 // caller's call, because it owns whatever state was mid-flight. What this file
@@ -19,6 +21,7 @@ import { invalidateCache, loadCache } from './cache.js';
 import { CLIENT_VERSION, GameConnection, LoginError, OutdatedClientError } from './net/GameConnection.js';
 import { LiteClient, type PublishAt } from './LiteClient.js';
 import { LocIndex } from './world/LocIndex.js';
+import { Wake } from './wake.js';
 import { ClientProt } from '#/io/ClientProt.js';
 import WordFilter from '#/wordfilter/WordFilter.js';
 
@@ -167,6 +170,10 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         pairPrayers: opts.pairPrayers
     });
 
+    const wake = new Wake();
+    connection.stream.onData = wake.wake;
+    client.onFlushDue = wake.wake;
+
     let running = true;
     let cycles = 0;
     let idle = 0;
@@ -197,6 +204,11 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
                 }
                 client.flush();
                 client.tickCycle();
+                const nextFrame = Date.now() + LOOP_MS;
+                while ((await wake.until(nextFrame)) && running) {
+                    await client.pumpPackets();
+                    client.flush();
+                }
             } catch (err) {
                 if (!running) {
                     break;
@@ -214,8 +226,6 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
                 end = { reason: 'idle' };
                 break;
             }
-
-            await Bun.sleep(LOOP_MS);
         }
 
         connection.close();

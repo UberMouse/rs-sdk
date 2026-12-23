@@ -27,12 +27,15 @@ import {
 } from './fast-kbd.js';
 
 const TICK_MS = 20; // matches the browser draw loop that drives BotOverlay.tick()
+/** How long the first action of a batch waits for the rest of it, so that their packets leave together. */
+const BATCH_MS = 2;
 const RECONNECT_MS = 3000;
 
 class LiteGatewayRunner {
     private client: LiteClient;
     private actionQueue = new BotActionQueue();
     private waitTicks = 0;
+    private runSoon: ReturnType<typeof setTimeout> | null = null;
     private serverTick = 0;
     private lastFastKbdAttackTick = -1;
     private fastKbdPolicyEligible = false;
@@ -146,6 +149,7 @@ class LiteGatewayRunner {
         this.preventReconnect = true;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         if (this.tickTimer) clearInterval(this.tickTimer);
+        if (this.runSoon) clearTimeout(this.runSoon);
         this.ws?.close();
         this.session.stop();
     }
@@ -180,7 +184,14 @@ class LiteGatewayRunner {
                 reason: 'busy'
             };
             if (actionId) this.sendActionResult(actionId, result);
+            return;
         }
+        // An idle queue runs at once, not at the next poll; the actions of a batch come one message after another.
+        if (this.runSoon || this.waitTicks > 0 || this.actionQueue.active) return;
+        this.runSoon = setTimeout(() => {
+            this.runSoon = null;
+            if (this.waitTicks === 0) this.runQueued();
+        }, BATCH_MS);
     }
 
     private tick(): void {
@@ -218,13 +229,18 @@ class LiteGatewayRunner {
             return;
         }
 
+        this.runQueued();
+    }
+
+    private runQueued(): void {
         // Every action already queued runs in this tick, so their packets leave together and the server reads
         // them in one game tick. It stops at one that takes time (a wait, a count dialog), which holds the rest.
         while (!this.actionQueue.active) {
             const queued = this.actionQueue.startNext();
-            if (!queued) return;
+            if (!queued) break;
             this.runAction(queued);
         }
+        this.client.onFlushDue?.();
     }
 
     private runAction(queued: QueuedBotAction): void {

@@ -228,6 +228,8 @@ export class LiteClient {
     private readonly loginPass: string;
     private readonly maxMessageLength: number;
     private onGameTickCallback: (() => void) | null = null;
+    /** Called when an answer was written between two frames and should leave now. */
+    onFlushDue: (() => void) | null = null;
     readonly publishAt: PublishAt;
     private readonly prayerPair: PrayerPairHold | null;
     /**

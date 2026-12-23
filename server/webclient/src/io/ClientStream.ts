@@ -64,6 +64,11 @@ export default class ClientStream {
         return this.wsin.atMessageEnd;
     }
 
+    /** rs-sdk: called on every websocket message as it arrives, once it can be read. */
+    set onData(listener: () => void) {
+        this.wsin.onData = listener;
+    }
+
     // note: Java throws IOException on failure
     write(src: Uint8Array, len: number): void {
         if (this.dummy) {
@@ -219,6 +224,7 @@ class WebSocketReader {
     private rejectRead: (() => void) | null = null;
     private closed: boolean = false;
     private total: number = 0;
+    onData: (() => void) | null = null;
 
     constructor(socket: WebSocket, timeoutMs: number) {
         this.socket = socket;
@@ -253,6 +259,7 @@ class WebSocketReader {
         } else {
             this.queue.push(event);
         }
+        this.onData?.();
     };
 
     async read(): Promise<number> {
