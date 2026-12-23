@@ -1,6 +1,5 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
-import { RETALIATE_TRIES, RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../actions/retaliate';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
@@ -9,7 +8,6 @@ import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
-import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
 import { playerCanAttack, standsInWilderness as inWilderness } from '../lib/wilderness';
@@ -44,12 +42,6 @@ const LEAVE_LEGS = 60;
 const LEAVE_EAT_FRACTION = 0.7;
 /** `^headicon_skull`: the bit of a player's `headicons` for the skull. */
 const SKULL = 1;
-const RETALIATE_FAILS = failStreak({
-    name: 'retaliateFails',
-    limit: 3,
-    worstTicks: RETALIATE_WAIT_TICKS + RETALIATE_TRIES,
-    what: 'clicks to turn auto retaliate off',
-});
 /** With no food held, the run ends below this share of max HP, before the low-HP guard would rest it where it stands. */
 export const LEAVE_HP_FRACTION = 0.6;
 /**
@@ -302,7 +294,7 @@ export default defineTask({
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
-        'It works in the Wilderness with auto-retaliate off (on again at the end)and ignores monsters; food held is eaten at low HP, on the way out too. ' +
+        'It works in the Wilderness with auto-retaliate off and ignores monsters; food held is eaten at low HP, on the way out too. ' +
         'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',
     rules: [
@@ -334,9 +326,8 @@ export default defineTask({
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [attackedGuard, watchGuard],
     stepTimeoutMs: STEP_TIMEOUT_MS,
-    silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS, RETALIATE_FAILS],
+    silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS],
     allowWilderness: () => true,
-    retaliatesOff: () => true,
     startInCombat: () => true,
     handsOver: () => true,
     // With no food the `low-hp` step ends the run; the shared guard would rest where the bot stands.
@@ -363,12 +354,6 @@ export default defineTask({
     *onEnd(ctx) {
         yield* leave(ctx);
         yield* protectOff(ctx);
-        // Also when it was off at the start: a run stopped hard leaves it off, and the next fight must find it on.
-        // Not where a player may still attack: the retaliate guard of the next run turns it on once it is out.
-        if (ctx.state().autoRetaliateEnabled === false && !inWilderness(ctx.state())) {
-            const r = yield* setAutoRetaliate(true);
-            if (!r.ok) yield* log(r.message);
-        }
     },
 
     diagnostics: ctx => (ctx.memory.leftBehind ? { warnings: [ctx.memory.leftBehind] } : {}),
@@ -407,15 +392,6 @@ export default defineTask({
             run(ctx) {
                 ctx.memory.leaving = { done: `holding ${kept(ctx.state(), ctx.params.route)} kept`, code: 'stocked' };
                 return undefined;
-            },
-        },
-        {
-            name: 'retaliate-off',
-            when: ctx => ctx.state().autoRetaliateEnabled === true,
-            *run(ctx) {
-                const off = yield* setAutoRetaliate(false);
-                if (!off.ok) return RETALIATE_FAILS.miss(ctx);
-                RETALIATE_FAILS.clear(ctx);
             },
         },
         {

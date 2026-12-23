@@ -96,6 +96,8 @@ Measured and not taken:
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
+- A gateway on the bot's own machine (`GATEWAY_URL`, [tick-transfer.md](tick-transfer.md)): on a server elsewhere a route refuses to start without one (`--any-gateway`).
+- XP at 25x, and 10x for Slayer: a route reads the rate off its first drops and stops for good at another (`xp-rate`, `conductor/lib/xp-rate.ts`; `--any-xp-rate`).
 - The Law altar lowers the knights' target by 70,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
 - The account has Defence 1 and no armour until Slayer: no run has played parts 3 and 4 that way.
 

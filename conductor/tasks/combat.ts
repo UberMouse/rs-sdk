@@ -534,11 +534,11 @@ export default defineTask({
             // A Magic run trains by manual casts, and a hit with auto-retaliate on starts a melee swing that takes the
             // next cast's turn. Every other run needs it on, also after a Magic run that was killed before its cleanup.
             name: 'retaliate',
-            // In the Wilderness it stays as the player-fight guard left it.
+            // For the Wilderness it stays off (playerFightGuard).
             when: ctx => {
                 const s = ctx.state();
                 if (ctx.params.skill === 'Magic') return s.autoRetaliateEnabled === true;
-                return s.autoRetaliateEnabled === false && !standsInWilderness(s);
+                return s.autoRetaliateEnabled === false && !ctx.params.wilderness && !standsInWilderness(s);
             },
             *run(ctx) {
                 const r = yield* setAutoRetaliate(ctx.params.skill !== 'Magic');

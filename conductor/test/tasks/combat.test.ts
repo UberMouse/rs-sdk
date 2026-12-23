@@ -3597,6 +3597,26 @@ describe('combat: the underground Wilderness opt-in', () => {
         expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual([]);
     });
 
+    test('with it the run turns it off before it goes in, and never on again on the way', async () => {
+        const south = world(edgeBase.build()).player({ at: { x: 3096, z: 9900 } });
+        for (const [on, clicks] of [
+            [true, ['auto retaliate off']],
+            [false, []],
+        ] as const) {
+            const r = await simulate(combat, {
+                params: { ...EDGE, wilderness: true },
+                timeline: south.autoRetaliate(on).series(12),
+                react: walking((a, s) =>
+                    a.type === 'clickComponent'
+                        ? n => (n.autoRetaliateEnabled ? { ...n, autoRetaliateEnabled: false } : n)
+                        : consume(a, s),
+                ),
+            });
+            expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual([...clicks]);
+            expect(r.sends.length).toBeGreaterThan(clicks.length);
+        }
+    });
+
     test('with it the druid casting from range is fought first, not a nearer free one', async () => {
         const r = await simulate(combat, {
             params: { ...EDGE, wilderness: true },

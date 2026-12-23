@@ -769,7 +769,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
     // Each guard's episode state, from when it first runs until its `when` is next checked false.
     const episodes = new Map<string, object>();
-    const inWilderness = !!def.allowWilderness?.(ctx.params);
+    const wilderness = def.allowWilderness?.(ctx.params) ?? false;
+    const inWilderness = !!wilderness;
+    ctx.entersWilderness = wilderness === true;
     const retaliatesOff = !!def.retaliatesOff?.(ctx.params);
     const shared = GUARDS.filter(
         g =>
