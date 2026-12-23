@@ -180,6 +180,7 @@ export function walk(
         const fresh = {
             ...view(w, h, purse),
             runs: (name: string) => ran.filter(n => n === name).length,
+            timesDone: (name: string) => ran.filter(n => n === name).length,
             lastDone: () => false,
             lastFailed: () => false,
         };
