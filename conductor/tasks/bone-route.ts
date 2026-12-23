@@ -2,7 +2,14 @@ import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
-import { prayerActive, prayerIndex, PROTECT_TRIES, protectOrLeave, setPrayer } from '../actions/prayer';
+import {
+    type PrayerMisses,
+    prayerActive,
+    prayerIndex,
+    PROTECT_TRIES,
+    protectOrLeave,
+    setPrayer,
+} from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { mayTake } from '../lib/ground-owner';
@@ -115,7 +122,7 @@ interface Memory {
     /** Why the walk out did not get out, for the result's warnings. */
     leftBehind: string | null;
     /** Failures in a row to switch `protect` on. */
-    misses: { prayer: number };
+    misses: PrayerMisses;
 }
 type Ctx = TaskContext<P, Memory>;
 
@@ -337,7 +344,7 @@ export default defineTask({
         lastFailure: null,
         leaving: null,
         leftBehind: null,
-        misses: { prayer: 0 },
+        misses: { prayer: 0, at: 0 },
     }),
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [attackedGuard, watchGuard],

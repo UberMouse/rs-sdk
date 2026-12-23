@@ -649,3 +649,25 @@ describe('fishing: tick3', () => {
         expect(net.result.reason).toBe('preflight: tick3 works harpoon, lure, not net');
     });
 });
+
+test('casts that come to nothing between harpoon beats that catch do not add up to a stop', async () => {
+    // 18 ticks round: the harpoon spot for 12, then only a shark spot whose cast ends at once; a tuna lands in between.
+    const b = world().inv('Harpoon', 1, { id: 311 }).inv('Knife', 1, { id: 946 }).inv('Logs', 1, { id: 1511 });
+    const run = (lands: boolean) =>
+        simulate(fishing, {
+            params: { method: 'harpoon', fallback: 'shark', tick3: true },
+            timeline: b.series(200, (w, i) => {
+                const n = lands ? Math.floor((i + 4) / 18) : 0;
+                const z = w.skill('Fishing', 99, n * 100).inv('Raw tuna', Math.max(1, n), { id: 359 });
+                return i % 18 < 12
+                    ? z.npc('Fishing spot', 3086, 3228, { index: 8, options: ['Net', 'Harpoon'] })
+                    : z.npc('Fishing spot', 3086, 3229, { index: 7, options: ['Cage', 'Harpoon'] });
+            }),
+            stops: [{ kind: 'ticks', ticks: 190 }],
+        });
+    const catches = await run(true);
+    expect(catches.result.status).toBe('done');
+    for (const nothing of [/stopped at/, /moved away/])
+        expect(logged(catches).filter(l => nothing.test(l)).length).toBeGreaterThanOrEqual(10);
+    expect((await run(false)).result.reason).toContain('6 fish attempts in a row failed');
+});
