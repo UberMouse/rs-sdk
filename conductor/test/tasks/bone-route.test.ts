@@ -317,6 +317,20 @@ const prays = (action: BotAction, state: BotWorldState): Effect | undefined => {
     }
     return game(action, state);
 };
+/** `passed`: where the wall is behind the bot. */
+const walled = (passed: (p: { worldX: number; worldZ: number }) => boolean) => {
+    const move = walking(prays);
+    return (action: BotAction, state: BotWorldState): Effect | undefined => {
+        const effect = move(action, state);
+        if (!effect) return undefined;
+        return s => {
+            const next = effect(s);
+            const open = passed(next.player!);
+            if (next.groundItems.every(g => (g.reachable !== false) === open)) return next;
+            return { ...next, groundItems: next.groundItems.map(g => ({ ...g, reachable: open })) };
+        };
+    };
+};
 describe('bone-route: kept items and protection', () => {
     const A = { x: 3214, z: 3809, item: 'White berries' as const };
     const B = { x: 3218, z: 3814, item: 'White berries' as const };
@@ -354,6 +368,38 @@ describe('bone-route: kept items and protection', () => {
         const toggles = r.sends.filter(s => s.startsWith('togglePrayer') || s.includes('Protect'));
         expect(toggles.length).toBe(2);
         expect(r.driver.state().player!.worldZ).toBeLessThan(3520);
+    });
+
+    /** The berries as the client shows them from `at`: beyond the wall south of them, out of reach until it is passed. */
+    const behindWall = (at: { x: number; z: number }) =>
+        world(praying().player({ at, hp: 99, maxHp: 99 }).build())
+            .ground('White berries', A.x, A.z, 1, { id: 239, reachable: false })
+            .ground('White berries', B.x, B.z, 1, { id: 239, reachable: false });
+    // Where the failed run stood: 12 tiles from the berries, the wall between
+    const SOUTH = { x: 3221, z: 3797 };
+
+    test('walks round the wall south of the berries and clicks none before it can be reached', async () => {
+        const r = await simulate(boneRoute, {
+            params: berry,
+            timeline: behindWall(SOUTH).series(1),
+            react: walled(p => p.worldZ >= 3803),
+            stops: [{ kind: 'ticks', ticks: OUT + 400 }],
+        });
+        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
+        expect(takes(r.sends)).toEqual(['take White berries', 'take White berries']);
+        expect(r.sends.findIndex(s => s.startsWith('take '))).toBeGreaterThan(0);
+    });
+
+    test('berries that stay out of reach are never clicked, and the run ends no-bones', async () => {
+        const r = await simulate(boneRoute, {
+            params: berry,
+            timeline: behindWall(SOUTH).series(1),
+            react: walled(() => false),
+            stops: [{ kind: 'ticks', ticks: 2000 }],
+        });
+        expect(takes(r.sends)).toEqual([]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-bones' });
+        expect(r.result.reason).toContain('way to White berries');
     });
 
     test('a full pack of berries is done, on a restart too', async () => {
