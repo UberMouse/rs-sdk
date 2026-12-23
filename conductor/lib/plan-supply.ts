@@ -77,6 +77,8 @@ export function produces(phase: Phase, name: string): boolean {
     const p = asParams(phase.params);
     const task = phase.task.name;
     if (obtainedNames(phase).some(o => o.toLowerCase() === name)) return true;
+    // a mark that carries one thing: a Man's coins; a drop, which makes nothing
+    if ((task === 'thieving' || task === 'items') && phase.obtains) return false;
     const named: string[] = [];
     switch (task) {
         case 'pick':

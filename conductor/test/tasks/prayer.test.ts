@@ -116,6 +116,14 @@ describe('prayer', () => {
 });
 
 describe('prayer under attack', () => {
+    test('with `escape` it is switched at low HP with no food, without it the low-HP guard ends the run', async () => {
+        const hit = attackedFrom(world().player({ hp: 2, maxHp: 87 }), 3).build();
+        const start = { ...hit, prayers: { ...hit.prayers, prayerLevel: 45, prayerPoints: 3 } };
+        const lowHp = (escape: boolean) =>
+            simulate(prayer, { params: { on: ['Protect from Missiles'], escape }, timeline: [start] });
+        expect((await lowHp(false)).result.code).toBe('low-hp');
+        expect((await lowHp(true)).sends.length).toBeGreaterThan(0);
+    });
     test('a protection prayer goes on while a monster is hitting the bot', async () => {
         const attacked = {
             ...world().npc('Blue dragon', 3223, 3218, { attacking: true }).player({ inCombat: true }).build(),

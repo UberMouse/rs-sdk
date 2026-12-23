@@ -18,6 +18,8 @@ import {
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
+import { north } from '@conductor/plans/goutweed';
+import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -31,7 +33,7 @@ const PESTLE = 'Pestle and mortar';
 /** goutweed-potions buys and fills Vials by the dozen (Eadgar's Ruse buys one): the potions block is under way. */
 const potionsBegun = (v: PlanView) => owned(v, 'Vial of water') + owned(v, 'Vial') > 1;
 /** The fish the Troll Stronghold fights and climb are given (plans/troll-stronghold.ts `supplies`). */
-const TROLL_FISH = 23;
+const TROLL_FISH = 20;
 
 /** What the troll quests' walks leave of the runes part 6 bought. */
 const LEFT = { keep: [forHerblore] };
@@ -90,7 +92,7 @@ export default defineRoute({
             prep: [
                 {
                     name: 'troll-food',
-                    // The plan's own supplies take nothing with 23 fish held, so they are all drawn here, strongest first.
+                    // The plan's own supplies take nothing with 20 fish held, so they are all drawn here, strongest first.
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins', ...GOUTWEED_EATEN, CLIMBING_BOOTS],
@@ -114,7 +116,7 @@ export default defineRoute({
             spells: LEFT,
             task: shop,
             coins: 20,
-            params: { npc: 'Jatix', at: { x: 2899, z: 3427 }, buy: [{ item: PESTLE, count: 1 }] },
+            params: { npc: 'Jatix', at: { x: 2899, z: 3427, level: 0 }, buy: [{ item: PESTLE, count: 1 }] },
             prep: [
                 {
                     name: 'pestle-coins',
@@ -180,6 +182,8 @@ export default defineRoute({
             // the vials and what its own start asks
             coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
             spells: false, // it counts its casts itself
+            // from a dungeon another leg ended in: the plan knows only its own
+            prep: outOfDungeon(v => midTrip(v) || north(v)),
             // Jatix's shelf still short after the waits logged out, or a Guild visit that brought few Law runes: part 9's
             // herblore-99 makes the rest, with a Guild visit of its own
             deadEnds: ['shelf-short', 'no-laws'],

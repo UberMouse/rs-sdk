@@ -36,6 +36,8 @@ const view = ({
 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
+        x,
+        z,
         free,
         inv: (item: unknown) => (isGear(item) ? (gear.held ?? 0) : food),
         level: () => agility,
@@ -137,4 +139,10 @@ describe('plan agility-99', () => {
         expect(chosen({ ...out, ...PLACES.wildPath, gear: { held: 1 } })).toBe('leave');
         expect(chosen({ ...out, agility: 60, gear: { held: 1, banked: 1 } })).not.toBe('dress');
     });
+});
+
+test("the waterfall's ledge is not the gnome course across the river", () => {
+    const far = { food: 24, agility: 1 };
+    expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far })!);
+    expect(chosen({ x: 2511, z: 3463, ...far })).not.toBe(chosen({ ...PLACES.gnome, ...far }));
 });

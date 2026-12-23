@@ -4,7 +4,7 @@ import { fishHealing } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { type ItemSpec, pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
-import lostCity from '../../plans/lost-city';
+import lostCity, { mainland } from '../../plans/lost-city';
 import lawRune from '../../plans/lost-city-law-rune';
 import talk from '../../tasks/talk';
 import { dialogScript } from '../dialog-script';
@@ -258,4 +258,13 @@ describe('lost-city-law-rune', () => {
         expect(phase(lawRune as never, 'runes').when!(rune(['Law rune']))).toBe(true);
         expect(phase(lawRune as never, 'runes').when!(rune([]))).toBe(false);
     });
+});
+
+const onMainland = (x: number, z: number, floor = 0) => mainland({ ...view({ x, z }), floor } as PlanView);
+
+test('Zanaris, Morytania and a dungeon next to the dramen tree count as the mainland; the deck and the tree do not', () => {
+    expect([onMainland(3154, 9577), onMainland(3496, 3211), onMainland(2900, 9800), onMainland(2595, 3088, 1)]).toEqual(
+        Array(4).fill(true),
+    );
+    expect([onMainland(2834, 3331, 1), onMainland(2859, 9735), onMainland(3250, 3772)]).toEqual([false, false, false]);
 });

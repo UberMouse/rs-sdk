@@ -22,6 +22,7 @@ import {
 import guildIronman, { FIRST_VISIT } from '../../plans/guild-runes-ironman';
 import junglePotion, { FERRIES } from '../../plans/jungle-potion';
 import karamjaHome from '../../plans/karamja-home';
+import wayOut from '../../plans/way-out';
 import knights99 from '../../plans/knights-99';
 import legCoins, { FROM_A_MAN, nearestMan } from '../../plans/leg-coins';
 import shantay, { shantayCoins } from '../../plans/shantay-shopping';
@@ -394,6 +395,37 @@ describe('the ways to Karamja and back', () => {
         const quay = world().player({ at: { x: 2954, z: 3147 } });
         expect(picked(karamjaHome, coins(quay, 29).build())).toMatchObject({ name: 'fare', params: { npc: 'Man' } });
         expect(picked(karamjaHome, coins(quay, 30).build()).name).toBe('ferry');
+    });
+    test('a full pack without a coin gives up its least food for the first ones: no bank is on the island', () => {
+        const quay = world().player({ at: { x: 2954, z: 3147 } });
+        const fish = quay.inv('Shark', 20, { id: 385 }).inv('Trout', 8, { id: 333 });
+        for (const plan of [karamjaHome, legCoins])
+            expect(picked(plan, fish.build(), { need: 5_000 })).toMatchObject({
+                name: 'fare-room',
+                params: { drop: [{ item: '^Trout$', count: 1 }] },
+            });
+        expect(picked(karamjaHome, quay.inv('Shark', 27, { id: 385 }).build()).name).toBe('fare');
+    });
+    test('one without food gives up a plain material it has more of, and with none the plan ends by a name', () => {
+        const quay = world().player({ at: { x: 2954, z: 3147 } });
+        const gear = quay.inv('Rune pickaxe', 24, { id: 1275 });
+        const ore = gear.inv('Gold bar', 2, { id: 2357 }).inv('Iron ore', 2, { id: 440 });
+        for (const plan of [karamjaHome, legCoins, wayOut])
+            expect(picked(plan, ore.build(), { need: 5_000 })).toMatchObject({
+                name: 'fare-room',
+                params: { drop: [{ item: '^Iron ore$', count: 1 }] },
+            });
+        // one of each, and nothing plain
+        const last = gear
+            .inv('Iron ore', 1, { id: 440 })
+            .inv('Elemental ore', 2, { id: 2892 })
+            .inv('Hammer', 1, { id: 2347 })
+            .build();
+        const v = { ...routeView(last, null), runs: () => 0, lastDone: () => false, lastFailed: () => false };
+        for (const plan of [karamjaHome, wayOut]) {
+            expect(plan.phases.find(p => p.when!(v) && !p.until?.(v))?.name).toBeUndefined();
+            expect(Object.entries(plan.deadEnds!).find(([, holds]) => holds(v))?.[0]).toBe('karamja-full');
+        }
     });
     test('jungle-potion sails with both fares and with nothing less', () => {
         const port = world()

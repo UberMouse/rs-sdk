@@ -3,7 +3,14 @@ import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { CLIMB_MAX_TICKS } from '../../actions/climb';
-import { LEVELS_WAIT_TICKS, type WalkOptions, type WalkResult, walkTo, timedOutAdvancing } from '../../actions/walk';
+import {
+    defaultLevel,
+    LEVELS_WAIT_TICKS,
+    type WalkOptions,
+    type WalkResult,
+    walkTo,
+    timedOutAdvancing,
+} from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { send, ticks } from '../../core/op';
@@ -462,6 +469,18 @@ describe('the level of a destination given without one', () => {
         expect(w.results[0]!.ok).toBe(true);
         expect(w.options).toEqual([]);
         expect(w.level).toBe(1);
+    });
+
+    test("from the Wizards' Guild's first floor a shop or a town is on the ground, not on the first floor over it", () => {
+        // the public server, 23 Dec 2026: legs begun in the rune shop
+        const runeShop = { x: 2595, z: 3088, level: 1 };
+        const first = world().player({ at: runeShop }).skill('Magic', 99).build();
+        const level = (x: number, z: number) => defaultLevel({ state: () => first } as never, runeShop, x, z, 3);
+        expect({ zeke: level(3288, 3190), lumbridge: level(3208, 3220), counter: level(2592, 3088) }).toEqual({
+            zeke: 0,
+            lumbridge: 0,
+            counter: 1,
+        });
     });
 
     test("a run that starts up the Wizards' Guild with the Falador bank to walk to heads for its portal", async () => {

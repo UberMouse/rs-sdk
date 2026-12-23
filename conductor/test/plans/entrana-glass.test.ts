@@ -116,3 +116,7 @@ describe('entrana-glass-ironman', () => {
         expect(ironmanGlassDone(atXp(xpForLevel(99), true))).toBe(true);
     });
 });
+
+const wearing5 = (free: number) => first({ ...view({ worn: 5, inv: buckets }), free } as PlanView);
+test('worn gear the pack has no room for: the pack is banked before the strip', () =>
+    expect([wearing5(4), wearing5(5)]).toEqual(['make-room', 'strip']));
