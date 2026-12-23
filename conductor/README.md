@@ -229,7 +229,8 @@ bun conductor/tools/supervise.ts <bot> --route <name>   # client and route, kept
 `tools/supervise.ts` runs a route with nobody there: it starts the bot's client and the route (`--go-on`) and starts them
 again when either dies, or when the client publishes nothing for 20 s. Each stop is one line on its output and in
 `conductor/runs/<bot>/supervise.log`. It waits for another controller to leave, never takes over, and one bot has one
-supervisor. SIGTERM stops it and the route; the client stays.
+supervisor. SIGTERM stops it and the route. Playtime runs while a bot stands logged in, so it logs the bot out before any
+wait longer than 8 s, when the route is over and when it is stopped, and logs in again to go on.
 
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:

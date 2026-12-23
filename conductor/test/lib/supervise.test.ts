@@ -3,6 +3,7 @@ import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
+    LOGOUT_RETRY_MS,
     LoginRefused,
     END_WAIT_MS,
     type BotStatus,
@@ -29,17 +30,22 @@ interface Script {
     /** Throws while the client cannot start. */
     startClient?(now: number): void;
     codeChanged?(at: number, now: number): boolean;
+    /** Whether a logout takes (default: yes). */
+    logOut?(now: number): boolean;
     stopAt?: number;
 }
 interface World {
     clients: number;
     lastClientAt: number;
+    /** The supervisor logged the bot out, and no client has been started since. */
+    out: boolean;
 }
 
 /** The supervisor on a clock that only its own sleeps move. */
 async function run(s: Script) {
     let now = 0;
-    const w: World = { clients: 0, lastClientAt: -1 };
+    const w: World = { clients: 0, lastClientAt: -1, out: false };
+    const logouts: number[] = [];
     const starts: number[] = [];
     const clients: number[] = [];
     const pings: string[] = [];
@@ -59,13 +65,23 @@ async function run(s: Script) {
                 if (now > 24 * 3_600_000) throw new Error('the supervisor never ended');
                 await settle();
             },
-            status: async () => (s.status ? s.status(now, w) : FINE),
-            client: () => s.client?.(now, w) ?? 'running',
+            status: async () => {
+                const said = s.status ? s.status(now, w) : FINE;
+                return said && w.out ? { ...said, inGame: false, stateAge: null } : said;
+            },
+            // a logged-out client has exited
+            client: () => (w.out ? 'gone' : (s.client?.(now, w) ?? 'running')),
+            logOut: async () => {
+                logouts.push(now);
+                w.out = s.logOut?.(now) ?? true;
+                return w.out;
+            },
             startClient: async () => {
                 s.startClient?.(now);
                 clients.push(now);
                 w.clients++;
                 w.lastClientAt = now;
+                w.out = false;
             },
             startRun: () => {
                 const next = s.runs[starts.length];
@@ -89,7 +105,7 @@ async function run(s: Script) {
         },
         { hangMs: 20_000 },
     );
-    return { how, starts, clients, pings, now };
+    return { how, starts, clients, pings, now, logouts, out: w.out };
 }
 
 const MIN = 60_000;
@@ -199,6 +215,66 @@ describe('supervise', () => {
         expect(gaps(tries).slice(0, 5)).toEqual([...BACKOFF_MS.slice(1), BACKOFF_MS.at(-1)!]);
     });
 
+    const died: RunEnd = {
+        ...end('put-off', 1),
+        result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DIED_TWICE_CODE } },
+    };
+
+    test('a long wait is sat out of the world, and the client logs in again when it ends', async () => {
+        const fixed = 30 * MIN;
+        const r = await run({
+            runs: [
+                { ms: 1_000, end: died },
+                { ms: 0, end: end('complete') },
+            ],
+            codeChanged: (_, now) => now >= fixed,
+        });
+        // one at the wait, one at the route's end
+        expect(r.logouts).toEqual([1_000, fixed + 1_000]);
+        expect(r.clients).toEqual([fixed]);
+        expect(r.starts).toEqual([0, fixed]);
+    });
+
+    test('the route over, or the supervisor stopped, leaves the bot out of the world', async () => {
+        expect(await run({ runs: [{ ms: 5_000, end: end('complete') }] })).toMatchObject({ out: true });
+        expect(await run({ runs: [{ ms: 5_000, end: end('cap') }] })).toMatchObject({ out: true });
+        const stopped = await run({ runs: [{ ms: Infinity, end: end('complete') }], stopAt: 10_000 });
+        expect(stopped).toMatchObject({ how: 'stopped', out: true });
+    });
+
+    test('a short wait between starts is not worth a relog', async () => {
+        const r = await run({
+            runs: [
+                { ms: 1_000, end: end(null) },
+                { ms: 1_000, end: end('complete') },
+            ],
+        });
+        expect(r.starts).toEqual([0, 1_000 + BACKOFF_MS[1]]);
+        expect(r.logouts).toEqual([2_000 + BACKOFF_MS[1]]);
+    });
+
+    test('a logout that does not take is tried again, and said once', async () => {
+        const r = await run({
+            runs: [
+                { ms: 1_000, end: died },
+                { ms: 0, end: end('complete') },
+            ],
+            codeChanged: (_, now) => now >= 1_000 + 3 * LOGOUT_RETRY_MS,
+            logOut: now => now > 1_000 + LOGOUT_RETRY_MS,
+        });
+        expect(r.logouts.slice(0, 3)).toEqual([1_000, 1_000 + LOGOUT_RETRY_MS, 1_000 + 2 * LOGOUT_RETRY_MS]);
+        expect(r.pings.filter(p => p.includes('could not log the bot out'))).toHaveLength(1);
+    });
+
+    test('a bot another controller drives is never logged out', async () => {
+        const r = await run({
+            runs: [],
+            status: () => ({ ...FINE, controllers: 1 }),
+            stopAt: MIN,
+        });
+        expect(r.logouts).toEqual([]);
+    });
+
     test('another controller is waited for, never pushed off', async () => {
         const leaves = 3 * MIN;
         const r = await run({
@@ -249,10 +325,6 @@ describe('supervise', () => {
     });
 
     test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {
-        const died: RunEnd = {
-            ...end('put-off', 1),
-            result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DIED_TWICE_CODE } },
-        };
         const asked: number[] = [];
         const r = await run({
             runs: [
