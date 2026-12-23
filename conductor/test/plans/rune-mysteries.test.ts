@@ -5,14 +5,21 @@ import runeMysteries from '../../plans/rune-mysteries';
 import talkTask from '../../tasks/talk';
 import { dialogScript } from '../dialog-script';
 import { simulate } from '../simulate';
+import { ended } from '../view';
+import { resumed } from './resumed';
 import { type World, world } from '../world';
 
 const AT_AUBURY = { x: 3253, z: 3401 };
 const noJournal = { text: () => null, age: () => null };
-const view = (w: World, bank: Record<string, number> | null = null, runs: Record<string, number> = {}) =>
+const view = (
+    w: World,
+    bank: Record<string, number> | null = null,
+    runs: Record<string, number> = {},
+    failed: Record<string, number> = {},
+) =>
     planView(w.build(), {
         def: runeMysteries,
-        summaries: new Map(runeMysteries.phases.map(p => [p.name, { runs: runs[p.name] ?? 0 }])),
+        summaries: new Map(runeMysteries.phases.map(p => [p.name, ended(runs[p.name] ?? 0, failed[p.name] ?? 0)])),
         last: null,
         bank: bank && new Map(Object.entries(bank)),
         journal: noJournal as never,
@@ -68,6 +75,14 @@ describe('rune-mysteries begun, with nothing in hand', () => {
         expect(pick(begun(), {}, { 'aubury-again': 2, 'sedridor-again': 1 })).toBe('duke-again');
     });
 
+    test('a talk cut after Sedridor took the talisman: he is asked first, being beside the bot', () => {
+        const o = { quest: 'runemysteries', at: { x: 3104, z: 9570 }, done: ['waterfall'] };
+        expect(resumed(runeMysteries, { ...o, failed: 'sedridor-talisman' })).toBe('sedridor-again');
+        expect(resumed(runeMysteries, { ...o, failed: 'sedridor-talisman', ran: ['sedridor-again'] })).toBe(
+            'aubury-again',
+        );
+    });
+
     test('a package replaced by Sedridor goes to Aubury', () => {
         const replaced = begun().inv('Research package', 1, { id: 290 });
         expect(pick(replaced, {}, { 'aubury-again': 1, 'sedridor-again': 1 })).toBe('aubury-package');
@@ -79,6 +94,16 @@ describe('rune-mysteries begun, with nothing in hand', () => {
         expect(pick(begun().inv('Air talisman'), {}, { 'sedridor-talisman': 1 })).toBe('duke-again');
         expect(pick(begun().inv('Research package', 1, { id: 290 }))).toBe('aubury-package');
         expect(pick(begun().inv('Notes', 1, { id: 291 }))).toBe('sedridor-notes');
+    });
+
+    test('a talk that failed is made again, and one that handed the item over all the same is not', () => {
+        for (const name of ['duke', 'sedridor-talisman', 'aubury-package', 'aubury-notes', 'sedridor-notes'])
+            expect(runeMysteries.phases.find(p => p.name === name)).toMatchObject({ onFail: 'retry', maxFails: 3 });
+        const talisman = begun().inv('Air talisman');
+        expect(pick(talisman, {}, {}, { 'sedridor-talisman': 1 })).toBe('sedridor-talisman');
+        const pack = begun().inv('Research package', 1, { id: 290 });
+        expect(pick(pack, {}, {}, { 'aubury-package': 1 })).toBe('aubury-package');
+        expect(pick(begun(), {}, {}, { 'aubury-package': 1 })).toBe('aubury-notes');
     });
 
     // duke_horacio.rs2: with the quest begun his one menu leads straight to the new talisman.

@@ -9,6 +9,7 @@ import {
     any,
     bank,
     type Cond,
+    did,
     fight,
     finished,
     held,
@@ -60,6 +61,7 @@ const hunt = (name: string, target: string, meat: string, area: [number, number,
     fight(name, target, area, [`!${meat}`, not(anyEnchanted), food.ge(3), v => !v.questDone(ID)], {
         p: { ...FIGHT, loot: [meat] },
         until: held(meat),
+        retryUnhurt: 3,
     });
 
 export default questSteps(ID, {
@@ -70,6 +72,7 @@ export default questSteps(ID, {
     bankNeeds: [{ item: PLAIN_FOOD, count: 3 }],
     // With the four meats held, raw or enchanted, no hunt is left and no food is needed.
     needsUnless: any(food.ge(3), allRaw, anyEnchanted, finished(ID)),
+    fails: { retryUnhurt: 3 },
     // Which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
     flags: { ...Object.fromEntries(RAW.map(r => [r, r])), enchanted: anyEnchanted, sanfew: spokeToSanfew },
     steps: [
@@ -82,7 +85,7 @@ export default questSteps(ID, {
             'bank-food',
             undefined,
             { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes] },
-            [ran('bank-food').none, food.lt(3)],
+            [did('bank-food').none, food.lt(3)],
             { optionalItems: TELEPORT_KIT },
         ),
         // The animated suit at the cauldron door: fight it before anything else underground. With nothing raw left to dip
@@ -93,7 +96,15 @@ export default questSteps(ID, {
         }),
         talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted), not(meatsDue)]),
         talk('sanfew-turnin', SANFEW, ENCHANTED),
-        useEach('cauldron', RAW, /Cauldron of Thunder/, [2892, 9830, 2, 0], [anyRaw, on, spokeToSanfew], { skip: 8 }),
+        // The room shows him spoken to; a talk that just failed there does not, and until then the cauldron does nothing.
+        useEach(
+            'cauldron',
+            RAW,
+            /Cauldron of Thunder/,
+            [2892, 9830, 2, 0],
+            [anyRaw, on, spokeToSanfew, v => !v.lastFailed('sanfew-start')],
+            { skip: 8 },
+        ),
         talk('sanfew-start', SANFEW, [on, ...RAW], {
             ch: ['sent to assist|help purify|assist you|meant to be doing', 'do that then|get on with it'],
         }),

@@ -778,8 +778,11 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
-    /** `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`. */
-    fails?: Pick<Fails, 'skip' | 'retry'>;
+    /**
+     * `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`; `{ retryUnhurt: 3 }` where walks pass
+     * what attacks, as a walk cut short on low Hitpoints would go on into it.
+     */
+    fails?: Pick<Fails, 'skip' | 'retry' | 'retryUnhurt'>;
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */

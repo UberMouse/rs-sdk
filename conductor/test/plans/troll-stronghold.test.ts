@@ -6,6 +6,7 @@ import { prayerIndex } from '../../actions/prayer';
 import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
+import { ended } from '../view';
 import { type World, world } from '../world';
 
 interface Opts {
@@ -164,13 +165,13 @@ describe('troll-stronghold prison door already unlocked', () => {
 
 // The food floor: no talk to Denulth on a bank short of fish, and no block on a run already started.
 const noJournal = { text: () => null, age: () => null };
-const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
+const fed = (w: World, banked: Record<string, number> | null, after?: string, status: 'done' | 'failed' = 'done') =>
     Object.values(plan.requires!).every(holds =>
         holds(
             planView(w.build(), {
                 def: plan,
                 summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
-                last: after ? { phase: after, status: 'done', reason: '' } : null,
+                last: after ? { phase: after, status, reason: '' } : null,
                 bank: banked && new Map(Object.entries(banked)),
                 journal: noJournal as never,
                 slayer: undefined,
@@ -194,6 +195,12 @@ describe('troll-stronghold food floor', () => {
         expect(fed(fresh.inv('Tuna', 23, { id: 361 }), {}, 'supplies')).toBe(true);
     });
 
+    test('a supplies visit that failed is made again: the bank still counts', () => {
+        expect(fed(fresh, { Tuna: 23 }, 'supplies', 'failed')).toBe(true);
+        expect(fed(fresh, null, 'supplies', 'failed')).toBe(true);
+        expect(fed(fresh, { Tuna: 22 }, 'supplies', 'failed')).toBe(false);
+    });
+
     test('a started run with its fish eaten carries on', () => {
         const resumed = world()
             .quests({ troll: 'started' })
@@ -214,10 +221,12 @@ const dead = world()
     .skill('Strength', 85)
     .equipment(SWORD);
 const boots = (w: World) => w.equipment(SWORD, { name: 'Climbing boots', id: 3105 });
-const pick = (w: World, ran: string[]) => {
+const pick = (w: World, ran: string[], failed: string[] = []) => {
     const v = planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
+        summaries: new Map(
+            plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0, failed.includes(p.name) ? 1 : 0)]),
+        ),
         last: null,
         bank: null,
         journal: { text: () => 'I have defeated the Troll Champion.', age: () => 0 } as never,
@@ -229,6 +238,7 @@ const pick = (w: World, ran: string[]) => {
 describe('troll-stronghold after a death on the climb', () => {
     test('coins and fish from the bank once, then Tenzing for new boots', () => {
         expect(pick(dead, [])).toBe('refit');
+        expect(pick(dead, [], ['refit'])).toBe('refit');
         expect(pick(dead.inv('Coins', 300), ['refit'])).toBe('to-hut');
         expect(pick(boots(dead), ['refit'])).toBe('to-stile');
     });
