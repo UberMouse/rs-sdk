@@ -1345,6 +1345,20 @@ describe('combat: preflight', () => {
     });
 });
 
+/** A run from `at` with no target anywhere. */
+const emptyFrom = (at: { x: number; z: number }, params: object, over: Partial<Parameters<typeof simulate>[1]> = {}) =>
+    simulate(combat, {
+        params: { ...PARAMS, respawnWaitTicks: 0, ...params },
+        timeline: world().player({ at }).skill('Attack', 1, 0).combatStyle(0).series(1),
+        react: walking(),
+        ...over,
+    });
+/** Tiles from `a` to where the run ended. */
+const movedTo = (r: Simulation, a: { x: number; z: number }) => {
+    const { worldX, worldZ } = r.driver.state().player!;
+    return Math.max(Math.abs(worldX - a.x), Math.abs(worldZ - a.z));
+};
+
 describe('combat: return to area', () => {
     test('outside the area walks back before fighting', async () => {
         const r = await simulate(combat, {
@@ -1354,6 +1368,52 @@ describe('combat: return to area', () => {
         });
         expect(r.steps[0]).toBe('return-to-area');
         expect(r.sends).toEqual([]);
+    });
+
+    describe('begun at the edge with no target in view', () => {
+        // beside the south Hellhound room, beside the bears east of Falador, and inside the bears' but out of sight of their middle
+        const hounds = { x: 2870, z: 9824, radius: 10 };
+        const bears = { x: 2973, z: 3488, radius: 26 };
+        const beside = { x: 2874, z: 9835 };
+        for (const [name, at, area] of [
+            ['two tiles outside', beside, hounds],
+            ['two tiles outside a wide one', { x: 2945, z: 3488 }, bears],
+            ['inside, its middle out of sight', { x: 2950, z: 3488 }, bears],
+        ] as const)
+            test(`${name}: it walks to the middle, and waits there`, async () => {
+                const r = await emptyFrom(at, { area });
+                expect(movedTo(r, area)).toBeLessThanOrEqual(3);
+                expect(r.steps).not.toContain('return-to-area');
+                expect(r.result.code).toBe('nothing-reached');
+            });
+
+        test('a middle no walk reaches is tried once, then it waits where it is', async () => {
+            const r = await emptyFrom(beside, { area: hounds }, { pathfinder: noRoute });
+            expect(movedTo(r, beside)).toBe(0);
+            expect(logged(r).filter(l => l.startsWith('walk to area'))).toHaveLength(1);
+            expect(r.result.code).toBe('nothing-reached');
+        });
+
+        test('it stays where the middle is in sight, and where it fights from a distance', async () => {
+            const inside = { x: hounds.x + 8, z: hounds.z };
+            expect(movedTo(await emptyFrom(inside, { area: hounds }), inside)).toBe(0);
+            const archer = world()
+                .player({ at: beside })
+                .equipment({ name: 'Shortbow', id: 841 }, { name: 'Bronze arrow', id: 882, count: 50 });
+            const shoots = { skill: 'Ranged', weapon: 'Shortbow', ammo: 'Bronze arrow', area: hounds };
+            const r = await emptyFrom(beside, shoots, { timeline: archer.skill('Ranged', 1, 0).series(1) });
+            expect(r.result.code).toBe('nothing-reached');
+            expect(movedTo(r, beside)).toBe(0);
+        });
+
+        test('nor does it leave its place after a fight there', async () => {
+            const edge = { x: COOP.x + AREA.radius + 1, z: COOP.z };
+            const w = chickenAt(world().player({ at: edge }).skill('Attack', 1, 0).combatStyle(0), edge.x - 1);
+            const timeline = kill(w).map(s => (s.tick >= 6 ? { ...s, nearbyNpcs: [] } : s));
+            const r = await emptyFrom(edge, {}, { timeline });
+            expect(r.sends).toEqual([ATTACK]);
+            expect(movedTo(r, edge)).toBe(0);
+        });
     });
 });
 
