@@ -61,6 +61,9 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },
     // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
     trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
+    // The public server, 2026-12-23, with up to seven others there: 4,950 XP in 783 ticks of fighting and four trips to the bank, 1.9 a
+    // tick in all. Their goo goes through every prayer, so the food is gone after one to three kills. Not measured alone.
+    'aberrant specters': { xp: 900, ticks: 142, overhead: 330 },
     // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
     monkeys: { xp: 60, ticks: 20.5, overhead: 0 },
     // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.
@@ -70,7 +73,6 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
 /** Slayer XP of a kill (10 x the Hitpoints) of the kinds without a row that are rerolled or have a second spot: what the kills left still pay. */
 const KILL_XP: Readonly<Record<string, number>> = {
     turoth: 770,
-    'aberrant specters': 900,
     bloodveld: 1200,
     'infernal mages': 600,
     'hill giants': 350,

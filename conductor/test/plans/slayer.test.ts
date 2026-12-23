@@ -905,8 +905,15 @@ describe('kebabs as the only food', () => {
     });
 
     test('never at the specters, whatever the Hitpoints', () => {
+        // at the spot with few left: a longer task is Turael's (KIND_YIELD)
         const specters = (fish: number) =>
-            kebabDemons(99, fish, { task: 'Aberrant Specters', ...TOWER, pack: [['Kebab', 20], 'Nose peg'] });
+            kebabDemons(99, fish, {
+                task: 'Aberrant Specters',
+                kills: 5,
+                ...TOWER,
+                at: [3422, 3545],
+                pack: [['Kebab', 20], 'Nose peg'],
+            });
         expect(kebabReady('aberrant specters', specters(14))).toBe(true);
         expect(kebabReady('aberrant specters', specters(0))).toBe(false);
         expect(chosen(chaeldar, specters(0))).not.toMatch(/fight/);
@@ -3719,10 +3726,11 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(v.floor).toBeCloseTo(12.5, 1);
         // On the line: which side depends on the length.
         const close = ['trolls', 'black demons', 'abyssal demons', 'crawling hands'];
+        const slow = ['rockslugs', 'aberrant specters'];
         for (const kills of [55, 70, 85]) {
-            expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
+            for (const kind of slow) expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(true);
             for (const kind of Object.keys(KIND_YIELD).filter(
-                k => k !== 'rockslugs' && !close.includes(k) && !TURAEL_KINDS.includes(k),
+                k => !slow.includes(k) && !close.includes(k) && !TURAEL_KINDS.includes(k),
             ))
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
             for (const kind of close) {
@@ -3760,6 +3768,13 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(skipVerdict('trolls', 20)!.skip).toBe(true);
         expect(skipVerdict('trolls', 20, { atSpot: true })!.skip).toBe(false);
         expect(skipVerdict('hellhounds', 70, { atSpot: true })!.ticks).toBe(70 * KIND_YIELD.hellhounds!.ticks);
+    });
+
+    test('a specter task under way is left for Turael too, its last few kills are not', () => {
+        expect(skipVerdict('aberrant specters', 73, { atSpot: true })!.skip).toBe(true);
+        expect(skipVerdict('aberrant specters', 5, { atSpot: true })!.skip).toBe(false);
+        const tower = { task: 'Aberrant Specters', kills: 73, combat: 124, fish: 18, slayer: 77 };
+        expect(chosen(chaeldar, view(tower))).toBe('reroll');
     });
 
     test('a long rockslug task is rerolled at Turael with a [slayer-skip] note, a short one is fought', () => {
