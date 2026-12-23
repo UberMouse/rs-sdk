@@ -47,7 +47,7 @@ export default defineRoute({
         {
             name: 'mithril-scimitar',
             plan: 'mithril-scimitar',
-            coins: v => (v.held(MITHRIL_SCIMITAR) > 0 ? 0 : 1_100),
+            coins: v => (EARLY_SCIMITARS.some(s => v.held(s) > 0) ? 0 : 1_100),
             until: v =>
                 EARLY_SCIMITARS.some(s => v.worn(s) + (v.bank(s) ?? 0) > 0) ||
                 v.questDone('arthur') ||
