@@ -307,11 +307,11 @@ function ever(l: Leg, e: Leg): boolean {
     return needed.get(key)!;
 }
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
-function goOnOrder(blocked: Leg): Leg[] {
+function goOnOrder(blocked: Leg, coins?: number): Leg[] {
     const open = route.legs.filter(l => l.skip === undefined);
     const order = open.splice(0, open.indexOf(blocked));
     for (;;) {
-        const view = accountWith(walk(order).held.Coins);
+        const view = accountWith(coins ?? walk(order).held.Coins);
         const next = open.find(
             (l, i) =>
                 l !== blocked &&
@@ -320,6 +320,33 @@ function goOnOrder(blocked: Leg): Leg[] {
         if (!next) return [...order, ...open];
         order.push(...open.splice(open.indexOf(next), 1));
     }
+}
+
+const plenty = () => 1e6;
+/** The gates of `l` and its plan that fail for a level under 99 in a skill not in `trained`, all else being there. */
+function lacksLevels(l: Leg, trained: ReadonlySet<string>): string[] {
+    const view = {
+        ...accountWith(1e6),
+        inv: plenty,
+        held: plenty,
+        worn: plenty,
+        bank: plenty,
+        level: (s: string) => (trained.has(s.toLowerCase()) ? 99 : 1),
+        quest: () => 'done',
+        questDone: () => true,
+        questStarted: () => true,
+    } as unknown as PlanView;
+    const gates = Object.entries({ ...sources.plan(l).requires, ...l.requires });
+    return gates.filter(([, holds]) => !holds(view)).map(([gate]) => `${l.name}: ${gate}`);
+}
+/** Those gates over `order`, each leg with what the ones before it trained. */
+function gatesMissed(order: readonly Leg[]): string[] {
+    const trained = new Set<string>();
+    return order.flatMap(l => {
+        const missed = lacksLevels(l, trained);
+        for (const s of GAINED[l.name]?.split(' ') ?? []) trained.add(s.toLowerCase());
+        return missed;
+    });
 }
 
 const at = (name: string) => route.legs.find(l => l.name === name)!;
@@ -445,6 +472,30 @@ describe('the Iron Man route ledger', () => {
         expect(wrong).toEqual([]);
         expect(few).toEqual([]);
     }, 30_000);
+    test('no leg plays past a put-off one that trains a level its plan asks for', () => {
+        const legs = route.legs.filter(l => l.skip === undefined);
+        // the combat levels, which the view does not raise
+        const inOrder = new Set(gatesMissed(legs));
+        expect([...inOrder].filter(g => !g.includes(': combat level '))).toEqual([]);
+        const wrong = legs.flatMap(b => {
+            // with coins for all the most legs play
+            const order = goOnOrder(b, 900_000);
+            return gatesMissed(order.slice(0, order.indexOf(b))).flatMap(g =>
+                inOrder.has(g) ? [] : `${b.name} put off: ${g}`,
+            );
+        });
+        expect(wrong).toEqual([]);
+    }, 60_000);
+    test('knight-coins spends what runes there are, whoever else would', () => {
+        for (const coins of [500, 20_000, 70_000])
+            expect(waiting(at('yew-kit'), accountWith(coins))['knight-coins']).toBeUndefined();
+        expect(Object.values(waiting(at('knight-coins'), accountWith(900_000)))).not.toContain('Nature rune to spend');
+    });
+    test('with the logs put off the fish are caught all the same, and Lost City waits for its Woodcutting', () => {
+        const held = waiting(at('fm-wc-99'), accountWith(900_000));
+        expect(held['lost-city']).toBe('Woodcutting levels');
+        for (const l of ['food-stock', 'quest-food', 'goutweed-food', 'nature-spirit']) expect(held[l]).toBeUndefined();
+    });
     test('every leg that shops states its coins', () => {
         expect(route.legs.filter(l => l.skip === undefined && shops(l) && silent(l)).map(l => l.name)).toEqual([]);
     });
