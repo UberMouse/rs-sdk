@@ -265,7 +265,7 @@ export const BONE_NAMES = [
     'Dragon bones',
     'Jogre bones',
     'Shaikahan bones',
-];
+] as const;
 
 /** Names in `lootJunk` that are also kept by name (case-insensitive): loot, bones, food, weapon, shield, ammo, wear. */
 function overlap(p: {
@@ -274,6 +274,7 @@ function overlap(p: {
     lootNear: string[];
     food: string[];
     buryBones: boolean;
+    bones: string[];
     weapon?: string | Intent;
     shield?: string;
     ammo?: string;
@@ -282,7 +283,7 @@ function overlap(p: {
     const kept = [
         ...p.loot,
         ...p.lootNear,
-        ...(p.buryBones ? BONE_NAMES : []),
+        ...(p.buryBones ? p.bones : []),
         ...p.food,
         ...p.wear,
         ...(isIntent(p.weapon) ? tiers(p.weapon) : [p.weapon]),
@@ -400,10 +401,18 @@ export const Params = z
             .describe(
                 'The fraction of max HP to eat `food` below; needs `food` held, and with none the bot does not eat here.',
             ),
-        buryBones: z
+        buryBones: z.boolean().default(false).describe('Bury `bones` for Prayer XP, picking them up too.'),
+        bones: z
+            .array(z.enum(BONE_NAMES))
+            .min(1)
+            .default([...BONE_NAMES])
+            .describe('The kinds `buryBones` buries; the others are left lying.'),
+        boneSlot: z
             .boolean()
             .default(false)
-            .describe(`Bury bones for Prayer XP, picking them up too: ${BONE_NAMES.join(', ')}.`),
+            .describe(
+                'With `buryBones`: other loot leaves the last free slot to the bones, and `lootMakeRoom` makes room for a bone too.',
+            ),
         loot: z
             .array(z.string().trim())
             .default([])

@@ -3101,6 +3101,26 @@ describe('combat: loot order', () => {
     });
 });
 
+/** What an `eat` run burying Big bones does after a kill beside `drop`, its pack holding 3 Trout and `spare` free slots. */
+const boneRun = (spare: number, drop: (w: World) => World, roomFood = 1) =>
+    simulate(combat, {
+        params: {
+            ...PARAMS,
+            loot: ['Herb'],
+            buryBones: true,
+            bones: ['Big bones'],
+            boneSlot: true,
+            lootMakeRoom: 'eat',
+            food: ['Trout'],
+            roomFood,
+        },
+        timeline: killedThenDrop(w => fullWithFood(drop(w), 3, spare)),
+        react: consume,
+        stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
+    });
+const herbDrop = (w: World) => w.ground('Herb', COOP.x + 1, COOP.z + 1, 1, { id: 199 });
+const boneDrop = (name: string) => (w: World) => w.ground(name, COOP.x + 1, COOP.z + 1, 1, { id: 532 });
+
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
         const r = await simulate(combat, {
@@ -3198,6 +3218,29 @@ describe('combat: loot with a full pack', () => {
             expect(r.steps, lootMakeRoom).not.toContain('no-room');
             expect(r.events.some(e => JSON.stringify(e).includes('[loot-skip]'))).toBe(false);
         }
+    });
+
+    test('boneSlot: the last slot is for a bone; other loot makes its own room above roomFood, else it stays', async () => {
+        const taken = await boneRun(1, boneDrop('Big bones'));
+        expect(taken.sends).toContain('take Big bones');
+        expect(taken.sends).not.toContain('Eat Trout');
+        const paid = await boneRun(1, herbDrop);
+        expect(paid.sends.indexOf('Eat Trout')).toBeGreaterThanOrEqual(0);
+        expect(paid.sends.indexOf('take Herb')).toBeGreaterThan(paid.sends.indexOf('Eat Trout'));
+        const left = await boneRun(1, herbDrop, 3);
+        expect(left.sends).not.toContain('Eat Trout');
+        expect(left.sends).not.toContain('take Herb');
+        expect((await boneRun(2, herbDrop, 3)).sends).toContain('take Herb');
+    });
+
+    test('boneSlot: a full pack makes room for a wanted bone, never for one it leaves nor under roomFood', async () => {
+        const made = await boneRun(0, boneDrop('Big bones'));
+        expect(made.sends.indexOf('take Big bones')).toBeGreaterThan(made.sends.indexOf('Eat Trout'));
+        expect(made.sends).toContain('Eat Trout');
+        expect((await boneRun(0, boneDrop('Big bones'), 3)).sends).not.toContain('Eat Trout');
+        const plain = await boneRun(0, boneDrop('Bones'));
+        expect(plain.sends).not.toContain('Eat Trout');
+        expect((await boneRun(2, boneDrop('Bones'))).sends).not.toContain('take Bones');
     });
 
     test('a free slot loots as before, and a held stack takes the item with a full pack', async () => {

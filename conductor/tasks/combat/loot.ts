@@ -5,7 +5,6 @@ import { heldCount } from '../../lib/items';
 import { stacks } from '../../lib/packs';
 import { chebyshev, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import {
-    BONE_NAMES,
     type CombatParams,
     type Ctx,
     type GroundWatch,
@@ -20,8 +19,10 @@ import {
 import { fighting, inRange, npcDead, targetEnded } from './targets';
 
 export const BURY_OPTION = /^bury$/i;
-export const isBones = (i: { name: string }) => BONE_NAMES.some(n => exactName(n).test(i.name));
-export const countBones = (s: BotWorldState) => s.inventory.filter(isBones).length;
+/** The bones the run buries: none without `buryBones`. */
+export const buriedBones = (p: Pick<CombatParams, 'buryBones' | 'bones'>) => (p.buryBones ? p.bones : []);
+export const isBones = (p: CombatParams, i: { name: string }) => buriedBones(p).some(n => exactName(n).test(i.name));
+export const countBones = (p: CombatParams, s: BotWorldState) => s.inventory.filter(i => isBones(p, i)).length;
 
 /** Ticks an arrow's shot may precede its pile showing on the ground: a fired arrow is counted against a pile for this long. */
 const ARROW_FLIGHT_TICKS = 6;
@@ -44,7 +45,7 @@ export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i
 export const lootNames = (p: CombatParams, bones = true) => [
     ...p.loot,
     ...p.lootNear,
-    ...(p.buryBones && bones ? BONE_NAMES : []),
+    ...(bones ? buriedBones(p) : []),
 ];
 
 /** NPC drops spawn on its route tile (`tileX`/`tileZ`; `x`/`z` is the render position); a bigger NPC's drop may be a little off it. */
@@ -217,11 +218,17 @@ export function observed(ctx: Ctx, state: BotWorldState) {
 /** The ground item adds to a stack the pack holds, so it needs no free slot. */
 const addsToStack = (ctx: Ctx, i: { id: number }) => stacks(i.id) && ctx.state().inventory.some(h => h.id === i.id);
 
-/** Reachable wanted ground items near the fight spot, nearest first (a full pack takes only what stacks onto a held stack). */
+const freeSlots = (state: BotWorldState) => INVENTORY_SLOTS - state.inventory.length;
+/** The free slots loot leaves: with `boneSlot` the last one, for the next bone. A bone held is buried next, so its slot counts as free. */
+const slotsKept = (ctx: Ctx, state: BotWorldState) =>
+    ctx.params.buryBones && ctx.params.boneSlot && countBones(ctx.params, state) === 0 ? 1 : 0;
+/** The pack takes the ground item: onto a held stack, or into a free slot it need not leave. */
+const fits = (ctx: Ctx, i: GroundItem, state: BotWorldState) =>
+    addsToStack(ctx, i) || freeSlots(state) > (isBones(ctx.params, i) ? 0 : slotsKept(ctx, state));
+
+/** Reachable wanted ground items near the fight spot that the pack takes (`fits`), nearest first. */
 export function wantedGroundItems(ctx: Ctx, state: BotWorldState = ctx.state()) {
-    const items = lootItems(ctx, true, state);
-    if (ctx.inventoryFull()) return items.filter(i => addsToStack(ctx, i));
-    return items;
+    return lootItems(ctx, true, state).filter(i => fits(ctx, i, state));
 }
 
 /** The wanted items of the last kill's drop: owned, on the tile it died on. */
@@ -248,11 +255,13 @@ export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
 }
 
 /**
- * Wanted items in reach that the full pack cannot take: no free slot and no stack to add to. The bones `buryBones`
- * adds count only with `bones` (the pack-full stop and the diagnostics); making room for them is never worth an item.
+ * Wanted items in reach that the pack cannot take (`fits`). The bones `buryBones` adds count only with `bones` (the pack-full
+ * stop and the diagnostics) or `boneSlot`: making room for one is worth an item only when the slot then stays the bones'.
  */
-export const unlootable = (ctx: Ctx, bones = false) =>
-    ctx.inventoryFull() ? lootItems(ctx, bones).filter(i => !addsToStack(ctx, i)) : [];
+export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
+    const state = ctx.state();
+    return lootItems(ctx, bones, state).filter(i => !fits(ctx, i, state));
+};
 
 /**
  * The tag of every loot skip log line (`[loot-skip]`): a wanted item left on the ground, because the pack has no room
@@ -296,8 +305,8 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     return (
         state.groundItems
             .filter(i => names.some(n => exactName(n).test(i.name)))
-            // `lootNear` is seen only with a slot free and close by, so a full pack never makes room for it nor reports it.
-            .filter(i => !isNear(i) || (state.inventory.length < INVENTORY_SLOTS && i.distance <= LOOT_NEAR_TILES))
+            // `lootNear` is seen only with a slot free for it and close by, so a full pack never makes room for it nor reports it.
+            .filter(i => !isNear(i) || (freeSlots(state) > slotsKept(ctx, state) && i.distance <= LOOT_NEAR_TILES))
             .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
             .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
             .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)

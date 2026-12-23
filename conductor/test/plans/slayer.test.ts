@@ -340,6 +340,11 @@ describe('choosing the phase', () => {
         ] as const) {
             const v = view({ task: 'Hill Giants', prayer: { points: 40, level } });
             expect(paramsOf(vannaka, v).buryBones).toBe(buries);
+            // Plain Bones cost more ticks than their Prayer XP saves.
+            expect(paramsOf(vannaka, v)).toMatchObject({
+                bones: ['Big bones', 'Babydragon bones', 'Dragon bones'],
+                boneSlot: true,
+            });
         }
     });
 

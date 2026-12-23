@@ -1049,6 +1049,37 @@
                 "default": false,
                 "type": "boolean"
             },
+            "bones": {
+                "default": [
+                    "Bones",
+                    "Big bones",
+                    "Bat bones",
+                    "Wolf bones",
+                    "Babydragon bones",
+                    "Dragon bones",
+                    "Jogre bones",
+                    "Shaikahan bones"
+                ],
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "Bones",
+                        "Big bones",
+                        "Bat bones",
+                        "Wolf bones",
+                        "Babydragon bones",
+                        "Dragon bones",
+                        "Jogre bones",
+                        "Shaikahan bones"
+                    ]
+                }
+            },
+            "boneSlot": {
+                "default": false,
+                "type": "boolean"
+            },
             "loot": {
                 "default": [],
                 "type": "array",

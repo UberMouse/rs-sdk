@@ -728,13 +728,13 @@ export default defineTask({
         },
         {
             name: 'bury-bones',
-            when: ctx => ctx.params.buryBones && countBones(ctx.state()) > 0,
+            when: ctx => countBones(ctx.params, ctx.state()) > 0,
             *run(ctx) {
                 const s = ctx.state();
-                const bones = s.inventory.find(isBones);
+                const bones = s.inventory.find(i => isBones(ctx.params, i));
                 const opt = bones?.optionsWithIndex.find(o => BURY_OPTION.test(o.text));
                 if (!bones || !opt) return { fail: 'bones have no Bury option' };
-                const before = countBones(s);
+                const before = countBones(ctx.params, s);
                 // The bury delays the player, and a flick sent meanwhile is lost: flick first (lib/prayer-flick.ts).
                 yield* flickAhead(ctx.params, s);
                 // No op buries: one send, and the effect (one bone fewer) is checked below.
@@ -745,7 +745,7 @@ export default defineTask({
                     reason: `${opt.text} ${bones.name}`,
                 });
                 const buried = sent.success
-                    ? yield* wait('bury bones', st => countBones(st) < before, BURY_WAIT_TICKS)
+                    ? yield* wait('bury bones', st => countBones(ctx.params, st) < before, BURY_WAIT_TICKS)
                     : null;
                 if (buried?.kind !== 'met') return BURY_FAILS.missWith(ctx, 'bones did not bury');
                 BURY_FAILS.clear(ctx);
