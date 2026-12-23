@@ -362,7 +362,7 @@ describe('over a restart', () => {
             const pace = { kept: () => kept, write: (r: PaceRecord) => (spots = structuredClone(r)) };
             const trip = phase(waitTask, { ticks: 5 }, { name: 'trip', ...(forgetsPace && { forgetsPace }) });
             await simulatePlan(definePlan({ name: 'trip', phases: [trip], until: v => v.runs('trip') > 0 }), {
-                timeline: ticksAt(12, {}),
+                timeline: ticksAt(12, { rivals: 0 }),
                 pace,
             });
             return spots;
