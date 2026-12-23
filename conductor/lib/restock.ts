@@ -64,6 +64,12 @@ export interface RestockBook {
     waiting(): string | null;
     /** It was played, and ended otherwise. */
     played(leg: string): void;
+    /** It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran. */
+    leave(leg: string, as: string): void;
+    /** Whether `leg` was left behind as it is now, and no leg has been done since. */
+    isLeft(leg: string, as: string): boolean;
+    /** A leg reached its goal: what the others lacked may be there now. */
+    reached(): void;
 }
 
 interface Row {
@@ -79,6 +85,8 @@ interface Row {
 interface Kept {
     waiting: string | null;
     rows: Record<string, Row>;
+    /** The legs left behind, each with its fingerprint. */
+    behind: Record<string, string>;
 }
 
 const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
@@ -102,10 +110,12 @@ export const restocksPath = (bot: string): string => join(REPO_ROOT, 'conductor/
 export const dropRestocks = (path: string): void => rmSync(path, { force: true });
 
 export function restockBook(o: { path: string; warn(msg: string): void }): RestockBook {
-    let kept: Kept = { waiting: null, rows: {} };
+    let kept: Kept = { waiting: null, rows: {}, behind: {} };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
-        if (file?.rows) kept = { waiting: file.waiting ?? null, rows: file.rows };
+        if (file?.rows) {
+            kept = { waiting: file.waiting ?? null, rows: file.rows, behind: file.behind ?? {} };
+        }
     } catch (e) {
         o.warn(`restocks not read: ${errMessage(e)}`);
     }
@@ -146,6 +156,16 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
         played(leg) {
             if (kept.waiting !== leg) return;
             kept.waiting = null;
+            keep();
+        },
+        leave(leg, as) {
+            kept.behind[leg] = as;
+            keep();
+        },
+        isLeft: (leg, as) => kept.behind[leg] === as,
+        reached() {
+            if (!Object.keys(kept.behind).length) return;
+            kept.behind = {};
             keep();
         },
     };

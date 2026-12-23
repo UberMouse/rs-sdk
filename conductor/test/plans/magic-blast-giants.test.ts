@@ -38,6 +38,7 @@ const view = (
         inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item)),
         level: () => magic,
         free: 10,
+        bank: () => undefined,
         runs: (phase: string) => ran[phase] ?? 0,
         count: (name: string) => counted.filter(c => c === name).length,
         within: (s: { x: number; z: number; radius?: number }) =>
@@ -242,7 +243,10 @@ describe('magic-blast-giants', () => {
     test('a restart with the coins partly spent does not go to make them up again', () => {
         const away = { at: { x: 2660, z: 3300 }, staff: null };
         expect(magicPaid(view({}, 1, { ...counter, staff: null }))).toBe(true);
-        expect(magicPaid(view({ 'Mind rune': 3 }, 1, away))).toBe(true);
+        expect(magicPaid(view({ 'Mind rune': 3 }, 13, away))).toBe(true);
+        expect(magicPaid(view({ 'Mind rune': 240 }, 1, away))).toBe(true);
+        // the 15 every new account starts with
+        expect(magicPaid(view({ 'Mind rune': 15 }, 1, away))).toBe(false);
         expect(magicPaid(view({}, 1, { ...away, staff: 'Staff of air' }))).toBe(true);
         expect(magicPaid(view({ 'Air rune': 30 }, 1, away))).toBe(false);
         expect(magicPaid(view({}, 1, { ...counter, staff: null, coins: 0 }))).toBe(false);

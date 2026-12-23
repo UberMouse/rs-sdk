@@ -83,11 +83,6 @@ const MAX_BRICK_PRICE = 60;
 const MAX_PLANK_PRICE = 10;
 /** What a set costs from an empty shelf. */
 const DEAR_SET_COINS = 1_040;
-/**
- * Coins later legs need of those owned now: 32,000 for `buy-pickaxe` and 68,000 for `guild-runes`, which stops the route
- * without its Law and Fire runes (routes/ironman-6-magic-smithing.ts).
- */
-const LATER_COINS = 100_000;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -97,11 +92,11 @@ const PLANK = 'Plank';
 const BRICK = 'Limestone brick';
 const PASTE = 'Swamp paste';
 /**
- * Sets from an emptied shelf that leave the later legs their coins. Counted at the dearest, whatever the shelf held when
- * last seen; a bank not seen yet counts as empty.
+ * Sets from an emptied shelf that leave the later legs their coins (`PlanView.purse`). Counted at the dearest, whatever the
+ * shelf held when last seen; a bank not seen yet counts as empty.
  */
 export const dearSets = (v: PlanView): number =>
-    Math.max(0, Math.floor((owned(v, 'Coins') - LATER_COINS) / DEAR_SET_COINS));
+    Math.max(0, Math.floor((owned(v, 'Coins') - v.purse.keep) / DEAR_SET_COINS));
 /**
  * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. While the later legs
  * keep theirs (`dearSets`) it is paid, else the shelf is waited for: a set is
@@ -394,8 +389,13 @@ export const SHELF_WAITS = 3;
  * quest only Razmire is asked.
  */
 export const mayLogOut = any(razmireHoly, holySerum.some, v => serum.ge(v.questDone(ID) ? 1 : 2)(v));
-/** The route has the longer wait, so one look more is enough. */
-const shelfWaits = (v: PlanView) => (v.waitsOut && mayLogOut(v) ? 1 : SHELF_WAITS);
+/** Where a logout would cost the last cure: nobody else waits for the shelf, and the leg is given up after these. */
+const SHELF_WAITS_KEPT_IN = 10;
+/** While the route may wait logged out, one look more is enough. */
+const shelfWaits = (v: PlanView) => {
+    if (!mayLogOut(v)) return SHELF_WAITS_KEPT_IN;
+    return v.waitsOut ? 1 : SHELF_WAITS;
+};
 const shopTried = (...names: string[]): Cond =>
     any(
         v => v.lastDone(...names),
@@ -544,8 +544,8 @@ export default questSteps(ID, {
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
     fails: { skip: 4 },
-    // A shelf others emptied is asked again every 100 ticks, ten times.
-    maxIdlePhases: 20,
+    // A shelf others emptied is asked again every 100 ticks, ten times: a look and a wait each, and what ends it.
+    maxIdlePhases: 24,
     dialog: true,
     progress: v =>
         [

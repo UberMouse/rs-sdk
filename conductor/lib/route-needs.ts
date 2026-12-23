@@ -1,6 +1,6 @@
 // Which later legs a blocked one holds up (`run-task.ts --go-on`): the route plays on past a leg that failed only with
-// legs that need nothing it gives. What a leg gives is read off its `until` (levels, quests, items) and a quest's rewards
-// off QUEST_FACTS; what a leg needs off its predicates, its plans' gates, items and text, and QUEST_FACTS. Many plans do
+// legs that need nothing it gives. What a leg gives is read off its `until` (quests, items), what it trains (trained) and a
+// quest's rewards off QUEST_FACTS; what a leg needs off its predicates, its plans' gates, items and text, and QUEST_FACTS. Many plans do
 // not say what they rely on, so anything not known here counts as needed: the route then waits, as it does without the
 // flag.
 import { type ItemSpec, pattern } from './intents';
@@ -9,6 +9,7 @@ import type { PlanDef, PlanNeed, PlanView, Predicate } from './plan';
 import { produces } from './plan-supply';
 import { KIT_SHOPS } from './plan/kit-shops';
 import { predicateCalls } from './predicate-reads';
+import { ownSpecs } from './purse';
 import type { Leg, LegSpec } from './route';
 
 const COMBAT = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Ranged', 'Prayer', 'Magic'];
@@ -50,44 +51,79 @@ export const QUEST_FACTS: Readonly<Record<string, QuestFacts>> = {
     elena: { asks: [], gives: ['Mining', 'A magic scroll'] },
 };
 
+const WOODS = ['Oak', 'Willow', 'Maple', 'Yew', 'Magic'];
 /** What training a skill leaves in the bank beside the levels, which a leg's `until` seldom says. */
 const LEAVES: Readonly<Record<string, readonly (string | RegExp)[]>> = {
     Fishing: FOODS,
     Cooking: FOODS,
-    Woodcutting: [/logs$/i],
-    Mining: [/ ore$/i, /^coal$/i, /clay$/i],
-    Smithing: [/ bar$/i],
-    Fletching: [/bow/i],
-    Crafting: [/glass|^vial/i],
+    // names, not patterns: of two patterns nobody can tell what both take in
+    Woodcutting: [...WOODS.map(w => `${w} logs`), 'Logs'],
+    Mining: ['Copper', 'Tin', 'Iron', 'Silver', 'Gold', 'Mithril', 'Adamantite', 'Runite']
+        .map(m => `${m} ore`)
+        .concat('Coal', 'Clay'),
+    Smithing: ['Bronze', 'Iron', 'Silver', 'Gold', 'Steel', 'Mithril', 'Adamantite', 'Runite'].map(m => `${m} bar`),
+    Fletching: ['', ...WOODS.map(w => `${w} `)].flatMap(w => [`${w}shortbow`, `${w}longbow`]),
+    Crafting: ['Molten glass', 'Vial', 'Unpowered orb'],
     Thieving: ['Coins'],
 };
 
 /** The legs that eat or count the banked fish, by name: of two the later never goes first. */
 export const EATERS = new Set(['herblore-to-slayer', 'herblore-99', 'slayer-food', 'slayer-99']);
 
+/** The skills a catalog task trains: with a level in the plan's own goal they say what a leg trains (trained). */
+const TASK_TRAINS: Readonly<Record<string, readonly string[]>> = {
+    agility: ['Agility'],
+    'bone-route': ['Prayer'],
+    combat: COMBAT,
+    cooking: ['Cooking'],
+    crafting: ['Crafting'],
+    'essence-mine': ['Mining'],
+    firemaking: ['Firemaking'],
+    fishing: ['Fishing'],
+    fletching: ['Fletching'],
+    'gem-amulet': ['Crafting'],
+    ghasts: [...COMBAT, 'Slayer'],
+    herblore: ['Herblore'],
+    mining: ['Mining'],
+    prayer: ['Prayer'],
+    runecraft: ['Runecraft'],
+    'runecraft-loop': ['Runecraft'],
+    smithing: ['Smithing'],
+    'spell-items': ['Magic', 'Smithing'],
+    spinning: ['Crafting'],
+    temple: ['Crafting'],
+    thieving: ['Thieving'],
+    woodcutting: ['Woodcutting'],
+};
+
 /** What a leg of the route leaves that its `until` does not say, by the leg's name. */
-export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: string[] }>> = {
+export const ALSO_GIVES: Readonly<Record<string, { items: readonly ItemSpec[] }>> = {
     'magic-smithing-99': { items: ['Coins'] },
     'yew-alch': { items: ['Coins'] },
-    // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
-    'slayer-99': { skills: ['Herblore', 'Prayer'], items: ['Coins'] },
-    // its essence is what ends Mining: iron mined in its place would be ticks thrown away
-    'body-runecraft-99': { skills: ['Mining'] },
+    'slayer-99': { items: ['Coins'] },
     // errands whose `until` counts through a helper, which predicateCalls does not look into
     'entrana-buckets': { items: ['Bucket'] },
     'silver-bar': { items: ['Silver bar', 'Sickle mould', 'Silver sickle(b)'] },
     'buy-dragon-dagger': { items: ['Dragon dagger'] },
     'ghast-arrows': { items: ['Iron arrow'] },
+    'slayer-air-runes': { items: ['Air rune'] },
+    'gnome-errands': {
+        items: ['Drunk parrot', 'Vial of water', 'Grain', 'Bucket of milk', 'Chocolate dust', 'Dwellberries'],
+    },
+    'plague-kit': { items: ['Rope', 'Bucket', 'Bucket of milk', 'Chocolate dust', 'Snape grass'] },
+    'shantay-shopping': { items: ['Shantay pass', 'Knife', 'Hammer'] },
+    'quest-food': { items: FOODS },
+    'guild-runes': { items: ['Nature rune', 'Law rune', 'Water rune', 'Fire rune'] },
 };
-
-/** Errands that train nothing: a level in their `until` only says when what they fetch is wanted no more. */
-export const TRAINS_NOTHING = new Set(['zaff-air']);
 
 /** What the needs of a leg are read from: a spec's own plan, and its file's text where it has one. */
 export interface LegSources {
     plan(spec: LegSpec): PlanDef;
     source?(spec: LegSpec): string | undefined;
 }
+
+/** More than any leg counts to. */
+const PLENTY = 1e9;
 
 type Name = ItemSpec;
 interface Facts {
@@ -119,7 +155,12 @@ function named(predicates: (Predicate | undefined)[]): Facts {
     return out;
 }
 
-const matches = (a: Name, b: Name): boolean => {
+/** A pattern that is one whole name, as that name. */
+const plain = (n: Name): Name => (n instanceof RegExp ? (/^\^([\w ']+)\$$/.exec(n.source)?.[1] ?? n) : n);
+
+const matches = (x: Name, y: Name): boolean => {
+    const a = plain(x);
+    const b = plain(y);
     if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
     if (typeof b === 'string') return typeof a === 'string' || matches(b, a);
     if (typeof a === 'string') return pattern(b).test(a);
@@ -127,9 +168,67 @@ const matches = (a: Name, b: Name): boolean => {
     return true;
 };
 
-/** Everything a leg is there for, or null when it cannot be said (no level, quest or item in its `until`). */
-function given(leg: Leg): Facts | null {
-    const facts = named([leg.until]);
+/**
+ * The skills a leg trains: its `trains`, or the levels its plan's own goal names that one of the plan's tasks trains. Never
+ * read off the leg's `until`: a level there may only say when an errand is wanted no more.
+ */
+export function trained(leg: Leg, from: LegSources): string[] {
+    if (leg.trains) return [...leg.trains];
+    const def = from.plan(leg);
+    const byTask = new Set(def.phases.flatMap(p => TASK_TRAINS[p.task.name] ?? []));
+    return [...named([def.until]).skills].filter(s => byTask.has(s));
+}
+
+/**
+ * Whether the leg's `until` can be met without that quest, skill or item, with plenty of all other items, every other level
+ * at 99 and every other quest done: then the name only says when an errand is wanted no more.
+ */
+function metWithout(leg: Leg, what: Name): boolean {
+    const plenty = (i: Name) => (matches(i, what) ? 0 : PLENTY);
+    const other = (q: string) => typeof what !== 'string' || titled(q) !== titled(what);
+    const rich: Partial<PlanView> = {
+        coins: PLENTY,
+        x: 3222, // Lumbridge: not on an island, in a cave or in a fight
+        z: 3218,
+        floor: 0,
+        within: () => false,
+        inv: plenty,
+        held: plenty,
+        worn: plenty,
+        bank: plenty,
+        level: s => (other(s) ? 99 : 1),
+        quest: q => (other(q) ? 'done' : 'none'),
+        questDone: other,
+        questStarted: other,
+    };
+    try {
+        return !!leg.until(rich as PlanView);
+    } catch {
+        return false; // it reads more than that, or needs a journal
+    }
+}
+
+/** Whether the leg does the quest its `until` names: its plan's goal, if it has one, names it too, and it cannot end without. */
+function doesQuest(leg: Leg, quest: string, from: LegSources): boolean {
+    const goal = from.plan(leg).until;
+    if (leg.task || (goal && !named([goal]).quests.has(quest))) return false;
+    return !metWithout(leg, quest);
+}
+
+/** What the leg's `until` names, without the quests it is not there for. */
+function ownGoal(leg: Leg, from: LegSources): Facts {
+    const own = named([leg.until]);
+    for (const q of own.quests) if (!doesQuest(leg, q, from)) own.quests.delete(q);
+    return own;
+}
+
+/** Everything a leg is there for, or null when it cannot be said (it trains nothing, and its `until` has no quest or item). */
+function given(leg: Leg, from: LegSources): Facts | null {
+    const trains = trained(leg, from);
+    const facts = { ...ownGoal(leg, from), skills: new Set(trains) };
+    // an item only its `until` names, and that it can end without, is a sign of a later leg and nothing it brings
+    const goal = named([from.plan(leg).until]).items;
+    if (goal.length) facts.items = facts.items.filter(i => goal.some(g => matches(g, i)) || !metWithout(leg, i));
     if (!facts.quests.size && !facts.skills.size && !facts.items.length && !ALSO_GIVES[leg.name]) return null;
     for (const q of facts.quests) {
         const known = QUEST_FACTS[q];
@@ -139,9 +238,7 @@ function given(leg: Leg): Facts | null {
             else facts.items.push(g);
         }
     }
-    if (TRAINS_NOTHING.has(leg.name)) facts.skills.clear();
-    else for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
-    for (const s of ALSO_GIVES[leg.name]?.skills ?? []) facts.skills.add(s);
+    for (const s of trains) facts.items.push(...(LEAVES[s] ?? []));
     facts.items.push(...(ALSO_GIVES[leg.name]?.items ?? []));
     return facts;
 }
@@ -155,7 +252,7 @@ const SKILLS = new Set(['Herblore', 'Smithing', 'Crafting', 'Mining', 'Woodcutti
  */
 function draws(leg: Leg, from: LegSources): Set<string> {
     const out = new Set<string>(EATERS.has(leg.name) ? ['fish'] : []);
-    for (const spec of [leg, ...(leg.prep ?? [])] as LegSpec[]) {
+    for (const spec of ownSpecs(leg)) {
         const def = from.plan(spec);
         if (spec.task?.name === 'shop' || def.phases.some(p => p.task.name === 'shop')) out.add('Coins');
         const text = (from.source?.(spec) ?? '').replace(/\/\/.*$/gm, '');
@@ -181,10 +278,34 @@ const saysItem = (text: string, item: Name): boolean =>
 const mentions = (text: string, word: string): boolean =>
     new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
 
+/** The catalog tasks that are nothing but a cast. */
+const CASTS = new Set(['spell-items', 'teleport']);
+
+/**
+ * Whether the leg cannot do without Magic: a gate of the leg or its plans asks for a level of it, or a plan's step is a
+ * cast. A walk that takes a teleport when it can, and a shop named after magic, ask for none.
+ */
+const needsMagic = (leg: Leg, from: LegSources): boolean =>
+    named(Object.values(leg.requires ?? {})).skills.has('Magic') ||
+    ownSpecs(leg).some(spec => {
+        const def = from.plan(spec);
+        return (
+            named(Object.values(def.requires ?? {})).skills.has('Magic') || def.phases.some(p => CASTS.has(p.task.name))
+        );
+    });
+
+/** `plans` is the text of the leg's plans, `text` that and the route's own predicates. */
+interface Asked {
+    needs: Facts;
+    fights: boolean;
+    plans: string;
+    text: string;
+}
+
 /** What a leg needs, as far as its predicates, plans, text and quests say; a string when that cannot be said. */
-function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; text: string } | string {
-    const own = named([leg.until]);
-    const specs: LegSpec[] = [leg, ...(leg.prep ?? [])];
+function asked(leg: Leg, from: LegSources): Asked | string {
+    const own = ownGoal(leg, from);
+    const specs = ownSpecs(leg);
     const defs = specs.map(s => from.plan(s));
     const items: PlanNeed[] = defs.flatMap(d => [...(d.kit ?? []), ...(d.needs ?? []), ...(d.bankNeeds ?? [])]);
     const needs = named([
@@ -199,18 +320,29 @@ function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; tex
     ]);
     needs.items.push(...items.map(n => n.item));
     const fights = risky(leg, from);
-    if (fights) for (const s of COMBAT) needs.skills.add(s);
-    // its teleports are seldom said
-    else if (!peaceful(own)) needs.skills.add('Magic');
+    // a level in a goal is asked for by a leg that trains it or cannot end without it
+    const gates = named([
+        ...Object.values(leg.requires ?? {}),
+        ...defs.flatMap(d => [...Object.values(d.requires ?? {}), ...d.phases.flatMap(p => [p.when, p.until])]),
+    ]);
+    const trains = trained(leg, from);
+    for (const q of needs.quests) if (!gates.quests.has(q) && !own.quests.has(q)) needs.quests.delete(q);
+    for (const s of needs.skills)
+        if (!gates.skills.has(s) && !trains.includes(s) && (!own.skills.has(s) || metWithout(leg, s)))
+            needs.skills.delete(s);
     for (const q of own.quests) {
         const known = QUEST_FACTS[q];
         if (!known) return `what quest ${q} asks for is not known`;
-        for (const a of known.asks) (a in QUEST_FACTS ? needs.quests : needs.skills).add(a);
+        for (const a of known.asks)
+            if (a in QUEST_FACTS) needs.quests.add(a);
+            else if (!COMBAT.includes(a)) needs.skills.add(a);
     }
+    if (needsMagic(leg, from)) needs.skills.add('Magic');
+    else needs.skills.delete('Magic');
     // the route's own predicates too: predicateCalls passes over what stands behind an `||` or `&&`
     const said = [...specs.map(s => s.until), ...Object.values(leg.requires ?? {})].map(String);
-    const text = [...specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')), ...said].join('\n');
-    return { needs, fights, text };
+    const plans = specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')).join('\n');
+    return { needs, fights, plans, text: [plans, ...said].join('\n') };
 }
 
 /** The catalog tasks that fight, or go where something does. */
@@ -218,20 +350,20 @@ const FIGHTS = new Set(['combat', 'ghasts', 'bone-route', 'goutweed', 'slayer-ma
 
 /**
  * Whether the leg may be a fight: a quest with one or after one, or a plan that runs or flees one, unless what it trains
- * is peaceful.
+ * is peaceful. A walk that only flees counts for what it eats, not for the levels it would fight with (`fleeing` false).
  */
-function risky(leg: Leg, from: LegSources): boolean {
-    const own = named([leg.until]);
+function risky(leg: Leg, from: LegSources, fleeing = true): boolean {
+    const own = ownGoal(leg, from);
     if (peaceful(own)) return false;
     if (own.skills.has('Slayer')) return true;
     if (own.quests.size > 0)
         return [...own.quests].some(
             q => QUEST_FACTS[q]?.asks.some(a => COMBAT.includes(a) || a in QUEST_FACTS) ?? true,
         );
-    return [leg, ...(leg.prep ?? [])].some(spec =>
-        from.plan(spec as LegSpec).phases.some(({ task, params }) => {
+    return ownSpecs(leg).some(spec =>
+        from.plan(spec).phases.some(({ task, params }) => {
             const p = (typeof params === 'object' ? params : {}) as { flee?: unknown; wilderness?: unknown };
-            return FIGHTS.has(task.name) || !!p.flee || !!p.wilderness;
+            return FIGHTS.has(task.name) || (fleeing && !!p.flee) || !!p.wilderness;
         }),
     );
 }
@@ -266,36 +398,37 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     return null;
 }
 
-/** What the account has now, for waitsFor: `coins` when it holds what the leg pays (lib/route.ts hasItsCoins). */
+/** What the account has now, for waitsFor: `coins` and `spares` are lib/route.ts hasItsCoins and sparesCoins. */
 export interface Holdings {
     view: PlanView;
     coins: boolean;
+    spares: boolean;
 }
 
-/** More than any leg counts to. */
-const PLENTY = 1e9;
-
 /**
- * Whether `blocked` has no more of `item` to give, by its own `until`: with plenty of everything else that until is met
- * on what is owned of the item, and not on none of it.
+ * Whether `blocked` has no more of `item` to give, by its own `until`: that is met on what is owned of the item and not on
+ * none of it, with plenty of everything else, or with nothing else at all where it ends in other ways too.
  */
 function delivered(blocked: Leg, item: string, v: PlanView): boolean {
-    const met = (none: boolean) => {
+    const met = (none: boolean, rest: number) => {
         const count = (real: (spec: Name) => number) => (spec: Name) =>
-            matches(spec, item) ? (none ? 0 : real(spec)) : PLENTY;
-        const rich: PlanView = {
+            matches(spec, item) ? (none ? 0 : real(spec)) : rest;
+        const all = rest > 0;
+        const view: PlanView = {
             ...v,
             inv: count(s => v.inv(s)),
             held: count(s => v.held(s)),
             worn: count(s => v.worn(s)),
             bank: count(s => v.bank(s) ?? 0),
-            level: () => 99,
-            questDone: () => true,
+            level: () => (all ? 99 : 1),
+            quest: () => (all ? 'done' : 'none'),
+            questDone: () => all,
+            questStarted: () => all,
         };
-        return !!blocked.until(rich);
+        return !!blocked.until(view);
     };
     try {
-        return met(false) && !met(true);
+        return [PLENTY, 0].some(rest => met(false, rest) && !met(true, rest));
     } catch {
         return false;
     }
@@ -338,21 +471,34 @@ export function gains(leg: Leg, v: PlanView): string {
 /**
  * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
  * or may need, or a stock both draw on. Null when there is neither and it can be played now. With `now` an item is
- * waited for only while the leg lacks it (lacksNoneOf), and coins only while they are short, or while the amount of
- * neither can be told: of a leg that earns the other must state its own (`Leg.coins`), of one that only pays `blocked` must.
+ * waited for only while the leg lacks it (lacksNoneOf). Coins are waited for of a leg that earns while this one is short
+ * of what it takes, and of one that pays while this one would take what that one has to pay; where neither is stated
+ * (`Leg.coins`, `Leg.spends`), always.
  */
 export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holdings): string | null {
-    const gives = given(blocked);
+    if (blocked.onlySaves) return null;
+    const gives = given(blocked, from);
     if (!gives) return `what ${blocked.name} gives is not known`;
     const a = asked(leg, from);
     if (typeof a === 'string') return a;
-    const { needs, fights, text } = a;
+    const { needs, fights, plans, text } = a;
 
     for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
-    for (const s of gives.skills) if (needs.skills.has(s) || mentions(text, s)) return `${s} levels`;
-    const earns = gives.items.includes('Coins');
-    const paid = !!now?.coins && (earns ? leg : blocked).coins !== undefined;
+    const trains = trained(blocked, from);
+    const battles = fights && risky(leg, from, false);
+    for (const s of gives.skills) {
+        if (leg.doesWithout?.includes(s)) continue;
+        // a fight asks for the levels a leg trains, not for what a quest adds to them
+        const fought = battles && s !== 'Magic' && COMBAT.includes(s) && trains.includes(s);
+        if (fought || needs.skills.has(s) || (s !== 'Magic' && mentions(plans, s))) return `${s} levels`;
+    }
+    const earns = blocked.refills || gives.items.includes('Coins');
+    const stated = (l: Leg) =>
+        l.refills || l.coins !== undefined || l.spends !== undefined || !draws(l, from).has('Coins');
+    // one that earns takes none of anybody's
+    const paid = leg.refills || (earns ? !!now?.coins && stated(leg) : !!now?.spares && stated(blocked));
     for (const i of gives.items) {
+        if (leg.doesWithout?.some(o => matches(i, o))) continue;
         if (i === 'Coins' ? paid : now && lacksNoneOf(i, leg, blocked, from, now.view)) continue;
         // what a leg eats in its fights is seldom said
         if (fights && FOODS.some(f => matches(i, f))) return 'food';
@@ -362,6 +508,8 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holding
     // coins it was to earn are not there to spend either
     if (earns) theirs.add('Coins');
     if (paid) theirs.delete('Coins');
-    for (const stock of draws(leg, from)) if (theirs.has(stock)) return `${stock} to spend`;
+    const spared = [...(leg.doesWithout ?? []), ...(blocked.doesWithout ?? [])];
+    for (const stock of draws(leg, from))
+        if (theirs.has(stock) && !spared.some(o => matches(stock, o))) return `${stock} to spend`;
     return null;
 }

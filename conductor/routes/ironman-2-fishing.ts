@@ -8,7 +8,7 @@ import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
-import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
+import { MAGIC_COINS, magicBegun, magicPaid } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { TROUT } from '@conductor/plans/lib/named';
@@ -53,15 +53,10 @@ export default defineRoute({
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            // once it buys, part of it is paid
-            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS),
+            // Once it buys, all of it is paid: asked for again after a wait for Aubury's shelf, it would send the bot back to the
+            // knights. The runes' too: until Magic 66 guild-runes-teleport counts as done, and leg 6 would not hear of them.
+            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS + runesCostEmpty(v, TELEPORT_VISIT)),
             prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v => v.level('Magic') >= 66 || magicPaid(v) || owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
                 {
                     name: 'crossing-fish',
                     task: bank,
@@ -76,7 +71,7 @@ export default defineRoute({
                     },
                     until: v =>
                         v.level('Magic') >= 66 ||
-                        magicPaid(v) ||
+                        magicBegun(v) ||
                         v.x > MOUNTAIN_WEST ||
                         // only once nothing else is held: met halfway through a deposit, it would stop the bank run there
                         (v.state.inventory.every(i => CROSSING_KEPT.includes(i.name)) &&
@@ -88,7 +83,7 @@ export default defineRoute({
                     name: 'to-varrock-east',
                     task: travel,
                     params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
-                    until: v => v.level('Magic') >= 66 || magicPaid(v) || v.within({ x: 3254, z: 3420, radius: 20 }),
+                    until: v => v.level('Magic') >= 66 || magicBegun(v) || v.within({ x: 3254, z: 3420, radius: 20 }),
                     maxTicks: 1_500,
                 },
             ],
@@ -99,11 +94,12 @@ export default defineRoute({
             // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
             until: v =>
                 (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
-            maxTicks: 10_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone
+            maxTicks: 14_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone
         },
         {
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
+            onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
             // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot

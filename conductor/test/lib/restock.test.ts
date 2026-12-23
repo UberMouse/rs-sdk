@@ -107,6 +107,15 @@ describe('the waits for a sold-out shelf', () => {
         expect(p.start().waiting()).toBeNull();
     });
 
+    test('a leg left behind stays so until a leg is done, or it runs something else', () => {
+        const p = processes();
+        p.start().leave('magic', 'a');
+        expect([p.start().isLeft('magic', 'a'), p.start().isLeft('magic', 'b')]).toEqual([true, false]);
+        expect(p.start().isLeft('wood', 'a')).toBe(false);
+        p.start().reached();
+        expect(p.start().isLeft('magic', 'a')).toBe(false);
+    });
+
     test('a wait that cannot be counted is none', () => {
         const warned: string[] = [];
         const book = restockBook({ path: '/proc/none/restocks.json', warn: m => warned.push(m) });

@@ -332,6 +332,26 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
     };
 };
 
+/** The patience each run of a purchase at a bare shelf was given, by a plan that asks for 1,050 ticks and tries it three times. */
+const patiences = async (more: Partial<PlanDef>, waitsOut?: true) => {
+    const seen: unknown[] = [];
+    const line = { shop: 'Bob', item: 'Hammer', short: 1, each: 500 };
+    const counter = defineTask({
+        name: 'shop',
+        description: 'plan test shop',
+        params: z.object({ patience: z.number().default(100) }),
+        diagnostics: () => ({ diagnostics: { soldOut: [line] } }),
+        steps: [{ name: 'buy', when: () => true, run: ctx => (seen.push(ctx.params.patience), { fail: 'out' }) }],
+    });
+    const def = definePlan({
+        name: 'test-plan',
+        phases: [phase(counter, { patience: 1_050 }, { onFail: 'retry', maxFails: 3 })],
+        ...more,
+    });
+    await sim(def, waitsOut && { waitsOut });
+    return seen;
+};
+
 /** What a plan that ends on `task`, or on what comes `after`, says was sold out. */
 const soldOutAfter = async (
     task: Phase['task'],
@@ -1851,6 +1871,12 @@ describe('rails', () => {
             reason: `${NOTHING}: a, b done (try: nothing to do); plan until not met`,
         });
         expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-idle');
+    });
+
+    test('a purchase that went short waits at the counter once a plan run, whatever its retries', async () => {
+        expect(await patiences({})).toEqual([1_050, 0, 0]);
+        expect(await patiences({}, true)).toEqual([100, 0, 0]);
+        expect(await patiences({ mayLogOut: () => false }, true)).toEqual([1_050, 1_050, 1_050]);
     });
 
     test('what a shelf was out of is told where the plan ended for want of it, and gone once it came', async () => {

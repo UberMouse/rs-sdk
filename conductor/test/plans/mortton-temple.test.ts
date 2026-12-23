@@ -33,6 +33,8 @@ interface Setup {
     pack?: Record<string, number>;
     worn?: Record<string, number>;
     bank?: Record<string, number>;
+    /** Coins the route keeps for later legs. */
+    keep?: number;
     at?: readonly [number, number];
     npcs?: string[];
     locs?: { name: string; id?: number; options?: string[]; x?: number; z?: number }[];
@@ -56,6 +58,7 @@ const view = (s: Setup = {}): PlanView => {
         worn,
         bank: bank ? countOf(bank) : () => undefined,
         coins: pack.Coins ?? 0,
+        purse: { need: 0, keep: s.keep ?? 100_000 },
         shelf: () => (s.shelf === undefined ? undefined : { count: s.shelf, ago: 5 }),
         quest: () => (done ? 'done' : 'started'),
         questStarted: () => !done,
@@ -329,7 +332,7 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         const waited = (restock: number, stocked: number) => ({
             ...s,
             runs: { restock },
-            counts: { ...SPENT, stocked },
+            counts: { ...SPENT, stocked, 'razmire-holy': 1 },
         });
         expect(next(waited(SHELF_WAITS - 1, 0))).toBe('restock');
         expect(next(waited(SHELF_WAITS, 0))).toBe('shelf-end');
@@ -340,7 +343,13 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
     });
     test('one wait where the route may log out, which a cure of a plain dose does not outlast', () => {
         expect(waitingOut(atShelf({ 'Serum 207 (1)': 1 }))).toEqual([true, 'shelf-end']);
-        expect(waitingOut(atShelf({}))).toEqual([false, 'restock']);
+        // the tenth is the last where the bot has to stay in
+        const kept = (restock: number) => waitingOut({ ...atShelf({}), runs: { restock } });
+        expect([kept(1), kept(9), kept(10)]).toEqual([
+            [false, 'restock'],
+            [false, 'restock'],
+            [false, 'shelf-end'],
+        ]);
         expect(waitingOut(atShelf({}, { 'razmire-holy': 1 }))).toEqual([true, 'shelf-end']);
         expect(plan.mayLogOut).toBe(mayLogOut);
     });
@@ -528,6 +537,8 @@ describe('mortton-temple: the training', () => {
         expect(tripSets(view({ ...three, shelf: 0 }))).toBe(3);
         expect(tripSets(view(three))).toBe(TRIP_SETS);
         expect(supplies(view(three)).buy.map(b => b.maxUnitPrice)).toEqual([10, 60, 100]);
+        // what is kept is the route's to say
+        expect(setCoins(view({ ...poor, keep: 80_000 }))).toBeGreaterThan(1_000);
         // the bank not seen yet: nothing is known to be spare
         expect(setCoins(view({ ...after, pack: holy, shelf: 0 }))).toBe(300);
     });

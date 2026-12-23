@@ -12,14 +12,14 @@ export const mayLogOut = (run: PlanRun): boolean => {
 };
 
 /**
- * A shop phase's params with its patience held to COUNTER_TICKS, and to none once this plan run has waited for the phase:
- * each process begins anew, so every login would play the whole of it.
+ * A shop phase's params with the patience its counter still gets. A phase of this plan run that went short waits no second
+ * time, whatever its retries: the shelf had its chance. While the leg has logged-out waits left it is COUNTER_TICKS at
+ * most, as each process begins anew. Not where the plan may not be logged out: its own waits are all it has.
  */
 export function atCounter(run: PlanRun, phase: Phase, params: unknown): unknown {
-    if (phase.task.name !== shop.name || !run.opts.waitsOut || !mayLogOut(run)) return params;
+    if (phase.task.name !== shop.name || !mayLogOut(run)) return params;
+    const waited = !!run.soldOut.get(phase.name)?.length;
+    if (!waited && !run.opts.waitsOut) return params;
     const { patience = COUNTER_TICKS } = (params ?? {}) as { patience?: number };
-    return {
-        ...(params as object),
-        patience: run.soldOut.get(phase.name)?.length ? 0 : Math.min(patience, COUNTER_TICKS),
-    };
+    return { ...(params as object), patience: waited ? 0 : Math.min(patience, COUNTER_TICKS) };
 }

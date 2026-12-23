@@ -661,6 +661,25 @@ describe('supervise', () => {
             expect(await out(6)).toBeLessThan(30_000);
         });
 
+        test('a login that held until the wait clears the short ones before it', async () => {
+            /** What a drop costs after five, each 10 s into its login, then a wait after `ms` of play. The first client is number 0. */
+            const after = async (ms: number) => {
+                const upAt: number[] = [];
+                const gone = (now: number, n: number) => {
+                    upAt[n] ??= now;
+                    return n !== 5 && n < 7 && now >= upAt[n] + 10_000;
+                };
+                const drop = { ms: Infinity, end: end('killed') };
+                const r = await run({
+                    runs: [drop, drop, drop, drop, drop, { ...waits(15 * MIN), ms }, drop, over],
+                    client: (now, w) => (gone(now, w.clients) ? 'gone' : 'running'),
+                    status: (now, w) => ({ ...FINE, inGame: !gone(now, w.clients) }),
+                });
+                return r.clients[6]! - (upAt[6]! + 10_000);
+            };
+            expect([await after(20 * MIN), await after(MIN)]).toEqual([3_000, 603_000]);
+        });
+
         test('one that takes long to end after its own logout is waited for all the same', async () => {
             const slow = { ...waits(15 * MIN), ms: 30_000 };
             const r = await run({

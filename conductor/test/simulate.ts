@@ -124,6 +124,8 @@ export interface SimulatePlanOptions {
     onKillable?: RunPlanOptions['onKillable'];
     /** RunPlanOptions.tickRate. */
     tickRate?: TickRateSource;
+    /** RunPlanOptions.pace. */
+    pace?: RunPlanOptions['pace'];
     /** RunPlanOptions.handover. */
     handover?: RunPlanOptions['handover'];
     /** RunPlanOptions.runStart. */
@@ -167,6 +169,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         logFile: '/logs/plan-1.ndjson',
         sinks: sinksInto(events),
         stops: opts.stops ?? [],
+        ...(opts.pace && { pace: opts.pace }),
         pathfinder: straightPaths(),
         state: () => driver.state(),
         nextTick: () => driver.nextTick(),

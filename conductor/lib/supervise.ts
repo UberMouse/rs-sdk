@@ -428,7 +428,8 @@ export async function supervise(
             const ms = Math.min(RESTOCK_MAX_MS, Math.max(RESTOCK_MIN_MS, result.stop.waitMs ?? 0));
             const from = d.now();
             d.ping(`waiting ${Math.round(ms / 60_000)} minutes for a shelf (${reason})`);
-            // out on purpose, and for longer than any pause between logins: nothing about the last one
+            // out on purpose, and for longer than any pause between logins: no short login, but a good one still counts
+            if (loginAt !== null && wellAt - loginAt >= LOGIN_HELD_MS) shortLogins = 0;
             loginAt = null;
             // changed code does not bring the next login closer than any
             await waitOut(ms, () => d.now() - from >= RESTOCK_MIN_MS && d.codeChanged(startedAt));

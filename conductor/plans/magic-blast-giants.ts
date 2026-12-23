@@ -15,6 +15,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import { bankAt, F, flee, upTo, walk } from '@conductor/plans/lib/phases';
+import { owned } from '@conductor/plans/lib/ironman';
 import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import { TROUT } from '@conductor/plans/lib/named';
@@ -145,11 +146,16 @@ export function elementShort(v: PlanView): { air: number; fire: number } {
 }
 
 const atCounter = (v: PlanView) => nearSpot(v, AUBURY, 8);
-/** The leg's coins are on their way into runes: a restart buys on, it does not make them up to the full sum again. */
-export const magicPaid = (v: PlanView) =>
+/** The Mind runes a new account holds: none it has bought. */
+const NEW_MINDS = 15;
+/** Under way: a restart buys on where it is. */
+export const magicBegun = (v: PlanView) =>
     STAVES.some(s => has(v, s)) ||
-    ['Mind rune', 'Chaos rune', 'Death rune'].some(r => v.inv(r) > 0) ||
+    v.inv('Mind rune') > (xp(v) > 0 ? 0 : NEW_MINDS) ||
+    v.inv('Chaos rune') + v.inv('Death rune') > 0 ||
     (atCounter(v) && v.coins >= MIN_COINS);
+/** The leg's coins are in runes or a staff, or about to be: they are not made up to the full sum again. A staff in the bank counts, as agility-99 leaves it there. */
+export const magicPaid = (v: PlanView) => magicBegun(v) || STAVES.some(s => owned(v, s) > 0);
 /** Ready to buy: from the bank, or a restart at the counter itself, which buys before anything else. */
 const ready = (v: PlanView) =>
     v.runs('bank-east') + v.runs('to-giants') + v.runs('restock') > 0 ||

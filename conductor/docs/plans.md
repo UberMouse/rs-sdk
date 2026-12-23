@@ -249,6 +249,7 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws                                                                                                                                                                  |
 | `v.combatLevel` / `v.coins`                       | the player's combat level; Coins in the pack                                                                                                                                                                                                                               |
 | `v.questStarted(id)`                              | the quest tab shows the quest yellow                                                                                                                                                                                                                                       |
+| `v.purse` | the coins the route asks the plan to mind: `{ need, keep }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`) |
 | `v.slayer`                                        | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
@@ -626,6 +627,15 @@ check (`planParams` shows it as `computed`). `Phase.counts: (result, view) => st
 ends, whatever its status, and `v.count(name)` reads them: the plan's memory for what the runs of phases cannot say (a fight lost, a
 task parked), instead of a one-tick `wait` phase per latch. Counters only grow: read "since" as one count above another.
 
+**A spot other players hold.** `Phase.pace: view => PaceSpec` says what the phase's work at one spot should pay (the skill, the XP
+and ticks of one kill, the target, the area). While the phase runs there the plan measures it, waits included, and
+`v.outpaced(spec)` says when to leave: 600 ticks lost of the last 1,200 (what a reroll costs) with other players at the targets for
+half of them, or 100 ticks without XP and every target taken, 200 if one now and then stood free (`lib/pace.ts`, where the thresholds are). It names
+no monster and no server. What was measured is forgotten when the Slayer task changes, but that a spot was given up is kept for two
+hours (wall clock), so the next task there is judged at once instead of being walked to; both survive a restart
+(`runs/<bot>/pace.json`). The Slayer plans take another spot of the same task first (`bestSpot`; a slow one only if the kills left
+cost more than the way), then a reroll if that beats the kills left; the reroll's log line has the tag `[slayer-crowded]`.
+
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
@@ -820,9 +830,10 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
   to put back what was short (5 to 15 minutes) and starts the route again at that leg. It is no failure in the ledger. The next process plays the leg that waited first, before those the route had passed in front of it.
   The row (`conductor/runs/<bot>/restocks.json`) ends after the second wait in a row that brought nothing or the sixth in all, and begins anew once one brought a sixth of what was short;
   24 is the most for a leg until it is done. Then the leg goes its own way: `deadEnds`, put off, and a later run of it only looks. None where `enough` holds, in the Wilderness, or with the leg's quest
-  under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks,
-  once a plan run; a plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure). A line
+  under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks.
+  With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
   bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
+  A leg passed with its goal unmet (a dead end, `enough`) is kept there too: the next process does not play it again until a leg has reached its goal, its plan's text changes, or `--from` is given.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.
 
