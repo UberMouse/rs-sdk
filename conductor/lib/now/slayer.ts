@@ -9,7 +9,20 @@ import { killsSince, type SlayerTask } from '../slayer';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE } from '../slayer/food-floor';
 import { killXp } from '../slayer/yield';
 import type { SlayerSpotAbout } from './goals';
-import { count, type Now, type NowFact, type NowInput, num, obj, plural, rate, str, ticksSince } from './now';
+import {
+    count,
+    type Now,
+    type NowEvent,
+    type NowFact,
+    type NowInput,
+    num,
+    obj,
+    plural,
+    rate,
+    type Seen,
+    str,
+    ticksSince,
+} from './now';
 import { slayerPace } from './pace';
 
 export const isSlayerPlan = (plan: string): boolean => plan.startsWith('slayer-') && plan !== 'slayer-supplies';
