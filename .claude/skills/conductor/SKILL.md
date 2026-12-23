@@ -335,8 +335,9 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    who takes a diamond): the Watchtower author spent 80 min before finding the Ogre relic needs
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
 
-**Machine load.** Keep at most 3 heavy agents (authors, implementers, reviews running suites)
-at once, and repeat `kx-build-slot --label <what> -- <command>` in every brief.
+**Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
+for a whole check, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run. A live bot or a test server
+starts only with about 4 GB of memory free.
 
 **Many agents at once.**
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
