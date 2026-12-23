@@ -48,7 +48,7 @@ export const TAKEN_TICKS = 100;
 export const TAKEN_SHARE = 0.9;
 /**
  * The same for a longer wait: six rivals on six Abyssal demons (2026-12-23) left the bot 340 ticks without XP, every demon taken in 83%
- * of them. The longest wait without XP on a server of one's own was 65 ticks.
+ * of them. No Slayer fight on a server of one's own went over 65 without XP.
  */
 export const DRY_TICKS = 200;
 export const DRY_SHARE = 0.6;
