@@ -362,6 +362,29 @@ describe('epilogue: under attack at the end of a run', () => {
         expect(types.slice(eat)).toContain('clickComponent');
     });
 
+    test('broken off to eat with the rune seen gone only later: no second cast', async () => {
+        for (const lag of [2, 3]) {
+            // From the cast on: under the eat line at once, the rune gone `lag` ticks late, no jump seen.
+            const cast = (castAt: number) => (s: BotWorldState) =>
+                world(s)
+                    .player({ hp: 8 })
+                    .inv('Law rune', s.tick >= castAt + lag ? 1 : 2)
+                    .build();
+            const start = spellBase(30).inv('Law rune', 2).inv('Shrimps', 1).autoRetaliate(false);
+            const driver = new TimelineDriver(
+                start.series(120, (w, i) => w.player({ lastDamageTick: i })),
+                {
+                    react: (a, s) =>
+                        a.type === 'clickComponent' ? cast(s.tick) : walking(undefined, () => true)(a, s),
+                },
+            );
+            await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+            const types = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+            expect(types.filter(t => t === 'clickComponent')).toHaveLength(1);
+            expect(types.slice(types.indexOf('clickComponent'))).toContain('useInventoryItem');
+        }
+    });
+
     test('a teleport is cast once, however the fight goes', async () => {
         const base = fighting(10).skill('Magic', 31, 0).inv('Air rune', 3).inv('Earth rune', 1).inv('Law rune', 1);
         const { sends } = await run(base.series(300));

@@ -222,7 +222,7 @@ export const LAW_RUNE = /^law rune$/i;
  * law runes that same tick and delays the player until the jump, so the one click that may still be on its way
  * then is dropped too. A random event that is due eats one click (teleport.rs2 `afk_event`: the event comes, no rune
  * goes, no word is said) and the next one casts. Fails as `castTeleport` does. `clicks` bounds the sends; `stop` ends them
- * before the next one, so the cast has not been made.
+ * before the next one: with no law rune seen gone, though a cast just taken may show only a tick or more later.
  */
 export function* castWhenFree(
     ctx: ActionContext,

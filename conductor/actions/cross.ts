@@ -232,7 +232,7 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
  * plane, or TELEPORT_JUMP tiles from where it stood). `refused` is the game turning it down (obstacle.ts's refusals,
  * "I can't reach that!", a refusal message while the bot has not moved, a choice dialog the row has no answer for);
  * a discarded op is sent again (DISCARD_RETRIES) while nothing shows that the act was done: no coins and
- * none of the act's item gone, no dialog, the bot still beside it; only STAYED_RETRIES times for a loc that never went
+ * none of the act's item gone, no dialog, no message once the bot has left its tile, the bot still beside it; only STAYED_RETRIES times for a loc that never went
  * away; `discarded` when none got through;
  * `fell` a failed roll of a rolled move (obstacle.ts's fall messages, or the bot moved to the roll's fail tile), which is tried again while
  * `opts.retry` holds and another attempt fits before `opts.deadline`, up to CROSS_MAX_ATTEMPTS; `no-move` nothing in
@@ -299,6 +299,8 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
                 !!p &&
                 p.level === start.level &&
                 chebyshev(p, m.at) <= Math.max(LOC_SLACK, chebyshev(start, m.at)) &&
+                // Off its start tile and told something: the act ran (the druid bridge's fall ends on the far bank).
+                (sameTile(p, start) || !messageSince(systemOnly(s), cursor, /./)) &&
                 stakes(s)[0] >= coins &&
                 stakes(s)[1] >= items &&
                 !s.dialog.isOpen &&
@@ -310,7 +312,7 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
         const deadline = ctx.state().tick + crossWaitTicks(m);
         let w = yield* wait(
             `cross ${where(m)}`,
-            s => landed(s) || !!refusal(s) || !!fall(s) || choice(s) || (discarded(s) && gone(s)),
+            s => landed(s) || !!refusal(s) || !!fall(s) || choice(s) || (discarded(s) && gone(s) && untouched(s)),
             crossWaitTicks(m),
         );
         // The row's choices, in order, as each is shown; one it does not answer ends the move.

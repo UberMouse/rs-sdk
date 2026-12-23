@@ -455,4 +455,52 @@ describe('cross: a click the server throws away', () => {
         expect(result).toMatchObject({ ok: false, reason: 'refused' });
         expect(sends).toHaveLength(1);
     });
+
+    test('a fall that ends on the far bank, off the landings, is not followed by a jump back', async () => {
+        // quest_druidspirit.rs2: from the south bank a fall lands at (3438, 3332), with only a message to tell it by.
+        const id = configId('loc', 'druidjump_loc')!;
+        const jump: Move = {
+            via: 'scripted',
+            act: { kind: 'loc-op', loc: 'druidjump_loc', op: 1 },
+            at: tile(3440, 3329),
+            landings: [tile(3440, 3331)],
+            source: 'quest_druidspirit.rs2:30',
+        };
+        const south = world()
+            .player({ at: { x: 3440, z: 3328 } })
+            .loc('Bridge', 3440, 3329, { id, options: ['Jump'] });
+        const { sends } = await run(jump, south.build(), {
+            react: reactTo('interactLoc', s =>
+                world(thrownAway(s))
+                    .player({ at: { x: 3438, z: 3332 } })
+                    .message('You nearly drown in the disgusting swamp.')
+                    .build(),
+            ),
+        });
+        expect(sends).toHaveLength(1);
+    });
+
+    test('a door that opens as its teleport runs, with a flag and a message, is waited out', async () => {
+        // The Zanaris shed door from inside with the staff: out at tick 1, the door gone for 3, in Zanaris at 6.
+        const id = configId('loc', 'zanarisdoor')!;
+        const zanaris = tile(2452, 4472);
+        const shed: Move = {
+            via: 'teleport',
+            act: { kind: 'loc-op', loc: 'zanarisdoor', op: 1 },
+            at: tile(3202, 3169),
+            landings: [zanaris],
+            source: 'quest_zanaris.rs2',
+        };
+        const inside = world().player({ at: { x: 3202, z: 3169 } });
+        const states = Array.from({ length: 8 }, (_, t) => {
+            const at = t >= 6 ? zanaris : { x: t >= 1 ? 3201 : 3202, z: 3169 };
+            let w = inside.tick(t).player({ at });
+            if (t < 1 || (t >= 4 && t < 6)) w = w.loc('Door', 3202, 3169, { id, options: ['Open'] });
+            return t < 1 ? w.build() : thrownAway(w.message('The world starts to shimmer...').build());
+        });
+        const driver = new TimelineDriver(states);
+        const r = await interpret(cross(driver, shed, {}), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: true, attempts: 1 } });
+        expect(driver.commands.filter(c => c.type === 'send')).toHaveLength(1);
+    });
 });

@@ -123,6 +123,8 @@ export const FLEE_DISTANCE = 14;
 export const FLEE_LEG_TICKS = 10;
 /** The most destinations fleeDestinations offers: the safe spot and five directions. */
 const FLEE_WAYS = 6;
+/** Ticks after a cast was broken off in which its law rune may still be seen to go. */
+const RUNE_LAG_TICKS = 3;
 /** Walk legs per epilogue before it stands its ground. */
 export const MAX_FLEE_LEGS = 6;
 /** Eats that showed no effect before it gives up eating. */
@@ -502,6 +504,10 @@ export function* epilogue(
     let legs = 0;
     let eats = 0;
     let teleported = false;
+    /** The law runes before the first cast: fewer later on means it was taken after all. */
+    let lawsAtCast: number | null = null;
+    /** The tick a cast was broken off to eat. */
+    let castCutAt = -Infinity;
     let held = false;
     let stalled = false;
     let noted = false;
@@ -682,6 +688,7 @@ export function* epilogue(
         const atHold = !ownHold && (!target || legs >= MAX_FLEE_LEGS || stalled);
         // With auto-retaliate off the bot would not defend itself where it stands.
         const retaliateOff = s.autoRetaliateEnabled === false;
+        teleported ||= lawsAtCast !== null && countItems(s, LAW_RUNE) < lawsAtCast;
         const spell: TeleportName | null =
             !teleported && left >= TELEPORT_WAIT_TICKS
                 ? escapeSpell(s, stranded(s) ? RECOVERY_SPELLS : ESCAPE_SPELLS)
@@ -693,16 +700,22 @@ export function* epilogue(
         }
         // A bot to be left cannot stand and defend: a logout needs the hits to stop.
         if (!clearing && spell && ((lowHp && !food) || stranded(s) || losing || (atHold && (retaliateOff || leave)))) {
+            // The cast broken off may have been taken: no second one before that would show.
+            if (s.tick - castCutAt < RUNE_LAG_TICKS) {
+                yield* ticks(1);
+                continue;
+            }
             // One click may be lost (a random event that is due eats it), and a second try may come too late.
-            const laws = countItems(s, LAW_RUNE);
+            lawsAtCast = countItems(s, LAW_RUNE);
             const cut = (x: BotWorldState) => eatDue(x) || diedSince(x, startTick);
             const r: TeleportResult = yield* castWhenFree(ctx, TELEPORTS[spell], {
                 clicks: castClicks(left),
                 stop: cut,
             });
-            // Broken off to eat with no rune gone, it is still to be cast.
-            const spent = countItems(ctx.state(), LAW_RUNE) < laws;
+            // Broken off to eat with no rune gone, it is still to be cast, once the runes have been looked at again.
+            const spent = countItems(ctx.state(), LAW_RUNE) < lawsAtCast;
             teleported = r.ok || r.reason !== 'no-teleport' || spent || !cut(ctx.state());
+            if (!teleported) castCutAt = ctx.state().tick;
             if (r.ok) actions.push(`teleported ${spell}`);
             else yield* log(`epilogue: ${TELEPORTS[spell].name} failed: ${r.message}`);
             continue;
