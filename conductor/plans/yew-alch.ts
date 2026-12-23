@@ -50,8 +50,11 @@ const noNatures = (v: PlanView) => v.inv(NATURE) === 0 && v.bank(NATURE) === 0;
 const spent = (v: PlanView) => noNatures(v) || (outOfStrings(v) && bows(v) === 0);
 /** `count` bows since Fletching 70, by XP. */
 const made = (v: PlanView, count: number) => xpOf(v, 'Fletching') >= yewXp(count);
-/** Plain trees on the way from the bank to the yews, for the 3-tick knife's logs when the bank has none. */
-const BEAT_TREES = { x: 2787, z: 3442, radius: 8, partOf: 'tree:catherby:0' };
+/**
+ * Plain trees on the way from the bank to the yews, for the 3-tick knife's logs when the bank has none: the whole wood of 15,
+ * as others at the yews want the same logs.
+ */
+const BEAT_TREES = { x: 2787, z: 3440, radius: 14 };
 
 /** The level reached and, with a bow count, that many made and alched, or nothing left to make or alch. */
 export const yewsDone = (v: PlanView, level: number, count?: number) =>
