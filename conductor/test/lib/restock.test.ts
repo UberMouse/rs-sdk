@@ -134,15 +134,16 @@ describe('the waits for a sold-out shelf', () => {
 
         test('an item listed twice, an order in parts, is credited once', () => {
             const p = processes();
-            const lacks = (rest: number) => [
+            const others = [
                 { ...line(50, 300), item: 'Law rune' },
-                { ...line(rest, 18), item: 'Water rune' },
                 { ...line(100, 18), item: 'Water rune' },
             ];
-            expect(p.start().wait('guild', { leg: 'guild', lacks: lacks(200) })).toBe(1);
+            const first = [...others, { ...line(200, 18), item: 'Water rune' }];
+            expect(p.start().wait('guild', { leg: 'guild', lacks: first })).toBe(1);
             // 35 of 350, not 70 of 385
-            const look = { leg: 'guild', lacks: lacks(165), bought: { 'water rune': 35 } };
-            expect(p.start().wait('guild', look)).toBe(2);
+            const then = [...others, { ...line(165, 18), item: 'Water rune' }];
+            const bought = { 'water rune': 35 };
+            expect(p.start().wait('guild', { leg: 'guild', lacks: then, bought })).toBe(2);
         });
     });
 
