@@ -9,6 +9,7 @@ import {
     dropBankRecord,
     type LastTick,
     lastTickPath,
+    bankUnnoted,
     noteBank,
     recordBank,
 } from '../../lib/bank-record';
@@ -115,6 +116,41 @@ describe('recordBank', () => {
             firstRun();
             expect(start(s).kept).toBeNull();
         });
+
+    for (const [dx, kept] of [
+        [60, { Coins: 500 }],
+        [70, null],
+    ] as const)
+        test(`the same pack ${dx} tiles from where it was left ${kept ? 'holds' : 'opens the bank'}`, async () => {
+            firstRun();
+            await tickWritten(PACK.tick);
+            const away = { ...PACK, player: { ...PACK.player!, worldX: AREA.x + dx } };
+            expect(start(away).kept).toEqual(kept);
+        });
+
+    test('a pack and worn items gone with no bank open leave the bank in doubt until it is opened: Peer banked them', () => {
+        const p = start(PACK);
+        p.see(openWith(500));
+        p.see({ ...PACK, equipment: [{ ...PACK.inventory[0]! }] });
+        expect(old()).toBe(false);
+        const bare = { ...PACK, inventory: [], equipment: [] };
+        p.see(bare);
+        expect(old()).toBe(true);
+        p.recorder.save(false);
+        expect(start(bare).kept).toBeNull();
+    });
+
+    test('a bank the safety step opens at the end of a run is in doubt: its moves come without a note', () => {
+        const p = start(PACK);
+        p.see(openWith(500));
+        p.see(PACK);
+        bankUnnoted(p.sdk);
+        expect(old()).toBe(false);
+        p.see(openWith(500));
+        p.see(PACK);
+        p.recorder.save(false);
+        expect(start(PACK).kept).toBeNull();
+    });
 
     test('nor does it hold on another server, after a save was loaded, or without a state', () => {
         firstRun();

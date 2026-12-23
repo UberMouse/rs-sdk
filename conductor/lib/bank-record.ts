@@ -1,11 +1,13 @@
 // The bank kept between processes, conductor/runs/<bot>/bank.json. A route whose predicates read the bank opens one
 // before its first leg, about 50 ticks of walk and wait each time a process starts and up to 660 far from any bank. The
-// bank changes only while it is open, so what a run-task saw as it shut still holds, whatever ends the process, as long
-// as nothing else has played the account since. Every run-task keeps the record, whatever it runs:
+// bank changes only while it is open (but for Peer the Seer, who banks a whole pack: `emptied`), so what a run-task saw as
+// it shut still holds, whatever ends the process, as long as nothing else has played the account since. Every run-task
+// keeps the record, whatever it runs:
 // - On disk before the first bank packet can go out it is marked `old` (in doubt), and it holds again once the bank is
 //   shut and its contents are known. A process killed (SIGKILL) in between leaves it in doubt.
 // - Beside it, bank-tick.json has the last tick the process saw (LastTick), written without holding up the run. A start
-//   trusts a record that holds when `untouched` says that nobody can have been at a bank since that tick.
+//   trusts a record that holds when the account is `asLeft`, or `untouched` says that nobody can have been at a bank
+//   since that tick.
 // A record in doubt only tells which leg is next where no bank can be reached (RouteDeps.oldBank).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
@@ -19,10 +21,18 @@ import { errMessage } from './util';
 export const bankRecordPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'bank.json');
 export const lastTickPath = (recordPath: string): string => recordPath.replace(/\.json$/, '-tick.json');
 
-interface BankRecordFile {
+/** The account as a process left it. */
+interface Left {
+    /** `bankKey` of that state. */
+    key: string;
+    x: number;
+    z: number;
+}
+
+interface BankRecordFile extends Left {
     /** bot.env's SERVER: a worker moved to another stack has another bank. */
     server: string;
-    /** `bankKey` when the process that wrote it ended; '' while one runs. */
+    /** '' while a process runs. */
     key: string;
     counts: [string, number][];
     /** In doubt: the bank as seen at some time before, which may have changed since. */
@@ -30,13 +40,11 @@ interface BankRecordFile {
 }
 
 /** The last tick a process saw, as far as it was written. */
-export interface LastTick {
+export interface LastTick extends Left {
     /** The client's tick: a new client process counts from 0 again. */
     tick: number;
     /** Wall clock, ms. */
     at: number;
-    /** `bankKey` of that state. */
-    key: string;
     xp: [string, number][];
 }
 
@@ -51,6 +59,23 @@ export function bankKey(s: BotWorldState | null): string | null {
     if (!s?.player || s.skills.length === 0) return null;
     return JSON.stringify([xpOf(s), items(s.inventory), items(s.equipment)]);
 }
+
+/** How far a bot can still walk by itself after its process ended: a walk sent goes no further than the loaded map. */
+const WALKS_ON = 64;
+/** The account as it was left, and near there: someone else's trip to a bank may have ended with the same pack. */
+const asLeft = (left: Left | null, s: BotWorldState): boolean =>
+    left?.key === bankKey(s) &&
+    Math.max(Math.abs(left!.x - s.player!.worldX), Math.abs(left!.z - s.player!.worldZ)) <= WALKS_ON;
+
+/**
+ * Everything carried and worn gone in a tick, with no bank open: Peer the Seer has banked it, without a word of what. (Or a
+ * death took it; that costs one opening of a bank.)
+ */
+const emptied = (was: BotWorldState | null, s: BotWorldState): boolean =>
+    !!was &&
+    was.inventory.length + was.equipment.length > 1 &&
+    s.inventory.length + s.equipment.length === 0 &&
+    bankKey(s) !== null;
 
 /** Wall time a tick may take, and what a start may add to it: more says another client counted the ticks. */
 const SLOWEST_TICK_MS = 1000;
@@ -94,8 +119,13 @@ const readLastTick = (path: string) =>
         r => typeof r.tick === 'number' && typeof r.at === 'number' && typeof r.key === 'string' && Array.isArray(r.xp),
     );
 
+const leftAt = (s: BotWorldState, key: string): Left => ({ key, x: s.player!.worldX, z: s.player!.worldZ });
+
 /** Ticks an unchanged account goes unwritten: they count as passed at the next start. */
 const IDLE_WRITE_TICKS = 5;
+
+/** Of a record while its process runs. */
+const RUNNING: Left = { key: '', x: 0, z: 0 };
 
 /** Writes the last tick beside the record, one write at a time and never waited for: a state that comes meanwhile is left out. */
 function lastTickWriter(path: string, warn: (msg: string) => void) {
@@ -110,7 +140,7 @@ function lastTickWriter(path: string, warn: (msg: string) => void) {
             return;
         written = { tick: s.tick, key };
         writing = true;
-        const last: LastTick = { tick: s.tick, at: Date.now(), key, xp: xpOf(s) };
+        const last: LastTick = { ...leftAt(s, key), tick: s.tick, at: Date.now(), xp: xpOf(s) };
         mkdir(dirname(file), { recursive: true })
             .then(() => writeFile(`${file}.tmp`, JSON.stringify(last)))
             .then(() => rename(`${file}.tmp`, file))
@@ -137,8 +167,10 @@ export interface BankRecorder {
     readonly old: ReadonlyMap<string, number> | null;
     /** What an op says of the moves it makes (BankMemory.note). */
     note(note: BankNote): void;
+    /** The end-of-run safety step moves without notes: a bank it opens is in doubt, and the next process reads it there. */
+    unnoted(): void;
     /**
-     * Writes the bank as last known for the next process, once. `failed`: the run failed; a kept bank it never saw for
+     * Writes the bank as last known for the next process, once. `failed`: the run failed or got stuck; a kept bank it never saw for
      * itself is then put in doubt, so a wrong one is read afresh by the rerun and not trusted a second time.
      */
     save(failed: boolean): void;
@@ -148,6 +180,8 @@ const recorders = new WeakMap<object, BankRecorder>();
 
 /** An op's bank note from a live run on `sdk` (openLiveRun). */
 export const noteBank = (sdk: object, note: BankNote): void => recorders.get(sdk)?.note(note);
+/** BankRecorder.unnoted of the live run on `sdk`. */
+export const bankUnnoted = (sdk: object): void => recorders.get(sdk)?.unnoted();
 
 /**
  * Follows the bank on `sdk` for the life of the process, from the last process's record where that still holds.
@@ -162,20 +196,19 @@ export function recordBank(
     const lastTick = readLastTick(o.path);
     const known = file?.server === o.server ? new Map(file.counts) : null;
     const holds = (): boolean => {
-        const key = bankKey(first);
-        if (!known || file?.old || !first || key === null) return false;
-        if (key === file?.key || key === lastTick?.key) return true;
+        if (!known || file?.old || !first || bankKey(first) === null) return false;
+        if (asLeft(file, first) || asLeft(lastTick, first)) return true;
         return !!lastTick && untouched(lastTick, first, Date.now(), () => o.ticksFromBank(first));
     };
     const held = holds();
     const kept = held ? known : null;
     /** The record on disk is in doubt, or there is none. */
     let doubt = !held;
-    const write = (counts: ReadonlyMap<string, number>, how: { key: string } | 'old') => {
+    const write = (counts: ReadonlyMap<string, number>, how: Left | 'old') => {
         const tmp = `${o.path}.tmp`;
         const record: BankRecordFile = {
             server: o.server,
-            key: how === 'old' ? '' : how.key,
+            ...(how === 'old' ? RUNNING : how),
             counts: [...counts],
             ...(how === 'old' && { old: true }),
         };
@@ -196,7 +229,7 @@ export function recordBank(
         }
     };
     dropBankRecord(o.path);
-    if (known) write(known, held ? { key: '' } : 'old');
+    if (known) write(known, held ? RUNNING : 'old');
     const memory: BankMemory = bankMemory(kept);
     const writeTick = lastTickWriter(o.path, o.warn);
     let last = first;
@@ -208,6 +241,8 @@ export function recordBank(
     let moving = false;
     /** An op was cut short with moves it had not seen land: what the bank holds is known again at its next opening. */
     let unsure = false;
+    /** From here on moves are made without a note. */
+    let unnoted = false;
     /** The contents as last known are the bank's. An empty list may be one that has not come yet. */
     const isKnown = () => fresh && !moving && !unsure && !!memory.counts()?.size;
 
@@ -215,13 +250,18 @@ export function recordBank(
         if (!saved && !doubt) write(memory.counts() ?? new Map(), 'old');
     };
     const settle = () => {
-        if (!saved && !open && doubt && isKnown()) write(memory.counts()!, { key: '' });
+        if (!saved && !open && doubt && isKnown()) write(memory.counts()!, RUNNING);
     };
     const watch = (s: BotWorldState) => {
         if (s.bank.isOpen && !open) {
             putInDoubt();
             open = true;
-            fresh = unsure = false;
+            fresh = false;
+            unsure = unnoted;
+        }
+        if (!open && !moving && emptied(last, s)) {
+            putInDoubt();
+            unsure = true;
         }
         const before = memory.counts();
         memory.observe(s);
@@ -247,12 +287,15 @@ export function recordBank(
             unsure ||= !n.sure;
             settle();
         },
+        unnoted() {
+            unnoted = true;
+        },
         save(failed) {
             if (saved) return;
             const counts = memory.counts();
             const key = bankKey(last);
             if (doubt ? isKnown() : !failed || counts !== kept) {
-                if (key) write(counts!, { key });
+                if (key) write(counts!, leftAt(last!, key));
             } else putInDoubt();
             saved = true;
         },

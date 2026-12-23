@@ -318,6 +318,8 @@ interface Pending {
     packets: number;
     movedAtSend: number;
     refusedSend: string | null;
+    /** None of the last send's packets left the client. */
+    unsent: boolean;
 }
 
 const heldFor = (s: BotWorldState, p: Pick<Pending, 'id' | 'name' | 'deposit'>, asNote: boolean) =>
@@ -338,6 +340,17 @@ function landed(s: BotWorldState, p: Pending, asNote: boolean): boolean {
     const moved = movedIn(s, p, asNote);
     if (moved >= p.want) return true;
     return moved > p.movedAtSend && (p.packets === 1 || (!p.deposit && s.inventory.length >= INVENTORY_SLOTS));
+}
+
+/**
+ * Whether no packet of `p` can still move anything, for the bank record: all of it moved, its one packet did, or the
+ * pack is full of an item that does not stack. (`landed` ends a wait sooner: more may still join a stack in a full pack.)
+ */
+function over(s: BotWorldState, p: Pending, asNote: boolean): boolean {
+    const moved = movedIn(s, p, asNote);
+    if (p.unsent || moved >= p.want) return true;
+    if (moved <= p.movedAtSend) return false;
+    return p.packets === 1 || (!p.deposit && !asNote && !stacks(p.id) && s.inventory.length >= INVENTORY_SLOTS);
 }
 
 /**
@@ -484,14 +497,14 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
         const available = depositing ? before : (listed.find(i => i.id === id)?.count ?? 0);
         const requested = move.amount === 'all' ? available : move.amount;
         const want = Math.min(requested, available);
-        const fresh = { packets: 0, movedAtSend: 0, refusedSend: null };
+        const fresh = { packets: 0, movedAtSend: 0, refusedSend: null, unsent: false };
         return { move, id, name, deposit: depositing, before, requested, want, ...fresh };
     });
     let stop = false;
     // What goes behind the last packet takes its place among the packets of a send.
     const limit = BATCH_PACKETS - ((opts.close && opts.behind?.(s).length) || 0);
     let sent = false;
-    /** The moves sent that have neither landed nor been refused yet. */
+    /** The moves sent that may still have packets on the way. */
     let unanswered: Pending[] = [];
     const me = s.player;
     const from = me ? { level: me.level, x: me.worldX, z: me.worldZ } : undefined;
@@ -548,9 +561,11 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 sent = true;
                 unanswered = [...unanswered.filter(p => !sending.includes(p)), ...sending];
                 const results = yield* sendAll([...actions, ...tail]);
+                for (const p of sending) p.unsent = true;
                 for (const [i, owner] of owners.entries()) {
                     const r = results[i]!;
-                    if (!r.success) owner.refusedSend = r.message;
+                    if (r.success) owner.unsent = false;
+                    else owner.refusedSend = r.message;
                 }
                 // Nothing left the client: waiting would only time out.
                 if (owners.every((_, i) => !results[i]!.success)) {
@@ -582,7 +597,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 s = w.state;
                 // A refusal ends the resends; the moves not sent yet still go.
                 if (refused(s)) stop = true;
-                unanswered = refused(s) ? [] : unanswered.filter(p => !landed(s, p, asNote));
+                unanswered = unanswered.filter(p => !over(s, p, asNote));
                 unsent = later;
             }
         }
@@ -593,7 +608,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
         if (sent) {
             const now = ctx.state();
             const counts = bankAfter(listed, now, pending, asNote);
-            ctx.noteBank?.({ counts, sure: unanswered.every(p => p.refusedSend !== null || landed(now, p, asNote)) });
+            ctx.noteBank?.({ counts, sure: unanswered.every(p => over(now, p, asNote)) });
         }
     }
     return pending.map(p => moveResult(s, p, asNote));

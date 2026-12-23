@@ -789,6 +789,29 @@ describe('transfer', () => {
         expect(noted).toEqual(['moving', expect.objectContaining({ sure: false })]);
     });
 
+    test('a full pack that shows some of a stack leaves the bank not sure, of an item that does not stack sure', async () => {
+        for (const [name, before, after, junk, sure] of [
+            ['Coins', 5, 46, 27, false],
+            ['Pot', 1, 3, 25, true],
+        ] as [string, number, number, number, boolean][]) {
+            const holding = (n: number) =>
+                opened
+                    .bank([{ name, count: 1000 }])
+                    .inv('Junk', junk, { id: 500 })
+                    .inv(name, n);
+            const full = holding(before).build();
+            const noted: BankNote[] = [];
+            const driver = Object.assign(new TimelineDriver([full, holding(after).tick(1).build()], {}), {
+                noteBank: (n: BankNote) => noted.push(n),
+            });
+            await interpret(transfer(driver, [{ withdraw: full.bank.items[0]!, amount: 44 }], { close: true }), {
+                driver,
+                onTick: s => (s.tick > 0 ? 'stopped' : null),
+            });
+            expect(noted).toEqual(['moving', expect.objectContaining({ sure })]);
+        }
+    });
+
     test('a bank update a tick after the pack update is not waited for, and the record holds the deposit', async () => {
         const full = opened.inv('Logs', 3);
         const memory = bankMemory();
