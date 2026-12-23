@@ -709,13 +709,19 @@ const REFIT = 'refit';
  * What a quest begun needs in the pack again, from the bank: a death keeps three items and leaves the bot in Lumbridge
  * with the quest where it was, and the leg's own preps are over by then. Done once a run (tried three times), each item up to its
  * count, so a bank short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
- * itself used the items up.
+ * itself used the items up. With `keep`, all else in the pack is banked first: for a leg put off, whose pack other legs filled.
  */
-export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string | Intent, number][], lost: If): Step =>
+export const refit = (
+    area: Parameters<typeof bankAt>[1],
+    take: readonly [string | Intent, number][],
+    lost: If,
+    keep?: BankSpec['keep'],
+): Step =>
     bank(
         REFIT,
         area,
         {
+            ...(keep && { keep }),
             take: take.map(([what, count]) => {
                 if (!isIntent(what)) return { item: what, count, upTo: true };
                 return count > 1 ? { fill: what, count } : what;

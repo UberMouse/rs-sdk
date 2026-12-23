@@ -207,6 +207,10 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
     },
     'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
+    'nature-spirit': {
+        reveal: 'the pouch is used on a Ghast only once it is filled, so any try says the game knows it',
+        'cast-sickle': 'a cast read as failed may have grown the logs: what grew there is picked all the same',
+    },
 };
 
 /** Whether a failure of phase `name` is tried again: only there do its tries and its done runs answer differently. */
