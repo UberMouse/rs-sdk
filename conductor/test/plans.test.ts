@@ -8,7 +8,14 @@ import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef, type PlanView } from '../lib/plan';
-import { lintPlan, lintSource, TRIES_UNDECIDED, untriedPhases } from '../tools/lib/plan-lint';
+import {
+    lintPlan,
+    lintSource,
+    TRIES_DECIDED,
+    TRIES_OFF_ROUTE,
+    TRIES_UNDECIDED,
+    untriedPhases,
+} from '../tools/lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
 import type { RouteDef } from '../lib/route';
 import { WORLD } from '../lib/world-index';
@@ -51,6 +58,39 @@ test('a plan left undecided on its tries still has phases that get only one', as
         n => !plans.some(({ def }) => def.name === n && untriedPhases(def).length),
     );
     expect(fixed).toEqual([]);
+});
+
+/** The name of every plan a route plays, preps included. */
+async function routePlans(): Promise<Set<string>> {
+    const names = new Set<string>();
+    for (const file of readdirSync(ROUTES_DIR).filter(f => f.endsWith('.ts'))) {
+        const { default: route } = (await import(join(ROUTES_DIR, file))) as { default: RouteDef };
+        for (const leg of route.legs)
+            for (const spec of [leg, ...(leg.prep ?? [])]) if (spec.plan) names.add(spec.plan);
+    }
+    return names;
+}
+
+test('no route plays a plan whose tries nobody has priced: work them out, and move it to TRIES_DECIDED', async () => {
+    const played = await routePlans();
+    expect(played.has('ks-prep')).toBe(true);
+    expect([...TRIES_OFF_ROUTE].filter(n => played.has(n))).toEqual([]);
+    const promoted = new Set((await promotedPlans()).map(p => p.def.name));
+    expect([...TRIES_OFF_ROUTE].filter(n => !promoted.has(n))).toEqual([]);
+});
+
+test('the tries decided on are the ones the plans have, and none costs much more than 300 ticks', async () => {
+    const plans = new Map((await promotedPlans()).map(p => [p.def.name, p.def]));
+    for (const [name, phases] of Object.entries(TRIES_DECIDED))
+        for (const [phase, ticks] of Object.entries(phases)) {
+            const found = plans.get(name)?.phases.find(p => p.name === phase);
+            expect([name, phase, found?.onFail !== undefined && (found.maxFails ?? 1) > 1]).toEqual([
+                name,
+                phase,
+                true,
+            ]);
+            expect([name, phase, ticks <= 330]).toEqual([name, phase, true]);
+        }
 });
 
 // A shared module's phase names (a `lastDone(v, 'x')`, a builder's name) are checked against each plan that imports it.

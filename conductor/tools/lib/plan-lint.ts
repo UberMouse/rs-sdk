@@ -147,6 +147,57 @@ export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * What the tries decided on for the plans a route plays cost at most, in ticks, by plan and phase, when the first failure
+ * is a real dead end: the tries after it, at the time the task takes to give up. About 300 is the limit; past it a phase
+ * gets fewer tries.
+ */
+export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    'dk-prep': { 'leave-market': 130, 'strip-staff': 40 },
+    'ew-prep': {
+        'fetch-tools': 30,
+        // an empty shelf is not tried again (lib/on-fail.ts retryStocked)
+        'shop-hammer': 175,
+        'shop-needle-thread': 175,
+        'drop-jug': 80,
+        'drop-pot': 80,
+        'drop-swordfish': 80,
+        'drop-bucket': 80,
+        'to-coal': 130,
+        'mine-coal': 300,
+    },
+    'hammer-prep': { 'shop-hammer': 175 },
+    'knife-prep': { 'shop-knife': 175 },
+    'ks-prep': { 'to-mine': 130 },
+};
+
+/** The plans whose tries became real with the same change and that no route plays: nobody has worked out what they cost. */
+export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
+    'baby-blues-prayer',
+    'big-chompy-bird-hunting',
+    'biohazard',
+    'clock-tower',
+    'demon-slayer',
+    'dragon-slayer',
+    'dwarf-cannon',
+    'fishing-contest',
+    'fremennik-trials',
+    'grand-tree',
+    'hazeel-cult',
+    'lost-city-law-rune',
+    'monks-friend',
+    'murder-mystery',
+    'scorpion-catcher',
+    'sea-slug',
+    'shilo-village',
+    'tourist-trap',
+    'tree-gnome-village',
+    'tribal-totem',
+    'vampire-slayer',
+    'waterfall-armour',
+    'witchs-house',
+]);
+
+/**
  * The phases that ask for more than one failure in a row without saying what one means: `maxFails` counts under 'retry'
  * and 'continue' only, so the first failure ends the plan (lib/plan/runner.ts onFailOf).
  */

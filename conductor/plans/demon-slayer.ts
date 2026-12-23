@@ -81,6 +81,7 @@ export default questSteps(ID, {
                 maxLevelGap: 30,
                 stopOnDialog: true,
             },
+            retryUnhurt: 3,
         }),
         wear('wield', ['^Silverlight$'], [has(SILVERLIGHT), not(armed)]),
         // The Silverlight arrives about 4 ticks after Sir Prysin's dialog closes (p_delay 2 twice): a talk with no dialog

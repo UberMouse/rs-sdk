@@ -85,7 +85,7 @@ export default questSteps(ID, {
             fight('warlord', 'Khazard warlord', [2457, 3302, 14], [orbs.none, orb.none, safeguard], {
                 p: { food: FOOD, maxLevelGap: 80, stopOnDialog: false },
                 until: orbs.some,
-                retry: 4,
+                retryUnhurt: 4,
             }),
             // --- stage 6: the orb to Bolren ---
             talk('give-orb', BOLREN, orb.some, { ch: ['I will find the warlord'] }),

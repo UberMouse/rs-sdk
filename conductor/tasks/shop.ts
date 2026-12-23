@@ -673,7 +673,10 @@ function* walkToKeeper(ctx: Ctx): Op<void> {
     yield* log(`walk to ${keeper.name} (${keeper.x},${keeper.z}) to open the shop: ${r.message}`);
 }
 
-const soldOut = (ctx: Ctx) => ({ fail: ctx.memory.soldOut.map(o => o.failure).join('; ') });
+const soldOut = (ctx: Ctx) => ({
+    fail: ctx.memory.soldOut.map(o => o.failure).join('; '),
+    code: 'sold-out' as const,
+});
 
 export default defineTask({
     name: 'shop',
@@ -688,6 +691,7 @@ export default defineTask({
     ],
     outcomes: {
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
+        'sold-out': 'The shelf had too few of an item: the trades after it were made, then the run failed.',
         'price-stop': 'Done with `minCount` bought: a purchase stopped at its `maxUnitPrice`.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
         overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,

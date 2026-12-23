@@ -292,7 +292,9 @@ A phase that fails `continue` with no fallback phase whose `when` holds leaves n
 climb, a key pickup) that should simply be tried again: its failure stays out of the idle rail, and
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
 `'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
-failure ends the plan. The plan lint refuses that (`TRIES_UNDECIDED` lists the plans not decided on yet).
+failure ends the plan. The plan lint refuses that (`TRIES_UNDECIDED` lists the plans not decided on yet). What the tries of
+a plan that a route plays cost at most is in `TRIES_DECIDED`; a route that takes up one of `TRIES_OFF_ROUTE` needs its tries priced first. `lib/on-fail.ts`
+has the two in between: `retryUnhurt` (a fight: not after a try that ended low on Hitpoints) and `retryStocked` (a shop: not at an empty shelf).
 
 One failure is no count against a phase: a wait for a target that ran out with other players in view (the reason ends
 `; other players were there`, `OTHERS_THERE` in `lib/lost.ts`; `combat`, `pickup` and `thieving` say it). Where it would

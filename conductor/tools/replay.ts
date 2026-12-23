@@ -37,7 +37,7 @@ if (!file || extra.length) {
     process.exit(2);
 }
 
-inTurn('replay');
+await inTurn('replay');
 
 let recording: Recording;
 try {

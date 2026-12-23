@@ -162,7 +162,7 @@ export default questSteps(ID, {
         // (2847,9636/7); Elvarg is out of sight until inside it, so walk first (a travel is not stopped by attacks).
         stage(
             [inLair, not(done)],
-            go('lair-walk', [2852, 9637], posX.lt(2850), { tol: 1 }),
+            go('lair-walk', [2852, 9637], posX.lt(2850), { tol: 1, retryUnhurt: 3 }),
             fight('elvarg', 'Elvarg', [2852, 9637, 30], elvargNear, {
                 skip: 8,
                 p: { ...MELEE, shield: SHIELD, eatBelow: 0.5, ...PROTECT, maxLevelGap: 20 },

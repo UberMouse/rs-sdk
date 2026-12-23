@@ -114,6 +114,7 @@ export default questSteps(ID, {
                 loot: ['Carnillean armour'],
                 maxLevelGap: 60,
             },
+            retryUnhurt: 3,
             until: hasArmour,
         }),
         // --- the valves are set: the raft to the hideout ---

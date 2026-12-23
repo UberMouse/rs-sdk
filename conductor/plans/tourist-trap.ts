@@ -172,7 +172,7 @@ export default questSteps(ID, {
     steps: [
         fight('fight', 'Mercenary Captain', [3270, 3029, 8], [begun, key.none, any(challenged, inCombat)], {
             until: key.some,
-            retry: 4,
+            retryUnhurt: 4,
             p: FIGHT,
         }),
         task('unwield', items, { unequip: ['weapon'] }, [key.some, surface, scimitar, not(all(inCamp, inCombat))], {
@@ -182,7 +182,7 @@ export default questSteps(ID, {
         raw(dialog('dialog', dialogOpen, { onFail: 'continue' })),
         fight('defend', 'Rowdy Guard', [3290, 3025, 20], [inCombat, inCamp], {
             until: not(inCombat),
-            retry: 4,
+            retryUnhurt: 4,
             p: { ...FIGHT, targetRange: 'visible', weapon: 'Mithril scimitar', maxLevelGap: 20 },
         }),
         fight(
@@ -190,7 +190,7 @@ export default questSteps(ID, {
             'Rowdy Guard',
             [3295, 9440, 40],
             [inCombat, under, v => !/settle|mine$/.test(v.last?.phase ?? '')],
-            { until: not(inCombat), retry: 4, p: { ...FIGHT, targetRange: 'visible', maxLevelGap: 20 } },
+            { until: not(inCombat), retryUnhurt: 4, p: { ...FIGHT, targetRange: 'visible', maxLevelGap: 20 } },
         ),
         // --- the finish: Ana in a barrel to the Shantay pass from the south ---
         op('rescue', 'Shantay pass', 'Go-through', [3302, 3113, 2], [ana.some, surface, not(inCamp)], { ch: PICKS }),
