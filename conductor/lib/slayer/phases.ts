@@ -508,7 +508,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     kills: 1,
                     maxTicks: FINISH_MAX_TICKS,
                     handOver: true,
-                    ...prayerParams(s.attack, v),
+                    ...(!s.shoot && prayerParams(s.attack, v)),
                 };
             },
             {
@@ -1046,7 +1046,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             spells: r.walkCasts(v),
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
-            ...prayerParams(s.attack, v),
+            // Shot from behind its fence, nothing hits the bot and no prayer helps a bow.
+            ...(!s.shoot && prayerParams(s.attack, v)),
             ...(s.shoot && {
                 skill: 'Ranged' as const,
                 // No melee style on a bow, and what drops lies behind the fence.

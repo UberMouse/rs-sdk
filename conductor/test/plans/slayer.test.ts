@@ -793,7 +793,7 @@ describe('choosing the phase', () => {
         expect(skill({ Attack: 99, Strength: 99, Defence: 99 })).toBe('Strength');
     });
 
-    test('the protection prayer of the monster style is flicked when the bot has the level and a point; never against specters', () => {
+    test('the protection prayer of the monster style is flicked when the bot has the level and a point', () => {
         const on = { prayer: { points: 40 }, ...TOWER };
         // The set flicks together, protection first; Ultimate Strength needs Prayer 31.
         expect(flick('Bloodveld', on)).toMatchObject({
@@ -804,9 +804,21 @@ describe('choosing the phase', () => {
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 43 } })).toMatchObject({
             prayers: ['Protect from Melee', 'Ultimate Strength'],
         });
-        expect(flick('Aberrant Specters', { ...on, pack: ['Nose peg'] })).not.toHaveProperty('flick');
         expect(flick('Bloodveld', { ...on, prayer: { points: 0 } })).not.toHaveProperty('flick');
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 30 } })).not.toHaveProperty('flick');
+    });
+
+    test('where no protection works the attack prayers are flicked alone: against specters, or under the level of the protection', () => {
+        const both = { flick: 'Ultimate Strength', prayers: ['Ultimate Strength', 'Incredible Reflexes'] };
+        // fought once its two swaps are used up (yield.ts)
+        const counts = { 'skipped:aberrant specters': 2 };
+        const specters = (prayer: Opts['prayer']) =>
+            flick('Aberrant Specters', { ...TOWER, prayer, pack: ['Nose peg'], combat: 124, fish: 17, counts });
+        expect(specters({ points: 1, level: 89 })).toMatchObject(both);
+        expect(specters({ points: 0, level: 89 })).not.toHaveProperty('prayers');
+        expect(specters({ points: 40, level: 33 })).toMatchObject({ prayers: ['Ultimate Strength'] });
+        expect(specters({ points: 40, level: 30 })).not.toHaveProperty('flick');
+        expect(flick('Bloodveld', { ...TOWER, prayer: { points: 40, level: 42 } })).toMatchObject(both);
     });
 
     test('herbs are picked up where they drop, and only there', () => {
@@ -3507,8 +3519,10 @@ describe("monkeys over the zoo's fence", () => {
         ).toBe(false);
     });
 
-    test('at the pen the bow is shot over the fence', () => {
-        const v = view({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 });
+    test('at the pen the bow is shot over the fence, with no prayer', () => {
+        const at: Opts = { ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 };
+        const v = view({ ...at, prayer: { points: 40, level: 89 } });
+        expect(paramsOf(chaeldar, v)).not.toHaveProperty('flick');
         expect(paramsOf(chaeldar, v)).toMatchObject({
             target: 'Monkey',
             skill: 'Ranged',

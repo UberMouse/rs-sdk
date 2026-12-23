@@ -46,6 +46,9 @@ import { ownFight, type TaskGuard } from './interrupts';
 /** The protection prayers: the ones worth flicking against a hit type. */
 export const FLICK_PRAYERS = ['Protect from Melee', 'Protect from Missiles', 'Protect from Magic'] as const;
 
+/** The attack prayers a fight without a protection flicks, the stronger effect first. */
+export const ATTACK_FLICKS = ['Ultimate Strength', 'Incredible Reflexes'] as const;
+
 /** The guard's name. */
 export const PRAYER_FLICK = 'prayer-flick';
 

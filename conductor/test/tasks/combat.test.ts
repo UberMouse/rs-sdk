@@ -376,6 +376,9 @@ describe('combat: fighting', () => {
         expect(await strongChicken(flicked)).toContain('capped at');
         expect(await strongChicken({ ...flicked, foodless: true })).not.toContain('above the limit');
         expect(await strongChicken({ foodless: true })).toContain('capped at');
+        // an attack prayer stops no hit
+        const attack = { prayers: ['Ultimate Strength'], flick: 'Ultimate Strength', foodless: true };
+        expect(await strongChicken(attack)).toContain('capped at');
     });
 
     test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {
@@ -2406,6 +2409,22 @@ describe('combat: prayer flick', () => {
         expect(r.sends.filter(s => s === 'Protect from Melee on')).toHaveLength(1);
         expect(r.sends.at(-1)).toBe('Protect from Melee off');
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(false);
+    });
+
+    test('two attack prayers are flicked together where there is no protection, off and on in one tick', async () => {
+        const set = ['Ultimate Strength', 'Incredible Reflexes'];
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: set, flick: 'Ultimate Strength' },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        const f = flicks(r.sends);
+        expect(f.length).toBeGreaterThanOrEqual(8);
+        // the first may find only one of them on yet
+        expect(f.slice(-4)).toEqual(['off', 'on'].flatMap(verb => set.map(p => `${p} flick ${verb}`)));
+        expect(r.driver.state().prayers.activePrayers.some(Boolean)).toBe(false);
     });
 
     test('without `flick` the prayer is never switched on the schedule', async () => {

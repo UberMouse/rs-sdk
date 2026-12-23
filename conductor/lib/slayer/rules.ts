@@ -5,6 +5,7 @@
 // `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
+import { attackPrayers } from '../attack-prayers';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
@@ -331,10 +332,10 @@ const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
  */
 const THIRD_PRAYER = false;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
-/** The combat params of the prayers a fight runs on: the one place that names them. */
+/** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
-    if (!protection || !flickReady(attack, v)) return {};
+    if (!protection || !flickReady(attack, v)) return attackPrayers(v);
     const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(THIRD_PRAYER ? [INCREDIBLE_REFLEXES] : [])]
         .filter(p => v.level('Prayer') >= p.level)
         .map(p => p.prayer);

@@ -829,15 +829,18 @@ export default questSteps(ID, {
         fight('shades', 'Loar Shadow', SHADES, [hunting, remains.lt(5), shadeSeen], {
             skip: 4,
             p: { loot: [REMAINS], ...SHADE_FIGHT },
+            pray: true,
             until: remains.ge(5),
         }),
         fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), shadeSeen], {
             skip: 4,
             p: { ...SHADE_FIGHT, kills: 1 },
+            pray: true,
         }),
         fight('shade-again', 'Loar Shadow', SHADES, [remainsDue, shadeSeen], {
             skip: 4,
             p: { loot: [REMAINS], ...SHADE_FIGHT, kills: 1 },
+            pray: true,
         }),
         // None in view, or none that could be fought: on to the next street.
         raw(c =>

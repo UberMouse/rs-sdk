@@ -10,7 +10,7 @@ import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
 import { type Intent, IntentSchema, isIntent, tiers } from '../../lib/intents';
-import { FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
+import { ATTACK_FLICKS, FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
@@ -592,10 +592,10 @@ export const Params = z
                     'fight is safe (`out-of-prayer`); with no protection prayer named it fights on without them.',
             ),
         flick: z
-            .enum(FLICK_PRAYERS)
+            .enum([...FLICK_PRAYERS, ...ATTACK_FLICKS])
             .optional()
             .describe(
-                'A protection prayer (also named in `prayers`) to keep up at no prayer-point cost, with every other prayer of `prayers` ' +
+                'A prayer (also named in `prayers`) to keep up at no prayer-point cost: the protection, or an attack prayer where no protection works; with every other prayer of `prayers` ' +
                     `(Ultimate Strength, Incredible Reflexes, ...): all those on are switched off and on again in the same tick every ${FLICK_PERIOD_TICKS} ticks ` +
                     'while the fight and the walking in its area go on, so the drain timer never fires and they are up at every hit. A prayer ' +
                     'on that is not in `prayers` keeps the timer running. The server takes 5 prayer clicks a tick, so a third prayer and ' +
