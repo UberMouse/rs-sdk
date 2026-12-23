@@ -65,6 +65,12 @@ describe('knights-99', () => {
             expect([refill.until!(view(atStall)), refill.until!(view(full))]).toEqual([false, true]);
         });
 
+        test('asks the Baker first after knights that ended at the stall', () => {
+            expect(pick(full, 'knights')).toBe('buy-food');
+            expect(pick(full, 'steal')).toBe('steal');
+            expect(pick(atStall, 'steal')).toBe('refill');
+        });
+
         test('steals nothing at low Hitpoints with nothing to eat', () => {
             expect(pick(full.player({ hp: 9, maxHp: 31 }))).toBe('rest');
             expect(pick(cakes(full.player({ hp: 9, maxHp: 31 }), 1))).toBe('steal');
