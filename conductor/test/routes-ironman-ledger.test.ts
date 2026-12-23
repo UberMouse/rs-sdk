@@ -184,8 +184,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         flow: { 'Law rune': LAW_VISITS[2]!, Coins: -law(2) - BLOCK_ELEMENTALS - 600 },
         run: 'model: the store price curve',
     },
-    // c5time5's coins fell 1,471 from 1 to 80, a Mirror shield among them: nothing is counted on
-    'slayer-99': { flow: { 'Law rune': -slayerUse(13) }, run: C5 },
+    // Coins: what c6fresh1 picked up from Pyrefiends (14,090) is left lying now (lib/slayer/spots.ts SPARE_LOOT_KINDS)
+    'slayer-99': { flow: { Coins: -15_000, 'Law rune': -slayerUse(13) }, run: C5 },
     'rc-runes': {
         flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
         // every elemental the loop casts, bought here whatever the potions left of the earlier visit's

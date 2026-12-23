@@ -8,7 +8,7 @@ import type { OnFailDecision, Phase } from '../plan';
 import type { TaskResult } from '../task';
 import { errMessage } from '../util';
 import type { WalkSpells } from '../../actions/context';
-import { bankRecord, type InFlight, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
+import { ask, bankRecord, type InFlight, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
 import { viewOf } from './view';
 
 /** What a phase run starts from. */
@@ -71,6 +71,7 @@ export async function runPhase(
     };
     run.inFlight = flight;
     try {
+        run.pace.begin(phase.pace && ask(phase, 'pace', () => phase.pace!(viewOf(run, state))));
         const result = await executeTask(
             phase.task,
             executeOptions(
@@ -82,8 +83,10 @@ export async function runPhase(
             ),
         );
         flight.result = result;
+        run.pace.end(result);
         return { phaseRun, result, startTick: state.tick };
     } finally {
+        run.pace.begin(undefined);
         await close(run, phase.name, phaseRun);
     }
 }

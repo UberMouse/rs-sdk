@@ -12,6 +12,8 @@ import { type ShelfMemory, shelfMemory } from '../shelf-memory';
 import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
+import { type PaceMemory, paceMemory } from '../pace';
+import type { PaceStore } from '../pace-record';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
 import { walkOuts } from './walk-out';
@@ -64,6 +66,8 @@ export interface RunPlanOptions {
      * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
      */
     bank?: ReadonlyMap<string, number>;
+    /** Where what the phases' `pace` measured is kept over a restart; without it each run starts anew. */
+    pace?: PaceStore;
     /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
     purse?: PlanView['purse'];
     /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
@@ -168,6 +172,8 @@ export class PlanRun {
     readonly journalSeen: JournalMemory;
     /** The Slayer task as last said in any state the plan or a phase read. */
     readonly slayerSeen: SlayerMemory;
+    /** What the phases with a `pace` measured at their spots for the present Slayer task. */
+    readonly pace: PaceMemory;
     /** Where the bot last stood out of combat, and the last poisoning seen: what a `disengage` run is told. */
     readonly safe = safeSpotTracker();
     /** Escapes made for each phase since a run of it last started (escape.ts). */
@@ -235,7 +241,12 @@ export class PlanRun {
             if (sight.changed) this.journalChanged = true;
             this.emit({ type: 'journal', ...sight });
         });
-        this.slayerSeen = slayerMemory(change => this.emit({ type: 'slayer', ...change }));
+        this.pace = paceMemory(opts.pace?.kept(), record => opts.pace?.write(record));
+        this.slayerSeen = slayerMemory(change => {
+            // The gem only repeats the task there is; anything else said starts or ends one.
+            if (change.event !== 'gem') this.pace.clear();
+            this.emit({ type: 'slayer', ...change });
+        });
         this.first = observe(this, opts.state());
         this.now = opts.now ?? (() => (this.seen ?? this.first).tick * TICK_MS);
         this.startedAt = this.now();
@@ -281,6 +292,7 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);
     run.slayerSeen.observe(s);
+    run.pace.observe(s);
     return s;
 }
 

@@ -4,6 +4,7 @@ import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
+import type { PaceMemory } from '../pace';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
 import type { ShelfMemory } from '../shelf-memory';
@@ -83,6 +84,8 @@ export interface PlanViewContext {
     thefts?: Pick<TheftMemory, 'robbed'>;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
+    /** The crowds found at the spots (`PlanView.outpaced`); none when absent. */
+    pace?: Pick<PaceMemory, 'crowd'>;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
@@ -93,7 +96,7 @@ const NO_PURSE: PlanView['purse'] = { need: 0, keep: 0 };
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
 export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
-    const { def, summaries, last, bank: known, journal: journalSeen, slayer } = ctx;
+    const { def, summaries, last, bank: known, journal: journalSeen, slayer, pace } = ctx;
     const p = s.player;
     /** The previous run ended in one of `statuses` and, when `names` are given, was a run of one of them. */
     const lastWas = (statuses: TaskStatus[], names: string[]) => {
@@ -183,6 +186,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return journalSeen.age(id);
         },
         slayer,
+        outpaced: spec => pace?.crowd(spec.key),
     };
 }
 
@@ -204,6 +208,7 @@ export const viewWith = (
         thefts: run.thefts,
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
+        pace: run.pace,
         counted: run.counted,
         ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,

@@ -76,7 +76,7 @@ import {
 } from './lib/run-cli';
 import { runScreenshot, screenshotsPending, settleScreenshots } from './lib/screenshot';
 import { eatLineOf, type TaskDef, type TaskResult } from './lib/task';
-import { errMessage, fileStamp } from './lib/util';
+import { errMessage, fileStamp, totalXp } from './lib/util';
 import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
@@ -85,6 +85,7 @@ import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
+import { paceRecordPath, paceStore } from './lib/pace-record';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
@@ -786,6 +787,18 @@ let keptBank: ReadonlyMap<string, number> | null = null;
 /** The bank of some process before, which may have changed since (BankRecorder.old). */
 let oldBank: ReadonlyMap<string, number> | null = null;
 
+/** Where a plan keeps what it measured of a crowded spot (lib/pace-record.ts). */
+const paceKept = (sdk: BotSDK) =>
+    paceStore({
+        path: paceRecordPath(botName),
+        server: env.server ?? '',
+        xp: () => {
+            const s = sdk.getState();
+            return s && s.skills.length > 0 ? totalXp(s) : undefined;
+        },
+        warn,
+    });
+
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
 
@@ -913,6 +926,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
                 file: job.plan.path,
                 runStart,
+                pace: paceKept(sdk),
                 stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1074,6 +1088,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 ...(lr.handover && { handover: lr.handover }),
                 ...(loaded && { file: loaded.path }),
                 runStart,
+                pace: paceKept(sdk),
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,

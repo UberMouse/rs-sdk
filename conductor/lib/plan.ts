@@ -11,6 +11,7 @@ import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
+import type { Crowd, PaceSpec } from './pace';
 import type { QuestProgress } from './quests';
 import type { ShelfSeen } from './shelf-memory';
 import type { StallOwner } from './theft-memory';
@@ -133,6 +134,11 @@ export interface PlanView {
      * `left` is the number said, not counted down by kills: the completion message is what ends a task.
      */
     slayer: SlayerTask | null | undefined;
+    /**
+     * Why other players make a spot hopeless, by what the runs of phases with a `pace` measured there (lib/pace.ts), or undefined.
+     * Kept over a restart of the process and, for CROWD_KEPT_MS, over the end of the Slayer task it was found on.
+     */
+    outpaced(spec: PaceSpec): Crowd | undefined;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */
@@ -167,6 +173,8 @@ export interface Phase {
     counts?: (r: EndedRun, v: PlanView) => string[];
     /** Whether the phase may start; default always. */
     when?: Predicate;
+    /** What the phase's work at one spot should pay, measured while it runs there for `PlanView.outpaced`; asked as a run starts. */
+    pace?: (v: PlanView) => PaceSpec | undefined;
     /** Ends the phase `done`, checked at every tick of it; a phase whose `until` holds is not started. */
     until?: Predicate;
     /**
@@ -256,6 +264,7 @@ export type PhaseOptions = Partial<
         | 'carry'
         | 'leftOut'
         | 'spells'
+        | 'pace'
     >
 >;
 
