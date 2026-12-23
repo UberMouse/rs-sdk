@@ -220,6 +220,9 @@ export default questSteps(ID, {
             { x: 2658, z: 3316 },
             [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
             [begun(ID), west, sickleLost, '!Silver bar'],
+            undefined,
+            // one on the shelf, one back in 1,000 ticks
+            { patience: 1_050 },
         ),
         go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], { tol: 2, p: { met: DUNGEON_MET } }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.

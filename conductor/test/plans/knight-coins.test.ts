@@ -85,6 +85,7 @@ const carrying = (o: { bank: number; coins: number; bread?: number; looks?: numb
         ...view({ ...o, food: 5 }),
         coins: o.coins,
         free: o.free ?? 1,
+        robbed: () => false,
         bank: (n: string) => ({ Coins: o.bank, Bread: o.bread ?? 0 })[n] ?? 0,
         runs: (n: string) => (n === 'bread' ? (o.looks ?? 0) : 0),
     }) as unknown as PlanView;

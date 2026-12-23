@@ -18,6 +18,8 @@ export interface Want {
     /** Coins a unit is budgeted at, above the shop's price. */
     price: number;
     stackable?: boolean;
+    /** Fewer than this are waited for at an empty shelf (the shop task's patience); default none: what is there will do. */
+    least?: number;
     /** A ground tile to walk by first, for a shop upstairs that a walk from far off does not find. */
     via?: { x: number; z: number };
 }
@@ -82,7 +84,7 @@ export function stockPlan(
                             {
                                 item: w.item,
                                 count: Math.max(1, Math.min(short(v, w), w.stock, w.stackable ? Infinity : v.free)),
-                                minCount: 0,
+                                minCount: Math.min(w.least ?? 0, Math.max(1, short(v, w))),
                             },
                         ],
                     }),

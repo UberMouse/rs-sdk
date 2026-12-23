@@ -52,6 +52,11 @@ export interface ActionContext {
      */
     noteBank?(note: BankNote): void;
     /**
+     * This market owner still knows the account stole from his stall (lib/theft-memory.ts): spoken to he sets the guards on
+     * it, so openShop does not open his shop. Absent where nothing keeps the thefts.
+     */
+    robbed?(owner: string): boolean;
+    /**
      * Item actions the run does on the way: walkTo steps the queue on every tick of its legs, and the bank task works
      * what is left before it opens the bank. Absent when the run carries none (a plan phase's `carry`).
      */

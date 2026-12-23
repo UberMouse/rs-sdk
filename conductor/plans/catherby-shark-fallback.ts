@@ -1,7 +1,7 @@
 // Catherby: buy a harpoon (Harry) -> harpoon tuna/swordfish -> cook at the Catherby range -> bank at Catherby.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, upTo, walk, SCARCE } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
@@ -51,6 +51,7 @@ export default definePlan({
             one('Harpoon'),
             v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100,
             { obtains: ['Harpoon'] },
+            SCARCE,
         ),
         bankAt(
             'bank-cooked',

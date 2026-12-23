@@ -70,10 +70,15 @@ describe('waterfall-rush begun again', () => {
     });
 });
 
+type Shelves = Parameters<typeof planView>[1]['shelves'];
 const next = (
     held: Record<string, number>,
     where: { x: number; z: number },
-    { runs = {}, counts = {} }: { runs?: Record<string, number>; counts?: Record<string, number> } = {},
+    {
+        runs = {},
+        counts = {},
+        shelves,
+    }: { runs?: Record<string, number>; counts?: Record<string, number>; shelves?: Shelves } = {},
 ) => {
     const w = Object.entries(held).reduce(
         (sum, [name, n], i) => sum.inv(name, n, { id: 10 + i }),
@@ -84,6 +89,7 @@ const next = (
         summaries: new Map(waterfallRush.phases.map(p => [p.name, { runs: runs[p.name!] ?? 0 }])),
         last: null,
         bank: null,
+        ...(shelves && { shelves }),
         journal: { text: () => BOOK, age: () => 1 },
         slayer: undefined,
         counted: new Map(Object.entries(counts)),
@@ -171,6 +177,8 @@ describe('waterfall-rush after a death', () => {
 describe('waterfall-rush at an empty rune shelf', () => {
     const SHOP = { x: 3012, z: 3259 };
     const fresh = { Rope: 1, 'Air rune': 6, 'Water rune': 6, 'Earth rune': 4 };
+    /** Betty's shelf as the try before found it: seen once there was one. */
+    const EMPTY = { seen: () => ({ count: 0, ago: 5 }) };
     const at = (coins: number, held: Record<string, number>, runs: Record<string, number>) => {
         const w = Object.entries({ ...fresh, ...held, Coins: coins }).reduce(
             (sum, [name, n], i) => (n > 0 ? sum.inv(name, n, { id: 10 + i }) : sum),
@@ -181,6 +189,7 @@ describe('waterfall-rush at an empty rune shelf', () => {
             summaries: new Map(waterfallRush.phases.map(p => [p.name, { runs: runs[p.name!] ?? 0 }])),
             last: null,
             bank: null,
+            ...(runs['buy-runes'] && { shelves: EMPTY }),
             journal: { text: () => undefined, age: () => undefined },
             slayer: undefined,
             counted: new Map(),
@@ -218,7 +227,8 @@ describe('waterfall-rush at an empty rune shelf', () => {
 
     test('after a death the same: no walk back to Lumbridge for the higher price', () => {
         const runs = { 'again-bank': 1, 'again-runes': 1 };
-        expect(next({ Coins: 30, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-rune-coins');
-        expect(next({ Coins: 293, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-runes');
+        const shelves = EMPTY;
+        expect(next({ Coins: 30, Rope: 1, 'Air rune': 6 }, SHOP, { runs, shelves })).toBe('again-rune-coins');
+        expect(next({ Coins: 293, Rope: 1, 'Air rune': 6 }, SHOP, { runs, shelves })).toBe('again-runes');
     });
 });

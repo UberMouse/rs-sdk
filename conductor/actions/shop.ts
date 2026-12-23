@@ -58,7 +58,7 @@ const CANT_SELL = /can't sell this item/i;
 
 export type OpenShopResult =
     | { ok: true; message: string }
-    | Failure<'npc-not-found' | 'no-trade-option' | 'cant-reach' | 'send-failed' | 'timeout'>;
+    | Failure<'npc-not-found' | 'owner-robbed' | 'no-trade-option' | 'cant-reach' | 'send-failed' | 'timeout'>;
 export type CloseShopResult = CloseModalResult;
 
 type TradeFailure = 'invalid-amount' | 'shop-not-open' | 'item-not-found' | 'partial-fill' | 'send-failed' | 'timeout';
@@ -68,6 +68,9 @@ export type BuyResult =
 export type SellResult =
     | { ok: true; amountSold: number; message: string }
     | (Failure<TradeFailure | 'rejected'> & { amountSold: number });
+
+/** Why a robbed stall owner's shop stays shut (ActionContext.robbed). */
+export const robbedText = (owner: string) => `${owner} remembers a theft from his stall and would call the guards`;
 
 /** A trade target as a message names it: an item by name, a pattern or name as written. */
 const targetLabel = (target: RegExp | string | { name: string }) =>
@@ -121,6 +124,7 @@ export function* openShop(
             message: target === undefined ? 'No nearby NPC with a Trade option' : `Shopkeeper not found: ${target}`,
         };
     }
+    if (ctx.robbed?.(npc.name)) return { ok: false, reason: 'owner-robbed', message: robbedText(npc.name) };
     const tradeOption = npc.optionsWithIndex.find(o => trade.test(o.text));
     if (!tradeOption) return { ok: false, reason: 'no-trade-option', message: 'No trade option on NPC' };
 

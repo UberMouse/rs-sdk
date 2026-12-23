@@ -11,6 +11,7 @@ import plan, {
     MORTTON_COINS,
     setsLeft,
     TRIP_SETS,
+    setCoins,
     tripSets,
     XP_PER_SET,
 } from '../../plans/mortton-temple';
@@ -38,6 +39,8 @@ interface Setup {
     runs?: Record<string, number>;
     last?: { phase: string; status: string };
     xp?: number;
+    /** What the builders' shelf last held of each line; not seen when absent. */
+    shelf?: number;
 }
 const TOWN = [3490, 3290] as const;
 const view = (s: Setup = {}): PlanView => {
@@ -51,6 +54,7 @@ const view = (s: Setup = {}): PlanView => {
         worn,
         bank: bank ? countOf(bank) : () => undefined,
         coins: pack.Coins ?? 0,
+        shelf: () => (s.shelf === undefined ? undefined : { count: s.shelf, ago: 5 }),
         quest: () => (done ? 'done' : 'started'),
         questStarted: () => !done,
         questDone: () => done,
@@ -294,12 +298,10 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(counts({ 'Swamp paste': 4, 'Limestone brick': 3 })).toEqual([]);
         expect(counts({ 'Swamp paste': 5, 'Limestone brick': 3 })).toEqual(['stocked']);
         const params = phaseOf('supplies').params as (v: PlanView) => {
-            buy: { item: string; count: number; minCount: number; maxUnitPrice: number }[];
+            buy: { item: string; count: number; minCount: number }[];
         };
-        for (const b of params(view(s)).buy) {
-            expect(b.minCount).toBe(0); // the price paid is checked only with it
-            expect(b.maxUnitPrice).toBeGreaterThan(0);
-        }
+        // at any price: a set is worth what an empty shelf asks
+        for (const b of params(view(s)).buy) expect(b).toEqual({ item: b.item, count: b.count, minCount: 0 });
         const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
         expect(full).toEqual(['Limestone brick', 'Swamp paste']);
     });
@@ -461,6 +463,15 @@ describe('mortton-temple: the training', () => {
         expect(tripSets(view({ ...base, xp: MAX_XP - 2 * XP_PER_SET }))).toBe(2);
         expect(tripSets(view({ ...base, pack: { ...holy, Coins: 900 } }))).toBe(3);
         expect(setsLeft(view({ ...base, xp: MAX_XP }))).toBe(0);
+    });
+    test('at a shelf others emptied the coins are for what a set costs there', () => {
+        const base = { ...after, pack: holy };
+        expect(setCoins(view(base))).toBe(300);
+        expect(setCoins(view({ ...base, shelf: 940 }))).toBeGreaterThan(300);
+        const dear = setCoins(view({ ...base, shelf: 0 }));
+        expect(dear).toBeGreaterThan(1_000);
+        expect(dear).toBeLessThan(1_100);
+        expect(tripSets(view({ ...base, shelf: 0, pack: { ...holy, Coins: 3 * dear } }))).toBe(3);
     });
     test('is over at Crafting 99, however it was trained', () => {
         expect(plan.until?.(view({ ...after, xp: MAX_XP }))).toBe(true);

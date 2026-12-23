@@ -67,5 +67,6 @@ export const watchBank = (d: Driver, memory: BankMemory): Driver => ({
         memory.note(note);
         d.noteBank?.(note);
     },
+    robbed: owner => d.robbed?.(owner) ?? false,
     now: () => d.now(),
 });
