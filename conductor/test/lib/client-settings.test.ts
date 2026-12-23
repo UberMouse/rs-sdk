@@ -1,8 +1,15 @@
 // The lite client's two settings that change a run's ticks (lib/client-settings.ts): the tools' defaults, the warning of a
 // run without them, and the refusal of a route.
 import { describe, expect, test } from 'bun:test';
-import { clientEnv, clientWarning, pairsPrayers, playedAs, routeClientRefusal } from '../../lib/client-settings';
-import { clientRefusal, defineRoute } from '../../lib/route';
+import {
+    clientEnv,
+    clientWarning,
+    pairsPrayers,
+    playedAs,
+    routeClientRefusal,
+    routeGatewayRefusal,
+} from '../../lib/client-settings';
+import { defineRoute, startRefusal } from '../../lib/route';
 
 const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1' };
 const LOGIN = "[lite-runner] 'w1' logged into localhost:8888, state published at";
@@ -63,7 +70,9 @@ describe('a route with such a client', () => {
 
     test('its RESULT is a failed route that ran no leg, with the settings in it', () => {
         const route = defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', until: () => true }] } as never);
-        expect(clientRefusal(route, 'w1', 'why', { tickEnd: false, prayersPaired: false })).toMatchObject({
+        expect(
+            startRefusal('client-settings', route, 'w1', 'why', { tickEnd: false, prayersPaired: false }),
+        ).toMatchObject({
             task: 'route:r',
             status: 'failed',
             tickEnd: false,
@@ -71,5 +80,23 @@ describe('a route with such a client', () => {
             stop: { kind: 'client-settings', leg: null, reason: 'why' },
             legs: [],
         });
+    });
+});
+
+describe("a route's gateway", () => {
+    const FAR = 'wss://game.example/gateway';
+    test('is refused when the server and it are both elsewhere, naming the line, its file and the option', () => {
+        const why = routeGatewayRefusal('game.example', FAR, 'w1')!;
+        for (const s of ['game.example', FAR, 'GATEWAY_URL=', 'bots/w1/bot.env', '--any-gateway'])
+            expect(why).toContain(s);
+        // a name that only begins like this machine's
+        expect(routeGatewayRefusal('localhost.example', 'wss://localhost.example/gateway', 'w1')).toBeDefined();
+    });
+
+    test('is not with either on this machine', () => {
+        for (const gateway of ['ws://localhost:7780', 'ws://127.0.0.1:7780', 'ws://[::1]:7780'])
+            expect(routeGatewayRefusal('game.example', gateway, 'w1')).toBeUndefined();
+        for (const server of [undefined, 'localhost', 'localhost:8888', '127.0.0.1:8888'])
+            expect(routeGatewayRefusal(server, FAR, 'w1')).toBeUndefined();
     });
 });

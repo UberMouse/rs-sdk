@@ -253,6 +253,17 @@ describe('pickup: failed pickups', () => {
     });
 });
 
+describe('pickup: company', () => {
+    test('a spawn others take five times running is no failure', async () => {
+        const r = await simulate(pickup, {
+            params: PARAMS,
+            timeline: spawn.series(80, (w, i) => (i >= 64 ? taken(inside.tick(i)) : i % 12 >= 6 ? inside.tick(i) : w)),
+        });
+        expect(r.result.reason).toBe('finish: holding every requested item');
+        expect(logged(r).filter(l => l.includes('taken by someone else'))).toHaveLength(5);
+    });
+});
+
 describe('pickup: nothing to pick up', () => {
     test('fails after maxWaitTicks with no item, logging the wait once', async () => {
         const r = await simulate(pickup, { params: { ...PARAMS, maxWaitTicks: 25 }, timeline: inside.series(1) });

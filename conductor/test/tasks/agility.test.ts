@@ -182,6 +182,16 @@ describe('agility: failures and falls', () => {
         expect(r.driver.state().tick).toBeGreaterThanOrEqual(5 * 3);
     });
 
+    test('an obstacle another player is on is waited for, however many times it says so', async () => {
+        const r = await simulate(agility, {
+            timeline: startAt(course, START).series(400),
+            react: () => s => world(s).tick(s.tick).message('The pipe is being used').build(),
+            stops: [{ kind: 'ticks', ticks: 60 }],
+        });
+        expect(r.result.reason).toBe('reached 60 ticks');
+        expect(r.sends.length).toBeGreaterThan(8);
+    });
+
     test('an obstacle that does nothing times out, six in a row fail the run', async () => {
         const r = await simulate(agility, { timeline: startAt(course, START).series(1) });
         expect(r.result.status).toBe('failed');

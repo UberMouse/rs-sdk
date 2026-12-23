@@ -6,9 +6,11 @@ import { log, type Op } from '../core/op';
 import { type Area, inArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from './area';
 import { type AreaWatch, areaWatchReport, newAreaWatch, outsideSighting } from './area-watch';
 import { underAttackGuard } from './interrupts';
+import { gainedOne, lostOne } from './lost';
 import { waitForRespawn } from './respawn';
 import type { FailStreak, PhraseStreak } from './streak';
 import type { Outcome, Step, TaskContext } from './task';
+import { chebyshev } from './util';
 
 export interface GatherMemory extends BeatMemory {
     /** The tick the bot first found nothing to work, until it finds something again. */
@@ -27,6 +29,8 @@ export interface GatherSpec<P extends Params> {
     step: string;
     /** A loc the bot could take now, wherever it stands (a stump or a mined-out rock is not one). */
     isTarget(params: P): (loc: NearbyLoc) => boolean;
+    /** Which target is next (default the nearest). */
+    choose?(ctx: Ctx<P>): NearbyLoc | undefined;
     /** What the log and the failure call it, and how long with none before the run fails. */
     target(params: P): string;
     giveUpTicks(params: P): number;
@@ -48,27 +52,54 @@ export interface GatherSpec<P extends Params> {
 /** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
 const STEP_TIMEOUT_MS = 300_000;
 
-/** Ends an attempt: a success clears the streak, a failure is logged and counted. */
-export function* counted(
-    ctx: Parameters<PhraseStreak['miss']>[0],
+/**
+ * Ends an attempt: a success clears the streak, a failure is logged and counted. `lost` is the reason that says somebody
+ * else took the target: that counts by lib/lost.ts alone.
+ */
+export function* counted<P extends Params>(
+    ctx: Ctx<P>,
     streak: PhraseStreak,
     verb: string,
-    r: { ok: true } | { ok: false; message: string },
+    r: { ok: true } | { ok: false; reason: string; message: string },
+    lost?: string,
 ): Op<Outcome> {
-    if (r.ok) return streak.clear(ctx);
+    if (r.ok) {
+        gainedOne(ctx);
+        return streak.clear(ctx);
+    }
     yield* log(`${verb} failed: ${r.message}`);
-    return streak.miss(ctx, r.message);
+    return r.reason === lost ? lostOne(ctx, r.message) : streak.miss(ctx, r.message);
 }
 
 const targetsIn = (locs: readonly NearbyLoc[], isTarget: (loc: NearbyLoc) => boolean, area: Area | undefined) =>
     locs.filter(l => isTarget(l) && inArea(area, l));
 
-/** The nearest of `locs` that is a target inside the area: the one a gathering task takes. */
+/** The nearest target inside the area: the one a gathering task takes. */
 export const nearestTarget = (
-    locs: readonly NearbyLoc[],
+    s: BotWorldState,
     isTarget: (loc: NearbyLoc) => boolean,
     area: Area | undefined,
-): NearbyLoc | undefined => targetsIn(locs, isTarget, area).sort((a, b) => a.distance - b.distance)[0];
+): NearbyLoc | undefined => targetsIn(s.nearbyLocs, isTarget, area).sort((a, b) => a.distance - b.distance)[0];
+
+/** Targets lost in a row (`lost`) after which the bot is in step with another that goes the same round, and leaves it. */
+const IN_STEP_LOSSES = 2;
+
+/**
+ * The target for one that only the first to finish gains (a rock): the nearest with no other player beside it, and
+ * after IN_STEP_LOSSES lost in a row the free one furthest from the others. With somebody at each, the nearest.
+ */
+export const uncontestedTarget = (
+    s: BotWorldState,
+    isTarget: (loc: NearbyLoc) => boolean,
+    area: Area | undefined,
+    lost: number,
+): NearbyLoc | undefined => {
+    const toOthers = (l: NearbyLoc) => Math.min(...s.nearbyPlayers.map(p => chebyshev(p, l)));
+    const free = targetsIn(s.nearbyLocs, isTarget, area).filter(l => toOthers(l) > 1);
+    if (free.length === 0) return nearestTarget(s, isTarget, area);
+    const inStep = s.nearbyPlayers.length > 0 && lost >= IN_STEP_LOSSES;
+    return free.sort((a, b) => (inStep ? toOthers(b) - toOthers(a) : 0) || a.distance - b.distance)[0];
+};
 
 /** The fields of a gathering task's `defineTask`, and its steps after the ones that handle a full inventory. */
 export function gathering<P extends Params>(spec: GatherSpec<P>) {
@@ -94,11 +125,13 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         name: spec.step,
         when: () => true,
         *run(ctx) {
-            const nearest = nearestTarget(ctx.state().nearbyLocs, spec.isTarget(ctx.params), ctx.params.area);
-            if (spec.before) yield* spec.before(ctx, nearest);
-            if (!nearest) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
+            const target = spec.choose
+                ? spec.choose(ctx)
+                : nearestTarget(ctx.state(), spec.isTarget(ctx.params), ctx.params.area);
+            if (spec.before) yield* spec.before(ctx, target);
+            if (!target) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
             ctx.memory.noneSinceTick = null;
-            return yield* spec.take(ctx, nearest);
+            return yield* spec.take(ctx, target);
         },
     };
     return {

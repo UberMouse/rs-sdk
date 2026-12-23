@@ -106,16 +106,16 @@ describe('parseRunArgs', () => {
         ],
         [
             ['bot1', 'woodcutting', '--retry'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--retry'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [['bot1', '--route', 'r', '--check', '--retry'], '--retry runs a leg; --check acts on nothing'],
         [
             ['bot1', '--plan', 'p.ts', '--shadow'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [['bot1', '--route', 'r', '--shadow'], '--shadow needs --journal <abs path>'],
         [
@@ -197,19 +197,19 @@ describe('parseRunArgs --route', () => {
         [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
         [
             ['bot1', 'woodcutting', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--check'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--check'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
@@ -473,10 +473,14 @@ describe('a plan whose phases run on openLiveRun', () => {
         expect(recorded({}, { tickEnd: true })).toEqual([true, undefined]);
     });
 
-    test('--any-client goes with --route only', () => {
-        expect(parseRunArgs(['b', '--route', 'r', '--any-client']).args.anyClient).toBe(true);
-        expect(parseRunArgs(['b', '--route', 'r']).args.anyClient).toBeUndefined();
-        expect(parseRunArgs(['b', 'chop', '--any-client']).error).toContain('--any-client');
+    test.each([
+        ['--any-client', 'anyClient'],
+        ['--any-gateway', 'anyGateway'],
+        ['--any-xp-rate', 'anyXpRate'],
+    ] as const)('%s goes with --route only', (flag, key) => {
+        expect(parseRunArgs(['b', '--route', 'r', flag]).args[key]).toBe(true);
+        expect(parseRunArgs(['b', '--route', 'r']).args[key]).toBeUndefined();
+        expect(parseRunArgs(['b', 'chop', flag]).error).toContain(flag);
     });
 
     test('two runs of one task opened in the same millisecond get their own logs', () => {

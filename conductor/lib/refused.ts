@@ -4,6 +4,7 @@
 // (a failed pickpocket, a fishing cast, a depleted rock, "I'm already under attack!", which clears by itself) never do.
 import type { BotWorldState } from '../../sdk/types';
 import { messageCursor, systemMessagesSince, systemOnly } from '../actions/messages';
+import { LOST_GIVE_UP_TICKS } from './lost';
 import { totalXp } from './util';
 
 /** Arrivals of one refusal, with nothing gained or spent between them, that end the run. */
@@ -12,6 +13,8 @@ export const REFUSED_LIMIT = 20;
 /** The server's wordings for "that action did nothing": no route, not allowed, someone else's, locked, missing a need. */
 const REFUSAL =
     /\bcan'?t\b|\bcannot\b|no reason to|haven't any reason|you don't need to|someone else is|another player is|\blocked\b|doesn't seem to open|won't open|you need (a|an|to|level)\b|you have not earned|too full|nothing interesting happens/i;
+/** Somebody else has it: no fault of the bot's until it has lasted LOST_GIVE_UP_TICKS (lib/lost.ts). */
+const TAKEN = /someone else is|another player is/i;
 /** A refusal by its words that clears by itself: a click during a stun. */
 const PASSING = /stunned/i;
 
@@ -32,7 +35,7 @@ export function refusedRail(initial: BotWorldState, limit = REFUSED_LIMIT) {
     let cursor = messageCursor(initial);
     let tick = initial.tick;
     let mark = gained(initial);
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { times: number; since: number }>();
     return (s: BotWorldState): Refused | null => {
         // A client restart counts ticks and message revisions afresh.
         if (s.tick < tick) {
@@ -50,9 +53,11 @@ export function refusedRail(initial: BotWorldState, limit = REFUSED_LIMIT) {
         cursor = Math.max(cursor, messageCursor(systemOnly(s)));
         for (const { text } of fresh) {
             if (!isRefusal(text)) continue;
-            const times = (counts.get(text) ?? 0) + 1;
-            counts.set(text, times);
-            if (times >= limit) return { message: text, times };
+            const c = counts.get(text) ?? { times: 0, since: s.tick };
+            c.times++;
+            counts.set(text, c);
+            if (c.times >= limit && (!TAKEN.test(text) || s.tick - c.since >= LOST_GIVE_UP_TICKS))
+                return { message: text, times: c.times };
         }
         return null;
     };

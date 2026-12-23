@@ -54,6 +54,30 @@ export function routeClientRefusal(m: ClientMode, bot: string): string | undefin
     );
 }
 
+const LOCAL_HOST = /^(localhost|127(\.\d+){3}|\[::1\])$/;
+/** Whether `where` (a URL, or a host with or without a port) is on this machine. */
+function isLocal(where: string): boolean {
+    try {
+        return LOCAL_HOST.test(new URL(where.includes('://') ? where : `ws://${where}`).hostname);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Why a route does not start on `server` (bot.env's SERVER) through the gateway at `gatewayUrl`: with both elsewhere a
+ * state and the click it leads to make three trips over the line in place of two, which costs up to a tick on every
+ * click (docs/tick-transfer.md). Undefined when either is on this machine.
+ */
+export function routeGatewayRefusal(server: string | undefined, gatewayUrl: string, bot: string): string | undefined {
+    if (!server || isLocal(server) || isLocal(gatewayUrl)) return undefined;
+    return (
+        `the server is ${server} and the gateway ${gatewayUrl}, not on this machine, so every click may cost a tick more: ` +
+        `run a gateway here, put its address in bots/${bot}/bot.env ("GATEWAY_URL=ws://localhost:7780") and restart the client, ` +
+        'or go on as it is with --any-gateway'
+    );
+}
+
 /** How a recorded run's client played, for telling runs apart: `old` published late, `unpaired` sent each prayer click by itself. */
 export const playedAs = (r: ClientMode): 'old' | 'tick-end' | 'unpaired' =>
     !r.tickEnd ? 'old' : r.prayersPaired === false ? 'unpaired' : 'tick-end';

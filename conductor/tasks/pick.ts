@@ -11,20 +11,12 @@ import { countItems, exactName, ticksToSeconds } from '../lib/util';
 const NO_LOC_GIVE_UP_TICKS = 100;
 /** Consecutive failed picks (timeouts, refused sends) before the task fails. */
 const PICK_FAIL_LIMIT = 8;
-/** Consecutive picks that ended with the plant gone and nothing gained (another picker, a click that never ran). */
-const GONE_FAIL_LIMIT = 20;
 // Nothing changes while a pick times out: PICK_WAIT_TICKS each.
 const PICK_FAILS = failStreak({
     name: 'pickFails',
     limit: PICK_FAIL_LIMIT,
     worstTicks: PICK_WAIT_TICKS,
     what: 'picks',
-});
-// A pick that ends with the plant gone waited at most PICK_WAIT_TICKS.
-const GONE_FAILS = failStreak({
-    name: 'goneFails',
-    limit: GONE_FAIL_LIMIT,
-    worstTicks: PICK_WAIT_TICKS,
 });
 
 const Params = z.object({
@@ -69,15 +61,10 @@ const plants = gathering<PickParams>({
     giveUpTicks: () => NO_LOC_GIVE_UP_TICKS,
     waitLabel: 'respawn',
     maxGiveUpTicks: NO_LOC_GIVE_UP_TICKS,
-    streaks: [PICK_FAILS, GONE_FAILS],
+    streaks: [PICK_FAILS],
     *take(ctx, plant) {
         const picked = yield* pick(ctx, plant, exactName(ctx.params.item));
-        if (!picked.ok && picked.reason === 'gone') {
-            PICK_FAILS.clear(ctx);
-            return GONE_FAILS.missWith(ctx, `${GONE_FAIL_LIMIT} plants in a row vanished before they were picked`);
-        }
-        GONE_FAILS.clear(ctx);
-        return yield* counted(ctx, PICK_FAILS, 'pick', picked);
+        return yield* counted(ctx, PICK_FAILS, 'pick', picked, 'gone');
     },
 });
 

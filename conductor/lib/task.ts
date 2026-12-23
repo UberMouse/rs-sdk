@@ -65,6 +65,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
     previousPos: { x: number; z: number } | null;
     /** The guards the task turned off for this run (GuardRun.allowed; the engine sets it). */
     allowed?: readonly string[];
+    /** The run may walk into the Wilderness (GuardRun.entersWilderness; the engine sets it). */
+    entersWilderness?: boolean;
     /** Where the walkTo op gets its routes (ActionContext); unset, the SDK's collision data. */
     readonly pathfinder?: Pathfinder;
     /** Where the walkTo op plans its way (ActionContext); unset, the world index's. */
@@ -172,8 +174,10 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     /**
      * The Wilderness guard ends a run in the Wilderness. A task whose work is there (the Wilderness agility
      * course) opts out of it, per its params; every other task keeps the guard. `death` still ends the run.
+     * Such a run has auto-retaliate off from its first action to its end (playerFightGuard); not one that answers
+     * `'leaves'`: it may be found there but never goes in.
      */
-    allowWilderness?(params: z.infer<S>): boolean;
+    allowWilderness?(params: z.infer<S>): boolean | 'leaves';
     /** The run works with auto-retaliate off and sets it back itself: the guard that turns it on again stands back. */
     retaliatesOff?(params: z.infer<S>): boolean;
     /**

@@ -5,6 +5,7 @@ import type { BotAction, BotWorldState } from '../../sdk/types';
 
 import type { Act, QuestFacts, Raise, Step, Way } from '../../wiki/world/quest-facts/types';
 import { prayerIndex, PRAYERS } from '../actions/prayer';
+import { RETALIATE_OFF, RETALIATE_ON } from '../actions/retaliate';
 import { TELEPORTS, type TeleportName } from '../actions/teleport';
 import { type Account, accountOf, meetsToken } from '../lib/account';
 import { nearestBank } from '../lib/banks';
@@ -247,6 +248,7 @@ export class Game {
     private waiting: Did | null = null;
     /** The open dialog is a question. */
     private asked = false;
+    private retaliates = true;
     /** Experience of runs that came to no level: it only shows that some was gained. */
     private xp = 0;
     /** The run has more of the same to do: run it again a tick later. */
@@ -1338,7 +1340,7 @@ export class Game {
             respawnCount: this.deaths,
             combat: { inCombat, targetIndex: -1, targetType: 'none', lastDamageTick: Math.max(-1, hit) },
         };
-        s.autoRetaliateEnabled = true;
+        s.autoRetaliateEnabled = this.retaliates;
         s.nearbyNpcs = this.around().map((n, index) => {
             const at = this.stands(n);
             const offered = optionsOf(npcs.get(n.npc));
@@ -1439,9 +1441,11 @@ export class Game {
             };
         });
     }
-    /** What a send of the engine's guards does: an eat, a dialog clicked away. */
+    /** What a send of the engine's guards does: an eat, auto-retaliate set, a dialog clicked away. */
     sent(a: BotAction): void {
         if (a.type === 'useInventoryItem') this.eat();
+        else if (a.type === 'clickComponent' && (a.componentId === RETALIATE_ON || a.componentId === RETALIATE_OFF))
+            this.retaliates = a.componentId === RETALIATE_ON;
         else if (this.shows === 'dialog' && !this.asked) this.shows = null;
     }
 }

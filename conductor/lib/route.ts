@@ -23,6 +23,7 @@ import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { IronmanWatch } from './ironman-status';
+import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
 import { type LegSources, needsLost, waitsFor } from './route-needs';
@@ -329,6 +330,10 @@ export type RouteStopKind =
     | 'ironman-lost'
     // the game client runs without a setting the route is timed with (lib/client-settings.ts): nothing ran
     | 'client-settings'
+    // a server elsewhere is played through a gateway that is not on this machine (lib/client-settings.ts): nothing ran
+    | 'gateway'
+    // the server pays XP at another rate than the plans count on (RouteDeps.xpRate): for good, like ironman-lost
+    | 'xp-rate'
     // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
     | 'shadow-leg'
     // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
@@ -571,6 +576,8 @@ export interface RouteDeps extends TickRate {
     fingerprintOf?(spec: LegSpec): string;
     /** The account's Iron Man status, asked for at the start and after each leg: lost, the route stops. None: not checked. */
     ironman?: IronmanWatch;
+    /** The server's XP rate as the first drops show it: another than the plans count on ends the leg and the route. */
+    xpRate?: XpRateWatch;
     /** `--retry`: a leg the ledger blocks runs, its count reset to 0. */
     retry?: boolean;
     /**
@@ -600,6 +607,9 @@ export interface RouteDeps extends TickRate {
      */
     saveBefore?(leg: string, index: number): void | Promise<void>;
 }
+
+/** The ends no leg caused and no new start mends (a gateway: only an edit of bot.env does): nothing is played on. */
+export const ENDS_FOR_GOOD: readonly string[] = ['ironman-lost', 'xp-rate', 'gateway'] satisfies RouteStopKind[];
 
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
 export const SHADOW_SKIP = 'shadow skip';
@@ -844,14 +854,20 @@ export function repeatRefusal(route: RouteDef, bot: string, block: RepeatBlock, 
     };
 }
 
-/** The RESULT of a route refused for its game client's settings (routeClientRefusal): no leg run. */
-export function clientRefusal(route: RouteDef, bot: string, reason: string, rate?: TickRate): RouteResult {
+/** The RESULT of a route refused for how it would be played (lib/client-settings.ts): no leg run. */
+export function startRefusal(
+    kind: 'client-settings' | 'gateway',
+    route: RouteDef,
+    bot: string,
+    reason: string,
+    rate?: TickRate,
+): RouteResult {
     return {
         task: `route:${route.name}`,
         status: 'failed',
         bot,
         ...tickRateFields(rate),
-        stop: { kind: 'client-settings', leg: null, reason, resume: RESUME },
+        stop: { kind, leg: null, reason, resume: RESUME },
         legs: [],
         ticks: 0,
         idleTicksBetweenLegs: 0,
@@ -1201,6 +1217,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
         return { r, v, failure, unjudged };
     };
+    const { xpRate } = deps;
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
     const prepare = (spec: LegSpec, prepFor?: string): LegRun | string => {
         const s = readView().state;
@@ -1213,7 +1230,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             leg: spec,
             ...(prepFor && { prepFor }),
             def: eff.def,
-            stops: [...eff.stops, ...routeStops, ...(cap ? [cap] : [])],
+            stops: [
+                ...eff.stops,
+                ...routeStops,
+                ...(cap ? [cap] : []),
+                ...(xpRate ? [{ kind: 'halt' as const, why: () => xpRate.wrong() }] : []),
+            ],
             bank: bankStale ? null : bank,
             ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
                 !deps.shadow && { handover: spec.until }),
@@ -1329,8 +1351,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return null;
     }
 
-    /** Plays one leg, its preps first; null once it is done (or left out), else the stop it ends in. */
+    /** Plays one leg (playToEnd); an XP rate found wrong in it ends the route, however the leg itself ended. */
     async function playLeg(leg: Leg): Promise<RouteResult | null> {
+        const stop = await playToEnd(leg);
+        const wrong = stop?.stop.kind === 'killed' ? null : xpRate?.wrong();
+        return wrong ? result('xp-rate', 'failed', leg.name, wrong, 'xp-rate') : stop;
+    }
+
+    /** Plays one leg, its preps first; null once it is done (or left out), else the stop it ends in. */
+    async function playToEnd(leg: Leg): Promise<RouteResult | null> {
         const index = route.legs.indexOf(leg);
         current = leg.name;
         if (leg.skip !== undefined) {
@@ -1567,7 +1596,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 continue;
             }
             // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
-            if (stop.stop.kind === 'killed' || stop.stop.kind === 'ironman-lost' || deps.killed?.()) return stop;
+            if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or

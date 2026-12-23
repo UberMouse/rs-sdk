@@ -159,16 +159,11 @@ describe('bone-route: taking and burying', () => {
 });
 
 describe('bone-route: the Wilderness', () => {
-    test('turns auto-retaliate off, then walks out and turns it back on at the end', async () => {
+    test('turns auto-retaliate off, then walks out and leaves it to the next run', async () => {
         const r = await run(both.autoRetaliate(true).series(1), PARAMS, 12);
         expect(r.sends[0]).toBe('auto retaliate off');
-        expect(r.sends.at(-1)).toBe('auto retaliate on');
+        expect(r.sends).not.toContain('auto retaliate on');
         expect(r.result.finalPos?.z).toBeLessThan(3520);
-    });
-
-    test('started with auto-retaliate off (a run stopped hard), it turns it on at the end', async () => {
-        const r = await run(both.series(1), PARAMS, 12);
-        expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual(['auto retaliate on']);
     });
 
     test('ends low-hp with no food and walks out', async () => {
@@ -287,14 +282,14 @@ describe('bone-route: the Wilderness', () => {
         expect(r.result.code).toBe('died');
     });
 
-    test('fails when auto retaliate will not turn off', async () => {
+    test('goes on when auto-retaliate will not turn off in there', async () => {
         const r = await simulate(boneRoute, {
             params: PARAMS,
             timeline: both.autoRetaliate(true).series(1),
             react: walking(deaf),
             stops: [{ kind: 'ticks', ticks: 60 }],
         });
-        expect(r.result.reason).toContain('3 clicks to turn auto retaliate off in a row failed');
+        expect(takes(r.sends).length).toBeGreaterThan(0);
     });
 });
 

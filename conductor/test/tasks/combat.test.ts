@@ -297,6 +297,17 @@ describe('combat: fighting', () => {
         expect(logged(r)).toEqual(Array<string>(6).fill(`attack Chicken failed: ${walk}`));
     });
 
+    test("attacks on monsters that are somebody else's are no failures of the bot", async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.series(1),
+            react: () => s => world(s).tick(s.tick).message('Someone else is fighting that.').build(),
+            stops: [{ kind: 'ticks', ticks: 60 }],
+        });
+        expect(r.result.reason).toBe('reached 60 ticks');
+        expect(logged(r).filter(l => l.includes('already in combat')).length).toBeGreaterThan(6);
+    });
+
     test('six failed attacks in a row fail the run with the last reason, before the watchdog', async () => {
         const r = await simulate(combat, { params: PARAMS, timeline: coop.series(1) });
         expect(r.result.status).toBe('failed');
@@ -3673,6 +3684,26 @@ describe('combat: the underground Wilderness opt-in', () => {
         });
         expect(attacked(r)[0]).toBe(DRUID);
         expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual([]);
+    });
+
+    test('with it the run turns it off before it goes in, and never on again on the way', async () => {
+        const south = world(edgeBase.build()).player({ at: { x: 3096, z: 9900 } });
+        for (const [on, clicks] of [
+            [true, ['auto retaliate off']],
+            [false, []],
+        ] as const) {
+            const r = await simulate(combat, {
+                params: { ...EDGE, wilderness: true },
+                timeline: south.autoRetaliate(on).series(12),
+                react: walking((a, s) =>
+                    a.type === 'clickComponent'
+                        ? n => (n.autoRetaliateEnabled ? { ...n, autoRetaliateEnabled: false } : n)
+                        : consume(a, s),
+                ),
+            });
+            expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual([...clicks]);
+            expect(r.sends.length).toBeGreaterThan(clicks.length);
+        }
     });
 
     test('with it the druid casting from range is fought first, not a nearer free one', async () => {

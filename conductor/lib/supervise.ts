@@ -5,7 +5,7 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from './route';
+import { DIED_TWICE_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -106,13 +106,13 @@ const stuck = (why: string): string => `could not log the bot out, its playtime 
 const backoff = (tries: number): number => BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)]!;
 
 /**
- * Runs the bot until its route is complete or has reached its own `--until`, the account has lost its Iron Man status, or
+ * Runs the bot until its route is complete or has reached its own `--until`, it has ended for good (ENDS_FOR_GOOD), or
  * the supervisor is stopped.
  */
 export async function supervise(
     d: SuperviseDeps,
     o: SuperviseOptions,
-): Promise<'complete' | 'until' | 'ironman-lost' | 'stopped'> {
+): Promise<'complete' | 'until' | 'for-good' | 'stopped'> {
     const poll = o.pollMs ?? POLL_MS;
     /** Sleeps `ms`, cut short by a stop or `early`. */
     const pause = async (ms: number, early: () => boolean = () => false) => {
@@ -132,6 +132,8 @@ export async function supervise(
             return `no state from the client for ${Math.round(s.stateAge / 1000)}s`;
         return null;
     };
+    /** This supervisor has started a client: one that runs as ours has the settings any new one would. */
+    let startedHere = false;
     const ensureClient = async () => {
         let said = false;
         let saidAt: number | null = null;
@@ -153,6 +155,7 @@ export async function supervise(
             try {
                 await d.startClient();
                 d.log('client connected');
+                startedHere = true;
                 return;
             } catch (e) {
                 refused = e instanceof LoginRefused ? refused + 1 : 0;
@@ -278,10 +281,12 @@ export async function supervise(
             d.ping('route complete');
             return over('complete');
         }
-        // nothing brings it back: starting again would only spend the server's time on an account that no longer counts
-        if (kind === 'ironman-lost') {
+        // Nothing brings it back: starting again would only spend playtime. A client's settings are mended by a new client
+        // when it was someone else's; one started here has what bot.env and the environment say, and so would the next.
+        const ourSettings = kind === 'client-settings' && startedHere && d.client() === 'running';
+        if (kind && (ENDS_FOR_GOOD.includes(kind) || ourSettings)) {
             d.ping(`stopped for good (${reason})`);
-            return over('ironman-lost');
+            return over('for-good');
         }
         // with --go-on a cap is the route's own --until: a leg's is put off
         if (kind === 'cap' && !trouble) {
