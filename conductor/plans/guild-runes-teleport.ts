@@ -5,7 +5,7 @@
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
 
 export const TELEPORT_VISIT = {
-    'Law rune': () => 35,
+    'Law rune': () => 50,
     'Air rune': () => 150,
     'Water rune': () => 40,
     'Earth rune': () => 20,

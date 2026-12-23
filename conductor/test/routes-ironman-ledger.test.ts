@@ -121,7 +121,7 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
     // the staves and the casting runes
     'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
-    // 35 Law, 150 Air and the other elementals for the quest legs' teleports
+    // 50 Law, 150 Air and the other elementals for the quest legs' teleports
     'guild-runes-teleport': { flow: { Coins: -3_100 }, run: 'model: the store price curve' },
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4

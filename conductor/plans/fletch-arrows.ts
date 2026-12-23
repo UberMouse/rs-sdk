@@ -8,6 +8,7 @@
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
 // Hickton also sells ranged-prep's Shortbow and Iron arrows, bought last with what the tips leave of the coins.
 // The counts are worked out from the XP still to go and what the pack holds, so a restart carries on.
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { AXE, tiers } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { xpForLevel } from '@conductor/lib/xp';
@@ -60,6 +61,8 @@ const KEEP = [
     'Mithril arrow',
     STARTER_BOW,
     'Iron arrow',
+    // Camelot from the Fishing Guild to Hickton's
+    ...TELEPORT_KIT,
 ];
 
 /** What `count` of an item costs from a shop's full stock: each one sold adds 1% of the base price, to six times it. */

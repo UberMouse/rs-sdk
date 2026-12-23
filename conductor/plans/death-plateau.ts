@@ -208,6 +208,7 @@ const haroldsDoor = (name: string, when: Cond) =>
 
 export default questSteps(ID, {
     name: 'death-plateau',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
     // The story markers (they only go up); the gambling and walking cycles do not count.

@@ -195,6 +195,7 @@ const rows = found
             best: best ?? null,
             ...(short && { short }),
             foot: open.find(w => w.how === 'foot')?.ticks ?? null,
+            ways: open,
             alsoAt: alsoAt(steps, t),
             sameWay: sameWay(found, t).map(o => ({ leg: o.to.leg, phase: o.to.phase, ticks: o.ticks })),
             run: t.to.run,

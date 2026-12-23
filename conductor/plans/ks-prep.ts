@@ -40,7 +40,6 @@ const SEWING_ROOM = 9;
 
 export default definePlan({
     name: 'ks-prep',
-    spells: true,
     description: "Knight's Sword prep: Smithing 15 via bronze, 2 iron bars, Redberry pie",
     until: v => v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2,
     // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the food is for

@@ -56,13 +56,25 @@ const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 
 /** On a goutweed trip: a restart there goes on with it. */
 const atWork = (v: PlanView) => north(v) || goutweedMidTrip(v);
 
+/** What the walks after the Guild visit leave of the loop's runes: what counts as bought. */
+const LEFT = {
+    keep: [
+        (v: PlanView) =>
+            Object.fromEntries(
+                Object.entries(RC_VISIT).map(([rune, count]) => [rune, Math.max(0, count(v) - SPARE_CASTS)]),
+            ),
+    ],
+};
+
 export default defineRoute({
     name: 'ironman-9-runecraft',
+    spells: true,
     legs: [
         {
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
+            spells: false, // it counts its casts itself
             bankOnDemand: goutweedMidTrip,
             prep: [
                 ...outOfDungeon(atWork),
@@ -137,6 +149,7 @@ export default defineRoute({
         {
             name: 'body-talisman',
             plan: 'body-talisman',
+            spells: LEFT,
             until: v => done(v) || owned(v, 'Body talisman') > 0,
             maxTicks: 6_000, // mean 1,160 (3 in 128 a Guard, 27.2 ticks a kill); 3,159 was the longest hunt recorded
         },
@@ -163,6 +176,7 @@ export default defineRoute({
         },
         {
             name: 'read-scroll',
+            spells: LEFT,
             task: interact,
             params: { target: 'item', name: `^${SCROLL}$`, option: 'Read' },
             until: v => v.questDone('elena') && v.inv(SCROLL) === 0,
@@ -171,6 +185,7 @@ export default defineRoute({
         {
             name: 'body-runecraft-99',
             plan: 'body-runecraft',
+            spells: false, // the loop's own casts are its trips
             // A restart in the essence mine walked about 700 ticks to a bank first.
             bankOnDemand: midTrip,
             until: done,
@@ -185,7 +200,13 @@ export default defineRoute({
             enough: v => owned(v, 'Nature rune') > 0,
             maxTicks: 3_000,
         },
-        { name: 'magic-smithing-rest', plan: 'khazard-platebodies', until: magicSmithingDone, maxTicks: 15_000 },
+        {
+            name: 'magic-smithing-rest',
+            plan: 'khazard-platebodies',
+            spells: false,
+            until: magicSmithingDone,
+            maxTicks: 15_000,
+        },
         {
             name: 'mining-99',
             plan: 'iron-varrock-99',

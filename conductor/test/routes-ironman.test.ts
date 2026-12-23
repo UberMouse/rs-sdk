@@ -375,7 +375,8 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
     const { def } = await loadRoute('ironman', REPO_ROOT);
     const early = def.legs
         .flatMap(l => l.prep ?? [])
-        .filter(p => p.task?.name === 'bank')
+        // rune-kit is there for its withdrawals, and is met away from a bank
+        .filter(p => p.task?.name === 'bank' && p.name !== 'rune-kit')
         .filter(p => {
             const kept = (p.params as { depositAllExcept?: (string | Intent)[] }).depositAllExcept?.map(k =>
                 isIntent(k) ? tiers(k)[0]! : k,

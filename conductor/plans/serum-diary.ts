@@ -26,6 +26,7 @@ const junk = (v: PlanView) =>
 
 export default definePlan({
     name: 'serum-diary',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description: "Reads Herbi Flax's diary in Mort'ton, which lets the bot make Serum 207 of Tarromin and Ashes",
     requires: { 'Nature Spirit begun (it opens Mort Myre)': v => v.quest('druidspirit') !== 'none' },
     until: diaryRead,

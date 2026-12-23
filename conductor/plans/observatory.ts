@@ -60,6 +60,7 @@ const AT_CHEST = [2428, 9420] as const;
 
 export default questSteps(ID, {
     name: 'observatory',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Observatory Quest: the Professor, planks, bronze bar, molten glass, the dungeon (keep key chest, gate, lens mould sack), the lens, the telescope.',
     // Handed to the Professor in turn; no phase gets them (planks: the Mort'ton building store or a sawmill; molten glass: a

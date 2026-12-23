@@ -45,11 +45,9 @@ const visited = (v: PlanView) => v.runs('buy') > 0;
 /** Coins still banked are all taken into the pack: the store's price climbs as it sells, so no sum is exact. */
 const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > 0;
 
-/** `spells`: the walk there may cast a teleport, with runes an earlier stop left in the pack. */
-export function guildRunes(name: string, description: string, wants: Runes, { spells = false } = {}) {
+export function guildRunes(name: string, description: string, wants: Runes) {
     return definePlan({
         name,
-        ...(spells && { spells }),
         description,
         requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
         progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}`,

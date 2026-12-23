@@ -7,7 +7,9 @@ import { type ExecuteOptions, executeTask } from '../engine';
 import type { OnFailDecision, Phase } from '../plan';
 import type { TaskResult } from '../task';
 import { errMessage } from '../util';
+import type { WalkSpells } from '../../actions/context';
 import { bankRecord, type InFlight, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
+import { viewOf } from './view';
 
 /** What a phase run starts from. */
 export interface PhaseStart {
@@ -39,7 +41,7 @@ export async function runPhase(
     const index = run.loops++;
     // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
     const bank = bankRecord(run) ?? undefined;
-    const walkSpells = run.def.spells;
+    const walkSpells = walkSpellsOf(run, phase, state);
     const phaseRun = run.opts.newPhaseRun(phase, index, { ...(bank && { bank }), ...(walkSpells && { walkSpells }) });
     // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
     run.emit({
@@ -64,7 +66,16 @@ export async function runPhase(
     };
     run.inFlight = flight;
     try {
-        const result = await executeTask(phase.task, executeOptions(run, phaseRun, start.params(), bank, extra));
+        const result = await executeTask(
+            phase.task,
+            executeOptions(
+                run,
+                phaseRun,
+                start.params(),
+                { ...(bank && { bank }), ...(walkSpells && { walkSpells }) },
+                extra,
+            ),
+        );
         flight.result = result;
         return { phaseRun, result, startTick: state.tick };
     } finally {
@@ -72,12 +83,21 @@ export async function runPhase(
     }
 }
 
+/** The leave `phase`'s walks have to cast a teleport: the plan's, with the runes it keeps counted now. */
+function walkSpellsOf(run: PlanRun, phase: Phase, state: BotWorldState): WalkSpells | undefined {
+    if (!run.def.spells || phase.spells === false) return undefined;
+    const keep: Record<string, number> = {};
+    for (const kept of run.def.spells.keep ?? [])
+        for (const [rune, n] of Object.entries(kept(viewOf(run, state)))) keep[rune] = (keep[rune] ?? 0) + n;
+    return { keep };
+}
+
 /** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop, the carried item actions). */
 function executeOptions(
     run: PlanRun,
     phaseRun: PhaseRun,
     rawParams: unknown,
-    bank: ExecuteOptions['bank'],
+    inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells'>,
     extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
@@ -103,8 +123,7 @@ function executeOptions(
         ...(tickRate && { tickRate }),
         ...extra,
         ...(pathfinder && { pathfinder }),
-        ...(bank && { bank }),
-        ...(run.def.spells && { walkSpells: true }),
+        ...inputs,
     };
 }
 

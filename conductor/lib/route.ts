@@ -15,6 +15,7 @@ import {
     type PlanResult,
     type PlanView,
     type Predicate,
+    type SpellLeave,
 } from './plan';
 import { planView, type Reads, recordReads } from './plan/view';
 import { type Fingerprint, fingerprint } from './fingerprint';
@@ -48,6 +49,11 @@ export interface LegSpec {
      * `leg-incomplete`, and one that ran out with it met is done. It ends only a plan with no `until`.
      */
     until: Predicate;
+    /**
+     * Overrides the route's `spells` for this leg: `false` for walks that must stay on foot, `keep` for the runes a later
+     * leg casts. A prep without one has its leg's.
+     */
+    spells?: SpellLeave;
     /** Game ticks the leg may run: a `ticks:` stop on its plan; hitting it stops the route `cap`. */
     maxTicks?: number;
 }
@@ -94,6 +100,12 @@ export interface Leg extends LegSpec {
 
 export interface RouteDef {
     name: string;
+    /**
+     * Every walk of every leg and prep may cast a spellbook teleport that saves SPELL_MIN_SAVING_TICKS with runes in the
+     * pack. A leg's own `spells`, its plan's or a phase's can refuse it. defineRoute writes it on the legs, so they carry
+     * it into a route made of routes.
+     */
+    spells?: true;
     legs: Leg[];
 }
 
@@ -123,7 +135,12 @@ export function defineRoute(def: RouteDef): RouteDef {
             check(p, `${where} prep "${p.name}"`, true);
         }
     }
-    return { ...def };
+    if (!def.spells) return { ...def };
+    const legs = def.legs.map(leg => {
+        const spells = leg.spells ?? {};
+        return { ...leg, spells, ...(leg.prep && { prep: leg.prep.map(p => ({ ...p, spells: p.spells ?? spells })) }) };
+    });
+    return { ...def, legs };
 }
 
 /** What a leg row's `plan` says it ran: the plan name, the draft path, `task:<name>`, or null for a placeholder. */
@@ -164,6 +181,8 @@ export function effectivePlan(
         def: definePlan({
             ...def,
             until: own ?? leg.until,
+            // the plan's own refusal stands
+            ...(leg.spells !== undefined && { spells: def.spells === false ? false : leg.spells }),
             requires: { ...def.requires, ...leg.requires },
         }),
         stops: leg.maxTicks === undefined ? [] : [{ kind: 'ticks', ticks: leg.maxTicks }],

@@ -175,10 +175,19 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
 - `alerts` (optional, `Record<string, Predicate>`) says something loudly without ending the plan (a supply run dry): the
   first time a predicate holds, at a selection, its key is printed as `WARNING: ...`, emitted as a `warning` event and
   listed in the result's `warnings`, once a run.
-- `spells` (optional) lets every walk of every phase cast a spellbook teleport with the runes held, whatever the
-  phase's own `spells` param says. Bank phases of such a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`): nothing
-  withdraws the runes again. Leave them out where the next stretch is one they must not be carried into (a tomb that
-  refuses runes, the Wilderness, where a death drops them).
+- Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
+  spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
+  - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
+    counts its own casts. In doubt refuse, and open it once a cast there has been played;
+  - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
+  - a leg's `spells: { keep: [forHerblore] }`: the runes a later leg casts, computed from that leg's own needs
+    (`plans/lib/ironman.ts`). A walk casts only while pack and bank hold that much after it; with no bank record the pack alone
+    counts.
+
+  A phase param `spells: true` and the `teleport` task are the plan's own casts: no refusal and no `keep` holds them back, and
+  the walk goes on foot without the runes. Bank phases of a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`) or take the banked
+  runes along (`takeRunes`, `runeKit` in `plans/lib/rune-kit.ts`), except before a stretch they must not be carried into (a tomb
+  that refuses runes, the Wilderness, where a death drops them). `test/route-casts.test.ts` lists every cast of the route.
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)

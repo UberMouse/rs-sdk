@@ -169,6 +169,7 @@ const pouchLost = all(on, pouch.none, written(ID, /has blessed the silver sickle
 
 export default questSteps(ID, {
     name: 'nature-spirit',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Nature Spirit to done: sickle (Al Kharid mould + furnace), Drezel, Mort Myre, Filliman (mirror, journal, spell), blessing, fungus ritual, grotto, blessed sickle, pouch, 3 ghasts.',
     requires: {

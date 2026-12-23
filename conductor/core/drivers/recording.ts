@@ -19,6 +19,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs
 import { dirname } from 'node:path';
 import { constants, gunzipSync, gzipSync } from 'node:zlib';
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc, SkillState } from '../../../sdk/types';
+import type { WalkSpells } from '../../actions/context';
 import type { HeldRecipe } from '../../actions/held-queue';
 import type { StopCondition } from '../../lib/stop';
 import type { Sinks } from '../../lib/task';
@@ -57,8 +58,8 @@ export interface RunInputs {
     bank?: Record<string, number>;
     /** The item actions the run did while it walked (ExecuteOptions.carry). */
     carry?: readonly HeldRecipe[];
-    /** The plan's walks may cast teleports (ExecuteOptions.walkSpells). */
-    walkSpells?: true;
+    /** The run's walks may cast teleports (ExecuteOptions.walkSpells); `true` in recordings from before runes were kept. */
+    walkSpells?: true | WalkSpells;
     /** The first task run of its process, which switches off the prayers found on (ExecuteOptions.runStart). */
     runStart?: true;
 }

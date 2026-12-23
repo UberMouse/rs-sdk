@@ -215,8 +215,8 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                             topUp('Coins', 300),
                             // for the pineapple, when no Drunk parrot is banked
                             topUp('Knife', 1),
-                            topUp('Law rune', 4),
-                            topUp('Air rune', 12),
+                            topUp('Law rune', 8),
+                            topUp('Air rune', 24),
                             topUp('Water rune', 4),
                             topUp('Drunk parrot', 1),
                             topUp('Ranarr weed', 1),

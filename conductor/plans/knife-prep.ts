@@ -13,7 +13,6 @@ export const treeKitHeld = (v: PlanView) => v.inv('Knife') > 0 && (v.held(AXE) >
 
 export default definePlan({
     name: 'knife-prep',
-    spells: true,
     description: "Lost City's Knife and axe from the bank, or the Knife from the Shantay Pass shop.",
     until: treeKitHeld,
     progress: v => [v.inv('Knife'), v.held(AXE)].join('|'),

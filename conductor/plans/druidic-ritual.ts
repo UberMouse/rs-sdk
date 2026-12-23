@@ -1,6 +1,7 @@
 // Druidic Ritual from any account: kill/loot the four raw meats, Kaqemeex (start), Sanfew (start),
 // Cauldron of Thunder in Taverley Dungeon (use the four meats), Sanfew (enchanted meats), Kaqemeex (finish).
 // Phases are chosen from the held items and the quest tab. Needs ~3 food (Salmon/Trout/Lobster/Tuna/Swordfish).
+import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import {
     all,
@@ -64,7 +65,6 @@ const hunt = (name: string, target: string, meat: string, area: [number, number,
 
 export default questSteps(ID, {
     name: 'druidic-ritual',
-    spells: true,
     description:
         'Druidic Ritual: four raw meats (Lumbridge chickens, cows, giant rats; Taverley bears), Kaqemeex, Sanfew, Cauldron of Thunder, Sanfew, Kaqemeex.',
     // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.
@@ -76,11 +76,16 @@ export default questSteps(ID, {
     steps: [
         readJournal(ID, 'kaqemeex-start'),
         // An earlier quest's leftovers (a pack of rune essence) leave no room, and the hunts would eat the food for it.
-        bank('bank-junk', undefined, { keep: KEEP }, [crowded, not(finished(ID)), not(underground)]),
-        bank('bank-food', undefined, { take: [{ item: 'Swordfish', count: 8, upTo: true }] }, [
-            ran('bank-food').none,
-            food.lt(3),
-        ]),
+        bank('bank-junk', undefined, { keep: KEEP, take: takeRunes }, [crowded, not(finished(ID)), not(underground)], {
+            optionalItems: TELEPORT_KIT,
+        }),
+        bank(
+            'bank-food',
+            undefined,
+            { take: [{ item: 'Swordfish', count: 8, upTo: true }, ...takeRunes] },
+            [ran('bank-food').none, food.lt(3)],
+            { optionalItems: TELEPORT_KIT },
+        ),
         // The animated suit at the cauldron door: fight it before anything else underground. With nothing raw left to dip
         // there is no door to pass, and one behind it cannot be reached: the combat flag outlasts the way out.
         fight('suit', 'Suit of armour', [2887, 9830, 6], [underground, suitNear, any(inCombat, anyRaw)], {

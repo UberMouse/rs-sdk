@@ -6,6 +6,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
+import { runeKit } from '@conductor/plans/lib/rune-kit';
 import { wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
@@ -19,8 +20,12 @@ import { HARD } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
+    forRunecraft,
+    forSlayer,
     GOUTWEED_EATEN,
     goutweedHp,
+    KEPT_AT_SLAYER_1,
+    LAWS_BEFORE_KILLS,
     owned,
     ROPES,
     SLAYER_LAWS,
@@ -33,14 +38,6 @@ import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 
-/** Law runes the block may have cast before its first kills take Slayer past 1. */
-const LAWS_BEFORE_KILLS = 20;
-
-/**
- * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
- * and a restart there must not walk back to the Guild for the few spent.
- */
-const KEPT_AT_SLAYER_1 = 0.75;
 /** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 140;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
@@ -66,12 +63,17 @@ const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ??
 const inTheField = (v: PlanView) =>
     slayerBegun(v) && !bankInView(v.state) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
 
+/** What the walks between the block's purchases and its start leave of them. */
+const LEFT = { keep: [forSlayer, forRunecraft] };
+
 export default defineRoute({
     name: 'ironman-8-slayer',
+    spells: true,
     legs: [
         {
             name: 'slayer-food',
             plan: 'slayer-food',
+            prep: [runeKit],
             // Once the block is under way a resume buys again only with too little food for the dearest spot: the Slayer
             // plan never gets more, it ends `plan requires`.
             until: v =>
@@ -82,6 +84,7 @@ export default defineRoute({
         {
             name: 'slayer-supplies',
             plan: 'slayer-supplies',
+            prep: [runeKit],
             // past level 1 the block has begun and Kalphite trips use them up: a resume buys again only once one is out
             until: v =>
                 slayerDone(v) ||
@@ -103,6 +106,7 @@ export default defineRoute({
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.
             name: 'dramen-staff',
             plan: 'recut-dramen',
+            spells: LEFT,
             // `held`, not `owned`: the last one may be on the bot's weapon hand. A restart between the carving and the
             // way out runs the plan again: no later leg can walk out of the Entrana dungeon or the Wilderness.
             until: v =>
@@ -116,6 +120,7 @@ export default defineRoute({
             // skipped without a poison banked; a leg of its own, as the amulet's may have nothing to do
             name: 'poison-dagger',
             plan: 'poison-dagger',
+            spells: LEFT,
             until: v => v.level('Slayer') >= 2 || !poisonWanted(v),
             maxTicks: 1_000,
         },
@@ -123,6 +128,8 @@ export default defineRoute({
             // Beside the Shantay passes' shop, then on to Zanaris, where Chaeldar is.
             name: 'power-amulet',
             plan: 'power-amulet',
+            spells: LEFT,
+            prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average
@@ -130,6 +137,7 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            spells: false, // its walks say themselves which cast
             // A restart mid-task goes on where it stands: the plan needs no bank open to fight (500 ticks from the Tower).
             bankOnDemand: inTheField,
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
@@ -179,6 +187,7 @@ export default defineRoute({
         {
             name: 'ranged-dragons',
             plan: 'ranged-dragons',
+            spells: false, // not played yet with casts
             prep: [
                 ...outOfDungeon(v => rangedDone(v) || atDragons(v)),
                 {
@@ -206,6 +215,7 @@ export default defineRoute({
         {
             name: 'bone-yard-prayer',
             plan: 'bone-yard-prayer',
+            spells: false, // Wilderness laps and a death's way back
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
             prep: [
                 ...outOfDungeon(prayerDone),

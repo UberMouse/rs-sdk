@@ -1,20 +1,18 @@
 // Fresh Iron Man, part 6 (conductor5's magic-smithing route, Magic 66 already trained in part 4): a rune pickaxe (on
 // the coins part 4's yews made), the first Magic Guild visit, and one loop from the Port Khazard iron to Magic and Smithing 99
 // (plans/khazard-platebodies.ts).
-import { TELEPORTS } from '@conductor/actions/teleport';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
 import { runesMet } from '@conductor/plans/lib/guild-runes';
 import { FIRST_VISIT } from '@conductor/plans/guild-runes-ironman';
-import { topUp } from '@conductor/plans/lib/phases';
+import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-/** guild-runes casts Camelot Teleport from the pickaxe mine on its way to Yanille. */
-const CAMELOT_RUNES = TELEPORTS.camelot.runes;
 const PICK = 'Rune pickaxe';
 const PICK_PRICE = 32_000;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
@@ -26,6 +24,7 @@ const over = (v: PlanView) => done(v) || begun(v, 'death');
 
 export default defineRoute({
     name: 'ironman-6-magic-smithing',
+    spells: true,
     legs: [
         {
             name: 'buy-pickaxe',
@@ -60,12 +59,9 @@ export default defineRoute({
                     name: 'pickaxe-coins',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins', ...CAMELOT_RUNES.map(r => r.name)],
-                        // the runes first: the coins end the stop
-                        withdraw: [
-                            ...CAMELOT_RUNES.map(r => topUp(r.name, r.count)),
-                            { item: 'Coins', count: 40_000, upTo: true },
-                        ],
+                        depositAllExcept: ['Coins', ...TELEPORT_KIT],
+                        // the runes first (Falador to the mine, Camelot from it to Yanille): the coins end the stop
+                        withdraw: [...takeRunes, { item: 'Coins', count: 40_000, upTo: true }],
                     },
                     until: v => v.coins >= PICK_PRICE || v.held(PICK) > 0,
                     maxTicks: 1_500,
@@ -103,6 +99,7 @@ export default defineRoute({
             // no bank between the ore, the bars and the platebodies, which are alched on the run back to the rocks
             name: 'magic-smithing-99',
             plan: 'khazard-platebodies',
+            spells: false, // drops its coins where it stands, to stay beside them
             until: over,
             deadEnds: ['no-natures'],
             maxTicks: 15_000,

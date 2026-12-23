@@ -161,6 +161,36 @@ const LEGS: Leg[] = [
 ];
 
 describe('defineRoute', () => {
+    test("its spells go on every leg and prep but where one has its own, and a plan's refusal stands", () => {
+        const keep = [() => ({ 'Law rune': 5 })];
+        const prep = { name: 'p', plan: 'x', until: () => true };
+        const { legs } = defineRoute({
+            name: 'r',
+            spells: true,
+            legs: [
+                { name: 'a', plan: 'x', until: () => true, prep: [prep] },
+                {
+                    name: 'b',
+                    plan: 'x',
+                    until: () => true,
+                    spells: { keep },
+                    prep: [prep, { ...prep, name: 'q', spells: false }],
+                },
+                { name: 'c', plan: 'x', until: () => true, spells: false },
+            ],
+        });
+        expect(legs.map(l => [l.spells, ...(l.prep ?? []).map(p => p.spells)])).toEqual([
+            [{}, {}],
+            [{ keep }, { keep }, false],
+            [false],
+        ]);
+        expect(effectivePlan(chopPlan(), legs[1]!).def.spells).toEqual({ keep });
+        expect(effectivePlan({ ...chopPlan(), spells: false }, legs[1]!).def.spells).toBe(false);
+        // a route without the field: its plans walk
+        expect(
+            defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'x', until: () => true }] }).legs[0]!.spells,
+        ).toBeUndefined();
+    });
     test('a leg names exactly one thing to run, unless it is a skip placeholder', () => {
         expect(() => defineRoute({ name: 'r', legs: [{ name: 'a', until: () => true }] })).toThrow(/exactly one/);
         expect(() =>
