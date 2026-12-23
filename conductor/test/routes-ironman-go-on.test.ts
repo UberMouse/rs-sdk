@@ -22,6 +22,7 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting';
+import { stranded } from '../plans/lib/way-out';
 import { consume, walking } from './react';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 import { type PlanSimulation, simulatePlan } from './simulate';
@@ -263,17 +264,28 @@ const OVER: Record<string, string> = {
 test('by the goals as they are, with the accounts of a real run: the same leg, whatever stands before it', async () => {
     const over = new Set<string>();
     const wrong: string[] = [];
+    const ledOut: string[] = [];
+    let inside = 0;
     for (const account of chain.filter(a => a.when !== 'start')) {
         const g = gameOf(account, () => 'cut');
         restockBook({ path: g.book, warn: () => {} }).playing(account.leg, '', 0);
         const { ran } = await start(g);
         const first = ran[0]?.split('/')[0];
-        if (first === account.leg) continue;
+        if (first === account.leg) {
+            // in a closed-off place the leg itself, not its way out of there
+            const place = stranded(viewOf(account));
+            if (place) inside++;
+            if (place && ran[0] !== account.leg) ledOut.push(`${account.leg} (${account.when}) in ${place}: ${ran[0]}`);
+            continue;
+        }
         if (LEGS.find(l => l.name === account.leg)?.until(viewOf(account))) over.add(account.leg);
         else wrong.push(`${account.leg} (${account.when}): ${first}`);
     }
     expect([...over].sort()).toEqual(Object.keys(OVER).sort());
     expect(wrong).toEqual([]);
+    // home from Karamja on the ship at Port Sarim: ashore is its own way on
+    expect(ledOut).toEqual(['crafting80 (first phase done) in deck: crafting80/way-out']);
+    expect(inside).toBeGreaterThan(10);
 }, 60_000);
 
 test('a leg with a stand-in names the one that is said to do the rest of it', () => {
