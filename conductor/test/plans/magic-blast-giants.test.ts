@@ -175,21 +175,37 @@ describe('magic-blast-giants', () => {
     test('too few runes to be worth the walk: it waits at the counter for more', () => {
         expect(first(view({ Salmon: 8 }, 1, at))).toBe('await');
         expect(first(view({ 'Mind rune': 10, Salmon: 8 }, 1, at))).toBe('await');
-        expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 1, at))).toBe('to-giants');
+        expect(first(view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 8 }, 13, at))).toBe('to-giants');
     });
 
-    test('after the last wait it goes with what it holds, and with nothing it is at its dead end', () => {
+    test('the runes held count only for the casts their elements and staffs allow', () => {
+        const pack = { 'Mind rune': 300, 'Air rune': 3, Salmon: 8 };
+        expect(first(view(pack, 13, { ...at, staff: 'Staff of fire' }))).toBe('await');
+        expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('await');
+    });
+
+    test("after the last wait it walks only for a trip's worth, else it is at its dead end", () => {
         const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
         const counted = asked.map(a => a.replace('@0', `@${AWAIT_LIMIT}`));
-        expect(first(view({ 'Mind rune': 10, Salmon: 8 }, 1, { ...spent, counted }))).toBe('to-giants');
+        expect(first(view({ 'Mind rune': 200, Salmon: 8 }, 1, { ...spent, counted }))).toBe('to-giants');
+        for (const n of [1, 10]) {
+            const few = view({ 'Mind rune': n, Salmon: 8 }, 1, { ...spent, counted });
+            expect(first(few)).toBe('runes-short');
+            expect(plan.deadEnds!['runes-short']!(few)).toBe(true);
+        }
         const none = view({ Salmon: 8 }, 1, { ...spent, counted });
         expect(first(none)).toBe('runes-short');
         expect(plan.deadEnds!['runes-short']!(none)).toBe(true);
-        expect(plan.deadEnds!['runes-short']!(view({ 'Mind rune': 10 }, 1, spent))).toBe(false);
+        expect(plan.deadEnds!['runes-short']!(view({ 'Mind rune': 200 }, 1, spent))).toBe(false);
     });
 
     test('with no coins and no runes it is at its dead end at once', () => {
         expect(first(view({ Salmon: 8 }, 1, { ...at, coins: 0 }))).toBe('runes-short');
+    });
+
+    test('a failed visit to Zaff does not end the leg', () => {
+        expect(phase('zaff').onFail).toBe('continue');
+        expect(phase('zaff').maxFails).toBeGreaterThan(1);
     });
 
     test('a fight that gives up on a giant is run again, not skipped', () => {

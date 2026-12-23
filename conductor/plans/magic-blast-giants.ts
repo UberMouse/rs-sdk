@@ -69,7 +69,7 @@ const BLAST_XP = xpForLevel(41);
 const GOAL = 66;
 const GOAL_XP = xpForLevel(GOAL);
 /** XP a cast on these giants, 25x, damage and all; a little under what was measured (Wind Blast 911). */
-const PER_CAST = { fire: 440, bolt: 800, blast: 890 };
+const PER_CAST = { wind: 175, fire: 440, bolt: 800, blast: 890 };
 /** Wind Strikes a level-1 start makes before Fire Strike, and some to spare. */
 const STRIKE_SPARE = 10;
 
@@ -143,11 +143,26 @@ const spent = (v: PlanView) => v.runs('await') >= AWAIT_LIMIT;
 const covered = (v: PlanView) => mindShort(v) === 0;
 /** Nothing left to ask Aubury for. */
 const stocked = (v: PlanView) => covered(v) && elementShort(v).air === 0 && elementShort(v).fire === 0;
-/** The XP the rare runes held are good for. */
-const heldXp = (v: PlanView) =>
-    v.inv('Death rune') * PER_CAST.blast + v.inv('Chaos rune') * PER_CAST.bolt + v.inv('Mind rune') * PER_CAST.fire;
+/**
+ * The XP the casts the pack can pay for are good for, elements and staffs counted: each rare rune as far as its air
+ * goes, then Fire Strikes, then Wind Strikes with what air and Mind are left.
+ */
+function heldXp(v: PlanView): number {
+    let air = has(v, 'Staff of air') ? Infinity : v.inv('Air rune');
+    const fire = has(v, 'Staff of fire') ? Infinity : v.inv('Fire rune');
+    const take = (runes: number, perAir: number) => {
+        const n = Math.min(runes, Math.floor(air / perAir));
+        air -= n * perAir;
+        return n;
+    };
+    const blasts = take(v.inv('Death rune'), 3);
+    const bolts = take(v.inv('Chaos rune'), 2);
+    const fires = take(Math.min(v.inv('Mind rune'), Math.floor(fire / 3)), has(v, 'Staff of air') ? 1 : 2);
+    const winds = take(v.inv('Mind rune') - fires, 1);
+    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + fires * PER_CAST.fire + winds * PER_CAST.wind;
+}
 /** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
-const worthATrip = (v: PlanView) => spellFor(v) !== null && (covered(v) || heldXp(v) >= TRIP_XP);
+const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
 /** A shopping round begins with the plan, each wait at the counter and each trip to the giants. */
 const round = (v: PlanView) => v.runs('await') + v.runs('to-giants');
 /** Time for the shop: nothing to cast, the first trip, or at the counter and still short. */
@@ -158,9 +173,9 @@ const shopping = (v: PlanView) =>
     (v.runs('to-giants') === 0 || spellFor(v) === null || (atCounter(v) && !stocked(v)));
 /** At the counter for the shelf to refill: nothing to cast, or back for more and still short. */
 const waiting = (v: PlanView) => shopping(v) && !spent(v) && v.coins >= MIN_COINS && !worthATrip(v);
-/** No runes to cast with and no more waiting: the dead end. */
+/** Too few runes to be worth the walk and no more waiting: the dead end. */
 const stranded = (v: PlanView) =>
-    !trained(v) && !below(v) && v.runs('bank-east') > 0 && spellFor(v) === null && (spent(v) || v.coins < MIN_COINS);
+    !trained(v) && !below(v) && v.runs('bank-east') > 0 && (spent(v) || v.coins < MIN_COINS) && !worthATrip(v);
 
 /** One line of Aubury's shelf, once a round, taking what there is. */
 const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: number) => {
@@ -296,7 +311,7 @@ export default definePlan({
                 name: 'zaff',
                 when: v =>
                     shopping(v) && v.runs('zaff') === 0 && v.coins >= STAFF_COINS && !STAVES.some(s => has(v, s)),
-                ...F(1),
+                ...F(2),
             },
         ),
         rune('buy-death', 'Death rune', v => Math.min(deathShort(v), spare(v, PER_DEATH)), DEATH_CAP),
@@ -311,7 +326,8 @@ export default definePlan({
             { x: 3107, z: 9834 },
             v =>
                 v.runs('bank-east') > 0 &&
-                spellFor(v) !== null &&
+                // once the waits are spent, only for a trip's worth: a few runes would walk it there without end
+                (spent(v) ? worthATrip(v) : spellFor(v) !== null) &&
                 !waiting(v) &&
                 !trained(v) &&
                 foodN(v) >= MIN_FOOD &&

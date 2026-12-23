@@ -92,7 +92,9 @@ export default defineRoute({
             // `magic-to-66` in part 4, before the yews need Magic 66.
             deadEnds: ['runes-short'],
             // Not from among the giants; a distance, as later legs are underground too.
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
+            until: v =>
+                (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
             maxTicks: 10_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
         },
         {

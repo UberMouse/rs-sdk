@@ -66,7 +66,12 @@ const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
     // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-staves backs it up)
-    'magic-to-66-blast': { items: { 'Staff of air': 1, 'Staff of fire': 1 }, source: 'plan magic-blast-giants' },
+    'magic-to-66-blast': {
+        items: { 'Staff of air': 1, 'Staff of fire': 1 },
+        // its until is also met by part 3 begun, which the walk would take over the level
+        levels: { Magic: 66 },
+        source: 'plan magic-blast-giants',
+    },
     'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
     'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
@@ -770,6 +775,12 @@ describe('a Magic leg put off for want of runes', async () => {
     test('the route goes on past it, and past the Guild runes its door keeps back', () => {
         expect(leg('magic-to-66-blast').deadEnds).toEqual(['runes-short']);
         expect(leg('guild-runes-teleport').until(short)).toBe(true);
+    });
+
+    test('a restart in the middle of part 3 does not walk back to it', () => {
+        const restarted = routeView(world40.skill('Agility', 99, xpForLevel(99)).build(), new Map());
+        const legs = ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99', 'priest-in-peril'].map(leg);
+        expect(nextLeg(legs, restarted).pending[0]?.name).toBe('priest-in-peril');
     });
 
     test('it is tried again before the yews, which need the level', () => {
