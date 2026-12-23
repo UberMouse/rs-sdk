@@ -110,8 +110,8 @@ const LAW_VISITS = [
     Math.max(0, RC_LAWS - (SLAYER_VISIT_LAWS - SLAYER_LAWS)),
 ];
 const NATURE_VISITS = [YEW_BOWS + EARLY_NATURES, GUILD_NATURES - EARLY_NATURES, 0, 0];
-/** Law runes cast after each visit and before the next: Slayer's by what was measured, not by what it is given. Herblore after it cast 12. */
-const LAWS_CAST = [0, HERBLORE_LAWS, slayerUse(13) + HERBLORE_HOME_LAWS, RC_LAWS];
+/** Law runes cast after each visit and before the next: Slayer cast 58 (c6fresh2) and 84 (c6fresh3), Herblore after it 12. */
+const LAWS_CAST = [0, HERBLORE_LAWS, SLAYER_LAWS + HERBLORE_HOME_LAWS, RC_LAWS];
 /** What one visit's `buys` cost after the visits before it. */
 const visitCost = (rune: Rune, buys: number[], visit: number) =>
     price(rune, buys.slice(0, visit + 1), GAPS) - price(rune, buys.slice(0, visit), GAPS);
