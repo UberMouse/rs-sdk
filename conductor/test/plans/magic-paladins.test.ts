@@ -2,6 +2,8 @@
 // restart in the middle of any step.
 import { describe, expect, test } from 'bun:test';
 import { PRAYERS } from '../../actions/prayer';
+import type { PaceSpec } from '../../lib/pace';
+import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import { xpForLevel } from '../../lib/xp';
 import plan, { boltsCertain, chaosNeeded, nextCast } from '../../plans/magic-paladins';
@@ -26,7 +28,8 @@ const view = (w: World, last: string | null = null, ran: string[] = []) =>
         slayer: undefined,
     });
 type Args = [World, (string | null)?, string[]?];
-const pick = (...a: Args) => plan.phases.find(p => !p.when || p.when(view(...a)))?.name;
+const goes = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+const pick = (...a: Args) => goes(view(...a));
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const paramsOf = (name: string, w: World) => {
     const { params } = phaseOf(name);
@@ -233,6 +236,10 @@ describe('magic-paladins: the steps', () => {
     });
 });
 
+/** What a Fire Bolt phase is held to here. */
+const specAt = (at: { x: number; z: number; level?: number }) =>
+    phaseOf('fire-bolt-staff-air').pace!(view(kit.player({ at })));
+
 describe('magic-paladins: in company', () => {
     const GIANTS = { x: 3107, z: 9834 };
     const NORTH = { x: 2584, z: 3304, level: 1 };
@@ -286,6 +293,65 @@ describe('magic-paladins: in company', () => {
         expect(stuck(beside(ready, HALL), 'done')).toBe(CAST);
     });
 
+    describe('a half-full room, where a Paladin still comes free now and then', () => {
+        const NEXT = 'fire-bolt-staff-air';
+        /** Magic 45 with runes in the pack, and the rooms other players hold with the Magic XP a tick made there. */
+        const slow = (
+            at: { x: number; z: number; level?: number },
+            rooms: Record<string, number>,
+            w = magic(ready, 45),
+        ) => ({
+            ...view(w.player({ at }), NEXT),
+            outpaced: (spec: PaceSpec) => {
+                const room = Object.keys(rooms).find(r => spec.key.includes(r));
+                return room && spec.key.endsWith('Fire Bolt')
+                    ? { why: 'slow' as const, measured: rooms[room]!, ticks: 300, others: 1, at: 0 }
+                    : undefined;
+            },
+        });
+        const ends = (v: PlanView) => phaseOf(NEXT).until!(v);
+
+        test('the hall is left for the north room, and that for the giants while the walk there pays', () => {
+            expect(ends(slow(HALL, {}))).toBe(false);
+            expect(ends(slow(HALL, { hall: 52 }))).toBe(true);
+            expect(goes(slow(HALL, { hall: 52 }))).toBe('to-north');
+            expect(goes(slow(NORTH, { hall: 52 }))).toBe(NEXT);
+            expect(goes(slow(NORTH, { hall: 52, north: 52 }))).toBe('to-giants');
+        });
+
+        test('close to 66 the walk to the giants costs more than it saves', () => {
+            const late = magic(ready, 63);
+            expect(goes(slow(NORTH, { hall: 52, north: 52 }, late))).toBe(NEXT);
+            expect(goes(slow(HALL, { hall: 52, north: 52 }, late))).toBe(NEXT);
+            expect(goes(slow(HALL, { hall: 52 }, late))).toBe('to-north');
+        });
+
+        test('never back and forth: with both rooms slow no walk leads from one to the other and back', () => {
+            for (const level of [45, 55, 63]) {
+                const w = magic(ready, level);
+                const rooms = { hall: 52, north: 52 };
+                expect(goes(slow(NORTH, rooms, w))).not.toBe('to-hall');
+                expect(goes(slow(GIANTS, rooms, w))).toBe(NEXT);
+            }
+        });
+
+        test('not in the middle of a fight, and not again when the walk there failed', () => {
+            expect(ends(slow(HALL, { hall: 52 }, hit(magic(ready, 45).player({ at: HALL }))))).toBe(false);
+            const barred = {
+                ...slow(HALL, { hall: 52 }),
+                lastFailed: (...names: string[]) => names.includes('to-north'),
+            };
+            expect(ends(barred)).toBe(false);
+            expect(goes(barred)).toBe(NEXT);
+        });
+
+        test('each room is measured by its own spell, the giants not at all', () => {
+            expect(specAt(HALL)).toMatchObject({ key: 'paladins hall: Fire Bolt', slow: { window: 300, lost: 120 } });
+            expect(specAt(NORTH)).toMatchObject({ key: 'paladins north: Fire Bolt', area: { z: 3304 } });
+            expect(specAt(GIANTS)).toBeUndefined();
+        });
+    });
+
     test('casts to the last rune in each place, also after a restart there', () => {
         const few = chaos(ready, 9);
         const at = (spot: { x: number; z: number; level?: number }) => paramsOf(CAST, few.player({ at: spot }));
@@ -325,7 +391,7 @@ describe('magic-paladins: a restart, or a fight, in the middle', () => {
         expect(pick(chaos(w, 3))).toBe('wind-strike-staff-air');
         const spent = magic(w.inv('Mind rune', 0), 40);
         expect(pick(spent)).toBe('leave-hall');
-        expect(paramsOf('leave-hall', w)).toMatchObject({ flee: true, to: { level: 0 } });
+        expect(paramsOf('leave-hall', w)).toMatchObject({ flee: true, to: { x: 2572, level: 1 } });
         expect(pick(chaos(fed(hit(inHall(account)), 1), 140))).toBe('leave-hall');
         expect(pick(magic(chaos(w, 9), 66))).toBe('leave-hall');
     });

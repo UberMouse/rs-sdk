@@ -78,6 +78,13 @@ const leavesAt = (states: BotWorldState[], spec = SPEC, kept?: PaceRecord) => {
     return undefined;
 };
 
+/** 300 ticks at this XP a tick, beside others. */
+const beside300 = (xp: number) => ({
+    slices: Array.from({ length: 6 }, () => ({ ticks: 50, xp: 50 * xp, others: 50 })),
+    quiet: { ticks: 0, taken: 0 },
+    most: 5,
+});
+
 describe('the gate', () => {
     test('a spot that pays nothing is slow after LOST_TICKS, one at half its rate only after the whole window', () => {
         expect(paceVerdict(SPEC, window(LOST_TICKS - 1, 0, 1))).toBeUndefined();
@@ -85,6 +92,13 @@ describe('the gate', () => {
         expect(paceVerdict(SPEC, window(WINDOW_TICKS - SLICE_TICKS, 0.5, 1))).toBeUndefined();
         expect(paceVerdict(SPEC, window(WINDOW_TICKS, 0.49, 1))?.why).toBe('slow');
         expect(paceVerdict(SPEC, window(WINDOW_TICKS, 0.6, 1))).toBeUndefined();
+    });
+
+    test('a phase with its own window and loss is judged by those', () => {
+        const spec = { unit: { xp: 100, ticks: 1 }, slow: { window: 300, lost: 120 } };
+        expect(paceVerdict(spec, beside300(50))).toMatchObject({ why: 'slow', ticks: 300 });
+        expect(paceVerdict(spec, beside300(70))).toBeUndefined();
+        expect(paceVerdict({ unit: spec.unit }, beside300(50))).toBeUndefined();
     });
 
     test('slow without other players at the targets is not the spot', () => {
