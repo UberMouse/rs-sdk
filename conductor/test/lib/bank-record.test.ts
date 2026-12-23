@@ -9,6 +9,7 @@ import {
     dropBankRecord,
     type LastTick,
     lastTickPath,
+    mayBlameBank,
     bankUnnoted,
     noteBank,
     recordBank,
@@ -225,6 +226,49 @@ describe('recordBank', () => {
             wrong.recorder.save(true);
             const rerun = start(at(chopped, 112), 'localhost:1', 30);
             expect(rerun).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
+        });
+    });
+
+    describe('after a connection is cut', () => {
+        const CUT = { status: 'failed', stop: { reason: 'leg "a": client stopped publishing ticks for 30s' } };
+        const cut = (p: ReturnType<typeof start>, result: Parameters<typeof mayBlameBank>[0] = CUT) =>
+            p.recorder.save(mayBlameBank(result));
+
+        test('two cuts in a row far from a bank hand the record on, on a client that counts from 0 again', () => {
+            firstRun();
+            let left = PACK;
+            for (const s of [booth.inv('Logs', 3).build(), booth.inv('Logs', 4).build()]) {
+                const p = start(at(left, 7));
+                expect(p.kept).toEqual({ Coins: 500 });
+                p.see(at(s, 20));
+                cut(p);
+                left = s;
+            }
+            expect(start(at(left, 7)).kept).toEqual({ Coins: 500 });
+        });
+
+        test('a plan that failed in between drops it, also one a route played on after', () => {
+            const failed = { status: 'failed', reason: 'bank holds no Rope' };
+            for (const result of [failed, { status: 'stuck', reason: 'no way' }, { ...CUT, legs: [failed] }]) {
+                firstRun();
+                const p = start(PACK);
+                expect(p.kept).toEqual({ Coins: 500 });
+                cut(p, result);
+                expect(start(PACK).kept).toBeNull();
+            }
+        });
+
+        test('a cut behind the first bank packet has the bank read afresh', () => {
+            firstRun();
+            const p = start(PACK);
+            p.see(openWith(500, 2));
+            noteBank(p.sdk, 'moving');
+            cut(p);
+            expect(start(PACK).kept).toBeNull();
+        });
+
+        test('a kill, a cap and a finished run say nothing against the bank', () => {
+            for (const status of ['done', 'stopped']) expect(mayBlameBank({ status, reason: 'x' })).toBe(false);
         });
     });
 

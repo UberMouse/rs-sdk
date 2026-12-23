@@ -89,7 +89,7 @@ import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
-import { bankRecordPath, bankUnnoted, recordBank } from './lib/bank-record';
+import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { clock } from './lib/run-watchdog';
@@ -808,9 +808,8 @@ const run = await runScript(
         oldBank = recorder.old;
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => {
-            const end = resultLine.printed?.status;
-            // `stopped` (a kill, a cap, new code) says nothing against the bank that the run was given
-            recorder.save(end === 'failed' || end === 'stuck' || end === 'error');
+            const end = resultLine.printed;
+            recorder.save(!!end && 'status' in end && mayBlameBank(end));
         });
         try {
             await runJob(sdk);

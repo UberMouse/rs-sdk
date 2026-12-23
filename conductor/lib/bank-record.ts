@@ -16,6 +16,7 @@ import type { BotWorldState } from '../../sdk/types';
 import type { BankNote } from '../actions/context';
 import { type BankMemory, bankMemory } from './bank-memory';
 import { REPO_ROOT } from './env';
+import { needsEpilogue } from './epilogue';
 import { errMessage } from './util';
 
 export const bankRecordPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'bank.json');
@@ -91,6 +92,23 @@ export function untouched(last: LastTick, s: BotWorldState, now: number, away: (
     if (ticks < 0 || wall < 0 || wall > ticks * SLOWEST_TICK_MS + WALL_SLACK_MS) return false;
     const xp = new Map(xpOf(s));
     return last.xp.every(([name, was]) => (xp.get(name) ?? -1) >= was) && ticks < away();
+}
+
+/** How a run, or one leg of a route, ended. */
+interface End {
+    status: string;
+    reason?: string;
+}
+
+const blames = (status: string, reason: string) =>
+    (status === 'failed' || status === 'stuck' || status === 'error') && needsEpilogue({ status, reason }, true);
+
+/**
+ * Whether a run ended in a way that a wrong bank could be behind: it, or a leg it played on after, failed, got stuck or hit
+ * an error, for another reason than a client that is gone. A stop (a kill, a cap, new code) says nothing against the bank.
+ */
+export function mayBlameBank(r: End & { stop?: { reason: string }; legs?: readonly End[] }): boolean {
+    return blames(r.status, r.stop?.reason ?? r.reason ?? '') || !!r.legs?.some(l => blames(l.status, l.reason ?? ''));
 }
 
 /** Removes the bot's record: its save was replaced, and a bank with it. */
@@ -170,7 +188,7 @@ export interface BankRecorder {
     /** The end-of-run safety step moves without notes: a bank it opens is in doubt, and the next process reads it there. */
     unnoted(): void;
     /**
-     * Writes the bank as last known for the next process, once. `failed`: the run failed or got stuck; a kept bank it never saw for
+     * Writes the bank as last known for the next process, once. `failed`: `mayBlameBank` of its result; a kept bank it never saw for
      * itself is then put in doubt, so a wrong one is read afresh by the rerun and not trusted a second time.
      */
     save(failed: boolean): void;
@@ -195,6 +213,9 @@ export function recordBank(
     const file = readRecord(o.path);
     const lastTick = readLastTick(o.path);
     const known = file?.server === o.server ? new Map(file.counts) : null;
+    // Two ways to be wrong are accepted here. A save loaded from another worktree does not drop this worktree's record
+    // (each has its own conductor/runs): do not load saves from several worktrees onto one worker. And a script or a person
+    // who works the bank and comes back near the same place with the same pack, worn items and XP is not noticed.
     const holds = (): boolean => {
         if (!known || file?.old || !first || bankKey(first) === null) return false;
         if (asLeft(file, first) || asLeft(lastTick, first)) return true;
