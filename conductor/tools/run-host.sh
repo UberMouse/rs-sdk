@@ -20,19 +20,24 @@ say() { printf '%s host: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$*" >> "$lo
     done
 ) &
 
+echo $$ > "$dir/host.pid"
 cd "$root" || exit
-while :; do
+pause=5
+# asked to stop: also while no supervisor ran
+while [ ! -e "$dir/host.stop" ]; do
     from=$(($(wc -c < "$log" 2> /dev/null || echo 0) + 1))
-    if [ -n "$looked" ]; then
-        "$bun" conductor/tools/supervise.ts "$@" "$looked" >> "$dir/supervisor.out" 2>&1 < /dev/null
-    else
-        "$bun" conductor/tools/supervise.ts "$@" >> "$dir/supervisor.out" 2>&1 < /dev/null
-    fi
+    began=$(date +%s)
+    # `--looked` is for the first start alone
+    "$bun" conductor/tools/supervise.ts "$@" ${looked:+"$looked"} >> "$dir/supervisor.out" 2>&1 < /dev/null
     code=$?
     looked=
-    # asked to stop, or ended for good by its own word (lib/run-alarm.ts OVER): the check ends the unit
     [ -e "$dir/host.stop" ] && exit
+    # ended for good by its own word (lib/run-alarm.ts OVER): the check ends the unit
     tail -c "+$from" "$log" | grep -qE '^[^ ]+ (route complete|stopped for good \(|route stopped at its --until)' && exit
-    say "the supervisor ended (exit $code): starting it again"
-    sleep 5
+    # one that dies again and again waits longer each time: each start can be a login
+    [ $(($(date +%s) - began)) -ge 600 ] && pause=5
+    say "the supervisor ended (exit $code): starting it again in ${pause}s"
+    sleep $pause
+    pause=$((pause * 2))
+    [ $pause -gt 600 ] && pause=600
 done

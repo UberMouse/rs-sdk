@@ -1,14 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-    AWAY_MS,
-    freshAlarm,
-    IDLE_MS,
-    type Look,
-    look,
-    overLine,
-    REARM_MS,
-    RESTARTS_AN_HOUR,
-} from '../../lib/run-alarm';
+import { AWAY_MS, freshAlarm, IDLE_MS, type Look, look, overLine, RESTARTS_AN_HOUR } from '../../lib/run-alarm';
 
 const T0 = Date.parse('2026-12-23T00:00:00Z');
 const MIN = 60_000;
@@ -37,6 +28,20 @@ function watch(from: number, to: number, at: (min: number) => Partial<Look>, sta
     return { state, texts: state.outbox.map(m => m.text) };
 }
 
+const diedAt60And90 = (m: number) => [
+    ...START,
+    ...[60, 90].filter(x => x <= m).map(x => line(x, 'waiting for changed code or a route-reload: died')),
+    line(m, 'could not log the bot out, its playtime may run: why'),
+];
+
+const nothingLeft = (m: number) => [
+    ...START,
+    ...Array.from({ length: Math.floor(m / 10) }, (_, i) => [
+        line(i * 10 + 9, 'route started'),
+        line(i * 10 + 10, `nothing left to play until this is fixed: leg: ${i} coins short`),
+    ]).flat(),
+];
+
 describe('the messages of a run', () => {
     test('a run that plays says nothing', () => {
         expect(watch(1, 300, () => ({})).texts).toEqual([]);
@@ -53,18 +58,16 @@ describe('the messages of a run', () => {
         expect(overLine([...START, line(5, 'stopped')])).toBeUndefined();
     });
 
-    test('a wait for a look is said once, though the supervisor says it every ten minutes; the next one again', () => {
-        const idle = 'nothing left to play until this is fixed: leg: why';
-        const log = (m: number) => [
-            ...START,
-            ...[5, 15, 25, 35].filter(x => x <= m).map(x => line(x, idle)),
-            ...[60, 90].filter(x => x <= m).map(x => line(x, 'waiting for changed code or a route-reload: died')),
-            line(m, 'could not log the bot out, its playtime may run: why'),
-        ];
-        const { texts } = watch(1, 120, m => ({ log: log(m), playing: m < 5 ? AT : null }));
-        expect(texts.filter(t => t.includes('nothing left'))).toHaveLength(1);
-        expect(texts.filter(t => t.includes('route-reload'))).toHaveLength(2);
-        expect(texts).toHaveLength(3);
+    test('a wait for a look is said once each time, without a word of the bot nobody plays', () => {
+        const { texts } = watch(1, 120, m => ({ log: diedAt60And90(m), playing: m < 60 ? { ...AT, xp: m } : null }));
+        expect(texts).toHaveLength(2);
+        for (const t of texts) expect(t).toContain('route-reload');
+    });
+
+    test('nothing left to play, every ten minutes with a reason that moves: once an hour', () => {
+        const { texts } = watch(1, 129, m => ({ log: nothingLeft(m), playing: m < 10 ? { ...AT, xp: m } : null }));
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).toContain('0 coins short');
     });
 
     test('more than a few restarts in an hour are said once; those of a changed code do not count', () => {
@@ -86,6 +89,8 @@ describe('the messages of a run', () => {
         const { texts } = watch(1, 60, () => ({ playing: AT }));
         expect(texts).toHaveLength(1);
         expect(texts[0]).toContain('(3200,3200)');
+        // not over yet: said again each hour
+        expect(watch(1, 190, () => ({ playing: AT })).texts).toHaveLength(4);
         for (const change of ['xp', 'x', 'phase'] as const)
             expect(
                 watch(1, 60, m => ({ playing: { ...AT, [change]: change === 'phase' ? `p${m % 5}` : m } })).texts,
@@ -99,19 +104,34 @@ describe('the messages of a run', () => {
 
     test('a bot nobody plays is said once, and not where a wait for a look was', () => {
         const down = [...START, line(1, 'the client does not start (try 1): refused')];
-        const { texts } = watch(1, 100, () => ({ log: down, playing: null }));
+        const { texts } = watch(1, 60, () => ({ log: down, playing: null }));
         expect(texts).toHaveLength(1);
         expect(texts[0]).toContain(`${AWAY_MS / MIN} minutes`);
         expect(texts[0]).toContain('does not start');
     });
 
-    test('a unit that was gone is said once in an hour, and said again after it', () => {
-        const first = watch(1, 10, m => ({ revived: m < 4 ? true : null }));
-        expect(first.texts).toHaveLength(1);
-        const quiet = REARM_MS / MIN;
-        expect(
-            watch(11, 11 + quiet, m => ({ revived: m > 10 + quiet ? false : null }), first.state).texts,
-        ).toHaveLength(2);
+    test('what stopped, went on and stopped again is said both times', () => {
+        // away 12 minutes, back for 40, then away for good
+        const away = watch(1, 90, m => ({ playing: m <= 12 || m > 52 ? null : { ...AT, xp: m } }));
+        expect(away.texts).toHaveLength(2);
+        // stands still for 8 minutes, plays for 30, then stands still for good
+        const idle = watch(1, 70, m => ({ playing: { ...AT, xp: m <= 8 ? 1 : Math.min(m, 38) } }));
+        expect(idle.texts).toHaveLength(2);
+    });
+
+    test('a look that could not see the bot counts for nothing', () => {
+        expect(watch(1, 60, m => ({ playing: m < 3 ? AT : undefined })).texts).toEqual([]);
+        // and does not hide a bot that stands still
+        expect(watch(1, 60, m => ({ playing: m % 2 ? AT : undefined })).texts).toHaveLength(1);
+    });
+
+    test('a unit that was gone is said, and that it could not be started again also right after', () => {
+        const { texts } = watch(1, 10, m => ({
+            revived: m === 2 ? { up: true } : m === 4 ? { up: false, why: 'b2 already plays' } : null,
+        }));
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).toContain('started again');
+        expect(texts[1]).toContain('NOT running: b2 already plays');
     });
 
     test('little disk is said', () => {
@@ -121,8 +141,8 @@ describe('the messages of a run', () => {
     });
 
     test('every message has a key of its own', () => {
-        const { state } = watch(1, 100, m => ({ playing: AT, diskFreeGb: 1, revived: m === 5 ? true : null }));
+        const { state } = watch(1, 100, m => ({ playing: AT, diskFreeGb: 1, revived: m === 5 ? { up: true } : null }));
         expect(new Set(state.outbox.map(m => m.key)).size).toBe(state.outbox.length);
-        expect(state.outbox).toHaveLength(3);
+        expect(state.outbox).toHaveLength(5);
     });
 });

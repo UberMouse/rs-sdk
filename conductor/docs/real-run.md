@@ -37,7 +37,11 @@ bun conductor/tools/run-host.ts start <name> --route ironman --thread <Inbox mes
 
 It starts the gateway, on the port of `GATEWAY_URL`, and the supervisor, and keeps both running. `--thread` is the Inbox
 thread that hears of a stop; `--notify '<command>'` sends the messages with another command, which gets them as JSON on stdin.
-The settings are kept: every later start is `start <name>`. Arguments for `supervise.ts` go behind `--`.
+The settings are kept: every later start is `start <name>`. Arguments for `supervise.ts` go behind `--`, those for `run-task.ts`
+behind a second one, both with `--route`: `-- --hang 30 -- --until ticks:9000`.
+
+`start` first sends a message that says so, and starts nothing where that is not taken. It refuses while another bot plays on the
+same remote server from this machine, from whatever checkout, and names it: stop that one first. There is no way past it.
 
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
@@ -58,6 +62,7 @@ the game: check `GATEWAY_URL` and the gateway.
   `RESULT` lines of `supervise-route.log`. `gateway.log` and `supervisor.out` are beside them.
 - `[local]` Stop: `run-host.ts stop <name>`. The route ends, the bot is logged out, then everything ends. It says whether the bot
   is out of the world. Nothing else stops a run: a process that is killed, by SIGTERM too, is started again.
+- `status` says `check down` for a run that is up: nobody would be told of a stop. `run-host.ts start <name>` starts the check alone.
 - `[local]` Resume: `run-host.ts start <name>`. It goes on at the first leg not done, and inside a quest where the quest stands.
 - It waits for a look (a message says so): see to the bot's gear and what killed it. Then change the code or
   `touch conductor/runs/<name>/route-reload`. Where it was stopped meanwhile: `run-host.ts start <name> --looked`.
@@ -73,8 +78,9 @@ the game: check `GATEWAY_URL` and the gateway.
 
 A message comes once for each of these: the route is complete, has stopped for good or reached its `--until`; it waits for a look;
 more than 5 restarts in an hour; 400 s (1,000 ticks) with no XP, no new tile and no new phase while the route plays; nobody has
-played the bot for 10 minutes; all its processes were gone; under 3 GB of disk. One that cannot be sent is tried again each minute,
-and the run does not wait for it. The conditions are in `lib/run-alarm.ts`.
+played the bot for 10 minutes; all its processes were gone; under 3 GB of disk. One that lasts is said again each
+hour, and one that comes back after five minutes is a new one. A message that cannot be sent is tried again each minute, and
+neither the run nor the other messages wait for it. The conditions are in `lib/run-alarm.ts`.
 
 ## What keeps it running
 
@@ -125,8 +131,15 @@ Drills of `run-host.ts` on our own server at 400 ms, stealing from knights, 2026
 | Every process killed and the timer gone, a minute's pause, the start command from an empty environment | 198, of them 150 the pause                           |
 | Server stopped for 403 s                                                                               | 1,085, of them 1,007 the stop                        |
 
-`[not run]`: a message while the Inbox is down, those for no progress and for a bot nobody plays (unit tests alone), `--looked`,
-which `supervise.ts` must know, and a real reboot.
+`[not run]`: the messages for no progress and for a bot nobody plays (unit tests alone), the real Inbox, and a real reboot.
+
+**Logins.** Every login of a supervisor goes through one count (`LOGIN_WAIT_MS` in `lib/supervise.ts`): a dropped line is picked up
+at once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one `[simulated]`. A
+server that is down is knocked at more often, as nothing logs in. A wrong password (3), a ban (4) or a locked account (18) ends the
+run for good. After a login limit (9) the next comes ten minutes later at the
+earliest, after too many tries (16) 75 s. A `route-reload` ends such a wait, once. Code 11 is a ban of this address or
+a fault that passes: it waits like the rest, so look at `lite-client.log` when it stays. A new supervisor counts from 0, so do not
+start one over and over by hand.
 
 What needs root, and so the person's own configuration:
 
@@ -172,7 +185,8 @@ What the run remembers and the server does not is in `conductor/runs/<name>/`: `
 
 Every death is a ping: leg, tile, what hit last, what was lost; one that came while the line was down is found at the next login. After the fourth, or once deaths hold back every leg left, the
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
-then change the code or make `conductor/runs/<name>/route-reload`; a supervisor that was stopped is started with `-- --looked`.
+then change the code or make `conductor/runs/<name>/route-reload`; a run that was stopped is started with `run-host.ts start <name> --looked`, which
+holds for that one start.
 
 ## What differs from our own server
 

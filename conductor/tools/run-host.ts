@@ -4,6 +4,8 @@
 //   bun conductor/tools/run-host.ts start <bot> [--route <r>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]
 //   bun conductor/tools/run-host.ts stop | status <bot>
 //
+// Behind `--` stand supervise.ts's own arguments, and behind a second one those for run-task.ts: `-- --hang 30 -- --until ticks:9`.
+//
 // `start` keeps its settings in conductor/runs/<bot>/host.json: after a reboot `start <bot>` is the whole command. The
 // gateway's port is bot.env's GATEWAY_URL. `--thread` is the Inbox thread the messages go to; `--notify` another command
 // to send them with: it is given the message as JSON on stdin and says by its exit code whether it took it.
@@ -20,15 +22,19 @@ import {
     mkdirSync,
     readdirSync,
     readFileSync,
+    readlinkSync,
+    realpathSync,
     renameSync,
     rmSync,
     statfsSync,
     writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { isLocalServer } from '../../sdk/runner';
 import { type AlarmState, freshAlarm, type Look, look, type Message, overLine } from '../lib/run-alarm';
 import { connectSdk, disconnectQuietly, gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { runsDir } from '../lib/run-cli';
+import { botOf, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
 
@@ -85,7 +91,71 @@ const supervisorPid = (): number | null => {
     const pid = existsSync(file('supervise.pid')) ? Number(readFileSync(file('supervise.pid'), 'utf8')) : 0;
     return pid > 0 && pidAlive(pid) && readCmdline(pid)?.includes('supervise.ts') ? pid : null;
 };
+/** Whether run-host.sh's loop runs: it starts a supervisor again by itself, if after a wait. */
+const keeperAlive = (): boolean => {
+    const pid = existsSync(file('host.pid')) ? Number(readFileSync(file('host.pid'), 'utf8')) : 0;
+    return pid > 0 && (readCmdline(pid)?.includes(`run-host.sh\0${bot}\0`) ?? false);
+};
+const until = async (done: () => boolean, ms: number): Promise<boolean> => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) if (done()) return true;
+    return done();
+};
+/** Ends the check and one that is running, and waits for it: it may be about to start the unit, or to stop it. */
+const stopCheck = () => systemctl('stop', `${CHECK}.timer`, `${CHECK}.service`);
+/** Ends the unit; false when it is still there. A frozen one takes no stop. */
+const stopScope = (): boolean => {
+    systemctl('thaw', SCOPE);
+    systemctl('stop', SCOPE);
+    return /^(inactive|failed)$/.test(systemctl('show', SCOPE, '-p', 'ActiveState', '--value').stdout.trim());
+};
+/** The routes of this bot in the unit. */
+const routePids = (): number[] => {
+    const group = systemctl('show', SCOPE, '-p', 'ControlGroup', '--value').stdout.trim();
+    const procs = `/sys/fs/cgroup${group}/cgroup.procs`;
+    if (!group || !existsSync(procs)) return [];
+    return readFileSync(procs, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map(Number)
+        .filter(pid => {
+            const argv = readCmdline(pid)?.split('\0') ?? [];
+            return argv.some(a => a.endsWith('run-task.ts')) && argv.includes(bot!);
+        });
+};
 
+/** Every bot that plays from this machine, from whatever checkout; one whose bot.env cannot be found is said and left out. */
+function botsPlaying(): Playing[] {
+    const found: Playing[] = [];
+    for (const pid of readdirSync('/proc').filter(d => /^\d+$/.test(d))) {
+        const other = botOf(readCmdline(Number(pid))?.split('\0') ?? []);
+        if (!other) continue;
+        try {
+            // the client works in <root>/server/webclient, the supervisor in the root as a rule
+            let root = readlinkSync(`/proc/${pid}/cwd`);
+            while (!existsSync(join(root, 'bots', other, 'bot.env'))) {
+                if (root === '/') throw new Error('no bot.env');
+                root = dirname(root);
+            }
+            // read, and not put into this process's environment
+            const server = /^SERVER=(.*)$/m.exec(readFileSync(join(root, 'bots', other, 'bot.env'), 'utf8'))?.[1];
+            found.push({ bot: other, pid: Number(pid), root, server: server?.trim() ?? '' });
+        } catch (e) {
+            if (existsSync(`/proc/${pid}`))
+                console.log(`WARNING: cannot tell which server ${other} (pid ${pid}) plays on: ${errMessage(e)}`);
+        }
+    }
+    return found;
+}
+/** Why this bot may not log in now; null when it may. A server of our own takes any number. */
+function crowded(): string | null {
+    if (isLocalServer(env.server)) return null;
+    const other = otherOn(env.server, { bot: bot!, root: realpathSync(REPO_ROOT) }, botsPlaying());
+    return other
+        ? `${other.bot} already plays on ${env.server} from this machine (pid ${other.pid}, ${other.root}): only one at a time`
+        : null;
+}
+
+/** Starts the unit; false when it does not come up. Its supervisor may still be on its way. */
 async function startScope(host: Host, looked: boolean): Promise<boolean> {
     const port = new URL(env.gatewayOrigin).port;
     const properties = [
@@ -102,39 +172,51 @@ async function startScope(host: Host, looked: boolean): Promise<boolean> {
     args.push(bot!, process.execPath, port, looked ? '--looked' : '', bot!, ...host.args);
     const kept = Object.fromEntries(KEPT_ENV.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])));
     spawn('systemd-run', args, { cwd: REPO_ROOT, env: kept, stdio: 'ignore', detached: true }).unref();
-    for (let i = 0; i < 40; i++) {
-        if (isActive(SCOPE) && supervisorPid()) return true;
-        await sleep(250);
-    }
-    return false;
+    return until(() => isActive(SCOPE), 30_000);
 }
 
 function startTimer(): void {
-    systemctl('stop', `${CHECK}.timer`);
     const args = ['--user', '--quiet', '--collect', `--unit=${CHECK}`, '--on-calendar=*:0/1'];
     args.push('--timer-property=AccuracySec=1s', `--working-directory=${REPO_ROOT}`);
     // 100 is the least it can have; a run the check starts has the same
-    args.push('-p', 'OOMScoreAdjust=100', '-p', 'Type=oneshot', '-p', 'TimeoutStartSec=120');
+    args.push('-p', 'OOMScoreAdjust=100', '-p', 'Type=oneshot', '-p', 'TimeoutStartSec=600');
     args.push(...KEPT_ENV.flatMap(k => (process.env[k] ? [`--setenv=${k}=${process.env[k]}`] : [])));
     args.push(process.execPath, 'conductor/tools/run-host.ts', 'check', bot!);
     const r = spawnSync('systemd-run', args, { encoding: 'utf8' });
     if (r.status !== 0) fail(`the check does not start, so nobody would be told: ${r.stderr.trim()}`);
 }
 
+/** How long a supervisor may take to its first line, on a machine that is short of memory. */
+const SUPERVISOR_START_MS = 90_000;
+
 async function start(): Promise<void> {
     mkdirSync(dir, { recursive: true });
     const old = load<Host>('host.json');
-    if (isActive(SCOPE)) fail(`${bot} already runs in ${SCOPE}: stop it first`, 2);
-    if (supervisorPid()) fail(`${bot} already has a supervisor (pid ${supervisorPid()}): stop it first`, 2);
-    if (!flags.route && !old) fail(`--route is needed at the first start\n${usage}`, 2);
+    const given = flags.route ? runArgs(flags.route, more) : null;
+    // the run's own arguments are kept with its route: alone they would change nothing
+    if (!given && more.some(a => a !== '--looked')) fail(`arguments behind -- need --route with them\n${usage}`, 2);
+    if (!given && !old) fail(`--route is needed at the first start\n${usage}`, 2);
+    const refuseRunning = () => {
+        if (isActive(SCOPE)) fail(`${bot} already runs in ${SCOPE}: stop it first`, 2);
+        if (supervisorPid()) fail(`${bot} already has a supervisor (pid ${supervisorPid()}): stop it first`, 2);
+    };
+    if (isActive(SCOPE) && supervisorPid() && !isActive(`${CHECK}.timer`) && !existsSync(file('host.stop'))) {
+        startTimer();
+        return console.log(`${bot} already runs and nothing watched it: its check is started again, and nothing else`);
+    }
+    refuseRunning();
+    stopCheck();
+    // the check may have started the unit in the meantime
+    refuseRunning();
     if (!env.raw.GATEWAY_URL) fail(`bots/${bot}/bot.env has no GATEWAY_URL: docs/real-run.md`, 2);
+    const crowd = crowded();
+    if (crowd) fail(crowd, 2);
     const answers = await fetch(`${env.gatewayOrigin}/status`, { signal: AbortSignal.timeout(2_000) }).catch(
         () => null,
     );
     if (answers) fail(`something already answers at ${env.gatewayOrigin}, the port for this run's own gateway`, 2);
     const host: Host = {
-        // the `--` always: run-host.sh adds `--looked` behind it
-        args: flags.route ? ['--route', flags.route, '--', ...more] : old!.args,
+        args: given?.args ?? old!.args,
         thread: flags.thread ?? old?.thread ?? null,
         notify: flags.notify ?? old?.notify ?? null,
         startedAt: Date.now(),
@@ -146,30 +228,40 @@ async function start(): Promise<void> {
         console.log(
             'WARNING: this checkout is in a folder that is cleaned up: a run of days belongs in a clone elsewhere',
         );
+    const hello = `The run of ${bot} is being started. Messages about it come here`;
+    if (!send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }))
+        fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
     // messages that never got out are still owed
     save('alarm.json', { ...freshAlarm(Date.now()), outbox: load<AlarmState>('alarm.json')?.outbox ?? [] });
-    const up = await startScope(host, flags.looked ?? false);
-    if (!up) fail(`the supervisor does not start: see ${file('supervisor.out')} (systemctl --user status ${SCOPE})`);
-    startTimer();
-    console.log(`${bot} runs in ${SCOPE}. Watch: tail -F ${file('supervise.log')}`);
+    const up = await startScope(host, given?.looked || more.includes('--looked') || (flags.looked ?? false));
+    if (up) {
+        // before the supervisor is waited for: however slow that is, the run is watched
+        startTimer();
+        if (await until(() => supervisorPid() !== null, SUPERVISOR_START_MS))
+            return console.log(`${bot} runs in ${SCOPE}. Watch: tail -F ${file('supervise.log')}`);
+    }
+    await stop();
+    fail(`the supervisor does not start, so all of it is stopped: see ${file('supervisor.out')}`);
 }
 
 async function stop(): Promise<void> {
     if (!existsSync(dir)) fail(`${bot} has never run here`, 2);
-    // first, so that neither the unit nor the check starts anything again
+    // first, so that neither the unit nor a check starts anything again
     writeFileSync(file('host.stop'), '');
-    systemctl('stop', `${CHECK}.timer`);
-    const pid = supervisorPid();
-    if (pid) process.kill(pid, 'SIGTERM');
+    stopCheck();
+    systemctl('thaw', SCOPE);
+    // a route whose supervisor is dead logs the bot out at its own end
+    const pids = supervisorPid() ? [supervisorPid()!] : routePids();
+    for (const pid of pids) if (pidAlive(pid)) process.kill(pid, 'SIGTERM');
     // the route's end and the logout: lib/supervise.ts STOP_GRACE_MS and LOGOUT_TRIES
-    for (let i = 0; i < 180 && supervisorPid(); i++) await sleep(1_000);
+    await until(() => !pids.some(pidAlive), 180_000);
     const inGame = await gatewayStatus(env).then(
         s => s.inGame,
         () => null,
     );
-    systemctl('stop', SCOPE);
+    if (!stopScope()) fail(`${bot} is NOT stopped: ${SCOPE} is still up (systemctl --user status ${SCOPE})`);
     console.log(
         inGame === false
             ? `${bot} is stopped and out of the world`
@@ -177,7 +269,7 @@ async function stop(): Promise<void> {
     );
 }
 
-/** XP, tile and phase of a bot its route drives; null when none does. */
+/** XP, tile and phase of a bot its route drives; null when none does. Throws when that cannot be seen. */
 async function playing(): Promise<Look['playing']> {
     const s = await gatewayStatus(env).catch(() => null);
     if (!s?.inGame || s.controllers === 0) return null;
@@ -207,9 +299,13 @@ function send(host: Host, m: Message): boolean {
         ? ['sh', ['-c', host.notify]]
         : ['plannotator', ['inbox', 'call', 'send_message', '-']];
     const r = spawnSync(cmd!, args as string[], { input, encoding: 'utf8', timeout: 20_000 });
-    if (r.status !== 0) console.error(`not sent (${r.error?.message ?? r.stderr.trim()}): ${body}`);
+    if (r.status !== 0)
+        console.error(`not sent (${r.error?.message ?? (r.stderr.trim() || `exit ${r.status}`)}): ${body}`);
     return r.status === 0;
 }
+
+/** The starts of the whole unit by the check in an hour: each is a login that no supervisor's count knows of. */
+const REVIVALS_AN_HOUR = 5;
 
 /**
  * A route whose supervisor was killed plays on alone, and the next supervisor waits for it as for any controller. Once its
@@ -219,13 +315,9 @@ async function endOrphan(): Promise<void> {
     if (!lastLine().endsWith('another controller drives the bot: waiting for it to leave')) return;
     const s = await gatewayStatus(env).catch(() => null);
     if (!s || s.inGame || s.controllers === 0) return;
-    const group = systemctl('show', SCOPE, '-p', 'ControlGroup', '--value').stdout.trim();
-    if (!group) return;
-    for (const pid of readFileSync(`/sys/fs/cgroup${group}/cgroup.procs`, 'utf8').split('\n').filter(Boolean)) {
-        const argv = readCmdline(Number(pid))?.split('\0') ?? [];
-        if (!argv.some(a => a.endsWith('run-task.ts')) || !argv.includes(bot!)) continue;
+    for (const pid of routePids()) {
         log(`the route (pid ${pid}) has no client and no supervisor: ending it`);
-        process.kill(Number(pid), 'SIGTERM');
+        process.kill(pid, 'SIGTERM');
     }
 }
 
@@ -237,38 +329,54 @@ async function check(): Promise<void> {
             .split('\n')
             .filter(l => l && Date.parse(l.slice(0, l.indexOf(' '))) >= host.startedAt);
     const before = load<AlarmState>('alarm.json') ?? freshAlarm(Date.now());
-    let over = overLine(lines()) !== undefined;
-    let revived: boolean | null = null;
-    // the unit's own loop has the supervisor back within seconds: one missing for longer has lost that loop too
-    if (!over && !supervisorPid() && isActive(SCOPE)) await sleep(20_000);
-    if (!over && !supervisorPid() && !existsSync(file('host.stop'))) {
-        over = overLine(lines()) !== undefined;
-        if (!over) {
-            log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`);
-            systemctl('stop', SCOPE);
-            revived = await startScope(host, false);
+    const isOver = () => overLine(lines()) !== undefined;
+    /** Nothing of the run is left that would start its supervisor again. */
+    const lost = () => !supervisorPid() && !(isActive(SCOPE) && keeperAlive());
+    let revived: Look['revived'] = null;
+    const revivals = (before.revivals ?? []).filter(t => Date.now() - t < 60 * 60_000);
+    // twice: a unit that has only just come up has no loop for a moment
+    if (!isOver() && lost() && (await sleep(5_000), lost()) && !isOver()) {
+        log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`);
+        stopScope();
+        const crowd = crowded();
+        // read again: ending the unit can take a minute and a half, and a person may have stopped the run in it
+        if (existsSync(file('host.stop'))) return;
+        if (crowd) revived = { up: false, why: crowd };
+        else if (revivals.length >= REVIVALS_AN_HOUR)
+            revived = { up: false, why: `it was started again ${revivals.length} times in the last hour` };
+        else {
+            revivals.push(Date.now());
+            const up = await startScope(host, false);
+            revived = { up: up && (await until(() => supervisorPid() !== null, SUPERVISOR_START_MS)) };
         }
+        if (!revived.up) log(`not started again: ${revived.why ?? 'it does not come up'}`);
     }
     await endOrphan();
+    const over = isOver();
     const disk = statfsSync(dir);
     const now: Look = {
         now: Date.now(),
         log: lines(),
-        playing: over ? null : await playing().catch(e => (console.error(errMessage(e)), before.last)),
+        playing: over ? null : await playing().catch(e => void console.error(errMessage(e))),
         revived,
         diskFreeGb: (disk.bavail * disk.bsize) / 2 ** 30,
     };
-    const state = look(before, now, bot!);
+    const state = { ...look(before, now, bot!), revivals };
     // written before sending too: a message found is not lost with a check that is killed at it
     save('alarm.json', state);
-    while (state.outbox.length > 0 && send(host, state.outbox[0]!)) {
-        state.outbox.shift();
+    // each by itself: one that is never taken does not hold up the others
+    const owed = state.outbox;
+    for (const m of owed) {
+        if (!send(host, m)) continue;
+        state.outbox = state.outbox.filter(o => o !== m);
         save('alarm.json', state);
     }
-    if (over && state.outbox.length === 0) {
-        systemctl('stop', SCOPE);
-        systemctl('stop', `${CHECK}.timer`);
-    }
+    // the supervisor says that it is over before it logs the bot out: it is left to finish
+    if (!over || state.outbox.length > 0 || supervisorPid()) return;
+    // started anew by hand while the messages went out: that run is not over
+    if (load<Host>('host.json')?.startedAt !== host.startedAt) return;
+    stopScope();
+    systemctl('stop', `${CHECK}.timer`);
 }
 
 async function status(): Promise<void> {
