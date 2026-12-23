@@ -12,7 +12,7 @@ import { canTeleport } from '@conductor/plans/lib/out-of-dungeon';
 import prayer from '@conductor/tasks/prayer';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
-import wait, { MAX_WAIT_TICKS } from '@conductor/tasks/wait';
+import wait from '@conductor/tasks/wait';
 
 const not = (c: (v: PlanView) => boolean) => (v: PlanView) => !c(v);
 const from = (place: Stranded) => (v: PlanView) => stranded(v) === place;
@@ -248,11 +248,7 @@ export default definePlan({
             onFail: 'retry',
             maxFails: 3,
         }),
-        phase(
-            wait,
-            { ticks: MAX_WAIT_TICKS },
-            { name: 'rest', when: rests, until: not(rests), onFail: 'retry', maxFails: 3 },
-        ),
+        phase(wait, { ticks: 1_000 }, { name: 'rest', when: rests, until: not(rests), onFail: 'retry', maxFails: 3 }),
         // By themselves, for `off-rocks`.
         locOp(
             'over-rocks',
