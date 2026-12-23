@@ -4,7 +4,7 @@ import { drop, dropOres } from '../actions/drop';
 import { castMeetsEdge } from '../actions/held-queue';
 import { interactLoc } from '../actions/interact';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
-import { type Op, send, ticks, wait } from '../core/op';
+import { log, type Op, send, ticks, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
 import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
 import { ableOf, PICKAXE, resolve } from '../lib/intents';
@@ -195,8 +195,10 @@ const rocks = gathering<MiningParams>({
     streaks: [MINE_FAILS],
     // Drop as you go: the drop is sent in the same tick as the next click and costs no swing, so the inventory rarely
     // fills. This also drops ore held from before the run.
-    *before(ctx) {
+    *before(ctx, rock) {
         if (ctx.params.onFull === 'drop') yield* dropOres(ctx, derive(ctx.params).orePattern);
+        // Dropped for an ore to come now: with every rock mined out it stays in the pack until one is back.
+        if (!rock) return;
         for (const i of roomToMake(ctx))
             yield* send({ type: 'dropItem', slot: i.slot, reason: `drop ${i.name} for room` });
     },
@@ -207,14 +209,24 @@ const rocks = gathering<MiningParams>({
     *take(ctx, rock) {
         const got = yield* mine(ctx, rock, derive(ctx.params).orePattern);
         if (got.ok) ctx.memory.taken++;
+        // Not a failed try: the next step makes room again or stops on the full pack.
+        if (!got.ok && got.reason === 'pack-full') {
+            yield* log(got.message);
+            return undefined;
+        }
         return yield* counted(ctx, MINE_FAILS, 'mine', got);
     },
 });
 
 const [backToArea, takeRock] = rocks.steps;
-const full = stopWhenFullStep<MiningParams, GatherMemory>('ores', oresHeld, ctx => ({
-    fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
-}));
+// Ore a carried cast made a bar of was mined too: a pack of bars and a gem ends the run done.
+const full = stopWhenFullStep<MiningParams, GatherMemory>(
+    'ores',
+    ctx => oresHeld(ctx) || ctx.memory.taken,
+    ctx => ({
+        fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
+    }),
+);
 
 export default defineTask({
     name: 'mining',

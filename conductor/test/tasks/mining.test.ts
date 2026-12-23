@@ -302,6 +302,60 @@ describe('mining: count and makeRoom', () => {
     });
 });
 
+/** One ore short of a full load, the coins in the last slot. */
+const packed = (w: World) => w.inv('Copper ore', 26).inv('Coins', 1680, { id: 995 });
+const bars = (n: number) => quarry.inv('Iron bar', n);
+
+describe('mining: a gem and a mined-out rock on the last ore', () => {
+    const GEM = '^uncut ';
+    const params = { ...PARAMS, onFull: 'stop', count: 1, makeRoom: ['^coins$', GEM] };
+
+    test('a gem in the slot just made is dropped with the next click, with no wait and no failed try', async () => {
+        const ores = quarry.inv('Copper ore', 26);
+        const r = await simulate(mining, {
+            params,
+            timeline: ores.inv('Coins', 1680, { id: 995 }).series(30, (w, i) => {
+                if (i >= 8) return quarry.inv('Copper ore', 27).skill('Mining', 1, 25).tick(i);
+                if (i >= 5) return ores.tick(i);
+                if (i >= 3) return ores.inv('Uncut emerald', 1, { id: 1621 }).tick(i);
+                return i >= 1 ? ores.tick(i) : w;
+            }),
+        });
+        expect(r.sends).toEqual(['drop Coins for room', MINE, 'drop Uncut emerald for room', MINE]);
+        expect(r.result.reason).toBe('stop-count: mined 1 ores');
+        expect(logged(r).join(' ')).not.toContain('mine failed');
+        expect(r.result.status).toBe('done');
+    });
+
+    test('a gem in the last slot of a pack whose ore was all made bars of ends the run done', async () => {
+        // 1 ore gained and heated, 25 bars held before, then the gem
+        const r = await simulate(mining, {
+            params: { ...PARAMS, onFull: 'stop' },
+            timeline: bars(25).series(30, (w, i) => {
+                if (i >= 9) return bars(26).skill('Mining', 1, 25).inv('Uncut emerald', 1, { id: 1621 }).tick(i);
+                if (i >= 5) return bars(26).skill('Mining', 1, 25).tick(i);
+                return i >= 3 ? w.inv('Copper ore', 1).skill('Mining', 1, 25) : w;
+            }),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toBe('stop-full: inventory full: 1 ores');
+    });
+
+    test('with every rock mined out nothing is dropped until one is back', async () => {
+        const empty = packed(rocks(base, 450)).series(20, (w, i) => (i >= 9 ? packed(quarry).tick(i) : w));
+        const sentAt: number[] = [];
+        const driver: TimelineDriver = new TimelineDriver(empty, {
+            respond: () => {
+                sentAt.push(driver.state().tick);
+                return undefined;
+            },
+        });
+        const r = await simulate(mining, { params, driver });
+        expect(r.sends.slice(0, 2)).toEqual(['drop Coins for room', MINE]);
+        expect(sentAt[0]).toBe(9);
+    });
+});
+
 describe('mining: casts carried between the rocks', () => {
     const IRON = 2092;
     /** An iron ore to heat, with the level, the runes and a pack with room. */

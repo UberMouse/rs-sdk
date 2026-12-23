@@ -39,8 +39,8 @@ export interface GatherSpec<P extends Params> {
     streaks: FailStreak[];
     /** Takes `loc`; the outcome of the step. */
     take(ctx: Ctx<P>, loc: NearbyLoc): Op<Outcome>;
-    /** Runs before each take or wait. */
-    before?(ctx: Ctx<P>): Op<unknown>;
+    /** Runs before each take (of `target`) or wait (none in reach). */
+    before?(ctx: Ctx<P>, target: NearbyLoc | undefined): Op<unknown>;
     /** With no target in reach: somewhere to look first, or null to wait here. */
     seek?(ctx: Ctx<P>): Op<Outcome> | null;
 }
@@ -95,7 +95,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         when: () => true,
         *run(ctx) {
             const nearest = nearestTarget(ctx.state().nearbyLocs, spec.isTarget(ctx.params), ctx.params.area);
-            if (spec.before) yield* spec.before(ctx);
+            if (spec.before) yield* spec.before(ctx, nearest);
             if (!nearest) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
             ctx.memory.noneSinceTick = null;
             return yield* spec.take(ctx, nearest);

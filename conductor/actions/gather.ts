@@ -2,7 +2,7 @@
 // the loc is gone. Each caller keeps its own option, wait label, wait length, reasons and messages.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, wait } from '../core/op';
-import { countItems } from '../lib/util';
+import { countItems, INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext } from './context';
 import { type InteractResult, interactLoc } from './interact';
 
@@ -16,10 +16,15 @@ export interface GatherOptions {
      * so items still leaving the inventory (a drop sent just before) don't hide the gain.
      */
     lowWatermark?: boolean;
+    /**
+     * End as `full` once the pack, with room since the start, fills with none of the item: a gem took the last slot, and
+     * the server gathers no more.
+     */
+    untilFull?: boolean;
 }
 
-/** `gained` wins over the other two: an item that lands as the loc goes is a gain. */
-export type GatherOutcome = 'gained' | 'timeout' | 'gone';
+/** `gained` wins over the others: an item that lands as the loc goes, or takes the last slot, is a gain. */
+export type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full';
 
 /**
  * Sends `opts.option` on `loc` and waits until more `item` is held or the loc (same tile and id) is gone.
@@ -41,7 +46,16 @@ export function* gather(
         return held > low;
     };
     const gone = (s: BotWorldState) => !s.nearbyLocs.some(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
-    const waited = yield* wait(opts.label, s => gained(s) || gone(s), opts.ticks);
+    // a drop sent just before leaves the pack full at first: only one that fills after having room counts
+    let hadRoom = false;
+    const filled = (s: BotWorldState) => {
+        const full = s.inventory.length >= INVENTORY_SLOTS;
+        hadRoom ||= !full;
+        return opts.untilFull === true && full && hadRoom;
+    };
+    filled(ctx.state());
+    const waited = yield* wait(opts.label, s => gained(s) || gone(s) || filled(s), opts.ticks);
     if (gained(waited.state)) return { ok: true, outcome: 'gained' };
-    return { ok: true, outcome: waited.kind === 'timeout' ? 'timeout' : 'gone' };
+    if (waited.kind === 'timeout') return { ok: true, outcome: 'timeout' };
+    return { ok: true, outcome: gone(waited.state) ? 'gone' : 'full' };
 }

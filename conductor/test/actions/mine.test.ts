@@ -54,6 +54,25 @@ describe('mine', () => {
         });
     });
 
+    test('a gem in the last slot ends the wait at once', async () => {
+        const packed = quarry.inv('Copper ore', 27);
+        const { result, driver } = await run(
+            packed.series(40, (w, i) => (i >= 3 ? w.inv('Uncut emerald', 1, { id: 1621 }).tick(i) : w)),
+        );
+        expect(result).toMatchObject({ ok: false, reason: 'pack-full' });
+        expect(driver.state().tick).toBe(3);
+    });
+
+    test('a pack still full of what was sent to be dropped does not end the wait', async () => {
+        const packed = quarry.inv('Copper ore', 27);
+        const { result } = await run(
+            packed
+                .inv('Coins', 1680, { id: 995 })
+                .series(20, (w, i) => (i >= 6 ? quarry.inv('Copper ore', 28).tick(i) : i >= 2 ? packed.tick(i) : w)),
+        );
+        expect(result).toEqual({ ok: true });
+    });
+
     test('ore already carried, or another ore, is not a mine', async () => {
         const carrying = quarry.inv('Copper ore', 3);
         const { result } = await run(

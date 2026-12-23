@@ -13,13 +13,14 @@ export const MINE_WAIT_TICKS = Math.ceil(30_000 / TICK_MS);
 /** The option that mines a rock; a mined-out rock keeps it (plainrock1/2), so it never tells a live rock apart. */
 export const MINE_OPTION = /^mine$/i;
 
-export type MineResult = { ok: true } | Failure<'rock-gone' | 'timeout' | 'send-failed' | 'no-option'>;
+export type MineResult = { ok: true } | Failure<'rock-gone' | 'pack-full' | 'timeout' | 'send-failed' | 'no-option'>;
 
 /**
  * Mines `rock` and waits until `ore` is gained or the rock is gone. Success needs ore gained: a rock
  * that changes with none gained was mined out by another player, and ore already carried doesn't count.
  * Ore the caller sent to be dropped just before (`dropOres`) may still be in the inventory when this
  * starts: ore gained is a count above the lowest one seen since, so the drop landing is not a gain.
+ * `pack-full`: a gem took the last slot, so no ore can come.
  * `no-option` and `send-failed` mean nothing reached the game: no Mine option, or the client refused
  * the send (not logged in, rock out of the loaded scene). A level or pickaxe the rock needs is not
  * checked here (the game only says so in chat and nothing changes, so it ends as `timeout`): tasks
@@ -31,11 +32,14 @@ export function* mine(ctx: ActionContext, rock: NearbyLoc, ore: RegExp): Op<Mine
         label: `mine rock (${rock.x},${rock.z})`,
         ticks: MINE_WAIT_TICKS,
         lowWatermark: true,
+        untilFull: true,
     });
     if (!got.ok) return got;
     if (got.outcome === 'gained') return { ok: true };
     if (got.outcome === 'timeout')
         return { ok: false, reason: 'timeout', message: 'timed out waiting for ore from rock' };
+    if (got.outcome === 'full')
+        return { ok: false, reason: 'pack-full', message: 'the pack filled with something other than ore' };
     return {
         ok: false,
         reason: 'rock-gone',
