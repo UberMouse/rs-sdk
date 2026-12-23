@@ -70,7 +70,7 @@ does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the un
   under 342,000, and the skills at 99.
 - A leg stopped from outside counts as done once a restarted route goes on to a later leg.
 - `…` marks a leg put off, or left in a dead end the route goes on after. What it has not used of the best run's ticks stays
-  in the forecast; for a dead end the leg that does its rest (`TAKEN_OVER` in `splits.ts`) uses that up, and settles it.
+  in the forecast; for a dead end the leg that does its rest (`TAKEN_OVER` in `splits.ts`, `BESIDE` for one started by hand beside the route) uses that up, and settles it.
 - A leg the best run never played shows once it is played, all of it as extra. A leg the route passed by counts as saved;
   behind a leg left open it stays in the forecast, as it may wait for that one or cost more without it. The route's own
   "until met" is not used: it also holds for a leg that is not worth going back for.
