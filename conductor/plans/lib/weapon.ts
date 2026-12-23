@@ -1,5 +1,6 @@
-// What the plans fight and cut with, as intents (lib/intents.ts): the best melee weapon against a named monster.
-import { type Intent, pattern, toWield, type Where } from '@conductor/lib/intents';
+// What the plans fight in and cut with, as intents (lib/intents.ts): the best weapon and armour against a named monster.
+import { armourAt, type Intent, pattern, toWield, type Where } from '@conductor/lib/intents';
+import type { Slot } from '@conductor/lib/combat-data';
 import type { PlanView } from '@conductor/lib/plan';
 import type { PrepLeg } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
@@ -22,19 +23,28 @@ export const SLASHES: Where = { slashes: true };
 /** What cuts the book: the scripts take a Knife as well. */
 export const BLADE = new RegExp(`${pattern({ best: 'weapon', where: SLASHES }).source}|^Knife$`, 'i');
 
-/** The best of `weapon` held is in the hand, or none is held. */
-const inHand = (weapon: Intent) => (v: PlanView) => {
-    const best = toWield(weapon, v);
+/** The best armour against that npc, a piece a slot. */
+export const armourFor = (npc: string, slots: readonly Slot[] = ['head', 'body', 'legs']): Intent[] =>
+    slots.map(slot => armourAt(slot, npc));
+
+/** The best of `gear` held is worn, or none is held. */
+export const inUse = (gear: Intent) => (v: PlanView) => {
+    const best = toWield(gear, v);
     return best === undefined || v.worn(best) > 0;
 };
-/** The prep that wields the best of `weapon` held, unless `skip` holds. */
-export const wieldPrep = (weapon: Intent, skip?: (v: PlanView) => boolean): PrepLeg => ({
-    name: 'wield-weapon',
+type Skip = (v: PlanView) => boolean;
+const equipPrep = (name: string, gear: Intent, skip?: Skip): PrepLeg => ({
+    name,
     task: items,
-    params: { equip: [weapon] },
-    until: v => skip?.(v) === true || inHand(weapon)(v),
+    params: { equip: [gear] },
+    until: v => skip?.(v) === true || inUse(gear)(v),
     maxTicks: 100,
 });
+/** The prep that wields the best of `weapon` held, unless `skip` holds. */
+export const wieldPrep = (weapon: Intent, skip?: Skip) => equipPrep('wield-weapon', weapon, skip);
+/** One prep a piece of `armour`: a slot the account owns nothing for is passed over. */
+export const wearPreps = (armour: readonly Intent[], skip: (slot: string) => Skip | undefined = () => undefined) =>
+    armour.map(a => equipPrep(`wear-${a.where!.slot}`, a, skip(a.where!.slot!)));
 /**
  * The preps of `quest`'s leg that take `weapon` from the bank when none is held, and wield it: magic-to-66-blast leaves the
  * Staff of air worn, and the quests of parts 3 and 4 fight, and cut the book.

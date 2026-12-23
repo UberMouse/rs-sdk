@@ -47,7 +47,7 @@ import {
     CHECK_PHASE,
     ALTAR_PHASE,
     DRINK_FAILED,
-    extrasWearable,
+    extrasToPutOn,
     deckLeg,
     DRAMEN_STAFF,
     DREZEL_PHASE,
@@ -984,7 +984,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
                 ...(DRAGON_TASK.test(s.key) && v.inv(ANTI_DRAGON_SHIELD) > 0 ? [ANTI_DRAGON_SHIELD] : []),
-                ...extrasWearable(v).filter(item => v.inv(item) > 0),
+                ...extrasToPutOn(v),
             ],
             ...wield(s),
             finisher: s.finisher === true,

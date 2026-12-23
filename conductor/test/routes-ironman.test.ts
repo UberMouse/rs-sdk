@@ -381,7 +381,13 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
                 isIntent(k) ? tiers(k)[0]! : k,
             );
             if (!kept) return false;
-            let w = fighter(99).skill('Fletching', 1).skill('Runecraft', 1).skill('Magic', 1).inv('Junk', 1, { id: 1 });
+            let w = fighter(99)
+                .skill('Defence', 99)
+                .skill('Ranged', 99)
+                .skill('Fletching', 1)
+                .skill('Runecraft', 1)
+                .skill('Magic', 1)
+                .inv('Junk', 1, { id: 1 });
             // at Catherby: `crossing-fish` is left out east of White Wolf Mountain
             w = w.player({ at: { x: 2807, z: 3441 } });
             // the teleport runes are left out: every kept name at once would not fit a pack
@@ -663,6 +669,9 @@ describe('a restart in the middle of the Slayer block', () => {
     // Slayer 85 in the Tower: the Nose peg worn, the bot's own armour and sword in the pack.
     const inTower = world()
         .skill('Slayer', 85)
+        .skill('Attack', 99)
+        .skill('Strength', 99)
+        .skill('Defence', 99)
         .skill('Crafting', 99)
         .skill('Magic', 99)
         .player({ at: { x: 3420, z: 3560, level: 2 } })

@@ -36,6 +36,7 @@ import {
     tiers,
     toKeep,
     toTake,
+    rivals,
 } from '../lib/intents';
 import { heldCount, held as holds, wornCount } from '../lib/items';
 import { stacks } from '../lib/packs';
@@ -356,7 +357,7 @@ const stockOf = (ctx: Ctx, view: View): Stock => ({
 function planBest(ctx: Ctx, { intent }: Extract<Operation, { kind: 'best' }>, view: View): Planned {
     const item = toTake(intent, stockOf(ctx, view));
     if (item === undefined) return nothingToSend(`withdraw best ${intent.best}: none better in the bank`);
-    const worse = allOfEach(view, itemPattern({ best: intent.best }));
+    const worse = allOfEach(view, itemPattern(rivals(intent)));
     if (worse.length === 0 && inventoryRoom(view, exactName(item)) < 1)
         return nothingToSend(`withdraw best ${intent.best}: ${item} skipped, no free inventory slot`, () =>
             noteUpToShort(ctx, { item, count: 1 }, 0, 'no free inventory slot'),
@@ -510,8 +511,7 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
         const op = ops[index]!;
         if (op.kind === 'kit') break;
         // Before it is planned: what an earlier one deposits is not listed in the bank yet, so it would be skipped.
-        const reads =
-            op.kind === 'best' ? tiers({ best: op.intent.best }) : op.kind === 'depositAllExcept' ? [] : [op.item];
+        const reads = op.kind === 'best' ? tiers(rivals(op.intent)) : op.kind === 'depositAllExcept' ? [] : [op.item];
         if (reads.some(n => touched.has(n.toLowerCase()))) break;
         const planned =
             op.kind === 'deposit'

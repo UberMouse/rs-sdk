@@ -670,6 +670,12 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 - Worn gear serves too, so a `when` or `until` asks `v.held(intent)`: `v.inv` sees no worn axe, and the bank, content
   with it, brings no second one.
 
+- `gear` is what is worn beside the weapon, one slot at a time: `wornAt('neck', 'firegiant')`, or `armourAt('body', ...)` for
+  armour alone (no masks, quest clothes or Slayer gear). Ordered by how much sooner that monster dies with it on, then by
+  Strength, then by the defence against how the monster hits; a piece of no help is never picked. `toWear(intent, v)` is
+  the one owned that beats what is worn. `bun conductor/tools/worn-check.ts <npc> <save>...` lists the slots of a save
+  that hold less than the account owns.
+
 A new family is one entry in `FAMILIES`. A leg that makes or buys one exact item goes on naming it.
 
 ## Where plans live

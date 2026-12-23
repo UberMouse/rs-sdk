@@ -3,6 +3,7 @@
 import { bankedFish, fishHealing, fishPattern, foodHeal, ownedHp, packFish } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { AMULET } from '@conductor/lib/slayer/rules';
+import { armourFor } from '@conductor/plans/lib/weapon';
 import { findSkill } from '@conductor/lib/util';
 import { MAX_XP, xpForLevel } from '@conductor/lib/xp';
 
@@ -159,8 +160,8 @@ export const GUILD_LAWS = LAW_TRIPS ? 150 : 350;
  * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
  */
 export const MELEE_WEAPON = { name: 'Dragon dagger', price: 30_000 };
-/** Part 4's armour (waterfall-armour), which the glass, magic and prayer legs leave banked. */
-export const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
+/** For the trolls: part 4's set (waterfall-armour) or better, which the glass, magic and prayer legs leave banked. */
+export const ARMOUR = armourFor('troll_champion');
 /**
  * Law runes the block's teleports cast, with room: c5time5 used about 8 in its first 21,400 Slayer ticks (levels 1 to
  * 80). Without any, a walk is taken instead.

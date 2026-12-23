@@ -129,6 +129,7 @@ const paramValue = (c: Config, key: string): string | undefined => {
 
 /** The quest id (lib/quests.ts) of each quest varp a `levelrequire` gate reads; a varp not listed stays as it is, an id no quest has. */
 const VARP_QUESTS: Readonly<Record<string, string>> = {
+    death_equiproom: 'death',
     dragonquest: 'dragon',
     zanaris: 'zanaris',
     heroquest: 'hero',

@@ -6,7 +6,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
-import { wieldPrep } from '@conductor/plans/lib/weapon';
+import { wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
@@ -32,7 +32,6 @@ import {
 import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
-import items from '@conductor/tasks/items';
 
 /** Law runes the block may have cast before its first kills take Slayer past 1. */
 const LAWS_BEFORE_KILLS = 20;
@@ -162,7 +161,7 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: [],
-                        kit: [{ item: SLAYER_WEAPON }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
+                        kit: [{ item: SLAYER_WEAPON }, ...ARMOUR.map(item => ({ item, optional: true }))],
                     },
                     until: v => v.held(SLAYER_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
                     maxTicks: 3_000,
@@ -170,14 +169,7 @@ export default defineRoute({
                 // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the
                 // Nose peg off in front of the monsters they are for.
                 wieldPrep(SLAYER_WEAPON, slayerBegun),
-                // one each: a piece the account does not own is skipped
-                ...ARMOUR.map(a => ({
-                    name: `wear-${a.split(' ')[1]}`,
-                    task: items,
-                    params: { equip: [`^${a}$`] },
-                    until: (v: PlanView) => (a.endsWith('helm') && slayerBegun(v)) || v.worn(a) > 0 || v.inv(a) === 0,
-                    maxTicks: 100,
-                })),
+                ...wearPreps(ARMOUR, slot => (slot === 'head' ? slayerBegun : undefined)),
             ],
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)

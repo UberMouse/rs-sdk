@@ -2,7 +2,8 @@
 // levelrequire/scripts/tier*.rs2. The labels and procs those call are in levelrequire/scripts/levelrequire.rs2: each
 // checks `stat_base(<skill>) < <level>` and may first check a quest varp (`%dragonquest < ^dragon_complete`) or
 // forward to another label with its arguments. This follows the calls with the arguments bound, so every label
-// shape the scripts use is read from the scripts rather than listed here.
+// shape the scripts use is read from the scripts rather than listed here. A script elsewhere that opens with the same kind
+// of check before it equips is read too (the Slayer gear, the Climbing boots of Death Plateau).
 import { SKILLS, type Skill } from '../model/server';
 import { blocks, type Block } from './triggers';
 
@@ -18,7 +19,10 @@ export interface WieldRequirement {
     at: string;
 }
 
-const OPHELD2 = /^\[opheld2,([a-z0-9_]+)\]$/;
+const OPHELD2 = /^\[opheld2,([a-z0-9][a-z0-9_]*)\]$/;
+/** Of a script outside levelrequire/scripts: it opens with a level or a quest check, and equips. */
+const CHECK = String.raw`(?:stat_base\(\w+\)\s*<\s*\d+|%\w+\s*<\s*\^\w+)`;
+const OWN_GATE = new RegExp(String.raw`^\s*(?://[^\n]*\n\s*)*if\s*\(${CHECK}(?:\s*\|\s*${CHECK})*\)[^]*~equip\(`);
 const CALLABLE = /^\[(label|proc),([a-z0-9_]+)\]$/;
 
 /**
@@ -33,7 +37,7 @@ const paramNames = (b: Block): string[] =>
     [...(b.body.match(/^\(([^)]*)\)/)?.[1] ?? '').matchAll(/\$(\w+)/g)].map(m => m[1]!);
 
 /**
- * Every obj the levelrequire scripts gate, with what wielding it needs. Throws naming the file and line when a gate
+ * Every obj the levelrequire scripts, or a check in its own script, gate, with what wielding it needs. Throws naming the file and line when a gate
  * calls a label or proc it cannot follow, checks a stat that is not a skill, or reads a varp other than as
  * `%var < ^const`.
  */
@@ -88,8 +92,12 @@ export function readWieldRequirements(scripts: readonly [file: string, text: str
         }
     };
 
+    const own = scripts
+        .filter(([f, text]) => !f.startsWith(LEVELREQUIRE_DIR) && text.includes('[opheld2,'))
+        .flatMap(([f, text]) => blocks(f, text))
+        .filter(b => OWN_GATE.test(b.body));
     const out = new Map<string, WieldRequirement>();
-    for (const b of all) {
+    for (const b of [...all, ...own]) {
         const m = b.header.match(OPHELD2);
         if (!m) continue;
         const req: WieldRequirement = { levels: {}, quests: [], at: `${b.file}:${b.line}` };

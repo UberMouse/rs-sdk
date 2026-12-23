@@ -41,8 +41,12 @@ export interface Item extends Bonuses {
     poisoned: boolean;
     /** It has a special attack. */
     special: boolean;
-    /** A weapon to fight with by hand: it has a melee style, asks an Attack level to wield, and is no tool and no staff. */
+    /** A weapon to fight with by hand: it has a melee style, asks an Attack level to wield, and is no tool, no staff and no Slayer gear. */
     melee: boolean;
+    /** Worn against hits: it asks a Defence level, and no Slayer level (the Mirror shield is for basilisks). */
+    armour: boolean;
+    /** Its stab, slash and crush defence together. */
+    guard: number;
     /** Of a weapon: the style the combat task trains Strength with (tasks/combat/fight.ts `styleFor`). */
     strike?: { style: MeleeStyle; type: DamageType };
     /** It cuts webs, cacti and the workshop's book. */
@@ -113,6 +117,7 @@ export function gameItems(): readonly Item[] {
         const weapon = d.slot === 'weapon';
         const styles = weapon ? stylesOf(d.category).styles : [];
         const training = styles.filter(s => s.kind === 'melee' && s.skills.includes('strength'));
+        const asks = (skill: string) => d.requires.some(r => r.skill === skill);
         const strike = training.find(s => s.skills.length === 1) ?? training[0];
         return {
             name: d.name,
@@ -135,9 +140,12 @@ export function gameItems(): readonly Item[] {
             special: d.special,
             melee:
                 strike !== undefined &&
-                d.requires.some(r => r.skill === 'attack') &&
+                asks('attack') &&
+                !asks('slayer') &&
                 !d.skillingTool &&
                 d.category !== 'weapon_staff',
+            armour: !weapon && asks('defence') && !asks('slayer'),
+            guard: d.bonus.stabDef + d.bonus.slashDef + d.bonus.crushDef,
             slashes: d.slashes,
             ...(heals > 0 && { heals }),
             ...tool,

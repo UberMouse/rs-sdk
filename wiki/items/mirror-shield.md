@@ -19,6 +19,7 @@
 | Crush Defence | +5 |
 | Magic Defence | +5 |
 | Range Defence | +10 |
+| Level to Wield | Slayer 25, Defence 20 |
 
 ## Sources
 

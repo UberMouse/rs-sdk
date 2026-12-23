@@ -870,7 +870,7 @@ function generateItemMarkdown(
         for (const varp of wield?.quests ?? []) lines.push(`| Quest to Wield | ${questToken(varp)} |`);
         // Ammunition: the bow's own level must reach it (skill_combat/scripts/player/player_ranged.rs2:82).
         const ammoLevel = config.params.get('levelrequire');
-        if (!wield && ammoLevel) lines.push(`| Bow Level Needed | ${ammoLevel} |`);
+        if ((!wield || config.wearpos === 'quiver') && ammoLevel) lines.push(`| Bow Level Needed | ${ammoLevel} |`);
         if (config.wearpos === 'righthand') lines.push(`| Ticks per Attack | ${attackRate} |`);
 
         lines.push('');

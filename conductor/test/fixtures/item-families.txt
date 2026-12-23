@@ -124,3 +124,185 @@ weapon: most strength first, with what it asks to wield it
     Iron dagger(p)                   4   attack 1
     Bronze dagger                    3   attack 1
     Bronze dagger(p)                 3   attack 1
+
+gear, head: against fire giants
+    Warrior helm                slash 5, strength 0, slash defence 33       defence 45, viking
+    Berserker helm              slash 0, strength 3, slash defence 29       defence 45, viking
+    Dragon med helm             slash 0, strength 0, slash defence 35       defence 60
+    Gilded full helm            slash 0, strength 0, slash defence 32       defence 40
+    Guthix full helm            slash 0, strength 0, slash defence 32       defence 40
+    Rune full helm              slash 0, strength 0, slash defence 32       defence 40
+    Rune full helm (g)          slash 0, strength 0, slash defence 32       defence 40
+    Rune full helm (t)          slash 0, strength 0, slash defence 32       defence 40
+    Saradomin full              slash 0, strength 0, slash defence 32       defence 40
+    Zamorak full helm           slash 0, strength 0, slash defence 32       defence 40
+    Rune med helm               slash 0, strength 0, slash defence 23       defence 40
+    Adam full helm (g)          slash 0, strength 0, slash defence 21       defence 30
+    Adam full helm (t)          slash 0, strength 0, slash defence 21       defence 30
+    Adamant full helm           slash 0, strength 0, slash defence 21       defence 30
+    Fremennik helm              slash 0, strength 0, slash defence 21       defence 30, viking
+    Adamant med helm            slash 0, strength 0, slash defence 15       defence 30
+    Mithril full helm           slash 0, strength 0, slash defence 14       defence 20
+    Black full helm             slash 0, strength 0, slash defence 13       defence 10
+    Black full helm (g)         slash 0, strength 0, slash defence 13       defence 10
+    Black full helm (t)         slash 0, strength 0, slash defence 13       defence 10
+    Mithril med helm            slash 0, strength 0, slash defence 11       defence 20
+    Steel full helm             slash 0, strength 0, slash defence 10       defence 5
+    Black med helm              slash 0, strength 0, slash defence 10       defence 10
+    Splitbark helm              slash 0, strength 0, slash defence 9        magic 40, defence 40
+    Steel med helm              slash 0, strength 0, slash defence 8        defence 5
+    Iron full helm              slash 0, strength 0, slash defence 7        defence 1
+    Bronze full helm            slash 0, strength 0, slash defence 5        defence 1
+    Iron med helm               slash 0, strength 0, slash defence 5        defence 1
+    Bronze med helm             slash 0, strength 0, slash defence 4        defence 1
+
+gear, body: against fire giants
+    Dragon chainbody            slash 0, strength 0, slash defence 93       defence 60
+    Gilded platebody            slash 0, strength 0, slash defence 80       defence 40, dragon
+    Guthix platebody            slash 0, strength 0, slash defence 80       defence 40, dragon
+    Rune platebody              slash 0, strength 0, slash defence 80       defence 40, dragon
+    Rune platebody (g)          slash 0, strength 0, slash defence 80       defence 40, dragon
+    Rune platebody (t)          slash 0, strength 0, slash defence 80       defence 40, dragon
+    Saradomin plate             slash 0, strength 0, slash defence 80       defence 40, dragon
+    Zamorak platebody           slash 0, strength 0, slash defence 80       defence 40, dragon
+    Rune chainbody              slash 0, strength 0, slash defence 72       defence 40
+    Adam platebody (g)          slash 0, strength 0, slash defence 63       defence 30
+    Adam platebody (t)          slash 0, strength 0, slash defence 63       defence 30
+    Adamant platebody           slash 0, strength 0, slash defence 63       defence 30
+    Adamant chainbody           slash 0, strength 0, slash defence 50       defence 30
+    Mithril platebody           slash 0, strength 0, slash defence 44       defence 20
+    Black platebody             slash 0, strength 0, slash defence 40       defence 10
+    Black platebody (g)         slash 0, strength 0, slash defence 40       defence 10
+    Black platebody (t)         slash 0, strength 0, slash defence 40       defence 10
+    Mithril chainbody           slash 0, strength 0, slash defence 35       defence 20
+    Black chainbody             slash 0, strength 0, slash defence 32       defence 10
+    Dragonhide body             slash 0, strength 0, slash defence 32       ranged 40, defence 40, dragon
+    Steel platebody             slash 0, strength 0, slash defence 31       defence 5
+    Splitbark body              slash 0, strength 0, slash defence 26       magic 40, defence 40
+    Steel chainbody             slash 0, strength 0, slash defence 25       defence 5
+    Studded body                slash 0, strength 0, slash defence 25       ranged 20, defence 20
+    Iron platebody              slash 0, strength 0, slash defence 20       defence 1
+    Hardleather body            slash 0, strength 0, slash defence 15       defence 10
+    Iron chainbody              slash 0, strength 0, slash defence 15       defence 1
+    Bronze platebody            slash 0, strength 0, slash defence 14       defence 1
+    Bronze chainbody            slash 0, strength 0, slash defence 11       defence 1
+
+gear, legs: against fire giants
+    Dragon platelegs            slash 0, strength 0, slash defence 66       defence 60
+    Gilded platelegs            slash 0, strength 0, slash defence 49       defence 40
+    Gilded plateskirt           slash 0, strength 0, slash defence 49       defence 40
+    Guthix platelegs            slash 0, strength 0, slash defence 49       defence 40
+    Guthix plateskirt           slash 0, strength 0, slash defence 49       defence 40
+    Rune platelegs              slash 0, strength 0, slash defence 49       defence 40
+    Rune platelegs (g)          slash 0, strength 0, slash defence 49       defence 40
+    Rune platelegs (t)          slash 0, strength 0, slash defence 49       defence 40
+    Rune plateskirt             slash 0, strength 0, slash defence 49       defence 40
+    Rune plateskirt (g)         slash 0, strength 0, slash defence 49       defence 40
+    Rune plateskirt (t)         slash 0, strength 0, slash defence 49       defence 40
+    Saradomin legs              slash 0, strength 0, slash defence 49       defence 40
+    Saradomin skirt             slash 0, strength 0, slash defence 49       defence 40
+    Zamorak platelegs           slash 0, strength 0, slash defence 49       defence 40
+    Zamorak plateskirt          slash 0, strength 0, slash defence 49       defence 40
+    Adam platelegs (g)          slash 0, strength 0, slash defence 31       defence 30
+    Adam platelegs (t)          slash 0, strength 0, slash defence 31       defence 30
+    Adam plateskirt (g)         slash 0, strength 0, slash defence 31       defence 30
+    Adam plateskirt (t)         slash 0, strength 0, slash defence 31       defence 30
+    Adamant platelegs           slash 0, strength 0, slash defence 31       defence 30
+    Adamant plateskirt          slash 0, strength 0, slash defence 31       defence 30
+    Mithril platelegs           slash 0, strength 0, slash defence 22       defence 20
+    Mithril plateskirt          slash 0, strength 0, slash defence 22       defence 20
+    Black platelegs             slash 0, strength 0, slash defence 20       defence 10
+    Black platelegs (g)         slash 0, strength 0, slash defence 20       defence 10
+    Black platelegs (t)         slash 0, strength 0, slash defence 20       defence 10
+    Black plateskirt            slash 0, strength 0, slash defence 20       defence 10
+    Black plateskirt (g)        slash 0, strength 0, slash defence 20       defence 10
+    Black plateskirt (t)        slash 0, strength 0, slash defence 20       defence 10
+    Splitbark legs              slash 0, strength 0, slash defence 20       magic 40, defence 40
+    Steel platelegs             slash 0, strength 0, slash defence 16       defence 5
+    Steel plateskirt            slash 0, strength 0, slash defence 16       defence 5
+    Iron platelegs              slash 0, strength 0, slash defence 10       defence 1
+    Iron plateskirt             slash 0, strength 0, slash defence 10       defence 1
+    Bronze platelegs            slash 0, strength 0, slash defence 7        defence 1
+    Bronze plateskirt           slash 0, strength 0, slash defence 7        defence 1
+
+gear, shield: against fire giants
+    Dragon sq shield            slash 0, strength 0, slash defence 52       defence 60, legends
+    Gilded kiteshield           slash 0, strength 0, slash defence 48       defence 40
+    Guthix kiteshield           slash 0, strength 0, slash defence 48       defence 40
+    Rune kiteshield             slash 0, strength 0, slash defence 48       defence 40
+    Rune kiteshield (g)         slash 0, strength 0, slash defence 48       defence 40
+    Rune kiteshield (t)         slash 0, strength 0, slash defence 48       defence 40
+    Saradomin kite              slash 0, strength 0, slash defence 48       defence 40
+    Zamorak kiteshield          slash 0, strength 0, slash defence 48       defence 40
+    Granite shield              slash 0, strength 0, slash defence 42       strength 50, defence 50
+    Rune sq shield              slash 0, strength 0, slash defence 40       defence 40
+    Fremennik shield            slash 0, strength 0, slash defence 31       defence 30, viking
+    Adam kiteshield (g)         slash 0, strength 0, slash defence 31       defence 30
+    Adam kiteshield (t)         slash 0, strength 0, slash defence 31       defence 30
+    Adamant kiteshield          slash 0, strength 0, slash defence 31       defence 30
+    Adamant sq shield           slash 0, strength 0, slash defence 26       defence 30
+    Mithril kiteshield          slash 0, strength 0, slash defence 22       defence 20
+    Mithril sq shield           slash 0, strength 0, slash defence 19       defence 20
+    Black kiteshield            slash 0, strength 0, slash defence 19       defence 10
+    Black kiteshield (g)        slash 0, strength 0, slash defence 19       defence 10
+    Black kiteshield (t)        slash 0, strength 0, slash defence 19       defence 10
+    Black sq shield             slash 0, strength 0, slash defence 16       defence 10
+    Steel kiteshield            slash 0, strength 0, slash defence 15       defence 5
+    Steel sq shield             slash 0, strength 0, slash defence 13       defence 5
+    Iron kiteshield             slash 0, strength 0, slash defence 10       defence 1
+    Iron sq shield              slash 0, strength 0, slash defence 9        defence 1
+    Bronze kiteshield           slash 0, strength 0, slash defence 7        defence 1
+    Bronze sq shield            slash 0, strength 0, slash defence 6        defence 1
+
+gear, cape: against fire giants
+    Cape of legends             slash 0, strength 0, slash defence 7
+    Cape                        slash 0, strength 0, slash defence 1
+    Cape of guthix              slash 0, strength 0, slash defence 1
+    Cape of saradomin           slash 0, strength 0, slash defence 1
+    Cape of zamorak             slash 0, strength 0, slash defence 1
+    Fremennik cloak             slash 0, strength 0, slash defence 1
+
+gear, neck: against fire giants
+    Amulet of glory             slash 10, strength 6, slash defence 3
+    Amulet of glory(1)          slash 10, strength 6, slash defence 3
+    Amulet of glory(2)          slash 10, strength 6, slash defence 3
+    Amulet of glory(3)          slash 10, strength 6, slash defence 3
+    Amulet of glory(4)          slash 10, strength 6, slash defence 3
+    Amulet of power             slash 6, strength 6, slash defence 6
+    Amulet of strength          slash 0, strength 10, slash defence 0
+    Amulet of accuracy          slash 4, strength 0, slash defence 0
+    Unholy symbol               slash 2, strength 0, slash defence 0
+    Beads of the dead           slash 1, strength 1, slash defence 1
+    Gnome amulet                slash 0, strength 0, slash defence 13
+    Amulet of defence           slash 0, strength 0, slash defence 7
+    Holy symbol                 slash 0, strength 0, slash defence 2
+
+gear, hands: against fire giants
+    Chaos gauntlets             slash 2, strength 2, slash defence 9
+    Cooking gauntlets           slash 2, strength 2, slash defence 9
+    Goldsmith gauntlet          slash 2, strength 2, slash defence 9
+    Klank's gauntlets           slash 2, strength 2, slash defence 9
+    Steel gauntlets             slash 2, strength 2, slash defence 9
+    Pirate's hook               slash 0, strength 0, slash defence 5
+    Ice gloves                  slash 0, strength 0, slash defence 3
+    Leather vambraces           slash 0, strength 0, slash defence 2        ranged 1
+    Dragon vambraces            slash 0, strength 0, slash defence 2        ranged 40
+    Splitbark gauntlets         slash 0, strength 0, slash defence 2        magic 40, defence 40
+    Leather gloves              slash 0, strength 0, slash defence 1        ranged 1
+    Gloves                      slash 0, strength 0, slash defence 1
+
+gear, feet: against fire giants
+    Rune boots                  slash 0, strength 2, slash defence 13       defence 40
+    Climbing boots              slash 0, strength 2, slash defence 2        death
+    Adamant boots               slash 0, strength 1, slash defence 11       defence 30
+    Mithril boots               slash 0, strength 0, slash defence 9        defence 20
+    Black boots                 slash 0, strength 0, slash defence 8        defence 10
+    Steel boots                 slash 0, strength 0, slash defence 6        defence 5
+    Iron boots                  slash 0, strength 0, slash defence 3
+    Ranger boots                slash 0, strength 0, slash defence 3        ranged 40
+    Bronze boots                slash 0, strength 0, slash defence 2
+    Splitbark greaves           slash 0, strength 0, slash defence 2        magic 40, defence 40
+    Boots of lightness          slash 0, strength 0, slash defence 1
+    Leather boots               slash 0, strength 0, slash defence 1        ranged 1
+    Boots                       slash 0, strength 0, slash defence 1
+    Fremennik boots             slash 0, strength 0, slash defence 1

@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -100,6 +100,7 @@
                                                     "heals",
                                                     "chop",
                                                     "mineDelay",
+                                                    "guard",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -123,7 +124,8 @@
                                                     "poisoned",
                                                     "special",
                                                     "melee",
-                                                    "slashes"
+                                                    "slashes",
+                                                    "armour"
                                                 ]
                                             },
                                             {
@@ -170,6 +172,7 @@
                                                 "heals",
                                                 "chop",
                                                 "mineDelay",
+                                                "guard",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -199,6 +202,7 @@
                                                         "heals",
                                                         "chop",
                                                         "mineDelay",
+                                                        "guard",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -254,7 +258,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -271,6 +275,7 @@
                                                     "heals",
                                                     "chop",
                                                     "mineDelay",
+                                                    "guard",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -294,7 +299,8 @@
                                                     "poisoned",
                                                     "special",
                                                     "melee",
-                                                    "slashes"
+                                                    "slashes",
+                                                    "armour"
                                                 ]
                                             },
                                             {
@@ -341,6 +347,7 @@
                                                 "heals",
                                                 "chop",
                                                 "mineDelay",
+                                                "guard",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -370,6 +377,7 @@
                                                         "heals",
                                                         "chop",
                                                         "mineDelay",
+                                                        "guard",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -478,7 +486,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe", "weapon"]
+                                            "enum": ["axe", "pickaxe", "weapon", "gear"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -495,6 +503,7 @@
                                                             "heals",
                                                             "chop",
                                                             "mineDelay",
+                                                            "guard",
                                                             "stab",
                                                             "slash",
                                                             "crush",
@@ -518,7 +527,8 @@
                                                             "poisoned",
                                                             "special",
                                                             "melee",
-                                                            "slashes"
+                                                            "slashes",
+                                                            "armour"
                                                         ]
                                                     },
                                                     {
@@ -565,6 +575,7 @@
                                                         "heals",
                                                         "chop",
                                                         "mineDelay",
+                                                        "guard",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -594,6 +605,7 @@
                                                                 "heals",
                                                                 "chop",
                                                                 "mineDelay",
+                                                                "guard",
                                                                 "stab",
                                                                 "slash",
                                                                 "crush",
@@ -824,7 +836,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe", "pickaxe", "weapon"]
+                                "enum": ["axe", "pickaxe", "weapon", "gear"]
                             },
                             "where": {
                                 "type": "object",
@@ -841,6 +853,7 @@
                                                 "heals",
                                                 "chop",
                                                 "mineDelay",
+                                                "guard",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -864,7 +877,8 @@
                                                 "poisoned",
                                                 "special",
                                                 "melee",
-                                                "slashes"
+                                                "slashes",
+                                                "armour"
                                             ]
                                         },
                                         {
@@ -911,6 +925,7 @@
                                             "heals",
                                             "chop",
                                             "mineDelay",
+                                            "guard",
                                             "stab",
                                             "slash",
                                             "crush",
@@ -940,6 +955,7 @@
                                                     "heals",
                                                     "chop",
                                                     "mineDelay",
+                                                    "guard",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2011,7 +2027,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -2028,6 +2044,7 @@
                                                     "heals",
                                                     "chop",
                                                     "mineDelay",
+                                                    "guard",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2051,7 +2068,8 @@
                                                     "poisoned",
                                                     "special",
                                                     "melee",
-                                                    "slashes"
+                                                    "slashes",
+                                                    "armour"
                                                 ]
                                             },
                                             {
@@ -2098,6 +2116,7 @@
                                                 "heals",
                                                 "chop",
                                                 "mineDelay",
+                                                "guard",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -2127,6 +2146,7 @@
                                                         "heals",
                                                         "chop",
                                                         "mineDelay",
+                                                        "guard",
                                                         "stab",
                                                         "slash",
                                                         "crush",

@@ -1,7 +1,8 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
 // with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
 // Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
-import { against, STRONG, wieldPrep } from '@conductor/plans/lib/weapon';
+import { armourAt } from '@conductor/lib/intents';
+import { against, STRONG, wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
@@ -12,10 +13,10 @@ import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-templ
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
-import items from '@conductor/tasks/items';
 import travel from '@conductor/tasks/travel';
 
 const GHAST_WEAPON = against('ghast_vis', { where: STRONG });
+const HELM = armourAt('head', 'ghast_vis');
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 /** The foot of the ladder up to the Lumbridge Swamp. */
 const ZANARIS_LADDER = { x: 3222, z: 9586, level: 0 };
@@ -93,7 +94,7 @@ export default defineRoute({
                                 fillTo: { items: ['Ashes', 'Logs'], count: 3 },
                             },
                             GHAST_WEAPON,
-                            { item: 'Adamant full helm', count: 1, upTo: true },
+                            HELM,
                             { item: 'Ghostspeak amulet', count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
                             // a rerun after the furnace and before the quest began
@@ -112,13 +113,7 @@ export default defineRoute({
                     maxTicks: 3_000,
                 },
                 wieldPrep(GHAST_WEAPON),
-                {
-                    name: 'wear-helm',
-                    task: items,
-                    params: { equip: ['^Adamant full helm$'] },
-                    until: v => v.worn('Adamant full helm') > 0 || v.inv('Adamant full helm') === 0,
-                    maxTicks: 100,
-                },
+                ...wearPreps([HELM]),
             ],
             until: v => v.questDone('druidspirit'),
             // the plan ends when the quest cannot be finished

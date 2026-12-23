@@ -17,3 +17,4 @@
 | Slash Defence | +2 |
 | Crush Defence | +2 |
 | Strength Bonus | +2 |
+| Quest to Wield | quest:death |
