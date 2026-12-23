@@ -16,9 +16,9 @@ Tag server-dependent numbers elsewhere with `local` / `hosted` (see `.claude/ski
   standard 13,363 for level 30 does not apply; a bot at 7,500 XP is level 30. Observed: WC 1,875 ->
   7,500 XP is level 15 -> 30. `conductor/lib/xp.ts` uses this table (MAX_XP 998,458), so
   `progress.ts` distances are correct. [v 2026-10-10 conductor2 local; table read from engine code]
-- Tick rate is 400 ms, not 600: `server/engine/src/util/Environment.ts` defaults `NODE_TICKRATE` to
-  400, and `conductor/local/up.sh` and the engine's env set nothing else. (`::speed <ms>` changes it
-  until restart.) Same as hosted, so learned timings transfer. [v 2026-10-09 conductor1 local]
+- The local tick is 200 ms by default (`NODE_TICKRATE` in `conductor/local/up.sh`); upstream and hosted run
+  400 ms (`server/engine/src/util/Environment.ts`), not 600. `::speed <ms>` changes it until restart.
+  [v 2026-12-20 conductor4 local; both defaults read from code]
 - Since 2026-12-20 05:20Z the conductor4 engine runs at `NODE_TICKRATE=200`: runs before that are 400 ms ticks, so XP/hr in `stats.ts` across that boundary is not comparable. [v 2026-12-20 conductor4 local]
 - **Do not judge a leg from a 50 ms run.** At `NODE_TICKRATE=50` the client loses about 1 tick per command (walk step, obstacle, pick, cook, pickpocket): the bot stands still while the command lands, and movement ticks match the 200 ms run. Four legs, c5fresh at 50 ms against conductor5 at 200 ms, clean ticks: thieving99 9,274 / 7,148; agility-99 12,535 / 11,029; crafting80 8,026 / 6,322; catherby-swordfish 6,700 / 5,477. Not all of each difference is the client: thieving99 started at a lower level, and about 400 ticks of the swordfish gap is inferred to be catch luck. [v 2026-12-22 c5fresh local]
 - Tick counts measured at 100 to 400 ms ticks transfer to a 400 ms server for click-paced work and short fights; 50 ms ones don't. Against the real server the bot needs a gateway on its own machine (`GATEWAY_URL`), or each click can cost a tick (measured with a delaying relay, not on the real server). Figures: [tick transfer](../conductor/docs/tick-transfer.md). [v 2026-12-22 conductor4w5 local]

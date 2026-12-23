@@ -5,28 +5,24 @@ description: Build an approved design doc (or a small, understood change) throug
 
 # SDD loop (rs-sdk)
 
-Adapted from kawaka's `sdd-loop` (`~/code/kawaka/.claude/skills/sdd-loop/`). What differs here:
-the input is usually an approved design doc that becomes a committed spec (as
+The input is usually an approved design doc that becomes a committed spec (as
 `conductor/docs/refactor-r4-spec.md` was), verification is `bun`, the whole-branch review
-is this repo's `task-review` lenses, and the work lands as a merge into `main`, not a PR.
+is this repo's `task-review` lenses, and the work lands on `next` through the landing lane, not as a PR.
 
 **Core principle:** a change is done not when it works, but when a reviewer that did not write
 it, reading the real committed tree, cannot find anything wrong with it.
 
-**Announce at start:** "Using the sdd-loop skill: spec, then each task implemented and reviewed
-by subagents, then a whole-branch review."
-
 ```
   0. Input      approved design doc ─► or a small ask: ASK, then acceptance criteria (one task)
-  1. Setup      worktree from local main, bun install, baseline tests; BASE; state.json
+  1. Setup      worktree from next, bun install, baseline check; BASE; state.json
   2. Spec       <topic>-spec.md: global rules + `## Task N —` sections with acceptance criteria
                   primitives-first; committed with the design doc; no approval gate
   3. SDD loop   per task, sequentially:
                   implement ─► ⟨spec-review ∥ quality-review⟩ ─► one combined fix
                     ─► (re-review what the fix touched)* ─► task done, committed
-  4. Verify     verify:conductor, bun test conductor, the touched integration tests
+  4. Verify     check.ts on the branch tip, the touched integration tests
   5. Branch     task-review over BASE..HEAD, delegated to ONE subagent; fixes A/B + meaningful C
-  6. Land       report; merge into main when the user says so
+  6. Land       report; land.ts onto next when the user says so
 ```
 
 ## When to use / not
@@ -73,7 +69,7 @@ dozens of tools a `general-purpose` agent pays to load on every call.
 ## 0. Input
 
 **A design doc** (the usual case): it is the approved source. Read it and the code it touches.
-Anything it leaves open that would change the code materially, ask in one `AskUserQuestion`
+Anything it leaves open that would change the code materially, ask the user in one
 batch; decide the rest and write it into the spec as an `**Assumption:**`.
 
 **A small ask** with no doc: read the code first, ask what is load-bearing (two readings that
@@ -83,17 +79,16 @@ task. Same file and flow; the spec is just short.
 ## 1. Setup
 
 ```bash
-git -C <main checkout> rev-list --count origin/main..main     # local main is usually ahead
-git -C <main checkout> worktree add -b <branch> .claude/worktrees/<branch> main
+git -C <main checkout> worktree add -b <branch> .claude/worktrees/<branch> next     # where it lands (§6)
 ```
 
 Then `EnterWorktree` with that `path`. (`EnterWorktree` with `name` branches from `origin/main`,
-which lags local `main` here.) The main checkout often holds a conductor run's uncommitted work:
+which lags `next` here.) The main checkout often holds a conductor run's uncommitted work:
 leave it alone; move only files that belong to this build (the design doc) into the worktree.
 
 In the worktree: `bun install` (enables `.githooks`) and `bun install --cwd server/webclient` (the
 integration tests' lite client needs its packages; a fresh worktree has none), then the baseline:
-`bun test conductor` and `bun run verify:conductor`. Record any failure already on `main` in
+`bun conductor/tools/check.ts --show <base>`, and `check.ts <base>` if none is on record. Record any failure already on `next` in
 `baselineFailures` and assign it to the spec task that touches that file, or list it in the final
 report; reviewers must not chase it as the task's fault.
 
@@ -136,7 +131,7 @@ Tasks run **strictly sequentially**; each commits. Per task:
 1. **Implementer** (`Agent`, `sdd-implementer`, `model: implModel`) with the *Implementer*
    template, the task's section of the spec **inline** plus the global rules. It implements,
    tests, verifies, commits, self-reviews. A blocking question: answer it from the design doc
-   when it answers it; otherwise `AskUserQuestion`, then re-dispatch. A partial return (it hit
+   when it answers it; otherwise ask the user, then re-dispatch. A partial return (it hit
    its turn cap): the template's *Turn cap* rule.
 2. **Review in parallel**: `sdd-spec-reviewer` and `sdd-code-reviewer` with their templates in
    **one message**, same commit, `model: reviewModel`. Neither edits the tree.
@@ -165,7 +160,7 @@ Rules:
 
 ## 4. Verify
 
-`bun run verify:conductor`, `bun test conductor`, and `bun run test:integration <filter>` for each
+`bun conductor/tools/check.ts <commit>` once on the branch tip, and `bun run test:integration <filter>` for each
 integration file the branch added or whose subject it changed. Red ⇒ a fix agent (mode A), then
 re-verify; don't start §5 on a red tree. Baseline failures still red are reported, not chased.
 
@@ -184,8 +179,8 @@ JSON out of your own context. Then re-run §4.
 
 Report to the user: per task, the commit and what the reviews caught; the branch review's
 outcome; verify/test status; assumptions; baseline failures; follow-ups. Then ask how to land:
-merge `<branch>` into `main` (from the main checkout, which may hold a conductor run's uncommitted
-files: a merge that would touch them stops and asks), or leave the branch. Never push or
+on `next`, with `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<what the branch review said>"
+--check` (a running conductor takes `next` to `main`), or leave the branch. Never push or
 force-push unasked. After landing, `phase: "done"`.
 
 ## Escape hatch
