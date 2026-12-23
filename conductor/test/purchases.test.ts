@@ -32,6 +32,8 @@ const PARTS = [
 /** What the plan does with nothing from an empty shelf: the leg goes on. */
 const GOES_ON: Record<string, string> = {
     'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
+    'magic-kit/zaff': 'Air runes for every bolt instead of a Staff of air; more pockets without the Staff of fire',
+    'magic-kit/aubury': 'Wind Bolts on a Staff of air; without one the Paladins wait for magic-kit-late',
     'magic-blast-giants/zaff': 'casts with bought Air and Fire runes; zaff-fire and zaff-air fetch the staves later',
     'magic-blast-giants/buy-death': 'Fire Bolt with Chaos runes, else Fire Strike with Mind runes',
     'magic-blast-giants/buy-chaos': 'Fire Strike with Mind runes',
