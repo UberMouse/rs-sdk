@@ -401,13 +401,13 @@ const stranded = all(
     noTarromin,
 );
 /**
- * Read as cured for good, he did not answer when asked twice, and no dose is held to try. Only right after such a talk, so
- * that an earlier visit's does not speak for the next one.
+ * Read as cured for good, he did not answer when asked twice in a row (`dead-end` runs between the two), and no dose is held
+ * to try.
  */
 const unanswered = all(
     shopDue,
     razmireHoly,
-    v => v.count('razmire-silent') >= 2,
+    v => v.count('razmire-silent') > 0,
     v => v.lastFailed('razmire-wake') || v.lastDone('dead-end'),
     not(razmireUp),
     serum.none,
@@ -944,7 +944,7 @@ export default questSteps(ID, {
             counts: (r, v) =>
                 r.status === 'done'
                     ? ['razmire-holy']
-                    : ['razmire-sick', ...(razmireHoly(v) ? ['razmire-silent'] : [])],
+                    : ['razmire-sick', ...(razmireHoly(v) && v.lastDone('dead-end') ? ['razmire-silent'] : [])],
         })),
         raw(c => ({
             ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {

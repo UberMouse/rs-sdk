@@ -198,6 +198,12 @@ const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number) => {
         } as never,
     });
 };
+/** What a failed talk to a Razmire counted as cured counts, after `last`. */
+const wakeFailed = (last: Setup['last']) =>
+    phaseOf('razmire-wake').counts!(
+        { status: 'failed', inventoryDelta: {} } as never,
+        view({ done: true, counts: { 'razmire-holy': 1 }, last }),
+    );
 const progressAt = (counts: Record<string, number>) => plan.progress!(view({ done: true, counts }));
 const waitingOut = (s: Setup) => {
     const v = { ...view(s), waitsOut: true } as PlanView;
@@ -776,7 +782,7 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         expect(deadEnd({ ...holy, last: failed })).toBeUndefined();
         expect(cure(view(holy))).toBe(false);
         // asked twice and no dose left; an earlier failure of a long run does not speak for the next visit
-        const twice = { ...s, pack, counts: { ...wrong, 'razmire-silent': 2 }, last: failed };
+        const twice = { ...s, pack, counts: { ...wrong, 'razmire-silent': 1 }, last: failed };
         expect(deadEnd({ ...s, pack, last: failed })).toBeUndefined();
         expect(deadEnd(twice)).toBe('no-serum');
         expect(deadEnd({ ...twice, pack: { ...pack, 'Serum 207 (1)': 1 } })).toBeUndefined();
@@ -789,6 +795,10 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
             expect(r.result).toMatchObject({ status: 'failed', code: 'plan-idle', deadEnd: 'no-serum' });
             expect(r.runs.filter(x => x.phase === 'razmire-wake')).toHaveLength(2);
         });
+    test('only a failed second ask counts, so that of an earlier visit does not speak for this one', () => {
+        expect(wakeFailed({ phase: 'to-razmire', status: 'done' })).toEqual(['razmire-sick']);
+        expect(wakeFailed({ phase: 'dead-end', status: 'done' })).toEqual(['razmire-sick', 'razmire-silent']);
+    });
     test('cured for good, and one talk that failed: he is asked again', async () => {
         const r = await askRazmire('no dialog', 1);
         const wakes = r.runs.filter(x => x.phase === 'razmire-wake').map(x => x.result.status);
