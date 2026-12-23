@@ -10,10 +10,14 @@
 // It never takes the bot from another controller: it waits until that one has left. A client someone else started is
 // used and never stopped; one that hangs is waited for until it leaves the game. One supervisor per bot.
 //
+// Playtime runs while the bot stands logged in, so it is logged out (tools/lib/logout.ts; the client then exits)
+// before every wait longer than lib/supervise.ts LOGOUT_WAIT_MS, when the route is over and when the supervisor is
+// stopped. A wait that ends logs it in again.
+//
 // Every stop is one line on stdout, for an agent to look at while the bot goes on (`tail -f`, a Monitor); those lines and
 // each start are in conductor/runs/<bot>/supervise.log, the route's whole output in supervise-route.log beside it. To
 // load a fix in task or library code: `touch conductor/runs/<bot>/route-reload`. To stop: SIGTERM (or Ctrl-C) to the
-// supervisor, which stops the route and leaves the client running. The loop itself: lib/supervise.ts.
+// supervisor, which stops the route and logs the bot out. The loop itself: lib/supervise.ts.
 import { type ChildProcess, spawn } from 'node:child_process';
 import {
     appendFileSync,
@@ -35,6 +39,7 @@ import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, routeOutput, type Run, supervise } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
+import { logOutBot } from './lib/logout';
 
 const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
@@ -45,6 +50,8 @@ if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
 // Else the client publishes a tick before it has read it, and each walk stands still for its first tick: 8% of a run.
 process.env.LITE_PUBLISH ||= 'tick-end';
+// and each pair of opposite prayer clicks goes in one packet (lite/prayer-pair.ts)
+process.env.LITE_PAIR_PRAYERS ||= '1';
 const env = loadBotEnvOrFail(bot);
 const dir = runsDir(bot);
 mkdirSync(dir, { recursive: true });
@@ -145,6 +152,7 @@ const how = await supervise(
             await stopLiteClient(bot!);
             await startLiteClient(bot!);
         },
+        logOut: () => logOutBot(env, log),
         startRun,
         codeChanged,
         ping,
@@ -153,6 +161,6 @@ const how = await supervise(
     },
     { hangMs: hang * 1000 },
 );
-if (how === 'stopped') ping('stopped; the client is left running');
+if (how === 'stopped') ping('stopped');
 rmSync(pidFile, { force: true });
 process.exit(how === 'complete' ? 0 : 1);

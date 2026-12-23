@@ -6,6 +6,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import { join } from 'node:path';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
 import { readCmdline } from '../../lib/run-logs';
+import { LoginRefused } from '../../lib/supervise';
 import { clockOfServer, whileTimePasses } from '../../local/clock/stack';
 
 /** Printed by the lite runner once it is logged in and attached to the gateway. */
@@ -14,6 +15,8 @@ const POLL_MS = 250;
 const STOP_GRACE_MS = 5_000;
 /** In conductor/runs/<bot>/: the pid of the lite client startLiteClient last spawned. */
 const PID_FILE = 'lite-client.pid';
+/** The lite runner's exit codes for a login the server refused (3 an outdated client, 4 any other). */
+const REFUSED_EXITS: readonly (number | null)[] = [3, 4];
 
 /** Is `pid` still this bot's lite runner? Checks the command line, so a recycled pid is never signalled. */
 function isRunner(pid: number, botName: string): boolean {
@@ -121,7 +124,8 @@ export async function startLiteClient(
             if (readFileSync(log, 'utf8').includes(READY)) return true;
             if (spawnError) throw new Error(`could not start the lite client for ${botName}: ${spawnError.message}`);
             if (exited(proc)) {
-                throw new Error(
+                const Failed = REFUSED_EXITS.includes(proc.exitCode) ? LoginRefused : Error;
+                throw new Failed(
                     `lite client for ${botName} exited (${proc.exitCode ?? proc.signalCode}) before connecting; see ${log}`,
                 );
             }

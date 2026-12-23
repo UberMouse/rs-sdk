@@ -42,8 +42,13 @@ export interface SuperviseDeps {
     status(): Promise<BotStatus | null>;
     /** The client this machine started for the bot: running, not running, or none was ever started from here. */
     client(): 'running' | 'gone' | 'none';
-    /** Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect. */
+    /**
+     * Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect,
+     * LoginRefused when the server said no.
+     */
     startClient(): Promise<void>;
+    /** Gets the bot safe and logs it out (tools/lib/logout.ts); false, or a throw, when it is still in the world. */
+    logOut(): Promise<boolean>;
     startRun(): Run;
     /** Whether code a route loads has changed since `at`, or a reload was asked for. */
     codeChanged(at: number): boolean;
@@ -63,12 +68,25 @@ export interface SuperviseOptions {
 
 /** The waits between starts that got nowhere, the last one kept. */
 export const BACKOFF_MS = [0, 5_000, 15_000, 30_000, 60_000] as const;
+/** The longest wait between logins while the line is down: nothing answers to be hammered. */
+export const LINE_DOWN_WAIT_MS = 5_000;
+/** The server answered a login and refused it (SuperviseDeps.startClient): those keep the whole of BACKOFF_MS. */
+export class LoginRefused extends Error {}
 /** A run this long got somewhere, though no leg ended in it. */
 const PRODUCTIVE_MS = 5 * 60_000;
 /** A route with nothing left to play is started again after this long even with no code changed. */
 export const IDLE_RETRY_MS = 10 * 60_000;
 /** The starts in a row that end `put-off` with no leg done before the supervisor waits for changed code. */
 export const PUT_OFF_TRIES = 3;
+/** How often a client that still does not start is said again: it may stay down for hours. */
+export const SAY_AGAIN_MS = 10 * 60_000;
+/**
+ * A wait longer than this is sat out logged out: playtime runs a tick for every tick the bot stands in the world, and
+ * the relog costs 6 (server Playtime.ts RELOG_PENALTY_TICKS). About 20 ticks at 400 ms.
+ */
+export const LOGOUT_WAIT_MS = 8_000;
+/** How often a logout that did not take is tried again while the wait goes on. */
+export const LOGOUT_RETRY_MS = 60_000;
 const POLL_MS = 1_000;
 /** How long a route has to end by itself once its client is in trouble: one that logged out is printing its RESULT. */
 export const END_WAIT_MS = 3_000;
@@ -104,6 +122,9 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
     };
     const ensureClient = async () => {
         let said = false;
+        let saidAt: number | null = null;
+        /** Logins refused in a row. */
+        let refused = 0;
         for (let tries = 0; !d.stopped(); tries++) {
             const why = await clientTrouble();
             if (!why) return;
@@ -114,7 +135,7 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
                 await pause(5 * poll);
                 continue;
             }
-            await pause(backoff(tries));
+            await pause(refused > 0 ? backoff(refused) : Math.min(backoff(tries), LINE_DOWN_WAIT_MS));
             if (d.stopped()) return;
             d.log(`starting a client: ${why}`);
             try {
@@ -122,10 +143,12 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
                 d.log('client connected');
                 return;
             } catch (e) {
+                refused = e instanceof LoginRefused ? refused + 1 : 0;
                 const line = `the client does not start (try ${tries + 1}): ${e instanceof Error ? e.message : String(e)}`;
-                // said once, and again every tenth try: it may stay down for hours
-                if (tries % 10 === 0) d.ping(line);
-                else d.log(line);
+                if (saidAt === null || d.now() - saidAt >= SAY_AGAIN_MS) {
+                    saidAt = d.now();
+                    d.ping(line);
+                } else d.log(line);
             }
         }
     };
@@ -138,6 +161,44 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             await pause(5 * poll);
         }
         if (said && !d.stopped()) d.log('the bot is free again');
+    };
+
+    /**
+     * Nobody is about to play the bot: it leaves the world. Killing its client is no logout, the player stays for up to
+     * 500 ticks. Left alone while another controller drives it.
+     */
+    let inWorld = false;
+    const logOut = async () => {
+        const s = await d.status();
+        if (!s?.inGame || s.controllers > 0) return;
+        d.log('logging out');
+        let why = 'it is still in the game';
+        try {
+            if (await d.logOut()) {
+                d.log('the bot is out of the world');
+                inWorld = false;
+                return;
+            }
+        } catch (e) {
+            why = e instanceof Error ? e.message : String(e);
+        }
+        // said once for each time it sticks: the clock runs
+        (inWorld ? d.log : d.ping)(`could not log the bot out, its playtime runs: ${why}`);
+        inWorld = true;
+    };
+    /** `pause`, with the bot out of the world when it is long. The next `ensureClient` logs it in again. */
+    const waitOut = async (ms: number, early: () => boolean) => {
+        if (ms <= LOGOUT_WAIT_MS) return pause(ms, early);
+        const end = d.now() + ms;
+        while (d.now() < end && !d.stopped() && !early()) {
+            await logOut();
+            await pause(Math.min(LOGOUT_RETRY_MS, end - d.now()), early);
+        }
+    };
+    /** The route is over, or the supervisor is told to stop: the bot is not left standing. */
+    const over = async <T>(how: T): Promise<T> => {
+        await logOut();
+        return how;
     };
 
     /** Starts in a row that got nowhere. */
@@ -178,12 +239,12 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         const reason = result ? `${result.stop.leg ?? 'route'}: ${result.stop.reason}` : `exit ${code ?? 'by signal'}`;
         if (kind === 'complete') {
             d.ping('route complete');
-            return 'complete';
+            return over('complete');
         }
         // with --go-on a cap is the route's own --until: a leg's is put off
         if (kind === 'cap' && !trouble) {
             d.ping(`route stopped at its --until (${reason})`);
-            return 'until';
+            return over('until');
         }
         futile = legsDone > 0 || d.now() - startedAt >= PRODUCTIVE_MS ? 0 : futile + 1;
         if (kind === 'reload') {
@@ -195,7 +256,7 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         if (result?.stop.code === DIED_TWICE_CODE) {
             const endedAt = d.now();
             d.ping(`waiting for changed code or a route-reload: ${reason}`);
-            await pause(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
+            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
@@ -203,7 +264,7 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         // Legs that failed one after another leave others to play: those are tried until the ledger refuses the bad ones.
         if (kind === 'put-off' && result?.stop.code !== FAILED_IN_A_ROW_CODE && futile >= PUT_OFF_TRIES) {
             d.ping(`nothing left to play until this is fixed: ${reason}`);
-            await pause(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
+            await waitOut(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
             continue;
         }
         const wait = backoff(futile);
@@ -212,9 +273,9 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         repeats = line === lastEnd ? repeats + 1 : 0;
         lastEnd = line;
         (repeats % 10 === 0 ? d.ping : d.log)(`${line}: starting it again${wait ? ` in ${wait / 1000}s` : ''}`);
-        await pause(wait, () => d.codeChanged(startedAt));
+        await waitOut(wait, () => d.codeChanged(startedAt));
     }
-    return 'stopped';
+    return over('stopped');
 }
 
 /** A JSON object, or null for anything else. */

@@ -12,7 +12,7 @@
 
 import { fileURLToPath } from 'node:url';
 
-import { OutdatedClientError } from './net/GameConnection.js';
+import { LoginError, OutdatedClientError } from './net/GameConnection.js';
 import { startSession, type LiteSession } from './session.js';
 import { type ActionResult } from '#/bot/ActionExecutor.js';
 import { BotActionQueue, type QueuedBotAction } from '#/bot/ActionQueue.js';
@@ -427,6 +427,11 @@ const session = await startSession({
     if (err instanceof OutdatedClientError) {
         console.error(`[lite-runner] ${err.message}`);
         process.exit(3);
+    }
+    // the server answered and said no: a supervisor backs off further than for a line that is down
+    if (err instanceof LoginError) {
+        console.error(`[lite-runner] login refused (${err.code}): ${err.message}`);
+        process.exit(4);
     }
     throw err;
 });

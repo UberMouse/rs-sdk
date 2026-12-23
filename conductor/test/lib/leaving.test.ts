@@ -3,7 +3,14 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Epilogue } from '../../lib/epilogue';
-import { legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from '../../lib/leaving';
+import {
+    closeWhenSilent,
+    EPILOGUE_SILENT_MS,
+    legMayLogOut,
+    routeEndLeaves,
+    settleCut,
+    signalEpilogue,
+} from '../../lib/leaving';
 import type { TaskResult } from '../../lib/task';
 import { world } from '../world';
 
@@ -127,4 +134,34 @@ test('run-task.ts declares nothing after its job starts that the job could reach
     const declared = [...after.matchAll(/^(?:export )?(?:const|let|var|class) (\w+)/gm)].map(m => m[1]);
     // `run` is the call itself; `printed` is read only by the line after it.
     expect(declared).toEqual(['run', 'printed']);
+});
+
+const watch = (age: () => number, loggingOut = false) => {
+    const closed: number[] = [];
+    const stop = closeWhenSilent({ stateAge: age, loggingOut: () => loggingOut, close: ms => closed.push(ms) });
+    return { closed, stop };
+};
+
+describe('a silent client ends the epilogue', () => {
+    test('at once when it is already silent', () => {
+        const w = watch(() => EPILOGUE_SILENT_MS);
+        expect(w.closed).toEqual([EPILOGUE_SILENT_MS]);
+        w.stop();
+    });
+
+    test('once, when it falls silent later', async () => {
+        let age = 0;
+        const w = watch(() => age);
+        expect(w.closed).toEqual([]);
+        age = EPILOGUE_SILENT_MS + 1;
+        await Bun.sleep(1_200);
+        expect(w.closed).toEqual([EPILOGUE_SILENT_MS + 1]);
+        w.stop();
+    });
+
+    test('not while the bot logs out, which publishes nothing by design', () => {
+        const w = watch(() => EPILOGUE_SILENT_MS * 2, true);
+        expect(w.closed).toEqual([]);
+        w.stop();
+    });
 });

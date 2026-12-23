@@ -92,7 +92,7 @@ import { bankRecordPath, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
-import { legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
+import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
 import {
     type LegResult,
@@ -564,6 +564,17 @@ function withEpilogue(
             driver.close();
         }, LOGOUT_POLL_MS);
     };
+    // A kill is often the client's end (supervise.ts): with nothing to act with, the RESULT must not wait for ticks.
+    const unwatch = signalPath
+        ? closeWhenSilent({
+              stateAge: () => sdk.getStateAge(),
+              loggingOut: () => watch !== undefined,
+              close: silentMs => {
+                  say(`epilogue: no state from the client for ${Math.round(silentMs / 1000)}s: giving up`);
+                  driver.close();
+              },
+          })
+        : undefined;
     let flow: Promise<TaskResult> | null = null;
     flow = (async (): Promise<TaskResult> => {
         try {
@@ -589,6 +600,7 @@ function withEpilogue(
             // The final position, HP and combat state are the bot's now.
             return withEpilogueResult(result, epilogue, readPinned(sdk));
         } finally {
+            unwatch?.();
             clearInterval(watch);
             driver.close();
             if (epilogueDriver === driver) epilogueDriver = null;
