@@ -16,6 +16,7 @@ import {
     robbedText,
     withShop,
 } from '../actions/shop';
+import { messageCursor, systemMessagesSince } from '../actions/messages';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op, wait } from '../core/op';
 import { stacks } from '../lib/packs';
@@ -279,6 +280,9 @@ function fail(ctx: Ctx, t: Trade, f: Failure): Ending {
     return { kind: 'fail' };
 }
 
+/** `t` has what it was for: what an earlier try of it failed for says nothing of how the visit ended. */
+const bought = (ctx: Ctx, t: Trade) => ctx.memory.failed.delete(t.item);
+
 /** What the visit failed for: of several the refusal that keeps the account its status, else the first. */
 function verdict(ctx: Ctx): { fail: string; code?: FailCode } | null {
     const failed = [...ctx.memory.failed.values()];
@@ -367,10 +371,11 @@ function noteLack(ctx: Ctx, s: BotWorldState, t: BuyTrade, held: number): boolea
 
 /**
  * Whether a purchase came up short as the shelf has none left, whatever else is on sale beside it: `timeout` too, where
- * another player took the last ones first.
+ * another player took the last ones first. The shelf as it is shown tells it: where the shop closed behind the purchase
+ * nothing does, and it is a plain failure, which the plan tries again.
  */
-function shelfEmpty(s: BotWorldState, t: BuyTrade, { reason, ranOut }: Extract<BuyResult, { ok: false }>): boolean {
-    if (reason === 'out-of-stock' || ranOut) return true;
+function shelfEmpty(s: BotWorldState, t: BuyTrade, { reason }: Extract<BuyResult, { ok: false }>): boolean {
+    if (reason === 'out-of-stock') return true;
     const line = s.shop.isOpen ? s.shop.shopItems.find(i => exactName(t.item).test(i.name)) : undefined;
     return (reason === 'partial-fill' || reason === 'timeout') && line?.count === 0;
 }
@@ -398,7 +403,7 @@ function* shortBuy(
     if (!unsafe && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
-        ctx.memory.failed.delete(t.item);
+        bought(ctx, t);
         return null;
     }
     if (soldOut) {
@@ -424,6 +429,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
     if (arrived() >= t.count) {
         yield* log(`buy ${t.item}: ${arrived()} already bought before the step was cut off`);
         settle(ctx, t, start);
+        bought(ctx, t);
         return null;
     }
     const limit = t.minCount === undefined ? undefined : t.maxUnitPrice;
@@ -487,6 +493,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
         }
     }
     settle(ctx, t, start);
+    bought(ctx, t);
     return null;
 }
 
@@ -570,7 +577,7 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
     // Each is looked at, also behind one that ends the run: what else is sold out has to be told.
     for (const [n, t] of ordered.entries()) {
         const r = resultOf(n);
-        if (!r || r.ok) ctx.memory.failed.delete(t.item);
+        if (!r || r.ok) bought(ctx, t);
         if (!r) {
             yield* log(`buy ${t.item}: ${arrived(n)} already bought before the step was cut off`);
         } else {
@@ -669,6 +676,9 @@ const lineOf = (s: BotWorldState, item: string) =>
 const stillShort = (ctx: Ctx, { trade: t, held }: SoldOut): number =>
     (t.minCount ?? t.count) - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
 
+/** The server's refusals (shop.rs2 buy_item) that are the account's to cure, not the shelf's. */
+const NO_WAIT_HELPS = /enough coins|enough inventory space/i;
+
 /**
  * Waits at the open shop for the sold-out lines and buys each unit as it comes back: the shop shows its shelf as it is at
  * every tick. Ends once all have what they need, or when none can have it in what is left of the patience: by the shop's own
@@ -696,15 +706,19 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
             if (!line?.count || priceRefusal(ctx.state(), o.trade)) continue;
             o.wait!.cameAt = memory.waited;
             const { tick } = ctx.state();
+            const cursor = messageCursor(ctx.state());
             const coins = countItems(ctx.state(), COINS);
             const r = yield* buy(ctx, exactName(o.trade.item), Math.min(line.count, stillShort(ctx, o)));
             memory.waited += Math.max(0, ctx.state().tick - tick);
             memory.coinsSpent += Math.max(0, coins - countItems(ctx.state(), COINS));
             yield* log(`${o.trade.item} is back: ${r.message}`);
-            // no coins, no room, or not safe to buy: no wait changes that. On an empty shelf another player was quicker.
-            if (!r.ok && ctx.state().shop.isOpen && lineOf(ctx.state(), o.trade.item)?.count) {
-                const code = IRONMAN_CODES.find(c => c === r.reason);
-                fail(ctx, o.trade, { fail: `buy ${o.trade.item}: ${r.message}`, ...(code && { code }) });
+            if (stillShort(ctx, o) <= 0) bought(ctx, o.trade);
+            if (r.ok) continue;
+            // No coins, no room, or not safe to buy: no wait changes that. For any other reason another player was quicker.
+            const code = failCode(r);
+            const why = systemMessagesSince(ctx.state(), cursor).find(m => NO_WAIT_HELPS.test(m.text))?.text;
+            if (code || why) {
+                fail(ctx, o.trade, { fail: `buy ${o.trade.item}: ${why ?? r.message}`, ...(code && { code }) });
                 return false;
             }
         }
