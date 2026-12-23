@@ -10,6 +10,7 @@ import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
 import { lacksToWaitFor } from '../restock';
+import { bareLine, counterFor, lookOf, shopLeft } from '../shops';
 import { atCounter } from './counter';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { endApart, runPhase } from './phase-run';
@@ -154,8 +155,16 @@ async function buyKit(run: PlanRun, shops: KitShop[]): Promise<PlanEnd | null> {
     for (const { item, npc, at, price } of shops) {
         const params = { npc, at, buy: [{ item, count: 1, maxUnitPrice: price }] };
         const visit = phase(shopTask, params, { name: KIT_SHOP_PHASE });
-        const end = kitEnd(await runKitPhase(run, visit, atCounter(run, visit, params)));
-        if (end) return end;
+        for (let go = true; go;) {
+            const v = viewOf(run, stateOrNull(run) ?? run.first);
+            const now = counterFor(params, lookOf(v));
+            const end = kitEnd(await runKitPhase(run, visit, atCounter(run, visit, now)));
+            const gone = (run.soldOut.get(KIT_SHOP_PHASE) ?? []).map(l => l.item);
+            // the next shop, when this one is out of it
+            go = !!end && gone.length > 0 && shopLeft(params, now, gone, lookOf(v));
+            if (end && !go) return end;
+            for (const i of gone) run.counted.set(bareLine(now.npc, i, now.at), 1);
+        }
     }
     return null;
 }

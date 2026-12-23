@@ -24,6 +24,7 @@ import { isInWilderness } from '../lib/wilderness';
 import { matcher, patternParam } from '../lib/spot';
 import type { ShelfLack } from '../lib/restock';
 import { refillTicks, shopLayouts } from '../lib/shop-stock';
+import { PATIENCE_TICKS } from '../lib/shops';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
@@ -69,8 +70,6 @@ const CUT_OFFS = failStreak({
     limit: FAIL_LIMIT,
     worstTicks: OPEN_SHOP_WAIT_TICKS + SHOP_DEADLINE_TICKS + CLOSE_SHOP_WAIT_TICKS,
 });
-/** Ticks a run waits at the counter for what is sold out, unless the plan says otherwise: every cheap tool is back in 100 to 200. */
-const PATIENCE_TICKS = 200;
 /** An attacker who shut the shop during the wait gets this long to be beaten or to lose interest; then the run fails as sold out. */
 const SHUT_WAIT_TICKS = 60;
 /** The most a plan may ask for: the scarcest items a route cannot do without are back in 1,000. */
