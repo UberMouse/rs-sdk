@@ -26,7 +26,7 @@ import {
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
-import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
+import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
@@ -2953,6 +2953,9 @@ const stung = (v: PlanView): PlanView =>
         state: { ...v.state, gameMessages: [{ type: 0, text: 'You have been poisoned!', tick: 1 }] },
     }) as unknown as PlanView;
 
+/** A brew kit's withdrawals for two potions. */
+const two = (...items: string[]) => items.map(item => ({ item, count: 2, upTo: true }));
+
 describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
     const CRAWLERS = { task: 'Cave Crawlers', combat: 126, fish: 10, at: [2788, 9996] as [number, number] };
     const BANKED = { bankItems: { 'Antipoison(4)': 2 }, bankFish: 40 };
@@ -2993,6 +2996,65 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(trip(view({ ...away, fish: 24 }))).toBe(true);
         expect(trip(view({ ...away, fish: 24, bankItems: { 'Antipoison(4)': 0 } }))).toBe(false);
         expect(chosen(chaeldar, view({ ...away, at: CRAWLERS.at }))).toBe('fight');
+    });
+
+    test('a cure too short for a task gets the best banked one beside it; one that lasts is no reason for a trip', () => {
+        const away = { ...CRAWLERS, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+        const bankItems = { 'Superantipoison(3)': 1, 'Antipoison(4)': 2 };
+        const short = view({ ...away, bankItems, pack: ['Antipoison(2)'] });
+        expect(['topup', 'restock']).toContain(chosen(chaeldar, short)!);
+        const cures = (
+            paramsOf(chaeldar, view({ ...away, fish: 2, bankItems, pack: ['Antipoison(2)'] })).withdraw as {
+                item: string;
+            }[]
+        ).filter(w => ANTIDOTE_ITEMS.includes(w.item));
+        expect(cures[1]).toMatchObject({ item: 'Superantipoison(3)', count: 1, fillTo: { count: 2 } });
+        for (const pack of [['Antipoison(3)'], ['Superantipoison(1)']])
+            expect(chosen(chaeldar, view({ ...away, bankItems, pack }))).toBe('via');
+        // Nothing better banked than the one dose held.
+        const scraps = { bankItems: { 'Antipoison(1)': 3 }, pack: ['Antipoison(1)'] };
+        expect(chosen(chaeldar, view({ ...away, ...scraps }))).toBe('via');
+    });
+
+    test('with none left the banked horn dust is brewed on the way: Superantipoison with Irit, else Antipoison', () => {
+        const away = { ...CRAWLERS, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+        const dust = { 'Unicorn horn dust': 2, 'Vial of water': 5, Marrentill: 86 };
+        const inputs = (o: Opts) => {
+            const v = view({ ...away, ...o });
+            expect(chosen(chaeldar, v)).toBe('potion-kit');
+            return paramsOf(chaeldar, v).withdraw;
+        };
+        expect(inputs({ bankItems: dust })).toEqual(two('Marrentill', 'Vial of water', 'Unicorn horn dust'));
+        expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 } })).toEqual(
+            two('Irit leaf', 'Vial of water', 'Unicorn horn dust'),
+        );
+        expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 }, levels: { Herblore: 47 } })).toEqual(
+            two('Marrentill', 'Vial of water', 'Unicorn horn dust'),
+        );
+        const kitted = view({
+            ...away,
+            bankItems: { ...dust, 'Unicorn horn dust': 0 },
+            pack: ['Marrentill', 'Vial of water', 'Unicorn horn dust'],
+            last: { phase: 'potion-kit', status: 'done' },
+        });
+        expect(chosen(chaeldar, kitted)).toBe('potion-brew');
+        // Not with a cure in the pack or the bank, for a task that does not poison, or after a failed brew.
+        for (const o of [
+            { bankItems: dust, pack: ['Antipoison(3)'] },
+            { bankItems: { ...dust, 'Antipoison(3)': 1 } },
+            { bankItems: dust, ...GOBLINS, fish: 2 },
+            { bankItems: dust, counts: { brewFailed: 1 } },
+        ])
+            expect(chosen(chaeldar, view({ ...away, ...o }))).not.toBe('potion-kit');
+    });
+
+    test('a restock banks the brewed vials beyond the first, whose slots go to the fish', () => {
+        const low = { ...CRAWLERS, fish: 2, at: [2722, 3493] as [number, number], bankFish: 90 };
+        const params = (n: number) =>
+            paramsOf(chaeldar, view({ ...low, pack: Array.from({ length: n }, () => 'Superantipoison(3)') }));
+        expect(params(3).deposit).toEqual([{ item: 'Superantipoison(3)', count: 2 }]);
+        expect(params(1).deposit).toBeUndefined();
+        expect(params(3).withdraw).toEqual(params(1).withdraw);
     });
 
     test('poisoned with no food and no task, the restock is the nearest bank (Seers beside it), not Zanaris', () => {
@@ -3625,7 +3687,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50, 'Super attack(3)': 5 };
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         const kit = view(low);
-        expect(chosen(chaeldar, kit)).toBe('strength-kit');
+        expect(chosen(chaeldar, kit)).toBe('potion-kit');
         const { withdraw } = paramsOf(chaeldar, kit) as { withdraw: { item: string; count: number }[] };
         expect(withdraw.map(w => w.item)).toEqual(['Kwuarm', 'Vial of water', 'Limpwurt root']);
         const { count } = withdraw[0]!;
@@ -3633,22 +3695,22 @@ describe('with one of the two boosts missing, the other is used', () => {
         expect(count).toBeGreaterThan(6);
         expect(count * 3).toBeLessThan(28);
         const pack = ['Kwuarm', 'Vial of water', 'Limpwurt root'];
-        const kitted = { ...low, pack, last: { phase: 'strength-kit', status: 'done' as const } };
-        expect(chosen(chaeldar, view(kitted))).toBe('strength-brew');
+        const kitted = { ...low, pack, last: { phase: 'potion-kit', status: 'done' as const } };
+        expect(chosen(chaeldar, view(kitted))).toBe('potion-brew');
         const brewed = { ...low, pack: ['Super strength(3)'] };
         for (const [status, counts] of [
             ['done', {}],
             ['failed', { brewFailed: 1 }],
         ] as const)
-            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'strength-brew', status } }))).toBe(
-                status === 'done' ? 'strength-kit' : 'restock',
+            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'potion-brew', status } }))).toBe(
+                status === 'done' ? 'potion-kit' : 'restock',
             );
         // After a failed brew the ingredients are no reason for a trip: no restock for Strength alone, at full fish.
         const full = { ...away, bankItems: store, pack: ['Super attack(3)'] };
         expect(strengthDue(view(full))).toBe(true);
         expect(strengthDue(view({ ...full, counts: { brewFailed: 1 } }))).toBe(false);
         const spent = { ...store, 'Limpwurt root': 0 };
-        const last = { phase: 'strength-brew', status: 'done' as const };
+        const last = { phase: 'potion-brew', status: 'done' as const };
         expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
     });
 
@@ -3657,7 +3719,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
         // every task drinks, so a restock on a short one brews as well
-        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('strength-kit');
+        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('potion-kit');
         expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
         // the bank not seen yet
         expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');

@@ -1226,13 +1226,12 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     skeletons: ['Herb'],
     zombies: ['Herb'],
 };
-/** What of `SLAYER_LOOT` only Herblore uses. */
+/** What of `SLAYER_LOOT` only Herblore uses (not the horn dust: it cures the next crawler task, potions.ts). */
 export const HERBLORE_LOOT: readonly string[] = [
     'Herb',
     'Limpwurt root',
     'White berries',
     'Snape grass',
-    'Unicorn horn dust',
     'Eye of newt',
 ];
 /**

@@ -6,6 +6,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
+import { JUNGLE_COINS } from '@conductor/plans/jungle-potion';
 import { errandsDone } from '@conductor/plans/gnome-errands';
 import { shantayDone } from '@conductor/plans/shantay-shopping';
 import { against, weaponPreps } from '@conductor/plans/lib/weapon';
@@ -13,6 +14,8 @@ import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 
+/** Priest in Peril's coins, and jungle-potion's: no bank stop lies between the two. */
+const PRIEST_COINS = 300 + JUNGLE_COINS;
 /** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
@@ -67,14 +70,17 @@ export default defineRoute({
                         kit: [{ item: PICKAXE }],
                         withdraw: [
                             { item: 'Pot', count: 1 },
-                            { item: 'Coins', count: 300, upTo: true },
+                            { item: 'Coins', count: PRIEST_COINS, upTo: true },
                             { item: 'Swordfish', count: 10, upTo: true },
                         ],
                     },
                     // not once the quest has begun: the kit run banks the quest's keys and buckets
                     until: v =>
                         begun(v, 'priestperil') ||
-                        (v.inv('Pot') > 0 && v.held(PICKAXE) > 0 && v.inv('Coins') >= 300 && v.inv('Swordfish') >= 10),
+                        (v.inv('Pot') > 0 &&
+                            v.held(PICKAXE) > 0 &&
+                            v.inv('Coins') >= Math.min(PRIEST_COINS, owned(v, 'Coins')) &&
+                            v.inv('Swordfish') >= 10),
                 },
                 ...weaponPreps('priestperil', against('priestperilguarddog', { rested: true })),
             ],

@@ -355,6 +355,8 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met(...leg, kit)).toBe(false);
         expect(await met(...leg, kit.inv('Bronze pickaxe'))).toBe(true);
         expect(await met(...leg, kit.equipment({ name: 'Bronze pickaxe', id: 1265 }))).toBe(true);
+        // The coins of jungle-potion's cures too, as far as the bank has them.
+        expect(await met(...leg, kit.inv('Bronze pickaxe'), { Coins: 5000 })).toBe(false);
     });
 
     test('mithril-scimitar: worn, not only bought; banked by a later leg, or left behind for Excalibur', async () => {

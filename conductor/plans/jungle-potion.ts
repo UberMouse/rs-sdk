@@ -12,6 +12,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
     any,
+    buy,
     floor,
     go,
     inBox,
@@ -22,6 +23,7 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
     refit,
     search,
     started,
@@ -65,6 +67,18 @@ const needCaveHerb = all(noHerb, asked.is(CAVE_HERB_STAGE));
 /** Fit to search among the Jogres: food to eat, or over half HP without it. */
 const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max / 2;
 
+/**
+ * Antipoison(3) for the Cave crawler tasks of Slayer 1 to 99: one a task. Of the 2.0 tasks a block has on average, the crawlers' own
+ * Unicorn horn dust cures the later ones (lib/slayer/potions.ts `cureBrewable`): with 0, 1, 2 and 3 bought, 1.16, 0.37, 0.09 and 0.02 tasks
+ * stay uncured (40,000 modelled blocks) at some 800 ticks each, against 25 ticks of coins a potion. No other shop sells it.
+ */
+export const CURES = 3;
+/** What the last of them costs at most: 432 coins, 6 more for each one the stock is short. */
+const CURE_PRICE = 460;
+/** Coins the leg sets out with: the cures, and the ferries there and back. */
+export const JUNGLE_COINS = CURES * CURE_PRICE + 60;
+const cures = inv(/^Antipoison\(3\)$/i);
+
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
 const herb = (name: string, n: number, x: number, z: number, loc: string) =>
     search(name, loc, [x, z, 4], [noHerb, asked.is(n), karamja]);
@@ -95,6 +109,15 @@ export default questSteps(ID, {
             escape: true,
             retry: 4,
         }),
+        // From the cave, the nearest the errands come to her shop; the quest goes on without it.
+        buy(
+            'cures',
+            'Jiminua',
+            { x: 2767, z: 3122 },
+            [{ item: 'Antipoison(3)', count: CURES, maxUnitPrice: CURE_PRICE }],
+            [karamja, inv('Rogues purse').some, cures.none, ran('cures').none, inv('Coins').ge(JUNGLE_COINS - 30)],
+            { skip: true },
+        ),
         talk('hand-in', TRUFITUS, [on, holds, not(underground)], { ch: ['Of course'] }),
         // --- the herbs ---
         herb('vine', 0, 2761, 3016, 'Marshy jungle vine'),

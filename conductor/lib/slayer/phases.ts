@@ -22,7 +22,18 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
-import { BREW_FAILED, dosesDue, heldAntidote, STRENGTH_INPUTS, STRENGTH_PAIR, strengthBrewable } from './potions';
+import {
+    BREW_FAILED,
+    CURE_PAIRS,
+    cureBrewable,
+    cureInputs,
+    cureKitHeld,
+    dosesDue,
+    heldAntidote,
+    STRENGTH_INPUTS,
+    STRENGTH_PAIR,
+    strengthBrewable,
+} from './potions';
 import {
     bankArea,
     BARRIER,
@@ -267,12 +278,7 @@ const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.las
 
 /** Gem reads in a row that may fail before the plan ends. */
 const CHECK_MAX_FAILS = 4;
-const STRENGTH_KIT_PHASE = 'strength-kit';
-/** Super strength potions one kit makes: a slot for each ingredient beside what the restock keeps, one slot left free. */
-const brewCount = (v: PlanView) => {
-    const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
-    return Math.min(strengthBrewable(v), Math.floor((INVENTORY_SLOTS - 1 - kept) / STRENGTH_INPUTS.length));
-};
+const BREW_KIT_PHASE = 'potion-kit';
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
 const ISLE_EXIT_TOLERANCE = 2;
@@ -326,6 +332,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
     const restockDue = (v: PlanView) => r.outside(v) && (restockForOther(v) || (r.runesDue(v) && restockLoopGuard(v)));
+
+    /** What the bank of a due restock is brewed into first: a cure for the task's poison, then Super strength. */
+    const brewNow = (v: PlanView): { inputs: readonly string[]; count: number } => {
+        const cures = r.antidoteWanted(v) ? cureBrewable(v) : 0;
+        const [inputs, count] = cures > 0 ? [cureInputs(v), cures] : [STRENGTH_INPUTS, strengthBrewable(v)];
+        // A slot for each ingredient beside what the restock keeps, one slot left free.
+        const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
+        return { inputs, count: Math.min(count, Math.floor((INVENTORY_SLOTS - 1 - kept) / inputs.length)) };
+    };
 
     /** Where the phases after `leave-zanaris` go first, in their order: the altar, the bank, the task's spot, Turael. */
     const onward = (v: PlanView): { to: { x: number; z: number; level?: number }; met?: string[] } => {
@@ -834,33 +849,39 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // the restock is still due after it.
         phase(
             herblore,
-            { mode: 'all' as const, pairs: [STRENGTH_PAIR] },
+            { mode: 'all' as const, pairs: [...CURE_PAIRS, STRENGTH_PAIR] },
             {
-                name: 'strength-brew',
-                when: v => v.lastDone(STRENGTH_KIT_PHASE) && STRENGTH_INPUTS.every(i => v.inv(i) > 0) && !inCombat(v),
+                name: 'potion-brew',
+                when: v =>
+                    v.lastDone(BREW_KIT_PHASE) &&
+                    (cureKitHeld(v) || STRENGTH_INPUTS.every(i => v.inv(i) > 0)) &&
+                    !inCombat(v),
                 counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',
             },
         ),
         phase(
             bank,
-            v => ({
-                area: bankArea(r.bankNow(v)),
-                depositAllExcept: KEEP,
-                spells: true,
-                withdraw: STRENGTH_INPUTS.map(item => ({ item, count: brewCount(v), upTo: true })),
-            }),
+            v => {
+                const { inputs, count } = brewNow(v);
+                return {
+                    area: bankArea(r.bankNow(v)),
+                    depositAllExcept: KEEP,
+                    spells: true,
+                    withdraw: inputs.map(item => ({ item, count, upTo: true })),
+                };
+            },
             {
-                name: STRENGTH_KIT_PHASE,
+                name: BREW_KIT_PHASE,
                 keeps: KEEP,
                 when: v =>
                     (restockDue(v) || (r.outside(v) && r.topUpDue(v))) &&
                     !inCombat(v) &&
                     !inMorytania(v) &&
                     !inPaterdomusDungeon(v) &&
-                    !v.lastDone(STRENGTH_KIT_PHASE) &&
-                    !v.lastFailed(STRENGTH_KIT_PHASE) &&
-                    brewCount(v) > 0,
+                    !v.lastDone(BREW_KIT_PHASE) &&
+                    !v.lastFailed(BREW_KIT_PHASE) &&
+                    brewNow(v).count > 0,
                 // Tried once: an errand for a few potions must not be what ends the plan.
                 counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',

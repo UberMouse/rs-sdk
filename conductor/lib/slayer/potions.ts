@@ -58,11 +58,32 @@ const ANTIDOTES = ['Superantipoison', 'Antipoison'];
 export const ANTIDOTE_ITEMS = ANTIDOTES.flatMap(p => DOSES.map(d => `${p}(${d})`));
 /** The cure the pack holds, by the name the `drink` task takes. */
 export const heldAntidote = (v: PlanView): string | undefined => ANTIDOTES.find(p => heldPotion(v.state, p));
-/** The bank was seen to hold a cure the pack lacks. */
-export const antidoteBanked = (v: PlanView) => !heldAntidote(v) && ANTIDOTE_ITEMS.some(i => (v.bank(i) ?? 0) > 0);
-/** One cure from the bank, whatever doses it is held in (none there: skipped). */
-export const antidoteWithdrawals = () =>
-    ANTIDOTE_ITEMS.map(item => ({ item, count: 1, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count: 1 } }));
+/**
+ * The place of the best cure `count` finds in `ANTIDOTE_ITEMS`, whose order is that of the ticks they keep a poison off (150 a plain dose,
+ * 600 a super one; antipoison.rs2); past the end with none.
+ */
+const bestCure = (count: (item: string) => number | null | undefined) => {
+    const at = ANTIDOTE_ITEMS.findIndex(i => (count(i) ?? 0) > 0);
+    return at < 0 ? ANTIDOTE_ITEMS.length : at;
+};
+/**
+ * The least cure that lasts a Cave crawler task (about 1,000 ticks): poisoned again some 190 ticks after a dose wears off (c6fresh1,
+ * 2026-12-23), three plain doses cover 1,200. Once the last is gone the fight goes on, on food; the next restock brings another.
+ */
+const TASK_CURE = ANTIDOTE_ITEMS.indexOf('Antipoison(3)');
+const heldCure = (v: PlanView) => bestCure(i => v.inv(i));
+/** The pack holds a cure that lasts a task. */
+export const cureHeld = (v: PlanView) => heldCure(v) <= TASK_CURE;
+/** The bank was seen to hold a better cure than the pack, which has none that lasts a task. */
+export const antidoteBanked = (v: PlanView) => !cureHeld(v) && bestCure(i => v.bank(i)) < heldCure(v);
+/** One more vial from the bank, the best there (none: skipped). */
+export const antidoteWithdrawals = (v: PlanView) => {
+    const count = 1 + ANTIDOTE_ITEMS.reduce((n, i) => n + v.inv(i), 0);
+    return ANTIDOTE_ITEMS.map(item => ({ item, count: 1, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count } }));
+};
+/** The vials of one cure beyond the first, which a restock banks. */
+export const spareCures = (v: PlanView) =>
+    ANTIDOTE_ITEMS.map(item => ({ item, count: v.inv(item) - 1 })).filter(s => s.count > 0);
 
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
 const banked = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + (v.bank(name) ?? 0), 0);
@@ -82,16 +103,43 @@ export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldC
 export const STRENGTH_PAIR = { unf: 'kwuarm', secondary: 'Limpwurt root' };
 const STRENGTH_HERB = 'Kwuarm';
 const STRENGTH_LEVEL = 55;
-export const STRENGTH_INPUTS = [STRENGTH_HERB, 'Vial of water', STRENGTH_PAIR.secondary];
+const WATER = 'Vial of water';
+export const STRENGTH_INPUTS = [STRENGTH_HERB, WATER, STRENGTH_PAIR.secondary];
 /** Kwuarm goutweed-potions leaves banked for them: Slayer 1 to 99 drops about 19 roots, 16 of them picked up. */
 export const STRENGTH_KWUARM = 16;
-/** What a failed brew or kit counts: neither is tried again that run, and nothing is counted as brewable. */
+/** What a failed brew or kit counts: none is tried again that run, and nothing is counted as brewable. */
 export const BREW_FAILED = 'brewFailed';
 /** Super strength potions the bank can be brewed into now: each saves about 200 fight ticks for some 6 of brewing (modelled). */
 export const strengthBrewable = (v: PlanView) =>
     potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL && v.count(BREW_FAILED) === 0
         ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0))
         : 0;
+const HORN = 'Unicorn horn dust';
+/** What the horn dust Cave crawlers drop (2 in 128) brews into a cure, best first: Superantipoison, then Antipoison. */
+const CURE_BREWS = [
+    { unf: 'irit', herb: 'Irit leaf', level: 48 },
+    { unf: 'marrentill', herb: 'Marrentill', level: 5 },
+];
+export const CURE_PAIRS = CURE_BREWS.map(({ unf }) => ({ unf, secondary: HORN }));
+/** The brew the bank has the most cure for now: its ingredients, and the potions they make. */
+const cureBrew = (v: PlanView) =>
+    CURE_BREWS.filter(b => v.level('Herblore') >= b.level)
+        .map(b => [b.herb, WATER, HORN])
+        .map(inputs => ({ inputs, count: Math.min(...inputs.map(i => v.bank(i) ?? 0)) }))
+        .find(b => b.count > 0);
+/** The cures the bank can be brewed into, for a pack and bank with none that lasts a task. */
+export const cureBrewable = (v: PlanView) =>
+    v.count(BREW_FAILED) === 0 &&
+    Math.min(
+        heldCure(v),
+        bestCure(i => v.bank(i)),
+    ) > TASK_CURE
+        ? (cureBrew(v)?.count ?? 0)
+        : 0;
+export const cureInputs = (v: PlanView) => cureBrew(v)?.inputs ?? [];
+/** The pack holds what a cure is brewed from. */
+export const cureKitHeld = (v: PlanView) =>
+    v.inv(HORN) > 0 && v.inv(WATER) > 0 && CURE_BREWS.some(b => v.inv(b.herb) > 0);
 /** A long fight, no Strength potion held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
     LONG_FIGHTS.includes(v.slayer?.key ?? '') &&

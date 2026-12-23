@@ -21,9 +21,12 @@ import {
     ANTIDOTE_ITEMS,
     antidoteBanked,
     antidoteWithdrawals,
+    cureBrewable,
+    cureHeld,
     heldAntidote,
     POTION_ITEMS,
     potionsKept,
+    spareCures,
     potionSlots,
     potionsPerBoost,
     POTIONS_PER_BLOCK,
@@ -1030,7 +1033,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const missing =
             missingRunes(v).length +
             (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0) +
-            (antidoteWanted(v) && antidoteBanked(v) ? 1 : 0);
+            (antidoteWanted(v) && (antidoteBanked(v) || cureBrewable(v) > 0) ? 1 : 0);
         if (missing === 0 || v.free < missing) return false;
         const s = spotOf(v);
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -1070,7 +1073,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const kept =
             v.state.inventory.filter(
                 i => keep.includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
-            ).length - spareGems(v);
+            ).length -
+            spareGems(v) -
+            spareCures(v).reduce((n, s) => n + s.count, 0);
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
@@ -1105,9 +1110,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const axe = here.some(s => s.ladder?.axe === true);
         const keep = keepNow(v);
         const gems = spareGems(v);
+        const spares = [...(gems > 0 ? [{ item: GEM_ITEM, count: gems }] : []), ...spareCures(v)];
         return {
             area: bankArea(id),
-            ...(gems > 0 && { deposit: [{ item: GEM_ITEM, count: gems }] }),
+            ...(spares.length > 0 && { deposit: spares }),
             depositAllExcept: potionsKept(v, potions) ? keep : keep.filter(i => !POTION_ITEMS.includes(i)),
             spells: true,
             // The shortfall of the first kind the bank holds, then the next.
@@ -1120,7 +1126,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     fillTo: { items: [item], count },
                 })),
                 ...potionWithdrawals(potions),
-                ...(antidoteWanted(v) && !heldAntidote(v) ? antidoteWithdrawals() : []),
+                ...(antidoteWanted(v) && !cureHeld(v) ? antidoteWithdrawals(v) : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...extrasWanted(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {
@@ -1298,6 +1304,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         topUpDue,
         wayInDue,
         runesDue,
+        antidoteWanted,
         restockParams,
         assignDue,
         roomDue,
