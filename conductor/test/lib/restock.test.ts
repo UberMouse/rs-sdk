@@ -131,6 +131,19 @@ describe('the waits for a sold-out shelf', () => {
             const sixth = { 'Vial of water': 4, 'Eye of newt': 2, Vial: 3 };
             expect(rows([{}, sixth, sixth, sixth, sixth])).toEqual([1, 1, 1, 1, 1]);
         });
+
+        test('an item listed twice, an order in parts, is credited once', () => {
+            const p = processes();
+            const lacks = (rest: number) => [
+                { ...line(50, 300), item: 'Law rune' },
+                { ...line(rest, 18), item: 'Water rune' },
+                { ...line(100, 18), item: 'Water rune' },
+            ];
+            expect(p.start().wait('guild', { leg: 'guild', lacks: lacks(200) })).toBe(1);
+            // 35 of 350, not 70 of 385
+            const look = { leg: 'guild', lacks: lacks(165), bought: { 'water rune': 35 } };
+            expect(p.start().wait('guild', look)).toBe(2);
+        });
     });
 
     test('are bounded in all, whatever they bring, until the leg is done', () => {

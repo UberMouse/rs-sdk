@@ -153,10 +153,12 @@ const mayWait = (r: Row, limit?: number) =>
  * newt kept a row going that lacked its Vials; by the worst, a line another stands in for (Vial, Vial of water) would end it.
  */
 function after(was: Row, { lacks, bought = {} }: Look): Row {
-    if (!was.items.length) return was;
-    const got = was.items.reduce((n, item) => n + (bought[item] ?? 0), 0);
+    // once each: an order in parts, or one line at two shops, lists its item twice, and `bought` holds all of it
+    const items = new Set(was.items);
+    if (!items.size) return was;
+    const got = [...items].reduce((n, item) => n + (bought[item] ?? 0), 0);
     if (got === 0) return { ...was, bare: was.bare + 1 };
-    const short = lacks.filter(l => was.items.includes(l.item.toLowerCase())).reduce((n, l) => n + l.short, 0);
+    const short = lacks.filter(l => items.has(l.item.toLowerCase())).reduce((n, l) => n + l.short, 0);
     return { ...was, bare: 0, ...(got / (got + short) >= 1 / RESTOCK_TRIES && { tries: 0 }) };
 }
 
