@@ -181,8 +181,12 @@ export const LAWS_BEFORE_KILLS = 20;
 export const KEPT_AT_SLAYER_1 = 0.75;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
-/** The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). */
-export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
+/**
+ * The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). Air: c6fresh1 used
+ * 205 for 735,670 of the block's 998,458 XP, so about 280 for all of it. That is one run scaled up, hence 60 more: they cost
+ * about 300 coins, running short the walks on foot or slayer-air-runes (205 ticks). The Guild's own stock is 3,000.
+ */
+export const SLAYER_RUNES = { 'Air rune': 340, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
 export const amuletWool = (v: PlanView) =>
     v.level('Slayer') >= 2 ||
@@ -193,11 +197,12 @@ export const amuletWool = (v: PlanView) =>
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
- * Food HP for the whole Slayer block: c5time5 ate 3 fish from 1 to 80 and 29 from 80 to 99, 26 of them for the Cave
- * Crawlers' poison, and a hard spot's trip does not start under 14. This covers both at a Swordfish's heal: a block short
- * of food ends the route.
+ * Food HP for the whole Slayer block. c6fresh1's ate 1,887 by its saves: 933 to make room for loot, 615 in two crawler tasks without
+ * a cure, some 340 else (its recordings). With the cures and `roomFood` about 540 are left, a Kurask task's 100 with them (modelled:
+ * no whole block was played so). The rest is margin for a hard draw of tasks: 100 HP of kebabs cost about 18 ticks, a food trip in
+ * the middle of the block 615.
  */
-export const SLAYER_FOOD_HP = 800;
+export const SLAYER_FOOD_HP = 1_400;
 export const slayerHp = (v: PlanView) => (slayerDone(v) ? 0 : SLAYER_FOOD_HP);
 
 // --- Runecraft: the teleport loop (plans/body-runecraft.ts) ---

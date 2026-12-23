@@ -19,6 +19,7 @@ import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { COMBAT_SPELL_NAMES } from '../../lib/spells';
 import { type TaskContext } from '../../lib/task';
+import { CastRuleSchema } from '../../lib/cast-rule';
 import { TICK_MS } from '../../lib/util';
 import { failStreak } from '../../lib/streak';
 import type { SetupWarning } from '../../lib/setup-audit';
@@ -265,7 +266,7 @@ export const BONE_NAMES = [
     'Dragon bones',
     'Jogre bones',
     'Shaikahan bones',
-];
+] as const;
 
 /** Names in `lootJunk` that are also kept by name (case-insensitive): loot, bones, food, weapon, shield, ammo, wear. */
 function overlap(p: {
@@ -274,6 +275,7 @@ function overlap(p: {
     lootNear: string[];
     food: string[];
     buryBones: boolean;
+    bones: string[];
     weapon?: string | Intent;
     shield?: string;
     ammo?: string;
@@ -282,7 +284,7 @@ function overlap(p: {
     const kept = [
         ...p.loot,
         ...p.lootNear,
-        ...(p.buryBones ? BONE_NAMES : []),
+        ...(p.buryBones ? p.bones : []),
         ...p.food,
         ...p.wear,
         ...(isIntent(p.weapon) ? tiers(p.weapon) : [p.weapon]),
@@ -400,10 +402,18 @@ export const Params = z
             .describe(
                 'The fraction of max HP to eat `food` below; needs `food` held, and with none the bot does not eat here.',
             ),
-        buryBones: z
+        buryBones: z.boolean().default(false).describe('Bury `bones` for Prayer XP, picking them up too.'),
+        bones: z
+            .array(z.enum(BONE_NAMES))
+            .min(1)
+            .default([...BONE_NAMES])
+            .describe('The kinds `buryBones` buries; the others are left lying.'),
+        boneSlot: z
             .boolean()
             .default(false)
-            .describe(`Bury bones for Prayer XP, picking them up too: ${BONE_NAMES.join(', ')}.`),
+            .describe(
+                'With `buryBones`: other loot leaves the last free slot to the bones, and `lootMakeRoom` makes room for a bone too.',
+            ),
         loot: z
             .array(z.string().trim())
             .default([])
@@ -484,12 +494,9 @@ export const Params = z
             .max(FIGHT_TICKS_MAX)
             .default(FIGHT_TIMEOUT_TICKS)
             .describe('The longest one fight may last before the run fails: raise it for a boss and a weak weapon.'),
-        spells: z
-            .boolean()
-            .default(false)
-            .describe(
-                'Let the walk to `area` cast a spellbook teleport when it saves a long walk; it spends law and other runes.',
-            ),
+        spells: CastRuleSchema.default(false).describe(
+            'Let the walk to `area` cast a spellbook teleport when it saves a long walk; it spends law and other runes.',
+        ),
         handOver: z
             .boolean()
             .default(false)
@@ -615,15 +622,24 @@ export const Params = z
                 'With `onFull` `continue`, when a wanted `loot` item lies in reach and the pack has no free slot and no held ' +
                     'stack to add it to (bones for `buryBones` never count): `ignore` (default) fights on, leaving it (a plan sets `eat` or `fail` for loot it is after); ' +
                     '`fail` ends the run `failed` (code `pack-full`) once the fight is over; ' +
-                    '`eat` eats one `food` item, keeping the last one (or `minFood` with `wilderness`); ' +
+                    '`eat` drops a `lootJunk` item if one is held, else eats one `food` item (a Kebab before any fish), keeping `roomFood`; ' +
                     '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
                     'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',
+            ),
+        roomFood: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                'With `lootMakeRoom` `eat`: the food items to keep. At that many or fewer the loot is left lying, as with `ignore`, and the run goes on. ' +
+                    'For a plan that ends the fight under a food minimum of its own. Unset, the last one is kept (or `minFood` with `wilderness`) and the run fails `pack-full`.',
             ),
         lootJunk: z
             .array(z.string().trim().min(1))
             .default([])
             .describe(
-                'Items `lootMakeRoom: "drop-junk"` may drop to take wanted loot, by exact name (case-insensitive, not a regex). ' +
+                'Items `lootMakeRoom` `drop-junk` or `eat` may drop to take wanted loot, by exact name (case-insensitive, not a regex). ' +
                     'Drops the whole slot (a stack goes whole, not one item); must not name `loot`, `food`, `weapon`, `shield`, `ammo` or `wear` items.',
             ),
     })

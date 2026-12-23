@@ -166,13 +166,29 @@ function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
     return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full' };
 }
 
-/** Food items the `eat` make-room mode must keep: the last one, or `minFood` of a Wilderness run. */
-const roomFoodReserve = (p: CombatParams) => (p.wilderness ? Math.max(p.minFood, 1) : 1);
+/** Food items the `eat` make-room mode must keep: `roomFood`, or the last one, or `minFood` of a Wilderness run. */
+const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
+
+/** The held food items that `food` lists. */
+const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
+
+/** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
+function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
+    const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
+    if (junk) return { item: junk, how: 'drop' };
+    if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
+    const bite = leastBite(configuredFood(s, p));
+    return bite && { item: bite, how: 'eat' };
+}
+
+/** With `roomFood`, loot is left lying rather than eaten for once nothing above it is left to give. */
+const roomSpent = ({ params: p, state }: Ctx) => p.roomFood !== undefined && !roomGift(state(), p);
 
 /** The `make-room` and `no-room` steps' condition: wanted loot the full pack cannot take, `lootMakeRoom` set to one of `modes`. */
 const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
     ctx.params.onFull === 'continue' &&
     modes.includes(ctx.params.lootMakeRoom) &&
+    !roomSpent(ctx) &&
     nothingFighting(ctx) &&
     unlootable(ctx).length > 0;
 
@@ -711,13 +727,13 @@ export default defineTask({
         },
         {
             name: 'bury-bones',
-            when: ctx => ctx.params.buryBones && countBones(ctx.state()) > 0,
+            when: ctx => countBones(ctx.params, ctx.state()) > 0,
             *run(ctx) {
                 const s = ctx.state();
-                const bones = s.inventory.find(isBones);
+                const bones = s.inventory.find(i => isBones(ctx.params, i));
                 const opt = bones?.optionsWithIndex.find(o => BURY_OPTION.test(o.text));
                 if (!bones || !opt) return { fail: 'bones have no Bury option' };
-                const before = countBones(s);
+                const before = countBones(ctx.params, s);
                 // The bury delays the player, and a flick sent meanwhile is lost: flick first (lib/prayer-flick.ts).
                 yield* flickAhead(ctx.params, s);
                 // No op buries: one send, and the effect (one bone fewer) is checked below.
@@ -728,7 +744,7 @@ export default defineTask({
                     reason: `${opt.text} ${bones.name}`,
                 });
                 const buried = sent.success
-                    ? yield* wait('bury bones', st => countBones(st) < before, BURY_WAIT_TICKS)
+                    ? yield* wait('bury bones', st => countBones(ctx.params, st) < before, BURY_WAIT_TICKS)
                     : null;
                 if (buried?.kind !== 'met') return BURY_FAILS.missWith(ctx, 'bones did not bury');
                 BURY_FAILS.clear(ctx);
@@ -754,29 +770,25 @@ export default defineTask({
                 const state = ctx.state();
                 const p = ctx.params;
                 const mode = p.lootMakeRoom;
-                let give: InventoryItem | undefined;
-                let none: string;
-                if (mode === 'eat') {
-                    const reserve = roomFoodReserve(p);
-                    const fare = configuredFood(state, p);
-                    const have = fare.reduce((n, i) => n + i.count, 0);
-                    give = have > reserve ? leastBite(fare) : undefined;
-                    none = `no spare food (reserve ${reserve}, ${have} held; food ${JSON.stringify(p.food)})`;
-                } else {
-                    give = state.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
-                    none = `no junk to drop (lootJunk ${JSON.stringify(p.lootJunk)})`;
+                const gift = roomGift(state, p);
+                if (!gift) {
+                    const none =
+                        mode === 'eat'
+                            ? `no spare food (reserve ${roomFoodReserve(p)}, ${listedFood(state, p)} held; food ${JSON.stringify(p.food)})`
+                            : `no junk to drop (lootJunk ${JSON.stringify(p.lootJunk)})`;
+                    return packFullFail(ctx, item.name, `${none}; pack ${packSummary(state)}`);
                 }
-                if (!give) return packFullFail(ctx, item.name, `${none}; pack ${packSummary(state)}`);
-                yield* log(packFullLine(item, `${mode} ${give.name} to make room`));
+                const { item: give, how } = gift;
+                yield* log(packFullLine(item, `${mode === 'eat' ? how : mode} ${give.name} to make room`));
                 // A drop frees the whole slot: a stack of junk goes as a stack.
                 const r =
-                    mode === 'eat'
+                    how === 'eat'
                         ? yield* eat(ctx, give, EAT_ATTEMPT_TICKS)
                         : yield* drop(ctx, exactName(give.name), 1);
                 if (r.ok) return MAKE_ROOM_FAILS.clear(ctx);
-                const why = `${mode} ${give.name} failed: ${r.message}`;
+                const why = `${how} ${give.name} failed: ${r.message}`;
                 // An eat with no effect is sent again: the server drops one while the player is held.
-                const final = mode !== 'eat' || MAKE_ROOM_FAILS.missWith(ctx, why);
+                const final = how !== 'eat' || MAKE_ROOM_FAILS.missWith(ctx, why);
                 if (final) return packFullFail(ctx, item.name, why);
             },
         },

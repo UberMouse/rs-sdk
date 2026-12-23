@@ -12,10 +12,13 @@ import { wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
+import { AIR_LOW } from '@conductor/plans/slayer-air-runes';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
+import { GEM_ITEM, TELEPORT_RUNES } from '@conductor/lib/slayer/rules';
+import { SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -25,6 +28,7 @@ import {
     LAWS_BEFORE_KILLS,
     owned,
     ROPES,
+    SLAYER_FOOD_HP,
     SLAYER_LAWS,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
@@ -35,8 +39,8 @@ import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 
-/** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
-const MID_BLOCK_HP = 140;
+/** Under half the block's food a restart buys it full again: what is left would not last to 99. */
+const MID_BLOCK_HP = SLAYER_FOOD_HP / 2;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
 const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
 /** Among the baby blue dragons with their gate's key: a restart there goes on. */
@@ -48,6 +52,12 @@ const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) &&
 const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
+
+/**
+ * What a food trip in the middle of the block banks and the plan would buy again (the gear) or fetch from Zanaris (the gem that
+ * names the task): its restock never withdraws them.
+ */
+const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.item), GEM_ITEM];
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
@@ -63,12 +73,22 @@ export default defineRoute({
             name: 'slayer-food',
             plan: 'slayer-food',
             prep: [runeKit],
-            // Once the block is under way a resume buys again only with too little food for the dearest spot: the Slayer
+            // Once the block is under way a resume buys again only with under half the block's food: the Slayer
             // plan never gets more, it ends `plan requires`.
             until: v =>
                 slayerDone(v) ||
                 (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
-            maxTicks: 2_000, // 75 kebabs at most, about 2 ticks each and the trip
+            maxTicks: 2_000, // 130 kebabs at most, about 2 ticks each and the trips
+        },
+        {
+            // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
+            name: 'slayer-air-runes',
+            plan: 'slayer-air-runes',
+            until: v =>
+                slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
+            enough: () => true,
+            spells: LEFT,
+            maxTicks: 2_000,
         },
         {
             name: 'slayer-supplies',
@@ -156,9 +176,18 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: [],
-                        kit: [{ item: SLAYER_WEAPON }, ...ARMOUR.map(item => ({ item, optional: true }))],
+                        // The plan's restock may be a teleport away.
+                        withdraw: TELEPORT_RUNES.map(({ item, count }) => ({ item, count, upTo: true })),
+                        kit: [
+                            { item: SLAYER_WEAPON },
+                            ...ARMOUR.map(item => ({ item, optional: true })),
+                            ...SLAYER_KIT.map(a => ({ item: `^${a}$`, optional: true })),
+                        ],
                     },
-                    until: v => v.held(SLAYER_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
+                    until: v =>
+                        v.held(SLAYER_WEAPON) > 0 &&
+                        ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0) &&
+                        SLAYER_KIT.every(a => v.held(a) > 0 || (v.bank(a) ?? 0) === 0),
                     maxTicks: 3_000,
                 },
                 // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the

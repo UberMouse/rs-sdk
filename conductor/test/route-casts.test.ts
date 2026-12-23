@@ -225,7 +225,7 @@ describe('the casts of the route', () => {
             "goutweed-food: prep | camelot | 146 | 145 28 15 296 130",
             "slayer-food: bank | lumbridge | 159 | 64 28 14 256 90",
             "slayer-supplies: coins | camelot | 324 | 63 28 14 256 90",
-            "power-amulet: bank | lumbridge | 192 | 119 250 49 256 90",
+            "power-amulet: bank | lumbridge | 192 | 119 340 49 256 90",
           ]
         `);
     });
