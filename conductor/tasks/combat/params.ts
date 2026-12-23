@@ -560,7 +560,7 @@ export const Params = z
             .boolean()
             .default(false)
             .describe(
-                `The server has one of the target (a quest's boss): with none free, one that shows as busy is attacked anyway, every ${LONE_RETRY_TICKS} ticks. ` +
+                `The server has one of the target (a quest's boss), or a few: with none free, one that shows as busy is attacked anyway, every ${LONE_RETRY_TICKS} ticks. ` +
                     'It also shows so while it only faces a player who talks beside it, and the server refuses the attack for as long as it is really fought.',
             ),
         prayers: z
