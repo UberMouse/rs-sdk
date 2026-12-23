@@ -194,6 +194,10 @@ export function foughtAgainProblems(def: PlanDef, reasons = FOUGHT_AGAIN[def.nam
 /** The phases on 'retry' whose first try, also a failed one, is what the plan asks for (`runs`), and why. */
 export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'gnome-errands': { groceries: 'Funch was asked for Dwellberries once: Plague City picks its own when he has none' },
+    'priest-in-peril': {
+        'drop-marker': 'a drop that reads as failed may have dropped it; still held, the item asks for it again',
+        pour: 'a pour that reads as failed may have poured; the bucket still full asks for it again',
+    },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
 };
 
