@@ -7,7 +7,8 @@ import plagueKit from '../../plans/plague-kit';
 import { supplyCost } from '../../plans/lib/supply';
 import { world } from '../world';
 
-const AT = { x: 3212, z: 3247 };
+/** Varrock's general store. */
+const AT = { x: 3218, z: 3413 };
 const view = (
     def: PlanDef,
     held: Record<string, number>,
