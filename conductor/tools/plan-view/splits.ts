@@ -180,7 +180,7 @@ export function advance(c: RunCount, ms: number): RunCount {
 
 // ---- the legs against the reference runs ----
 
-/** How a plan of a leg ended. `passed`: in a dead end the route goes on after, its goal unmet. */
+/** How a plan of a leg ended. `open`: it hasn't, or it was stopped from outside. `passed`: in a dead end the route goes on after, its goal unmet. */
 export interface LegRunEnd {
     leg: string;
     /** A prep of the leg, not its own plan. */
@@ -274,6 +274,7 @@ export function splits(input: SplitsInput): SplitsView | null {
 
     const known = new Set(input.parts.flatMap(p => p.legs));
     const other = Object.keys(count.legs).filter(leg => !known.has(leg));
+    const order = [...known, ...other];
     const own = Map.groupBy(
         runs.filter(r => !r.prep),
         r => r.leg,
@@ -289,9 +290,11 @@ export function splits(input: SplitsInput): SplitsView | null {
         if (leg === count.current && (last?.status !== 'passed' || again)) return count.ticking ? 'playing' : 'stopped';
         if (met.has(leg)) return played ? 'done' : 'met';
         if (!played) return 'todo';
+        // Stopped from outside, and the route went on to a later leg: a route starts at its first leg not met, so this was.
+        const cutOff = last?.status === 'open' ? runs.lastIndexOf(last) : runs.length;
+        if (runs.slice(cutOff + 1).some(r => order.indexOf(r.leg) > order.indexOf(leg))) return 'done';
         return last?.status === 'passed' ? 'passed' : 'put-off';
     };
-    const order = [...known, ...other];
     const states = new Map(order.map(leg => [leg, stateOf(leg)]));
     // The route takes its legs in order and leaves out those it finds met without a word. So a leg never played before
     // the furthest one played was met, unless a leg left open comes before it: then it may be waiting for that one.

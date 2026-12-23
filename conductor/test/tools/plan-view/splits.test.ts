@@ -252,6 +252,20 @@ describe('splits', () => {
         expect(later.v.delta).toBe(316);
     });
 
+    test('a leg stopped from outside is done once the route goes on to a later one, not when it goes back', () => {
+        // mPfVqXgFu: stopped with Agility at 99, and the next route started at rune-mysteries
+        const on = view({ 'harpoon-99': 5703, 'agility-99': 100 }, [
+            run('harpoon-99', 'open'),
+            run('agility-99', 'open'),
+        ]);
+        expect(on.row('harpoon-99')).toMatchObject({ state: 'done', delta: 1655 });
+        const back = view({ 'harpoon-99': 807, 'mithril-scimitar': 2 }, [
+            run('harpoon-99', 'open'),
+            run('mithril-scimitar', 'open'),
+        ]);
+        expect(back.row('harpoon-99')).toMatchObject({ state: 'put-off', left: 4048 - 807 });
+    });
+
     test('a leg left in a dead end is not done: the forecast still counts its rest', () => {
         const { v, row } = view({ 'harpoon-99': 807, 'agility-99': 100 }, [
             run('harpoon-99', 'passed'),

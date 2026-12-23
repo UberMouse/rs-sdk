@@ -132,12 +132,12 @@ describe('SplitsLogs', () => {
             'agility-99': 1,
         });
         expect(r.count).toMatchObject({ ticking: false, loginsUnchecked: 3 });
-        expect(r.runs.map(x => x.status)).toEqual(['failed', 'done', 'failed', 'passed', 'open']);
+        expect(r.runs.map(x => x.status)).toEqual(['failed', 'done', 'open', 'passed', 'open']);
         const rows = splits(r)!.parts[0]!.rows;
         expect(rows.map(x => [x.leg, x.state])).toEqual([
             ['fly-85', 'met'],
             ['mithril-scimitar', 'done'],
-            ['harpoon-99', 'put-off'],
+            ['harpoon-99', 'done'],
             ['magic-to-66-blast', 'passed'],
             ['agility-99', 'stopped'],
         ]);

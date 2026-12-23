@@ -176,7 +176,8 @@ export class SplitsLogs {
             const [leg, prep] = named.split('/') as [string, string?];
             if (plan.leg || legs.has(leg)) {
                 marks.push({ at: stamp, kind: 'play', leg });
-                const status = !plan.end ? 'open' : plan.end.status === 'done' ? 'done' : 'failed';
+                const cutOff = !plan.end || plan.end.reason.startsWith('killed by ');
+                const status = cutOff ? 'open' : plan.end!.status === 'done' ? 'done' : 'failed';
                 const passed = facts?.passed.has(runId);
                 const reason = plan.end?.reason ?? null;
                 runs.push({ leg, prep: prep !== undefined, status: passed ? 'passed' : status, reason });
