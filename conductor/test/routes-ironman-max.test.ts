@@ -196,6 +196,23 @@ test('a restart on a goutweed trip, the bank unread, starts at the leg the trip 
     expect(start(1, 70, 2945, 3368, scales).bank).toBe(true);
 });
 
+test('a restart in Death Plateau, the bank unread, goes on with the quest, a death before it included', () => {
+    const legs = def.legs.slice(def.legs.findIndex(l => l.name === 'death-plateau'));
+    const start = (stage: 'started' | 'done' | undefined, x: number, z: number, coins: number) => {
+        const w = afterPart5().quests({ druidspirit: 'done', ...(stage && { death: stage }) });
+        const v = routeView(w.player({ at: { x, z } }).inv('Coins', coins).build(), null);
+        const { pending } = nextLeg(legs, v);
+        const due = (pending[0]!.prep ?? []).filter(p => !p.until(v)).map(p => p.name);
+        return { leg: pending[0]!.name, due, bank: routeReadsBank({ ...def, legs }, v) };
+    };
+    const goesOn = { leg: 'death-plateau', due: [], bank: false };
+    expect(start('started', 2893, 3562, 3_000)).toEqual(goesOn);
+    expect(start('started', 3222, 3218, 1)).toEqual(goesOn);
+    // not begun, its kit comes out of the bank
+    expect(start(undefined, 2945, 3368, 1)).toMatchObject({ leg: 'death-plateau', bank: true });
+    expect(start('done', 2893, 3562, 1).leg).not.toBe('death-plateau');
+});
+
 /** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */
 const pickaxePrep = (n: string, x: number, z: number) =>
     legNamed('buy-pickaxe')

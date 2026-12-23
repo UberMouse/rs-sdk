@@ -34,6 +34,8 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
+            // begun, the plan takes from the bank only after a death, and opens it itself
+            bankOnDemand: v => begun(v, 'death'),
             prep: [
                 {
                     name: 'clear-pack',
