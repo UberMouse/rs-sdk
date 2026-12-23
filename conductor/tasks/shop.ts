@@ -68,8 +68,8 @@ const CUT_OFFS = failStreak({
 });
 /** Ticks a run waits at the counter for what is sold out, unless the plan says otherwise: every cheap tool is back in 100 to 200. */
 const PATIENCE_TICKS = 200;
-/** The most a plan may ask for: the trade step has to end within its budget. */
-const MAX_PATIENCE_TICKS = 300;
+/** The most a plan may ask for: the scarcest items a route cannot do without are back in 1,000. */
+const MAX_PATIENCE_TICKS = 1050;
 /** The watchdog outlasts every fail streak, so the task's own reason surfaces and not `stuck`. */
 const SILENT = [
     WALK_FAILS,
@@ -216,8 +216,11 @@ interface ShopMemory {
     short: string[];
     /** Purchases the empty shelf stopped short: the trades after them are made, then the run fails with these. */
     soldOut: SoldOut[];
-    /** Ticks waited for them so far, and whether the wait is still on (a guard may cut it). */
+    /** Ticks waited for them so far, how many of those as one last came back, and what each was short of as the wait began. */
     waited: number;
+    cameAt: number;
+    shortAt: Map<SoldOut, number>;
+    /** The wait is on: a guard may cut it, and the step ends in the middle of a long one. */
     waiting: boolean;
 }
 type Ctx = TaskContext<ShopParams, ShopMemory>;
@@ -569,8 +572,7 @@ function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null> {
     }
     if (ctx.memory.soldOut.length && ctx.memory.waited < ctx.params.patience) {
         ctx.memory.waiting = true;
-        yield* awaitRestock(ctx);
-        ctx.memory.waiting = false;
+        ctx.memory.waiting = yield* awaitRestock(ctx, stepStart);
     }
     return null;
 }
@@ -586,23 +588,22 @@ const stillShort = (ctx: Ctx, { trade: t, held }: SoldOut): number =>
  * Waits at the open shop for the sold-out lines and buys each unit as it comes back: the shop shows its shelf as it is at
  * every tick. Ends once all have what they need, or when none can have it in what is left of the patience: by the shop's own
  * rate, and once some came, by the rate they came at, as others buy here too. What is still short stays in `soldOut`, and
- * the run fails with it.
+ * the run fails with it. True once the step has run TRADE_STEP_YIELD_TICKS since `stepStart`: its next run waits on.
  */
-function* awaitRestock(ctx: Ctx): Op<void> {
+function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
     const { memory } = ctx;
     // the last purchases may have closed it behind them
     const open = yield* openShop(ctx, exactName(ctx.params.npc), tradeOption(ctx));
-    if (!open.ok) return;
-    const began = memory.waited;
-    const shortAt = new Map(memory.soldOut.map(o => [o, stillShort(ctx, o)]));
+    if (!open.ok) return false;
+    for (const o of memory.soldOut) if (!memory.shortAt.has(o)) memory.shortAt.set(o, stillShort(ctx, o));
     const inTime = (o: SoldOut) => {
         const left = ctx.params.patience - memory.waited;
         const line = lineOf(ctx.state(), o.trade.item);
         const short = stillShort(ctx, o);
         const ticks = line ? refillTicks(ctx.state().shop, line, Math.max(0, short - line.count)) : null;
-        if (ticks === null || ticks > left) return false;
-        const came = shortAt.get(o)! - short;
-        return came <= 0 || (short * (memory.waited - began)) / came <= left;
+        if (ticks === null || ticks - (memory.waited - memory.cameAt) > left) return false;
+        const came = memory.shortAt.get(o)! - short;
+        return came <= 0 || (short * memory.waited) / came <= left;
     };
     while (ctx.state().shop.isOpen) {
         for (const o of memory.soldOut) {
@@ -615,19 +616,24 @@ function* awaitRestock(ctx: Ctx): Op<void> {
             memory.coinsSpent += Math.max(0, coins - countItems(ctx.state(), COINS));
             yield* log(`${o.trade.item} is back: ${r.message}`);
             // no coins, no room, or not safe to buy: no wait changes that. On an empty shelf another player was quicker.
-            if (!r.ok && ctx.state().shop.isOpen && lineOf(ctx.state(), o.trade.item)?.count) return;
+            if (!r.ok && ctx.state().shop.isOpen && lineOf(ctx.state(), o.trade.item)?.count) return false;
         }
         memory.soldOut = memory.soldOut.filter(o => stillShort(ctx, o) > 0);
         const wanted = memory.soldOut.filter(inTime).map(o => o.trade.item);
-        if (!wanted.length) return;
+        if (!wanted.length || memory.waited >= ctx.params.patience) return false;
+        if (ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) return true;
         yield* log(`waiting up to ${ctx.params.patience - memory.waited} ticks for ${wanted.join(', ')}`);
         const back = (s: BotWorldState) => !s.shop.isOpen || wanted.some(item => lineOf(s, item)?.count);
         // counted tick by tick: a guard may cut the wait, and the next run has only what is left of it
-        while (memory.waited < ctx.params.patience) {
+        while (memory.waited < ctx.params.patience && ctx.state().tick - stepStart < TRADE_STEP_YIELD_TICKS) {
             memory.waited++;
-            if ((yield* wait('a sold-out item to come back', back, 1)).kind === 'met') break;
+            if ((yield* wait('a sold-out item to come back', back, 1)).kind === 'met') {
+                memory.cameAt = memory.waited;
+                break;
+            }
         }
     }
+    return false;
 }
 
 /**
@@ -678,6 +684,8 @@ export default defineTask({
         short: [],
         soldOut: [],
         waited: 0,
+        cameAt: 0,
+        shortAt: new Map(),
         waiting: false,
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
@@ -786,7 +794,7 @@ export default defineTask({
                 }
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
-                if (!nextTrade(ctx) && ctx.memory.soldOut.length) return soldOut(ctx);
+                if (!nextTrade(ctx) && !ctx.memory.waiting && ctx.memory.soldOut.length) return soldOut(ctx);
             },
         },
         {

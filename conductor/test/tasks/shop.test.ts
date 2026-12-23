@@ -1385,6 +1385,12 @@ describe('shop: a sold-out line comes back', () => {
         expect(r.driver.state().tick).toBeLessThan(135);
     });
 
+    test('a wait longer than a step goes on in the next one', async () => {
+        const r = await run(t => (t >= 640 ? 1 : 0), { patience: 700 });
+        expect(r.result.status).toBe('done');
+        expect(r.driver.state().tick).toBeLessThan(660);
+    });
+
     test('the run ends once the patience is over, and at once with none', async () => {
         const gone = await run(() => 0);
         expect(gone.result.reason).toContain('buy Bronze pickaxe x1 failed (out-of-stock, got 0)');

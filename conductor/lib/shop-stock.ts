@@ -136,7 +136,7 @@ export function shopAdvantage(
 }
 
 /**
- * The fewest ticks until `units` more of `line` are on the shelf, with nobody else buying; null where none come back, or the
+ * The most ticks until `units` more of `line` are on the shelf, with nobody else buying; null where none come back, or the
  * shop is not known. The slowest of the shops that fit.
  */
 export function refillTicks(shop: BotWorldState['shop'], line: Pick<ShopItem, 'id'>, units: number): number | null {
