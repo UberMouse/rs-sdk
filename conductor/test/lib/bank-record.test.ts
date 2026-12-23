@@ -69,12 +69,16 @@ const at = (s: BotWorldState, tick: number) => ({ ...s, tick });
 /** The record on disk is in doubt. */
 const old = () => (JSON.parse(readFileSync(path, 'utf8')) as { old?: true }).old === true;
 
-/** The last tick is written beside the run: waits until it is `tick`. */
-async function tickWritten(tick: number) {
+/**
+ * The last tick is written beside the run: waits until it is `tick`. A state that comes before the writer has noticed that
+ * its last write is done is left out, as in play, where the next one follows: `again` shows it once more.
+ */
+async function tickWritten(tick: number, again?: () => void) {
     for (let i = 0; i < 200; i++) {
         const file = lastTickPath(path);
         if (existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as LastTick).tick === tick) return;
         await Bun.sleep(5);
+        again?.();
     }
     throw new Error(`tick ${tick} not written`);
 }
@@ -192,8 +196,9 @@ describe('recordBank', () => {
             // a state that comes during a write is left out
             await tickWritten(90);
             p.see(openWith(500, 91));
-            p.see(at(PACK, 100));
-            await tickWritten(100);
+            const last = () => p.see(at(PACK, 100));
+            last();
+            await tickWritten(100, last);
         };
         const chopped = booth.inv('Logs', 3).skill('Attack', 5, 999_999).build();
         const cases: [string, BotWorldState, number, Record<string, number> | null][] = [

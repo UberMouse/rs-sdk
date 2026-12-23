@@ -31,10 +31,16 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 - An item that lay there when its area came into view says nothing of whose it is: it is taken only where the map spawns that very item and count.
 - PvP is possible only in the Wilderness, between players whose combat levels differ by no more than the lower Wilderness level of the two. The XP is the server's 25x: one swing at a player counted 712 XP, one fight of about 300 ticks 23,220, so **a single fight ends the status**. A cast counts even when it splashes. [v 2026-12-23 conductor4w1 local]
 - The server retaliates against a player only while the bot is not busy with something else: a bot in the middle of a monster fight got none. [v 2026-12-23 conductor4w1 local]
+- Setting auto-retaliate also stops what the bot is doing. Outside the Wilderness the click comes before a run's first action. One that takes in the middle of a chop or a mine leaves the step waiting for its item: 75 ticks standing still, once. **Simulated, not seen**: in 1,365 recorded gathering runs of six bots (2026-12-23) it never went off or started off. A refused click (the bot is busy) stops nothing.
 
 ## Refused though the server would allow it
 
 - The bot's own pile after a death: it lies open to all, so on return it cannot be told from another player's, and conductor tasks leave it. What a death took is bought or made again.
+
+## What a refused order does to a route
+
+- The shelf over its own stock drains one unit per stock rate: 1 to 100 ticks for most goods, 300 for Law and Nature runes at the Magic Guild, 500 and more for dear single items. The cheap units are the first ones bought, so a smaller order is refused just the same until it saves 5 coins or less.
+- A purchase with `minCount: 0` ends `done` with nothing bought. 100 Iron arrows sold to Lowe: `ghast-arrows` bought 0 of 65 and the leg counted as done, short on purpose (`enough`). [v 2026-12-23 conductor4w1 local]
 
 ## What no guard covers
 
