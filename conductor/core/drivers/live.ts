@@ -15,6 +15,7 @@ import { noteBuy } from '../../lib/shop-audit';
 import { countSaved, dearMayGo, leftInLife } from '../../lib/shop-ledger';
 import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
 import { errMessage } from '../../lib/util';
+import { outageOf } from '../../lib/outage';
 import { poisonPin } from '../../lib/poison';
 import { settleCombatFlags } from '../../lib/combat-flag';
 
@@ -25,8 +26,9 @@ import { settleCombatFlags } from '../../lib/combat-flag';
  */
 function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
     const raw = sdk.getState();
-    const s = raw && pinOf(sdk)(raw);
-    const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
+    const why = raw
+        ? takeRefusal(pinOf(sdk)(raw), { id: a.itemId, x: a.x, z: a.z }, true)
+        : 'no world state from client';
     return why ? { success: false, message: why } : null;
 }
 
@@ -43,6 +45,7 @@ export const pinOf = (sdk: BotSDK) => {
         pins.set(sdk, (pin = s => settleCombatFlags(poison(drops(s)))));
         // Also between two runs, when no driver listens: a tick not seen counts against a take (lib/hidden-drops.ts).
         sdk.onStateUpdate(pin);
+        outageOf(sdk);
     }
     return pin;
 };
@@ -200,13 +203,31 @@ export class LiveDriver implements Driver {
         const rec = this.recorder;
         const id = rec?.command({ type: 'send', action: a });
         try {
-            const result = await this.dispatch(a);
+            const result = outageOf(this.sdk).on ? await this.lost(a) : await this.dispatch(a);
             if (id !== undefined) rec?.settled(id, result);
             return result;
         } catch (e) {
             if (id !== undefined) rec?.failed(id, e);
             throw e;
         }
+    }
+
+    /**
+     * An action chosen on a state from before an outage is not sent, and nothing it would cost is counted. It settles once
+     * there is a newer state to choose on, so that a caller trying again does not spin; the interpreter then refuses what
+     * the same op had to follow it.
+     */
+    private async lost(a: BotAction): Promise<ActionResult> {
+        const outage = outageOf(this.sdk);
+        await outage.over(this.stallMs);
+        if (this.closed) throw this.closed;
+        if (!outage.on && this.sdk.getConnectionState() === 'disconnected') return this.dispatch(a);
+        return {
+            success: false,
+            message: `the connection was lost before ${a.type} was sent; it was not sent`,
+            reason: 'disconnected',
+            phase: 'dispatch',
+        };
     }
 
     /**

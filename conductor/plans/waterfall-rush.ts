@@ -60,7 +60,7 @@ import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { supplyCost } from '@conductor/plans/lib/supply';
 
 const ID = 'waterfall';
-const PROTECT = 'Protect from Melee';
+const PROTECT = 'Protect from Melee' as const;
 /** Going on under attack with the prayer flicked, so that it costs no points. */
 const RUN = { escape: true, flick: PROTECT, handOver: true } as const;
 const PROTECT_INDEX = 14;

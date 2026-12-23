@@ -107,6 +107,22 @@ describe('prayerFlickGuard', () => {
         expect(FLICK_PERIOD_TICKS).toBe(3);
     });
 
+    test('an off lost with the connection has no on after it, and the flick fires again on the next tick', () => {
+        const g = prayerFlickGuard('Protect from Melee', {});
+        const s = withPrayer(10);
+        expect(g.when(s, run)).toBe(true);
+        const op = g.run(s, run, g.episode()) as Op<GuardOutcome>;
+        const sent: string[] = [];
+        const reply = (c: { type: string }) =>
+            c.type === 'wait'
+                ? { kind: 'timeout', state: s }
+                : { success: false, message: 'lost', reason: 'disconnected' };
+        for (let r = op.next(); !r.done; r = op.next(reply(r.value) as never))
+            if (r.value.type === 'send') sent.push(r.value.action.reason);
+        expect(sent).toEqual(['Protect from Melee flick off']);
+        expect(g.when(withPrayer(11), run)).toBe(true);
+    });
+
     test('never fires with the prayer off', () => {
         const g = prayerFlickGuard('Protect from Melee', {});
         expect([0, 3, 6].some(t => g.when(withPrayer(t, false), run))).toBe(false);

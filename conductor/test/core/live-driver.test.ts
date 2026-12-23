@@ -6,7 +6,8 @@ import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotWorldState, ConnectionState } from '../../../sdk/types';
 import { LiveDriver } from '../../core/drivers/live';
 import { parseRecording, Recorder } from '../../core/drivers/recording';
-import { TickStall } from '../../core/interpret';
+import { interpret, TickStall } from '../../core/interpret';
+import { type Op, send, ticks as wait } from '../../core/op';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { mayStillSave, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
 import type { Sinks } from '../../lib/task';
@@ -44,8 +45,15 @@ class FakeSdk {
         return { state: this.stateListeners.size, connection: this.connectionListeners.size };
     }
     disconnect() {
-        this.connection = 'disconnected';
-        for (const l of this.connectionListeners) l('disconnected');
+        this.link('disconnected');
+    }
+    link(c: ConnectionState) {
+        this.connection = c;
+        for (const l of this.connectionListeners) l(c);
+    }
+    async sendTogglePrayer(...args: unknown[]) {
+        this.calls.push(['sendTogglePrayer', ...args]);
+        return OK;
     }
     async sendWalk(...args: unknown[]) {
         this.calls.push(['sendWalk', ...args]);
@@ -82,6 +90,15 @@ const near = () =>
     world()
         .player({ at: { x: 3203, z: 3205 } })
         .otherPlayer('Bob', 2, { x: 3206, z: 3206 });
+
+const toggle = (reason: string) => send({ type: 'togglePrayer', prayerIndex: 14, reason });
+function* flick(): Op<ActionResult[]> {
+    const off = yield* toggle('off');
+    const on = yield* toggle('on');
+    yield* wait(1);
+    return [off, on, yield* toggle('off')];
+}
+const WALK = { type: 'walkTo', x: 1, z: 2, running: true, reason: 'test' } as const;
 
 const sinks = (): Sinks & { events: Record<string, unknown>[] } => {
     const events: Record<string, unknown>[] = [];
@@ -212,11 +229,11 @@ describe('LiveDriver', () => {
     test('close rejects a pending caller and stops listening to the SDK', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);
-        expect(fake.listeners).toEqual({ state: 2, connection: 1 });
+        expect(fake.listeners).toEqual({ state: 3, connection: 2 });
         const pending = d.nextTick();
         d.close();
         await expect(pending).rejects.toThrow('driver closed');
-        expect(fake.listeners).toEqual({ state: 1, connection: 0 });
+        expect(fake.listeners).toEqual({ state: 2, connection: 1 });
     });
 
     test('a closed driver refuses send and scan without reaching the SDK', async () => {
@@ -339,6 +356,62 @@ describe('LiveDriver', () => {
         show(210, 213);
         expect(await take(d)).toEqual(OK);
         expect(fake.calls).toHaveLength(2);
+        d.close();
+    });
+
+    test('send refuses to take what no longer lies there, and anything with no state at all', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const bones = { type: 'pickupItem', x: 3205, z: 3205, itemId: 526, reason: 'test' } as const;
+        expect(await d.send(bones)).toMatchObject({ success: false, message: expect.stringContaining('any more') });
+        fake.state = null;
+        expect(await d.send(bones)).toMatchObject({ success: false, message: 'no world state from client' });
+        expect(fake.calls).toEqual([]);
+        d.close();
+    });
+
+    test('after an outage nothing is sent before a state newer than the one held is there', async () => {
+        const fake = new FakeSdk();
+        fake.publish(worldState(7));
+        const d = driverOn(fake);
+        fake.link('reconnecting');
+        let settled = false;
+        const sent = d.send(WALK).finally(() => (settled = true));
+        fake.link('connected');
+        fake.publish(worldState(7)); // the gateway's word of before
+        await Bun.sleep(5);
+        expect(settled).toBe(false);
+        fake.publish(worldState(30));
+        expect(await sent).toMatchObject({ success: false, reason: 'disconnected' });
+        expect(fake.calls).toEqual([]);
+        expect(await d.send(WALK)).toEqual(OK);
+        d.close();
+    });
+
+    test('an outage between two runs counts for the next, and one that lasts is waited for no longer than a stall', async () => {
+        const fake = new FakeSdk();
+        driverOn(fake).close();
+        fake.link('reconnecting');
+        fake.link('connected');
+        const d = driverOn(fake, 20);
+        expect(await d.send(WALK)).toMatchObject({ success: false, reason: 'disconnected' });
+        expect(fake.calls).toEqual([]);
+        d.close();
+    });
+
+    test('the on of a prayer flick does not follow an off lost in an outage', async () => {
+        const fake = new FakeSdk();
+        fake.publish(worldState(7));
+        const d = driverOn(fake);
+        fake.link('reconnecting');
+        const run = interpret(flick(), { driver: d });
+        fake.link('connected');
+        fake.publish(worldState(30));
+        await Bun.sleep(5);
+        fake.publish(worldState(31));
+        const r = await run;
+        expect(r.kind === 'returned' && r.value.map(x => x.success)).toEqual([false, false, true]);
+        expect(fake.calls).toEqual([['sendTogglePrayer', 14]]);
         d.close();
     });
 

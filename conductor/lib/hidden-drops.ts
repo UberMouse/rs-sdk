@@ -40,13 +40,16 @@ interface Look {
     level: number;
     /** The state of the tick before was seen as well, so a death on this one shows. */
     whole: boolean;
-    /** A sign of another player: one in view, his drop open on the ground, or a monster gone that the bot did not kill. */
+    /** A sign of another player: one in view, something of his on the ground, or a monster gone that the bot did not kill. */
     company: boolean;
     /** Tiles another player's drop may have been made on. */
     drops: Set<string>;
 }
 
 const tileKey = (t: { x: number; z: number }) => `${t.x},${t.z}`;
+/** The longest a drop lies there: one from the hand (drop.rs2). */
+const LIES_TICKS = 300;
+const itemKey = (level: number, g: GroundItem) => `${g.id}@${level},${tileKey(g)}`;
 /** What the server calls the NPC's coordinate, where it drops. */
 const npcTile = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
 /** The bot's own items on a tile, but for its arrows: one may land there as another player's kill dies. */
@@ -61,8 +64,19 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
     const looks = new Map<number, Look>();
     /** Monsters the bot has fought, by index, and when last. */
     const fought = new Map<number, number>();
+    /** The bot's own items on the ground, and when last seen: back in range, the client does not know a lone one again. */
+    const mine = new Map<string, number>();
     let last: BotWorldState | null = null;
     let marked: BotWorldState | null = null;
+
+    /** Another player's drop, open; or what lay there when the bot came and may be one. Ashes are most often of the bot's own fires. */
+    const anothers = (level: number, g: GroundItem) =>
+        g.origin === 'revealed' ||
+        (g.origin === 'unseen' &&
+            g.name !== 'Ashes' &&
+            !mine.has(itemKey(level, g)) &&
+            !staysHidden(g.id) &&
+            mapSpawn(level, g) === undefined);
 
     const inCompany = () => looks.values().some(l => l.company);
 
@@ -73,30 +87,31 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         if (last && s.tick < last.tick) {
             looks.clear();
             fought.clear();
+            mine.clear();
             last = null;
         }
         const before = last?.player?.level === p.level && s.tick - last.tick <= GAP_TICKS ? last : null;
         // Published again within the tick: what is new in it joins what the tick had.
         const again = before?.tick === s.tick ? looks.get(s.tick) : undefined;
         const drops = new Set(again?.drops);
-        let company =
-            !!again?.company || s.nearbyPlayers.length > 0 || s.groundItems.some(g => g.origin === 'revealed');
+        let company = !!again?.company || s.nearbyPlayers.length > 0 || s.groundItems.some(g => anothers(p.level, g));
+
+        for (const g of s.groundItems) if (g.origin === 'own') mine.set(itemKey(p.level, g), s.tick);
+        for (const [key, tick] of mine) if (s.tick - tick > LIES_TICKS) mine.delete(key);
 
         const listed = new Set(s.nearbyNpcs.map(n => n.index));
         const died = (before?.nearbyNpcs ?? []).filter(
             n => !listed.has(n.index) && chebyshev(me, npcTile(n)) <= WATCH_TILES,
         );
-        // Whose kill it was is certain only with nobody about: in company every death marks its tile, the bot's own too.
-        // That costs a few ticks, and only for a take on the same tile about 100 ticks later.
-        const alone = !company && !inCompany();
+        // Every death marks its tile, the bot's own too: the drop goes to whoever did the most damage, and he may be out of
+        // view. That costs a few ticks, and only in company, for a take on the same tile about 100 ticks later.
         for (const n of died) {
             const key = tileKey(npcTile(n));
-            const mine =
+            const own =
                 s.tick - (fought.get(n.index) ?? -Infinity) <= FOUGHT_TICKS || ownOn(s, key) > ownOn(before!, key);
-            if (alone && mine) continue;
             drops.add(key);
-            // The bot's own kills are no sign of anybody, or one stranger would be remembered for as long as it fights on.
-            if (!mine) company = true;
+            // The bot's own kill is no sign of anybody, or one stranger would be remembered for as long as it fights on.
+            if (!own) company = true;
         }
         for (const o of s.nearbyPlayers) drops.add(tileKey(o));
         if (p.combat.targetType === 'npc') fought.set(p.combat.targetIndex, s.tick);

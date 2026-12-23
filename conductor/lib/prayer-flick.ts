@@ -234,6 +234,11 @@ export function prayerFlickGuard(
                     reason: `${f.name} flick ${verb}`,
                 });
                 if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
+                // An on without its off is one, being a toggle: the next state shows what is on, and is flicked anew.
+                if (r.reason === 'disconnected') {
+                    lastFired.set(key, -Infinity);
+                    return;
+                }
             }
         }
         lastClicked.set(key, (yield* ticks(0)).tick);

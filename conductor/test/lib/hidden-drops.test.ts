@@ -13,6 +13,8 @@ const TILE = { x: 3230, z: 3230 };
 const FAR = { x: 3228, z: 3260 };
 const BONES = 526;
 const IRON_ARROW = 884;
+const COINS = 995;
+const ASHES = 592;
 /** The Knife the map spawns south-east of Lumbridge castle. */
 const KNIFE = { id: 946, x: 3224, z: 3202 };
 const BOB = { x: 3231, z: 3231 };
@@ -69,6 +71,13 @@ const big = (t: number) => {
     return put(w, { nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, x: n.x + 1, z: n.z + 1, size: 3 })) });
 };
 
+/** The bot ends a cow alone, Bob passes 40 ticks later, and the bot's own bones lie there after 80. */
+const finished = (t: number) => {
+    let w = t < DIED ? cow(here()).fighting(7) : here();
+    if (t === DIED + 40) w = bob(w);
+    return t >= DIED + 80 ? bones(w) : w;
+};
+
 /** Nobody in view: Bob kills out of sight. */
 const unseen = (t: number) => put(twoKills(t), { nearbyPlayers: [] });
 
@@ -120,6 +129,11 @@ describe('a drop that may open under the take', () => {
     test('one such sign is forgotten, though the bot goes on killing', () => {
         const s = play(impGone, 400);
         expect(s.groundItems.some(g => (g as WatchedItem).hidden)).toBe(false);
+    });
+
+    test("the bot finishes another's cow with nobody in view: his drop counts once somebody comes by", () => {
+        // the drop goes to whoever did the most damage, and he may be gone
+        expect(refusedTicks(finished)).toEqual(WINDOW);
     });
 
     test('a kill beside the tile leaves it alone; where Bob stood he may have dropped something', () => {
@@ -209,6 +223,16 @@ describe('a tile not watched when the drop would have been made', () => {
             return t < ARRIVED ? w : bones(w, 'revealed', { x: 3225, z: 3226 });
         };
         expect(refusedTicks(litter, 0, ARRIVED + 60)).toHaveLength(61);
+    });
+
+    test('what lies there off any spawn is a sign of somebody, unless it is ashes or the bot had it on the ground', () => {
+        const lying = (id: number, name: string, before: boolean) => (t: number) => {
+            const w = arrival(false)(t).ground(name, 3225, 3226, 1, { id, origin: t < ARRIVED ? 'own' : 'unseen' });
+            return before || t >= ARRIVED ? w : arrival(false)(t);
+        };
+        expect(refusedTicks(lying(COINS, 'Coins', false), 0, ARRIVED + 60)).toHaveLength(61);
+        expect(refusedTicks(lying(COINS, 'Coins', true), 0, ARRIVED + 60)).toEqual([]);
+        expect(refusedTicks(lying(ASHES, 'Ashes', false), 0, ARRIVED + 60)).toEqual([]);
     });
 
     test('nobody there: taken at once', () => {

@@ -81,11 +81,12 @@ export const mapSpawn = (level: number, i: Tile): number | undefined =>
 /**
  * Why the bot must not take the item of `at`'s id on its tile, or null when it may. The server takes the oldest one of an
  * id on a tile, whichever is meant, so every one there counts. An item with no `origin` (a client older than the field)
- * is let through here; `strict`, which the live driver asks for, refuses it.
+ * is let through here; `strict`, which the live driver asks for, refuses it, and a take of what no longer lies there:
+ * another player's may by the time the server reads it.
  */
 export function takeRefusal(s: BotWorldState, at: Tile, strict = false): string | null {
     const there = s.groundItems.filter(g => g.id === at.id && g.x === at.x && g.z === at.z);
-    if (there.length === 0) return null;
+    if (there.length === 0) return strict ? `nothing of the kind lies at (${at.x},${at.z}) any more` : null;
     const what = `${there[0]!.name} at (${at.x},${at.z})`;
     const hidden = (there as WatchedItem[]).find(g => g.hidden)?.hidden;
     if (hidden) return `${what}: another player's drop may open on its tile now (${hidden})`;
