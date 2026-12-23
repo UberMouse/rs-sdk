@@ -2,7 +2,7 @@
 // params type-checked against the task's schema as a hand-written phase's are; `extra` adds params the shape leaves
 // out. Nothing is defaulted that a hand-written phase would not get: onFail and maxFails are the caller's (`F(n)`
 // spells the usual pair), and an omitted `at`, `tile`, `expect` or bank list is absent, not an empty value.
-import { type Phase, type PhaseOptions, phase, type Predicate } from '@conductor/lib/plan';
+import { type Phase, type PhaseOptions, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -203,16 +203,22 @@ export const topUp = (item: string, count: number): Withdraw => ({
     ...upTo(item, count),
     fillTo: { items: [item], count },
 });
-/** Buy `wares` from `npc`'s shop at `atShop` (`{ x, z }`). */
+/** Buy `wares` from `npc`'s shop at `atShop` (`{ x, z }`); a function of the view for what is still missing (its phase names it in `obtains`). */
 export const buy = (
     name: string,
     npc: string,
     atShop: ShopIn['at'],
-    wares: Buy[],
+    wares: Buy[] | ((v: PlanView) => Buy[]),
     when: Predicate | undefined,
     opts?: Opts,
     extra?: Omit<ShopIn, 'npc' | 'at' | 'buy'>,
-): Phase => phase(shop, { npc, ...opt('at', atShop), buy: wares, ...extra }, named(name, when, opts));
+): Phase => {
+    const order = (list: Buy[]) => ({ npc, ...opt('at', atShop), buy: list, ...extra });
+    const options = named(name, when, opts);
+    return typeof wares === 'function'
+        ? phase(shop, v => order(wares(v)), options)
+        : phase(shop, order(wares), options);
+};
 /**
  * Ticks to wait at the counter for a tool that one shop has few of and is back in 400 to 500 ticks (a Harpoon at Harry's, a
  * Steel axe at Bob's, a Dragon dagger at Jakut's): that, and once more for one another player took.

@@ -33,11 +33,11 @@ export interface ShelfLack {
     /** The shopkeeper. */
     shop: string;
     item: string;
-    /** What is still wanted of it. */
+    /** What is still needed of it; of an `optional` one, what is wanted. */
     short: number;
     /** Ticks in which the shop puts one back. */
     each: number;
-    /** The purchase counts as made without any (`minCount: 0`). */
+    /** The purchase counts as made without it: its `minCount` arrived, or was 0. */
     optional?: true;
 }
 
