@@ -82,6 +82,7 @@ export default defineRoute({
         {
             name: 'nature-spirit',
             plan: 'nature-spirit',
+            doesWithout: ['Logs'], // the temple's, which fetches them itself else
             coins: 20,
             prep: [
                 {

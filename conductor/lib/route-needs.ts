@@ -504,6 +504,8 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holding
     // coins it was to earn are not there to spend either
     if (earns) theirs.add('Coins');
     if (paid) theirs.delete('Coins');
-    for (const stock of draws(leg, from)) if (theirs.has(stock)) return `${stock} to spend`;
+    const spared = [...(leg.doesWithout ?? []), ...(blocked.doesWithout ?? [])];
+    for (const stock of draws(leg, from))
+        if (theirs.has(stock) && !spared.some(o => matches(stock, o))) return `${stock} to spend`;
     return null;
 }

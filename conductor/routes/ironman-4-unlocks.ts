@@ -245,6 +245,7 @@ export default defineRoute({
         {
             name: 'fm-wc-99',
             plan: 'fm-wc-99',
+            trains: ['Firemaking', 'Woodcutting'],
             doesWithout: ['Herblore'],
             spends: 260,
             // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
@@ -386,6 +387,7 @@ export default defineRoute({
             name: 'food-stock',
             plan: 'food-stock',
             spends: 30, // the Harpoon
+            doesWithout: ['Logs'], // for tick-3 fishing, when there are any
             // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
             until: v =>
                 cutOffByQuest(v) ||

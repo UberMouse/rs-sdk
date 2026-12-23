@@ -71,7 +71,8 @@ export interface Leg extends LegSpec {
      * Coins the leg needs at its start, pack and bank together: brews, both ways of a fare, tolls, quest payments, and
      * its purchases at the price of an emptied shelf where coming short of them stops the route. From the state where a
      * restart may find part of it paid; 0 for a leg whose plan names coins and spends none. The missing ones are earned
-     * first (COINS_PREP), and no leg before this one buys below them (`PlanView.purse`).
+     * first (COINS_PREP). The legs before it that live off the same coins earn and keep them too (`PlanView.purse`), as far
+     * as their plans read the purse; what a leg only `spends` is kept by none.
      */
     coins?: number | ((v: PlanView) => number);
     /**
