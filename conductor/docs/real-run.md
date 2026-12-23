@@ -98,7 +98,7 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 | Maps, shop stock, item data                                        | read from this checkout: it must be of the server's revision, or the client exits with code 3                                |
 
 What the run remembers and the server does not is in `conductor/runs/<name>/`: `bank.json`, `bank-tick.json`, `deaths.json`,
-`route-failures.json`, `route-status.json`, `shop-advantage.json`. Keep the folder with the account.
+`pace.json` (what a crowded Slayer spot paid so far, and the spots given up in the last two hours), `route-failures.json`, `route-status.json`, `shop-advantage.json`. Keep the folder with the account.
 
 Every death is a ping: leg, tile, what hit last, what was lost; one that came while the line was down is found at the next login. After the fourth, or once deaths hold back every leg left, the
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,

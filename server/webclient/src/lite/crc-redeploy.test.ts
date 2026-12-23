@@ -120,13 +120,14 @@ function startMockServer(servedChecksums: number[]): { port: number; state: Mock
     };
 }
 
-function trySession(port: number): Promise<unknown> {
+function trySession(port: number, onLogin?: () => void): Promise<unknown> {
     return startSession({
         host: `localhost:${port}`,
         username: 'crctest',
         password: 'x',
         cacheDir: CACHE_DIR,
-        quiet: true
+        quiet: true,
+        onLogin
     }).then(
         () => null,
         err => err
@@ -149,7 +150,10 @@ describe('startSession recovery from login response 6', () => {
 
         const mock = startMockServer(redeployed);
         try {
-            const err = await trySession(mock.port);
+            /** The logins the server had seen at each call. */
+            const said: number[] = [];
+            const err = await trySession(mock.port, () => said.push(mock.state.loginAttempts.length));
+            expect(said).toEqual([0, 1]);
 
             // Both attempts rejected, so the session still fails - but it must
             // have re-fetched /crc and presented the new CRCs the second time.

@@ -2,7 +2,7 @@
 // shelf it is stolen from the stall beside him, as knights-99 steals its food. In that order only: once robbed he sets the
 // guards on the thief who asks him (v.robbed), so after a theft the rest is stolen too, also by the next process.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { atStall, EAST_OF_STALL, STALL, stallFull } from '@conductor/plans/knights-99';
+import { atStall, EAST_OF_STALL, STALL, stallFull } from '@conductor/plans/lib/stall-food';
 import { BREAD, STALL_FOOD } from '@conductor/plans/lib/named';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';

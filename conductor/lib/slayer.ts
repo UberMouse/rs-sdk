@@ -3,6 +3,7 @@
 // message (skill_slayer/scripts/slayer_master.rs2, slayer_gem.rs2, slayer_task.rs2). The plan keeps one memory of it
 // across its phases, fed every state the plan or a phase reads (lib/plan.ts, PlanView.slayer), as the journals are.
 import { isPlayerChat, type BotWorldState } from '../../sdk/types';
+import { findSkill } from './util';
 
 /** The masters a task can ask: where each stands (wiki/npcs/<master>.md). Chaeldar and Duradel refuse a low combat level. */
 export const SLAYER_MASTERS = {
@@ -25,6 +26,8 @@ export interface SlayerTask {
     count: number;
     /** Kills left as last said: the assignment's count, or the gem's "only N more to go". Not counted down by kills. */
     left: number;
+    /** The Slayer XP when `left` was said: what was gained since tells the kills made since. */
+    xp?: number;
 }
 
 /** What one line of game text says about the task. */
@@ -122,11 +125,11 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
      * dialog has no tick of its own, so it counts again once it has left view.
      */
     const applied = new Set<string>();
-    const apply = (said: SlayerSaid) => {
+    const apply = (said: SlayerSaid, xp: number | undefined) => {
         const e = said.event;
         switch (e.type) {
             case 'assigned':
-                task = { name: e.name, key: slayerKey(e.name), count: e.count, left: e.count };
+                task = { name: e.name, key: slayerKey(e.name), count: e.count, left: e.count, xp };
                 break;
             case 'gem':
                 task = {
@@ -134,6 +137,7 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                     key: slayerKey(e.name),
                     count: task && task.key === slayerKey(e.name) ? task.count : 0,
                     left: e.left,
+                    xp,
                 };
                 break;
             case 'none':
@@ -156,7 +160,7 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                 if (said.from === 'dialog') open.add(key);
                 if (applied.has(key) || said.tick < startTick) continue;
                 applied.add(key);
-                apply(said);
+                apply(said, findSkill(s, 'Slayer')?.experience);
             }
             for (const k of applied) if (k.startsWith('dialog|') && !open.has(k)) applied.delete(k);
             return s;

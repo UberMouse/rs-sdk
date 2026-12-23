@@ -31,6 +31,8 @@ interface Setup {
     pack?: Record<string, number>;
     worn?: Record<string, number>;
     bank?: Record<string, number>;
+    /** Coins the route keeps for later legs. */
+    keep?: number;
     at?: readonly [number, number];
     npcs?: string[];
     locs?: { name: string; id?: number; options?: string[]; x?: number; z?: number }[];
@@ -54,6 +56,7 @@ const view = (s: Setup = {}): PlanView => {
         worn,
         bank: bank ? countOf(bank) : () => undefined,
         coins: pack.Coins ?? 0,
+        purse: { need: 0, keep: s.keep ?? 100_000 },
         shelf: () => (s.shelf === undefined ? undefined : { count: s.shelf, ago: 5 }),
         quest: () => (done ? 'done' : 'started'),
         questStarted: () => !done,
@@ -485,6 +488,8 @@ describe('mortton-temple: the training', () => {
         const poor = { ...after, pack: holy, bank: { Coins: 90_000 }, shelf: 0 };
         expect(setCoins(view(poor))).toBe(300);
         expect(coinsWanted(view({ ...poor, pack: {}, xp: MAX_XP - 64 * XP_PER_SET }))).toBeLessThan(33_000);
+        // what is kept is the route's to say
+        expect(setCoins(view({ ...poor, keep: 80_000 }))).toBeGreaterThan(1_000);
         // the bank not seen yet: nothing is known to be spare
         expect(setCoins(view({ ...after, pack: holy, shelf: 0 }))).toBe(300);
     });

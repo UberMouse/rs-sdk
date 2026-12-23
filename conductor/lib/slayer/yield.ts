@@ -8,6 +8,12 @@
 // The Slayer XP a kill pays is 10 x the monster's hitpoints (slayer_task.rs2 check_progress_task). A kind whose npc sets a
 // non-default combat_xp_multiplier must be measured before it gets a row.
 
+/**
+ * The rate a kind with no row is held to where other players share its spot: under what any rerollable kind measured alone
+ * (a guess, low on purpose; the rows run from 4 to 19 XP a tick).
+ */
+export const UNKNOWN_KIND_XP_PER_TICK = 8;
+
 /** What one kind's task costs and pays: per kill, and the ticks the plan spends getting to the spot and back from it. */
 export interface KindYield {
     /** Slayer XP one kill pays. */
@@ -55,9 +61,26 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },
     // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
     trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
+    // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
+    monkeys: { xp: 60, ticks: 20.5, overhead: 0 },
     // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.
     'bronze dragons': { xp: 1220, ticks: 125, overhead: 650, prayer: 1800, loot: 5 },
 };
+
+/** Slayer XP of a kill (10 x the Hitpoints) of the kinds without a row that are rerolled or have a second spot: what the kills left still pay. */
+const KILL_XP: Readonly<Record<string, number>> = {
+    turoth: 770,
+    'aberrant specters': 900,
+    bloodveld: 1200,
+    'infernal mages': 600,
+    'hill giants': 350,
+    'ice giants': 700,
+    'ice warriors': 590,
+    'moss giant': 600,
+    spiders: 350,
+    bears: 250,
+};
+export const killXp = (kind: string): number | undefined => KIND_YIELD[kind]?.xp ?? KILL_XP[kind];
 
 /**
  * Slayer XP per tick of the plan over a whole cycle when it follows the verdicts below (the solved average, Slayer 75 to 99; the 47,000
@@ -112,9 +135,19 @@ export function skipVerdict(
     const xp = kills * y.xp;
     const ticks = Math.round((o.atSpot ? 0 : y.overhead) + kills * netTicks(y, o.prayerDone));
     const reference = REFERENCE_XP_PER_TICK[o.prayerDone ? 'prayerDone' : 'bones'];
-    const best = TURAEL_TASK.xp + reference * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
+    const best = rerollWorth(ticks, o.prayerDone === true);
     return { key, kills, xp, ticks, rate: xp / ticks, floor: Math.max(0, best) / ticks, reference, skip: xp < best };
 }
+
+/**
+ * Whether a reroll beats `ticks` more ticks for `xp`: it costs `REROLL_TICKS` and Turael's task, and works the rest of the ticks at
+ * the plan's own rate.
+ */
+export const rerollPays = (xp: number, ticks: number, prayerDone = false): boolean =>
+    xp < rerollWorth(ticks, prayerDone);
+const rerollWorth = (ticks: number, prayerDone: boolean) =>
+    TURAEL_TASK.xp +
+    REFERENCE_XP_PER_TICK[prayerDone ? 'prayerDone' : 'bones'] * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
 
 /** The line a skip decision writes to the run's log; `[slayer-skip]` is the tag to grep. */
 export const SKIP_TAG = '[slayer-skip]';
