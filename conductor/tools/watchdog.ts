@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|short-trip|detour|lowrate|unmeasured|crowded|visible-not-taken|danger> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60; the `danger` signal alone every 5 s besides) and prints only
 // findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
@@ -57,6 +57,8 @@ import {
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from '../lib/danger-watch';
+import type { PaceInput } from '../lib/leg-pace';
+import { loadPace } from '../lib/leg-pace-logs';
 import { loadLootSamples } from '../lib/loot-watch';
 import { digest } from '../lib/run-efficiency';
 import { startRateOf as rateOf } from '../lib/method-rate';
@@ -208,6 +210,15 @@ const estimateFor = (events: LogEvent[]): LegEstimator => {
     return estimate;
 };
 
+/** What each plan log is held to, read once it can be (lib/leg-pace-logs.ts). */
+const paces = new Map<string, PaceInput>();
+function paceFor(file: string, events: LogEvent[]): { pace?: PaceInput } {
+    const pace = paces.get(file) ?? loadPace(file, events);
+    if (!pace) return {};
+    paces.set(file, pace);
+    return { pace };
+}
+
 /** The bot's live or crashed plan run checked, or null when it has neither. */
 function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     const planRun = newestRun(bot);
@@ -232,6 +243,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         events: planRun.events,
         estimate: estimateFor(planRun.events),
         ...rateOf(planRun.events),
+        ...paceFor(planRun.file, planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
         ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
         planFile: planRun.file,

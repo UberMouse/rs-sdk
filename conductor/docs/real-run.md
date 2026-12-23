@@ -60,6 +60,9 @@ the game: check `GATEWAY_URL` and the gateway.
 
 ## Watch, stop, look and go on, reboot
 
+- A finding of the leg's watchdog (a slow leg or Slayer task, a loop, danger: `plans.md`, The watchdog) is a `WATCHDOG` line in
+  `supervise.log` and wakes the agent session that started the run (`wake.json`; `tools/wake.ts <name>` for another one).
+  `nobody could be woken` there means it is tried again each minute; the run never waits for it.
 - Watch: `run-host.ts status <name>`, and `tail -F` on `supervise.log` (every stop is a line) and on the `LEG`, `PUT-OFF` and
   `RESULT` lines of `supervise-route.log`. `gateway.log` and `supervisor.out` are beside them.
 - A loop that gains nothing (no XP, no new quest step, no item more; `lib/gain-watch.ts`) ends by itself. `supervise.log` says

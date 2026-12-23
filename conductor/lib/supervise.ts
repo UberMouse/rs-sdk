@@ -566,6 +566,8 @@ export function routeOutput(ping: (line: string) => void): {
     let other = 0;
     return {
         line(l) {
+            // a finding of the leg's own watchdog (lib/live-watchdog.ts)
+            if (l.startsWith('WATCHDOG ')) return ping(l);
             const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;

@@ -1,0 +1,72 @@
+{"t":1798083398164,"type":"start","plan":"slayer-chaeldar","startXp":{"Slayer":249235,"Prayer":869170},"phases":[{"phase":"slayer-check","task":"slayer-master"},{"phase":"flee","task":"travel"},{"phase":"restock","task":"bank"},{"phase":"fight-sparse","task":"combat"}]}
+{"t":1798083398164,"type":"select","phase":"slayer-check","inventory":{}}
+{"t":1798083398164,"type":"phase-start","phase":"slayer-check","tick":6}
+{"t":1798083399764,"type":"slayer","event":"gem","task":{"key":"trolls","left":60},"tick":10}
+{"t":1798083402165,"type":"phase-end","phase":"slayer-check","status":"done","tick":16,"ticks":10,"xpGained":{}}
+{"t":1798083402165,"type":"select","phase":"restock","inventory":{}}
+{"t":1798083402165,"type":"phase-start","phase":"restock","tick":16}
+{"t":1798083403366,"type":"phase-end","phase":"restock","status":"done","tick":19,"ticks":3,"xpGained":{}}
+{"t":1798083403366,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":19}}
+{"t":1798083403366,"type":"phase-start","phase":"fight-sparse","tick":19}
+{"t":1798083433764,"type":"progress","tick":95,"gained":""}
+{"t":1798083463764,"type":"progress","tick":170,"gained":""}
+{"t":1798083493764,"type":"progress","tick":245,"gained":""}
+{"t":1798083523764,"type":"progress","tick":320,"gained":"Slayer +950"}
+{"t":1798083553764,"type":"progress","tick":395,"gained":"Prayer +375, Slayer +1850"}
+{"t":1798083583764,"type":"progress","tick":470,"gained":"Prayer +1125, Slayer +4550"}
+{"t":1798083613764,"type":"progress","tick":545,"gained":"Prayer +1875, Slayer +6350"}
+{"t":1798083643764,"type":"progress","tick":620,"gained":"Prayer +2250, Slayer +7250"}
+{"t":1798083673764,"type":"progress","tick":695,"gained":"Prayer +2625, Slayer +8150"}
+{"t":1798083703764,"type":"progress","tick":770,"gained":"Prayer +3375, Slayer +9950"}
+{"t":1798083733764,"type":"progress","tick":845,"gained":"Prayer +3750, Slayer +10850"}
+{"t":1798083763764,"type":"progress","tick":920,"gained":"Prayer +4500, Slayer +12650"}
+{"t":1798083793764,"type":"progress","tick":995,"gained":"Prayer +4875, Slayer +13550"}
+{"t":1798083823764,"type":"progress","tick":1070,"gained":"Prayer +5625, Slayer +15350"}
+{"t":1798083853764,"type":"progress","tick":1145,"gained":"Prayer +6375, Slayer +17150"}
+{"t":1798083883764,"type":"progress","tick":1220,"gained":"Prayer +6750, Slayer +18050"}
+{"t":1798083913764,"type":"progress","tick":1295,"gained":"Prayer +7500, Slayer +19850"}
+{"t":1798083943764,"type":"progress","tick":1370,"gained":"Prayer +8250, Slayer +21650"}
+{"t":1798083973764,"type":"progress","tick":1445,"gained":"Prayer +9000, Slayer +23450"}
+{"t":1798084003764,"type":"progress","tick":1520,"gained":"Prayer +9750, Slayer +25250"}
+{"t":1798084033764,"type":"progress","tick":1595,"gained":"Prayer +9750, Slayer +26150"}
+{"t":1798084063764,"type":"progress","tick":1670,"gained":"Prayer +10500, Slayer +27950"}
+{"t":1798084093764,"type":"progress","tick":1745,"gained":"Prayer +10875, Slayer +28850"}
+{"t":1798084123764,"type":"progress","tick":1820,"gained":"Prayer +11625, Slayer +30650"}
+{"t":1798084153764,"type":"progress","tick":1895,"gained":"Prayer +12000, Slayer +31550"}
+{"t":1798084178564,"type":"phase-end","phase":"fight-sparse","status":"done","tick":1957,"ticks":1938,"xpGained":{"Prayer":12375,"Slayer":32450}}
+{"t":1798084178964,"type":"select","phase":"flee","inventory":{"Swordfish":9}}
+{"t":1798084178964,"type":"phase-start","phase":"flee","tick":1958}
+{"t":1798084208964,"type":"progress","tick":2033,"gained":""}
+{"t":1798084238964,"type":"progress","tick":2108,"gained":""}
+{"t":1798084268964,"type":"progress","tick":2183,"gained":""}
+{"t":1798084270966,"type":"phase-end","phase":"flee","status":"done","tick":2188,"ticks":230,"xpGained":{}}
+{"t":1798084271764,"type":"select","phase":"restock","inventory":{"Swordfish":9}}
+{"t":1798084271764,"type":"phase-start","phase":"restock","tick":2190}
+{"t":1798084273766,"type":"phase-end","phase":"restock","status":"done","tick":2195,"ticks":5,"xpGained":{}}
+{"t":1798084273766,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":24}}
+{"t":1798084273766,"type":"phase-start","phase":"fight-sparse","tick":2195}
+{"t":1798084304164,"type":"progress","tick":2271,"gained":""}
+{"t":1798084334164,"type":"progress","tick":2346,"gained":""}
+{"t":1798084364164,"type":"progress","tick":2421,"gained":""}
+{"t":1798084394164,"type":"progress","tick":2496,"gained":""}
+{"t":1798084424164,"type":"progress","tick":2571,"gained":"Prayer +1125, Slayer +2700"}
+{"t":1798084454164,"type":"progress","tick":2646,"gained":"Prayer +1500, Slayer +3600"}
+{"t":1798084484164,"type":"progress","tick":2721,"gained":"Prayer +2250, Slayer +5400"}
+{"t":1798084514164,"type":"progress","tick":2796,"gained":"Prayer +2625, Slayer +6300"}
+{"t":1798084544164,"type":"progress","tick":2871,"gained":"Prayer +3375, Slayer +8100"}
+{"t":1798084574164,"type":"progress","tick":2946,"gained":"Prayer +3750, Slayer +9000"}
+{"t":1798084604164,"type":"progress","tick":3021,"gained":"Prayer +4500, Slayer +10800"}
+{"t":1798084634164,"type":"progress","tick":3096,"gained":"Prayer +4875, Slayer +11700"}
+{"t":1798084664164,"type":"progress","tick":3171,"gained":"Prayer +5625, Slayer +13500"}
+{"t":1798084694164,"type":"progress","tick":3246,"gained":"Prayer +6375, Slayer +15300"}
+{"t":1798084724164,"type":"progress","tick":3321,"gained":"Prayer +6750, Slayer +16200"}
+{"t":1798084754164,"type":"progress","tick":3396,"gained":"Prayer +7125, Slayer +18000"}
+{"t":1798084784164,"type":"progress","tick":3471,"gained":"Prayer +7875, Slayer +18900"}
+{"t":1798084814164,"type":"progress","tick":3546,"gained":"Prayer +8250, Slayer +20700"}
+{"t":1798084828564,"type":"slayer","event":"completed","task":null,"tick":3582}
+{"t":1798084830564,"type":"phase-end","phase":"fight-sparse","status":"done","tick":3587,"ticks":1392,"xpGained":{"Prayer":8625,"Slayer":21600}}
+{"t":1798084830564,"type":"phase-start","phase":"flee","tick":3587}
+{"t":1798084860564,"type":"progress","tick":3662,"gained":""}
+{"t":1798084890564,"type":"progress","tick":3737,"gained":""}
+{"t":1798084920564,"type":"progress","tick":3812,"gained":""}
+{"t":1798084922966,"type":"phase-end","phase":"flee","status":"done","tick":3818,"ticks":231,"xpGained":{}}

@@ -220,11 +220,11 @@ describe.each(HEALTHY)('healthy: %s', file => {
         expect(firstFinding(file, 'stall')).toBeNull();
         expect(firstFinding(file, 'idle')).toBeNull();
         expect(firstFinding(file, 'overrun')).toBeNull();
-        expect(firstFinding(file, 'starved')).toBeNull();
+        expect(firstFinding(file, 'short-trip')).toBeNull();
     });
 
     test('and none with no baseline', () => {
-        for (const signal of ['loop', 'stall', 'idle', 'overrun', 'starved'] as const)
+        for (const signal of ['loop', 'stall', 'idle', 'overrun', 'short-trip'] as const)
             expect(firstFinding(file, signal, [])).toBeNull();
     });
 });
@@ -378,7 +378,9 @@ describe('the command', () => {
                 .split('\n')
                 .filter(l => l.startsWith('WATCHDOG '))
                 .every(l =>
-                    /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/.test(l),
+                    /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/.test(
+                        l,
+                    ),
                 ),
         ).toBe(true);
     });
@@ -452,7 +454,7 @@ const liveLeg = (root: string, pid: number, leg: string): string => {
 };
 
 describe('a route (run-task.ts --route): its legs are plan logs', () => {
-    const ALL = ['loop', 'stall', 'idle', 'overrun', 'starved'].flatMap(s => ['--ignore', s]);
+    const ALL = ['loop', 'stall', 'idle', 'overrun', 'short-trip'].flatMap(s => ['--ignore', s]);
     test("a leg's DIGEST names the leg", () => {
         const root = live();
         const proc = routeProcess();
@@ -568,7 +570,7 @@ describe('run status', () => {
         ];
         const f = crashFinding(events, 42);
         expect(`WATCHDOG botx ${f.signal} ${f.plan} ${f.evidence}`).toMatch(
-            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/,
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/,
         );
         expect(f.evidence).toBe('process 42 died without a result (last event 1970-01-01T00:00:01.000Z)');
     });
@@ -654,39 +656,41 @@ const ended = (t: number, phase: string, haul: number, durationMs: number): LogE
 ];
 const base: LogEvent[] = [{ t: 0, type: 'start', plan: 'p', phases: [] }];
 
-describe('starved', () => {
+describe('short-trip', () => {
     test('the priest-in-peril essence loop is flagged on its second small haul', () => {
-        const hit = firstFinding(PRIEST, 'starved')!;
+        const hit = firstFinding(PRIEST, 'short-trip')!;
         expect(hit).not.toBeNull();
         const mineEnds = load(PRIEST).filter(e => e.type === 'phase-end' && e.phase === 'mine');
         expect(hit.t).toBe(mineEnds[1]!.t);
         expect(hit.f.detail).toMatchObject({ phase: 'mine', hauls: [3, 3], what: 'ores' });
         const line = `WATCHDOG conductor4 ${hit.f.signal} ${hit.f.plan} ${hit.f.evidence}`;
         expect(line).toMatch(
-            /^WATCHDOG conductor4 starved priest-in-peril mine filled the pack 2 times running with only 3 and 3 ores/,
+            /^WATCHDOG conductor4 short-trip priest-in-peril mine filled the pack 2 times running with only 3 and 3 ores/,
         );
-        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/);
+        expect(line).toMatch(
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/,
+        );
         console.log(line);
     });
 
     test('one small haul is not enough', () => {
         const first = load(PRIEST).filter(e => e.type === 'phase-end' && e.phase === 'mine')[0]!;
-        expect(at(PRIEST, first.t).filter(f => f.signal === 'starved')).toEqual([]);
+        expect(at(PRIEST, first.t).filter(f => f.signal === 'short-trip')).toEqual([]);
     });
 
     test.each(FULL_PACKS)('full hauls are not flagged: %s', name => {
-        expect(firstFinding(name, 'starved')).toBeNull();
+        expect(firstFinding(name, 'short-trip')).toBeNull();
     });
 
     test('a short gather-then-use cycle at the spot (small overhead) is a choice, not starvation', () => {
         // 8 logs each, 25 s chopping and 30 s burning between: overhead barely above the gather
         const events = [...base, ...ended(60_000, 'chop', 8, 25_000), ...ended(120_000, 'chop', 8, 25_000)];
-        expect(check({ events, now: 130_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+        expect(check({ events, now: 130_000 }).filter(f => f.signal === 'short-trip')).toEqual([]);
     });
 
-    test('the same hauls with a long trip between are starved', () => {
+    test('the same hauls with a long trip between are short trips', () => {
         const events = [...base, ...ended(60_000, 'chop', 8, 25_000), ...ended(180_000, 'chop', 8, 25_000)];
-        expect(check({ events, now: 190_000 }).filter(f => f.signal === 'starved')).toHaveLength(1);
+        expect(check({ events, now: 190_000 }).filter(f => f.signal === 'short-trip')).toHaveLength(1);
     });
 
     test('a big haul in between resets it', () => {
@@ -696,7 +700,7 @@ describe('starved', () => {
             ...ended(180_000, 'chop', 24, 25_000),
             ...ended(300_000, 'chop', 3, 5_000),
         ];
-        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'short-trip')).toEqual([]);
     });
 
     test('a run that did not fill the pack in between resets it', () => {
@@ -704,7 +708,7 @@ describe('starved', () => {
             e.type === 'phase-end' ? { ...e, status: 'done', reason: 'finish: out of time' } : e,
         );
         const events = [...base, ...ended(60_000, 'chop', 3, 5_000), ...mid, ...ended(300_000, 'chop', 3, 5_000)];
-        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'short-trip')).toEqual([]);
     });
 });
 
@@ -736,7 +740,7 @@ describe('the digest', () => {
     test('--digest-every prints it and exits 3 once the window has passed with no finding', () => {
         const root = live();
         // the waterfall run is a loop: ignore every signal so only the digest can end the watch
-        const ignore = ['loop', 'stall', 'idle', 'overrun', 'starved'].flatMap(s => ['--ignore', s]);
+        const ignore = ['loop', 'stall', 'idle', 'overrun', 'short-trip'].flatMap(s => ['--ignore', s]);
         const r = run(root, '--watch', '--exit-on-finding', '--interval', '1', '--digest-every', '0.02', ...ignore);
         expect(r.exitCode).toBe(3);
         const out = r.stdout.toString();
@@ -944,5 +948,80 @@ describe('the detour signal', () => {
         );
         const now = Math.max(...phase.map(e => e.t));
         expect(check({ events: old, phaseEvents: phase, now }).filter(f => f.signal === 'detour')).toHaveLength(0);
+    });
+});
+
+describe('short-trip: food carried back', () => {
+    const PHASES = [
+        { phase: 'bank', task: 'bank' },
+        { phase: 'walk', task: 'travel' },
+        { phase: 'fight', task: 'combat' },
+    ];
+    interface Trip {
+        took: number;
+        back: number;
+        away: number;
+        fight: number;
+        xp?: number;
+        /** A Slayer task is handed out in it. */
+        task?: boolean;
+    }
+    function log(...trips: Trip[]): LogEvent[] {
+        let tick = 0;
+        const out: LogEvent[] = [{ t: 0, type: 'start', plan: 'p', phases: PHASES }];
+        const phase = (name: string, ticks: number, food: number, xp = 0) => {
+            out.push({ t: tick, type: 'select', phase: name, inventory: { Lobster: food } });
+            out.push({ t: tick, type: 'phase-start', phase: name, tick });
+            tick += ticks;
+            const xpGained = xp > 0 ? { Slayer: xp } : {};
+            out.push({ t: tick, type: 'phase-end', phase: name, status: 'done', tick, ticks, xpGained });
+        };
+        phase('bank', 0, 0);
+        for (const t of trips) {
+            phase('walk', t.away, t.took);
+            if (t.task) out.push({ t: tick, type: 'slayer', event: 'assigned', task: { key: 'bats', left: 9 }, tick });
+            phase('fight', t.fight, t.took, t.xp ?? 100);
+            phase('bank', 0, t.back);
+        }
+        return out;
+    }
+    const found = (...trips: Trip[]) =>
+        check({ events: log(...trips), now: 9_999 }).filter(f => f.signal === 'short-trip');
+    const POOR: Trip = { took: 16, back: 8, away: 100, fight: 100 };
+
+    test('fires at half the food back and half the time away, twice running', () => {
+        expect(found(POOR)).toEqual([]);
+        expect(found(POOR, POOR)[0]!.evidence).toContain(
+            '8 of 16 and 8 of 16 food uneaten and spent 50% and 50% of 200 and 200 ticks walking and banking',
+        );
+    });
+    test.each<[string, Trip]>([
+        ['a piece more was eaten', { ...POOR, back: 7 }],
+        ['a tick less was spent away', { ...POOR, away: 99 }],
+        ['too little food was taken to tell', { ...POOR, took: 5, back: 5 }],
+        ['a new task came between', { ...POOR, task: true }],
+        ['no work was done: a leg that only travels', { ...POOR, xp: 0 }],
+    ])('not when %s', (_, trip) => {
+        expect(found(POOR, trip)).toEqual([]);
+    });
+    test('six pieces are enough to tell', () => {
+        expect(found(POOR, { ...POOR, took: 6, back: 3 })).toHaveLength(1);
+    });
+});
+
+describe('the pace of a leg', () => {
+    const slowRun: LogEvent[] = [
+        { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'a', task: 'combat' }] },
+        { t: 1, type: 'phase-start', phase: 'a', tick: 0 },
+        { t: 2, type: 'phase-end', phase: 'a', tick: 1000, status: 'done' },
+    ];
+    const leg = { ticks: 10, run: 'r' };
+    const pace = { leg: 'l', startXp: {}, reference: { legs: { l: [leg] }, kinds: {} } };
+    const signals = (p?: object) =>
+        check({ events: slowRun, now: 3, ...(p && { pace: { ...pace, ...p } }) }).map(f => f.key);
+    test('is judged when it is known, and not said again by a later try', () => {
+        expect(signals()).toEqual([]);
+        expect(signals({})).toEqual(['lowrate:l']);
+        expect(signals({ said: new Set(['lowrate:l']) })).toEqual([]);
     });
 });

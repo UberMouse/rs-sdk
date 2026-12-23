@@ -1,0 +1,114 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { recordingFile } from '../../core/drivers/recording';
+import { loadPace } from '../../lib/leg-pace-logs';
+import { parseNdjson } from '../../lib/run-watchdog';
+import { buildReference, playedIn } from '../../tools/lib/leg-pace';
+
+interface Run {
+    leg?: string;
+    /** The account's Fishing XP at its start. */
+    xp: number;
+    ticks: number;
+    gained: number;
+    status?: string;
+    /** Findings its watchdog said. */
+    said?: string[];
+    task?: { key: string; left: number };
+}
+const dir = () => mkdtempSync(join(tmpdir(), 'leg-pace-'));
+/** Writes a plan run's log, its phase log and the recording; its file. */
+function write(d: string, n: number, r: Run): string {
+    const file = join(d, `2026-12-24T0${n}-00-00-000Z-plan-p.ndjson`);
+    const phaseLog = join(d, `2026-12-24T0${n}-00-01-000Z-work.ndjson`);
+    // the folder it was written in is not where it is now
+    const logFile = `/gone/${phaseLog.slice(d.length + 1)}`;
+    const events = [
+        { t: 1, type: 'start', plan: 'p', phases: [{ phase: 'work', task: 'fishing' }] },
+        { t: 2, type: 'source', ...(r.leg !== undefined && { route: { leg: r.leg } }) },
+        { t: 3, type: 'phase-start', phase: 'work', tick: 0, logFile },
+        ...(r.task ? [{ t: 4, type: 'slayer', event: 'gem', task: r.task, tick: 0 }] : []),
+        { t: 5, type: 'phase-end', phase: 'work', tick: r.ticks, xpGained: { Fishing: r.gained } },
+        ...(r.said ?? []).map(key => ({ t: 6, type: 'watchdog', key })),
+        ...(r.status ? [{ t: 7, type: 'result', status: r.status }] : []),
+    ];
+    writeFileSync(file, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+    writeFileSync(phaseLog, '');
+    const state = { d: { skills: [{ name: 'Fishing', experience: r.xp }] } };
+    writeFileSync(recordingFile(phaseLog), gzipSync(`${JSON.stringify({ d: {} })}\n${JSON.stringify(state)}\n`));
+    return file;
+}
+const load = (d: string, n: number, r: Run) => {
+    const file = write(d, n, r);
+    return loadPace(file, parseNdjson(readFileSync(file, 'utf8')));
+};
+
+const mark = (tick: number, xp: number) => ({ tick, xp: { Fishing: xp }, away: 0, edge: true });
+const batTask = (ticks: number) => ({ kind: 'bats', kills: 10, ticks, xp: 1000 });
+
+describe('loadPace', () => {
+    test("reads the account's XP from the first state that has some", () => {
+        expect(load(dir(), 1, { leg: 'a', xp: 700, ticks: 5, gained: 0 })).toEqual({
+            leg: 'a',
+            startXp: { Fishing: 700 },
+        });
+    });
+    test('a plan that is no leg has nothing to load', () => {
+        expect(load(dir(), 1, { xp: 700, ticks: 5, gained: 0 })).toEqual({});
+    });
+    test('takes the tries since the leg was last done, with what they said and the Slayer task they left', () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', xp: 50, ticks: 900, gained: 50, status: 'done' });
+        write(d, 2, {
+            leg: 'a',
+            xp: 100,
+            ticks: 30,
+            gained: 10,
+            status: 'failed',
+            said: ['k'],
+            task: { key: 'bats', left: 9 },
+        });
+        write(d, 3, { leg: 'b', xp: 110, ticks: 5000, gained: 0, status: 'failed' });
+        write(d, 4, { leg: 'a', xp: 110, ticks: 40, gained: 20, task: { key: 'bats', left: 7 } });
+        const p = load(d, 5, { leg: 'a', xp: 130, ticks: 5, gained: 0 })!;
+        expect(p.before!.at(-1)).toMatchObject({ tick: 70, xp: { Fishing: 130 } });
+        expect([...p.said!]).toEqual(['k']);
+        expect(p.open).toMatchObject({ kind: 'bats', kills: 9 });
+        expect(p.before![p.open!.from]!.tick).toBe(0);
+    });
+    test('a try at more XP than now is of another life', () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', xp: 9000, ticks: 30, gained: 0, status: 'failed' });
+        expect(load(d, 2, { leg: 'a', xp: 100, ticks: 5, gained: 0 })!.before).toBeUndefined();
+    });
+});
+
+describe('the reference of a run', () => {
+    test('adds up the tries of a leg that got done, and leaves out one that did not', () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', xp: 5, ticks: 100, gained: 10, status: 'failed' });
+        write(d, 2, { leg: 'a', xp: 15, ticks: 200, gained: 10, status: 'done' });
+        write(d, 3, { leg: 'b', xp: 20, ticks: 200, gained: 10, status: 'failed' });
+        expect(buildReference([playedIn(d)]).legs).toEqual({ a: [{ ticks: 300, run: d.split('/').at(-1)! }] });
+    });
+    test('a long leg with even XP gets a curve, one with a long gap only its ticks', () => {
+        const even = Array.from({ length: 11 }, (_, i) => mark(i * 200, i * 1000));
+        const leg = (marks: typeof even) => ({ leg: 'a', run: 'r', marks, goals: ['fishing'], slayer: false });
+        const of = (marks: typeof even) => buildReference([{ legs: [leg(marks)], tasks: [] }]).legs.a![0]!;
+        expect(of(even)).toMatchObject({ ticks: 2000, skills: ['Fishing'], lump: 200 });
+        expect(of([...even, mark(3000, 11_000)]).curve).toBeUndefined();
+        // the same XP in too short a leg
+        expect(of(even.map(m => ({ ...m, tick: m.tick / 2 }))).curve).toBeUndefined();
+    });
+    test('a kind is held to the slowest of its tasks', () => {
+        expect(buildReference([{ legs: [], tasks: [batTask(360), batTask(560)] }]).kinds.bats).toEqual({
+            xp: 100,
+            ticks: 40,
+            overhead: 160,
+            tasks: 2,
+        });
+    });
+});

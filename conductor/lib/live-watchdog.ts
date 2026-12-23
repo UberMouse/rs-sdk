@@ -8,6 +8,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LegEstimator } from './detour';
 import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
+import type { PaceInput } from './leg-pace';
+import { loadPace } from './leg-pace-logs';
 import { loadLootSamples } from './loot-watch';
 import { digest } from './run-efficiency';
 import type { MethodRate } from './run-rate';
@@ -116,6 +118,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     let broken = false;
     const startedAt = now();
     let lastDigestAt = startedAt;
+    let pace: PaceInput | undefined;
 
     const report = (findings: Finding[]): string[] => {
         const fresh: string[] = [];
@@ -143,11 +146,13 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
             const last = lastPhaseEvent(events);
             const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
             const dangerFile = dangerLogFile(events);
+            pace ??= loadPace(o.planFile, events);
             const findings = check({
                 events,
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile) }),
                 ...(phaseFile && { loot: loadLootSamples(phaseFile) }),
                 ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
+                ...(pace && { pace }),
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
                 ...(o.estimate && { estimate: o.estimate }),

@@ -37,6 +37,7 @@ import { runsDir } from '../lib/run-cli';
 import { botOf, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
+import { ownSession, setWakeTarget } from './lib/wake';
 
 const usage =
     'usage: bun conductor/tools/run-host.ts start|stop|status <bot> [--route <r>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
@@ -315,6 +316,9 @@ async function start(): Promise<void> {
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
+    // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
+    const session = ownSession();
+    if (session) setWakeTarget(dir, session);
     // messages that never got out are still owed
     save('alarm.json', { ...freshAlarm(Date.now()), outbox: loadAlarm()?.outbox ?? [] });
     rmSync(ALARM_IN_MEMORY, { force: true });

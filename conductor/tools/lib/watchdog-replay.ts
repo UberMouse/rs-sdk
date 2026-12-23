@@ -5,6 +5,8 @@
 import { check, lastPhaseEvent, type HistoryEntry, type LogEvent, type Signal } from '../../lib/run-watchdog';
 import { basename } from 'node:path';
 import { dangerLogFile, type DangerSample } from '../../lib/danger-watch';
+import type { PaceInput } from '../../lib/leg-pace';
+import type { MethodRate } from '../../lib/run-rate';
 import type { LootSamples } from '../../lib/loot-watch';
 import type { LegEstimator } from '../../lib/detour';
 import { ALARM_VERDICTS } from '../../lib/journal';
@@ -17,6 +19,8 @@ export interface ReplayedFinding {
     key: string;
     /** Wall ms from the plan's start to the first check that found it. */
     afterMs: number;
+    /** The client's tick count as the logs had it then. */
+    tick?: number;
     evidence: string;
 }
 
@@ -39,20 +43,24 @@ export interface ReplayInput {
     dangerOf?(file: string): DangerSample[] | undefined;
     /** Finished phase runs of the plan logs that ended before this one began. */
     history: HistoryEntry[];
+    /** What the run is held to (lib/leg-pace-logs.ts `loadPace`), and its method's measured rate. */
+    pace?: PaceInput;
+    methodRate?: MethodRate;
     /** The detour signal's route estimator, given the pack of the latest selection. */
     estimate?: (pack: Record<string, number>) => LegEstimator;
     stepMs?: number;
 }
 
-/** The findings of a finished plan run, each at the first check that found it; null for a log with no result. */
+/** The findings of a plan run, each at the first check that found it, up to its log's end; null for an empty log. */
 export function replayRun(input: ReplayInput): ReplayedRun | null {
     const { events } = input;
     const result = events.find(e => e.type === 'result');
     const start = events[0];
-    if (!result || !start) return null;
+    if (!start) return null;
+    const end = result?.t ?? events.at(-1)!.t;
     const step = input.stepMs ?? REPLAY_STEP_MS;
     const found = new Map<string, ReplayedFinding>();
-    for (let now = start.t + step; now < result.t; now += step) {
+    for (let now = start.t + step; now < end; now += step) {
         const before = events.filter(e => e.t <= now);
         const last = lastPhaseEvent(before);
         const phaseEvents = last?.type === 'phase-start' ? input.phaseLog(String(last.logFile)) : undefined;
@@ -63,24 +71,35 @@ export function replayRun(input: ReplayInput): ReplayedRun | null {
             string,
             number
         >;
+        const seenTick = (list: readonly LogEvent[] | undefined) =>
+            list?.findLast(e => e.t <= now && typeof e.tick === 'number')?.tick as number | undefined;
+        const tick = seenTick(phaseEvents) ?? seenTick(before);
         for (const f of check({
             events,
             ...(phaseEvents && { phaseEvents }),
             ...(loot && { loot }),
             ...(danger && { danger }),
+            ...(input.pace && { pace: input.pace }),
+            ...(input.methodRate && { methodRate: input.methodRate }),
             planFile: input.planFile,
             history: input.history,
             ...(input.estimate && { estimate: input.estimate(pack) }),
             now,
         }))
             if (!found.has(f.key))
-                found.set(f.key, { signal: f.signal, key: f.key, afterMs: now - start.t, evidence: f.evidence });
+                found.set(f.key, {
+                    signal: f.signal,
+                    key: f.key,
+                    afterMs: now - start.t,
+                    ...(tick !== undefined && { tick }),
+                    evidence: f.evidence,
+                });
     }
     return {
         // an older log's result names no run: its file does
-        runId: typeof result.runId === 'string' ? result.runId : basename(input.planFile).replace(/\.ndjson$/, ''),
-        status: String(result.status ?? '?'),
-        durationMs: result.t - start.t,
+        runId: typeof result?.runId === 'string' ? result.runId : basename(input.planFile).replace(/\.ndjson$/, ''),
+        status: String(result?.status ?? 'open'),
+        durationMs: end - start.t,
         findings: [...found.values()],
     };
 }

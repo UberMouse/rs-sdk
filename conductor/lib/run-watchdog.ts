@@ -2,7 +2,7 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
-// Ten signals, each a way a run can be busy and still not get anywhere:
+// Eleven signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -12,13 +12,15 @@
 //   overrun  the running phase has taken OVERRUN_FACTOR times its longest earlier run (this plan run, or any plan
 //            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS, once it has OVERRUN_MIN_RUNS
 //            earlier runs to go by
-//   starved  a gather phase filled the pack twice running with a small haul and spent most of each trip elsewhere
-//            (lib/run-efficiency.ts): the run progresses, but a pack full of junk makes it many times slower
+//   short-trip  twice running a trip cost more than it brought (lib/run-efficiency.ts): a gather filled the pack with a small
+//            haul, or a fight went to the bank with most of its food uneaten, and most of the time went elsewhere
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
 //            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
 //            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
-//   lowrate  the plan's `method` has a measured XP/h and the running phase's rate stayed under RATE_MIN_PCT of it over RATE_WINDOWS
-//            consecutive RATE_WINDOW_TICKS windows (lib/run-rate.ts)
+//   lowrate  the Slayer task or the route leg that runs is far behind what its reference gives, trips included
+//            (lib/leg-pace.ts); or the running phase of a plan with a measured `method` stayed under RATE_MIN_PCT of it over
+//            RATE_WINDOWS consecutive RATE_WINDOW_TICKS windows (lib/run-rate.ts)
+//   unmeasured  a Slayer task or a route leg has nothing to be held against (lib/leg-pace.ts)
 //   crowded  with lowrate, another player stood within CROWDED_TILES of the bot in at least half the samples of both windows
 //   visible-not-taken  the running phase wants a ground item (its `loot` or `items`) that lay reachable within a tile of
 //            the bot for LOOT_MIN_SAMPLES ticks with none of it entering the pack (lib/loot-watch.ts): a skipped
@@ -46,7 +48,8 @@ import {
     type Sample,
 } from './detour';
 import { type Sleep, sleptBetween } from './awake-clock';
-import { starvedFinding } from './run-efficiency';
+import { legSkills, paceFindings, type PaceInput, parseGained } from './leg-pace';
+import { shortTripFinding } from './run-efficiency';
 import { dangerFinding, type DangerSample } from './danger-watch';
 import { lootFinding, type LootSamples } from './loot-watch';
 import { type MethodRate, rateFindings } from './run-rate';
@@ -82,14 +85,18 @@ export const SIGNALS = [
     'stall',
     'idle',
     'overrun',
-    'starved',
+    'short-trip',
     'detour',
     'lowrate',
+    'unmeasured',
     'crowded',
     'visible-not-taken',
     'danger',
 ] as const;
 export type Signal = (typeof SIGNALS)[number];
+
+/** What a slow stretch shows as beside `lowrate`. */
+const SLOW_SIGNALS: ReadonlySet<Signal> = new Set(['loop', 'stall', 'overrun', 'short-trip']);
 
 export interface Finding {
     signal: Signal;
@@ -129,6 +136,8 @@ export interface WatchdogInput {
     estimate?: LegEstimator;
     /** The measured rate of the plan's method (lib/run-rate.ts); without one the rate signals stay off. */
     methodRate?: MethodRate;
+    /** What the plan run is held to by the ticks it takes (lib/leg-pace-logs.ts `loadPace`); without it those signals stay off. */
+    pace?: PaceInput;
     /** The running phase's wanted ground items per tick (lib/loot-watch.ts); without them the `visible-not-taken` signal stays off. */
     loot?: LootSamples;
     /** The latest phase run's HP, pack and combat per tick (lib/danger-watch.ts); without them the `danger` signal stays off. */
@@ -168,16 +177,6 @@ const fmtMin = (ms: number) => {
 /** `13:59`, UTC. */
 export const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
-/** `Fishing +4500, Hitpoints +12` -> { Fishing: 4500, Hitpoints: 12 } */
-const parseGained = (text: unknown): Record<string, number> => {
-    const out: Record<string, number> = {};
-    for (const part of String(text ?? '').split(', ')) {
-        const m = /^(.+) \+(\d+)$/.exec(part);
-        if (m) out[m[1]!] = Number(m[2]);
-    }
-    return out;
-};
-
 interface Select {
     index: number;
     t: number;
@@ -208,7 +207,7 @@ function goalItems(events: LogEvent[]): Set<string> {
 }
 
 /** The skills the plan's goal is a level or XP of. */
-function goalSkills(events: LogEvent[]): Set<string> {
+export function goalSkills(events: LogEvent[]): Set<string> {
     const skills = new Set<string>();
     for (const e of events) {
         if (e.type === 'select' && e.planReads && typeof e.planReads === 'object')
@@ -309,6 +308,8 @@ export function check(input: WatchdogInput): Finding[] {
     const span = (from: number, to = now) => to - from - sleptBetween(sleeps, from, to);
     const findings: Finding[] = [];
     const goals = goalSkills(events);
+    // a leg that counts fish in the bank moves by the Cooking XP its reference is measured in
+    for (const skill of legSkills(input.pace)) goals.add(skill.toLowerCase());
     const items = goalItems(events);
     const tasks = new Map<string, string>();
     for (const p of (start.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
@@ -555,9 +556,22 @@ export function check(input: WatchdogInput): Finding[] {
     // the latest phase run, running or ended (lib/danger-watch.ts says how little an ended one can show)
     const peril = dangerFinding(events, input.danger, now);
     if (peril) findings.push(peril);
-    const starved = starvedFinding(events, plan);
-    if (starved) findings.push(starved);
-    return findings;
+    const short = shortTripFinding(events, plan);
+    if (short) findings.push(short);
+    if (!input.pace || findings.some(f => f.signal === 'lowrate')) return findings;
+    const pace = paceFindings({
+        plan,
+        events,
+        phaseEvents,
+        pace: input.pace,
+        ...(input.methodRate && { methodRate: input.methodRate }),
+    });
+    // one cause is one finding: the lost ticks say it, and these say no more than how
+    const told = pace.some(f => f.signal === 'lowrate');
+    return [
+        ...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)),
+        ...pace.filter(f => !input.pace?.said?.has(f.key)),
+    ];
 }
 
 /** Phase runs shown in the evidence block. */

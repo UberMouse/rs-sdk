@@ -1,0 +1,11 @@
+{"t":1798065636146,"type":"start","plan":"slayer-chaeldar","startXp":{"Slayer":242800,"Prayer":504650},"phases":[{"phase":"leave-zanaris","task":"travel"},{"phase":"restock","task":"bank"},{"phase":"regear","task":"items"},{"phase":"slayer-assign","task":"slayer-master"}]}
+{"t":1798066240916,"type":"slayer","event":"assigned","task":{"key":"hellhounds","left":80},"tick":1521}
+{"t":1798066241716,"type":"phase-end","phase":"slayer-assign","status":"done","tick":1523,"ticks":136,"xpGained":{}}
+{"t":1798066241725,"type":"select","phase":"leave-zanaris","inventory":{"Tuna":9}}
+{"t":1798066241734,"type":"phase-start","phase":"leave-zanaris","tick":1523}
+{"t":1798066245742,"type":"phase-end","phase":"leave-zanaris","status":"done","tick":1533,"ticks":10,"xpGained":{}}
+{"t":1798066246125,"type":"select","phase":"restock","inventory":{"Tuna":9}}
+{"t":1798066246134,"type":"phase-start","phase":"restock","tick":1534}
+{"t":1798066254190,"type":"phase-end","phase":"restock","status":"done","tick":1554,"ticks":20,"xpGained":{}}
+{"t":1798066254212,"type":"select","phase":"regear","inventory":{"Tuna":15}}
+{"t":1798066254215,"type":"phase-start","phase":"regear","tick":1554}
