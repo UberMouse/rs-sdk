@@ -257,3 +257,11 @@ Where a run's ticks went that were not work, by class and leg, and the largest s
 ```bash
 bun conductor/tools/overhead.ts <bot | plan log.ndjson> [--since <ISO>] [--until <ISO>] [--legs]
 ```
+
+Its long trips, ranked by what the best way open at that moment (on foot or by any teleport) would have saved, with
+where the runes were, which other legs stood where the trip ends, and which made the same trip. Run it after every route
+run; its header says how to read a row:
+
+```bash
+bun conductor/tools/long-walks.ts <bot | runs folder> [--min <ticks>] [--to-leg <leg>] [--top <n>] [--json]
+```
