@@ -425,6 +425,6 @@ describe('the reference runs', () => {
         expect([at('waterfall-rush'), at('agility-99'), at('slayer-99'), at('body-runecraft-99')]).toEqual([
             1999, 7002, 67_865, 41_199,
         ]);
-        expect(beside('skip-tutorial')! + at('first-coins')! + at('restless-ghost')!).toBe(757);
+        expect(at('skip-tutorial')! + at('first-coins')! + at('restless-ghost')!).toBe(757);
     });
 });
