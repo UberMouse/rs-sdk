@@ -1,0 +1,237 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import type { PlanAbout } from '../../../lib/now/goals';
+import type { Now } from '../../../lib/now/now';
+import { NowReader, placeAt, shelfWait, taskBefore, waitingNow, walkedTicks } from '../../../tools/plan-view/now-logs';
+import { Recording } from '../../../tools/plan-view/recording';
+import { SplitsLogs } from '../../../tools/plan-view/splits-logs';
+import { RunsStore } from '../../../tools/plan-view/store';
+
+/**
+ * Runs of 2026-12-23 on the public server as they stood at one moment: the plan log with the reads of the Slayer task only, the
+ * fights' steps, and of the open phase its log and the recording's tick, player, skills and pack. `about.json` is what
+ * plan-about.ts said of the leg.
+ */
+const RUNS = join(import.meta.dir, 'now-runs');
+const root = mkdtempSync(join(tmpdir(), 'now-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+async function nowOf(name: string, about = true): Promise<{ state: string; now: Now }> {
+    const dir = join(root, 'conductor/runs', name);
+    cpSync(join(RUNS, name), dir, { recursive: true });
+    // A log written to a moment ago is a run still going.
+    for (const f of readdirSync(dir)) utimesSync(join(dir, f), new Date(), new Date());
+    const store = new RunsStore([root]);
+    const { run } = store.run(name, store.runs(name)[0]!.runId)!;
+    const said = JSON.parse(readFileSync(join(dir, 'about.json'), 'utf8')) as PlanAbout;
+    const reader = new NowReader(new SplitsLogs(() => Promise.resolve([])), () => Promise.resolve(about ? said : null));
+    await reader.read(run, dir);
+    return reader.read(run, dir);
+}
+const fact = (now: Now, label: string) => now.facts.find(f => f.label === label)?.value;
+
+describe('a Slayer task', () => {
+    test('in progress: kills left, who gave it, the pace with its trips, the food it leaves at', async () => {
+        const { state, now } = await nowOf('specters');
+        expect(state).toBe('playing');
+        expect(now).toMatchObject({
+            title: 'Aberrant Specters',
+            kind: 'Slayer task from Chaeldar',
+            doing: 'Fighting the Aberrant Specters',
+            count: { unit: 'kills', done: 19, total: 80 },
+            next: 'Goes for food with fewer than 14 left',
+        });
+        expect(now.pace!.real).toBeCloseTo(3.63, 2);
+        expect(now.pace!.expected).toBeCloseTo(6.16, 2);
+        expect(fact(now, 'Food left')).toBe('17');
+        expect(fact(now, 'Food trips')).toBe('7');
+        expect(fact(now, 'Kills a trip')).toBe('2.7');
+        expect(now.pace).toMatchObject({ slow: false, behind: true });
+        expect(now.alarms).toEqual(['Only 32% of the time goes on fighting: 7 food trips so far']);
+    });
+
+    test('after a restart: the gem says 57 left, the run before that 80 were asked for and by whom', async () => {
+        const { now } = await nowOf('restarted');
+        expect(now).toMatchObject({
+            title: 'Aberrant Specters',
+            kind: 'Slayer task from Chaeldar',
+            count: { done: 23, total: 80 },
+        });
+        expect(now.pace).toMatchObject({ unit: 'Slayer XP a tick since the restart', early: true, slow: false });
+    });
+
+    test('after a swap: the new task and its own kills', async () => {
+        const { now } = await nowOf('swapped');
+        expect(now).toMatchObject({
+            title: 'Dwarves',
+            kind: 'Slayer task from Turael',
+            count: { done: 10, total: 14 },
+            alarms: [],
+        });
+        // The master was reached in ticks of the task before.
+        expect(fact(now, 'Time fighting')).toBe('51%');
+    });
+
+    test('finished: no kills left over from it', async () => {
+        const { now } = await nowOf('finished');
+        expect(now).toMatchObject({ title: 'Getting a new Slayer task', count: null, pace: null, alarms: [] });
+    });
+
+    test('no count when the rises do not add up to the XP gained', async () => {
+        await nowOf('specters');
+        const dir = join(root, 'conductor/runs/specters');
+        const plan = join(
+            dir,
+            readdirSync(dir)
+                .sort()
+                .findLast(f => f.includes('-plan-') && f.endsWith('.ndjson'))!,
+        );
+        // one kill the logs do not have
+        writeFileSync(plan, readFileSync(plan, 'utf8').replace(/"gains":\[\d+,/g, '"gains":['));
+        const store = new RunsStore([root]);
+        const { run } = store.run('specters', store.runs('specters')[0]!.runId)!;
+        const { now } = await new NowReader(new SplitsLogs(() => Promise.resolve([])), () =>
+            Promise.resolve(null),
+        ).read(run, dir);
+        expect(now.title).toBe('Aberrant Specters');
+        expect(now.count).toBeNull();
+    });
+});
+
+describe('the other kinds of work', () => {
+    test('gathering: the level to reach, how many more, when it banks', async () => {
+        const { now } = await nowOf('fishing');
+        expect(now).toMatchObject({
+            title: 'Fishing to 99',
+            kind: 'Training',
+            doing: 'Fishing with a harpoon in Catherby',
+            count: { unit: 'Fishing level', done: 87, total: 99, leftText: 'about 246 fish to go' },
+            next: 'Banks when the pack is full, 7 slots to go',
+            ends: 'Ends at Fishing 99 and Cooking 99',
+        });
+        expect(fact(now, 'This load')).toBe('15 fish caught');
+    });
+
+    test('making: what was made and the materials left', async () => {
+        const { now } = await nowOf('glass');
+        expect(now.doing).toBe('Making glass from seaweed and sand');
+        expect(fact(now, 'This load')).toBe('48 pieces made');
+        expect(fact(now, 'Materials left')).toBe('8 Seaweed');
+    });
+
+    test('a quest: which step of how many', async () => {
+        const { now } = await nowOf('quest');
+        expect(now).toMatchObject({
+            title: 'Holy Grail',
+            kind: 'Quest',
+            count: { unit: 'steps', done: 22, total: 38 },
+            ends: 'Ends when Holy Grail is done',
+        });
+    });
+
+    test('a shop wait: what is still to buy and until when it stands there', async () => {
+        const { now } = await nowOf('shopwait');
+        expect(now).toMatchObject({
+            doing: 'Waiting at the shop for more Vial of water',
+            next: 'Goes on without it',
+            alarms: ['Sold out: Vial of water'],
+        });
+        expect(fact(now, 'Vial of water')).toBe('24 still to buy');
+        // said at 1798057127326: 200 ticks of 390 ms
+        expect(now.nextAt).toBe(1798057127326 + 200 * 390);
+    });
+
+    test('a plain leg: one line, nothing made up', async () => {
+        const { now } = await nowOf('errand', false);
+        expect(now).toMatchObject({
+            title: 'Gnome errands',
+            doing: 'Talking to Parroty Pete in East Ardougne',
+            count: null,
+            ends: null,
+        });
+        expect(now.facts.map(f => f.label)).toEqual(['Hitpoints', 'Food left', 'Free slots']);
+    });
+});
+
+const step = (t: number, name: string) => ({ t, type: 'step', step: name });
+const state = (tick: number, xp: number) => ({
+    k: 'p',
+    at: 0,
+    d: {
+        tick,
+        player: { worldX: 1, worldZ: 2, hp: 9, maxHp: 10 },
+        skills: [
+            { name: 'Slayer', baseLevel: 5, experience: xp },
+            { name: 'Hitpoints', baseLevel: 10, experience: 1200 },
+        ],
+        inventory: [{ name: 'Shark', count: 1 }],
+    },
+});
+const member = (...s: object[]) => gzipSync(s.map(x => `${JSON.stringify(x)}\n`).join(''));
+
+describe('what is read', () => {
+    test('a wait for a shelf, logged out, until the run goes on', () => {
+        const wait =
+            '2026-12-23T20:20:52.799Z waiting 8 minutes for a shelf (herblore-to-slayer: sold out: 24 Vial of water at Aemad, 9 Eye of newt at Jatix; wait 1 of 6 logged out)\n';
+        const w = shelfWait(`2026-12-23T20:20:00.000Z route started\n${wait}`)!;
+        expect(w.till).toBe(Date.parse('2026-12-23T20:28:52.799Z'));
+        expect(waitingNow(w)).toMatchObject({
+            title: 'Waiting for a shop',
+            kind: 'herblore to slayer',
+            facts: [
+                { label: 'Vial of water at Aemad', value: '24 still to buy' },
+                { label: 'Eye of newt at Jatix', value: '9 still to buy' },
+            ],
+            nextAt: w.till,
+            ends: 'Try 1 of 6',
+        });
+        expect(shelfWait(`${wait}2026-12-23T20:28:53.000Z route started\n`)).toBeNull();
+        expect(shelfWait('')).toBeNull();
+    });
+
+    test('the walk of a fight, and none of the fight', () => {
+        const steps = [step(0, 'return-to-area'), step(4000, 'fight'), step(8000, 'return-to-area')];
+        expect(walkedTicks(steps, 400, 10_000)).toBe(15);
+        expect(walkedTicks([...steps, { t: 8400, type: 'result' }], 400, 10_000)).toBe(11);
+    });
+
+    test('the task of the runs before, and none after it was done', () => {
+        const dir = join(RUNS, 'restarted');
+        const id = readdirSync(dir)
+            .sort()
+            .findLast(f => f.includes('-plan-'))!
+            .replace('.ndjson', '');
+        expect(taskBefore(dir, id)).toEqual({ key: 'aberrant specters', count: 80, by: 'Chaeldar' });
+        expect(taskBefore(dir, '2020')).toBeNull();
+    });
+
+    test('a recording grows, is cut off mid-write, and goes on after a login', () => {
+        const file = join(root, 'x.ticks.ndjson.gz');
+        const first = member(state(100, 50), state(110, 60));
+        // after a login: ticks from 0 again, and no XP for a moment
+        const second = member(state(3, 0), state(8, 75));
+        const rec = new Recording(file);
+        expect(rec.read()).toBeNull();
+        writeFileSync(file, first);
+        expect(rec.read()).toMatchObject({ tick: 110, passed: 10, free: 27, pack: { Shark: 1 } });
+        writeFileSync(file, Buffer.concat([first, second.subarray(0, 20)]));
+        expect(rec.read()).toMatchObject({ tick: 110 });
+        writeFileSync(file, Buffer.concat([first, second]));
+        expect(rec.read()).toMatchObject({
+            tick: 8,
+            passed: 18,
+            rises: [
+                { tick: 110, skill: 'Slayer', xp: 10 },
+                { tick: 8, skill: 'Slayer', xp: 15 },
+            ],
+        });
+    });
+
+    test('a place is its town, never the bank in it', () => {
+        expect(placeAt(3512, 3480)).toBe('Canifis');
+        expect(placeAt(1, 1)).toBeNull();
+    });
+});

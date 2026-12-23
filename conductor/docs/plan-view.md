@@ -24,6 +24,8 @@ control, so it is safe beside a running plan or task-runner. It binds to 127.0.0
   by Claude Code session and newest first. A plan's phase runs are not listed: they are inside
   their plan. Logs from before runs were stamped are grouped by day as "Untagged". A session that
   a checkout's `.durable-state/state.json` names is labelled as the conductor's, with its goal.
+- **Right now** (while following). What the bot does at this moment, first on the page and big: what it is on, how much is left, how
+  fast against the plan, food and materials, what comes next and what looks wrong (below).
 - **World.** rs-world, a live 3D view of the game, following the bot: its body, the NPCs and
   players around it, their animations, chat and hitsplats. It streams the engine's world feed
   straight from the browser, so it needs the engine started with `WORLD_FEED=true`
@@ -55,6 +57,38 @@ control, so it is safe beside a running plan or task-runner. It binds to 127.0.0
   an observe-mode connection. It is the bot now, not at the time of a past run.
 - **Plan source** (plans). The copy of the plan file that ran; clicking a phase name highlights
   its line.
+
+## Right now
+
+`lib/now/` works it out from what the run has written, so it shows a run of an older build too; the server sends it as the live
+stream's `now` event when it changes (looked at every second). `tools/plan-view/now-panel.ts` draws it, `now-logs.ts` gathers it.
+
+One shape for all work (`Now` in `lib/now/now.ts`): a title and kind, one line of what it does, a count with its total, a pace with
+what was planned, a few labelled facts, what comes next (with a countdown where a wait has an end), what ends it, and alarms. A
+fact that is not known is left out or shown as a dash.
+
+| What | From | Where |
+| --- | --- | --- |
+| Any leg: its goal, level progress, "about 246 fish to go", ticks against the best run's | the plan's own `until` (else the leg's), asked with `tools/plan-view/plan-about.ts` | `basics.ts`, `goals.ts` |
+| What the phase does, the materials left, what is still to buy, a sold-out shelf | the task's params, log and pack; one row a task | `tasks.ts` |
+| A quest's step | `quest-steps.json`, the phases of the best run in order (`tools/plan-view/quest-steps.ts` makes it) | `basics.ts` |
+| Slayer: kills left, master, Slayer XP a tick with trips, food and the food it leaves at, time fighting, food trips | below | `slayer.ts` |
+| Logged out for a shelf | the end of `supervise.log` | `now-logs.ts` |
+| Alarms | a pace too slow (`pace.ts`), under half the time in fights, a sold-out item, the run watchdog's findings | `describe.ts` |
+
+A task gets its line and count by a row in `tasks.ts` (a test asks one of every catalog task); a plan with facts of its own gets a
+pure function beside `slayer.ts` and a line in `describe.ts`.
+
+**Kills left** is the game's figure less the kills since. The master says the count and the Enchanted gem what is left; every rise of
+Slayer XP after that is a kill (one shared with another player pays half and still counts), from the plan's choices up to the open
+phase and from its recording since. The rises must add up to the XP gained, else no number is shown. After a restart the gem says only
+what is left, so the count and the master come from the run before. On the public run of 2026-12-23 the rises equalled the count
+asked for in all eight tasks it finished, and the gem agreed after a restart (80 less 23: 57). Runs older than the task's logged XP
+show no kills.
+
+**Slayer pace** is the Slayer XP since the task was given over all ticks since, trips and ways in, across logins. Planned is the kind's
+row of `KIND_YIELD` over the whole task; a kind without one is measured against the average of the plan, and the panel says which.
+"Behind the plan" is under 90% of what it should have brought by now, the way there allowed for; "Slow", an alarm, under 60%.
 
 ## Path to max
 

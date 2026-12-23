@@ -27,6 +27,7 @@ import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE } from './food-floor';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import { killsSince, type SlayerMaster } from '../slayer';
@@ -218,8 +219,6 @@ export const flickedFish = (v: PlanView, hp: number, floor: number, full: number
     const best = (onlyFish ? fishHealing(1) : FOODS).find(f => v.inv(f) > 0 || bankedFish(v, f) > 0) ?? FISH.at(-1)!;
     return Math.min(full, Math.max(floor, MIN_TRIP_FISH, fishFor(v, hp + floor * foodHeal(best), onlyFish)));
 };
-/** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
-const FLICK_MIN_FOOD = 4;
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
 const HUNTED_MIN_FOOD = 8;
 /** Lost fights of one monster that park its task: a second loss means the fight is not winnable with this kit, and the next would be a death. */
@@ -665,13 +664,11 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
 const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve: the way out is eaten for.
-    if (s.quest === undefined && s.toll === undefined && flickReady(s.attack, v))
-        return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
-    return s.food.min;
+    return fightFood(s.food.min, {
+        reserve: s.quest !== undefined || s.toll !== undefined,
+        flicked: flickReady(s.attack, v),
+    });
 };
-/** The Hitpoints a bot is hale at, as a share, and the fish such a one fights on with: more to spare than with `FLICK_MIN_FOOD` at the eat line. */
-const HALE_HP_SHARE = 0.75;
-const HALE_FOOD = 2;
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
 const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);

@@ -26,6 +26,7 @@ import statIcons2 from '../../../server/content/sprites/staticons2.png';
 import sideIcons from '../../../server/content/sprites/sideicons.png';
 import wornIcons from '../../../server/content/sprites/wornicons.png';
 import type { BotInfo, LiveEvents, RunReply, SessionsReply } from './server';
+import { clearNow, renderNow, takeNow } from './now-panel';
 import { initSplits, showSplits } from './splits-panel';
 import type { WorldInfo } from './world';
 
@@ -168,6 +169,7 @@ function writeHash() {
 
 function connect(name: string) {
     showSplits(name);
+    clearNow();
     es?.close();
     connected = false;
     live = null;
@@ -219,6 +221,7 @@ function connect(name: string) {
     on('bot', d => {
         botSnap = d;
     });
+    on('now', takeNow);
 }
 
 function show(reply: RunReply) {
@@ -321,6 +324,7 @@ function render() {
     const follower = $<HTMLButtonElement>('follow');
     follower.setAttribute('aria-pressed', String(follow));
     $('conn').textContent = connected ? '' : 'reconnecting…';
+    renderNow(viewing !== null && viewing === live);
     renderSessions();
     renderMain();
     renderBot();
