@@ -88,7 +88,11 @@ export interface PlanViewContext {
     pace?: Pick<PaceMemory, 'crowd'>;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** The route's word on the coins (`PlanView.purse`); none when absent. */
+    purse?: PlanView['purse'];
 }
+
+const NO_PURSE: PlanView['purse'] = { need: 0, keep: 0 };
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
 export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
@@ -163,6 +167,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         lastFailed: (...names) => lastWas(['failed', 'stuck'], names),
         combatLevel: p?.combatLevel ?? 0,
         coins: countItems(s, COINS),
+        purse: ctx.purse ?? NO_PURSE,
         questStarted: id => {
             if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
             return questProgress(s, id) === 'started';
@@ -205,5 +210,6 @@ export const viewWith = (
         slayer: run.slayerSeen.task(),
         pace: run.pace,
         counted: run.counted,
+        ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,
     });

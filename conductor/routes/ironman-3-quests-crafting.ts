@@ -5,11 +5,11 @@ import { WILDERNESS } from '@conductor/actions/course';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
-import { defineRoute } from '@conductor/lib/route';
+import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
-import { JUNGLE_COINS } from '@conductor/plans/jungle-potion';
+import { FERRIES, JUNGLE_COINS } from '@conductor/plans/jungle-potion';
 import { errandsDone } from '@conductor/plans/gnome-errands';
-import { shantayDone } from '@conductor/plans/shantay-shopping';
+import { shantayCoins, shantayDone } from '@conductor/plans/shantay-shopping';
 import { against, weaponPreps } from '@conductor/plans/lib/weapon';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -51,6 +51,7 @@ export default defineRoute({
                     until: v => !isInWilderness(v.floor, v.x, v.z),
                     maxTicks: 1_500,
                 },
+                COINS_PREP,
             ],
             until: v => v.questDone('runemysteries'),
             maxTicks: 3_000, // est 800, measured 1,023-1,931
@@ -59,8 +60,8 @@ export default defineRoute({
         {
             name: 'shantay-shopping',
             plan: 'shantay-shopping',
-            // at an emptied shelf
-            coins: v => (shantayDone(v) ? 0 : 1_010),
+            trains: ['Smithing'],
+            coins: shantayCoins,
             until: v => begun(v, 'priestperil') || shantayDone(v),
             maxTicks: 2_500, // a Hammer may be waited for 1,000
         },
@@ -99,10 +100,11 @@ export default defineRoute({
         {
             name: 'jungle-potion',
             plan: 'jungle-potion',
-            coins: v => (onKaramja(v) ? 0 : begun(v, 'junglepotion') ? 60 : JUNGLE_COINS),
+            // on the island the way home is the ferry's to pay (karamja-home); the cures are bought on the first way through
+            coins: v => (onKaramja(v) ? 0 : begun(v, 'junglepotion') ? FERRIES : JUNGLE_COINS),
             until: v => v.questDone('junglepotion'),
-            maxTicks: 2_500,
-        }, // est 985
+            maxTicks: 2_500, // est 985
+        },
         {
             name: 'observatory',
             plan: 'observatory',
@@ -113,6 +115,7 @@ export default defineRoute({
         {
             name: 'crafting80',
             plan: 'crafting80',
+            trains: ['Crafting'],
             // the shears
             coins: v => (v.level('Crafting') >= 10 ? 0 : 10),
             // jungle-potion ends on Karamja: take the ferry home first

@@ -21,6 +21,7 @@ import { planView, type Reads, recordReads } from './plan/view';
 import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
+import { COINS_PREP_NAME, coinsMissing } from './purse';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
@@ -69,10 +70,33 @@ export interface Leg extends LegSpec {
     /**
      * Coins the leg needs at its start, pack and bank together: brews, both ways of a fare, tolls, quest payments, and
      * its purchases at the price of an emptied shelf where coming short of them stops the route. From the state where a
-     * restart may find part of it paid; 0 for a leg whose plan names coins and spends none. `--go-on` holds a leg back by
-     * these amounts (hasItsCoins).
+     * restart may find part of it paid; 0 for a leg whose plan names coins and spends none. The missing ones are earned
+     * first (COINS_PREP). The legs before it that live off the same coins earn and keep them too (`PlanView.purse`), as far
+     * as their plans read the purse; what a leg only `spends` is kept by none.
      */
     coins?: number | ((v: PlanView) => number);
+    /**
+     * Coins the leg may take at most beside `coins`, at an emptied shelf, and goes on with fewer: nothing is earned for
+     * these, but `--go-on` lets no leg take them out of what a put-off one states as its `coins`. Every leg that shops
+     * states one or both.
+     */
+    spends?: number | ((v: PlanView) => number);
+    /**
+     * The leg earns coins: what the legs after it need is not kept back before it, and it takes no COINS_PREP, as its
+     * own plan earns.
+     */
+    refills?: true;
+    /**
+     * The skills the leg trains, where its plan's goal and tasks do not say (lib/route-needs.ts trained): XP a quest
+     * rewards, or a plan without a goal. `--go-on` holds later legs back for these.
+     */
+    trains?: readonly string[];
+    /** Items and skills its plan uses when it has them and goes on without: `--go-on` holds the leg back for none. */
+    doesWithout?: readonly string[];
+    /** What the leg brings only saves the later ones ticks (runes for walks): put off, it holds none of them back. */
+    onlySaves?: true;
+    /** The leg this one stands in for: only one of the two pays, so while that one is still to be done its coins cover both. */
+    insteadOf?: string;
     /**
      * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
      * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
@@ -97,6 +121,15 @@ export interface Leg extends LegSpec {
     /** Why the leg is never run: it is reported `skipped` with this reason and never stops the route (a placeholder). */
     skip?: string;
 }
+
+/** The prep defineRoute puts first on a leg with `coins`; a leg that has to do something before it lists it itself. */
+export const COINS_PREP: PrepLeg = {
+    name: COINS_PREP_NAME,
+    plan: 'leg-coins',
+    // a leg that pays nothing (more) leaves the later legs' coins to them
+    until: v => v.purse.need === 0 || coinsMissing(v) === 0,
+    maxTicks: 9_000, // 65,000 at 11.5 a tick are 5,700
+};
 
 export interface RouteDef {
     name: string;
@@ -135,8 +168,13 @@ export function defineRoute(def: RouteDef): RouteDef {
             check(p, `${where} prep "${p.name}"`, true);
         }
     }
-    if (!def.spells) return { ...def };
-    const legs = def.legs.map(leg => {
+    const earning = def.legs.map(leg =>
+        leg.coins === undefined || leg.refills || leg.prep?.some(p => p.name === COINS_PREP_NAME)
+            ? leg
+            : { ...leg, prep: [COINS_PREP, ...(leg.prep ?? [])] },
+    );
+    if (!def.spells) return { ...def, legs: earning };
+    const legs = earning.map(leg => {
         const spells = leg.spells ?? {};
         return { ...leg, spells, ...(leg.prep && { prep: leg.prep.map(p => ({ ...p, spells: p.spells ?? spells })) }) };
     });
@@ -196,7 +234,11 @@ const ROUTE_VIEW_DEF: PlanDef = { name: 'route', phases: [] };
  * The view the route's predicates read between legs: the world now and the bank as the route last saw it open (null
  * before: `bank()` is then undefined), with no phase runs, journal or Slayer task of its own.
  */
-export function routeView(state: BotWorldState, bank: ReadonlyMap<string, number> | null): PlanView {
+export function routeView(
+    state: BotWorldState,
+    bank: ReadonlyMap<string, number> | null,
+    purse?: PlanView['purse'],
+): PlanView {
     return planView(state, {
         def: ROUTE_VIEW_DEF,
         summaries: new Map(),
@@ -204,21 +246,69 @@ export function routeView(state: BotWorldState, bank: ReadonlyMap<string, number
         bank,
         journal: { text: () => undefined, age: () => undefined },
         slayer: undefined,
+        ...(purse && { purse }),
     });
 }
 
-const statedCoins = (leg: Leg, view: PlanView): number =>
-    Math.max(0, typeof leg.coins === 'function' ? leg.coins(view) : (leg.coins ?? 0));
+/** What `leg` states it needs on this view. */
+const statedCoins = (coins: Leg['coins'], view: PlanView): number =>
+    Math.max(0, typeof coins === 'function' ? coins(view) : (coins ?? 0));
 
 /**
- * Whether pack and bank hold what a leg states it pays (0 when it states nothing) beside what the legs before it still
- * to be done state: then it takes no coins a put-off one is counted on to have (lib/route-needs.ts waitsFor).
+ * `PlanView.purse` for a run of `leg` on this view: what it states, and the sum of what the other legs still to be done
+ * state that live off the same coins, from the last leg that earned (`refills`) to the next that will. Before the one
+ * that was to earn for `leg` is done (put off, `--go-on`) nothing is kept: it earns what the others need.
  */
-export function hasItsCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boolean {
-    const before = legs.slice(0, legs.indexOf(leg)).filter(l => l.skip === undefined && known(l.until, view) !== true);
-    const asked = [...before, leg].reduce((sum, l) => sum + statedCoins(l, view), 0);
-    return asked <= view.coins + (view.bank('Coins') ?? 0);
+export function pursePlanned(legs: readonly Leg[], leg: Leg, view: PlanView): PlanView['purse'] {
+    const at = legs.indexOf(leg);
+    const open = (l: Leg) => l.skip === undefined && known(l.until, view) !== true;
+    const need = leg.refills ? 0 : statedCoins(leg.coins, view);
+    const earner = legs.slice(0, at).findLastIndex(l => l.refills);
+    if (earner >= 0 && open(legs[earner]!)) return { need, keep: 0 };
+    /** The other of a pair that only one of pays. */
+    const covered = (l: Leg) =>
+        leg.insteadOf === l.name ||
+        leg.name === l.insteadOf ||
+        (l.insteadOf !== undefined && legs.some(o => o.name === l.insteadOf && open(o)));
+    let keep = 0;
+    for (const other of [...legs.slice(earner + 1, at), ...legs.slice(at + 1)]) {
+        if ((other.coins === undefined && !other.refills) || !open(other)) continue;
+        if (other.refills) break;
+        if (!covered(other)) keep += statedCoins(other.coins, view);
+    }
+    return { need, keep };
 }
+
+/** What a leg takes at most, at emptied shelves. */
+const takes = (leg: Leg, view: PlanView): number =>
+    leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
+
+/** Whether a leg has the coins it takes and spares the legs before it theirs: then it waits for none of them to earn. */
+export const hasItsCoins = (legs: readonly Leg[], leg: Leg, view: PlanView): boolean =>
+    takes(leg, view) <= view.coins + (view.bank('Coins') ?? 0) && sparesCoins(legs, leg, view);
+
+/**
+ * Whether a leg leaves the legs before it still to be done the coins they cannot do without: those, in order, that pack
+ * and bank reach to now. A leg they do not reach to has to earn in any case.
+ */
+export function sparesCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boolean {
+    const held = view.coins + (view.bank('Coins') ?? 0);
+    let kept = 0;
+    for (const l of legs.slice(0, legs.indexOf(leg))) {
+        if (l.skip !== undefined || l.refills || l.name === leg.insteadOf || known(l.until, view) === true) continue;
+        const need = statedCoins(l.coins, view);
+        if (kept + need > held) break;
+        kept += need;
+    }
+    return kept === 0 || kept + takes(leg, view) <= held;
+}
+
+/** The account as `--go-on` asks of it for `leg` (lib/route-needs.ts waitsFor); `legs` are those still to be done, in order. */
+export const holdings = (legs: readonly Leg[], leg: Leg, view: PlanView): Holdings => ({
+    view,
+    coins: hasItsCoins(legs, leg, view),
+    spares: sparesCoins(legs, leg, view),
+});
 
 /** A leg left out of a run, and why. */
 export interface SkippedLeg {
@@ -280,6 +370,7 @@ const VIEW_KEYS = Object.keys({
     lastFailed: 1,
     combatLevel: 1,
     coins: 1,
+    purse: 1,
     questStarted: 1,
     journalSays: 1,
     journalText: 1,
@@ -308,9 +399,17 @@ export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): 
 /** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
 export const predicateReadsBank = (p: Predicate): boolean => predicateReads(p).has('bank') || textReads(p).has('bank');
 
-/** Whether a leg's `until`, `enough`, `requires` or a prep's `until` reads the bank. */
+/**
+ * Whether a leg's `until`, `enough`, `requires` or a prep's `until` reads the bank. Not the prep that earns its coins: a
+ * pack that holds them needs no look at the bank, and one that does not has it opened when that prep is judged.
+ */
 const legReadsBank = (l: Leg): boolean =>
-    [l.until, l.enough ?? [], Object.values(l.requires ?? {}), (l.prep ?? []).map(p => p.until)]
+    [
+        l.until,
+        l.enough ?? [],
+        Object.values(l.requires ?? {}),
+        (l.prep ?? []).filter(p => p.name !== COINS_PREP_NAME).map(p => p.until),
+    ]
         .flat()
         .some(predicateReadsBank);
 
@@ -476,6 +575,8 @@ export interface LegRun {
     stops: StopCondition[];
     /** The bank as the route knows it at the run's start (RouteDeps.bank, moved on by each run's bankDelta); null unknown. */
     bank: ReadonlyMap<string, number> | null;
+    /** `PlanView.purse` of the leg (a prep's is its leg's). */
+    purse: PlanView['purse'];
     /** RunPlanOptions.handover: the run's own `until`, when the route has more to run after it. */
     handover?: Predicate;
 }
@@ -954,7 +1055,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         lastSeen = s.tick;
         return s;
     };
-    const readView = () => routeView(readState(), bank);
+    /** The purse of the leg being played (pursePlanned), as its start had it. */
+    let purse: PlanView['purse'] = { need: 0, keep: 0 };
+    const readView = () => routeView(readState(), bank, purse);
     const first = readView();
     const startTick = first.state.tick;
     const xpBefore = Object.fromEntries(first.state.skills.map(k => [k.name, k.experience]));
@@ -1036,7 +1139,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             }
             // what is needed at all is read once; whether it is there by now, each time
             if (why !== null) {
-                now ??= { view: readView(), coins: hasItsCoins(open, leg, readView()) };
+                now ??= holdings(open, leg, readView());
                 why = waitsFor(leg, earlier, legSources, now);
             }
             if (why !== null) return { for: earlier.name, why };
@@ -1285,6 +1388,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 ...(xpRate ? [{ kind: 'halt' as const, why: () => xpRate.wrong() }] : []),
             ],
             bank: bankStale ? null : bank,
+            purse,
             ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
                 !deps.shadow && { handover: spec.until }),
         };
@@ -1357,7 +1461,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             met = decide(p, view);
         }
         if (met === undefined && deps.oldBank) {
-            met = decide(p, routeView(view.state, deps.oldBank));
+            met = decide(p, routeView(view.state, deps.oldBank, purse));
             if (met !== undefined) warnings.push(`${what}: judged by an old bank record: ${unreadWhy ?? NO_OPEN}`);
         }
         if (met !== undefined) return { met, view };
@@ -1442,6 +1546,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             rows.push(skippedRow(leg, UNTIL_MET));
             return null;
         }
+        purse = pursePlanned(pending, leg, start.view);
         // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
         if (deps.shadow && legsRun > 0)
             return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
@@ -1456,53 +1561,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
 
         for (const prep of leg.prep ?? []) {
-            const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
-            const before = await judge(leg.name, prep.until, untilPrep);
-            if ('stop' in before) return before.stop;
-            if (before.met) {
-                const row = `${leg.name}/${prep.name}`;
-                if (records.get(row)?.phase === UNTIL_UNMET) await setRecord(row, null);
-                continue;
-            }
-            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const lr = prepare(prep, leg.name);
-            if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            const prev = records.get(rowName(lr));
-            const { r, failure, unjudged } = await run(lr, index);
-            const what = `prep "${prep.name}"`;
-            // out of work short of its until is the same finding as done short of it, unless the until is unjudged
-            if (r.status !== 'done' && !(r.ranOut && !unjudged))
-                return (
-                    repeated(lr, r, failure, unjudged) ??
-                    result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
-                );
-            const end = await judge(leg.name, prep.until, untilPrep);
-            if ('stop' in end) return end.stop;
-            if (!end.met) {
-                if (capped(lr, r)) {
-                    // a cap is no failure: the record stays as it was (noteEnd cleared it as done)
-                    if (prev) await setRecord(rowName(lr), prev);
-                    return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
-                }
-                const rec = await noteUnmet(lr, r, prev, readView());
-                const why = `${r.reason}; ${rec.unmet!.detail}`;
-                if (repeatsOut(rec))
-                    return result(
-                        'repeat-failure',
-                        r.status,
-                        leg.name,
-                        repeatReason(rec, `${rec.phase}: ${why}`),
-                        r.code,
-                    );
-                const ended = r.ranOut ? 'ran out of work' : 'ended done';
-                return result(
-                    'prep-failed',
-                    r.status === 'done' ? 'failed' : r.status,
-                    leg.name,
-                    `${what} ${ended} with its until unmet: ${why}`,
-                    r.code,
-                );
-            }
+            const stop = await playPrep(leg, prep, index);
+            if (stop) return stop;
         }
 
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
@@ -1511,6 +1571,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         let ran = await run(lr, index);
         for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
             if (book && (book.count >= ROUTE_DEATHS || book.refuses(leg.name))) break;
+            // the death took the pack's coins: asked again where the bot woke
+            const poor = leg.prep?.find(p => p.name === COINS_PREP_NAME);
+            const stop = poor ? await playPrep(leg, poor, index) : null;
+            if (stop) return stop;
             const again = prepare(leg);
             if (typeof again === 'string') break;
             lr = again;
@@ -1540,6 +1604,52 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
         if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
         return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
+    }
+
+    /** Runs one prep of `leg` unless its `until` holds; null once it does, else the stop it ends in. */
+    async function playPrep(leg: Leg, prep: PrepLeg, index: number): Promise<RouteResult | null> {
+        const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
+        const before = await judge(leg.name, prep.until, untilPrep);
+        if ('stop' in before) return before.stop;
+        if (before.met) {
+            const row = `${leg.name}/${prep.name}`;
+            if (records.get(row)?.phase === UNTIL_UNMET) await setRecord(row, null);
+            return null;
+        }
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        const lr = prepare(prep, leg.name);
+        if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+        const prev = records.get(rowName(lr));
+        const { r, failure, unjudged } = await run(lr, index);
+        const what = `prep "${prep.name}"`;
+        // out of work short of its until is the same finding as done short of it, unless the until is unjudged
+        if (r.status !== 'done' && !(r.ranOut && !unjudged))
+            return (
+                repeated(lr, r, failure, unjudged) ??
+                result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
+            );
+        const end = await judge(leg.name, prep.until, untilPrep);
+        if ('stop' in end) return end.stop;
+        if (!end.met) {
+            if (capped(lr, r)) {
+                // a cap is no failure: the record stays as it was (noteEnd cleared it as done)
+                if (prev) await setRecord(rowName(lr), prev);
+                return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
+            }
+            const rec = await noteUnmet(lr, r, prev, readView());
+            const why = `${r.reason}; ${rec.unmet!.detail}`;
+            if (repeatsOut(rec))
+                return result('repeat-failure', r.status, leg.name, repeatReason(rec, `${rec.phase}: ${why}`), r.code);
+            const ended = r.ranOut ? 'ran out of work' : 'ended done';
+            return result(
+                'prep-failed',
+                r.status === 'done' ? 'failed' : r.status,
+                leg.name,
+                `${what} ${ended} with its until unmet: ${why}`,
+                r.code,
+            );
+        }
+        return null;
     }
 
     /** The stop for an account that has lost its Iron Man status, else null. */
@@ -1797,6 +1907,8 @@ export function routeWarnings(
             out.push(`requires-collision: ${where}: ${errMessage(e)}`);
         }
         for (const w of planWarnings(def, source)) out.push(`${where}: ${w}`);
+        // on every leg that pays, and the bread it buys is no supply
+        if (spec.name === COINS_PREP_NAME) return;
         for (const p of def.phases) {
             if (p.task.name !== 'shop') continue;
             const buys =

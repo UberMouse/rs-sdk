@@ -68,6 +68,8 @@ export interface RunPlanOptions {
     bank?: ReadonlyMap<string, number>;
     /** Where what the phases' `pace` measured is kept over a restart; without it each run starts anew. */
     pace?: PaceStore;
+    /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
+    purse?: PlanView['purse'];
     /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
     shelves?: ShelfMemory;
     /** The thefts the process knows of (theft-memory.ts), read the same way. */
