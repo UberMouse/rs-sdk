@@ -211,9 +211,13 @@ const stocked = all(
         did('supplies').some,
         all(
             any(boots, coins.ge(12)),
-            any(all(gotAlco, any(gotUnf, 'Vial of water')), coins.ge(20)),
+            any(
+                all(any(gotAlco, all(any(chunks.some, 'Pineapple'), 'Vodka')), any(gotUnf, 'Vial of water')),
+                coins.ge(20),
+            ),
             any(gotAlco, chunks.some, 'Knife'),
-            any(gotDried, logs.ge(1)),
+            // the last log may be the fire already
+            any(gotDried, logs.ge(1), all(plateau, fireNear)),
         ),
     ),
 );
