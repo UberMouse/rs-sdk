@@ -5,6 +5,7 @@ import {
     converse,
     MAX_CLICKS,
     PAGE_STALL_LIMIT,
+    CHOICE_REOPEN_TICKS,
     REOPEN_GRACE_TICKS,
     startTalk,
     TALK_OPEN_TICKS,
@@ -122,6 +123,23 @@ describe('converse', () => {
         const r = await runOp(states, ctx => converse(ctx, [], { answered: 0 }));
         expect(r.result).toEqual({ ok: true, answered: 0 });
         expect(clickIndexes(r.sends)).toHaveLength(2);
+    });
+
+    test('with a choice left, a dialog closed longer than the grace is waited for (Harold drinking his ale)', async () => {
+        for (const gap of [REOPEN_GRACE_TICKS, REOPEN_GRACE_TICKS + 1, CHOICE_REOPEN_TICKS]) {
+            const states = [page(0, 0), page(0, 1)].concat(
+                Array.from({ length: gap }, (_, i) => closed(2 + i)),
+                [
+                    base
+                        .tick(2 + gap)
+                        .dialog({ text: 'menu', options: ['Where were you?', 'Would you like to gamble?'] })
+                        .build(),
+                    closed(3 + gap),
+                ],
+            );
+            const r = await runOp(states, ctx => converse(ctx, [/gamble/], { answered: 0 }));
+            expect(r.result).toEqual({ ok: true, answered: 1 });
+        }
     });
 
     test('a dialog that stays closed REOPEN_GRACE_TICKS ends the conversation at that tick', async () => {
