@@ -52,3 +52,36 @@ unless a line carries a run tag.
 - A trade with a Razmire who looks cured can fail to open, three tries in a row [v 2026-12-23 mortton5 local]. By
   `razmire_keelgan.rs2` he turns back when the player's own dose has worn off; not confirmed as the cause of that run.
 - Paste is 31 coins and rises about 1.2 a unit bought; one comes back in 10 ticks. Planks 1, bricks 21.
+
+## Shades and pyres after the quest
+
+[server data 2026-12-23] (`mortton_pyre.rs2`, `mortton_shades.rs2`, `mortton_catacombs.rs2`, `quest_mortton.enum`); no run has
+burned more than the quest's one. XP is at the 25x rate.
+
+| Shade | Spawns | HP | Defence | Respawn (ticks) | Pyre logs it takes | Prayer XP, before the log's bonus |
+|---|---|---|---|---|---|---|
+| Loar | 25, the streets | 38 | 26 | 35 | any | 625 |
+| Phrin | 12, the lair | 56 | 42 | 50 | any | 937.5 |
+| Riyl | 16, the lair | 76 | 60 | 50 | willow or better | 1,312.5 |
+| Asyn | 29, the lair | 90 | 70 | 50 | yew or better | 1,750 |
+| Fiyr | 8, the lair | 110 | 85 | 50 | magic | 2,250 |
+
+| Pyre logs | Firemaking level | Sacred oil doses | Firemaking XP, oiling included | Prayer bonus |
+|---|---|---|---|---|
+| Logs | 5 | 2 | 1,750 | 0 |
+| Oak | 20 | 2 | 2,250 | 200 |
+| Willow | 35 | 3 | 3,500 | 212.5 |
+| Maple | 50 | 3 | 5,375 | 225 |
+| Yew | 65 | 4 | 7,875 | 237.5 |
+| Magic | 80 | 4 | 11,612.5 | 250 |
+
+- Remains on logs too poor for them pay nothing, and both are lost.
+- There are 24 pyres, and only the player who laid a pyre can use it.
+- The lair opens once one pyre has been lit and Razmire told of it, with any shade key held; the key is not used up. Inside, the steel,
+  black and silver doors each need a key of that tier or better. Chests use their key up.
+- A pyre gives a key or coins. Keys: Loar 79% bronze; Phrin 66.5% steel, 12.5% bronze; Riyl 66.5% black, 12.5% steel; Asyn 50.8% silver,
+  28.2% black; Fiyr 79% silver.
+- The lair is single combat. Protect from Melee blocks every shade. One that stops fighting turns back into a Shadow at full HP.
+- No Slayer master assigns shades.
+- Dipping one Olive oil(3) takes 81 sanctity, and the altar must hold 300. Razmire stocks 150, one back per 10 ticks, from 26 coins.
+- Mort'ton has no bank: Canifis is 206-209 run ticks away (collision map).
