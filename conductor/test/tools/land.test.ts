@@ -379,14 +379,52 @@ const git = gitIn('${home}'); console.log(takeCheckout(git, 'main').path, takeCh
         const odd = join(box, 'file');
         writeFileSync(odd, '');
         expect(toolWith({ RS_CHECK_POOL: odd }, 'check.ts', 'packages')).toMatchObject({ code: 2 });
+        // a folder with something in it that check.ts did not make: a wrong RS_CHECK_POOL
+        const foreign = join(box, 'foreign');
+        mkdirSync(join(foreign, '1'), { recursive: true });
+        writeFileSync(join(foreign, '1/work'), '');
+        const refused = toolWith({ RS_CHECK_POOL: foreign }, 'check.ts', 'packages');
+        expect(refused).toMatchObject({ code: 2 });
+        expect(refused.said).toContain('is not the folder check.ts made');
+        expect(existsSync(join(foreign, '1/work'))).toBe(true);
         // an install that was cut short left no stamp
         rmSync(join(pool(1), 'node_modules/.installed-for'));
         expect(installed()).toBe('new');
+
+        // the same lockfile in another folder is another install, and packages without a lockfile go
+        git('checkout', '-q', 'packages');
+        mkdirSync(join(home, 'server/webclient'), { recursive: true });
+        for (const f of ['package.json', 'bun.lock', 'dep']) git('mv', f, `server/webclient/${f}`);
+        git('commit', '-qm', 'moved');
+        git('checkout', '-q', 'main');
+        const { path, release } = takeCheckout(git, 'packages');
+        release();
+        expect(existsSync(join(path, 'server/webclient/node_modules/dep'))).toBe(true);
+        expect(existsSync(join(path, 'node_modules/dep'))).toBe(false);
     }, 20_000);
 });
 
 const land = (ref: string) => tool('land.ts', ref, ...VERDICT, '--check');
 const lines = (said: string) => said.trim().split('\n').length;
+
+/** A landing with --check whose merge takes three seconds to test, given back as that check is on. */
+async function slowLanding(name: string) {
+    // slow only once merged: beside the file of the first landing
+    const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
+test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
+    const hash = commit(name, `conductor/test/lib/${name}.test.ts`, slow);
+    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const script = join(REPO_ROOT, 'conductor/tools/land.ts');
+    const run = Bun.spawn([process.execPath, script, name, ...VERDICT, '--check'], {
+        cwd: home,
+        env: { ...env, RS_ONETEST_HELD: '1' },
+        stdout: 'pipe',
+        stderr: 'pipe',
+    });
+    for (let i = 0; i < 200 && parentsIn(pool(1))[1] !== hash; i++) await Bun.sleep(50);
+    expect(parentsIn(pool(1))[1]).toBe(hash);
+    return { hash, run };
+}
 
 describe('land.ts --check', () => {
     test('checks the commit and its merge, lands that merge, and says so in one line', () => {
@@ -429,27 +467,45 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
         expect(next()).toBe(before);
     }, 30_000);
 
-    test('when next moves during the check, it lands and says that the merge was not checked', async () => {
-        // slow only once merged: beside the file of the landing before
-        const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
-test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
-        const hash = commit('late', 'conductor/test/lib/late.test.ts', slow);
+    test('a second landing waits for the first, which lands as it was checked', async () => {
+        const { hash, run } = await slowLanding('late');
         const other = commit('other', 'conductor/lib/other.ts', 'export {};\n');
-        const { RS_CHECKS_DIR: _, ...env } = process.env;
-        const script = join(REPO_ROOT, 'conductor/tools/land.ts');
-        const run = Bun.spawn([process.execPath, script, 'late', ...VERDICT, '--check'], {
-            cwd: home,
-            env: { ...env, RS_ONETEST_HELD: '1' },
-            stdout: 'pipe',
-        });
-        for (let i = 0; i < 200 && parentsIn(pool(1))[1] !== hash; i++) await Bun.sleep(50);
         expect(tool('land.ts', other, ...VERDICT, '--unchecked', 'x').code).toBe(0);
-        const moved = next();
-        const said = await new Response(run.stdout).text();
         expect(await run.exited).toBe(0);
-        expect(lines(said)).toBe(1);
-        expect(said).toContain('NOT checked as merged, next moved meanwhile');
-        expect(git('rev-parse', 'next^1', 'next^2').split('\n')).toEqual([moved, hash]);
-        expect(note().checked).toBeNull();
+        expect(await new Response(run.stdout).text()).toContain('checked as merged, passed');
+        expect(git('rev-parse', 'next^2', 'next^1^2').split('\n')).toEqual([other, hash]);
     }, 30_000);
+
+    test('next moved by hand, or its worktree put on something else, during the check: refused, and lands when called again', async () => {
+        const there = gitIn(nextTree);
+        const byHand: [string, () => void, () => void, string][] = [
+            ['moved', () => there('commit', '-q', '--allow-empty', '-m', 'by hand'), () => {}, 'call this again'],
+            ['off', () => there('checkout', '-q', '--detach'), () => there('checkout', '-q', 'next'), 'no longer on'],
+        ];
+        for (const [name, act, undo, said] of byHand) {
+            const { hash, run } = await slowLanding(name);
+            act();
+            const held = next();
+            expect(await run.exited).toBe(2);
+            expect(await new Response(run.stderr).text()).toContain(said);
+            expect(next()).toBe(held);
+            undo();
+            expect(land(name)).toMatchObject({ code: 0 });
+            expect(git('rev-parse', 'next^2')).toBe(hash);
+        }
+    }, 60_000);
+
+    test('a next that is red in types stays red for a branch that changes no typed file', () => {
+        const hash = commit('untyped', 'conductor/tools/typecheck.ts', failing('TS9'));
+        expect(tool('land.ts', hash, ...VERDICT, '--unchecked', 'x').code).toBe(0);
+        expect(tool('check.ts', next()).said).toContain('FAILED: types');
+        git('checkout', '-q', '-b', 'script', 'next');
+        write('conductor/x.sh', 'true\n');
+        git('add', '-A');
+        git('commit', '-qm', 'script');
+        const run = tool('check.ts', 'HEAD');
+        git('checkout', '-q', 'main');
+        expect(run).toMatchObject({ code: 1 });
+        expect(run.said).toContain('FAILED: types');
+    }, 20_000);
 });

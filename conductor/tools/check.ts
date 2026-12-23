@@ -192,6 +192,18 @@ function findBase(subject: Subject, records: readonly CheckRecord[]): Base {
         onTrunk ? records.filter(r => r.grounded) : records,
         onTrunk ? (ancestors[0] ?? from) : fork,
     );
+    const stopped = fork && !onTrunk && !base.checked && records.find(r => r.commits.includes(fork) && stoppedEarly(r));
+    if (stopped) {
+        // `next` is red there and its tests were not run: all it took in since its last whole check is looked at too
+        const before = lines(git('rev-list', '--first-parent', '-n', '100', fork)).slice(1);
+        const sound = chooseBase(
+            before,
+            records.filter(r => r.grounded),
+            fork,
+        );
+        const red = CODE_STEPS.filter(s => sound.carriedCode.includes(s) || stopped.code[s]?.ok === false);
+        return { ...sound, carriedCode: red, whole: !sound.checked, counts: true };
+    }
     return { ...base, whole: onTrunk && !base.checked, counts: true };
 }
 

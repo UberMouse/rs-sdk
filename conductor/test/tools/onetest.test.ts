@@ -108,8 +108,9 @@ describe('onetest.sh', () => {
 
     test('inside the queue or a build slot it runs at once, the queue held or not', async () => {
         const held = await holder();
+        // the command is told that it has its turn, or a check.ts in a build slot would queue itself for ever
         for (const inside of ['RS_ONETEST_HELD', 'KX_BUILD_SLOT_HELD'])
-            expect(await queue('inner', 'exit 4', { [inside]: '1' }).exited).toBe(4);
+            expect(await queue('inner', 'exit $((RS_ONETEST_HELD + 3))', { [inside]: '1' }).exited).toBe(4);
         held.go();
         expect(await held.run.exited).toBe(0);
     });

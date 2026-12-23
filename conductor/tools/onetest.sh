@@ -8,7 +8,8 @@
 # All that the command starts may take ONETEST_MEMORY together (a systemd size, `none` for no limit): over it the kernel
 # kills the biggest of its processes. No limit where systemd-run does not work.
 label=$1; shift
-if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then exec "$@"; fi
+# Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
+if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
 dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}
 queue="$dir/onetest.queue"; mkdir -p "$queue"
 exec 9>>"$dir/onetest.lock" 8>>"$dir/onetest2.lock"

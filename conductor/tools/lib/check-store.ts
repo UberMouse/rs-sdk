@@ -95,13 +95,13 @@ export function writeWhole(file: string, value: unknown): void {
 
 /**
  * Runs `change` while no other process is in here: read and write of a record belong together. The lock is SQLite's, so
- * a process that dies lets go of it.
+ * a process that dies lets go of it. `name` is another lock beside that of the records, `waitMs` how long to wait for it.
  */
-export function locked<T>(dir: string, change: () => T): T {
+export function locked<T>(dir: string, change: () => T, name = 'lock', waitMs = 60_000): T {
     mkdirSync(dir, { recursive: true });
-    const lock = new Database(join(dir, 'lock.sqlite'));
+    const lock = new Database(join(dir, `${name}.sqlite`));
     try {
-        lock.run('PRAGMA busy_timeout = 60000');
+        lock.run(`PRAGMA busy_timeout = ${waitMs}`);
         lock.run('BEGIN EXCLUSIVE');
         return change();
     } finally {
