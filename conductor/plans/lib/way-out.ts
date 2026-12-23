@@ -3,6 +3,7 @@
 import type { PlanView } from '@conductor/lib/plan';
 import { coinsMissing, WAY_OUT_PREP_NAME } from '@conductor/lib/purse';
 import type { Leg, PrepLeg } from '@conductor/lib/route';
+import { leastFood } from '@conductor/lib/food';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { EXCALIBUR } from '@conductor/plans/lib/named';
 import { inZanaris } from '@conductor/lib/slayer/rules';
@@ -74,7 +75,18 @@ export const DEAD_ENDS = ['arena-ring', 'arena-cell', 'chalice-room'] as const s
 export const stranded = (v: PlanView): Stranded | undefined =>
     (Object.keys(PLACES) as Stranded[]).find(place => PLACES[place](v));
 
-/** Where a leg's own plan goes on from, or finds its own way out. */
+const surface = (v: PlanView) => v.z < 4000;
+const worn = (v: PlanView) => v.state.equipment;
+const fed = (v: PlanView) => v.inv(leastFood()) > 0;
+/** Out for the White berries, or home with them: all that is worn is the staff the trip leaves on. */
+const onBerryTrip = (v: PlanView) =>
+    v.inv('White berries') > 0 || (v.worn('Staff of air') > 0 && worn(v).length === 1 && fed(v));
+const dramen = (v: PlanView) => v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0;
+
+/**
+ * Where a leg's own plan goes on from, or finds its own way out. A leg cut off comes first again, so its own trip through such a
+ * place belongs here; the kit it goes with tells it from another leg's bot, which has to come out.
+ */
 export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
     'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000),
     crafting80: (at, v) => at === 'karamja' && onKaramja(v),
@@ -90,18 +102,26 @@ export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
     'plague-city': (at, v) => begun(v, 'elena') && at === 'west-ardougne',
     // with the price in the pack: short of it the bank comes first
     'buy-dragon-dagger': (at, v) =>
-        (at === 'entrana-dungeon' && v.questDone('zanaris')) ||
+        (v.questDone('zanaris') && (at === 'entrana-dungeon' || (at === 'entrana' && !dramen(v)))) ||
         (at === 'zanaris-market' && (v.coins >= MELEE_WEAPON.price || v.held(MELEE_WEAPON.name) > 0)),
     'troll-stronghold': at => at === 'trolls',
-    // the course and the pit under it, not the Edgeville dungeon
-    'agility-99': (at, v) => at === 'wilderness' && ((v.z > 3900 && v.z < 4000) || v.z > 10_300),
+    // the course and the pit under it, not the Edgeville dungeon; the way there and back with nothing worn and no runes, as it goes
+    'agility-99': (at, v) =>
+        at === 'wilderness' &&
+        ((v.z > 3900 && v.z < 4000) ||
+            v.z > 10_300 ||
+            (surface(v) && v.level('Agility') >= 52 && worn(v).length === 0 && v.inv('Law rune') === 0)),
     'merlins-crystal': (at, v) =>
-        // without the sword its prep banks first
+        // without the sword, so on the way to the altar's words, it comes out first: a new process reads its journal, which no
+        // task may in the Wilderness, and without it the plan would go for the words again
         at === 'wilderness' && v.held(EXCALIBUR) > 0 && box(v, 3205, 3255, 3520, 3620),
-    'bone-yard-prayer': (at, v) => at === 'wilderness' && box(v, 3200, 3300, 3700, 3800),
-    'herblore-to-slayer': at => at === 'trolls',
-    // on the way home from the berries; one still going there starts again from Edgeville
-    'herblore-99': (at, v) => at === 'trolls' || (at === 'wilderness' && v.inv('White berries') > 0),
+    'bone-yard-prayer': (at, v) =>
+        at === 'wilderness' && (box(v, 3200, 3300, 3700, 3800) || (surface(v) && worn(v).length === 0 && fed(v))),
+    'herblore-to-slayer': (at, v) => at === 'trolls' || (at === 'wilderness' && onBerryTrip(v)),
+    'herblore-99': (at, v) => at === 'trolls' || (at === 'wilderness' && onBerryTrip(v)),
+    // a law trip on its way from the ship to the altar; a body trip never comes here
+    'body-runecraft-99': (at, v) =>
+        at === 'entrana' && v.inv('Rune essence') > 0 && v.inv('Law talisman') > 0 && v.inv('Body talisman') === 0,
     // once it has begun: its first prep looks for a bank
     'slayer-99': (at, v) =>
         v.level('Slayer') > 1 &&

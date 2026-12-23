@@ -617,3 +617,68 @@ test('the way out leads from each closed-off place toward the mainland, a step a
         zanaris: [undefined, undefined],
     });
 });
+
+/** What the record of the bank kept between processes says (lib/bank-record.ts). */
+const BANKED = new Map([
+    ['Shark', 1_000],
+    ['Law rune', 2_000],
+    ['Dusty key', 1],
+]);
+const SKILLS = Object.values(viewOf(matrix.accounts()[0]!).state.skills).flatMap(s =>
+    s.name === 'Hitpoints' ? [] : [s.name],
+);
+const fed = (w: World) => w.inv('Swordfish', 12, { id: 373 });
+const one = (name: string, id: number, count = 1) => ({ id, name, count });
+const holds = (w: World, ...items: ReturnType<typeof one>[]) =>
+    items.reduce((all, { id, name, count }) => all.inv(name, count, { id }), w);
+const TALISMAN = one('Body talisman', 1446);
+const law = (w: World) => holds(w.skill('Runecraft', 60), one('Law talisman', 1458), one('Rune essence', 1436, 20));
+const berryRun = (w: World) => fed(w).skill('Prayer', 60).equipment({ name: 'Staff of air', id: 1381 });
+/** A leg cut off on its own trip through a closed-off place, and what it goes on with there; `not` is the same place without its kit. */
+const CUT_OFF: [leg: string, at: At, its: (w: World) => World, next: string, not: (w: World) => World][] = [
+    ['agility-99', [3010, 3700], w => fed(w).skill('Agility', 70), 'enter', w => runes(fed(w).skill('Agility', 70))],
+    ['agility-99', [3010, 3700], w => w.skill('Agility', 99), 'leave', fed],
+    [
+        'bone-yard-prayer',
+        [3150, 3600],
+        w => fed(w).skill('Hitpoints', 99),
+        'bones',
+        w => fed(w).equipment({ name: 'Rune scimitar', id: 1333 }),
+    ],
+    ['herblore-to-slayer', [3180, 3700], berryRun, 'berries', fed],
+    ['herblore-99', [3180, 3700], berryRun, 'berries', fed],
+    ['body-runecraft-99', [2850, 3370], law, 'law', w => holds(law(w), TALISMAN)],
+    ['buy-dragon-dagger', [2834, 3335], w => w.quests({ zanaris: 'done' }), 'dagger-staff', w => w],
+    [
+        'buy-dragon-dagger',
+        [2834, 3335],
+        w => w.quests({ zanaris: 'done' }),
+        'dagger-staff',
+        // staffs cut: Zanaris is a walk from the mainland
+        w => w.quests({ zanaris: 'done' }).inv('Dramen staff', 1, { id: 772 }),
+    ],
+];
+
+/** What the leg does first from there: a prep, or a phase of its plan. */
+const nextOf = (name: string, [x, z]: At, change: (w: World) => World) => {
+    const leg = def.legs.find(l => l.name === name)!;
+    const start = SKILLS.reduce((w, s) => w.skill(s, 1), world().player({ at: { x, z }, hp: 60, maxHp: 87 }));
+    const v = {
+        ...routeView(change(start).build(), BANKED),
+        runs: () => 0,
+        timesDone: () => 0,
+        lastDone: () => false,
+        lastFailed: () => false,
+    } as unknown as PlanView;
+    const prep = leg.prep!.find(p => p.name !== 'leg-coins' && !p.until(v));
+    return prep?.name ?? plans.get(leg)!.def.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
+};
+
+test('a leg cut off on its own trip through a closed-off place goes on there', () => {
+    expect(CUT_OFF.map(([leg, at, its]) => [leg, nextOf(leg, at, its)])).toEqual(
+        CUT_OFF.map(([leg, , , goesOn]) => [leg, goesOn]),
+    );
+    expect(CUT_OFF.map(([leg, at, , , not]) => [leg, nextOf(leg, at, not)])).toEqual(
+        CUT_OFF.map(([leg]) => [leg, 'way-out']),
+    );
+});
