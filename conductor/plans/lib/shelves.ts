@@ -71,17 +71,22 @@ type ShopIn = z.input<typeof shop.params>;
  * when that is not back to where the first shop is. Not for a purchase in the middle of a fight or of a timed step, nor from
  * a place the bot does not get back into.
  */
-export function shopping(params: ShopIn | ((v: PlanView) => ShopIn), opts: PhaseOptions = {}, onward?: At): Phase {
+export function shopping(
+    params: ShopIn | ((v: PlanView) => ShopIn),
+    opts: PhaseOptions = {},
+    onward?: At | ((v: PlanView) => At),
+): Phase {
+    const look = (v: PlanView) => lookOf(v, typeof onward === 'function' ? onward(v) : onward);
     const wanted = (v: PlanView) => (typeof params === 'function' ? params(v) : params);
     // asked for the run, and again for how it ended, with the same view: the walks are looked up once
     const chosen = new WeakMap<PlanView, Visit>();
     const counter = (v: PlanView): Visit => {
-        const now = chosen.get(v) ?? counterFor(wanted(v) as Visit, lookOf(v, onward));
+        const now = chosen.get(v) ?? counterFor(wanted(v) as Visit, look(v));
         chosen.set(v, now);
         return now;
     };
     const left = (gone: readonly string[], v: PlanView): boolean =>
-        gone.length > 0 && shopLeft(wanted(v) as Visit, counter(v), gone, lookOf(v, onward));
+        gone.length > 0 && shopLeft(wanted(v) as Visit, counter(v), gone, look(v));
     /**
      * A trip to a second shop that came to nothing for another reason (no way there, no keeper, players overfilled the shelf): the
      * plan is where it was at the first one. Not what keeps the account its status, which is the plan's to hear.

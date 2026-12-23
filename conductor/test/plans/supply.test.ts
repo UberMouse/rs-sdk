@@ -67,12 +67,19 @@ describe('the plans at an empty shelf', () => {
         });
     });
 
-    test("Plague City's Buckets: what one store is short of is asked for on the way to Funch", () => {
-        const kit = { Coins: 1_000, Rope: 1, 'Bucket of milk': 1, 'Chocolate dust': 1, 'Snape grass': 1 };
+    test("Plague City's Buckets: what one store is short of is asked for on the way to what is fetched next", () => {
+        const kit = { Coins: 1_000, Rope: 1, 'Bucket of milk': 1, 'Chocolate dust': 1 };
         const runs = { fetch: 1 };
         expect(next(plagueKit, kit, runs)).toMatchObject({ name: 'buckets', at: { x: 3218 }, buy: [{ count: 4 }] });
         const bare = [bareLine('Shop keeper', 'Bucket', { x: 3218, z: 3413 })];
-        const second = next(plagueKit, { ...kit, Bucket: 2 }, { ...runs, buckets: 1 }, bare);
-        expect(second).toMatchObject({ name: 'buckets', npc: 'Arhein', buy: [{ count: 2 }] });
+        const again = { ...runs, buckets: 1 };
+        // to the Snape grass by Falador, to Funch by Catherby
+        expect(next(plagueKit, { ...kit, Bucket: 2 }, again, bare)).toMatchObject({
+            name: 'buckets',
+            at: { x: 2957 },
+            buy: [{ count: 2 }],
+        });
+        const { 'Chocolate dust': _, ...noDust } = kit;
+        expect(next(plagueKit, { ...noDust, Bucket: 2 }, again, bare)).toMatchObject({ npc: 'Arhein' });
     });
 });

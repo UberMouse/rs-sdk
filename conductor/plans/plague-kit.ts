@@ -35,6 +35,7 @@ export const PICK_GRASS = {
     maxWaitTicks: 225,
     ignoreAttackers: true,
 };
+const AEMAD = { x: 2614, z: 3293 };
 const funch = { x: 2493, z: 3488, level: 1 };
 const coins = (v: PlanView) => v.coins >= 200;
 
@@ -82,7 +83,7 @@ export default definePlan({
                 onFail: 'retry',
                 maxFails: 3,
             },
-            funch,
+            v => (groceriesShort(v) ? funch : owned(v, 'Rope') < 1 ? AEMAD : PICK_GRASS.area),
         ),
         shopping(
             v => ({
@@ -99,7 +100,7 @@ export default definePlan({
             },
         ),
         shopping(
-            { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Rope', count: 1 }] },
+            { npc: 'Aemad', at: AEMAD, buy: [{ item: 'Rope', count: 1 }] },
             { name: 'rope', when: v => coins(v) && owned(v, 'Rope') < 1 },
         ),
         phase(pickup, PICK_GRASS, { name: 'snape', when: v => short(v, GRASS) > 0 }),
