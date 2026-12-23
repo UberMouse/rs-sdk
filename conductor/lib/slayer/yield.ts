@@ -96,6 +96,26 @@ export const REROLL_TICKS = 130;
  */
 export const TURAEL_TASK = { ticks: 1010, xp: 8000 } as const;
 
+/** Ticks a kill takes among other players: the spawns are shared out evenly, each back `respawn` ticks after its kill of `ticks`. */
+export const sharedTicks = (ticks: number, spawns: { count: number; respawn: number }, players: number): number =>
+    Math.max(ticks, ((players + 1) * (ticks + spawns.respawn)) / spawns.count);
+
+/** The ticks of a task of `kills` of a row, its way and its by-products counted, with `players` others at its spawns. */
+export function sharedTaskTicks(
+    y: KindYield,
+    kills: number,
+    o: { spawns: { count: number; respawn: number }; players: number; prayerDone: boolean },
+): number {
+    const slower = sharedTicks(y.ticks, o.spawns, o.players) - y.ticks;
+    return y.overhead + kills * (netTicks(y, o.prayerDone) + slower);
+}
+
+/**
+ * What the crowd at a spot must cost beyond the break-even before a task is rerolled, or another spot taken, for a count alone: a crowd
+ * that comes and goes must not turn the bot round, and one that has gone when it arrives costs little.
+ */
+export const CROWD_MARGIN_TICKS = 300;
+
 export interface SkipVerdict {
     /** The task's kind and kills, as the figures below were computed for. */
     key: string;
