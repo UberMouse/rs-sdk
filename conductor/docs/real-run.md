@@ -105,7 +105,9 @@ What the run remembers and the server does not is in `conductor/runs/<name>/`: `
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
   Death rune; the Ardougne Baker had nothing at all. Under half stock a shop like Betty's asks six times the price (24 coins a
   rune, not 4), and the coins that go there are missing in a later leg: the Khali brew of Fight Arena could not be paid.
-- The Baker's east stall, which can be stolen from, stood full all the time.
+- The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
+  never open his shop, or he calls the guards (learnings/hazards.md). Gerrant in Port Sarim had full shelves.
+- **The knights are robbed by many.** In 14 to 16% of the looks every one in view was in a fight; that does not stop a theft.
 - The round trip is about 235 ms from here (the client socket's `rtt`), against the 215 ms the relay was set to. About 3 ticks in
   100 arrive more than 110 ms late, none of 1,700 more than 330 ms.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
