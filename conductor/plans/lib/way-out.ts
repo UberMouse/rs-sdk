@@ -22,6 +22,9 @@ export const DECKS = [
 ] as const;
 export const onDeck = (v: PlanView, [x0, x1, z0, z1]: (typeof DECKS)[number]['box']) => box(v, x0, x1, z0, z1, 1);
 
+/** Three floors of it (wiki/world/areas.ts); Rantz's cave is south of it. */
+const inBrimhavenDungeon = (v: PlanView) => box(v, 2624, 2767, 9408, 9599);
+
 const PLACES = {
     wilderness: v => isInWilderness(v.floor, v.x, v.z),
     deck: v => DECKS.some(d => onDeck(v, d.box)),
@@ -34,8 +37,7 @@ const PLACES = {
     karamja: v =>
         (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) ||
         box(v, 2690, 2880, 9450, 9660, 0) ||
-        // the Brimhaven Dungeon, three floors of it (wiki/world/areas.ts); Rantz's cave is south of it
-        box(v, 2624, 2767, 9408, 9599),
+        inBrimhavenDungeon(v),
     grail: v => box(v, 2600, 2850, 4601, 4800),
     // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>
@@ -92,7 +94,7 @@ const dramen = (v: PlanView) => v.held('Dramen staff') + (v.bank('Dramen staff')
  * place belongs here; the kit it goes with tells it from another leg's bot, which has to come out.
  */
 export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
-    'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000),
+    'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000) && !inBrimhavenDungeon(v),
     crafting80: (at, v) => at === 'karamja' && onKaramja(v),
     'waterfall-rush': (at, v) => at === 'falls' || (at === 'chalice-room' && !v.questDone('waterfall')),
     'fight-arena': at => at === 'arena-block' || at === 'arena-ring' || at === 'arena-cell',

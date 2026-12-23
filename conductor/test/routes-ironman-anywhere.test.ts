@@ -729,6 +729,14 @@ test('from all of the Brimhaven Dungeon any leg but a begun Slayer block comes o
         for (const leg of ['slayer-99', 'ghast-prayer', 'herblore-99', 'knight-coins'])
             expect([leg, outOf(leg, at, cast), outOf(leg, at, w => w)]).toEqual([leg, 'teleport-out', 'to-musa']);
     }
+    // the legs with a way of their own on Karamja have none in there; Jungle Potion's is in the other cave
+    for (const at of BRIMHAVEN)
+        for (const leg of ['jungle-potion', 'crafting80', 'holy-grail'])
+            expect([leg, outOf(leg, at, w => w.quests({ junglepotion: 'started', grail: 'started' }))]).toEqual([
+                leg,
+                'to-musa',
+            ]);
+    expect(outOf('jungle-potion', [2830, 9520], w => w)).toBe('stays');
     // Rantz's cave below it
     expect(stranded(viewAt(2640, 9390))).toBeUndefined();
     // what is given up for the fare is asked at the quay, where a pack with nothing to spare ends the plan
