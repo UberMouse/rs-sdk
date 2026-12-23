@@ -514,6 +514,30 @@ test('eadgars-ruse: with the Goutweed in the pack a restart without food goes to
     expect(next({ ...o, held: { ...held, Goutweed: 0 } })).toBe('supplies');
 });
 
+describe('eadgars-ruse: a restart does not go to the bank for what the plan has just used up', () => {
+    const TOOLS = { 'Pestle and mortar': 1, Tinderbox: 1, Swordfish: 4 };
+
+    test('the last log is the fire the thistle dries on', () => {
+        const held = { ...TOOLS, Knife: 1, Coins: 200, 'Unfinished potion': 1, 'Troll thistle': 1 };
+        const o = { held, journal: J.potionPlan, journalAge: 0, restarted: true };
+        expect(next({ ...o, ...PLATEAU, fire: true })).toBe('dry');
+        expect(next({ ...o, ...PLATEAU })).toBe('supplies');
+        // somebody's fire elsewhere dries nothing
+        expect(next({ ...o, ...SOUTH, fire: true })).toBe('supplies');
+    });
+
+    test('the coins are spent once the fruit, the vodka and the vial are bought', () => {
+        const bought = { Vodka: 1, 'Vial of water': 1, Coins: 5 };
+        const o = { journal: J.started, journalAge: 0, x: 2614, z: 3293, restarted: true };
+        const held = { ...TOOLS, 'Willow logs': 2, ...bought };
+        expect(next({ ...o, held: { ...held, 'Pineapple chunks': 1 } })).toBe('pete');
+        expect(next({ ...o, held: { ...held, Knife: 1, Pineapple: 1 } })).toBe('chunks');
+        // one of the three still to buy
+        for (const gone of ['Vodka', 'Vial of water'])
+            expect(next({ ...o, held: { ...held, 'Pineapple chunks': 1, [gone]: 0 } })).toBe('supplies');
+    });
+});
+
 // death_sherpa.rs2, after Death Plateau: the sale ends in "Was there anything else?" and the same menu.
 test('eadgars-ruse: Tenzing sells the boots and the talk ends', async () => {
     const MENU = [
