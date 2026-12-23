@@ -14,7 +14,7 @@ export const RESTOCK_CODE = 'restock';
 /** Logins are few: no wait is shorter. */
 export const RESTOCK_MIN_MS = 5 * 60_000;
 export const RESTOCK_MAX_MS = 15 * 60_000;
-/** The waits in a row for one leg or prep. A row begins anew once one brought that share of what was short: at that pace it gets there. */
+/** The waits in a row for one leg or prep. A row begins anew once one brought that share of all that was short together: at that pace it gets there. */
 export const RESTOCK_TRIES = 6;
 /** The waits in a row that brought nothing: somebody buys all that comes. Later runs of the leg only look, till one buys some. */
 export const RESTOCK_BARE = 2;
@@ -75,7 +75,7 @@ export interface RestockBook {
     playing(leg: string, as: string, tick: number): void;
     /** `leg` has ended by itself, however; nothing to a leg passed without being played. */
     ended(leg: string): void;
-    /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS, and a gain). */
+    /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS, and a gain after them). */
     seen(tick: number): void;
     /** The process ends for a reason of its own (a kill, a new login, the route's end): not one that took it or its client away. */
     said(): void;
@@ -137,7 +137,7 @@ interface Kept {
 /** So many processes in a row down in one leg, themselves or their client, and it goes last. */
 export const CRASHES = 3;
 /**
- * A leg played for this long that has gained something since it began (lib/gain-watch.ts), or is at a task that waits on purpose
+ * A leg played for this long that gains something after it (lib/gain-watch.ts), or is at a task that waits on purpose
  * (TaskDef.waits), is well under way: a crash after it is not one of those that keep the route on one spot. The way to the bank and
  * to the work takes up to some 660 ticks (lib/bank-record.ts), so a gain before that may be a teleport's XP, which each process
  * makes again; and three crashes this soon cost under 3,000 ticks, not 1% of a run. Without a gain it is not, however long it took.
@@ -148,17 +148,16 @@ const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
 const mayWait = (r: Row, limit?: number) =>
     r.bare < RESTOCK_BARE && r.tries < (limit ?? RESTOCK_TRIES) && r.all < (limit ?? RESTOCK_ALL);
 
-/** `was` with what the look after its last wait shows. */
+/**
+ * `was` with what the look after its last wait shows. The share is of all its lines together: by the best one alone three Eyes of
+ * newt kept a row going that lacked its Vials; by the worst, a line another stands in for (Vial, Vial of water) would end it.
+ */
 function after(was: Row, { lacks, bought = {} }: Look): Row {
     if (!was.items.length) return was;
-    const shares = was.items.map(item => {
-        const got = bought[item] ?? 0;
-        const short = lacks.filter(l => l.item.toLowerCase() === item).reduce((n, l) => n + l.short, 0);
-        return got === 0 ? 0 : got / (got + short);
-    });
-    const best = Math.max(...shares);
-    if (best >= 1 / RESTOCK_TRIES) return { ...was, tries: 0, bare: 0 };
-    return { ...was, bare: best > 0 ? 0 : was.bare + 1 };
+    const got = was.items.reduce((n, item) => n + (bought[item] ?? 0), 0);
+    if (got === 0) return { ...was, bare: was.bare + 1 };
+    const short = lacks.filter(l => was.items.includes(l.item.toLowerCase())).reduce((n, l) => n + l.short, 0);
+    return { ...was, bare: 0, ...(got / (got + short) >= 1 / RESTOCK_TRIES && { tries: 0 }) };
 }
 
 export const restocksPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'restocks.json');
@@ -203,8 +202,8 @@ export function restockBook(o: {
     };
     /** The tick the leg being played was begun at. */
     let begun = 0;
-    /** The last gain before it. */
-    let had: GainWatch['last'] = null;
+    /** The last gain when it had been played for UNDER_WAY_TICKS; undefined before. */
+    let had: GainWatch['last'] | undefined;
     if (kept.playing?.silent) {
         const { leg, as } = kept.playing;
         const was = kept.crashes[leg];
@@ -251,7 +250,7 @@ export function restockBook(o: {
         playing(leg, as, tick) {
             kept.playing = { leg, as, silent: true };
             begun = tick;
-            had = o.gains?.last ?? null;
+            had = undefined;
             keep();
         },
         ended(leg) {
@@ -262,6 +261,7 @@ export function restockBook(o: {
         },
         seen(tick) {
             if (!kept.playing?.silent || !o.gains || tick - begun < UNDER_WAY_TICKS) return;
+            if (had === undefined) had = o.gains.last;
             if (o.gains.last === had && !o.gains.waiting) return;
             delete kept.crashes[kept.playing.leg];
             kept.playing.silent = false;

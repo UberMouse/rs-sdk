@@ -88,6 +88,51 @@ describe('the waits for a sold-out shelf', () => {
         expect(p.start().wait('magic', other)).toBe(1);
     });
 
+    describe('for several lines', () => {
+        /** The public run's order for the goutweed potions, 2026-12-23. */
+        const SHORT = { 'Vial of water': 24, 'Eye of newt': 12, Vial: 14 };
+        type Lot = Partial<Record<keyof typeof SHORT, number>>;
+        /** The waits of looks that find `short` less what each brought. */
+        const rows = (looks: Lot[]) => {
+            const p = processes();
+            const left: Record<string, number> = { ...SHORT };
+            return looks.map(got => {
+                for (const [item, count] of Object.entries(got)) left[item]! -= count;
+                const lacks = Object.entries(left).flatMap(([item, count]) =>
+                    count > 0 ? [{ ...line(count, 30), item }] : [],
+                );
+                const bought = Object.fromEntries(
+                    Object.entries(got).map(([item, count]) => [item.toLowerCase(), count]),
+                );
+                return p.start().wait('herblore', { leg: 'herblore', lacks, bought });
+            });
+        };
+
+        test('a share of one that brings little of all together begins no new row', () => {
+            const water = { 'Vial of water': 1 };
+            expect(rows([{}, {}, water, {}, { 'Eye of newt': 3, Vial: 1 }, water, water])).toEqual([
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                null,
+            ]);
+        });
+
+        test('one bought in full with nothing of the others ends within the row', () => {
+            // 12 of 50 are over a sixth, once: then two that bring nothing
+            expect(rows([{}, { 'Eye of newt': 12 }, {}, {}])).toEqual([1, 1, 2, null]);
+            expect(rows([{}, { 'Eye of newt': 6 }, { 'Eye of newt': 6 }, {}, {}])).toEqual([1, 2, 3, 4, null]);
+        });
+
+        test('a sixth of each every time goes on', () => {
+            const sixth = { 'Vial of water': 4, 'Eye of newt': 2, Vial: 3 };
+            expect(rows([{}, sixth, sixth, sixth, sixth])).toEqual([1, 1, 1, 1, 1]);
+        });
+    });
+
     test('are bounded in all, whatever they bring, until the leg is done', () => {
         const p = processes();
         const all = waits(
@@ -138,19 +183,24 @@ describe('the waits for a sold-out shelf', () => {
 });
 
 const XP = { gain: 'xp', what: '+1' } as const;
-/** A process that gained something before, begins it at tick 500 and sees `ticks` of it, in which it does `what`. */
+/**
+ * A process that gained something before, begins it at tick 500 and sees `ticks` of it, in which it does `what`: gains something
+ * before its first UNDER_WAY_TICKS are over, or after them too, or waits on purpose.
+ */
 const downIn = (
     p: ReturnType<typeof processes>,
     ticks = 1,
     leg = 'wood',
     as = 'a',
-    what: 'gain' | 'wait' | null = null,
+    what: 'early' | 'gain' | 'wait' | null = null,
 ) => {
     const gains: Gains = { last: { ...XP }, waiting: false };
     const book = p.start(gains);
     book.playing(leg, as, 500);
-    if (what === 'gain') gains.last = { ...XP };
+    if (what === 'early' || what === 'gain') gains.last = { ...XP };
     gains.waiting = what === 'wait';
+    book.seen(500 + Math.min(ticks, UNDER_WAY_TICKS));
+    if (what === 'gain') gains.last = { ...XP };
     book.seen(500 + ticks);
     return book;
 };
@@ -160,8 +210,8 @@ describe('a leg that takes its process down', () => {
     test('is last after so many in a row, counted once each, and not with another plan', () => {
         const p = processes();
         for (let i = 1; i < CRASHES; i++) {
-            // a gain so soon may be a teleport's
-            downIn(p, UNDER_WAY_TICKS - 1, 'wood', 'a', 'gain');
+            // a gain so soon may be a teleport's, however long it is played after it
+            downIn(p, i * UNDER_WAY_TICKS - 1, 'wood', 'a', 'early');
             // processes that end before they play a leg add nothing
             for (let j = 0; j < CRASHES; j++) expect(lastNow(p)).toBe(false);
         }
@@ -178,7 +228,7 @@ describe('a leg that takes its process down', () => {
 
     test('starts anew once well under way, by a gain or at a wait on purpose, or ended by itself; an end that is said is none', () => {
         for (const clears of [
-            (p: ReturnType<typeof processes>) => downIn(p, UNDER_WAY_TICKS, 'wood', 'a', 'gain'),
+            (p: ReturnType<typeof processes>) => downIn(p, UNDER_WAY_TICKS + 1, 'wood', 'a', 'gain'),
             (p: ReturnType<typeof processes>) => downIn(p, UNDER_WAY_TICKS, 'wood', 'a', 'wait'),
             (p: ReturnType<typeof processes>) => downIn(p).ended('wood'),
         ]) {

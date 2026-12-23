@@ -1179,16 +1179,19 @@ describe('a new process after one that was cut off', () => {
 
     describe('that went down without a word in the same leg', () => {
         const four = [WOOD, AGILITY, THIEF, leg('mine', 'Mining')];
-        /** Goes down as it plays `wood`, after so many ticks of it, with a gain in them or not. */
-        const down = async (p: ReturnType<typeof processes>, ticks = 50, setup: Setup = {}, gained = false) => {
+        /** Goes down as it plays `wood`, after so many ticks of it, with a gain at one of them or none. */
+        const down = async (p: ReturnType<typeof processes>, ticks = 50, setup: Setup = {}, gainAt = Infinity) => {
             const watch: Pick<GainWatch, 'last' | 'waiting'> = { last: null, waiting: false };
             const book = p.book(watch);
             const ran: string[] = [];
             const onRun = (name: string) => {
                 ran.push(name);
                 if (name !== 'wood') return;
-                if (gained) watch.last = { gain: 'xp', what: '+1' };
-                book.seen(100 + 50 * (ran.length - 1) + ticks);
+                const from = 100 + 50 * (ran.length - 1);
+                for (let t = 50; t <= ticks; t += 50) {
+                    if (t === gainAt) watch.last = { gain: 'xp', what: '+1' };
+                    book.seen(from + t);
+                }
                 throw new Error('down');
             };
             const over = { ...setup.over, goOn: { restocks: book } };
@@ -1275,16 +1278,16 @@ describe('a new process after one that was cut off', () => {
 
         test('one well under way starts the count again', async () => {
             const p = processes();
-            for (const ticks of [50, 50, 1_000, 50, 50]) expect(await down(p, ticks, {}, true)).toEqual(['wood']);
+            for (const ticks of [50, 50, 1_100, 50, 50]) expect(await down(p, ticks, {}, 1_050)).toEqual(['wood']);
             expect((await p.start(four)).ran[0]).toBe('wood');
             p.clean();
         });
 
-        test('three times after hours without a gain: it goes last; with gains between it keeps its place', async () => {
-            for (const gained of [false, true]) {
+        test('three times after hours without a gain but on its way: it goes last; with one later it keeps its place', async () => {
+            for (const gainAt of [Infinity, 200, 1_000, 1_100, 15_000]) {
                 const p = processes();
-                for (let i = 0; i < 3; i++) expect(await down(p, 20_000, {}, gained)).toEqual(['wood']);
-                expect((await p.start(four)).ran[0]).toBe(gained ? 'wood' : 'agility');
+                for (let i = 0; i < 3; i++) expect(await down(p, 20_000, {}, gainAt)).toEqual(['wood']);
+                expect((await p.start(four)).ran[0]).toBe(gainAt > 1_000 && gainAt < Infinity ? 'wood' : 'agility');
                 p.clean();
             }
         });
