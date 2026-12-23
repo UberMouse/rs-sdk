@@ -230,18 +230,35 @@ recording), and every Turael spot. Dragonfire and other styles: none of the rows
 the table's floors, so 14 to 15 food was kept at spots that hit for nothing, the pack held 10 to 12, and the herbs lay (c6fresh2, 2026-12-23: Cockatrices 2 of
 18 taken, Fire giants 3 of 18). Kept is the fight's minimum (4), plus food for twice the worst loss (the most in any 10 kills in a row, or the worst 50 kills'
 rate over the kills left, whichever is more) less the HP above the bite (`EAT_BELOW`, 49 of 99). Twice covers fights twice as long at the same hits, as with a
-neighbour on the same monsters. It does not cover a flick that fails because of a slow connection: no recording has one. Too little ends in a bank trip in
+neighbour on the same monsters. It does not cover flicks that come late over a slow connection. So once a fight at such a spot has eaten for low
+Hitpoints (`ATE_LOW`; none did in c6fresh1 or c6fresh2), every fight of that plan run keeps the restock's figure again. Too little ends in a bank trip in
 mid-task (about 300 ticks), not a death: the fight is left at the same food.
 
-| Spot          | Worst 10 / 50 kills in a row (HP) | Kept, 60 kills left, 99 HP, Swordfish: before | now | From                                               |
-| ------------- | --------------------------------: | --------------------------------------------: | --: | -------------------------------------------------- |
-| Cockatrice    |                             0 / 0 |                                            12 |   4 | c6fresh2 (132 kills), table above (186)            |
-| Basilisks     |                             0 / 0 |                                            12 |   4 | c6fresh1 (145), table above (213)                  |
-| Fire giants   |                           10 / 20 |                                            12 |   4 | c6fresh1 (132), c6fresh2 (136); 5 with 73 left     |
-| Black demons  |                           31 / 30 |                                            13 |   7 | table above (85); its minimum is 5                 |
-| Turoth        |                           10 / 10 |                                             4 |   4 | c6fresh2 (81); no row, so always the minimum       |
-| Kurask        |                           12 / 21 |                                             4 |   4 | c6fresh1 (163); no row, so always the minimum      |
-| Cave crawlers |                          48 / 183 |                                     all of it | all | c6fresh1 (152); the restock's figure, as before    |
+| Spot          | Worst 10 / 50 kills in a row (HP) | Kept, 60 kills left, 99 HP, Swordfish: before | now | From                                            |
+| ------------- | --------------------------------: | --------------------------------------------: | --: | ----------------------------------------------- |
+| Cockatrice    |                             0 / 0 |                                            12 |   4 | c6fresh2 (132 kills), table above (186)         |
+| Basilisks     |                             0 / 0 |                                            12 |   4 | c6fresh1 (145), table above (213)               |
+| Fire giants   |                           10 / 20 |                                            12 |   4 | c6fresh1 (132), c6fresh2 (136); 5 with 73 left  |
+| Black demons  |                           31 / 30 |                                            13 |   7 | table above (85); its minimum is 5              |
+| Turoth        |                           10 / 10 |                                             4 |   4 | c6fresh2 (81); no row, so always the minimum    |
+| Kurask        |                           12 / 21 |                                             4 |   4 | c6fresh1 (163); no row, so always the minimum   |
+| Cave crawlers |                          48 / 183 |                                     all of it | all | c6fresh1 (152); the restock's figure, as before |
+
+**What the pack keeps** (`packRoom`): the food above; then, where Big, Babydragon or Dragon bones drop and Prayer is under 99, one slot for the next bone, for which a
+full pack drops a vial or eats one fish `roomFood` would keep (never one of the minimum, and not for under 4 kills); the rest is the herbs'. Measured 2026-12-23 on a
+stack with 400 ms ticks, one Slayer task each from one save with a full pack (28 slots, 10 fish), before and now:
+
+| Task                 | Fight ticks a kill | Bones buried |       Prayer XP | Fish eaten | Herbs |
+| -------------------- | -----------------: | -----------: | --------------: | ---------: | ----: |
+| 50 Baby blue dragons |        32.3 / 32.8 |       0 / 49 |      0 / 36,750 |      0 / 1 |     - |
+| 60 Fire giants       |        61.3 / 58.0 |      40 / 57 | 15,000 / 21,375 |      0 / 6 | 0 / 4 |
+
+36,750 Prayer XP are 1,361 ticks at the Bone Yard's 27 a tick. The difference in ticks a kill is no more than between two runs of one code. Baby blue dragons drop
+no herbs; at the Fire giants the three kills with a bite, a herb and a bone took 59.3 ticks, those with a bone alone 55.8 (49 kills).
+
+**What the herbs are worth** in c6fresh2 (modelled on its recorded drops): 25 more herbs at 29 ticks, +725; three more top-ups before the next task at about 40, -120;
+25 fish at about 25, -625, unless they are spare. That run ended with 105 Tuna, 44 Salmon and 34 Trout in the bank, so there about +600; with every fish to be caught
+again, about nothing.
 
 Fish withdrawn at 40 / 120 kills left, before the pack's own limit (before: 24, lesser demons 20, infernal mages 28):
 

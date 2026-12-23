@@ -67,7 +67,7 @@ import {
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
-import type { TaskResult } from '../../lib/task';
+import type { EndedRun, TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
 import { simulate, simulatePlan } from '../simulate';
@@ -1358,6 +1358,66 @@ test('loot leaves food for twice what the kills left took at worst, less the Hit
     // Before a tick length is seen the 100 ms figures stand, and crawlers keep the restock's.
     expect(kept('Fire Giants', { kills: 60, counts: {} })).toBe(28);
     expect(kept('Cave Crawlers', { kills: 20 })).toBe(28);
+});
+
+test("a fight that ate for low Hitpoints where none should brings the restock's figure back for the loot", () => {
+    const { params, counts } = phaseOf(chaeldar, 'fight');
+    const o = {
+        combat: 126,
+        slayer: 94,
+        fish: 12,
+        hp: [99, 99],
+        prayer: { points: 80, level: 89 },
+        kills: 60,
+    } as const;
+    const at = (task: string, seen: Record<string, number>) =>
+        view({ ...o, hp: [99, 99], task, counts: { quickTicks: 1, ...seen } });
+    const kept = (v: PlanView) => (params as (v: PlanView) => { roomFood: number })(v).roomFood;
+    const counted = (task: string, stepRuns: Record<string, number>) =>
+        counts!({ tickMs: 400, stepRuns } as unknown as EndedRun, at(task, {}));
+    // The engine's guard ate, or the task's own step. A bite for a slot (`make-room`) is no sign of a hit.
+    expect(counted('Basilisks', { fight: 9, 'interrupt:low-hp': 1 })).toEqual(['quickTicks', 'ateLow']);
+    expect(counted('Fire Giants', { eat: 1 })).toEqual(['quickTicks', 'ateLow']);
+    expect(counted('Fire Giants', { fight: 9, 'make-room': 4 })).toEqual(['quickTicks']);
+    // Crawlers bite through the prayer in any fight: nothing new.
+    expect(counted('Cave Crawlers', { 'interrupt:low-hp': 3 })).toEqual(['quickTicks']);
+    // One such fight holds for every spot after it.
+    expect(kept(at('Cockatrice', {}))).toBe(4);
+    expect(kept(at('Cockatrice', { ateLow: 1 }))).toBe(kept(at('Jellies', {})));
+});
+
+const junk = (n: number) => Array.from({ length: n }, (_, i) => `Junk ${i}`);
+
+test('a full pack at a bones spot gives one fish for their slot, never one of the minimum nor with a vial to drop', () => {
+    const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => {
+        roomFood: number;
+        lootMakeRoom?: string;
+        loot: string[];
+    };
+    const dragons = (o: Opts) => {
+        const v = view({
+            task: 'Blue Dragons',
+            combat: 126,
+            slayer: 94,
+            key: true,
+            hp: [99, 99],
+            prayer: { points: 80, level: 89 },
+            counts: { quickTicks: 1 },
+            kills: 60,
+            ...o,
+        });
+        return { ...params(v), free: v.free };
+    };
+    const room = view({ task: 'Blue Dragons', combat: 126, slayer: 94, key: true, fish: 12 }).free;
+    expect(dragons({ fish: 12, pack: junk(room - 1) })).toMatchObject({ free: 1, roomFood: 28, lootMakeRoom: 'eat' });
+    expect(dragons({ fish: 12, pack: junk(room) })).toMatchObject({ free: 0, roomFood: 11, lootMakeRoom: 'eat' });
+    expect(dragons({ fish: 12, pack: [...junk(room - 1), 'Vial'] })).toMatchObject({ free: 0, roomFood: 28 });
+    expect(dragons({ fish: 4, pack: junk(room) })).toMatchObject({ free: 0, roomFood: 4 });
+    // Three bones are not worth a fish, and at Prayer 99 none is.
+    expect(dragons({ fish: 12, pack: junk(room), kills: 3 }).roomFood).toBeGreaterThan(11);
+    const maxed = dragons({ fish: 12, pack: junk(room), prayer: { points: 80, level: 99 } });
+    expect(maxed.roomFood).toBe(28);
+    expect(maxed.lootMakeRoom).toBeUndefined();
 });
 
 test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {
