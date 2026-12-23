@@ -327,7 +327,11 @@ describe('runRoute with goOn', () => {
                 const { prep: _, coins: __, spends: ___, ...rest } = def.legs.find(l => l.name === name)!;
                 return rest;
             };
-            const smith = world().tick(100).skill('Magic', 80, xpForLevel(80)).skill('Smithing', 80, xpForLevel(80));
+            const smith = world()
+                .tick(100)
+                .skill('Magic', 80, xpForLevel(80))
+                .skill('Smithing', 80, xpForLevel(80))
+                .skill('Slayer', 1, 0);
             const slayer = world().tick(100).inv('Shantay pass', 1, { id: 1854 });
             const cases: [string, string, World, World][] = [
                 ['guild-natures', 'magic-smithing-rest', smith.inv('Nature rune', 100), smith],
