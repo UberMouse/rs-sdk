@@ -90,6 +90,7 @@ import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { bankRecordPath, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
+import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
@@ -1115,6 +1116,11 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             },
             failures,
             fingerprintOf,
+            // a shadow plays a copy of the account
+            ...(!args.shadow &&
+                !args.notIronman && {
+                    ironman: ironmanWatch({ read: () => readIronmanStatus(env.webOrigin, env.username), warn }),
+                }),
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
             ...(args.goOn && {

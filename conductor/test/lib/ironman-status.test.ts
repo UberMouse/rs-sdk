@@ -1,0 +1,111 @@
+import { describe, expect, test } from 'bun:test';
+import { type IronmanStatus, ironmanWatch, readIronmanStatus } from '../../lib/ironman-status';
+
+const KEPT: IronmanStatus = {
+    ironman: true,
+    reason: 'none',
+    pvpXp: 0,
+    pvpXpLimit: 10_000,
+    shopAdvantageGp: 0,
+    shopAdvantageGpLimit: 1_000,
+};
+const answers =
+    (body: unknown, status = 200) =>
+    async () =>
+        new Response(JSON.stringify(body), { status });
+
+/** A watch over these answers in order, the last one repeated; an Error is no answer. */
+function watching(...list: (Partial<IronmanStatus> | Error)[]) {
+    const lines: string[] = [];
+    let reads = 0;
+    const watch = ironmanWatch({
+        read: async () => {
+            const a = list[Math.min(reads++, list.length - 1)]!;
+            if (a instanceof Error) throw a;
+            return { ...KEPT, ...a };
+        },
+        warn: line => lines.push(line),
+    });
+    const next = async () => {
+        watch.ask();
+        return await watch.lost();
+    };
+    return { next, watch, lines, reads: () => reads };
+}
+
+describe('readIronmanStatus', () => {
+    test("asks for the bot by name and sends nothing else of anyone's", async () => {
+        const seen: [string, RequestInit][] = [];
+        const s = await readIronmanStatus('http://game', 'my bot', async (url, init) => {
+            seen.push([url, init]);
+            return new Response(JSON.stringify({ ...KEPT, username: 'my_bot', source: 'live' }));
+        });
+        expect(s).toEqual(KEPT);
+        expect(seen[0]![0]).toBe('http://game/api/ironman?player=my%20bot');
+        expect(Object.keys(seen[0]![1])).toEqual(['signal']);
+    });
+
+    test('an unknown player, or a page that is no status, is no answer', async () => {
+        expect(readIronmanStatus('', 'a', answers({ error: 'Player not found' }, 404))).rejects.toThrow('HTTP 404');
+        expect(readIronmanStatus('', 'a', answers({ error: 'x' }))).rejects.toThrow('not a status');
+        expect(readIronmanStatus('', 'a', answers(null))).rejects.toThrow('not a status');
+    });
+});
+
+describe('ironmanWatch', () => {
+    test('a kept status says nothing', async () => {
+        const w = watching({});
+        expect(await w.next()).toBeNull();
+        expect(w.lines).toEqual([]);
+    });
+
+    test('lost: the reason, for good, and it is not asked for again', async () => {
+        const w = watching({ ironman: false, reason: 'ground_pickup' }, {});
+        expect(await w.next()).toContain('ground_pickup');
+        expect(await w.next()).toContain('ground_pickup');
+        expect(w.reads()).toBe(1);
+    });
+
+    test('a counter above 0 is told, once for each time it grows', async () => {
+        const w = watching({ pvpXp: 12 }, { pvpXp: 12 }, { pvpXp: 40, shopAdvantageGp: 7 });
+        for (let i = 0; i < 4; i++) expect(await w.next()).toBeNull();
+        expect(w.lines).toEqual([
+            'Iron Man: 12 of 10000 XP from fighting players',
+            'Iron Man: 40 of 10000 XP from fighting players',
+            'Iron Man: 7 of 1000 coins saved at overstocked shops',
+        ]);
+    });
+
+    test('no answer is a line and no stop, and the next one counts again', async () => {
+        const w = watching(new Error('HTTP 502'), { ironman: false, reason: 'trade' });
+        expect(await w.next()).toBeNull();
+        expect(w.lines).toEqual(['Iron Man status not read: HTTP 502']);
+        expect(await w.next()).toContain('trade');
+    });
+
+    test('an account older than the status (an old save) is told once and played', async () => {
+        const w = watching({ ironman: false, reason: 'legacy' });
+        expect(await w.next()).toBeNull();
+        expect(await w.next()).toBeNull();
+        expect(w.reads()).toBe(1);
+        expect(w.lines).toHaveLength(1);
+    });
+
+    test('a slow answer holds nothing up: it is acted on when it is there, and not asked for twice meanwhile', async () => {
+        let answer!: (s: IronmanStatus) => void;
+        let reads = 0;
+        const watch = ironmanWatch({
+            read: () => {
+                reads++;
+                return new Promise<IronmanStatus>(r => (answer = r));
+            },
+            warn: () => {},
+        });
+        watch.ask();
+        expect(await watch.lost(1)).toBeNull();
+        watch.ask();
+        expect(reads).toBe(1);
+        answer({ ...KEPT, ironman: false, reason: 'pvp_xp' });
+        expect(await watch.lost(1000)).toContain('pvp_xp');
+    });
+});

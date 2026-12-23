@@ -103,10 +103,19 @@ describe('parseRunArgs', () => {
             ['bot1', 'woodcutting', '--objective', 'O'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',
         ],
-        [['bot1', 'woodcutting', '--retry'], '--from, --check, --retry, --go-on and --shadow go with --route'],
-        [['bot1', '--plan', 'p.ts', '--retry'], '--from, --check, --retry, --go-on and --shadow go with --route'],
+        [
+            ['bot1', 'woodcutting', '--retry'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
+        [
+            ['bot1', '--plan', 'p.ts', '--retry'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
         [['bot1', '--route', 'r', '--check', '--retry'], '--retry runs a leg; --check acts on nothing'],
-        [['bot1', '--plan', 'p.ts', '--shadow'], '--from, --check, --retry, --go-on and --shadow go with --route'],
+        [
+            ['bot1', '--plan', 'p.ts', '--shadow'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
         [['bot1', '--route', 'r', '--shadow'], '--shadow needs --journal <abs path>'],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
@@ -185,10 +194,22 @@ describe('parseRunArgs --route', () => {
         [['bot1', '--route', 'a', '--route', 'b'], '--route given twice'],
         [['bot1', '--route', 'r', '--from'], '--from needs a leg name'],
         [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
-        [['bot1', 'woodcutting', '--from', 'a'], '--from, --check, --retry, --go-on and --shadow go with --route'],
-        [['bot1', 'woodcutting', '--check'], '--from, --check, --retry, --go-on and --shadow go with --route'],
-        [['bot1', '--plan', 'p.ts', '--check'], '--from, --check, --retry, --go-on and --shadow go with --route'],
-        [['bot1', '--plan', 'p.ts', '--from', 'a'], '--from, --check, --retry, --go-on and --shadow go with --route'],
+        [
+            ['bot1', 'woodcutting', '--from', 'a'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
+        [
+            ['bot1', 'woodcutting', '--check'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
+        [
+            ['bot1', '--plan', 'p.ts', '--check'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
+        [
+            ['bot1', '--plan', 'p.ts', '--from', 'a'],
+            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+        ],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',
