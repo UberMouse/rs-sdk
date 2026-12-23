@@ -41,6 +41,7 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
+import { fightsBot } from '@conductor/plans/lib/view';
 import { beat, story } from '@conductor/plans/lib/story';
 import { boots, bootsAtHut, toHut, climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
@@ -130,8 +131,7 @@ const atSecretDoor = all(posX.le(2840), posZ.ge(3640));
 // An attacker or a fresh hit, never the bare combat flag: it stays up well after a fight (a walk in from the kitchen),
 // and a journal read that waits for it leaves the plan with nothing to run.
 const underAttack: Cond = v => isAttacked(v.state);
-const trollOnMe = (v: PlanView) =>
-    v.state.nearbyNpcs.some(m => /^(Mountain|Thrower) Troll$/.test(m.name) && m.inCombat && m.distance <= 8);
+const trollOnMe = (v: PlanView) => fightsBot(v, /^(Mountain|Thrower) Troll$/);
 
 const SANFEW = who('Sanfew', [2897, 3426, 2, 1]);
 const EADGAR = who('Eadgar', [2890, 10086, 4, 2]);
@@ -370,13 +370,19 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         'thistle',
         any(gotDried, 'Troll thistle'),
         'plateau',
-        task('thistle', interact, {
-            target: 'npc',
-            name: '^Thistle$',
-            option: '^Pick$',
-            at: { x: 2892, z: 3678, tolerance: 8 },
-            expect: 'pick the Troll Thistle',
-        }),
+        task(
+            'thistle',
+            interact,
+            {
+                target: 'npc',
+                name: '^Thistle$',
+                option: '^Pick$',
+                at: { x: 2892, z: 3678, tolerance: 8 },
+                expect: 'pick the Troll Thistle',
+            },
+            undefined,
+            { lone: true },
+        ),
     ),
     beat(
         'burn',

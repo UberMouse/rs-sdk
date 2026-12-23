@@ -34,8 +34,9 @@ const BUY_FAILS = 1000;
 // low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
 const COMBAT_FAILS = 5;
 /**
- * Coins for the leg. `MAGIC_COINS` covers the dearest way, the rare runes gone and every shelf at six times its base:
- * one staff 1,500, 231 Mind runes at 18, 453 Air runes at 24. `MAGIC_COINS_FULL` is a full shelf with both staves and
+ * Coins for the leg. `MAGIC_COINS` covers Mind alone with a staff and every shelf at six times its base: one staff
+ * 1,500, 231 Mind runes at 18, 453 Air runes at 24. With no staff to be had it is about 18,600, and the leg may end
+ * short. `MAGIC_COINS_FULL` is a full shelf with both staves and
  * Death runes (measured 7,900 on
  * a fresh shelf, 10,700 and 11,600 after a few runs' buying). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
  */
@@ -65,6 +66,8 @@ const CHAOS_CAP = 50;
 
 const FIRE_XP = xpForLevel(13);
 const BOLT_XP = xpForLevel(35);
+/** Wind Bolt's level. */
+const BOLT_1_XP = xpForLevel(17);
 const BLAST_XP = xpForLevel(41);
 const GOAL = 66;
 const GOAL_XP = xpForLevel(GOAL);
@@ -125,6 +128,12 @@ function mindCasts(v: PlanView): number {
     return casts + (xp(v) < FIRE_XP ? STRIKE_SPARE : 0);
 }
 const mindShort = (v: PlanView) => Math.max(0, mindCasts(v) - v.inv('Mind rune'));
+/** The fire runes for those Fire Strikes and Fire Bolts, as far as the air held goes. */
+function fireFor(v: PlanView, strikes: number, bolts: number, airStaff: boolean): number {
+    if (airStaff) return strikes * 3 + bolts * 4;
+    const struck = Math.min(strikes, Math.floor(v.inv('Air rune') / 2));
+    return struck * 3 + Math.min(bolts, Math.floor((v.inv('Air rune') - struck * 2) / 3)) * 4;
+}
 /** Air and fire runes the casts the pack holds rare runes for still need, with the staves held. */
 export function elementShort(v: PlanView): { air: number; fire: number } {
     const strikes = Math.min(v.inv('Mind rune'), mindCasts(v));
@@ -133,7 +142,8 @@ export function elementShort(v: PlanView): { air: number; fire: number } {
     const bolts = v.inv('Chaos rune');
     return {
         air: Math.max(0, (fire || !air ? strikes * 2 + bolts * 3 : 0) + (air ? 0 : blasts * 3) - v.inv('Air rune')),
-        fire: Math.max(0, (fire ? 0 : strikes * 3 + bolts * 4) - v.inv('Fire rune')),
+        // Only for the casts the air held pays for: with no air staff and a bare shelf, fire alone casts nothing.
+        fire: Math.max(0, (fire ? 0 : fireFor(v, strikes, bolts, air)) - v.inv('Fire rune')),
     };
 }
 
@@ -144,22 +154,35 @@ const covered = (v: PlanView) => mindShort(v) === 0;
 /** Nothing left to ask Aubury for. */
 const stocked = (v: PlanView) => covered(v) && elementShort(v).air === 0 && elementShort(v).fire === 0;
 /**
- * The XP the casts the pack can pay for are good for, elements and staffs counted: each rare rune as far as its air
- * goes, then Fire Strikes, then Wind Strikes with what air and Mind are left.
+ * The XP the Mind runes are good for on `air` Air runes, as Fire Strikes then Wind Strikes. One staff is worn at a
+ * time: a Fire Strike takes the pack's Fire runes (Staff of air) or two of its Air (Staff of fire), or both.
+ */
+function strikeXp(v: PlanView, air: number): number {
+    const [airStaff, fireStaff] = [has(v, 'Staff of air'), has(v, 'Staff of fire')];
+    const [mind, fire] = [v.inv('Mind rune'), v.inv('Fire rune')];
+    const onAir = airStaff ? Math.min(mind, Math.floor(fire / 3)) : 0;
+    const paidAir = fireStaff || (!airStaff && fire >= 3) ? Math.floor(air / 2) : 0;
+    const onFire = Math.min(mind - onAir, paidAir, fireStaff ? Infinity : Math.floor(fire / 3));
+    const winds = Math.min(mind - onAir - onFire, airStaff ? Infinity : air - 2 * onFire);
+    return (onAir + onFire) * PER_CAST.fire + winds * PER_CAST.wind;
+}
+/**
+ * The XP the casts the pack can pay for are good for, elements and staffs counted. A rare rune counts only if the
+ * Mind casts (and for Death the Chaos ones) get the level to where it can be cast; it then has the air first.
  */
 function heldXp(v: PlanView): number {
-    let air = has(v, 'Staff of air') ? Infinity : v.inv('Air rune');
-    const fire = has(v, 'Staff of fire') ? Infinity : v.inv('Fire rune');
+    const airStaff = has(v, 'Staff of air');
+    let air = v.inv('Air rune');
     const take = (runes: number, perAir: number) => {
+        if (airStaff) return runes;
         const n = Math.min(runes, Math.floor(air / perAir));
         air -= n * perAir;
         return n;
     };
-    const blasts = take(v.inv('Death rune'), 3);
-    const bolts = take(v.inv('Chaos rune'), 2);
-    const fires = take(Math.min(v.inv('Mind rune'), Math.floor(fire / 3)), has(v, 'Staff of air') ? 1 : 2);
-    const winds = take(v.inv('Mind rune') - fires, 1);
-    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + fires * PER_CAST.fire + winds * PER_CAST.wind;
+    const reach = xp(v) + strikeXp(v, air);
+    const bolts = reach >= BOLT_1_XP ? take(v.inv('Chaos rune'), 2) : 0;
+    const blasts = reach + bolts * PER_CAST.bolt >= BLAST_XP ? take(v.inv('Death rune'), 3) : 0;
+    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + strikeXp(v, air);
 }
 /** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
 const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
@@ -193,7 +216,7 @@ const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: 
                 shopping(v) && short(v) > 0 && v.coins > 0 && v.count(asked(v)) === 0 && v.count(`${name}:dear`) === 0,
             // The shop buys one before it knows the price: a shelf over the cap is not asked again, as a rare rune
             // comes back too slowly for its price to fall in this run.
-            counts: ({ reason }, v) => [asked(v), ...(reason.includes('(price)') ? [`${name}:dear`] : [])],
+            counts: ({ code }, v) => [asked(v), ...(code === 'price-stop' ? [`${name}:dear`] : [])],
             ...F(BUY_FAILS),
         },
     );
@@ -289,12 +312,6 @@ export default definePlan({
             v => below(v) && (trained(v) || foodN(v) < MIN_FOOD || spellFor(v) === null),
             { onFail: 'retry', maxFails: 3 },
         ),
-        bankAt(
-            'restock',
-            edgeBank,
-            { keep: KEEP, take: fish },
-            v => !below(v) && spellFor(v) !== null && !shopping(v) && (foodN(v) < MIN_FOOD || v.free < 1),
-        ),
         phase(
             shop,
             // The fire staff first: with Mind alone it saves the most. The air staff saves more with Death runes there.
@@ -319,6 +336,13 @@ export default definePlan({
         rune('buy-mind', 'Mind rune', mindShort),
         rune('buy-air', 'Air rune', v => elementShort(v).air),
         rune('buy-fire', 'Fire rune', v => elementShort(v).fire),
+        // Below the buys: one still short at the counter with enough for a trip restocks and goes.
+        bankAt(
+            'restock',
+            edgeBank,
+            { keep: KEEP, take: fish },
+            v => !below(v) && spellFor(v) !== null && !waiting(v) && (foodN(v) < MIN_FOOD || v.free < 1),
+        ),
         phase(wait, { ticks: AWAIT_TICKS }, { name: 'await', when: v => waiting(v) && atCounter(v) }),
         walk('to-counter', AUBURY, v => waiting(v) && !atCounter(v), undefined, { tolerance: 3 }),
         walk(

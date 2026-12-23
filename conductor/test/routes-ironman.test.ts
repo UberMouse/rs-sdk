@@ -65,7 +65,7 @@ const FRESH: Account = {
 const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
-    // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-staves backs it up)
+    // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-fire and zaff-air back it up)
     'magic-to-66-blast': {
         items: { 'Staff of air': 1, 'Staff of fire': 1 },
         // its until is also met by part 3 begun, which the walk would take over the level
@@ -197,7 +197,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // part 2's magic leg again, only when it was put off for want of runes
                         'magic-to-66',
                         // the staves' backstop
-                        'zaff-staves',
+                        'zaff-fire',
+                        'zaff-air',
                     ].includes(id),
             ),
         ).toEqual([]);
@@ -783,9 +784,11 @@ describe('a Magic leg put off for want of runes', async () => {
         expect(nextLeg(legs, restarted).pending[0]?.name).toBe('priest-in-peril');
     });
 
-    test('it is tried again before the yews, which need the level', () => {
+    test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
         const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBeLessThan(names.indexOf('yew-kit'));
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
+        expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
     });
 });

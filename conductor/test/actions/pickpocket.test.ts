@@ -66,6 +66,16 @@ describe('pickpocket', () => {
         expect(result).toEqual({ ok: true, outcome: 'caught' });
     });
 
+    test('one killed before the attempt ran is gone, at once', async () => {
+        const { result, sends, driver } = await runOp(
+            street.series(40, (w, i) => (i >= 2 ? w.message(attempt).message("Too late, they're dead.") : w)),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toEqual({ ok: false, reason: 'target-gone', message: 'Man died before the attempt' });
+        expect(sends).toHaveLength(1);
+        expect(driver.state().tick).toBe(2);
+    });
+
     test('a send the server drops is sent once more after two idle ticks', async () => {
         const { result, sends } = await runOp(
             street.series(12, (w, i) =>

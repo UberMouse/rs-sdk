@@ -33,6 +33,8 @@ export const bakerStop = (count: number, when: (v: PlanView) => boolean) => {
             name: ASK,
             when: v =>
                 !bakerAsked(v) &&
+                // for 1,500 ticks after a theft he calls the guards instead (lib/theft-memory.ts)
+                !v.robbed('Baker') &&
                 v.bank(BREAD) !== undefined &&
                 short(v) > 0 &&
                 v.free >= short(v) &&

@@ -46,6 +46,8 @@ const ATTEMPT = /you attempt to pick/i;
 const CAUGHT = /you've been stunned|you fail to pick/i;
 const PICKED = /you pick the .+pocket/i;
 const IN_COMBAT = /can't pickpocket during combat/i;
+/** Somebody else killed it before the attempt ran. */
+const DEAD = /too late, they're dead/i;
 
 export type PickpocketResult =
     | { ok: true; outcome: 'success' }
@@ -87,6 +89,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
     const caught = (s: BotWorldState) => !!messageSince(s, cursor, CAUGHT);
     const cantReach = (s: BotWorldState) => !!messageSince(s, cursor, CANT_REACH);
     const combat = (s: BotWorldState) => !!messageSince(s, cursor, IN_COMBAT);
+    const dead = (s: BotWorldState) => !!messageSince(s, cursor, DEAD);
     const attempted = (s: BotWorldState) => !!messageSince(s, cursor, ATTEMPT);
     const visible = (s: BotWorldState) => s.nearbyNpcs.some(n => n.index === npc.index);
 
@@ -96,6 +99,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
         if (cantReach(s)) return { ok: false, reason: 'cant-reach', message: `Cannot reach ${npc.name}` };
         if (combat(s))
             return { ok: false, reason: 'in-combat', message: `Cannot pickpocket ${npc.name} during combat` };
+        if (dead(s)) return { ok: false, reason: 'target-gone', message: `${npc.name} died before the attempt` };
         return null;
     };
     let movedAt = before.tick;

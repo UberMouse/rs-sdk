@@ -81,12 +81,20 @@ const DEAF = () => undefined;
 const inAt = (from: World, i: number, n = 20) => from.series(n, (w, k) => (k < i ? w : w.player({ at: WILD })));
 
 const LEVEL_UP = 'Congratulations, you just advanced an attack level.';
-const lever = (timeline: BotWorldState[]) =>
+/** `second`: the page the first click opens. */
+const lever = (timeline: BotWorldState[], second?: string) =>
     simulate(interact, {
         params: { target: 'loc', name: '^Lever$', option: '^Pull$', choices: ['^Yes'], wilderness: true },
         timeline,
         react: (a: BotAction, s: BotWorldState) =>
-            a.type === 'clickDialogOption' ? n => world(n).dialog(false).build() : (buttons(a) ?? walking()(a, s)),
+            a.type === 'clickDialogOption'
+                ? n => {
+                      const more = second !== undefined && s.dialog.text !== second;
+                      return world(n)
+                          .dialog(more ? { text: second, options: ['Click here to continue'] } : false)
+                          .build();
+                  }
+                : (buttons(a) ?? walking()(a, s)),
         stops: [{ kind: 'ticks', ticks: 40 }],
     });
 const beside = at({ x: 2561, z: 3311 })
@@ -144,6 +152,20 @@ describe('player-fight guard', () => {
             const r = await lever(beside.dialog({ text: LEVEL_UP, options: ['Click here to continue'] }).series(60));
             expect(r.sends.slice(0, 2)).toEqual(['continue dialog', OFF]);
             expect(r.sends[2]).toMatch(/pull/i);
+        });
+
+        const UNLOCK = 'You can now wield Steel Weaponry!';
+        const next = { options: ['Click here to continue'] };
+        test("a level-up's second page is closed too", async () => {
+            const r = await lever(beside.dialog({ text: LEVEL_UP, ...next }).series(60), UNLOCK);
+            expect(r.sends.slice(0, 3)).toEqual(['continue dialog', 'continue dialog', OFF]);
+            expect(r.sends[3]).toMatch(/pull/i);
+        });
+
+        test('the same words with no level-up before them are left open', async () => {
+            const r = await lever(beside.dialog({ text: UNLOCK, ...next }).series(60));
+            expect(r.result.reason).toContain('not entering the Wilderness');
+            expect(r.sends).toEqual([]);
         });
 
         test('nothing open: the lever is pulled after the click', async () => {

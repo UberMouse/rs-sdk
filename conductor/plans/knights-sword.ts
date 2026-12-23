@@ -150,6 +150,7 @@ export default questSteps(ID, {
                 skip: 10,
                 expect: 'manage to mine',
                 on: [3049, 9566],
+                lone: true,
             }),
             eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).some], { skip: true }),
             down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { max: 5 }),

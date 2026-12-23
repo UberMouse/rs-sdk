@@ -23,6 +23,9 @@ import {
     CROWDED_RETRIES,
     CROWDED_TICKS,
     DEFAULT_MAX_NO_PROGRESS_DONES,
+    LONE_RESPAWN_TICKS,
+    LONE_TOTAL_TICKS,
+    LONE_WAIT_TICKS,
     Rails,
     REAL_GAIN_XP_PER_LEVEL,
 } from '../../lib/plan/rails';
@@ -40,6 +43,7 @@ import chopBurnPlan from '../../plans/chop-burn';
 import prayer99 from '../../plans/prayer-99';
 import babyBluesPrayer from '../../plans/baby-blues-prayer';
 import bankTask from '../../tasks/bank';
+import combat from '../../tasks/combat';
 import waitTask from '../../tasks/wait';
 import woodcutting from '../../tasks/woodcutting';
 import { act } from '../core/fixtures';
@@ -315,6 +319,7 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
                         onTick(kill!);
                         return s;
                     },
+                    midTick: () => d.midTick(),
                     send: a => d.send(a),
                     scan: r => d.scan(r),
                     log: (m, x) => d.log(m, x),
@@ -1150,6 +1155,14 @@ const waiting = (why: string) =>
 const crowded = (xpGained: Record<string, number> = {}) =>
     ({ status: 'failed', reason: `none${OTHERS_THERE}`, xpGained }) as TaskResult;
 
+const lone = (outcome: string, opts = {}) => plan([phase(waiting(outcome), {}, { lone: true, ...opts })]);
+const turn = (name: string, other: string) =>
+    phase(
+        waiting('never'),
+        {},
+        { name, lone: true, when: v => v.runs(name) <= v.runs(other), until: v => v.state.tick % 8 === 7 },
+    );
+
 describe('onFail', () => {
     test("'fail' (the default) ends the plan with the phase's status and reason", async () => {
         const r = await sim(plan([phase(scripted('broken', [{ fail: 'broke' }]), {})]));
@@ -1256,6 +1269,179 @@ describe('onFail', () => {
         expect(tries(400, real)).not.toContain(false);
         expect(tries(400, real / 5)).not.toContain(false);
         expect(tries(400, real / 20).indexOf(false)).toBe(CROWDED_RETRIES);
+    });
+
+    describe('lone: the server has one of what the phase works on', () => {
+        const RIVAL = BASE.otherPlayer('Rival', 7);
+        const waited = async (def: PlanDef, w: typeof BASE) => {
+            const r = await sim(def, { timeline: [w.build()] });
+            const ticks = Number(/for (\d+) ticks/.exec(r.result.reason)?.[1]);
+            return { ...r, ticks };
+        };
+
+        test('a failure is no strike: it is tried again for as long as others may have it, and the end says so', async () => {
+            const crowd = await waited(lone('no option', { maxFails: 1 }), RIVAL);
+            expect(crowd.result).toMatchObject({ status: 'failed', code: 'repeat-fail' });
+            expect(crowd.result.reason).toMatch(/^primary: other players had it for \d+ ticks \(last: .*no option\)$/);
+            expect(crowd.ticks).toBeGreaterThanOrEqual(LONE_WAIT_TICKS);
+            expect(crowd.ticks).toBeLessThan(LONE_WAIT_TICKS + 100);
+
+            const alone = await waited(lone('no option', { maxFails: 1 }), BASE);
+            expect(alone.result.reason).toMatch(/^primary: it was gone for \d+ ticks/);
+            expect(alone.ticks).toBeGreaterThanOrEqual(LONE_RESPAWN_TICKS);
+            expect(alone.ticks).toBeLessThan(LONE_RESPAWN_TICKS + 100);
+        });
+
+        test('one that fails at once does not spin: ticks pass between two tries', async () => {
+            const instant = scripted(
+                'primary',
+                Array.from({ length: 500 }, () => ({ fail: 'no option' })),
+            );
+            const r = await waited(plan([phase(instant, {}, { lone: true })]), BASE);
+            expect(r.result.reason).toStartWith('primary: it was gone for');
+            expect(selected(r).length).toBeLessThanOrEqual(LONE_RESPAWN_TICKS);
+        });
+
+        test('a target that comes free goes on, with no failure left behind', async () => {
+            const outcomes: Outcome[] = [
+                ...Array.from({ length: 9 }, () => ({ fail: 'no option' })),
+                { done: 'did it' },
+            ];
+            const r = await sim(
+                plan([phase(scripted('primary', outcomes), {}, { lone: true })], v => v.last?.status === 'done'),
+            );
+            expect(r.result.status).toBe('done');
+            expect(selected(r)).toHaveLength(10);
+        });
+
+        test('XP, progress or another end starts the wait again; a failure of its own counts as ever', () => {
+            const p = phase(train, {}, { lone: true });
+            const failed = { status: 'failed', reason: 'gone', xpGained: {} } as TaskResult;
+            const run = (from: number, to: number, o: { result?: TaskResult; xp?: number; after?: string } = {}) => ({
+                phase: p,
+                result: o.result ?? failed,
+                decision: undefined,
+                phaseUntil: false,
+                before: BASE.tick(from).build(),
+                now: RIVAL.skill('Woodcutting', 1, o.xp ?? 0)
+                    .tick(to)
+                    .build(),
+                progress: { before: 'a', after: o.after ?? 'a' },
+            });
+            const rails = () => new Rails(plan([p]), {}, BASE.build());
+            const long = LONE_WAIT_TICKS - 10;
+            const straight = rails();
+            expect(straight.waitsForLone(run(0, 60))).toBe(true);
+            expect(straight.waitsForLone(run(60, long))).toBe(true);
+            expect(straight.waitsForLone(run(long, long + 20))).toMatchObject({ status: 'failed' });
+
+            // hits on a boss, then it was somebody else's
+            const lost = { ...failed, reason: `gone${OTHERS_THERE}` };
+            const hit = rails();
+            expect(hit.waitsForLone(run(0, long))).toBe(true);
+            expect(hit.waitsForLone(run(long, long + 5, { result: lost, xp: 40 }))).toBe(true);
+            expect(hit.waitsForLone(run(long + 5, long + 60))).toBe(true);
+
+            // the plan did other things for a while
+            const gap = rails();
+            expect(gap.waitsForLone(run(0, 60))).toBe(true);
+            expect(gap.waitsForLone(run(5000, 5060))).toBe(true);
+
+            const own = { ...failed, code: 'too-strong' } as TaskResult;
+            expect(rails().waitsForLone(run(0, 60, { result: own }))).toBe(false);
+            expect(rails().waitsForLone(run(0, 60, { after: 'b' }))).toBe(false);
+        });
+
+        test('hits that never come to a real gain do not start the wait again for ever, nor does another phase', async () => {
+            const p = phase(train, {}, { lone: true });
+            const rails = new Rails(plan([p]), {}, BASE.build());
+            let end: unknown = true;
+            let tick = 0;
+            for (let xp = 0; end === true && tick < 20_000; tick += 100, xp += 4)
+                end = rails.waitsForLone({
+                    phase: p,
+                    result: {
+                        status: 'failed',
+                        reason: `gone${OTHERS_THERE}`,
+                        xpGained: { Woodcutting: 4 },
+                    } as unknown as TaskResult,
+                    decision: 'retry',
+                    phaseUntil: false,
+                    before: RIVAL.skill('Woodcutting', 60, xp).tick(tick).build(),
+                    now: RIVAL.skill('Woodcutting', 60, xp + 4)
+                        .tick(tick + 100)
+                        .build(),
+                    progress: { before: 'a', after: 'a' },
+                });
+            expect(end).toMatchObject({ status: 'failed', code: 'repeat-fail' });
+            expect(tick).toBe(LONE_TOTAL_TICKS);
+
+            const r = await sim(
+                plan([
+                    phase(
+                        waiting("Can't reach that"),
+                        {},
+                        {
+                            lone: true,
+                            onFail: 'continue',
+                            when: v => v.runs('primary') <= v.runs('flee'),
+                        },
+                    ),
+                    phase(waitTask, { ticks: 110 }, { name: 'flee' }),
+                ]),
+            );
+            expect(r.result.reason).toMatch(/^primary: it came to nothing for \d+ ticks/);
+        });
+
+        test('a failure of its own lets the phase below go first when it continues, and with none it is tried again', async () => {
+            const door = { lone: true, onFail: 'continue', maxFails: 1 } as const;
+            const fetched = await sim(
+                plan([phase(waiting('You need a key'), {}, door), phase(train, {})], v => v.lastDone('train')),
+            );
+            expect(selected(fetched)).toEqual(['primary', 'train']);
+            const others = await sim(
+                plan([phase(waiting(`gone${OTHERS_THERE}`), {}, door), phase(train, {})], v => v.runs('primary') === 3),
+            );
+            expect(selected(others)).toEqual(['primary', 'primary', 'primary']);
+            const only = await sim(plan([phase(waiting('You need a key'), {}, door)], v => v.runs('primary') === 3));
+            expect(selected(only).filter(Boolean)).toEqual(['primary', 'primary', 'primary']);
+        });
+
+        test("a boss the server refuses as another player's is waited for past the engine's refused rail", async () => {
+            const TAKEN = 'Someone else is fighting that.';
+            const at = { x: 3231, z: 3295 };
+            const boss = world()
+                .player({ at })
+                .skill('Attack', 85, 0)
+                .skill('Strength', 85, 0)
+                .npc('Chicken', at.x + 1, at.z, { index: 5, options: ['Attack'], inCombat: true })
+                .otherPlayer('Rival', 7, { x: at.x + 2, z: at.z });
+            const target = { target: 'Chicken', area: { ...at, radius: 8 }, lone: true, respawnWaitTicks: 200 };
+            const r = await sim(
+                plan(
+                    [phase(combat, target, { name: 'boss', lone: true, onFail: 'continue', maxFails: 1 })],
+                    v => v.state.tick > LOST_GIVE_UP_TICKS + 120,
+                ),
+                {
+                    timeline: [boss.build()],
+                    react: a =>
+                        a.type === 'interactNpc'
+                            ? s =>
+                                  world({ ...s, gameMessages: s.gameMessages.slice(-20) })
+                                      .message(TAKEN)
+                                      .build()
+                            : undefined,
+                },
+            );
+            expect(r.runs[0]!.result.code).toBe('refused');
+            expect(r.result.status).toBe('done');
+        }, 20_000);
+
+        test('runs cut short by their until, chop and fight in turn, are not idle', async () => {
+            const r = await waited(plan([turn('fight', 'chop'), turn('chop', 'fight')]), RIVAL);
+            expect(r.result.reason).toMatch(/other players had it/);
+            expect(selected(r).length).toBeGreaterThan(20);
+        });
     });
 
     test('that wait leaves a phase that continues to its maxFails, and to the phase below', async () => {

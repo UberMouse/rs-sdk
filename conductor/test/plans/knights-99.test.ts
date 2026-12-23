@@ -2,7 +2,10 @@
 // standing hurt.
 import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import plan from '../../plans/knights-99';
+import { consume } from '../react';
+import { simulatePlan } from '../simulate';
 import { type World, world } from '../world';
 
 const view = (w: World, last: string | null = null, stashed = 1) =>
@@ -26,6 +29,54 @@ const restarted = (w: World) =>
     plan.phases.find(p => !p.when || p.when(view(w.player({ hp: 12, maxHp: 31 }), null, 0)))?.name;
 /** Beside the knights with one loaf left. */
 const hurt = (hp: number) => view(market.inv('Bread', 1, { id: 2309 }).player({ hp, maxHp: 31 }));
+
+/** A guard sees the first try, of which nothing comes, and hits every 5 ticks from tick 3 to `until`; no theft is taken for 10 ticks after a hit. */
+const seen = async (until: number, start: World) => {
+    const hits = Array.from({ length: 40 }, (_, i) => 3 + 5 * i).filter(t => t <= until);
+    const lastHit = (t: number) => hits.findLast(h => h <= t) ?? -1;
+    const timeline = Array.from({ length: 400 }, (_, t) => {
+        const w = t > 0 && t <= until ? start.npcBeside('Guard', { attacking: true, combatLevel: 21 }) : start;
+        const last = lastHit(t);
+        const hp = Math.max(20, 31 - hits.filter(h => h <= t).length);
+        return { ...w.player({ hp, inCombat: last >= 0 && t - last < 32, lastDamageTick: last }).build(), tick: t };
+    });
+    let tries = 0;
+    const refused: number[] = [];
+    const stolen: number[] = [];
+    const react = (a: BotAction, s: BotWorldState) => {
+        if (a.type !== 'interactLoc') return consume(a, s);
+        const at = s.tick;
+        if (tries++ === 0) return undefined;
+        const last = lastHit(at);
+        if (last >= 0 && last + 10 > at) {
+            refused.push(at);
+            const text = "You can't steal from the market stall during combat!";
+            return (n: BotWorldState) =>
+                n.tick > at && !n.gameMessages.some(m => m.tick === at + 1)
+                    ? {
+                          ...n,
+                          gameMessages: [
+                              ...n.gameMessages,
+                              { type: 0, text, sender: '', tick: at + 1, fromSelf: false },
+                          ],
+                      }
+                    : { ...n };
+        }
+        stolen.push(at);
+        const count = stolen.length;
+        return (n: BotWorldState) => {
+            const got = world({ ...n, inventory: n.inventory.filter(i => i.name !== 'Bread') });
+            const more = got.inv('Bread', count, { id: 2309 }).build();
+            return n.tick < at + 9 ? { ...more, nearbyLocs: [] } : more;
+        };
+    };
+    const phases = plan.phases.filter(p => p.name !== 'stash');
+    const r = await simulatePlan(
+        { ...plan, phases },
+        { timeline, react, bank: new Map(), stops: [{ kind: 'ticks', ticks: 250 }] },
+    );
+    return { r, refused, stolen };
+};
 
 describe('knights-99', () => {
     test('goes to the stall with one loaf or none left', () => {
@@ -84,5 +135,65 @@ describe('knights-99', () => {
             expect(pick(full.player({ hp: 9, maxHp: 31 }))).toBe('rest');
             expect(pick(cakes(full.player({ hp: 9, maxHp: 31 }), 1))).toBe('steal');
         });
+
+        const guarded = full.npcBeside('Guard', { attacking: true }).player({ inCombat: true });
+
+        test('under attack it holds the theft back and leaves the fight, unless it is starving', () => {
+            expect(pick(cakes(guarded, 3))).toBe('refill');
+            expect(plan.phases.find(p => p.name === 'refill')!.until!(view(guarded))).toBe(false);
+            expect(pick(guarded.player({ hp: 15, maxHp: 31 }))).toBe('steal');
+        });
+
+        test("another player's guard holds nothing back", () => {
+            expect(pick(cakes(guarded.otherPlayer('Rival', 1), 3))).toBe('steal');
+        });
     });
+
+    const stall = market
+        .player({ at: { x: 2669, z: 3310 }, hp: 31, maxHp: 31 })
+        .loc("Baker's stall", 2667, 3310, { options: ['Steal from'] });
+
+    test.each([12, 30, 60, 140])(
+        'a guard who hits until tick %i: no run of refused thefts, and it steals after',
+        async until => {
+            const { r, refused, stolen } = await seen(until, cakes(stall, 3));
+            expect(r.result.reason).toStartWith('reached 250 ticks');
+            expect(refused).toEqual([]);
+            expect(stolen.length).toBeGreaterThan(5);
+            expect(stolen[0]!).toBeLessThan(until + 15);
+            expect(r.runs.slice(0, 4).map(x => x.phase)).toEqual(['steal', 'refill', 'escape-attack', 'steal']);
+        },
+    );
+
+    test.each([60, 95, 160])(
+        'an attack that begins during the wait for the stall and lasts to tick %i',
+        async until => {
+            const empty = cakes(market.player({ at: { x: 2669, z: 3310 } }), 3);
+            const timeline = Array.from({ length: 500 }, (_, t) => {
+                const on = t >= 4 && t <= until;
+                const hits = Math.max(0, Math.floor((Math.min(t, until) - 3) / 5) + 1);
+                const last = hits > 0 ? 5 * hits - 2 : -1;
+                const w = t >= 8 ? empty.loc("Baker's stall", 2667, 3310, { options: ['Steal from'] }) : empty;
+                const s = (on ? w.npcBeside('Guard', { attacking: true, combatLevel: 21 }) : w)
+                    .player({ hp: Math.max(20, 31 - hits), maxHp: 31 })
+                    .player({ inCombat: last >= 0 && t - last < 32, lastDamageTick: last })
+                    .build();
+                return { ...s, tick: t };
+            });
+            const clicks: number[] = [];
+            const r = await simulatePlan(
+                { ...plan, phases: plan.phases.filter(p => p.name !== 'stash') },
+                {
+                    timeline,
+                    react: (a, s) => (a.type === 'interactLoc' ? void clicks.push(s.tick) : consume(a, s)),
+                    bank: new Map(),
+                    stops: [{ kind: 'ticks', ticks: 250 }],
+                },
+            );
+            expect(r.result.reason).toStartWith('reached 250 ticks');
+            expect(r.runs[0]!.phase).toBe('refill');
+            // not a click before the attack is over, then the stall again
+            expect(clicks[0]!).toBeGreaterThan(until);
+        },
+    );
 });

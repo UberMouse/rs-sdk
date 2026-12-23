@@ -73,6 +73,8 @@ export default definePlan({
         phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
+            // what one visit did not get is asked for again
+            onFail: 'retry',
             maxFails: 3,
         }),
         combine(
@@ -113,7 +115,7 @@ export default definePlan({
         phase(
             shop,
             { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Vial of water', count: 1 }] },
-            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, maxFails: 3 },
+            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, onFail: 'retry', maxFails: 3 },
         ),
         // The wheat field is walled (the east side at x 2656 is closed): walk in through the farm's doors first.
         walk(

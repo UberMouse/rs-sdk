@@ -9,7 +9,7 @@ export default stockPlan(
     'slayer-supplies',
     `Bank ${ROPES} Ropes and ${ROPES} Shantay passes for Kalphite tasks, and the runes of the teleports`,
     [
-        { item: 'Rope', count: () => ROPES, npc: 'Aemad', at: { x: 2614, z: 3293 }, stock: ROPES, price: 40 },
+        { item: 'Rope', count: () => ROPES, npc: 'Aemad', at: { x: 2614, z: 3293 }, stock: ROPES, price: 40, least: 1 },
         // strings the Amulet of power (plans/power-amulet.ts)
         {
             item: 'Ball of wool',
@@ -18,6 +18,7 @@ export default stockPlan(
             at: { x: 2614, z: 3293 },
             stock: 1,
             price: 10,
+            least: 1,
         },
         { item: 'Shantay pass', count: () => ROPES, npc: 'Shantay', at: { x: 3304, z: 3123 }, stock: ROPES, price: 10 },
         // bought for the start only: a mid-block restock is for the Ropes and passes
