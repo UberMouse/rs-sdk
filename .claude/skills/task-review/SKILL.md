@@ -155,11 +155,10 @@ the user ruled it out). Before the commit, the unit tests that cover the touched
 `bun run fmt:check` and the integration tests named after the touched files
 (`bun run test:integration <name>`) are the gate.
 
-The full pair (`bun run verify:conductor`, `bun test conductor`) is the **landing lane's**: one lander
-rebases the reviewed commits in order, runs the pair once per batch, and hands back a red commit. Nobody
-else runs it. It takes one queue place: all its steps in one command under one `kx-build-slot` (or the
-repo's check tool, once there is one), since a step queued by itself waits behind everybody again. Nobody
-repeats a check that has a result for the same hash: quote that result.
+A commit on a branch is checked whole once, by its author, with `bun conductor/tools/check.ts <commit>`: rebased on the
+newest `next`, before it lands. The conductor lands it with `tools/land.ts`, which refuses a commit without that check.
+`bun run verify:conductor` is the lander's, once per build for main; nobody else runs it. Nobody repeats a check that has
+a result for the same hash: `check.ts --show <commit>` prints it.
 
 Before you commit and report, make sure nothing you started is still running (a test or smoke
 run in the background, a subagent): wait for it or stop it. An orchestrator that reports with

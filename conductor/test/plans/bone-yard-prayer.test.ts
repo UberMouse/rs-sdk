@@ -162,8 +162,9 @@ describe('the yard with other players in it', () => {
     test('a rival who takes every bone: the plan leaves and says why, for the route to go on', async () => {
         const { result, runs } = await play({ rival: true, bank: KIT, ticks: 3000 });
         expect(result).toMatchObject({ ranOut: true, deadEnd: 'crowded' });
-        expect(runs[0]).toMatchObject({ phase: 'bones' });
-        expect(runs[0]!.result.status).toBe('done');
+        // the run gives the yard up by itself (bone-route CROWDED_TICKS), before the pace rule would have ended it
+        expect(runs[0]).toMatchObject({ phase: 'bones', result: { status: 'failed', code: 'no-bones' } });
+        expect(runs.map(r => r.phase)).not.toContain('wait-out');
         expect(result.finalPos!.z).toBeLessThan(3520);
     });
     test('a skulled player who hits it on the way out: it eats, walks on, strikes back at nobody, and still ends crowded', async () => {
