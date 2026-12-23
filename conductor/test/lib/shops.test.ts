@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { definePlan, type PhaseOptions, type PlanView } from '../../lib/plan';
 import { bareLine, counterFor, type Look, nextShop, sources, type Visit } from '../../lib/shops';
 import { shopping } from '../../plans/lib/shelves';
+import { readConfigs } from '../../../wiki/world/sources/configs';
 import { CounterDriver, counterOf } from '../shop-counter';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
@@ -36,6 +37,15 @@ describe('the next shop', () => {
         expect(new Set(sources().map(s => s.inv)).size).toBe(sources().length);
         // the Mage Arena's
         expect(sources().map(s => s.npc)).not.toContain('Lundail');
+    });
+
+    test('is kept by one who trades plainly, each listed keeper having his shop', () => {
+        const keepers = [...readConfigs('npc').values()];
+        for (const { inv, npc } of sources()) {
+            const own = keepers.filter(n => n.name?.[0] === npc && n.param?.includes(`owned_shop,${inv}`));
+            expect([inv, own.some(n => n.op3?.[0] === 'Trade')]).toEqual([inv, true]);
+        }
+        expect(sources()).toHaveLength(23);
     });
 
     test('is the nearest there and on that sells it to this account', () => {
