@@ -639,6 +639,22 @@ describe('supervise', () => {
         expect(await waits(process(long, [shop, { leg: 'b', status: 'failed' }]))).toEqual(atOnce);
         expect(await waits(process(long, [shop, { leg: 'b' }]))).toEqual(atOnce);
     });
+    test('reloads and crashes are no tries of a leg: they neither bring the pause closer nor put it off', async () => {
+        const done = { ms: 0, end: end('complete') };
+        const short = process(MIN, [shop]);
+        const longest = async (...runs: { ms: number; end: RunEnd }[]) => {
+            const { starts } = await run({ runs: [...runs, done] });
+            return Math.max(...gaps(starts).map((g, i) => g - runs[i]!.ms));
+        };
+        for (const kind of ['reload', null]) {
+            const cut = process(MIN, [shop], kind);
+            expect(await longest(cut, cut, short)).toBeLessThan(IDLE_RETRY_MS);
+            // nor do they start the count again
+            expect(await longest(short, cut, short, cut, short)).toBe(IDLE_RETRY_MS);
+        }
+        const met = process(MIN, [{ leg: 'a', goalMet: true }]);
+        expect(await longest(short, short, met, short, short)).toBeLessThan(IDLE_RETRY_MS);
+    });
     test('one short leg beside legs that meet their goal pauses nothing', async () => {
         const plays = ['a', 'b', 'c', 'd', 'e', 'f'].map(leg => process(2 * MIN, [shop, { leg, goalMet: true }]));
         const r = await run({ runs: [...plays, { ms: 0, end: end('complete') }] });

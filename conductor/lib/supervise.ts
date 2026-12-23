@@ -130,7 +130,7 @@ const REFUSED_WAIT_MS = 5_000;
 const PRODUCTIVE_MS = 5 * 60_000;
 /** A route with nothing left to play is started again after this long even with no code changed. */
 export const IDLE_RETRY_MS = 10 * 60_000;
-/** The starts in a row that end `put-off` with no leg's goal met before the supervisor waits for changed code. */
+/** The unproductive starts that end `put-off`, with no productive one between, before the supervisor waits for changed code. */
 export const PUT_OFF_TRIES = 3;
 /** How often a client that still does not start is said again: it may stay down for hours. */
 export const SAY_AGAIN_MS = 10 * 60_000;
@@ -368,6 +368,8 @@ export async function supervise(
 
     /** Starts in a row that got nowhere. */
     let futile = 0;
+    /** Those of them that ended `put-off` with nothing left to try: a reload or a crash between is no try of a leg. */
+    let putOffs = 0;
     /** The ends for want of the server's answer (NO_ANSWER_CODES) with no other end between. */
     let unanswered = 0;
     let lastEnd = '';
@@ -444,6 +446,7 @@ export async function supervise(
         const shortOnly = onlyShort && kind === 'put-off' && !trouble;
         const productive = legsMet > 0 || (!shortOnly && d.now() - startedAt >= PRODUCTIVE_MS);
         futile = productive ? 0 : futile + 1;
+        if (productive) putOffs = 0;
         if (kind === 'reload') {
             d.ping(`loading changed code (${reason})`);
             continue;
@@ -467,7 +470,9 @@ export async function supervise(
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
         // What the route's ledger refuses costs a rerun nothing.
         // Legs that failed one after another leave others to play: those are tried until the ledger refuses the bad ones.
-        if (kind === 'put-off' && result?.stop.code !== FAILED_IN_A_ROW_CODE && futile >= PUT_OFF_TRIES) {
+        const nothingLeft = kind === 'put-off' && result?.stop.code !== FAILED_IN_A_ROW_CODE;
+        if (nothingLeft && !productive) putOffs++;
+        if (nothingLeft && putOffs >= PUT_OFF_TRIES) {
             d.ping(`nothing left to play until this is fixed: ${reason}`);
             await waitOut(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
             continue;
