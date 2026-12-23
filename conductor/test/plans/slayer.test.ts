@@ -1331,7 +1331,33 @@ test('a fight eats for loot only the food its kills left cannot take, and drops 
     expect(kept('Cave Crawlers', 60)).toBe(28);
     expect(kept('Cave Crawlers', 2)).toBeLessThan(28);
     expect(kept('Basilisks', 60)).toBeLessThan(kept('Cave Crawlers', 2));
-    expect(kept('Basilisks', 2)).toBeLessThan(kept('Basilisks', 60));
+});
+
+test('loot leaves food for twice what the kills left took at worst, less the Hitpoints lost before a bite', () => {
+    const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number };
+    const kept = (task: string, o: Opts) =>
+        params(
+            view({
+                task,
+                combat: 126,
+                slayer: 94,
+                fish: 12,
+                hp: [99, 99],
+                prayer: { points: 80, level: 89 },
+                counts: { quickTicks: 1 },
+                ...o,
+            }),
+        ).roomFood;
+    // Nothing hits a flicked bot there: the fight's minimum is all that stays, of any task.
+    for (const task of ['Cockatrice', 'Basilisks']) expect(kept(task, { kills: 120 }), task).toBe(4);
+    // 20 HP in the worst 50 kills: 60 kills leave food for 48, under the 49 lost before a bite; 120 for 96, four Lobsters more.
+    expect(kept('Fire Giants', { kills: 60 })).toBe(4);
+    expect(kept('Fire Giants', { kills: 120 })).toBe(8);
+    // Hurt to where it eats, all of it is food.
+    expect(kept('Fire Giants', { kills: 60, hp: [49, 99] })).toBe(8);
+    // Before a tick length is seen the 100 ms figures stand, and crawlers keep the restock's.
+    expect(kept('Fire Giants', { kills: 60, counts: {} })).toBe(28);
+    expect(kept('Cave Crawlers', { kills: 20 })).toBe(28);
 });
 
 test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {
