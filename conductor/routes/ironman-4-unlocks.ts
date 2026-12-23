@@ -5,6 +5,8 @@ import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { TELEPORT_ERRAND, TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
+import { kitCoins } from '@conductor/plans/magic-kit';
+import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
@@ -93,15 +95,45 @@ export default defineRoute({
     name: 'ironman-4-unlocks',
     spells: true,
     legs: [
-        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
-        // Before the coins are made: it spends 8-17,000 that yew-kit and fletch-arrows would be short of.
+        // Only when part 2's magic leg was put off for want of a staff or Air runes: the yews' Nature runes are behind the
+        // Guild's door. Before the coins are made: they would be short of what these spend.
+        {
+            name: 'magic-kit-late',
+            insteadOf: 'magic-kit',
+            plan: 'magic-kit',
+            coins: kitCoins,
+            until: v => v.level('Magic') >= 66 || kitReady(v),
+            enough: () => true,
+            maxTicks: 1_500,
+        },
         {
             name: 'magic-to-66',
             insteadOf: 'magic-to-66-blast',
+            plan: 'magic-paladins',
+            deadEnds: ['no-cast'],
+            restartsOnDeath: 1,
+            until: v => v.level('Magic') >= 66 && !inRoom(v),
+            maxTicks: 6_000,
+        },
+        // Only when both rounds of the shops left no way to cast at the Paladins: Mind runes and whatever else Aubury has.
+        // With the kit there it counts as done, so a Paladin leg that failed for another reason does not end up here.
+        {
+            name: 'magic-to-66-giants',
+            insteadOf: 'magic-kit-late',
             plan: 'magic-blast-giants',
-            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS),
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            coins: v => (v.level('Magic') >= 66 || kitReady(v) || magicPaid(v) ? 0 : MAGIC_COINS),
+            until: v => (v.level('Magic') >= 66 || kitReady(v)) && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
+        },
+        // The giants' leg may end with the kit bought and Magic short of 66, and a leg passed over is not looked at again.
+        {
+            name: 'magic-to-66-rest',
+            insteadOf: 'magic-to-66',
+            plan: 'magic-paladins',
+            deadEnds: ['no-cast'],
+            restartsOnDeath: 1,
+            until: v => v.level('Magic') >= 66 && !inRoom(v),
+            maxTicks: 6_000,
         },
         // Part 2's visit, for an account that had not Magic 66 then: a leg passed over is not looked at again in the same run.
         {

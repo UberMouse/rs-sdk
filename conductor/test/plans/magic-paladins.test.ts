@@ -2,6 +2,8 @@
 // restart in the middle of any step.
 import { describe, expect, test } from 'bun:test';
 import { PRAYERS } from '../../actions/prayer';
+import { paceMemory, type PaceSpec } from '../../lib/pace';
+import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import { xpForLevel } from '../../lib/xp';
 import plan, { boltsCertain, chaosNeeded, nextCast } from '../../plans/magic-paladins';
@@ -26,7 +28,8 @@ const view = (w: World, last: string | null = null, ran: string[] = []) =>
         slayer: undefined,
     });
 type Args = [World, (string | null)?, string[]?];
-const pick = (...a: Args) => plan.phases.find(p => !p.when || p.when(view(...a)))?.name;
+const goes = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+const pick = (...a: Args) => goes(view(...a));
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const paramsOf = (name: string, w: World) => {
     const { params } = phaseOf(name);
@@ -65,6 +68,30 @@ const account = points(kit, 47);
 const boltEnds = (w: World) => phaseOf('fire-bolt-staff-air').until!(view(w.equipment({ name: AIR, id: 1381 })));
 const beside = (w: World, at: { x: number; z: number; level?: number }) => w.player({ at }).otherPlayer('Zezima');
 const hit = (w: World) => w.npcBeside('Paladin', { attacking: true, combatLevel: 62 }).player({ inCombat: true });
+
+/** Not begun, with the bank as the route's record has it. */
+const fromBank = (w: World, bank: Record<string, number>) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])) as never,
+        last: null,
+        bank: new Map(Object.entries({ Coins: 0, Salmon: 40, ...bank })),
+        journal: { text: () => undefined, age: () => undefined },
+        slayer: undefined,
+    });
+
+test('with no staff and too little Air, pack and bank together, it ends before the walk to Ardougne', () => {
+    const bare = world()
+        .player({ at: { x: 2809, z: 3441 } })
+        .skill('Magic', 1, 0);
+    const ends = (bank: Record<string, number>) => plan.deadEnds!['no-cast']!(fromBank(bare, bank));
+    const first = (bank: Record<string, number>) =>
+        plan.phases.find(p => !p.when || p.when(fromBank(bare, bank)))?.name;
+    expect(ends({ 'Mind rune': 15, 'Air rune': 19 })).toBe(true);
+    expect(first({ 'Mind rune': 15, 'Air rune': 19 })).toBe('no-kit');
+    expect(ends({ 'Mind rune': 15, 'Air rune': 19, [AIR]: 1 })).toBe(false);
+    expect(first({ 'Mind rune': 15, 'Air rune': 19, [AIR]: 1 })).toBe('pack');
+});
 
 describe('magic-paladins: the casts', () => {
     test('the Mind runes first, then Wind Bolt, then Fire Bolt from 35', () => {
@@ -181,13 +208,20 @@ describe('magic-paladins: the steps', () => {
     test('every cast is flicked, and with no points left the altar comes first, out of the fight before that', () => {
         const w = chaos(fed(inHall(account)), 140);
         for (const c of ['wind-strike-staff-air', 'fire-bolt-staff-fire'])
-            expect(paramsOf(c, w)).toMatchObject({ flick: 'Protect from Melee', keepPrayersOn: true });
+            expect(paramsOf(c, w)).toMatchObject({ flick: 'Protect from Melee', keepPrayersOn: 'next-fight' });
         expect(pick(points(w, 5))).toBe('wind-strike-staff-air');
         expect(pick(points(w, 4))).toBe('pray');
         expect(pick(points(fed(account), 0), 'pack', ['pack'])).toBe('pray');
         expect(pick(points(hit(w), 0))).toBe('leave-hall');
         const until = phaseOf('wind-strike-staff-air').until!;
         expect([until(view(points(w, 5))), until(view(points(w, 4)))]).toEqual([false, true]);
+    });
+
+    test('with fewer points than the casts take it prays on the way in, not in the middle of them', () => {
+        expect(pick(points(fed(account), 24), 'pack', ['pack'])).toBe('pray');
+        expect(pick(points(fed(account), 25), 'pack', ['pack'])).toBe('steal');
+        expect(pick(points(magic(fed(account), 66), 0), 'pack', ['pack'])).not.toBe('pray');
+        expect(pick(points(fed(inHall(account)), 24))).toBe('steal');
     });
 
     test('the prayer stays up between casts, and goes off before a walk, a bank or a pocket, never in a fight', () => {
@@ -209,6 +243,13 @@ describe('magic-paladins: the steps', () => {
     });
 });
 
+/** What a Fire Bolt phase is held to here. */
+const specAt = (at: { x: number; z: number; level?: number }) =>
+    phaseOf('fire-bolt-staff-air').pace!(view(kit.player({ at })));
+
+/** Every room slow, at a third of its pace. */
+const outpaced = () => ({ why: 'slow' as const, measured: 52, ticks: 300, others: 1, at: 0 });
+
 describe('magic-paladins: in company', () => {
     const GIANTS = { x: 3107, z: 9834 };
     const NORTH = { x: 2584, z: 3304, level: 1 };
@@ -225,16 +266,9 @@ describe('magic-paladins: in company', () => {
     });
 
     test('crowded out of the hall and the north room, it walks to the giants with the prayer off and points left', async () => {
-        const kept = (at: { x: number; z: number; level?: number }) =>
-            paramsOf(CAST, ready.player({ at })) as { keepPrayersOn: boolean };
-        expect([HALL, NORTH, GIANTS].map(at => kept(at).keepPrayersOn)).toEqual([true, false, false]);
-
-        // the hall's is still on at the door of the north room: off before the cast, which leaves it as it found it
         const armed = beside(ready.inv(AIR, 0).equipment({ name: AIR, id: 1381 }), NORTH);
-        expect(pick(on(armed), 'to-north')).toBe('prayer-off');
-        expect(pick(on(armed.player({ at: HALL })), CAST)).toBe(CAST);
-        expect(pick(armed, 'prayer-off')).toBe(CAST);
-        expect(pick(chaos(armed, 9), 'prayer-off')).toBe(CAST);
+        // the hall's is still on at the door of the north room: the run there takes it over
+        expect(pick(on(armed), 'to-north')).toBe(CAST);
 
         // free as it comes in, then in a rival's fight
         const s = armed.build();
@@ -242,11 +276,11 @@ describe('magic-paladins: in company', () => {
             armed.npcBeside('Paladin', { inCombat, combatLevel: 62, options: ['Attack', 'Pickpocket'] }).build();
         const index = PRAYERS.indexOf(PROTECT);
         const r = await simulate(combat, {
-            params: kept(NORTH),
+            params: paramsOf(CAST, armed),
             timeline: Array.from({ length: 11 }, (_, i) => ({
                 ...paladin(i > 1),
                 tick: s.tick + i,
-                prayers: { ...s.prayers, prayerLevel: 47 },
+                prayers: { ...on(armed).build().prayers, prayerLevel: 47 },
             })),
             react: a =>
                 a.type === 'togglePrayer'
@@ -257,7 +291,6 @@ describe('magic-paladins: in company', () => {
                     : undefined,
             stops: [{ kind: 'ticks', ticks: 1_000 }],
         });
-        expect(r.sends).toContain('Protect from Melee on');
         expect(r.result.status).toBe('failed');
         const after = r.driver.state();
         expect(after.prayers.activePrayers.some(Boolean)).toBe(false);
@@ -265,9 +298,179 @@ describe('magic-paladins: in company', () => {
         expect(stuck(world(after))).toBe('to-giants');
     });
 
+    test('over the mountain to the giants only with food: from the bank when the pack is short, not at all with none', () => {
+        const fish = (n: number, w = beside(fed(chaos(account, 140), n), NORTH)) => w;
+        const failed = { phase: CAST, status: 'failed', reason: '' } as never;
+        const from = (w: World, salmon: number | undefined, last: object = failed) =>
+            goes({
+                ...view(w),
+                last: last as never,
+                bank: item => (salmon === undefined ? undefined : typeof item === 'object' ? salmon : 0),
+                lastDone: (...names) =>
+                    names.includes((last as { phase: string; status: string }).phase) && last !== failed,
+            });
+        for (const n of [2, 3, 5]) {
+            expect(from(fish(n), 40)).toBe('giants-food');
+            expect(from(fish(n), undefined)).toBe('giants-food');
+            expect(from(fish(n), 0)).toBe(CAST);
+        }
+        // a room only slow asks for the same food
+        const slowly = (n: number) =>
+            goes({ ...view(magic(fish(n), 45), 'fire-bolt-staff-air'), bank: () => 40, outpaced });
+        expect([slowly(2), slowly(5), slowly(6)]).toEqual(['giants-food', 'giants-food', 'to-giants']);
+        expect(from(fish(6), 0)).toBe('to-giants');
+        const fetched = { phase: 'giants-food', status: 'done', reason: '' };
+        expect(from(fed(chaos(account, 140), 20), 20, fetched)).toBe('to-giants');
+        expect(from(fed(chaos(account, 140), 4), 0, fetched)).not.toBe('to-giants');
+    });
+
+    test('a cast that failed under attack, for low HP, is no crowd', () => {
+        const w = beside(ready, HALL)
+            .npcBeside('Paladin', { attacking: true, combatLevel: 62 })
+            .player({ inCombat: true });
+        expect(stuck(w)).toBe(CAST);
+    });
+
     test('a cast that failed with nobody about, or ended done, is cast again where it stands', () => {
         expect(stuck(ready.player({ at: HALL }))).toBe(CAST);
         expect(stuck(beside(ready, HALL), 'done')).toBe(CAST);
+    });
+
+    describe('a half-full room, where a Paladin still comes free now and then', () => {
+        const NEXT = 'fire-bolt-staff-air';
+        /** Magic 45 with runes in the pack, and the rooms other players hold with the Magic XP a tick made there. */
+        const slow = (
+            at: { x: number; z: number; level?: number },
+            rooms: Record<string, number>,
+            w = magic(ready, 45),
+        ) => ({
+            ...view(w.player({ at }), NEXT),
+            outpaced: (spec: PaceSpec) => {
+                const room = Object.keys(rooms).find(r => spec.key.includes(r));
+                return room && spec.key.endsWith('Fire Bolt')
+                    ? { why: 'slow' as const, measured: rooms[room]!, ticks: 300, others: 1, at: 0 }
+                    : undefined;
+            },
+        });
+        const ends = (v: PlanView) => phaseOf(NEXT).until!(v);
+
+        test('the hall is left for the north room, and that for the giants while the walk there pays', () => {
+            expect(ends(slow(HALL, {}))).toBe(false);
+            expect(ends(slow(HALL, { hall: 52 }))).toBe(true);
+            expect(goes(slow(HALL, { hall: 52 }))).toBe('to-north');
+            expect(goes(slow(NORTH, { hall: 52 }))).toBe(NEXT);
+            expect(goes(slow(NORTH, { hall: 52, north: 52 }))).toBe('to-giants');
+        });
+
+        test('close to 66 the walk to the giants costs more than it saves', () => {
+            const late = magic(ready, 63);
+            expect(goes(slow(NORTH, { hall: 52, north: 52 }, late))).toBe(NEXT);
+            expect(goes(slow(HALL, { hall: 52, north: 52 }, late))).toBe(NEXT);
+            expect(goes(slow(HALL, { hall: 52 }, late))).toBe('to-north');
+        });
+
+        test('never back and forth: with both rooms slow no walk leads from one to the other and back', () => {
+            for (const level of [45, 55, 63]) {
+                const w = magic(ready, level);
+                const rooms = { hall: 52, north: 52 };
+                expect(goes(slow(NORTH, rooms, w))).not.toBe('to-hall');
+                expect(goes(slow(GIANTS, rooms, w))).toBe(NEXT);
+            }
+        });
+
+        test('a crowd found on one spell does not send another away', () => {
+            const strike = {
+                ...slow(NORTH, {}),
+                outpaced: (spec: PaceSpec) =>
+                    spec.key === 'paladins north: Fire Strike' || spec.key === 'paladins hall: Fire Strike'
+                        ? { why: 'slow' as const, measured: 30, ticks: 300, others: 1, at: 0 }
+                        : undefined,
+            };
+            expect(ends(strike)).toBe(false);
+            expect(goes(strike)).toBe(NEXT);
+        });
+
+        test('back from the giants, taken too, each room is cast in again and left on what is seen there now', () => {
+            const crowd = { why: 'slow' as const, measured: 52, ticks: 300, others: 1, at: Date.now() };
+            const keys = [HALL, NORTH].map(at => specAt(at)!.key);
+            const memory = paceMemory({ spots: {}, crowds: Object.fromEntries(keys.map(k => [k, crowd])) });
+            const w = magic(points(chaos(fed(kit), 140), 47), 45).otherPlayer('Zezima');
+            const runs = new Map<string, number>([['pack', 1]]);
+            let last: { phase: string; status: string; reason: string } | null = null;
+            let at: { x: number; z: number; level?: number } = GIANTS;
+            const now = (): PlanView => ({
+                ...view(w.player({ at })),
+                last: last as never,
+                runs: name => runs.get(name) ?? 0,
+                lastFailed: () => false,
+                lastDone: (...names) => last?.status === 'done' && names.includes(last.phase),
+                outpaced: spec => memory.crowd(spec.key),
+            });
+            /** What it does next, done or failed, as the runner notes it. */
+            const plays = (status = 'done', to?: typeof at) => {
+                const name = goes(now())!;
+                if (phaseOf(name).forgetsPace) memory.forget();
+                runs.set(name, (runs.get(name) ?? 0) + 1);
+                last = { phase: name, status, reason: '' };
+                at = to ?? at;
+                return name;
+            };
+            let tick = 0;
+            /** 350 ticks of casts here at a third of the pace, a rival at a Paladin. */
+            const slowHere = () => {
+                memory.begin(specAt(at));
+                for (let i = 0; i < 350; i++) {
+                    const s = world(
+                        w
+                            .player({ at })
+                            .skill('Magic', 45, 70_000 + tick * 52)
+                            .build(),
+                    )
+                        .tick(++tick)
+                        .npcBeside('Paladin', { index: 9, inCombat: true })
+                        .build();
+                    const rival = { combatTargetType: 'npc' as const, combatTargetIndex: 9 };
+                    memory.observe({ ...s, nearbyPlayers: s.nearbyPlayers.map(o => ({ ...o, ...rival })) });
+                }
+                memory.begin(undefined);
+            };
+            const ran = [plays('failed'), plays('done', HALL)];
+            expect(ends(now())).toBe(false);
+            ran.push(plays());
+            slowHere();
+            expect(ends(now())).toBe(true);
+            ran.push(plays('done', NORTH));
+            expect(ends(now())).toBe(false);
+            ran.push(plays());
+            slowHere();
+            // the giants were taken: it stays with what this room pays, and goes only when it pays nothing
+            expect(ends(now())).toBe(false);
+            ran.push(plays('failed'), plays('done', GIANTS));
+            expect(ran).toEqual([NEXT, 'to-hall', NEXT, 'to-north', NEXT, NEXT, 'to-giants']);
+        });
+
+        test('a crowd remembered from before the run still sends it past a room, until it has been to the giants', () => {
+            expect(goes(slow(NORTH, { hall: 52, north: 52 }))).toBe('to-giants');
+            for (const name of ['to-hall', 'to-ardougne']) expect(phaseOf(name).forgetsPace).toBe(true);
+            for (const name of ['to-north', 'to-giants', 'restock', 'pack'])
+                expect(phaseOf(name).forgetsPace).toBeUndefined();
+        });
+
+        test('not in the middle of a fight, and not again when the walk there failed', () => {
+            expect(ends(slow(HALL, { hall: 52 }, hit(magic(ready, 45).player({ at: HALL }))))).toBe(false);
+            const barred = {
+                ...slow(HALL, { hall: 52 }),
+                lastFailed: (...names: string[]) => names.includes('to-north'),
+            };
+            expect(ends(barred)).toBe(false);
+            expect(goes(barred)).toBe(NEXT);
+        });
+
+        test('each room is measured by its own spell, the giants not at all', () => {
+            expect(specAt(HALL)).toMatchObject({ key: 'paladins hall: Fire Bolt', slow: { window: 300, lost: 120 } });
+            expect(specAt(NORTH)).toMatchObject({ key: 'paladins north: Fire Bolt', area: { z: 3304 } });
+            expect(specAt(GIANTS)).toBeUndefined();
+        });
     });
 
     test('casts to the last rune in each place, also after a restart there', () => {
@@ -285,6 +488,19 @@ describe('magic-paladins: in company', () => {
         expect(pick(fed(hit(spent)))).toBe('leave-giants');
         expect(pick(fed(ready, 1).player({ at: GIANTS }))).toBe('crossing-food');
         expect(pick(fed(ready, 1).player({ at: GIANTS }), 'crossing-food', ['crossing-food'])).toBe('to-ardougne');
+    });
+
+    test('one number says when it stays, restocks and goes: the fish it stays with do not send it to a bank', () => {
+        const casts = (n: number, at: typeof GIANTS) => pick(fed(chaos(account, 140), n).player({ at }));
+        for (const at of [GIANTS, HALL, NORTH]) for (const n of [2, 3, 12]) expect(casts(n, at)).toBe(CAST);
+        expect(casts(1, GIANTS)).toBe('crossing-food');
+        expect(phaseOf('restock').when!(view(fed(account, 1)))).toBe(true);
+        expect(phaseOf('restock').when!(view(fed(account, 2)))).toBe(false);
+    });
+
+    test('back over the mountain from taken giants with food too: Edgeville first when the pack is short', () => {
+        expect(stuck(beside(fed(chaos(account, 140), 5), GIANTS))).toBe('crossing-food');
+        expect(stuck(beside(fed(chaos(account, 140), 6), GIANTS))).toBe('to-hall');
     });
 
     test('at 66 among the giants it banks at Edgeville and is done there', () => {
@@ -309,7 +525,7 @@ describe('magic-paladins: a restart, or a fight, in the middle', () => {
         expect(pick(chaos(w, 3))).toBe('wind-strike-staff-air');
         const spent = magic(w.inv('Mind rune', 0), 40);
         expect(pick(spent)).toBe('leave-hall');
-        expect(paramsOf('leave-hall', w)).toMatchObject({ flee: true, to: { level: 0 } });
+        expect(paramsOf('leave-hall', w)).toMatchObject({ flee: true, to: { x: 2572, level: 1 } });
         expect(pick(chaos(fed(hit(inHall(account)), 1), 140))).toBe('leave-hall');
         expect(pick(magic(chaos(w, 9), 66))).toBe('leave-hall');
     });

@@ -2,28 +2,16 @@
 // and swordfish later legs eat.
 // Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';
-import { bankHp, FOODS, KEBAB, packFish } from '@conductor/lib/food';
+import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
-import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
-import { MAGIC_COINS, magicBegun, magicPaid } from '@conductor/plans/magic-blast-giants';
-import bank from '@conductor/tasks/bank';
-import travel from '@conductor/tasks/travel';
-import { TROUT } from '@conductor/plans/lib/named';
+import { kitCoins } from '@conductor/plans/magic-kit';
+import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 
-/**
- * Fish for the walk to Varrock over White Wolf Mountain at about 31 Hitpoints and Defence 1. At combat 70 the level-38
- * white wolves (at most 4 a hit) and the Big Wolf (at most 7) hunt the bot; the most recorded is 16 HP in 4 hits, which
- * stopped a bot without food (learnings/hazards.md). Six Swordfish heal 84, six Salmon 54.
- */
-const CROSSING_FISH = 6;
-/** Not the Trout, which Death Plateau takes. */
-const CROSSING_KINDS = FOODS.filter(f => f !== TROUT && f !== KEBAB);
-const CROSSING_KEPT: string[] = ['Coins', ...TELEPORT_KIT, ...FOODS];
-/** East of this the mountain has begun: a restart goes on over it. */
-const MOUNTAIN_WEST = 2820;
+/** West of Taverley, White Wolf Mountain is begun: nothing walks back to Varrock, from Catherby's shore or Entrana either. */
+const MOUNTAIN_EAST = 2900;
 
 /** The teleports from here to the visit for the yews' runes (test/route-casts.test.ts). */
 const QUEST_LAWS = 34;
@@ -32,6 +20,16 @@ export default defineRoute({
     name: 'ironman-2-fishing',
     spells: true,
     legs: [
+        // On the way from Al Kharid to Catherby. One round of the shops: with too little to be had the route goes on, and
+        // `magic-kit-late` asks again in part 4.
+        {
+            name: 'magic-kit',
+            plan: 'magic-kit',
+            coins: kitCoins,
+            until: v => v.level('Magic') >= 66 || kitReady(v) || v.x < MOUNTAIN_EAST || v.level('Agility') > 1,
+            enough: () => true,
+            maxTicks: 1_500, // about 200 with the walk there (computed)
+        },
         {
             name: 'harpoon-99',
             plan: 'harpoon-99',
@@ -52,52 +50,20 @@ export default defineRoute({
             maxTicks: 1_500,
         },
         // Magic 66 this early (the Magic Guild in part 6 takes it too) opens the Guild's Law runes, the only ones the
-        // account can buy: the walks of parts 3 and 4 then teleport.
+        // account can buy: the walks of parts 3 and 4 then teleport. Catherby's fish feed it.
         {
             name: 'magic-to-66-blast',
-            plan: 'magic-blast-giants',
-            // Once it buys, all of it is paid: asked for again after a wait for Aubury's shelf, it would send the bot back to the
-            // knights. The runes' too: until Magic 66 guild-runes-teleport counts as done, and leg 6 would not hear of them.
-            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS + runesCostEmpty(v, TELEPORT_VISIT)),
-            prep: [
-                {
-                    name: 'crossing-fish',
-                    task: bank,
-                    params: {
-                        depositAllExcept: CROSSING_KEPT,
-                        withdraw: CROSSING_KINDS.map(item => ({
-                            item,
-                            count: CROSSING_FISH,
-                            upTo: true,
-                            fillTo: { items: [...FOODS], count: CROSSING_FISH },
-                        })),
-                    },
-                    until: v =>
-                        v.level('Magic') >= 66 ||
-                        magicBegun(v) ||
-                        v.x > MOUNTAIN_WEST ||
-                        // only once nothing else is held: met halfway through a deposit, it would stop the bank run there
-                        (v.state.inventory.every(i => CROSSING_KEPT.includes(i.name)) &&
-                            (packFish(v) >= CROSSING_FISH || CROSSING_KINDS.every(f => v.bank(f) === 0))),
-                    maxTicks: 800,
-                },
-                // the plan's own walk to Varrock goes by Lumbridge: get there directly first
-                {
-                    name: 'to-varrock-east',
-                    task: travel,
-                    params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
-                    until: v => v.level('Magic') >= 66 || magicBegun(v) || v.within({ x: 3254, z: 3420, radius: 20 }),
-                    maxTicks: 1_500,
-                },
-            ],
-            // The rare runes and Zaff's shelf are what other players leave; with none to be had the leg is put off to
-            // `magic-to-66` in part 4, before the yews need Magic 66.
-            deadEnds: ['runes-short'],
-            // Not from among the giants; a distance, as later legs are underground too.
+            plan: 'magic-paladins',
+            // The Guild's: until Magic 66 guild-runes-teleport counts as done, and the knights of leg 6 would not hear of it.
+            coins: v => (v.level('Magic') >= 66 ? 0 : runesCostEmpty(v, TELEPORT_VISIT)),
+            // No staff and too few Air runes: put off to `magic-to-66` in part 4, before the yews need Magic 66.
+            deadEnds: ['no-cast'],
+            // The staffs are the dearest things held: a death loses runes and fish, and the plan starts again from the bank.
+            restartsOnDeath: 1,
+            // Not from among the Paladins, whose fight the plan leaves for the bank first.
             // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
-            until: v =>
-                (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
-            maxTicks: 14_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone
+            until: v => (v.level('Magic') >= 66 && !inRoom(v)) || v.level('Agility') > 1,
+            maxTicks: 6_000, // 1,563 alone from the Ardougne bank, about 2,200 with rivals, 2,190 more after a death
         },
         {
             name: 'guild-runes-teleport',

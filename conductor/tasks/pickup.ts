@@ -1,7 +1,16 @@
 import { z } from 'zod/v4';
 import { type BotWorldState, type GroundItem, PRAYER_LEVELS } from '../../sdk/types';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../actions/pickup';
-import { prayerActive, prayerIndex, PROTECT_TRIES, protectOrLeave, setPrayer } from '../actions/prayer';
+import {
+    noPrayerMisses,
+    type PrayerMisses,
+    prayerActive,
+    prayerIndex,
+    PROTECT_REFUSALS,
+    PROTECT_TRIES,
+    protectOrLeave,
+    setPrayer,
+} from '../actions/prayer';
 import { castWhenFree, missingRunes, staffSupplies, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, ticks, wait } from '../core/op';
@@ -25,7 +34,7 @@ import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
 
 const FAIL_LIMIT = 3;
-const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries.`;
+const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries (${PROTECT_REFUSALS} where the client refuses the click).`;
 /** `protect` is switched on once the bot is within this many tiles of the area's radius (inside the dragon room's gate). */
 export const PROTECT_REACH = 6;
 /** Ticks to wait for a spawn to reappear before looking again. */
@@ -173,8 +182,8 @@ interface PickupMemory {
     casts: { got: number; lost: number };
     /** What `onEnd` left behind when its `leaveBy` cast failed (a result warning); null otherwise. */
     leftBehind: string | null;
-    /** Failures in a row to switch `protect` on. */
-    misses: { prayer: number };
+    /** Clicks in a row that did not switch `protect` on. */
+    misses: PrayerMisses;
 }
 type Ctx = TaskContext<PickupParams, PickupMemory>;
 
@@ -354,7 +363,7 @@ export default defineTask({
         lastHp: null,
         casts: { got: 0, lost: 0 },
         leftBehind: null,
-        misses: { prayer: 0 },
+        misses: noPrayerMisses(),
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,

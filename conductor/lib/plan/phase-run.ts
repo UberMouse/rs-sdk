@@ -77,6 +77,7 @@ export async function runPhase(
     run.inFlight = flight;
     try {
         if ('threw' in given) throw given.threw;
+        if (phase.forgetsPace) run.pace.forget();
         run.pace.begin(phase.pace && ask(phase, 'pace', () => phase.pace!(viewOf(run, state))));
         const result = await executeTask(
             phase.task,

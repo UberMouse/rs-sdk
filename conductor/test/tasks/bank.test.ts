@@ -49,6 +49,17 @@ const inSight = (s: BotWorldState) =>
             reachable: (s.player?.worldZ ?? 0) < 3290,
         })
         .build();
+/** A run from (3185, z), by Varrock West's stand at z 3436, with its booth in sight and no route to it. */
+const besideShut = (z: number) =>
+    simulate(bank, {
+        params: { deposit: [{ item: 'Logs' }] },
+        timeline: world()
+            .player({ at: { x: 3185, z } })
+            .inv('Logs', 1)
+            .loc('Bank booth', 3186, 3436, { options: ['Use-quickly'], reachable: false })
+            .series(1),
+        react: walking(react),
+    });
 /** The actions sent with this reason, in order. */
 const sentAs = (r: Simulation, reason: string) =>
     r.commands.flatMap(c => (c.type === 'send' && c.action.reason === reason ? [c.action] : []));
@@ -319,6 +330,11 @@ describe('bank: no area walks to the nearest bank', () => {
             react: walking(react),
         });
         expect(withoutInterim(r.sends)[0]).toBe('walk to (2655, 3283)');
+    });
+
+    test('outside the wall on the tile next to the stand it still walks; on the stand it clicks', async () => {
+        expect((await besideShut(3435)).steps[0]).toBe('walk-to-bank');
+        expect((await besideShut(3436)).steps[0]).toBe('operate');
     });
 
     test('with no area, a walk that fails ends no-bank', async () => {
