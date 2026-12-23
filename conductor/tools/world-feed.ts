@@ -4,7 +4,8 @@
 //
 // run-task.ts starts it for a plan or a route on such a server and it ends when its standard input closes, that is with the run however
 // the run ends. It asks for one thing, the `/playerpositions` that the server's public map page reads every 1.5 s, once a minute at most;
-// names are dropped as the answer is read. RS_WORLD_FEED=off keeps it from starting.
+// names are dropped as the answer is read. Several of them ask no more often than one: they share the server's file. RS_WORLD_FEED=off
+// keeps it from starting.
 import { runWorldFeed, worldFeedPath } from '../lib/crowd-feed';
 import { loadBotEnvOrFail } from '../lib/env';
 import { fail } from '../lib/util';
@@ -18,15 +19,11 @@ if (isLocalServer(env.server)) fail(`${bot} plays on a server of ours: there is 
 
 const stop = new AbortController();
 for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(name, () => stop.abort());
-void (async () => {
-    for await (const _ of Bun.stdin.stream());
-    stop.abort();
-})();
+process.stdin.on('close', () => stop.abort()).resume();
 await runWorldFeed({
     origin: env.webOrigin,
     server: env.server,
-    path: worldFeedPath(bot),
-    self: env.username,
+    path: worldFeedPath(env.server),
     areas: SLAYER_CROWD_AREAS,
     log: msg => console.error(msg),
     signal: stop.signal,

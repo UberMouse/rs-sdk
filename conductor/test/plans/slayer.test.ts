@@ -515,6 +515,36 @@ describe('a task other players hold', () => {
             expect(roomOf({ ...feed(0, 9), worked: [`Hellhound@${south.x}`] })).toBe(south.x);
         });
 
+        test('with the way in paid the bot is not turned round: in the dungeon, on the island, in Morytania', () => {
+            // [task, area x of the spot, on the way outside, just inside]
+            const cases: [Opts, number, [number, number]][] = [
+                [{ ...hounds, feed: { [north.x]: 9, [south.x]: 9 } }, north.x, [2884, 9797]],
+                [{ task: 'Fire giants', kills: 60 }, 2661, [2710, 9564]],
+                [{ task: 'Fire giants', kills: 60 }, 2661, [2760, 3178]],
+                [{ task: 'Nechryael', kills: 60, slayer: 90 }, 3440, [3425, 3556]],
+                [{ task: 'Kurask', kills: 60, slayer: 90, pack: ['Leaf-bladed spear'] }, 2698, [2800, 10000]],
+            ];
+            for (const [task, x, inside] of cases) {
+                const o = { combat: 126, prayer: { points: 80, level: 89 }, feed: { [x]: 60 }, ...task };
+                const parkedAt = (at: [number, number]) => crowdNote({ ...o, at });
+                expect(parkedAt([3094, 3491]), `${task.task} outside`).toContain('by the world feed');
+                expect(parkedAt(inside), `${task.task} at ${inside.join()}`).toBeUndefined();
+            }
+            // and to the other room only while that is in the same dungeon
+            expect(roomOf({ ...feed(8, 0), at: [2884, 9797] })).toBe(south.x);
+        });
+
+        test('few in the room now: a crowd found there in an earlier task has gone', () => {
+            const crowd = { [`Hellhound@${north.x}`]: 0, [`Hellhound@${south.x}`]: 0 };
+            expect(pick({ crowd })).toBe('reroll');
+            expect(roomOf({ crowd, ...feed(1, 9) })).toBe(north.x);
+            expect(pick({ crowd, ...feed(1, 9) })).not.toBe('reroll');
+            expect(pick({ crowd, ...feed(9, 9) })).toBe('reroll');
+            // found in this task, it stands: the bot has seen it
+            const worked = [`Hellhound@${north.x}`, `Hellhound@${south.x}`];
+            expect(pick({ crowd, worked, ...feed(1, 1) })).toBe('reroll');
+        });
+
         test('few kills left, a reroll that failed, or a task of Turael: no reroll for a count', () => {
             expect(pick({ ...feed(9, 9), kills: 2 })).not.toBe('reroll');
             expect(pick({ ...feed(9, 9), counts: { 'reroll-missed:hellhounds@0': 1 } })).not.toBe('reroll');
@@ -809,6 +839,8 @@ const kebabDemons = (hp: number, fish: number, o: Opts = {}) =>
         levels: { Hitpoints: hp },
         ...o,
     });
+/** The log line of a reroll made for a crowd. */
+const crowdNote = (o: Opts) => slayerRules(chaeldarSpec).crowdNoteOf(view(o));
 const kebabReady = (key: string, v: PlanView) => slayerRules(chaeldarSpec).ready(spotOfKey(key), v);
 
 describe('kebabs as the only food', () => {

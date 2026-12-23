@@ -494,8 +494,8 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         area: { x: 2859, z: 9845, radius: 14 },
         spawns: { count: 8, respawn: 178 },
     },
-    // The south room, some 30 tiles on: five spawns (wiki/npcs/hellhound.md). Behind the first on purpose: not played yet, and only taken
-    // once other players hold that one (`bestSpot`).
+    // The south room, some 30 tiles on: five spawns (wiki/npcs/hellhound.md), taken once other players hold the first (`bestSpot`). It pays
+    // the same: 55 kills in 3,797 ticks from Falador, against 3,604 and 3,788 in the north (one task there, 2026-12-23).
     {
         ...HELLHOUNDS,
         area: { x: 2870, z: 9824, radius: 10 },

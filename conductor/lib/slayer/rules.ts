@@ -736,12 +736,12 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
     const strong = own.filter(s => v.combatLevel >= s.minCombat);
     // One that other players do not hold comes first, unless the few kills left cost less where the bot stands than the way there; with
     // every one of them held the reroll decides (`crowdedOut`).
-    const free = strong.find(s => !v.outpaced(paceOf(s)));
+    const free = strong.find(s => !heldBy(s, v));
     if (!free) return strong[0] ?? own[0];
-    const here = strong.find(s => v.within(s.area) && v.outpaced(paceOf(s)));
+    const here = strong.find(s => v.within(s.area) && heldBy(s, v));
     if (here) return movePays(here, free, v) ? free : here;
     // The task goes on in the room it was begun in: neither a count of far-off players nor a crowd forgotten calls the bot back.
-    const begun = strong.find(s => s.target === free.target && !v.outpaced(paceOf(s)) && v.workedAt(paceOf(s)));
+    const begun = strong.find(s => s.target === free.target && !heldBy(s, v) && v.workedAt(paceOf(s)));
     return begun ?? lessCrowded(free, strong, v);
 };
 /** What the kills left cost at a spot not worked at yet, by the players the world feed counts there. */
@@ -770,6 +770,25 @@ const crowdAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
         alone: sharedTaskTicks(row, kills, { ...at, players: 0 }),
     };
 };
+/** Those players make the kills left dearer than a reroll by the margin, which they would not be alone. */
+const tooMany = (c: CrowdAhead, v: PlanView): boolean => {
+    const prayerDone = v.level('Prayer') >= 99;
+    return rerollPays(c.xp, c.ticks - CROWD_MARGIN_TICKS, prayerDone) && !rerollPays(c.xp, c.alone, prayerDone);
+};
+/** Other players hold the spot (`outpaced`), as seen there; seen in an earlier task only, a count of now that finds too few of them says they have gone. */
+const heldBy = (s: SlayerSpot, v: PlanView): ReturnType<PlanView['outpaced']> => {
+    const crowd = v.outpaced(paceOf(s));
+    const c = crowd && crowdAhead(s, v);
+    return c && !tooMany(c, v) ? undefined : crowd;
+};
+/** Tiles from a spot within which an underground bot is in its dungeon: past the longest way in (110, the Fremennik cave to its Kurasks), short of the next dungeon. */
+const DUNGEON_REACH = 130;
+/** The way to the spot is paid for: the bot is in its dungeon, on its island, or for a spot in Morytania past the barrier. */
+const entered = (s: SlayerSpot, v: PlanView): boolean =>
+    (s.ladder !== undefined && insideLadder(s.ladder, v)) ||
+    (s.isle !== undefined && onIsle(s.isle, v)) ||
+    (s.quest !== undefined && inMorytania(v)) ||
+    (s.area.z >= UNDERGROUND_Z && v.within({ x: s.area.x, z: s.area.z, radius: DUNGEON_REACH }));
 /**
  * `first`, or another spot of the same monster when the players counted at `first` cost more than that one, its own players and the way
  * there. Not another monster of the task: the Blue dragons' adults have one or two players for some minutes, and leaving them for the
@@ -778,10 +797,12 @@ const crowdAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
 const lessCrowded = (first: SlayerSpot, spots: readonly SlayerSpot[], v: PlanView): SlayerSpot => {
     const there = crowdAhead(first, v);
     if (!there || there.ticks <= there.alone) return first;
+    // The way in is paid: only another room of the same dungeon is worth a turn.
+    const inside = entered(first, v);
     let best = first;
     let least = there.ticks - CROWD_MARGIN_TICKS;
     for (const s of spots) {
-        if (s === first || s.target !== first.target || v.outpaced(paceOf(s))) continue;
+        if (s === first || s.target !== first.target || heldBy(s, v) || (inside && !entered(s, v))) continue;
         const c = crowdAhead(s, v);
         const ticks = c && c.ticks + wayTicks(first, s);
         if (ticks === undefined || ticks >= least) continue;
@@ -795,7 +816,7 @@ const wayTicks = (a: SlayerSpot, b: SlayerSpot) =>
     Math.max(Math.abs(a.area.x - b.area.x), Math.abs((a.area.z % UNDERGROUND_Z) - (b.area.z % UNDERGROUND_Z)));
 /** The kills left cost more at `here`, at the rate it makes, than the way to `there` and the same kills at the planned rate. */
 const movePays = (here: SlayerSpot, there: SlayerSpot, v: PlanView): boolean => {
-    const crowd = v.outpaced(paceOf(here));
+    const crowd = heldBy(here, v);
     const xp = xpLeft(here, v);
     if (!crowd || crowd.measured === 0 || xp === undefined) return true;
     return xp / crowd.measured > wayTicks(here, there) + xp / plannedRate(paceOf(there))!;
@@ -969,7 +990,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
     const movesOn = (s: SlayerSpot, v: PlanView) =>
         !v.within(s.area) &&
-        spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && v.outpaced(paceOf(o)) !== undefined);
+        spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && heldBy(o, v) !== undefined);
     const fightCounts = (r: EndedRun, v: PlanView): string[] => {
         const quick = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
@@ -988,7 +1009,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const crowdedOut = (s: SlayerSpot, v: PlanView) => {
         if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedNowKey(s.key, v)) > 0) return undefined;
-        const crowd = v.outpaced(paceOf(s));
+        const crowd = heldBy(s, v);
         const xp = crowd && xpLeft(s, v);
         const stays =
             xp !== undefined && crowd!.measured > 0 && !rerollPays(xp, xp / crowd!.measured, v.level('Prayer') >= 99);
@@ -996,15 +1017,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /**
      * The players counted at a spot the bot has yet to reach make the task there dearer than a reroll by the margin, and it would not be
-     * without them (a kind slow by itself is `skipSlow`'s). In the spot already, the bot fights and goes by what it sees.
+     * without them (a kind slow by itself is `skipSlow`'s). In the spot already, the bot fights and goes by what it sees; nor is it
+     * turned round on the last of the way, its fare and its walk paid.
      */
     const crowdedAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
-        if (!rerolls(s) || v.within(s.area) || v.count(missedNowKey(s.key, v)) > 0) return undefined;
+        if (!rerolls(s) || v.within(s.area) || entered(s, v) || v.count(missedNowKey(s.key, v)) > 0) return undefined;
         const c = crowdAhead(s, v);
-        const prayerDone = v.level('Prayer') >= 99;
-        return c && rerollPays(c.xp, c.ticks - CROWD_MARGIN_TICKS, prayerDone) && !rerollPays(c.xp, c.alone, prayerDone)
-            ? c
-            : undefined;
+        return c && tooMany(c, v) ? c : undefined;
     };
     /** The fight the bot stands in is to be left for the crowd: for another spot of the task, or for a reroll. */
     const crowdLeft = (v: PlanView) => {

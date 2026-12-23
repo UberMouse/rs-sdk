@@ -807,7 +807,7 @@ const paceKept = (sdk: BotSDK) =>
 const startWorldFeed = (): CrowdFeed | undefined => {
     const given = process.env.RS_WORLD_FEED;
     if (given === 'off') return undefined;
-    if (given) return crowdFeed({ path: given, server: env.server ?? '' });
+    if (given) return crowdFeed({ path: given, server: env.server ?? '', withSelf: false });
     if (isLocalServer(env.server)) return undefined;
     try {
         Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
@@ -820,7 +820,7 @@ const startWorldFeed = (): CrowdFeed | undefined => {
         warn(`world feed not started: ${errMessage(e)}`);
         return undefined;
     }
-    return crowdFeed({ path: worldFeedPath(botName), server: env.server });
+    return crowdFeed({ path: worldFeedPath(env.server), server: env.server, withSelf: true });
 };
 let crowds: CrowdFeed | undefined;
 
@@ -936,6 +936,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
     }
 
     crowds = startWorldFeed();
+    sdk.onStateUpdate(s => crowds?.observe(s));
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
     try {

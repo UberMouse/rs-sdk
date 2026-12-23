@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { world } from '../world';
 import {
     ASK_EVERY_MS,
     BACK_OFF_MS,
@@ -11,6 +12,7 @@ import {
     crowdFeed,
     crowdKey,
     runWorldFeed,
+    worldFeedPath,
 } from '../../lib/crowd-feed';
 
 const M = 60_000;
@@ -34,7 +36,9 @@ const kept = (at: number[], server = 'far.example') => {
     writeFileSync(path, JSON.stringify({ server, notBefore: 0, samples }));
     return path;
 };
-const read = (path: string, now: number) => crowdFeed({ path, server: 'far.example', now: () => now }).at(ROOM);
+const reader = (path: string, now: () => number, withSelf = false) =>
+    crowdFeed({ path, server: 'far.example', now, withSelf });
+const read = (path: string, now: number) => reader(path, () => now).at(ROOM);
 
 /** Runs the feed on a clock of its own until `ms` have passed; what was asked, when, and what was said. */
 const play = async (path: string, ms: number, answer: (n: number) => Response, from = 1_000_000) => {
@@ -54,7 +58,6 @@ const play = async (path: string, ms: number, answer: (n: number) => Response, f
         origin: `http://127.0.0.1:${server.port}`,
         server: 'far.example',
         path,
-        self: 'mybot',
         areas: [ROOM],
         log: m => said.push(m),
         signal: stop.signal,
@@ -91,15 +94,51 @@ describe('the reader', () => {
         const broken = file();
         writeFileSync(broken, '{"server":');
         expect(read(broken, T)).toBeUndefined();
-        expect(crowdFeed({ path: kept(five(T)), server: 'far.example', now: () => T }).at(UPSTAIRS)).toBeUndefined();
+        expect(reader(kept(five(T)), () => T).at(UPSTAIRS)).toBeUndefined();
     });
 });
 
-test('players are counted by floor and distance, the bot itself left out, and no name is kept', () => {
+test('players are counted by floor and distance, and no name is kept', () => {
     const answer = [player(100, 0, 'My Bot'), player(109, 0, 'a'), player(111, 0, 'b'), player(100, 2, 'c')];
-    expect(countPlayers(answer, [ROOM, UPSTAIRS], 'my_bot')).toEqual({ [crowdKey(ROOM)]: 1, [crowdKey(UPSTAIRS)]: 1 });
-    expect(() => countPlayers({ error: 'x' }, [ROOM], 'b')).toThrow();
-    expect(() => countPlayers([{ name: 'x' }], [ROOM], 'b')).toThrow();
+    expect(countPlayers(answer, [ROOM, UPSTAIRS])).toEqual({ [crowdKey(ROOM)]: 2, [crowdKey(UPSTAIRS)]: 1 });
+    expect(() => countPlayers({ error: 'x' }, [ROOM])).toThrow();
+    expect(() => countPlayers([{ name: 'x' }], [ROOM])).toThrow();
+});
+
+describe('the bot itself is taken off the counts', () => {
+    const T = 10_000_000;
+    /** A reader whose bot was seen at `x` on `level` at each of the last five minutes but the first `missed`. */
+    const watched = (x: number, level = 0, missed = 0) => {
+        let now = 0;
+        const path = file();
+        const samples = five(T).map(at => ({ at, counts: { [crowdKey(ROOM)]: 3 } }));
+        writeFileSync(path, JSON.stringify({ server: 'far.example', notBefore: 0, samples }));
+        const feed = reader(path, () => now, true);
+        for (const at of five(T).slice(missed)) {
+            now = at + 2_000;
+            feed.observe(
+                world()
+                    .player({ at: { x, z: 200, level } })
+                    .build(),
+            );
+        }
+        return feed.at(ROOM)?.players;
+    };
+    test('where it stood in the area when they were made, and only there', () => {
+        expect(watched(105)).toBe(2);
+        expect(watched(111)).toBe(3);
+        expect(watched(105, 1)).toBe(3);
+    });
+    test('a count made before anybody knew where it stood is left out', () => {
+        expect(watched(105, 0, 1)).toBeUndefined();
+    });
+});
+
+test('all checkouts share one file for a server, another for the next', () => {
+    const env = { XDG_CACHE_HOME: '/c' };
+    expect(worldFeedPath('far.example', env)).toBe('/c/rs-sdk/world-feed/far.example.json');
+    expect(worldFeedPath('a/../b:80', env)).toBe('/c/rs-sdk/world-feed/a_.._b_80.json');
+    expect(worldFeedPath('far.example', {})).toEndWith('/.cache/rs-sdk/world-feed/far.example.json');
 });
 
 describe('the feed against a local endpoint', () => {
@@ -109,7 +148,7 @@ describe('the feed against a local endpoint', () => {
         expect(asked).toEqual([0, 1, 2, 3, 4].map(n => ({ at: n * ASK_EVERY_MS, path: '/playerpositions' })));
         expect(said).toEqual([]);
         expect(readFileSync(path, 'utf8')).not.toContain('Secret');
-        const feed = crowdFeed({ path, server: 'far.example', now: () => end });
+        const feed = reader(path, () => end);
         expect(feed.at(ROOM)).toEqual({ players: 1, age: 0 });
     });
 
@@ -134,6 +173,64 @@ describe('the feed against a local endpoint', () => {
         const restart = await play(path, BACK_OFF_MS, answer, end + 1_000);
         expect(restart.asked).toHaveLength(1);
         expect(restart.said).toEqual([]);
+    });
+
+    test('three feeds on one file ask once a minute between them', async () => {
+        const path = file();
+        let now = 1_000_000;
+        const asked: number[] = [];
+        const server = Bun.serve({
+            port: 0,
+            hostname: '127.0.0.1',
+            fetch: () => {
+                asked.push(now);
+                return good();
+            },
+        });
+        const stop = new AbortController();
+        const sleeping: (() => void)[] = [];
+        const feeds = [1, 2, 3].map(() =>
+            runWorldFeed({
+                origin: `http://127.0.0.1:${server.port}`,
+                server: 'far.example',
+                path,
+                areas: [ROOM],
+                log: () => {},
+                signal: stop.signal,
+                now: () => now,
+                sleep: () => new Promise<void>(wake => sleeping.push(wake)),
+            }),
+        );
+        for (let minute = 0; minute < 4; minute++) {
+            while (sleeping.length < feeds.length) await Bun.sleep(1);
+            now += ASK_EVERY_MS;
+            // All of them wake in the same moment.
+            for (const wake of sleeping.splice(0)) wake();
+        }
+        while (sleeping.length < feeds.length) await Bun.sleep(1);
+        stop.abort();
+        for (const wake of sleeping) wake();
+        await Promise.all(feeds);
+        await server.stop(true);
+        expect(asked).toEqual([0, 1, 2, 3, 4].map(n => 1_000_000 + n * ASK_EVERY_MS));
+    });
+
+    test('a feed killed with the lock in its hand holds up no other', async () => {
+        const path = file();
+        const hold = `const { Database } = require('bun:sqlite'); const db = new Database(${JSON.stringify(`${path}.lock`)}, { create: true });
+            db.exec('BEGIN EXCLUSIVE'); console.log('held'); setInterval(() => {}, 1000);`;
+        const holder = Bun.spawn([process.execPath, '-e', hold], { stdout: 'pipe' });
+        await holder.stdout.getReader().read();
+        holder.kill('SIGKILL');
+        await holder.exited;
+        expect((await play(path, 0, good)).asked).toHaveLength(1);
+    });
+
+    test('a file of samples without counts says nothing', () => {
+        const path = file();
+        const samples = five(1_000_000).map(at => ({ at }));
+        writeFileSync(path, JSON.stringify({ server: 'far.example', notBefore: 0, samples }));
+        expect(read(path, 1_000_000)).toBeUndefined();
     });
 
     test('it goes on by the minute once answered again', async () => {
