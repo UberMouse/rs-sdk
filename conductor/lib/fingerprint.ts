@@ -4,6 +4,7 @@
 import { type PlanDef, type PlanNeed, type PlanView, type Predicate } from './plan';
 import { needLabel } from './plan/kit';
 import { predicateCalls } from './predicate-reads';
+import { ownSpecs } from './purse';
 import type { Leg, LegSpec, RouteDef } from './route';
 
 /** One item a later leg's plan names in its `kit`, `needs` or `bankNeeds`. */
@@ -58,7 +59,7 @@ export function fingerprint(
     for (const leg of later) {
         levelPreds.push(leg.until);
         for (const [k, p] of Object.entries(leg.requires ?? {})) requires[`${leg.name}: ${k}`] = p;
-        for (const spec of [leg, ...(leg.prep ?? [])]) {
+        for (const spec of ownSpecs(leg)) {
             const name = spec === leg ? leg.name : `${leg.name}/${spec.name}`;
             if (spec !== leg) levelPreds.push(spec.until);
             const def = plan(spec);

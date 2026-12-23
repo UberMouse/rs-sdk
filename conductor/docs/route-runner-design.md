@@ -90,6 +90,26 @@ export default defineRoute({
   `inv('Nature rune') >= N`, which superheat then consumes) must be given a route `until` on a persistent fact (banked natures or a Magic level), or it re-runs
   on resume; the route linter warns when a leg's `until` reads `inv`/`held` only.
 - `prep` legs run, in order, only when the leg is pending and the prep's own `until` is unmet (buy a tool, one bank trip).
+- `coins` states what a leg pays from its start (brews, both ways of a fare, tolls, and its purchases at an emptied shelf,
+  six times the base price, where coming short stops the route), from the state where a restart may find part of it paid.
+    - `defineRoute` then puts the prep `leg-coins` first (`COINS_PREP`; a leg that has to leave somewhere before lists it
+      itself): while pack and bank hold less than the leg's coins plus those of the legs up to the next earner, it earns the
+      difference from the nearest Man (up to 100) or the Knights of Ardougne. A death in a leg that `restartsOnDeath` asks again.
+    - `refills: true` marks an earner (`knights-99`, `opening-coins`, `knight-coins`, `rc-coins`): the count of the legs before it ends there.
+    - The plan reads both as `v.purse` (`{ need, keep }`, 0 outside a route). `spendable(v)` and `owedCoins(v, cost)`
+      (`lib/purse.ts`) are what it may pay and what it lacks with the later legs' coins kept.
+    - With `--go-on` a leg waits for a blocked earner only while it lacks its amount beside what the legs before it state;
+      for one that only spends a stated amount it never waits over coins, as it earns what it lacks itself;
+      `coins: 0` says a plan names coins but pays none.
+- `spends` states what a leg takes at the most and goes on without: it buys with what is there, nothing is earned for it. A leg
+  that shops states `coins` or `spends` (a test walks the ironman route for one with neither).
+- What a put-off leg holds back (`lib/route-needs.ts`), where the reading of the plan says too much or too little:
+    - `trains`: the skills it brings later legs, when its plan's goal does not name them (a quest's reward). A skill that only its
+      `until` names holds nothing back.
+    - An item only its `until` names, and that it can end without, is not what it brings.
+    - Magic is asked of a leg only for a cast its plan cannot do without; a teleport it prefers is none.
+    - `doesWithout`: items and skills a leg uses when it has them. `onlySaves`: what the leg brings only saves later ones ticks.
+- `insteadOf` names the leg this one stands in for (`magic-to-66` for `magic-to-66-blast`): only one of the two is counted.
 - The leg's effective plan is `{...def, until: def.until ?? leg.until, requires: {...def.requires, ...leg.requires}}`:
   a plan with its own `until` ends there and nowhere earlier (the phases past the leg's goal may be what gets the bot
   out of where it was reached; ending dusty-key on the key left it locked in Velrak's cell), so the leg's `until` is

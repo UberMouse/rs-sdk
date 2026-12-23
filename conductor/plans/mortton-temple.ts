@@ -83,11 +83,6 @@ const MAX_BRICK_PRICE = 60;
 const MAX_PLANK_PRICE = 10;
 /** What a set costs from an empty shelf. */
 const DEAR_SET_COINS = 1_040;
-/**
- * Coins later legs need of those owned now: 32,000 for `buy-pickaxe` and 68,000 for `guild-runes`, which stops the route
- * without its Law and Fire runes (routes/ironman-6-magic-smithing.ts).
- */
-const LATER_COINS = 100_000;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -97,10 +92,10 @@ const PLANK = 'Plank';
 const BRICK = 'Limestone brick';
 const PASTE = 'Swamp paste';
 /**
- * A trip from an emptied shelf leaves the later legs their coins. Counted at the dearest, whatever the shelf held when last
+ * A trip from an emptied shelf leaves the later legs their coins (`PlanView.purse`). Counted at the dearest, whatever the shelf held when last
  * seen; a bank not seen yet counts as empty.
  */
-export const paysDear = (v: PlanView): boolean => owned(v, 'Coins') - TRIP_SETS * DEAR_SET_COINS >= LATER_COINS;
+export const paysDear = (v: PlanView): boolean => owned(v, 'Coins') - v.purse.keep >= TRIP_SETS * DEAR_SET_COINS;
 /**
  * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. While the later legs
  * keep theirs (`paysDear`) it is paid, else the shelf is waited for: a set is
