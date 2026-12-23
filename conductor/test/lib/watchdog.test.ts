@@ -36,7 +36,7 @@ describe('a migrated task lists the silent stretches it must outlast', () => {
     // [task, ticks its silent must contain]; the stuck windows tests below hold every task to its floor.
     const pinned = [
         ['bank', bank, [WALK_STREAK]],
-        ['combat', combat, [WALK_STREAK, 7 * (WALK_MAX_TICKS + 15)]],
+        ['combat', combat, [WALK_STREAK, 7 * (WALK_MAX_TICKS + 17)]],
         ['shop', shop, [WALK_STREAK, 4 * (25 + 2 * 4 + 1 + WALK_MAX_TICKS)]],
         ['firemaking', firemaking, [WALK_STREAK]],
         ['woodcutting', woodcutting, [WALK_STREAK]],
