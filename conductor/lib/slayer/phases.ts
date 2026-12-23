@@ -1133,7 +1133,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     counts: (res, v) =>
                         v.slayer
                             ? [
-                                  ...(r.rerollSettles(v) ? [r.rerollKey(v.slayer.key)] : []),
+                                  ...r.rerollCounts(v),
                                   ...(res.status === 'failed'
                                       ? [missedKey(v.slayer.key), missedNowKey(v.slayer.key, v)]
                                       : []),
@@ -1191,7 +1191,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             slayerMaster,
             v => ({ master: spec.master, spells: r.walkCasts(v) }),
             // An attacker still on the bot when the task ended refuses the master's talk: tried again once it is gone.
-            { name: ASSIGN_PHASE, when: r.assignDue, onFail: 'retry', maxFails: 4 },
+            { name: ASSIGN_PHASE, when: r.assignDue, counts: r.assignCounts, onFail: 'retry', maxFails: 4 },
         ),
     );
     return registerSlayerSpec(phases, spec);
