@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 
+import { GroundOrigins } from '#/bot/GroundOrigins.js';
 import { ClientProt } from '#/io/ClientProt.js';
 import { ServerProt } from '#/io/ServerProt.js';
 
@@ -313,6 +314,7 @@ describe('browser game tick publication', () => {
             playerIds: new Int32Array(2048),
             entityRemovalIds: new Int32Array(2048),
             entityUpdateIds: new Int32Array(2048),
+            groundOrigins: new GroundOrigins(),
             minusedlevel: 0,
             awaitingPlayerInfo: true,
             lastTickTime: 0

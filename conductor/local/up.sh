@@ -171,7 +171,10 @@ if listening $WEB_PORT; then echo "engine already up"; else
   # NODE_TICKRATE: the engine's tick length in ms. The user chose 2x speed locally on 2026-12-20 (200);
   # upstream runs 400, so every conductor figure is kept in 400 ms game time and each run logs `tickMs`
   # (conductor/lib/tick-rate.ts measures it from the gateway's /status). Override: NODE_TICKRATE=400 up.sh.
-  (cd "$ENGINE_CWD" && CLOCK_ROLE=engine AGENT_PORT=$GW_PORT GATEWAY_URL="http://localhost:$GW_PORT" WEB_PORT=$WEB_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT NODE_PORT=$NODE_PORT HISCORES_WEB_PORT=$HISCORES_PORT NODE_TICKRATE="${NODE_TICKRATE:-200}" GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true nohup "${BUN_RUN[@]}" src/app.ts > "$LOGS/engine.log" 2>&1 &)
+  # BUILD_LIVE_RELOAD=false: by default the engine watches server/content and reloads it into the running
+  # world, so a merge or checkout in this folder leaves new scripts on old engine code (2026-12-23).
+  # Rebuild and restart to take new content.
+  (cd "$ENGINE_CWD" && CLOCK_ROLE=engine AGENT_PORT=$GW_PORT GATEWAY_URL="http://localhost:$GW_PORT" WEB_PORT=$WEB_PORT WEB_MANAGEMENT_PORT=$MGMT_PORT NODE_PORT=$NODE_PORT HISCORES_WEB_PORT=$HISCORES_PORT NODE_TICKRATE="${NODE_TICKRATE:-200}" GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true BUILD_LIVE_RELOAD=false nohup "${BUN_RUN[@]}" src/app.ts > "$LOGS/engine.log" 2>&1 &)
   echo "engine starting (log: $LOGS/engine.log)"
 fi
 
