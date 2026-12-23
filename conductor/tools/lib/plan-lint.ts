@@ -205,6 +205,7 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
     'druidic-ritual': {
         'sanfew-turnin': 'a talk that reads as failed may have taken the meats; still held, they are handed in again',
     },
+    'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
 };
 

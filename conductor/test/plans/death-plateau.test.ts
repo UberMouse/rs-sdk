@@ -16,6 +16,8 @@ interface Opts {
     missiles?: boolean;
     messages?: string[];
     supplied?: boolean;
+    /** Phases that ran once and failed. */
+    failed?: string[];
 }
 
 const view = (o: Opts): PlanView => {
@@ -27,8 +29,8 @@ const view = (o: Opts): PlanView => {
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
-        runs: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
-        timesDone: () => 0,
+        runs: (name: string) => ((o.supplied && name === 'supplies') || o.failed?.includes(name) ? 1 : 0),
+        timesDone: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
         last: null,
         lastFailed: () => false,
         x: o.x,
@@ -135,6 +137,18 @@ describe('death-plateau supplies the bank lacks', () => {
         expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).toContain('cook-trout');
         expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).not.toContain('lure-trout');
         expect(active({ ...o, held: { ...gear, Trout: 10 } })).not.toContain('cook-trout');
+    });
+
+    test('a supplies visit that failed is made again before anything is made', () => {
+        const failed = { ...o, supplied: false, failed: ['supplies'], held: { Trout: 3 } };
+        expect(active(failed)[0]).toBe('supplies');
+        expect(active(failed)).not.toContain('fishing-gear');
+    });
+
+    test('fewer coins show the ale bought, but not after a death, whose bank visit may have failed', () => {
+        const poor = { quest: 'started' as const, x: 2906, z: 3539, held: { Coins: 900 }, messages: [] };
+        expect(active(poor)).toContain('door-gamble');
+        expect(active({ ...poor, failed: ['refit'] })).not.toContain('door-gamble');
     });
 
     test('the leftovers are banked once the Trout and the bar are made', () => {
