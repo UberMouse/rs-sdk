@@ -49,6 +49,9 @@ describe('nature-spirit after a death', () => {
         expect(picks(amulet, ['refit', 'arm'])).toBe('bar');
         expect(picks(amulet.inv('Silver bar', 1, { id: 2355 }), ['refit', 'arm'])).toBe('mould');
         expect(picks(amulet.inv(...SICKLE), ['refit', 'arm'])).toBe('back-to-barrier');
+        // from a dungeon of the mainland too (Taverley's)
+        const taverley = amulet.inv(...SICKLE).player({ at: { x: 2884, z: 9798 } });
+        expect(picks(taverley, ['refit', 'arm'])).toBe('back-to-barrier');
         expect(picks(amulet.inv(...SICKLE).player({ at: { x: 3438, z: 9888 } }))).toBe('pass');
     });
 

@@ -76,12 +76,13 @@ const MEASURED: { name: string; constant: number; used: number; run: string }[] 
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
     { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
-    // 65 the chickens cost c6fresh1, 62 and 15 the ghasts
+    // No single run used it: put together for no arrow coming back. 124 shot at the chickens (c6fresh2), and 77 the ghasts cost
+    // conductor4w8 with others picked up, about what arrowsToGo (plans/lib/arrow-trip.ts) gives for Ranged 40 to 50 with none back (75).
     {
         name: 'Iron arrows (Hickton)',
         constant: STARTER_ARROWS,
-        used: 127,
-        run: 'c6fresh1 and conductor4w8, 2026-12-22',
+        used: 201,
+        run: 'c6fresh2, 2026-12-23, and conductor4w8, 2026-12-22',
     },
     { name: 'Yew longbows', constant: YEW_BOWS, used: 228, run: C5 },
 ];
@@ -673,6 +674,17 @@ describe('the Iron Man route ledger', () => {
         expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66-rest') + 1);
         expect(needsIt[0]).toBe('yew-kit');
         expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
+    });
+
+    test('three failed purchases of Air runes put their leg off, and no later leg with it', () => {
+        const air = at('slayer-air-runes');
+        const later = route.legs.slice(route.legs.indexOf(air) + 1).filter(l => l.skip === undefined);
+        const unmarked = { ...air, onlySaves: undefined };
+        const from = { ...sources, plan: (l: LegSpec) => sources.plan(l === unmarked ? air : l) };
+        const held = (blocked: Leg) => later.filter(l => waitsFor(l, blocked, from) !== null).map(l => l.name);
+        expect(held(air)).toEqual([]);
+        // what the mark is for
+        expect(held(unmarked)).toContain('slayer-99');
     });
 
     test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {

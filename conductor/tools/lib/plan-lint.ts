@@ -127,6 +127,7 @@ export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>>
     'plague-city': {
         berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
     },
+    'priest-in-peril': { dog: FIGHT, monks: FIGHT },
     'recut-dramen': { spirit: FIGHT, 'get-axe': FIGHT },
 };
 
@@ -144,6 +145,7 @@ export function oneTryProblems(def: PlanDef, reasons = ONE_TRY[def.name] ?? {}):
 }
 
 const CHECKED = 'its `when` asks for food above a floor';
+const REFUSED = 'without food the task itself refuses it (NO_FOOD_MAX_NPC_LEVEL)';
 
 /**
  * Why a fight is tried again though 'retry' itself looks at nothing, by plan and phase (`*`: each fight of the plan). A new one
@@ -161,15 +163,14 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'lost-city-law-rune': { hunt: CHECKED },
     'magic-blast-giants': { '*': CHECKED },
     'magic-paladins': { '*': CHECKED },
-    'power-amulet': { beings: 'waits for a respawn; played so on the route, and its `when` does not look at food' },
+    'power-amulet': { beings: `waits for a respawn; ${REFUSED}` },
     'prayer-99': { '*': `${CHECKED} and prayer points for the way out` },
     'ranged-dragons': { fight: `${CHECKED}, the bow and arrows` },
     'slayer-chaeldar': { finish: CHECKED },
     'slayer-turael': { finish: CHECKED },
     'slayer-vannaka': { finish: CHECKED },
     'troll-stronghold': {
-        general:
-            'waits for a General that is busy or between respawns, under Protect from Melee; its `when` does not look at food',
+        general: `waits for a General that is busy or between respawns; ${REFUSED}`,
     },
 };
 
@@ -193,6 +194,10 @@ export function foughtAgainProblems(def: PlanDef, reasons = FOUGHT_AGAIN[def.nam
 /** The phases on 'retry' whose first try, also a failed one, is what the plan asks for (`runs`), and why. */
 export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'gnome-errands': { groceries: 'Funch was asked for Dwellberries once: Plague City picks its own when he has none' },
+    'priest-in-peril': {
+        'drop-marker': 'a drop that reads as failed may have dropped it; still held, the item asks for it again',
+        pour: 'a pour that reads as failed may have poured; the bucket still full asks for it again',
+    },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
 };
 
@@ -248,7 +253,7 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
     'plague-city': { 'stairs-up': 230 },
     'poison-dagger': { unwield: 40 },
     'power-amulet': { 'to-zanaris': 130 },
-    'priest-in-peril': { give: 180 },
+    'priest-in-peril': { mine: 300, 'enter-mine': 240, 'cell-door': 226 },
     'recut-dramen': { 'off-deck': 230 },
     'slayer-chaeldar': { via: 130 },
     'slayer-supplies': { 'to-magic-store-owner-water-rune': 130 },

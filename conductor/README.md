@@ -266,6 +266,9 @@ again when either dies, or when the client publishes nothing for 20 s. Each stop
 supervisor. SIGTERM stops it and the route. Playtime runs while a bot stands logged in, so it logs the bot out before any
 wait longer than 8 s, when the route is over and when it is stopped, and logs in again to go on.
 
+`run-task.ts` itself sits out a dropped gateway line for up to 25 s and goes on in the same process (`GATEWAY_WAIT_MS`); past that
+without new states it ends, however often the line came back.
+
 For a run of days `tools/run-host.ts start <bot>` keeps the supervisor and a gateway running in a systemd unit of the user's and
 sends a message when the run needs somebody (`docs/real-run.md`).
 

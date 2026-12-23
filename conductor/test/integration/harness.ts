@@ -11,7 +11,7 @@ import { BotActions } from '../../../sdk/actions';
 import type { BotSDK } from '../../../sdk/index';
 import { crc32 } from 'node:zlib';
 import { createSaveData, Skills, type SaveConfig } from '../../../sdk/test/utils/save-generator';
-import { type LiteClient, startLiteClient } from '../../tools/lib/client';
+import { type LiteClient, OLD_LOG_FILE, startLiteClient } from '../../tools/lib/client';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from '../../lib/env';
 import { unstackableStacks, writeSave } from '../../tools/lib/saves';
 import { distance } from '../../lib/util';
@@ -229,6 +229,7 @@ export interface FixtureBot extends FixtureBase {
 function removeLiteLog(botName: string): void {
     const log = join(REPO_ROOT, 'conductor/runs', botName, 'lite-client.log');
     rmSync(log, { force: true });
+    rmSync(join(dirname(log), OLD_LOG_FILE), { force: true });
     rmSync(join(dirname(log), 'lite-client.pid'), { force: true });
     try {
         rmdirSync(dirname(log));

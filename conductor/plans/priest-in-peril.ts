@@ -8,7 +8,7 @@
 //     the dog is fought only once the knock has said stage 2. It counts as dead on any of: the fight's kill, only while
 //     that fight was the last phase run; its refusal ("helpless dog") in the messages, or the knock's stage 3 page,
 //     whatever ran since. A rerun knocks again, so none of this needs to outlive the client.
-//     The shop is a waypoint that tells Roald's second talk (stage 3 -> 4) apart from the first at the same palace.
+//   * Roald's second talk (stage 3 -> 4) is known by its last page, or by the journal.
 //   * Golden key + plain Bucket on level 2 = the cell door talk is done (stage 5); on level 0 it is not yet.
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
@@ -27,6 +27,7 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     down,
     drop,
     fight,
@@ -94,7 +95,6 @@ const murky = ofId(MURKY);
 const blessed = ofId(BLESSED);
 const gold = inv('Golden key');
 const iron = inv('Iron key');
-const noKeys = total(gold, iron).none;
 const noWater = total(murky, blessed).none;
 const ess = inv(/^rune essence$/i);
 /**
@@ -113,15 +113,22 @@ const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 /** One or two free slots short of the 25 an essence trip needs. */
 const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
+/** The cell is open (stages 6 on), by the journal as the plan started: no key is needed again, and one still held marks nothing. */
+const cellOpen = written(ID, /used a key from the monument to open the cell door/);
+const noKeys = any(total(gold, iron).none, cellOpen);
+/** Stage 7 after a death: the vampire is trapped already, and only Drezel is left up there. */
+const trapped = all(written(ID, /trap the vampire in his coffin/), ran('drop-marker').none, plain.some, pot.some);
+/** The well before the monument's key is had, or with the cell open and no water poured yet. */
+const forWater = any(gold.some, all(cellOpen, not(trapped), ran('pour').none));
 // The cell door talk (stage 4 -> 5) ends with Drezel's "find the key to your cell"; it stays in the 10-page dialog history.
 // The journal tells it, too, after a restart, as it does the knock and the dog below.
 const says = (re: RegExp) => written(ID, re);
 const cellDone = any(saidLine(/find the key to your cell/i), says(/makeshift cell upstairs/));
 const insideTemple = all(surface0, inBox(3409, 3418, 3481, 3495));
 // Walks cannot plan from the temple's upper floors to the dungeon or Varrock: climb down with the ladder and stairs.
-const wantDown = any(all(gold.some, plain.some, cellDone), late);
+const wantDown = any(all(forWater, plain.some, cellDone), late);
 // Stages 6-7 need the top floor (Iron key, murky or blessed bucket); a walk from outside cannot reach it.
-const needTop = any(iron.some, all(murky.some, noKeys), blessed.some);
+const needTop = any(all(iron.some, not(cellOpen)), all(murky.some, noKeys), blessed.some, all(cellOpen, trapped));
 // The stage 2 pages (agreeing, the reminder) and the stage 3 one, of the temple door's knock.
 const agreed = any(saidPage(/one dead dog coming up|go kill the horrible dog/i), says(/annoying dog below/));
 const helpless = heard(/helpless dog/i);
@@ -135,9 +142,22 @@ const dogDead: Cond = any(
 const early = all(started(ID), pot.some, plain.none, noKeys, noWater);
 const atDoor = all(surface0, posX.ge(3400), posZ.le(3496));
 // Stages 3-4: a Pot and the Bucket, no key or water yet, on the surface; the place tells the three phases apart.
-const stage3 = all(started(ID), pot.some, plain.some, noKeys, noWater, surface0);
+const stage3 = all(started(ID), pot.some, plain.some, noKeys, not(cellOpen), noWater, surface0);
 // On the top floor with the Pot and the Bucket, no key or water yet.
 const cellFloor = all(pot.some, plain.some, floor(2), noKeys, noWater);
+
+// Both by a page the game shows only past the stage they stand for: a talk that closes early ends done all the same.
+// Roald has heard of the dog: only from then on is the temple open, where the monks are.
+const told = any(saidPage(/safeguard my kingdom|ensured the border with Morytania/i), says(/When I told Roald/));
+/** Drezel, freed, is on his way down: only from then on does the dungeon's second gate open. */
+const freed = any(saidPage(/meet you down(stairs)? by the monument/i), says(/head downstairs to the monument/));
+/** A fight is next and a lost one ate the food, without which the fight is refused. */
+const unfed = all(
+    any(all(early, agreed, not(dogDead)), all(stage3, told)),
+    v => FOOD.every(f => v.inv(f) === 0),
+    did('refit').none,
+    ran('refit').lt(3),
+);
 
 const roald = who(/King Roald/, [3222, 3476, 2]);
 const drezelDungeon = who('Drezel', { ...at(3438, 9895, 3), met: MET8 });
@@ -161,19 +181,22 @@ export default questSteps(ID, {
     // Start-only: the essence trips and the shop use them up or swap them once the quest has started.
     needs: [{ item: 'Pot' }, { item: PICKAXE }, { item: 'Coins', count: 2 }],
     needsUnless: begun(ID),
+    fails: { retry: 3 },
     steps: [
         readJournal(ID, 'roald-start'),
         // After a death: what the route's priest-kit took, from the bank, and what the bank has not got from the shops.
+        // Never the Pot: from the essence on, holding one says the quest is at its start (`pot-again` buys it before that).
         refit(
             undefined,
             [
-                ['Pot', 1],
                 [PICKAXE, 1],
                 ['Coins', 300],
                 [PLAIN_FOOD, 10],
             ],
-            [surface0, any(packLost, all(late, noPickaxe))],
+            any(all(surface0, any(packLost, all(late, noPickaxe))), all(unfed, not(insideTemple))),
         ),
+        // the bank task takes no walk tokens: out of the temple with a travel that has them
+        go('leave-temple', { x: 3405, z: 3489 }, [unfed, insideTemple], { tol: 2, p: { met: MET } }),
         buy('pot-again', 'Shop keeper', { x: 3218, z: 3413 }, one('Pot'), [packLost, surface0]),
         buy(
             'pickaxe-again',
@@ -218,13 +241,20 @@ export default questSteps(ID, {
             // the next quest. In the dungeon only, where the quest ends: a later run elsewhere drops nothing.
             drop('drop-essence', ['Rune essence'], [dungeon, ess.some]),
             barrier('pass', [dungeon, talked61]),
-            talk('drezel-61', drezelDungeon, [not(east), not(talked61)], { skip: 4 }),
+            // Talked to before a restart he says another line, so one finished talk sends the bot to the barrier.
+            talk(
+                'drezel-61',
+                drezelDungeon,
+                [not(east), not(talked61), not(v => v.last?.phase === 'drezel-61' && v.last.status === 'done')],
+                { skip: 4 },
+            ),
             barrier('pass-try', dungeon),
         ),
         // --- stages 8-60: 50 rune essence, Drezel meets us in the dungeon, then takes it ---
-        talk('give', drezelDungeon, [late, ess.some, not(inMine)], { retry: 3 }),
+        talk('give', drezelDungeon, [late, ess.some, not(inMine)]),
         task('leave-mine', essenceMine, { action: 'leave' }, [inMine, v => v.full]),
-        task('mine', mining, { rock: 'essence', onFull: 'stop' }, [inMine, v => !v.full]),
+        // A rock it cannot get at costs it 300 ticks a try.
+        task('mine', mining, { rock: 'essence', onFull: 'stop' }, [inMine, v => !v.full], { retry: 2 }),
         stage(
             [late, ess.none],
             // 50 essence in two trips needs 25 free slots: the pickaxe, the coins (jungle-potion's fare) and 1 food. Food is
@@ -248,24 +278,27 @@ export default questSteps(ID, {
         go('enter-temple', { x: 3413, z: 3488 }, [needTop, floor(0), not(insideTemple)], { tol: 2, p: { met: MET5 } }),
         stage(
             cellFloor,
-            drop('drop-marker', ['Pot', 'Bucket'], posX.ge(3416)),
-            talk('cell-7', drezelCell, posX.le(3415)),
+            // not on the place: a failed talk ends in the cell too, and without the Pot the plan goes down to a locked gate
+            drop('drop-marker', ['Pot', 'Bucket'], freed),
+            talk('cell-7', drezelCell, not(freed)),
         ),
-        useEach('pour', [{ id: BLESSED }], 'Coffin', { ...at(3414, 3487, 1, 2), met: MET6 }, blessed.some, {
-            skip: true,
-        }),
-        talk('bless', drezelCell, [murky.some, noKeys], { skip: true }),
-        useEach('unlock', ['Iron key'], 'Cell door', cellDoor, iron.some, { skip: true }),
-        useEach('swap', ['Golden key'], 'Monument', { ...at(3430, 9890), met: MET5 }, [gold.some, murky.some], {
-            on: [3428, 9890],
-            skip: true,
-        }),
+        useEach('pour', [{ id: BLESSED }], 'Coffin', { ...at(3414, 3487, 1, 2), met: MET6 }, blessed.some),
+        talk('bless', drezelCell, [murky.some, noKeys]),
+        useEach('unlock', ['Iron key'], 'Cell door', cellDoor, [iron.some, not(cellOpen)]),
+        useEach(
+            'swap',
+            ['Golden key'],
+            'Monument',
+            { ...at(3430, 9890), met: MET5 },
+            [gold.some, murky.some, not(cellOpen)],
+            {
+                on: [3428, 9890],
+            },
+        ),
         stage(
-            [gold.some, plain.some],
+            [forWater, plain.some],
             cont('cell-choices', [floor(2), dialogOpen], { ch: ['Tell me anyway', '^Yes'] }),
-            useEach('fill', [{ id: BUCKET }], 'Well', { ...at(3422, 9889, 2), met: MET5 }, [cellDone, floor(0)], {
-                skip: true,
-            }),
+            useEach('fill', [{ id: BUCKET }], 'Well', { ...at(3422, 9889, 2), met: MET5 }, [cellDone, floor(0)]),
             // The client's reach probe calls the door unreachable from the one tile it is talked through from.
             op('cell-door', 'Cell door', 'Talk-through', cellDoor, [not(cellDone), not(dungeon)], {
                 unreachable: true,
@@ -274,7 +307,7 @@ export default questSteps(ID, {
         stage(
             stage3,
             // --- stage 4: the level 30 monk drops the Golden key ---
-            fight('monks', 'Monk of Zamorak', [3413, 3488, 6], any(posZ.ge(3459), posX.ge(3400)), {
+            fight('monks', 'Monk of Zamorak', [3413, 3488, 6], told, {
                 p: {
                     level: 30,
                     skill: 'Strength',
@@ -284,23 +317,25 @@ export default questSteps(ID, {
                     maxLevelGap: 20,
                 },
                 until: gold.some,
+                once: true,
             }),
             // --- stages 3-4: Roald again, from the shop (the bucket is bought first) ---
-            talk('roald-dog', roald, [posZ.ge(3446), posZ.le(3458), posX.lt(3400)]),
             // The walk north from the shop sticks in Varrock's western square; go round by the east side.
             go('to-palace', { x: 3216, z: 3452 }, [posZ.lt(3446), posX.lt(3400)], {
                 tol: 2,
                 p: { waypoints: [{ x: 3236, z: 3437 }] },
             }),
+            talk('roald-dog', roald),
         ),
         stage(
             early,
             buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead),
             // --- stages 1-2: knock, then the dog ---
-            cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'], skip: true }),
+            cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'] }),
             fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead)], {
                 p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20, kills: 1 },
                 until: helpless,
+                once: true,
             }),
             op('knock', 'Large door', 'Knock-at', [3405, 3489, 2], [not(agreed), not(dogDead)]),
         ),

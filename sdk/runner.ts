@@ -65,6 +65,8 @@ export interface RunOptions {
     onDisconnect?: 'error' | 'wait' | 'ignore';
     /** Timeout for waiting for reconnection when onDisconnect='wait' (default: 60000ms) */
     reconnectTimeout?: number;
+    /** The longest pause between two tries at a dropped connection (default: the SDK's, 30000ms). */
+    reconnectMaxDelay?: number;
 }
 
 export interface RunResult {
@@ -160,7 +162,7 @@ function loadEnvFromArgs(): void {
     loadEnvFile(envPath);
 }
 
-async function getOrCreateConnection(takeover: boolean): Promise<BotConnection> {
+async function getOrCreateConnection(takeover: boolean, reconnectMaxDelay?: number): Promise<BotConnection> {
     // Try to load from command line args first
     loadEnvFromArgs();
 
@@ -203,6 +205,7 @@ async function getOrCreateConnection(takeover: boolean): Promise<BotConnection> 
         connectionMode: 'control',
         takeover,
         autoReconnect: true,
+        reconnectMaxDelay,
         // Standalone bot scripts must attach to an already-running client. In
         // particular, Lite fleets should never fall back to opening a browser
         // when a headless session is temporarily unavailable.
@@ -344,7 +347,7 @@ export async function runScript(
         // Use process.env for credentials (loaded by bun --env-file or command line arg)
         try {
             if (autoConnect) {
-                const conn = await getOrCreateConnection(options.takeover ?? process.env.RS_TAKEOVER === '1');
+                const conn = await getOrCreateConnection(options.takeover ?? process.env.RS_TAKEOVER === '1', options.reconnectMaxDelay);
                 bot = conn.bot;
                 sdk = conn.sdk;
                 managedConnection = true;

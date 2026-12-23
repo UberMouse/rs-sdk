@@ -153,6 +153,21 @@ describe('holy-grail', () => {
         expect(next({ text, pack: { ...napkin, Coins: 230 }, ran: ['gear'] })).toBe('fares');
         expect(next({ text, pack: { ...napkin, Coins: 300, Excalibur: 1 }, ran: ['gear'] })).toBe('wear');
     });
+    test('after a death past the Fisher King: the cloth from Galahad, whistles and the ship, all without the sword', () => {
+        for (const stage of ['grail_finding_percival', 'grail_given_whistle']) {
+            const text = textAt(stage);
+            expect(next({ text, pack: { Coins: 1 } })).toBe('fares');
+            expect(next({ text, pack: { Coins: 230 } })).toBe('galahad-again');
+            const cloth = { Coins: 230, 'Holy table napkin': 1 };
+            expect(next({ text, pack: cloth })).toBe('whistle-door');
+        }
+        const sent = {
+            text: textAt('grail_given_whistle'),
+            pack: { Coins: 230, 'Holy table napkin': 1, 'Magic whistle': 1 },
+        };
+        expect(next(sent)).toBe('ship-karamja');
+        expect(next({ ...sent, at: [2760, 3200] })).toBe('to-heads');
+    });
     test('after the Fisher King: the sacks; after Percival: the ship again', () => {
         const pack = { Coins: 290, 'Holy table napkin': 1, 'Magic whistle': 2 };
         expect(next({ text: textAt('grail_finding_percival'), pack, worn: ARMED.worn })).toBe('sacks');

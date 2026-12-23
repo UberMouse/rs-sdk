@@ -28,10 +28,6 @@ const EXPLAINED: [RegExp, string][] = [
         /\/way-out from 2837,10090,2: requires Prayer points/,
         "the early legs' accounts have not the Hitpoints for the ridge, nor to have got there",
     ],
-    [
-        /^ghast-(ranged|prayer) from .*: (to-bank: no way|hunt: no Silver sickle)/,
-        'from under the mainland ghast-prayer.ts walks to Canifis, not to the barrier first',
-    ],
     [/^herblore-to-slayer\/walk-out from 2907,10019,0/, "waits for Eadgar's Ruse, so for the leg that ends there"],
     [/^herblore-99\S* from (2907,10019,0|2837,10090,2)/, "waits for Eadgar's Ruse, so for the leg that ends there"],
     [/^dramen-staff from .*: requires Lost City done/, 'waits for the leg that leaves the bot there'],

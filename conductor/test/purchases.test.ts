@@ -3,16 +3,15 @@
 // has to be named here with what the route does then; one that stops the route too, with why.
 // The purse is not judged: each is played with far more coins than it can take.
 import { describe, expect, test } from 'bun:test';
-import { readConfigs } from '../../wiki/world/sources/configs';
 import { configId } from '../lib/packs';
 import { definePlan, phase, type Phase, type PlanView } from '../lib/plan';
 import { COUNTER_TICKS } from '../lib/restock';
 import { planView } from '../lib/plan/view';
 import type { LegSpec } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
-import { shopLayouts } from '../lib/shop-stock';
+import type { EndedRun } from '../lib/task';
 import shop from '../tasks/shop';
-import { type Counter, CounterDriver } from './shop-counter';
+import { type Counter, CounterDriver, counterOf, type Purchased as Params } from './shop-counter';
 import magic from '../plans/magic-blast-giants';
 import { simulate, simulatePlan } from './simulate';
 import { ended } from './view';
@@ -54,6 +53,8 @@ const GOES_ON: Record<string, string> = {
     'fletch-arrows/buy-tips': 'Iron tips to Fletching 40, then willow longbows',
     'ghast-arrows/buy-steel-arrow': 'fewer arrows',
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
+    'ghast-ranged/lowe-iron': 'Steel from the same counter',
+    'ghast-prayer/lowe-iron': 'Steel from the same counter',
     'slayer-air-runes/buy-air-rune': 'walks where it would cast',
     'slayer-supplies/buy-air-rune': 'slayer-air-runes asks Aubury, else it walks',
     'slayer-supplies/buy-earth-rune': 'walks',
@@ -66,6 +67,8 @@ const GOES_ON: Record<string, string> = {
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
+    'ghast-ranged/lowe-steel': 'under 100 arrows of Iron and Steel together after the waits logged out',
+    'ghast-prayer/lowe-steel': 'as in ghast-ranged',
     'guild-laws-herblore/buy': 'no Law runes for the way out of the troll camp',
     'guild-runes-ironman/buy': 'under 40 Law runes or 100 Fire runes after the waits logged out',
     'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',
@@ -76,12 +79,6 @@ const NOT_PLAYED: Record<string, string> = {
     'slayer-chaeldar/gear-buy': "the task's gear; slayer.test.ts has its prices at an empty shelf",
 };
 
-const NAMES = new Map(
-    [...readConfigs('obj')].map(([obj, c]) => [
-        configId('obj', obj) ?? -1,
-        { name: c.name?.[0] ?? '', cost: Number(c.cost?.[0] ?? 1) },
-    ]),
-);
 const SKILLS =
     'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking Crafting Smithing Mining Herblore Agility Thieving Slayer Runecraft'.split(
         ' ',
@@ -93,12 +90,6 @@ const START = SKILLS.reduce(
         .inv('Coins', 100_000),
 ).build();
 
-interface Params {
-    npc: string;
-    at?: { x: number; z: number; level?: number };
-    trade?: string;
-    buy?: { item: string; count: number }[];
-}
 interface Purchase {
     id: string;
     params: Params;
@@ -110,24 +101,6 @@ interface Purchase {
 /** A counter where others buy each unit in the tick it comes back. */
 class Drained extends CounterDriver {
     protected override refill(): void {}
-}
-
-const plain = (pattern: string) => pattern.replace(/[\^$]/g, '');
-
-function counterOf(p: Params): Counter {
-    const npc = plain(p.npc);
-    const owned = new Set(
-        [...readConfigs('npc').values()]
-            .filter(n => n.name?.[0]?.toLowerCase() === npc.toLowerCase())
-            .flatMap(n => (n.param ?? []).flatMap(x => (x.startsWith('owned_shop,') ? [x.slice(11)] : []))),
-    );
-    const stocks = shopLayouts().filter(l =>
-        p.buy!.every(b => l.stock.some(s => NAMES.get(s.id)?.name.toLowerCase() === b.item.toLowerCase())),
-    );
-    const layout = stocks.find(l => owned.has(l.name)) ?? stocks[0];
-    if (!layout) throw new Error(`no shop has ${p.buy!.map(b => b.item).join(' and ')} (${npc})`);
-    const [title, prices] = [...layout.titles][0]!;
-    return { npc, trade: plain(p.trade ?? 'Trade'), layout, title, prices: prices[0]!, names: NAMES };
 }
 
 /** Each distinct purchase of the route, once. */
@@ -152,11 +125,12 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
                 if (spec.task?.name === 'shop') add(`${spec.name}/(task)`, spec.params as Params, true);
                 continue;
             }
-            const after = (runs: number) =>
+            const after = (runs: number, counted: string[] = []) =>
                 planView(START, {
                     def,
                     summaries: new Map(def.phases.map(p => [p.name, ended(runs)])),
                     last: null,
+                    counted: new Map(counted.map(name => [name, 1])),
                     bank: new Map([['Coins', 100_000]]),
                     journal: { text: () => undefined, age: () => undefined },
                     slayer: undefined,
@@ -165,10 +139,17 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
             const read = (p: Phase, w = v) =>
                 (typeof p.params === 'function' ? (p.params as (x: PlanView) => Params)(w) : p.params) as Params;
             const onFail = (p: Phase) => p.onFail ?? def.defaults?.onFail ?? 'fail';
+            /** An empty shelf it counts, after which it is not picked again. */
+            const doneWith = (p: Phase) => {
+                const counted = p.counts?.({ status: 'failed', code: 'sold-out' } as EndedRun, v) ?? [];
+                return counted.length > 0 && p.when?.(after(1, counted)) === false;
+            };
             /** Its failures in a row end the plan: not where another phase takes over, or it asks for something else next. */
             const ends = (p: Phase) =>
                 onFail(p) === 'fail' ||
-                (onFail(p) === 'retry' && JSON.stringify(read(p).buy) === JSON.stringify(read(p, after(1)).buy));
+                (onFail(p) === 'retry' &&
+                    !doneWith(p) &&
+                    JSON.stringify(read(p).buy) === JSON.stringify(read(p, after(1)).buy));
             for (const p of def.phases.filter(x => x.task.name === 'shop')) {
                 const id = `${def.name}/${p.name}`;
                 if (id in NOT_PLAYED) unplayed.add(id);

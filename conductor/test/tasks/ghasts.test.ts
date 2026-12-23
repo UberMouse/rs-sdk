@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
+import { dropWatch } from '../../lib/hidden-drops';
 import ghasts, { NO_GHAST_GIVE_UP_TICKS, OUTSIDE } from '../../tasks/ghasts';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -15,6 +16,16 @@ interface Ghast extends Tile {
     attacking?: boolean;
 }
 interface SwampSpec {
+    /** Another player's Bones lie open in view, some way off. */
+    othersBones?: boolean;
+    /** The HP from this tick on. */
+    hurt?: { from: number; hp: number };
+    /** Another player is in view from the first tick to the second, some way off; every state goes through the drop guard. */
+    stranger?: [number, number];
+    /** No ghast before this tick. */
+    ghastsFrom?: number;
+    /** No arrow stays on the ground. */
+    arrowsGone?: boolean;
     at?: Tile;
     charges?: number;
     plants?: number;
@@ -128,6 +139,8 @@ function swamp(spec: SwampSpec = {}) {
         history: [] as { kills: number; prayers: number }[],
         dialog: false,
     };
+    const guard = dropWatch();
+    const stranger = (tick: number) => !!spec.stranger && tick >= spec.stranger[0] && tick <= spec.stranger[1];
     const build = (tick: number): BotWorldState => {
         let w: World = world()
             .tick(tick)
@@ -143,7 +156,7 @@ function swamp(spec: SwampSpec = {}) {
         if (sim.herbs) w = w.inv('Herb', sim.herbs, { id: 199 });
         if (sim.cosmics) w = w.inv('Cosmic rune', sim.cosmics, { id: 564 });
         if (sim.rot) w = w.inv('Rotten food', sim.rot, { id: 2959 });
-        for (const g of sim.ghasts)
+        for (const g of tick < (spec.ghastsFrom ?? 0) ? [] : sim.ghasts)
             w = w.npc('Ghast', g.x, g.z, {
                 id: g.visible ? 1053 : 1052,
                 index: g.index,
@@ -161,10 +174,13 @@ function swamp(spec: SwampSpec = {}) {
             w = w.loc('Bridge', 3440, 3330, { options: ['Jump'] });
             w = w.loc('Grotto', 3440, 3337, { options: ['Enter'] });
         }
+        if (stranger(tick)) w = w.otherPlayer('Stranger', 60, { x: HERE.x + 9, z: HERE.z });
         for (const g of sim.ground)
             w = w.ground(g.name, g.x, g.z, g.count, {
+                ...(spec.stranger && { origin: 'own' as const }),
                 id: g.name === 'Herb' ? 199 : g.name === 'Cosmic rune' ? 564 : 886,
             });
+        if (spec.othersBones) w = w.ground('Bones', HERE.x - 5, HERE.z, 1, { id: 526, origin: 'revealed' });
         if (spec.arrows !== undefined) {
             if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
             if (sim.picked) w = w.inv('Steel arrow', sim.picked, ARROWS);
@@ -190,7 +206,7 @@ function swamp(spec: SwampSpec = {}) {
             sim.target === null
                 ? { ...c, inCombat: false, targetType: 'none', targetIndex: -1 }
                 : { ...c, inCombat: true, targetType: 'npc', targetIndex: sim.target };
-        return state;
+        return spec.stranger ? guard(state) : state;
     };
     const queue: BotAction[] = [];
     let now = 0;
@@ -261,6 +277,8 @@ function swamp(spec: SwampSpec = {}) {
         }
     };
     const step = () => {
+        if (spec.hurt && now === spec.hurt.from) sim.hp = spec.hurt.hp;
+        if (spec.arrowsGone) sim.ground = sim.ground.filter(g => g.name !== 'Steel arrow');
         const fought = sim.ghasts.find(g => g.index === sim.target);
         if (sim.target !== null && !fought) sim.target = null;
         const shoots = spec.arrows !== undefined;
@@ -327,6 +345,11 @@ const run = (spec: SwampSpec, params: object = {}, ticksStop = 60) => {
         stops: [{ kind: 'ticks', ticks: ticksStop }],
     }).then(r => ({ ...r, sim: s.sim }));
 };
+
+// 30 arrows shot from tick 80 on at one ghast, which they do not kill; the drop guard (lib/hidden-drops.ts) sees every state
+const lastShots = (stranger: [number, number], over: Partial<SwampSpec> = {}) =>
+    run({ arrows: 30, swings: 45, ghastsFrom: 80, stranger, ...over }, { ...RANGED, banking: true }, 400);
+const took = (r: Awaited<ReturnType<typeof lastShots>>) => r.sends.filter(s => s === 'take Steel arrow').length;
 
 describe('ghasts: hunting', () => {
     test('shows a ghast with the pouch, kills it, takes its Herb and goes on to the next', async () => {
@@ -646,6 +669,50 @@ describe('ghasts: by bow', () => {
         const banking = await run({ arrows: 0 }, { ...RANGED, banking: true });
         expect(banking.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
         expect(banking.result.reason).toBe('out-of-ammo: no Steel arrow left');
+    });
+
+    test('its last arrows held back after a stranger was in view for one tick: it waits and shoots them again', async () => {
+        const r = await lastShots([15, 15]);
+        expect(took(r)).toBeGreaterThan(0);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('a stranger who left before the first shot: it waits out the hold, about 105 ticks from when the stranger was last seen', async () => {
+        const r = await lastShots([10, 70]);
+        expect(took(r)).toBeGreaterThan(0);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('a stranger who stays: nothing is waited for, and it hands over', async () => {
+        const r = await lastShots([15, 10_000]);
+        expect(took(r)).toBe(0);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+        expect(r.sim.history.length).toBeLessThan(140);
+    });
+
+    test("another player's Bones in view keep the hold up: it gives up after 110 ticks", async () => {
+        const r = await lastShots([10, 70], { othersBones: true });
+        expect(took(r)).toBe(0);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+        // dry at about 110
+        expect(r.sim.history.length).toBeGreaterThan(200);
+        expect(r.sim.history.length).toBeLessThan(240);
+    });
+
+    test('low on HP with no food it does not wait for them', async () => {
+        const r = await lastShots([10, 70], { hurt: { from: 130, hp: 50 } });
+        expect(took(r)).toBe(0);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-food' });
+        expect(r.sim.history.length).toBeLessThan(150);
+    });
+
+    test('arrows that are gone, or too few to wait for: it hands over at once', async () => {
+        for (const over of [{ arrowsGone: true }, { arrows: 12 }]) {
+            const r = await lastShots([10, 70], over);
+            expect(took(r)).toBe(0);
+            expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+            expect(r.sim.history.length).toBeLessThan(140);
+        }
     });
 });
 

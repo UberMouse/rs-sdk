@@ -22,6 +22,7 @@ import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
 import { findFood } from '../lib/interrupts';
+import type { WatchedItem } from '../lib/ground-owner';
 import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -171,6 +172,8 @@ export interface GhastMemory {
     picks: number;
     herbs: number;
     skipLoot: number;
+    /** When it began to wait for its own arrows, held back on the ground. */
+    pileSince: number | null;
     /** Which ground items are the bot's own. */
     ground: GroundWatch;
     /** Ticks spent in each part of the loop, for the RESULT's diagnostics. */
@@ -380,6 +383,28 @@ function lootToTake(ctx: Ctx, s: BotWorldState, reach: number, arrows: boolean):
         .sort((a, b) => a.distance - b.distance)[0];
 }
 
+/** The hold on its arrows is over by then: 105 ticks from when another player was last about. What still holds them does not end in time. */
+const PILE_WAIT_TICKS = 110;
+/** Fewer of its arrows than this on the ground are not waited for: plans/lib/arrow-trip.ts counts so few as none. */
+const PILE = 20;
+const outOfAmmo = (ctx: Ctx, s = ctx.state()) => {
+    const { skill, ammo } = ctx.params;
+    return skill === 'Ranged' && !!ammo && heldCount(s, exactName(ammo)) === 0;
+};
+/**
+ * The bot's own arrows within reach are only held back (`hidden`, lib/hidden-drops.ts), and enough to wait for. With a
+ * player in view the hold would outlast the pile's 200 ticks.
+ */
+function pileHeldBack(ctx: Ctx, s: BotWorldState): boolean {
+    if (!ctx.params.loot || s.nearbyPlayers.length > 0 || freeSlots(s) === 0) return false;
+    const near = s.groundItems.filter(
+        g => exactName(ctx.params.ammo!).test(g.name) && g.reachable !== false && g.distance <= LOOT_REACH,
+    );
+    if (!near.some((g: WatchedItem) => g.hidden)) return false;
+    const pile = ownGroundItems(ctx, { ...s, groundItems: near.map(g => ({ ...g, hidden: undefined })) });
+    return pile.reduce((n, g) => n + g.count, 0) >= PILE;
+}
+
 /**
  * The pack's arrows wielded mid-fight and the attack sent again in the same tick, in that order: the wield drops the
  * target. With none in the pack the fight is over, for the loot step to take the fallen ones or the run to end.
@@ -477,6 +502,7 @@ function* takeLoot(ctx: Ctx, item: GroundItem): Op<void> {
     const got = yield* pickup(ctx, item);
     if (got.ok) {
         if (item.name === 'Herb') ctx.memory.herbs++;
+        else if (item.name !== COSMIC) ctx.memory.pileSince = null;
     } else {
         ctx.memory.skipLoot = ctx.state().tick + SKIP_TICKS;
         yield* log(`${item.name} not taken: ${got.message}`);
@@ -675,6 +701,7 @@ export default defineTask({
         picks: 0,
         herbs: 0,
         skipLoot: 0,
+        pileSince: null,
         ground: newGroundWatch(),
         time: { refill: 0, reveal: 0, fight: 0, loot: 0, idle: 0, altar: 0 },
         recharging: false,
@@ -772,11 +799,41 @@ export default defineTask({
             },
         },
         {
-            name: 'out-of-ammo',
+            // The low-HP guard does not end the run for want of food (keepGoingWithoutFood): this does, before HP is
+            // low enough to matter, so the bot leaves or the plan banks.
+            name: 'out-of-food',
             when: ctx => {
-                const { skill, ammo } = ctx.params;
-                return skill === 'Ranged' && !!ammo && heldCount(ctx.state(), exactName(ammo)) === 0;
+                const s = ctx.state();
+                const p = s.player;
+                return !!p && p.hp <= p.maxHp * LEAVE_HP && !findFood(s);
             },
+            run(ctx) {
+                ctx.memory.handover = ctx.params.banking;
+                return { done: `hp ${ctx.state().player!.hp} with no food`, code: 'out-of-food' };
+            },
+        },
+        {
+            name: 'wait-arrows',
+            when: ctx =>
+                outOfAmmo(ctx) &&
+                pileHeldBack(ctx, ctx.state()) &&
+                ctx.state().tick - (ctx.memory.pileSince ?? ctx.state().tick) < PILE_WAIT_TICKS,
+            *run(ctx) {
+                ctx.memory.pileSince ??= ctx.state().tick;
+                yield* timed(
+                    ctx,
+                    'loot',
+                    wait(
+                        "its arrows on the ground, held back while they may be mixed with another player's",
+                        s => !!lootToTake(ctx, looked(ctx, s), herbReach(ctx), true) || !pileHeldBack(ctx, s),
+                        5,
+                    ),
+                );
+            },
+        },
+        {
+            name: 'out-of-ammo',
+            when: ctx => outOfAmmo(ctx),
             run(ctx) {
                 const reason = `no ${ctx.params.ammo} left`;
                 if (!ctx.params.banking) return { fail: reason, code: 'out-of-ammo' };
@@ -790,20 +847,6 @@ export default defineTask({
             run(ctx) {
                 ctx.memory.handover = true;
                 return { done: 'the Herbs fill the pack', code: 'herbs-full' };
-            },
-        },
-        {
-            // The low-HP guard does not end the run for want of food (keepGoingWithoutFood): this does, before HP is
-            // low enough to matter, so the bot leaves or the plan banks.
-            name: 'out-of-food',
-            when: ctx => {
-                const s = ctx.state();
-                const p = s.player;
-                return !!p && p.hp <= p.maxHp * LEAVE_HP && !findFood(s);
-            },
-            run(ctx) {
-                ctx.memory.handover = ctx.params.banking;
-                return { done: `hp ${ctx.state().player!.hp} with no food`, code: 'out-of-food' };
             },
         },
         {

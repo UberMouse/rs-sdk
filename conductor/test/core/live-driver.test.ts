@@ -9,6 +9,7 @@ import { parseRecording, Recorder } from '../../core/drivers/recording';
 import { interpret, TickStall } from '../../core/interpret';
 import { type Op, send, ticks as wait } from '../../core/op';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
+import { outageLimit, outageOf } from '../../lib/outage';
 import { mayStillSave, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
 import type { Sinks } from '../../lib/task';
 import { world, worldState } from '../world';
@@ -410,6 +411,53 @@ describe('LiveDriver', () => {
         expect(await d.send(WALK)).toMatchObject({ success: false, reason: 'disconnected' });
         expect(fake.calls).toEqual([]);
         d.close();
+    });
+
+    test('an outage is timed from its start, over a line that comes back for a moment, with new states or without', () => {
+        let now = 0;
+        const clock = spyOn(performance, 'now').mockImplementation(() => now);
+        const fake = new FakeSdk();
+        const outage = outageOf(fake as unknown as BotSDK);
+        let tick = 7;
+        const back = (states: number) => {
+            fake.link('connected');
+            for (let i = 0; i < states; i++) fake.publish(worldState(tick++));
+        };
+        fake.publish(worldState(tick++));
+        for (const states of [0, 1, 2, 3]) {
+            fake.link('reconnecting');
+            now += 1000;
+            back(states);
+            now += 200;
+        }
+        expect(outage.ms).toBe(0);
+        fake.link('reconnecting');
+        expect(outage.ms).toBe(4800);
+        // the line held: the next one is another
+        back(2);
+        now += 3000;
+        expect(outage.ms).toBe(0);
+        fake.link('reconnecting');
+        now += 500;
+        expect(outage.ms).toBe(500);
+        clock.mockRestore();
+    });
+
+    test('one that reaches its limit rejects, and one that ends before does not', async () => {
+        const fake = new FakeSdk();
+        const limit = outageLimit(fake as unknown as BotSDK, 100);
+        let hit = false;
+        limit.reached.catch(() => (hit = true));
+        fake.link('reconnecting');
+        await Bun.sleep(40);
+        fake.link('connected');
+        for (const tick of [8, 9]) fake.publish(worldState(tick));
+        await Bun.sleep(150);
+        expect(hit).toBe(false);
+        fake.link('reconnecting');
+        await Bun.sleep(150);
+        expect(hit).toBe(true);
+        limit.stop();
     });
 
     test('the on of a prayer flick does not follow an off lost in an outage', async () => {

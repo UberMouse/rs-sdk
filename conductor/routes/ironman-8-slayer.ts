@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99, and then the Bone Yard, which tops Prayer up, or the ghasts where other players have the
 // yard. Chaeldar takes combat 70 and Lost City; the parts before give combat 120 or more.
+import { arrowCoins } from '@conductor/plans/lib/arrow-trip';
 import { ghastHp } from '@conductor/plans/ghast-food';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
@@ -102,6 +103,7 @@ export default defineRoute({
             // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
             name: 'slayer-air-runes',
             plan: 'slayer-air-runes',
+            onlySaves: true, // put off, the block goes on and walks
             spends: 3_000,
             until: v =>
                 slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
@@ -267,7 +269,7 @@ export default defineRoute({
         {
             name: 'ghast-prayer',
             plan: 'ghast-prayer',
-            spends: 30, // the Harpoon
+            spends: v => 30 + arrowCoins(v), // the Harpoon; arrows only below Ranged 99, with none left
             prep: [
                 {
                     name: 'ghast-food',

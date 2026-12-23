@@ -54,7 +54,8 @@ describe('priest-in-peril: the dog', () => {
     });
 
     test('the knock at stage 2 (agreeing, or the reminder) sends the bot to the dog for one kill', () => {
-        for (const page of [AGREED, REMINDER]) expect(picks(viewOf(early(DOOR).recentDialog(page)))).toBe('dog');
+        const fed = early(DOOR).inv('Swordfish', 5, { id: 373 });
+        for (const page of [AGREED, REMINDER]) expect(picks(viewOf(fed.recentDialog(page)))).toBe('dog');
         const i = plan.phases.indexOf(phase('dog'));
         expect(planParams(plan).phases[i]?.params).toMatchObject({ kills: 1 });
     });
@@ -111,6 +112,20 @@ describe('priest-in-peril: the leftover essence', () => {
     });
 });
 
+/** The talk with Drezel at the barrier as the last run. */
+const talked = (status: 'done' | 'failed') => ({ phase: 'drezel-61', status, reason: 'talk' });
+
+describe('priest-in-peril: the way out, after a restart', () => {
+    test('Drezel says another line to one he has warned: after one talk the barrier is tried', () => {
+        const w = world()
+            .player({ at: { x: 3439, z: 9894 } })
+            .quests({ priestperil: 'done' });
+        expect(picks(viewOf(w))).toBe('drezel-61');
+        expect(picks(viewOf(w, talked('done')))).toBe('pass-try');
+        expect(picks(viewOf(w, talked('failed')))).toBe('drezel-61');
+    });
+});
+
 describe('priest-in-peril: the essence trips', () => {
     const late = world().player({ at: DOOR }).quests({ priestperil: 'started' }).inv('Coins', 298);
     const fish = (n: number) => late.inv('Swordfish', n, { id: 373 });
@@ -144,6 +159,9 @@ describe('priest-in-peril begun again', () => {
     const KILLED =
         'He told me that there was an annoying dog below the temple, and asked me to kill it, which I did easily.';
     const CELL = `${KILLED} I returned to the temple and found the real Drezel locked in a makeshift cell upstairs`;
+    const TOLD = `${KILLED} When I told Roald what I had done, he was furious.`;
+    const ROALD = { x: 3222, z: 3475 };
+    const SHOP = { x: 3218, z: 3413 };
     const TEMPLE = { x: 3408, z: 3489 };
     const TOP = { x: 3415, z: 3489, level: 2 };
     const WELL = { x: 3423, z: 9889 };
@@ -152,13 +170,42 @@ describe('priest-in-peril begun again', () => {
     test.each([
         ['nothing read yet', TEMPLE, ['Pot'], undefined, 'journal-read'],
         ['the door is not knocked at', TEMPLE, ['Pot'], 'Drezel lives in a temple to the east', 'knock'],
-        ['the dog is alive', TEMPLE, ['Pot'], KNOCKED, 'dog'],
+        ['the dog is alive', TEMPLE, ['Pot', 'Swordfish'], KNOCKED, 'dog'],
         ['the dog is dead', TEMPLE, ['Pot'], KILLED, 'bucket'],
         ['Drezel has not been found', TOP, KEYED, KILLED, 'cell-door'],
         ['Drezel has been found', TOP, KEYED, CELL, 'down-ladder'],
         ['at the well', WELL, KEYED, CELL, 'fill'],
+        // Roald's second talk is made from wherever a run ended, and the monks wait for it: the temple is locked
+        ['Roald has not heard of the dog, at the temple', TEMPLE, ['Pot', 'Bucket'], KILLED, 'roald-dog'],
+        ['Roald has not heard of the dog, by his side', ROALD, ['Pot', 'Bucket'], KILLED, 'roald-dog'],
+        ['Roald has not heard of the dog, at the shop', SHOP, ['Pot', 'Bucket'], KILLED, 'to-palace'],
+        ['Roald has heard of it', ROALD, ['Pot', 'Bucket', 'Swordfish'], TOLD, 'monks'],
+        ['a lost fight ate the food', TEMPLE, ['Pot', 'Bucket'], TOLD, 'refit'],
+        ['a lost fight ate the food, inside', { x: 3413, z: 3488 }, ['Pot', 'Bucket'], TOLD, 'leave-temple'],
+        ['the dog ate the food', TEMPLE, ['Pot'], KNOCKED, 'refit'],
     ])('%s', (_name, at, held, journal, next) => {
         expect(resumed(plan, { quest: 'priestperil', at, held, ids: { Bucket: 1925 }, journal })).toBe(next);
+    });
+
+    test('without a journal Roald is asked once, and his answer of either stage sends the bot to the monks', () => {
+        const w = early({ x: 3222, z: 3475 }).inv('Bucket', 1, { id: 1925 }).inv('Swordfish', 5, { id: 373 });
+        expect(picks(viewOf(w))).toBe('roald-dog');
+        for (const page of [
+            ['do whatever is necessary to safeguard', 'my kingdom from attack'],
+            ["YOU! Why haven't you ensured the border", 'with Morytania is secure yet?'],
+        ])
+            expect(picks(viewOf(w.recentDialog(page)))).toBe('monks');
+    });
+
+    test('out of the temple for food, it goes back in to the monks', () => {
+        const hungry = early(TEMPLE).inv('Bucket', 1, { id: 1925 });
+        const inside = hungry.player({ at: { x: 3413, z: 3488 } });
+        expect(picks(viewOf(inside, null, says(TOLD)))).toBe('leave-temple');
+        expect(picks(viewOf(hungry, null, says(TOLD)))).toBe('refit');
+        for (const w of [hungry, inside])
+            expect(picks(viewOf(w.inv('Swordfish', 5, { id: 373 }), null, says(TOLD)))).toBe('monks');
+        // a bank without food: the fight says so, and no walk in and out
+        expect(picks(viewOf(inside, null, says(TOLD), ['refit']))).toBe('monks');
     });
 
     test('a client that publishes no journal text: two failed reads and the plan goes on', () => {
@@ -189,6 +236,52 @@ describe('priest-in-peril: after a death, the pack gone', () => {
         const coins = dead.inv('Coins', 300);
         expect(picks(viewOf(coins, null, ESSENCE, ['refit']))).toBe('pickaxe-again');
         expect(picks(viewOf(coins.inv('Bronze pickaxe'), null, ESSENCE))).toBe('enter-mine');
+    });
+
+    test('in the essence era no Pot is fetched: one held says the quest is at its start', () => {
+        const i = plan.phases.indexOf(phase('refit'));
+        expect(JSON.stringify(planParams(plan).phases[i]?.params)).not.toMatch(/Pot/);
+    });
+
+    const OPEN =
+        'I returned to the temple and found the real Drezel locked in a makeshift cell upstairs, guarded by a vampire. I used a key from the monument to open the cell door';
+    const VAMPIRE = says(`${OPEN} but I still have to do something about that vampire`);
+    const TRAPPED = says(
+        `${OPEN} and used Holy Water to trap the vampire in his coffin. I should speak to Drezel again`,
+    );
+    const again = dead.inv('Pot').inv('Bucket', 1, { id: 1925 });
+    const top = { x: 3412, z: 3488, level: 2 };
+
+    test('with the cell open the water is fetched and poured, and no key', () => {
+        expect(picks(viewOf(again, null, VAMPIRE))).toBe('fill');
+        const murky = dead.inv('Pot').inv('Bucket', 1, { id: 2953 });
+        expect(picks(viewOf(murky, null, VAMPIRE))).toBe('enter-temple');
+        expect(picks(viewOf(murky.player({ at: top }), null, VAMPIRE))).toBe('bless');
+        // a key the death left is no reason to go to the door or the monument
+        const keyed = murky.inv('Iron key', 1, { id: 2945 }).player({ at: top });
+        expect(picks(viewOf(keyed, null, VAMPIRE))).toBe('bless');
+        // the journal read at the start still says so after the water is poured
+        expect(picks(viewOf(again.player({ at: top }), null, VAMPIRE, ['pour']))).toBe('cell-7');
+    });
+
+    test('with the vampire trapped only Drezel is left to talk to, upstairs', () => {
+        expect(picks(viewOf(again, null, TRAPPED))).toBe('enter-temple');
+        expect(picks(viewOf(again.player({ at: top }), null, TRAPPED))).toBe('cell-7');
+    });
+
+    test('in the cell the marker goes only once Drezel has been talked to, not after a talk that failed', () => {
+        const cell = again.player({ at: { x: 3417, z: 3490, level: 2 } });
+        const failed = { phase: 'cell-7', status: 'failed' as const, reason: 'talk' };
+        expect(picks(viewOf(cell, null, TRAPPED))).toBe('cell-7');
+        expect(picks(viewOf(cell, failed, TRAPPED))).toBe('cell-7');
+        // a dialog that closes early ends the talk done all the same
+        expect(picks(viewOf(cell, { ...failed, status: 'done' }, TRAPPED, ['cell-7']))).toBe('cell-7');
+        const MEET = ['is trapped for good. I will meet you', 'down by the monument.'];
+        expect(picks(viewOf(cell.recentDialog(MEET), null, TRAPPED))).toBe('drop-marker');
+        const freed = says(
+            `${OPEN} and used Holy Water to trap the vampire in his coffin. I should head downstairs to the monument`,
+        );
+        expect(picks(viewOf(cell, null, freed))).toBe('drop-marker');
     });
 
     test('the Pot dropped by the plan itself after an early journal is no death', () => {

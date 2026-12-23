@@ -177,6 +177,7 @@ const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ })
 /**
  * Whether a bone on the tile may be a drop of which the bot saw neither the making nor the opening: there is a tick, not over
  * UNPROVEN_TICKS ago, at which the tile was out of view, and again HIDDEN_TICKS later, with another player about.
+ * A drop made in view that opens out of view is not covered here: lib/hidden-drops.ts sees what made it (a death, a player on the tile).
  */
 function inDoubt(m: Memory, key: string, now: number): boolean {
     if ((m.unproven.get(key) ?? 0) > now) return true;
