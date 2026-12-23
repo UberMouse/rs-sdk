@@ -16,10 +16,17 @@ import { world } from '../world';
 
 describe('which endings may log out', () => {
     test('a route leg: only one that did not end done', () => {
-        expect(legMayLogOut('done')).toBe(false);
-        expect(['failed', 'stuck', 'error'].map(s => legMayLogOut(s as 'failed'))).toEqual([true, true, true]);
-        // one put off, or waited for, over a sold-out shelf
-        expect(legMayLogOut('failed', true)).toBe(false);
+        expect(legMayLogOut({ status: 'done' })).toBe(false);
+        expect((['failed', 'stuck', 'error'] as const).map(status => legMayLogOut({ status }, true))).toEqual([
+            true,
+            true,
+            true,
+        ]);
+        // one put off, or waited for, at a sold-out shelf: not where nothing goes on, nor for what an earlier phase lacked
+        const soldOut = [{ shop: 'Aemad', item: 'Vial of water', short: 1, each: 10 }];
+        expect(legMayLogOut({ status: 'failed', soldOut, atCounter: true }, true)).toBe(false);
+        expect(legMayLogOut({ status: 'failed', soldOut, atCounter: true })).toBe(true);
+        expect(legMayLogOut({ status: 'failed', soldOut }, true)).toBe(true);
     });
 
     test("a route's end: always, but after a shadow's leg or while being stopped", () => {

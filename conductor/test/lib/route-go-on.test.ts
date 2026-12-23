@@ -10,7 +10,7 @@ import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
 import { legMayLogOut } from '../../lib/leaving';
-import { restockBook } from '../../lib/restock';
+import { LEFT_MS, refusedTill, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
 import {
     defineRoute,
@@ -224,14 +224,17 @@ const processes = () => {
     return {
         start: (legs: Leg[], setup: Setup = {}) => {
             now += 60_000;
-            return play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } });
+            return play(legs, { ...setup, over: { goOn: { restocks: book() }, wallNow: () => now, ...setup.over } });
         },
+        later: (ms: number) => void (now += ms),
         clean: () => rmSync(dir, { recursive: true }),
     };
 };
 
 const lack = { shop: 'Aubury', item: 'Mind rune', short: 100, each: 10 };
 const soldOut = { soldOut: [lack] };
+/** The same of a leg that ends in the shop. */
+const atShelf = { ...soldOut, atCounter: true as const };
 const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [AGILITY, WOOD]) =>
     play(legs, {
         tries: { agility: ['fails'] },
@@ -241,10 +244,10 @@ const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [
     });
 
 /** The end of a run beside something that attacks on sight, as run-task.ts makes it. */
-const watched = (soldOutToo = true) => {
-    const out = legMayLogOut('failed', soldOutToo);
+const watched = (goOn = true) => {
+    const out = legMayLogOut({ status: 'failed', ...atShelf }, goOn);
     return {
-        ...soldOut,
+        ...atShelf,
         ...(out && { epilogue: { ended: 'logged out', actions: [] } }),
     } as unknown as Partial<PlanResult>;
 };
@@ -417,12 +420,12 @@ describe('runRoute with goOn', () => {
                 const { runs, records } = await logins(watched(false));
                 expect(runs.slice(0, 3)).toEqual([waited, waited, { ran: ['agility'], kind: 'repeat-failure' }]);
                 expect(runs[3]!.ran[0]).toBe('wood');
-                expect(records.agility!.waitsUsed).toBe(true);
+                expect(records.agility!.refusedTill).toBeGreaterThan(LEFT_MS);
             });
             test('with nothing else to play, the next process does not play it again', async () => {
                 const p = processes();
                 const records: Record<string, LegFailure> = {};
-                const setup: Setup = { tries: { agility: ['fails'] }, end: soldOut, records };
+                const setup: Setup = { tries: { agility: ['fails'] }, end: atShelf, records };
                 const all: string[][] = [];
                 for (let i = 0; i < 5; i++) all.push((await p.start([AGILITY], setup)).ran);
                 expect(all).toEqual([['agility'], ['agility'], ['agility'], [], []]);
@@ -433,17 +436,46 @@ describe('runRoute with goOn', () => {
             });
             test("a prep out of work for the shelf is its leg's failure the same way", async () => {
                 const prep = [{ name: 'runes', plan: 'runes', until: level('Mining', 10) }];
-                const end = { ...soldOut, ranOut: true } as Partial<PlanResult>;
+                const end = { ...atShelf, ranOut: true } as Partial<PlanResult>;
                 const { result, records } = await short(waitBook(0), { tries: { runes: ['fails'] }, end }, [
                     leg('agility', 'Agility', { prep }),
                 ]);
                 expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'repeat-failure' }]);
-                expect(records['agility/runes']).toMatchObject({ count: 1, waitsUsed: true });
+                expect(records['agility/runes']).toMatchObject({ count: 1, refusedTill: expect.any(Number) });
             });
             test('any other failure still takes two', async () => {
                 const { result, records } = await play([AGILITY], { tries: { agility: ['fails'] } });
                 expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'failed' }]);
-                expect(records.agility!.waitsUsed).toBeUndefined();
+                expect(records.agility!.refusedTill).toBeUndefined();
+            });
+            test('it is played again after an hour, once a time, or after the refill where that takes longer', async () => {
+                const p = processes();
+                const records: Record<string, LegFailure> = {};
+                const setup: Setup = { tries: { agility: ['fails'] }, end: atShelf, records };
+                const start = async (more: Partial<Setup> = {}) =>
+                    (await p.start([AGILITY], { ...setup, ...more })).ran;
+                for (let i = 0; i < 3; i++) expect(await start()).toEqual(['agility']);
+                for (const _ of [1, 2, 3]) {
+                    p.later(LEFT_MS - 2 * 60_000);
+                    expect(await start()).toEqual([]);
+                    expect(await start()).toEqual(['agility']);
+                }
+                // full by then
+                p.later(LEFT_MS);
+                expect(await start({ tries: {} })).toEqual(['agility']);
+                expect(records).toEqual({});
+                p.clean();
+                expect(refusedTill([{ ...lack, short: 100, each: 300 }], 400, 5)).toBe(5 + 12_000_000);
+            });
+            test('a lack from an earlier phase, or a wait that could not be written down, refuses nothing', async () => {
+                const away = await short(waitBook(0), {}, [AGILITY]);
+                const unkept = waitBook();
+                unkept.restocks.wait = () => null;
+                for (const { result, records } of [away, await short(unkept, { end: atShelf }, [AGILITY])]) {
+                    expect(result.putOff).toMatchObject([{ kind: 'failed' }]);
+                    expect(records.agility).toMatchObject({ count: 1 });
+                    expect(records.agility!.refusedTill).toBeUndefined();
+                }
             });
         });
 
