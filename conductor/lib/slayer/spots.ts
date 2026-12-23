@@ -820,8 +820,9 @@ export const KARAMJA_SPOTS: SlayerSpot[] = [
 
 /**
  * Death Plateau's south-east trolls: the six melee Mountain Trolls' spawns (2871,3584), (2872,3584), (2871,3587), (2876,3586), (2876,3589),
- * (2873,3590) and their wander. The six Thrower Trolls (ranged, aggressive to any combat, huntrange 8) stand still at x 2851-2870, z 3598-3600,
- * so the area ends at z 3590: a target at its edge is hit from one tile further, z 3591, still 9 from them. The pocket's only way in
+ * (2873,3590) and their wander. The six Thrower Trolls (ranged, aggressive to any combat, huntrange 8) wait at x 2851-2870, z 3598-3600, so the area
+ * ends at z 3590: a target at its edge is hit from one tile further, z 3591, still 9 from them. One that has hit the bot on its way in follows
+ * it (seen at z 3589-3594) and throws from up to 8 tiles: the bot goes out and kills it (tasks/combat/outside.ts). The pocket's only way in
  * (walker routes from every side) runs along z 3604 inside their range, so entering costs HP: the floor and food are set for it.
  */
 const TROLL_AREA = { x: 2872, z: 3584, radius: 6 };

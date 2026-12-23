@@ -79,7 +79,7 @@ export function targetLabel(p: CombatParams): string {
 }
 
 /** The point is on the surface within WILDERNESS_MARGIN of the Wilderness (its coordinates apply on the surface, hence `level === 0`). */
-const nearWilderness = (state: BotWorldState, at: { x: number; z: number }) =>
+export const nearWilderness = (state: BotWorldState, at: { x: number; z: number }) =>
     state.player?.level === 0 && squareReachesWilderness(at.x, at.z, WILDERNESS_MARGIN);
 
 /** A target or loot at `at` is allowed by the range mode: inside the area, or (visible) anywhere safe in view. */
@@ -141,6 +141,21 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
     return outsideSighting(state, p.area, state.nearbyNpcs, n => freeTarget(n, p) && n.combatLevel <= limit);
 }
 
+/** An NPC facing a listed player, or one a listed player targets, is that player's fight, whatever hit the bot. */
+export const othersFight = (state: BotWorldState, n: NearbyNpc): boolean =>
+    facesListedPlayer(state, n) ||
+    state.nearbyPlayers.some(pl => pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index);
+
+/**
+ * A bow (named by `ammo`, whatever skill it trains) and Magic need no reach: they never walk to a cut-off NPC, so a
+ * safespot is held.
+ */
+export const needsReach = ({ skill, ammo }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic' && !ammo;
+
+/** The bot may fight it where it stands: a route, a level in the limit and an Attack option. */
+export const fightable = (state: BotWorldState, p: CombatParams, n: NearbyNpc): boolean =>
+    n.reachable !== false && n.combatLevel <= levelLimit(state, p) && n.options.some(o => ATTACK_OPTION.test(o));
+
 /**
  * The NPC taken to be already attacking the bot: the nearest one facing a player (with `fightBack` and the bot being
  * hit, one that is not the target first), however far, as a ranged attacker
@@ -152,12 +167,8 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
 export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
     // Facing a player does not say which player; a recent hit on the bot can, and so can having no listed player
     // (Elvarg faces the bot long before its first hit; a player the client does not list cannot be seen, so this is a
-    // heuristic). Whatever the hit, an NPC facing a listed player, or one a listed player targets, is that player's fight.
+    // heuristic).
     if (!recentlyHit(state) && state.nearbyPlayers.length > 0) return undefined;
-    const othersFight = (n: NearbyNpc) =>
-        facesListedPlayer(state, n) ||
-        state.nearbyPlayers.some(pl => pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index);
-    const limit = levelLimit(state, p);
     // With `fightBack`, a stray that is hitting the bot comes before a nearer target: a Thrower Troll beside the Mountain
     // Trolls stands tiles away, and once it has hit the bot every other attack is refused.
     const stray = (n: NearbyNpc) => (p.fightBack && recentlyHit(state) && !matches(n, p) ? 1 : 0);
@@ -165,12 +176,10 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
     return facing.find(
         n =>
             !npcDead(n) &&
-            !othersFight(n) &&
+            !othersFight(state, n) &&
             !(n.distance > ATTACKER_REACH && !p.wilderness && nearWilderness(state, n)) &&
             (p.fightBack || matches(n, p)) &&
-            n.reachable !== false &&
-            n.combatLevel <= limit &&
-            n.options.some(o => ATTACK_OPTION.test(o)),
+            fightable(state, p, n),
     );
 }
 
