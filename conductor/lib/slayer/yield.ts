@@ -31,8 +31,9 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // The Prayer is what 109 logged kills gave: not every one's Big bones were buried.
     'fire giants': { xp: 1110, ticks: 70, overhead: 325, prayer: 140, loot: 3 },
     'lesser demons': { xp: 790, ticks: 42, overhead: 220 },
-    // Four tasks, 47 to 51 a kill.
-    'blue dragons': { xp: 500, ticks: 48, overhead: 160, prayer: 750 },
+    // In the room 30 a kill with the Dragon dagger (17 kills, c6fresh1 2026-12-23) and 36 with the longsword (71, c5slay 2026-12-22);
+    // the 48 here before had the walk in with them, some 250 ticks a task: that is overhead.
+    'blue dragons': { xp: 500, ticks: 30, overhead: 410, prayer: 750 },
     // With the Dragonfire shield: 19 kills at 90 (2026-12-22, bones and hides picked up), and a restock every 20 or so. Not taken
     // once Prayer is 99 (rules.ts `bestSpot`: the babies are): the hides are not counted, as no plan sells them yet.
     'adult blue dragons': { xp: 1050, ticks: 101, overhead: 300, prayer: 1800 },

@@ -2923,24 +2923,25 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
     });
 
     test('the bones buried come off the ticks of a kill, until Prayer is 99', () => {
-        const y = KIND_YIELD['blue dragons']!;
+        const y = KIND_YIELD['bronze dragons']!;
         const [fresh, done] = [
-            skipVerdict('blue dragons', 70)!,
-            skipVerdict('blue dragons', 70, { prayerDone: true })!,
+            skipVerdict('bronze dragons', 70)!,
+            skipVerdict('bronze dragons', 70, { prayerDone: true })!,
         ];
-        expect(done.ticks).toBe(y.overhead + 70 * y.ticks);
+        expect(done.ticks).toBe(y.overhead + 70 * (y.ticks - y.loot!));
         expect(done.ticks - fresh.ticks).toBeCloseTo((70 * y.prayer!) / PRAYER_XP_PER_TICK, -1);
         expect([fresh.skip, done.skip]).toEqual([false, true]);
+        // The baby blue dragons are quick enough to be fought without their bones.
         const babies = {
             task: 'Blue Dragons',
-            kills: 70,
+            kills: 15,
             combat: 126,
             key: true,
             fish: 16,
             bankItems: { 'Dragonfire shield': 0 },
         };
-        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 80, level: 80 } }))).not.toBe('reroll');
-        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 99, level: 99 } }))).toBe('reroll');
+        for (const level of [80, 99])
+            expect(chosen(chaeldar, view({ ...babies, prayer: { points: level, level } }))).not.toBe('reroll');
     });
 
     test('the way in is not charged again to a bot at the spot: the last trolls are killed', () => {
