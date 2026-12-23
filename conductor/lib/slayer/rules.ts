@@ -1,8 +1,8 @@
 // The Slayer plans' rules: what the plan view says about the task, the supplies and the spot, as plain functions of one
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
-// `rested`, `parked:<key>`, `rerolled:<key>`, `skipped:<key>`, `others-fought:<..>`, `forgiven:<key>`, `finished:<..>` and
-// `ardougneFailed`, bumped by the phases that end in them.
+// `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>`, `skipped:<key>`, `others-fought:<..>`,
+// `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
 import { type PaceSpec, plannedRate } from '../pace';
@@ -525,13 +525,14 @@ const losingFight = (v: PlanView) =>
 const fledOnce = (v: PlanView) => v.count('fled') >= v.count('lost');
 const lostKey = (key: string) => `lost:${key}`;
 const parkKey = (key: string) => `parked:${key}`;
-/** Rerolls of the kind that answered a park or the losses. */
-const rerollKey = (key: string) => `rerolled:${key}`;
-/** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since the last reroll made for that or for a park. */
+/** Rerolls of the kind that answered its losses, and those that answered a park: a count each, as neither says anything of the other. */
+const lossRerollKey = (key: string) => `rerolled-lost:${key}`;
+const parkRerollKey = (key: string) => `rerolled-parked:${key}`;
+/** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times for each reroll made for that, and `LOSS_LIMIT` more. */
 const lossParked = (s: SlayerSpot, v: PlanView) =>
-    !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
+    !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(lossRerollKey(s.key)));
 /** The spot's fight reached nothing (targets caged or gone) or gained nothing (lib/gain-watch.ts), and the task has not been rerolled for that since. */
-const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(parkRerollKey(s.key));
 /** Rerolls of the kind made because its task is a slow one. */
 const skippedKey = (key: string) => `skipped:${key}`;
 /** Skips of the kind that no longer count against its next one: a task of another kind was done since (`assignCounts`). */
@@ -1293,15 +1294,16 @@ export function slayerRules(spec: SlayerPlanSpec) {
         );
     };
     /**
-     * What the reroll of the current task answers: a park or the losses (`unreached` and `lossParked` count against `rerolled:<key>`), the
-     * slow-task skip (`skipVerdictOf`, against `skipped:<key>`), or both. Kept apart: skips have no limit over a run, and must not raise
-     * the number of fights that may be lost. One made for a crowd alone, or for want of coins or gear, says nothing of the kind.
+     * What the reroll of the current task answers, each under its own count and only if it was due: the losses (`lossParked`), a park
+     * (`unreached`), the slow-task skip (`skipVerdictOf`). Under one count, a reroll for one of them would let another go by: the next
+     * park, two more lost fights. One made for a crowd alone, or for want of coins or gear, says nothing of the kind.
      */
     const rerollCounts = (v: PlanView): string[] => {
         const s = spotOf(v);
         if (!s) return [];
         return [
-            ...(unreached(s, v) || lossParked(s, v) ? [rerollKey(s.key)] : []),
+            ...(lossParked(s, v) ? [lossRerollKey(s.key)] : []),
+            ...(unreached(s, v) ? [parkRerollKey(s.key)] : []),
             ...(slow(s, v) ? [skippedKey(s.key)] : []),
         ];
     };
