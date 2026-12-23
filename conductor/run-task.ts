@@ -3,7 +3,7 @@
 //   bun conductor/run-task.ts --list [<task>... | --all]
 //   bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --plan <file> [--until <stop>]... [--takeover]
-//   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--takeover]
+//   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--any-client] [--takeover]
 //       [--shadow --journal <abs path>]   (the shadow lookahead's one-leg run: tools/shadow.ts)
 //   any form also takes --objective <title> --journal <abs path> (together): when the run ends, run-task
 //   appends its journal line itself (kind run; nothing for a run that never opened a log)
@@ -36,6 +36,7 @@ import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
 import { waitForLiveClient, runScript } from '../sdk/runner';
+import { type ClientMode, clientWarning, routeClientRefusal } from './lib/client-settings';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
 import { executeTask, type RunStart, TICK_STALL_MS } from './lib/engine';
@@ -97,6 +98,7 @@ import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
 import {
+    clientRefusal,
     type LegResult,
     type LegRun,
     type LegSpec,
@@ -127,6 +129,7 @@ import {
 } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { sampleStateAge } from './lib/shadow';
+import { clientPairsPrayers } from './tools/lib/client';
 import { takeBeforeSave } from './tools/lib/leg-saves';
 import { appendRouteEnd } from './lib/runs';
 
@@ -221,11 +224,11 @@ function writeRouteEnd(result: RouteResult): void {
 
 /** The engine's tick length, measuring from the start of the job (the run does not wait for it). */
 let tickRate: TickRateSource | undefined;
-/** The client's publish mode (TickRate.tickEnd): known at once, so a result made before the measurement has it. */
-let tickEnd: true | undefined;
+/** The client's settings: known at once, so a result made before the measurement has it. */
+let mode: ClientMode = {};
 
 /** The tick rate as far as it is known now. */
-const tickRateNow = () => tickRateFields({ ...tickRate?.get(), tickEnd });
+const tickRateNow = () => tickRateFields({ ...tickRate?.get(), ...mode });
 
 /** What the run in progress has open: the plan's, or the route's running leg's. */
 const legHandles = (): PlanLegHandles | null =>
@@ -840,8 +843,11 @@ async function runJob(sdk: BotSDK): Promise<void> {
         (current ?? h?.current)?.append(event);
     });
     // Measured while the run goes (it takes seconds); a run reads it at its end. `tickMsUnknown` when the gateway can't say.
-    tickEnd = sdk.getState()?.tickEnd;
-    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn, { tickEnd }));
+    const state = sdk.getState();
+    mode = { ...(state && { tickEnd: state.tickEnd === true }), prayersPaired: clientPairsPrayers(botName) };
+    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn, mode));
+    const unlike = clientWarning(mode);
+    if (unlike) warn(unlike);
     if ('task' in job) {
         const { task } = job;
         const live = openLiveRun(sdk, {
@@ -957,6 +963,11 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const first = readPinned(sdk);
     if (!first) {
         r.result = routeEnd('no world state from client', false);
+        return;
+    }
+    const refusal = args.anyClient ? undefined : routeClientRefusal(mode, botName);
+    if (refusal) {
+        r.result = clientRefusal(r.def, botName, refusal, tickRateNow());
         return;
     }
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
@@ -1087,7 +1098,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             get tickMsUnknown() {
                 return rate.get()?.tickMsUnknown;
             },
-            tickEnd,
+            ...mode,
             get clock() {
                 return rate.get()?.clock;
             },

@@ -33,7 +33,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--not-ironman] [--shadow --journal <abs path>] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--not-ironman] [--any-client] [--shadow --journal <abs path>] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -47,6 +47,8 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
   changed and a rerun would load it;
   a route stops (ironman-lost) once the server says the account is no Iron Man any more; --not-ironman does not ask;
+  a route does not start (client-settings) with a game client without LITE_PUBLISH=tick-end or LITE_PAIR_PRAYERS=1; --any-client
+  starts it all the same, and a task or plan only warns;
   --shadow runs it as the shadow lookahead's (tools/shadow.ts): one leg, then a shadow-leg stop; each leg's shadow
   field applies; needs an explicit --journal, so a shadow never writes the main journal by default`;
 
@@ -68,6 +70,8 @@ export interface RunArgs {
     retry?: true;
     /** `--not-ironman`: the route plays an account that need not be an Iron Man (a rehearsal's save that lost it). */
     notIronman?: true;
+    /** `--any-client`: the route starts whatever its game client's settings (lib/client-settings.ts). */
+    anyClient?: true;
     /** `--shadow`: the route runs as the shadow lookahead's (RouteDeps.shadow); needs `--journal`. */
     shadow?: true;
     params: unknown;
@@ -123,6 +127,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             else if (a === '--retry') args.retry = true;
             else if (a === '--go-on') args.goOn = true;
             else if (a === '--not-ironman') args.notIronman = true;
+            else if (a === '--any-client') args.anyClient = true;
             else if (a === '--shadow') args.shadow = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
@@ -161,8 +166,16 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             else if (args.goOn && (args.check || args.shadow)) error = '--go-on does not go with --check or --shadow';
             // a shadow's legs must not land in the conductor's journal unless asked for by name
             else if (args.shadow && !args.journal) error = '--shadow needs --journal <abs path>';
-        } else if (args.from !== undefined || args.check || args.retry || args.shadow || args.goOn || args.notIronman)
-            error = '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route';
+        } else if (
+            args.from !== undefined ||
+            args.check ||
+            args.retry ||
+            args.shadow ||
+            args.goOn ||
+            args.notIronman ||
+            args.anyClient
+        )
+            error = '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';
@@ -285,7 +298,9 @@ export interface ResultBase {
     /** The tick length could not be measured; there is no `tickMs`. */
     tickMsUnknown?: true;
     /** The client publishes at the end of each tick (TickRate.tickEnd). */
-    tickEnd?: true;
+    tickEnd?: boolean;
+    /** The client pairs prayer clicks (TickRate.prayersPaired). */
+    prayersPaired?: boolean;
 }
 
 /** The result of a run that never produced one (a usage error, a failed connection, a kill). */
@@ -512,6 +527,12 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         print: o.print,
         screenshot: label => runScreenshot(sdk, o.bot, label),
     };
+    /** The client's mode is known at once, the tick length seconds later. */
+    const rateNow = () => {
+        const state = sdk.getState();
+        const tickEnd = state ? state.tickEnd === true : undefined;
+        return tickRateFields({ ...o.tickRate?.known, ...o.tickRate?.get(), tickEnd });
+    };
     const recorder = Recorder.toFile(
         recordingFile(logFile),
         {
@@ -522,8 +543,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             params: o.params,
             stops: o.stops,
             ...(o.partOf !== undefined && { partOf: o.partOf }),
-            // The mode is known at once, the tick length seconds later.
-            ...tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd }),
+            ...rateNow(),
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
             ...(o.walkSpells && { walkSpells: o.walkSpells }),
@@ -554,8 +574,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         kill(reason, durationMs = Date.now() - startedAt) {
             recorder?.close();
             const open = !log.ended;
-            const rate = tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd });
-            const result = errorResult({ ...o, ...rate }, reason, durationMs, open ? log : null);
+            const result = errorResult({ ...o, ...rateNow() }, reason, durationMs, open ? log : null);
             if (open) log.append({ type: 'result', ...result });
             return result;
         },

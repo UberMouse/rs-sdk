@@ -4,6 +4,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { clientEnv, pairsPrayers } from '../../lib/client-settings';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
 import { readCmdline } from '../../lib/run-logs';
 import { LoginRefused } from '../../lib/supervise';
@@ -15,6 +16,8 @@ const POLL_MS = 250;
 const STOP_GRACE_MS = 5_000;
 /** In conductor/runs/<bot>/: the pid of the lite client startLiteClient last spawned. */
 const PID_FILE = 'lite-client.pid';
+/** In conductor/runs/<bot>/: its output. */
+const LOG_FILE = 'lite-client.log';
 /** The lite runner's exit codes for a login the server refused (3 an outdated client, 4 any other). */
 const REFUSED_EXITS: readonly (number | null)[] = [3, 4];
 
@@ -55,6 +58,13 @@ export function liteClientState(botName: string): 'running' | 'gone' | 'none' {
     return isRunner(Number(readFileSync(pidFile, 'utf8').trim()), botName) ? 'running' : 'gone';
 }
 
+/** Whether the bot's client pairs prayer clicks, which no state says: known only of one started here that still runs. */
+export function clientPairsPrayers(botName: string): boolean | undefined {
+    const log = join(REPO_ROOT, 'conductor/runs', botName, LOG_FILE);
+    if (liteClientState(botName) !== 'running' || !existsSync(log)) return undefined;
+    return pairsPrayers(readFileSync(log, 'utf8'));
+}
+
 /** Stop the lite client startLiteClient last spawned for this bot, if it is still running. Returns whether one was. */
 export async function stopLiteClient(botName: string): Promise<boolean> {
     const pidFile = join(REPO_ROOT, 'conductor/runs', botName, PID_FILE);
@@ -77,7 +87,7 @@ const exited = (proc: ChildProcess) => proc.exitCode !== null || proc.signalCode
 
 /**
  * Spawn the lite client for bots/<botName>/bot.env, with its output in
- * conductor/runs/<botName>/lite-client.log. By default it is detached and outlives this process;
+ * conductor/runs/<botName>/lite-client.log, with CLIENT_DEFAULTS (lib/client-settings.ts). By default it is detached and outlives this process;
  * `attached: true` ties it to this process instead (killed when this process exits), for tests.
  * Resolves once it reports the gateway connection; rejects (and kills it) if it exits first or
  * `timeoutMs` passes.
@@ -88,15 +98,15 @@ export async function startLiteClient(
 ): Promise<LiteClient> {
     const runDir = join(REPO_ROOT, 'conductor/runs', botName);
     mkdirSync(runDir, { recursive: true });
-    const log = join(runDir, 'lite-client.log');
+    const log = join(runDir, LOG_FILE);
     const fd = openSync(log, 'w');
     // On a fast stack (`up.sh --fast`) the same client runs on the stack's clock.
-    const { server } = loadBotEnv(botName);
+    const { server, raw } = loadBotEnv(botName);
     const clock = clockOfServer(server);
     const preload = clock ? ['--preload', join(REPO_ROOT, 'conductor/local/clock/preload.ts')] : [];
     const proc = spawn(process.execPath, [...preload, 'src/lite/runner.ts', botName], {
         cwd: join(REPO_ROOT, 'server/webclient'),
-        env: { ...process.env, ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }) },
+        env: { ...clientEnv(process.env, raw), ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }) },
         stdio: ['ignore', fd, fd],
         detached: !attached,
     });

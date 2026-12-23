@@ -8,7 +8,7 @@
 // onto the worker (load.ts --instance <n> --client) and run as a route of that one leg (run-task.ts --route, its preps
 // and maxTicks included). `--changed` keeps the legs with a commit on main, since they were played, to a plan, task or
 // library file they reach by import. A save whose leg no route under conductor/routes/ has is listed and skipped.
-// A difference across client publish modes (LITE_PUBLISH: the worker's bot.env decides the new side) is marked and
+// A difference across client publish modes (LITE_PUBLISH, LITE_PAIR_PRAYERS: on, unless the worker's bot.env says otherwise) is marked and
 // left out of the same-mode sum. `--legs` also sets the order. A failed leg does not stop the pass; SIGINT or SIGTERM ends it after stopping the leg in progress.
 // `--dry-run` needs no server and no worker.
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -143,7 +143,7 @@ async function replay(l: LegPlanned & { found: RouteLeg }): Promise<Now> {
     const load = await tool('conductor/tools/load.ts', [worker!, l.save.path, '--instance', instance!, '--client']);
     if (load.code !== 0) throw new Error(`load.ts exited ${load.code}`);
     if (stopped) throw new Error('stopped');
-    const run = await tool('conductor/run-task.ts', [worker!, '--route', legRoute(l.found), '--retry']);
+    const run = await tool('conductor/run-task.ts', [worker!, '--route', legRoute(l.found), '--retry', '--any-client']);
     const line = run.out.split('\n').findLast(s => s.startsWith('RESULT '));
     if (!line) throw new Error(`run-task.ts exited ${run.code} with no RESULT`);
     const now = nowOf(JSON.parse(line.slice('RESULT '.length)) as RouteResult);
