@@ -89,9 +89,10 @@ const shopping = (v: PlanView) => {
     const spend = v.inv('Coins') - FARE;
     const vial = owned(v, 'Vial of water') === 0 && spend >= VIAL_PRICE;
     const buy = [];
+    // First: three cures can fill the pack, and a cure over its price ends the visit.
+    if (vial) buy.push({ item: 'Vial of water', count: 1, minCount: 0, maxUnitPrice: VIAL_PRICE });
     if (cures.none(v) && spend >= CURES * CURE_PRICE + (vial ? VIAL_PRICE : 0))
         buy.push({ item: 'Antipoison(3)', count: CURES, minCount: 0, maxUnitPrice: CURE_PRICE });
-    if (vial) buy.push({ item: 'Vial of water', count: 1, minCount: 0, maxUnitPrice: VIAL_PRICE });
     return { npc: 'Jiminua', at: { x: 2767, z: 3122 }, buy };
 };
 
