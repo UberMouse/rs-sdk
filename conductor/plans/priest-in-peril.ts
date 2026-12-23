@@ -8,7 +8,7 @@
 //     the dog is fought only once the knock has said stage 2. It counts as dead on any of: the fight's kill, only while
 //     that fight was the last phase run; its refusal ("helpless dog") in the messages, or the knock's stage 3 page,
 //     whatever ran since. A rerun knocks again, so none of this needs to outlive the client.
-//   * Roald's second talk (stage 3 -> 4) is known by the talk done in this run, or by the journal.
+//   * Roald's second talk (stage 3 -> 4) is known by its last page, or by the journal.
 //   * Golden key + plain Bucket on level 2 = the cell door talk is done (stage 5); on level 0 it is not yet.
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
@@ -146,10 +146,11 @@ const stage3 = all(started(ID), pot.some, plain.some, noKeys, not(cellOpen), noW
 // On the top floor with the Pot and the Bucket, no key or water yet.
 const cellFloor = all(pot.some, plain.some, floor(2), noKeys, noWater);
 
+// Both by a page the game shows only past the stage they stand for: a talk that closes early ends done all the same.
 // Roald has heard of the dog: only from then on is the temple open, where the monks are.
-const told = any(did('roald-dog').some, says(/When I told Roald/));
+const told = any(saidPage(/safeguard my kingdom|ensured the border with Morytania/i), says(/When I told Roald/));
 /** Drezel, freed, is on his way down: only from then on does the dungeon's second gate open. */
-const freed = any(did('cell-7').some, says(/head downstairs to the monument/));
+const freed = any(saidPage(/meet you down(stairs)? by the monument/i), says(/head downstairs to the monument/));
 /** A fight is next and a lost one ate the food, without which the fight is refused. */
 const unfed = all(
     any(all(early, agreed, not(dogDead)), all(stage3, told)),

@@ -187,6 +187,27 @@ describe('priest-in-peril begun again', () => {
         expect(resumed(plan, { quest: 'priestperil', at, held, ids: { Bucket: 1925 }, journal })).toBe(next);
     });
 
+    test('without a journal Roald is asked once, and his answer of either stage sends the bot to the monks', () => {
+        const w = early({ x: 3222, z: 3475 }).inv('Bucket', 1, { id: 1925 }).inv('Swordfish', 5, { id: 373 });
+        expect(picks(viewOf(w))).toBe('roald-dog');
+        for (const page of [
+            ['do whatever is necessary to safeguard', 'my kingdom from attack'],
+            ["YOU! Why haven't you ensured the border", 'with Morytania is secure yet?'],
+        ])
+            expect(picks(viewOf(w.recentDialog(page)))).toBe('monks');
+    });
+
+    test('out of the temple for food, it goes back in to the monks', () => {
+        const hungry = early(TEMPLE).inv('Bucket', 1, { id: 1925 });
+        const inside = hungry.player({ at: { x: 3413, z: 3488 } });
+        expect(picks(viewOf(inside, null, says(TOLD)))).toBe('leave-temple');
+        expect(picks(viewOf(hungry, null, says(TOLD)))).toBe('refit');
+        for (const w of [hungry, inside])
+            expect(picks(viewOf(w.inv('Swordfish', 5, { id: 373 }), null, says(TOLD)))).toBe('monks');
+        // a bank without food: the fight says so, and no walk in and out
+        expect(picks(viewOf(inside, null, says(TOLD), ['refit']))).toBe('monks');
+    });
+
     test('a client that publishes no journal text: two failed reads and the plan goes on', () => {
         const start = { quest: 'priestperil', at: TEMPLE, held: ['Pot'] };
         expect(resumed(plan, { ...start, reads: 1 })).toBe('journal-read');
@@ -253,7 +274,10 @@ describe('priest-in-peril: after a death, the pack gone', () => {
         const failed = { phase: 'cell-7', status: 'failed' as const, reason: 'talk' };
         expect(picks(viewOf(cell, null, TRAPPED))).toBe('cell-7');
         expect(picks(viewOf(cell, failed, TRAPPED))).toBe('cell-7');
-        expect(picks(viewOf(cell, { ...failed, status: 'done' }, TRAPPED, ['cell-7']))).toBe('drop-marker');
+        // a dialog that closes early ends the talk done all the same
+        expect(picks(viewOf(cell, { ...failed, status: 'done' }, TRAPPED, ['cell-7']))).toBe('cell-7');
+        const MEET = ['is trapped for good. I will meet you', 'down by the monument.'];
+        expect(picks(viewOf(cell.recentDialog(MEET), null, TRAPPED))).toBe('drop-marker');
         const freed = says(
             `${OPEN} and used Holy Water to trap the vampire in his coffin. I should head downstairs to the monument`,
         );
