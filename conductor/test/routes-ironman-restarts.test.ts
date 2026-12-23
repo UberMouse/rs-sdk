@@ -94,6 +94,7 @@ const UNSEEN = [
     'dramen-staff',
     'poison-dagger',
     'ranged-dragons',
+    'ghast-prayer',
     'law-talisman',
     'rc-coins',
     'guild-natures',

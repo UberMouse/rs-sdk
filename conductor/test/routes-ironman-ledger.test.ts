@@ -443,6 +443,7 @@ const GAINED: Record<string, string> = {
     'magic-to-66-rest': 'Magic',
     'entrana-glass': 'Crafting',
     'ranged-dragons': 'Ranged',
+    'ghast-prayer': 'Prayer',
     'magic-smithing-rest': 'Magic Smithing',
     'smithing-furnace': 'Smithing Mining',
     'mining-99': 'Mining',
@@ -465,7 +466,7 @@ const FEW_PLAY = new Set(
         'Slayer to 99 is one block, and what it wears, casts and carries comes before it':
             'slayer-air-runes slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
         'the end of the route: few are left':
-            'ranged-dragons bone-yard-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
+            'ranged-dragons bone-yard-prayer ghast-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
     }).flatMap(names => names.split(' ')),
 );
 

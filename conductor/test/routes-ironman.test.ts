@@ -183,6 +183,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'dramen-staff',
                         // for an account that lost its Druid pouch: the ghasts train Ranged otherwise
                         'ranged-dragons',
+                        // where other players have the Bone Yard
+                        'ghast-prayer',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',

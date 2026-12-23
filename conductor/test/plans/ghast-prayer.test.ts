@@ -5,7 +5,7 @@ import { shortBankNeeds } from '../../lib/plan/kit';
 import { against, STRONG } from '../../plans/lib/weapon';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
-import plan, { FOOD_HELD } from '../../plans/ghast-prayer';
+import plan, { canHunt, FOOD_HELD } from '../../plans/ghast-prayer';
 import { MAGIC_SHORTBOW as MAGIC_BOW } from '../../plans/lib/named';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
@@ -67,6 +67,12 @@ const huntParams = (v: PlanView) => {
     return (params as (v: PlanView) => { weapon: string; ammo?: string })(v);
 };
 const arrows = (v: PlanView) => visit(v).takes.filter(t => t.item.endsWith('arrow'));
+/** The food a visit packs from that bank, by kind; each line of it counts what the ones before took. */
+const packed = (banked: Record<string, number>) => {
+    const { depositAllExcept, takes } = visit(view({ food: {}, banked }));
+    expect(depositAllExcept).toHaveLength(3);
+    return Object.fromEntries((takes as { item: string; count: number }[]).toReversed().map(t => [t.item, t.count]));
+};
 const unmet = (v: PlanView) =>
     Object.entries(plan.requires ?? {})
         .filter(([, holds]) => !holds(v))
@@ -98,13 +104,22 @@ describe('ghast-prayer', () => {
         expect(picked(view({ at: BANK, free: 0 }))).toBe('restock');
     });
 
-    test('the bank visit deposits the food too and takes FOOD_HELD, the best first', () => {
-        const v = view({ food: {}, banked: { Tuna: 50, Swordfish: 4 } });
-        expect(visit(v).depositAllExcept).toHaveLength(3);
-        expect(visit(v).takes).toEqual([
-            { item: 'Swordfish', count: 4 },
-            { item: 'Tuna', count: FOOD_HELD - 4 },
-        ]);
+    test('the bank visit deposits the food too and takes FOOD_HELD, the best first and Sharks last: a death keeps the sickle', () => {
+        expect(packed({ Tuna: 50, Swordfish: 4 })).toEqual({ Swordfish: 4, Tuna: FOOD_HELD - 4 });
+        expect(packed({ Tuna: 2, Swordfish: 4, Shark: 50 })).toEqual({ Swordfish: 4, Tuna: 2, Shark: FOOD_HELD });
+        expect(packed({ Shark: 50 })).toEqual({ Shark: FOOD_HELD });
+    });
+
+    test('can hunt with all of its kit held or known to be banked, and not on an unread bank', () => {
+        const kit = { 'Druid pouch': 19, 'Silver sickle(b)': 1, [SWORD]: 1 };
+        const bare = { items: [], food: {} };
+        expect(canHunt(view({ ...bare, banked: kit }))).toBe(true);
+        expect(canHunt(view({ items: ['Druid pouch', 'Silver sickle(b)', SWORD] }))).toBe(true);
+        expect(canHunt(view(bare))).toBe(false);
+        for (const missing of Object.keys(kit))
+            expect(canHunt(view({ ...bare, banked: { ...kit, [missing]: 0 } }))).toBe(false);
+        expect(canHunt(view({ ...bare, banked: kit, quests: ['druidspirit'] }))).toBe(false);
+        expect(canHunt(view({ ...bare, banked: kit, level: 59 }))).toBe(false);
     });
 
     test('needs Lost City and Attack 60 for the Dragon longsword', () => {

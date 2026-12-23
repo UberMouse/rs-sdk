@@ -116,6 +116,41 @@ describe('the gate', () => {
     });
 });
 
+describe('a spot with nothing to fight, and a gate of its own', () => {
+    const BONES: PaceSpec = {
+        key: 'bones',
+        skill: 'Slayer',
+        unit: { xp: 1500, ticks: 111 },
+        area: SPEC.area,
+        slow: { window: 900, lost: 300, others: 1 / 3 },
+    };
+    test('its own numbers replace the reroll ones', () => {
+        expect(paceVerdict(BONES, window(299, 0, 1))).toBeUndefined();
+        expect(paceVerdict(BONES, window(300, 0, 1))?.why).toBe('slow');
+        expect(paceVerdict(BONES, window(900, 0.6, 0.34))?.why).toBe('slow');
+        expect(paceVerdict(BONES, window(900, 0.7, 1))).toBeUndefined();
+        expect(paceVerdict(BONES, window(900, 0, 0.3))).toBeUndefined();
+    });
+    test('any other player in the area is in the way, and dry ticks alone are not a spot taken', () => {
+        expect(sightOf(spot(world(), 1, 0).build(), BONES)).toMatchObject({ players: 1, fought: true });
+        expect(sightOf(world().build(), BONES)).toMatchObject({ players: 0, fought: false });
+        const far = world().otherPlayer('far', 9, { x: LUMBRIDGE.x + 15, z: LUMBRIDGE.z });
+        expect(sightOf(far.build(), BONES)).toMatchObject({ players: 0, fought: false });
+        const left = leavesAt(ticksAt(1000, { rivals: 1, up: 0 }), BONES)!;
+        expect(left).toMatchObject({ why: 'slow', measured: 0 });
+        expect(left.at).toBeGreaterThanOrEqual(300);
+        expect(left.at).toBeLessThan(310);
+    });
+    test('the window is its own too: a bad stretch is forgotten after it', () => {
+        const m = paceMemory();
+        m.begin(BONES);
+        for (const s of ticksAt(2000, { rivals: 0, up: 0, every: 111 })) m.observe(s);
+        const ticks = m.seen('bones')!.slices.reduce((n, s) => n + s.ticks, 0);
+        expect(ticks).toBeGreaterThanOrEqual(900);
+        expect(ticks).toBeLessThan(900 + SLICE_TICKS + 1);
+    });
+});
+
 describe('what is measured', () => {
     test('the sight: targets, the free ones, the players there; the dead and those outside the area left out', () => {
         const w = spot(world(), 2, 4)
@@ -338,6 +373,22 @@ describe('over a restart', () => {
         expect(ended(SPAWNS, { Slayer: 1500 })).toBeUndefined();
         expect(ended(SPAWNS, {}, 'stopped')).toBeUndefined();
         expect(ended(SPAWNS - 1, {})).toBeUndefined();
+    });
+
+    test('an end that says by itself that others have the spot is a crowd, a run that never got there included', () => {
+        for (const code of ['attacked', 'died', 'no-bones', undefined]) {
+            let kept = NO_PACE;
+            const m = paceMemory(NO_PACE, r => (kept = structuredClone(r)));
+            m.begin({ ...SPEC, crowdedBy: ['attacked', 'died'] });
+            m.end({ status: 'failed', ...(code && { code }), xpGained: { [SPEC.skill]: 500 } });
+            const crowd = code === 'attacked' || code === 'died';
+            expect(m.crowd(SPEC.key)?.measured).toBe(crowd ? 0 : undefined);
+            expect(Object.keys(kept.crowds)).toEqual(crowd ? [SPEC.key] : []);
+        }
+        const m = paceMemory();
+        m.begin(SPEC);
+        m.end({ status: 'failed', code: 'died', xpGained: {} });
+        expect(m.crowd(SPEC.key)).toBeUndefined();
     });
 
     const held = definePlan({
