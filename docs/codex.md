@@ -12,7 +12,8 @@ The first two reviews gave six findings. One was a risk to the Iron Man status
 that nobody had seen. Where a deeper review read the same change, it found four
 more.
 For large changes or anything that could cost the account, use Codex as a
-second reader alongside a deeper review.
+second reader alongside a deeper review: the same commit at the same time, and
+every later round as well.
 
 Start one Inbox thread per job. For reading, use the project. For review or
 build, use a dedicated worktree beside the main checkout on its own branch
