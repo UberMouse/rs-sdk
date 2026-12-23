@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test';
 import { memoryDeaths } from '../lib/deaths';
 import { type ItemSpec, pattern } from '../lib/intents';
-import type { PlanDef, PlanNeed, PlanView, Predicate } from '../lib/plan';
+import type { Phase, PlanDef, PlanNeed, PlanView, Predicate } from '../lib/plan';
 import { predicateCalls } from '../lib/predicate-reads';
 import { coinsMissing } from '../lib/purse';
 import {
@@ -20,6 +20,7 @@ import {
 } from '../lib/route';
 import { needsLost } from '../lib/route-needs';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { FROM_A_MAN, nearestMan } from '../plans/leg-coins';
 import { apply, type Held, type Params, refusal, type Stack } from './leg-walk';
 import {
     type Account,
@@ -33,6 +34,8 @@ import {
     viewOf,
     withCoins,
 } from './routes-chain';
+import { simulate } from './simulate';
+import { world } from './world';
 
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);
@@ -395,8 +398,16 @@ function withKit(plan: PlanDef, a: Account): Account {
     return b;
 }
 
-/** The plan's phases from `start` until one does what this cannot follow: the refusal that ends the plan, if any. */
-function firstPhases(plan: PlanDef, start: Account, purse: PlanView['purse']): string | undefined {
+/**
+ * The plan's phases from `start` until one does what this cannot follow, each given to `seen` first: the refusal that
+ * ends the plan, if any.
+ */
+function firstPhases(
+    plan: PlanDef,
+    start: Account,
+    purse: PlanView['purse'],
+    seen?: (phase: Phase, params: Params, a: Account) => void,
+): string | undefined {
     let a = withKit(plan, start);
     const ran: string[] = [];
     while (ran.length < 10) {
@@ -409,6 +420,7 @@ function firstPhases(plan: PlanDef, start: Account, purse: PlanView['purse']): s
         const why = refusal(phase, params, stateOf(a), v);
         if (why) return `${phase.name}: ${why}`;
         ran.push(phase.name);
+        seen?.(phase, params, a);
         const held: Held = { pack: stacksOf(a.pack), worn: stacksOf(a.worn), bank: stacksOf(a.bank), at: a.at };
         const then = apply(phase, params, held, v);
         if (!then || JSON.stringify(then) === JSON.stringify(held)) return undefined;
@@ -423,10 +435,7 @@ function firstPhases(plan: PlanDef, start: Account, purse: PlanView['purse']): s
 }
 
 /** Plans that refuse a start they can be given. */
-const REFUSED: Record<string, string> = {
-    'ranged-prep/ranged-prep more-arrows: cannot buy: no coins in inventory':
-        'FAULT: with a Shortbow and under 30 arrows nothing takes the banked coins; the leg fails',
-};
+const REFUSED: Record<string, string> = {};
 
 test('no plan refuses its first phases after a restart or a death in the middle of its leg', () => {
     const found: string[] = [];
@@ -442,4 +451,42 @@ test('no plan refuses its first phases after a restart or a death in the middle 
         }
     }
     expect(unexplained(found, REFUSED)).toEqual(CLEAN);
+}, 30_000);
+
+/** Where a coins prep leaves the bot: the house by the Ardougne market, its doors shut, and by the nearest Man. */
+const KNIGHTS_HOUSE = { x: 2650, z: 3301 };
+
+test("each leg's first bank phase walks out of the place its coins prep ended in", async () => {
+    const legs: string[] = [];
+    const found: string[] = [];
+    for (const a of ACCOUNTS.filter(s => s.when === 'start')) {
+        const leg = legOf(a);
+        if (!leg.prep?.some(isCoins)) continue;
+        // A leg the recorded run had the coins for may lack any amount in another: the knights' house then.
+        const lacked = paid.get(a.leg) || Infinity;
+        const v = viewOf(a, purseOf(leg, a));
+        const { x, z } = lacked > FROM_A_MAN ? KNIGHTS_HOUSE : nearestMan(v);
+        const after: Account = { ...a, at: [x, z, 0] };
+        const first = [...(leg.prep ?? []), leg].find(s => !isCoins(s) && !s.until(v));
+        if (!first) continue;
+        const banks: { phase: Phase; params: Params; at: Account }[] = [];
+        firstPhases(planOf(first), after, purseOf(leg, after), (phase, params, at) => {
+            if (phase.task.name === 'bank') banks.push({ phase, params, at });
+        });
+        const at = banks[0];
+        if (!at) continue;
+        legs.push(a.leg);
+        const inSight = world(stateOf(at.at)).loc('Bank booth', x + 6, z - 15, {
+            options: ['Use', 'Use-quickly'],
+            reachable: false,
+        });
+        const r = await simulate(at.phase.task, {
+            params: at.params,
+            timeline: inSight.series(4),
+            stops: [{ kind: 'ticks', ticks: 2 }],
+        });
+        if (r.steps[0] !== 'walk-to-bank') found.push(`${a.leg}/${first.name} ${at.phase.name}: ${r.steps[0]}`);
+    }
+    expect(found).toEqual([]);
+    expect(legs.length).toBeGreaterThan(20);
 }, 30_000);

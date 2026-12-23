@@ -213,7 +213,7 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
                 client.flush();
                 client.tickCycle();
                 const nextFrame = performance.now() + LOOP_MS;
-                while ((await wake.until(nextFrame)) && running) {
+                while (client.pace && (await wake.until(nextFrame)) && running) {
                     await client.pumpPackets(false);
                     client.flush();
                 }
@@ -233,6 +233,11 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
             } else if (++idle > IDLE_CYCLES) {
                 end = { reason: 'idle' };
                 break;
+            }
+
+            // Without answers on arrival the loop is as it was before them.
+            if (!client.pace) {
+                await Bun.sleep(LOOP_MS);
             }
         }
 

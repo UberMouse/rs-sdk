@@ -3,6 +3,7 @@
 // slayer_task.rs2.
 import { describe, expect, test } from 'bun:test';
 import {
+    killsSince,
     parseSlayerText,
     SLAYER_MASTERS,
     slayerKey,
@@ -145,6 +146,21 @@ const at = (tick: number, page?: string) => {
     return page === undefined ? w : { ...w, recentDialogs: [{ text: [page], tick, interfaceId: 1 }] };
 };
 
+/** `at`, with this Slayer XP. */
+const withXp = (tick: number, xp: number, page?: string) => {
+    const s = at(tick, page);
+    return { ...s, skills: world().skill('Slayer', 90, xp).build().skills };
+};
+
+/** The memory after an assignment of 70 at XP `from`, and the states whose Slayer XP `rises` give. */
+const hunted = (from: number, rises: number[]) => {
+    const { m } = track();
+    m.observe(withXp(0, from));
+    m.observe(withXp(1, from, 'Your new task is to kill 70 Abyssal Demons.'));
+    rises.forEach((xp, i) => m.observe(withXp(i + 2, xp)));
+    return m.task()!;
+};
+
 describe('slayerMemory', () => {
     test('knows nothing until the game says something', () => {
         const { m, changes } = track();
@@ -210,6 +226,37 @@ describe('slayerMemory', () => {
         expect(m.task()).toEqual({ name: 'hill giants', key: 'hill giants', count: 0, left: 9 });
         m.observe(at(80, "You need something new to hunt. Come and see me when you can and I'll give you a new task."));
         expect(m.task()).toBeNull();
+    });
+
+    test('a kill shared with another player pays half and counts whole', () => {
+        // The Slayer XP of a recorded fight among four rivals on the task (conductor5s, 2026-12-23T10-23-14 and 10-24-41): 17 kills, 4 of them shared.
+        const recorded = [
+            536488, 537988, 539488, 540988, 542488, 543988, 544738, 546238, 546988, 548488, 549988, 551488, 552988,
+            553738, 554488, 555988, 557488,
+        ];
+        const task = hunted(534988, recorded);
+        expect(killsSince(task, 1500)).toBe(17);
+        expect((recorded.at(-1)! - task.xp!) / 1500).toBe(15);
+        expect(task.left).toBe(70);
+    });
+
+    test('two kills in one tick are two, shared or not; the same XP again and a login without skills are none', () => {
+        expect(killsSince(hunted(1000, [4000]), 1500)).toBe(2);
+        expect(killsSince(hunted(1000, [3250]), 1500)).toBe(2);
+        expect(killsSince(hunted(1000, [2500, 2500, 0, 2500]), 1500)).toBe(1);
+        expect(killsSince(hunted(1000, []), 1500)).toBe(0);
+    });
+
+    test('a new count starts the kills anew', () => {
+        const { m } = track();
+        m.observe(withXp(0, 1000));
+        m.observe(withXp(1, 1000, 'Your new task is to kill 30 Ogres.'));
+        m.observe(withXp(5, 1300));
+        expect(killsSince(m.task()!, 600)).toBe(1);
+        m.observe(withXp(9, 1900, "You're currently assigned to kill ogres; only 28 more to go."));
+        expect(killsSince(m.task()!, 600)).toBe(0);
+        m.observe(withXp(12, 2500));
+        expect(m.task()).toMatchObject({ left: 28, xp: 1900, gains: [600] });
     });
 
     test('a refusal changes nothing', () => {

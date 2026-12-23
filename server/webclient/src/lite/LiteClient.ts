@@ -293,6 +293,8 @@ export class LiteClient {
      * the socket is dry.
      *
      * `frame`: false between two frames, where a dry socket may only mean that the tick's next message is on its way.
+     * `tick-end` can still publish half a tick, on a frame or between two: the end of a message that holds more than its
+     * PLAYER_INFO counts as the tick's end, so a server that splits a tick there shows its first part.
      */
     async pumpPackets(frame = true): Promise<void> {
         let guard = 0;

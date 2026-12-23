@@ -108,9 +108,9 @@ async function drive(opts: Partial<SessionOptions> = {}) {
     runner.connect();
     const ws = await gateway.peer;
     await until(() => gateway.got.length > 0);
-    const act = () => void ws.send(JSON.stringify({ type: 'action', actionId: 'a', action: { type: 'x' } }));
+    const act = (actionTimeoutMs?: number) => void ws.send(JSON.stringify({ type: 'action', actionId: 'a', action: { type: 'x' }, actionTimeoutMs }));
     const results = () => gateway.got.filter(m => m.text.includes('actionResult')).length;
-    return { ...game, act, results };
+    return { ...game, runner, act, results, answers: gateway.got };
 }
 
 async function until(done: () => boolean, ms = 5000): Promise<void> {
@@ -135,6 +135,20 @@ describe('a client that answers on arrival', () => {
         expect(g.client.cycle.value - from).toBeGreaterThan(20);
         g.peer.close();
         expect((await ended(g.session.stopped, 2000))?.reason).toBe('disconnected');
+    });
+
+    test('a message is read as it comes, not on the next frame', async () => {
+        const g = await play();
+        const waits: number[] = [];
+        for (let i = 0; i < 20; i++) {
+            await Bun.sleep(23 + ((i * 7) % 20));
+            const due = g.client.packetsReceived + 2;
+            const at = performance.now();
+            g.send(PLAYER_INFO, energy(5));
+            await until(() => g.client.packetsReceived >= due);
+            waits.push(performance.now() - at);
+        }
+        expect(waits.sort((a, b) => a - b)[10]).toBeLessThan(5);
     });
 
     test('tick-end publishes whole ticks from a server that sends each packet in a message of its own', async () => {
@@ -171,6 +185,33 @@ describe('a client that answers on arrival', () => {
         expect(n).toBeGreaterThan(10);
     });
 
+    test('an action whose time ran out before its timer fired is answered as expired, not run', async () => {
+        const g = await drive();
+        // the poll, which answers it too, may be as late as the timer
+        clearInterval(g.runner['tickTimer']!);
+        g.got.length = 0;
+        // the queue keeps 1 s of the controller's time for the way back: 1.01 s leaves it 10 ms
+        const setTimer = globalThis.setTimeout;
+        const late = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void, ms?: number) => setTimer(f, ms === 2 ? 40 : ms)) as never);
+        cleanup.push(() => late.mockRestore());
+        g.act(1010);
+        await until(() => g.results() > 0);
+        expect(g.answers.at(-1)!.text).toContain('queue_expired');
+        await Bun.sleep(60);
+        expect(g.got).toHaveLength(0);
+        expect(g.results()).toBe(1);
+    });
+
+    test('an expired action is answered once, with the poll running too', async () => {
+        const g = await drive();
+        for (let i = 1; i <= 10; i++) {
+            g.act(1000);
+            await Bun.sleep(47);
+            expect(g.results()).toBe(i);
+        }
+        expect(g.answers.filter(m => m.text.includes('queue_expired'))).toHaveLength(10);
+    });
+
     test('a batch leaves in one message, before the next frame', async () => {
         const g = await drive();
         const waits: number[] = [];
@@ -189,6 +230,24 @@ describe('a client that answers on arrival', () => {
         expect(waits.sort((a, b) => a - b)[10]).toBeLessThan(12);
     });
 
+    test('the first action of a batch waits for one that comes a moment later', async () => {
+        const g = await drive();
+        clearInterval(g.runner['tickTimer']!);
+        const onAction = (g.runner as unknown as { onAction(a: unknown, id: string): void }).onAction.bind(g.runner);
+        let whole = 0;
+        for (let i = 0; i < 20; i++) {
+            await Bun.sleep(65);
+            g.got.length = 0;
+            onAction({ type: 'x' }, 'a');
+            const at = performance.now();
+            while (performance.now() - at < 0.5) await new Promise(r => setImmediate(r));
+            onAction({ type: 'x' }, 'b');
+            await until(() => g.got.reduce((n, m) => n + m.bytes, 0) >= 2);
+            whole += g.got[0]!.bytes === 2 ? 1 : 0;
+        }
+        expect(whole).toBeGreaterThan(14);
+    });
+
     test('with onArrival off nothing wakes the loop or the queue between frames', async () => {
         const g = await drive({ onArrival: false });
         expect(g.client.pace).toBeNull();
@@ -199,5 +258,10 @@ describe('a client that answers on arrival', () => {
         await until(() => g.results() > 0);
         expect(g.results()).toBe(1);
         expect(timers.mock.calls.filter(c => c[1] === 2)).toHaveLength(0);
+        const from = g.client.cycle.value;
+        const at = performance.now();
+        await Bun.sleep(1000);
+        // one sleep of 20 ms a frame, not a second wait on top
+        expect((performance.now() - at) / (g.client.cycle.value - from)).toBeLessThan(30);
     });
 });

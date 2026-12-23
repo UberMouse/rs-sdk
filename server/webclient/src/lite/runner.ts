@@ -191,11 +191,14 @@ export class LiteGatewayRunner {
         if (!this.client.pace?.ready || this.runSoon || this.waitTicks > 0 || this.actionQueue.active) return;
         this.runSoon = setTimeout(() => {
             this.runSoon = null;
+            // This timer can fire late in a busy process, and the controller may have sent the click again by then.
+            this.expireActions();
             if (this.waitTicks === 0) this.runQueued();
         }, BATCH_MS);
     }
 
-    private tick(): void {
+    /** Answers what waited too long, before anything runs. */
+    private expireActions(): void {
         for (const expired of this.actionQueue.expirePending()) {
             const result: ActionResult = {
                 success: false,
@@ -220,6 +223,10 @@ export class LiteGatewayRunner {
             }
             this.sendState();
         }
+    }
+
+    private tick(): void {
+        this.expireActions();
 
         if (this.waitTicks > 0) {
             this.waitTicks--;

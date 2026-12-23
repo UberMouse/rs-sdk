@@ -2,7 +2,7 @@ import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
-import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
+import { prayerActive, prayerIndex, PROTECT_TRIES, protectOrLeave, setPrayer } from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { mayTake } from '../lib/ground-owner';
@@ -33,7 +33,7 @@ const DIRTY_RENEW_TICKS = 25;
 const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
-const NO_PRAYER = 'With `protect`: no prayer points left, or the Prayer level is too low.';
+const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries.`;
 const STEP_TIMEOUT_MS = 300_000;
 /** The walk out goes in legs this long, with a look at HP between them, and gives up after this many. */
 const LEAVE_LEG_TICKS = 8;
@@ -114,6 +114,8 @@ interface Memory {
     leaving: Outcome | null;
     /** Why the walk out did not get out, for the result's warnings. */
     leftBehind: string | null;
+    /** Failures in a row to switch `protect` on. */
+    misses: { prayer: number };
 }
 type Ctx = TaskContext<P, Memory>;
 
@@ -227,11 +229,7 @@ function protectGuard(p: P, protect: string): TaskGuard {
         episode: () => ({}),
         when: s => !prayerActive(s, index) && nearSpawn(s, p.route) && !s.dialog.isOpen && !s.interface.isOpen,
         *run(_fired, run) {
-            const r = yield* setPrayer(run, protect, true);
-            if (r.ok) return;
-            if (r.reason === 'level' || r.reason === 'no-points') return { fail: r.message, code: 'no-prayer' };
-            yield* log(`could not switch ${protect} on: ${r.message}`);
-            yield* ticks(1);
+            return yield* protectOrLeave(run, protect, (run as unknown as Ctx).memory.misses);
         },
     };
 }
@@ -339,6 +337,7 @@ export default defineTask({
         lastFailure: null,
         leaving: null,
         leftBehind: null,
+        misses: { prayer: 0 },
     }),
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [attackedGuard, watchGuard],
