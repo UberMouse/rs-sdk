@@ -14,7 +14,7 @@ import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/pha
 import { px, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
-const { name: DAGGER, price: PRICE } = MELEE_WEAPON;
+const { name: DAGGER, price: PRICE, coins: PURSE } = MELEE_WEAPON;
 /** Where the door man leaves a bot that has paid. */
 const DOOR = tile(3238, 9558);
 /** Behind the Sturdy door, which has no way to the bank but out: the Diamond is paid. */
@@ -28,9 +28,9 @@ const wornDagger = (v: PlanView) => v.worn(DAGGER) > 0;
 export default definePlan({
     name: 'buy-dragon-dagger',
     description: 'Buy and wield a Dragon dagger at Jakut, Zanaris.',
-    // Jakut asks 30,000 gp and the door man a cut Diamond: the bank and pack must hold them until the dagger is bought.
+    // Jakut asks 30,000 gp, or 30,300 for the last on his shelf, and the door man a cut Diamond: the bank and pack must hold them until the dagger is bought.
     // The Dramen staff (Lost City) opens the way to Jakut.
-    bankNeeds: [{ item: 'Coins', count: PRICE }, { item: 'Diamond' }, { item: 'Dramen staff' }],
+    bankNeeds: [{ item: 'Coins', count: PURSE }, { item: 'Diamond' }, { item: 'Dramen staff' }],
     // past the door the Diamond is already paid
     needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
     until: wornDagger,
@@ -45,7 +45,7 @@ export default definePlan({
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
-            v => !inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PRICE && v.inv('Diamond') > 0 && !wornDagger(v),
+            v => !inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PURSE && v.inv('Diamond') > 0 && !wornDagger(v),
             { maxFails: 2 },
             { tolerance: 3 },
         ),
@@ -54,7 +54,7 @@ export default definePlan({
             '^Sturdy door$',
             '^Open$',
             at(3236, 9558),
-            v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PURSE && !wornDagger(v),
             { maxFails: 3 },
             { tile: DOOR, choices: ['Okay'] },
         ),
@@ -82,7 +82,7 @@ export default definePlan({
                 withdraw: [
                     // a worn one stays on
                     ...(wornStaff(v) ? [] : [upTo('Dramen staff', 1)]),
-                    { item: 'Coins', count: PRICE },
+                    { item: 'Coins', count: PURSE },
                     upTo('Diamond', 1),
                     ...ARMOUR,
                     ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo(IRON_ARROW, STARTER_ARROWS)] : []),
@@ -94,7 +94,7 @@ export default definePlan({
                 when: v =>
                     !wornDagger(v) &&
                     v.inv(DAGGER) === 0 &&
-                    (v.inv('Coins') < PRICE ||
+                    (v.inv('Coins') < (pastDoor(v) ? PRICE : PURSE) ||
                         (!pastDoor(v) && v.inv('Diamond') === 0) ||
                         (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
                 maxFails: 2,

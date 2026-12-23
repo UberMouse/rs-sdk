@@ -161,10 +161,10 @@ const HERBLORE_LAWS = 110;
 /** Herblore's, and the walks of the troll quests before it. */
 export const GUILD_LAWS = HERBLORE_LAWS + (LAW_TRIPS ? 40 : 240);
 /**
- * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
+ * The melee weapon the route buys, and what it costs (`coins`: with one of the shelf's two sold): the part 5 knight target (plans/knight-coins.ts), the
  * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
  */
-export const MELEE_WEAPON = { name: exact('Dragon dagger', 'docs/slayer-rate.md'), price: 30_000 };
+export const MELEE_WEAPON = { name: exact('Dragon dagger', 'docs/slayer-rate.md'), price: 30_000, coins: 30_300 };
 /** For the trolls: part 4's set (waterfall-armour) or better, which the glass, magic and prayer legs leave banked. */
 export const ARMOUR = armourFor('troll_champion');
 /**

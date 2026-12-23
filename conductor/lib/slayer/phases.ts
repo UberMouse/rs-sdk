@@ -799,7 +799,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     area: bankArea(r.masterBankNow(v)),
                     depositAllExcept: KEEP,
                     spells: r.walkCasts(v),
-                    withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
+                    withdraw: [{ item: COINS, count: r.gearCoins(r.missingGear(v)!, v, true) - v.inv(COINS) }],
                 }),
                 {
                     name: 'gear-coins',
@@ -807,7 +807,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     obtains: [COINS],
                     when: v => {
                         const g = r.missingGear(v);
-                        return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearCost(g);
+                        return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearPurse(g, v);
                     },
                     counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
                     onFail: 'retry',
@@ -822,18 +822,18 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     return {
                         npc: spec.master,
                         at: shopAt,
-                        buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: g.cost }],
+                        buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: r.gearLimit(g) }],
                     };
                 },
                 {
                     name: 'gear-buy',
                     when: v => {
                         const g = r.missingGear(v);
-                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearCost(g) && !r.roomDue(v);
+                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearPurse(g, v) && !r.roomDue(v);
                     },
                     obtains: gears.map(g => g.item),
                     // Tried again after a bank visit (`roomDue`); after `BUY_TRIES` a task that can be is rerolled (`acquireFailed`).
-                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
+                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v), r.unsoldKey(v)]),
                     onFail: 'continue',
                     maxFails: GEAR_MAX_FAILS,
                 },
@@ -1158,7 +1158,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             toFalador(v => {
                 const g = r.missingGear(v);
-                return r.assignDue(v) || r.gemDue(v) || (g !== undefined && v.inv(COINS) >= r.gearCost(g));
+                return r.assignDue(v) || r.gemDue(v) || (g !== undefined && v.inv(COINS) >= r.gearPurse(g, v));
             }),
         );
     phases.push(

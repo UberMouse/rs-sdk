@@ -11,6 +11,9 @@ import { EXCALIBUR, FLY_FISH, MITHRIL_SCIMITAR } from '@conductor/plans/lib/name
 
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 
+/** East of this White Wolf Mountain is behind a walk from Ardougne. */
+const MOUNTAIN_EAST = 2900;
+
 export default defineRoute({
     name: 'ironman-1-start',
     legs: [
@@ -26,12 +29,14 @@ export default defineRoute({
         {
             name: 'fly-85',
             plan: 'fly-85',
-            // Later legs eat the fish and burn the logs up, so the Harpoon only they buy, or Fishing 99, stands for both.
+            // Later legs eat the fish and burn the logs up: the next leg's scimitar, the Harpoon this one buys carried over
+            // the mountain, or Fishing 99 stands for both.
             until: v =>
                 v.level('Fishing') >= 85 &&
                 v.level('Cooking') >= 60 &&
                 ((banked(v, FLY_FISH[0]) + banked(v, FLY_FISH[1]) >= 100 && banked(v, 'Logs') >= 10) ||
-                    owned(v, 'Harpoon') > 0 ||
+                    owned(v, MITHRIL_SCIMITAR) > 0 ||
+                    (owned(v, 'Harpoon') > 0 && v.x < MOUNTAIN_EAST) ||
                     v.level('Fishing') >= 99),
             maxTicks: 14_000,
         },
