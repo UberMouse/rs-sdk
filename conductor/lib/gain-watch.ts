@@ -1,7 +1,7 @@
 // How long a bot has gained nothing, in game ticks: what the engine's watchdog (a changed tile, Hitpoints number or pack is
 // progress to it) and the plan's rails (they look between two runs) cannot see, a loop inside one run that goes on for ever.
 //
-// A gain is XP, a quest that moved (its colour in the tab, its journal's text), or more of an item than was ever owned since the
+// A gain is XP, a quest that moved (a colour in the tab or a journal text not seen before), or more of an item than was ever owned since the
 // last XP: pack, worn and bank together, so that taking out, putting back, dropping and picking up again are none, nor
 // is what food and potions turn into. Hitpoints, Prayer points, tiles and used-up items never count. But a bot that stands and
 // rests is getting somewhere: the ticks up to each Hitpoint that comes back so are left out of the limit, as many points between
@@ -84,8 +84,12 @@ export class GainWatch {
     private banked: ReadonlyMap<string, number> | null = null;
     private readonly marks = new Map<string, number>();
     private journal: string | null = null;
-    private readonly journals = journalMemory(({ quest, changed }) => {
-        if (changed) this.journal = quest;
+    /** Every text a quest's journal has shown: some follow what is in the pack, to and fro. */
+    private readonly texts = new Map<string, Set<string>>();
+    private readonly journals = journalMemory(({ quest, text, changed }) => {
+        const had = this.texts.get(quest);
+        if (changed && !had?.has(text)) this.journal = quest;
+        this.texts.set(quest, (had ?? new Set()).add(text));
     });
 
     constructor(private readonly say: (line: QuietLine) => void = () => {}) {}
@@ -93,6 +97,13 @@ export class GainWatch {
     /** Whether it has been too long: `limit` (PlanDef.noGain), and NO_GAIN_AGAIN_TICKS more after a strike. */
     over(limit: number = NO_GAIN_TICKS): boolean {
         return this.quiet - this.from >= limit + (this.struck ? NO_GAIN_AGAIN_TICKS : 0);
+    }
+
+    /** A plan begins: what the one before it did not gain is not held against it. A leg that comes again is the ledger's to bound. */
+    begin(): void {
+        this.from = this.quiet;
+        this.excused = this.rested = 0;
+        this.struck = false;
     }
 
     /** It is `over`: true when the plan is to end, by `last` or as it has chosen again already. What comes next has the whole time. */

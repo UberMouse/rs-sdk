@@ -272,6 +272,7 @@ export class PlanRun {
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
         this.bankSeen = bankMemory(opts.bank);
         this.gains = opts.gains ?? new GainWatch();
+        this.gains.begin();
         this.shelves = opts.shelves ?? shelfMemory();
         this.thefts = opts.thefts ?? theftMemory();
         this.journalSeen = journalMemory(sight => {

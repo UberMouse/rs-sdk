@@ -300,6 +300,28 @@ describe('a leg that gained nothing for too long', () => {
         expect(third.result.stop.kind).toBe('put-off');
     });
 
+    test('is not refused for good: once what held it up may be gone it is played again', async () => {
+        for (const xpGained of [{}, { Agility: 5 }]) {
+            const p = processes();
+            const records: Record<string, LegFailure> = {};
+            const lost = setup({ records, end: { ...NO_GAIN, xpGained } });
+            await p.start([AGILITY], lost);
+            await p.start([AGILITY], lost);
+            expect((await p.start([AGILITY], { records })).ran).toEqual([]);
+            p.later(LEFT_MS);
+            const { ran, result } = await p.start([AGILITY], { records });
+            expect(ran).toEqual(['agility']);
+            expect(result.stop.kind).toBe('complete');
+            p.clean();
+        }
+    });
+
+    test('lets the others play though each of its runs gains XP and logs the bot out itself', async () => {
+        const end = { ...NO_GAIN, xpGained: { Agility: 5 }, epilogue: { ended: 'logged out', actions: [] } };
+        const { runs } = await logins(end as unknown as Partial<PlanResult>);
+        expect(runs.slice(0, 3).map(r => r.ran[0])).toEqual(['agility', 'agility', 'wood']);
+    });
+
     test('has it again once it has been done, and none where the ledger cannot be written', async () => {
         const records: Record<string, LegFailure> = {};
         await play([AGILITY], setup({ records }));
