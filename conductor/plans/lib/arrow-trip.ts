@@ -135,7 +135,10 @@ const coinsFor = (name: string, keep: readonly string[], coins: (v: PlanView) =>
 
 /** The trip, before the plan's other phases; `keep` is what stays in the pack. The way back is the plan's own. */
 export const arrowTrip = (keep: readonly string[]): Phase[] => [
-    flee('to-varrock', { x: 3254, z: 3420, level: 0 }, v => arrowsPayable(v) && !nearLowe(v), { maxFails: 3 }),
+    flee('to-varrock', { x: 3254, z: 3420, level: 0 }, v => arrowsPayable(v) && !nearLowe(v), {
+        onFail: 'retry',
+        maxFails: 3,
+    }),
     coinsFor('arrow-coins', keep, ironCoins, v => arrowsPayable(v) && !ironShort(v) && v.coins < ironCoins(v)),
     phase(shop, v => buy(IRON_ARROW, order(v), LEAST), {
         name: IRON_PHASE,
