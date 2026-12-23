@@ -1,15 +1,15 @@
 // The magic-blast-giants phase choice: Wind Strike below Magic 41, Wind Blast from there, each with its own runes.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { countItems, exactName } from '../../lib/items';
+import { leastFood } from '../../lib/food';
+import { countItems } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
 import { xpForLevel } from '../../lib/xp';
+import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import plan from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
 import { simulate } from '../simulate';
 import { world } from '../world';
-
-const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
 
 // 9834 is the dungeon, 3434 the surface by Zaff.
 const view = (
@@ -25,7 +25,7 @@ const view = (
     return {
         state,
         combatLevel: combat,
-        inv: (item: string | RegExp) => countItems(state as unknown as BotWorldState, match(item)),
+        inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item)),
         level: () => magic,
         free: 10,
         runs: (phase: string) => (ran.includes(phase) ? 1 : 0),
@@ -110,8 +110,16 @@ describe('magic-blast-giants', () => {
     test('other fish make up what the bank is short of, Trout kept for last', () => {
         const pack = { 'Mind rune': 100, 'Death rune': 120, Tuna: 8 };
         expect(first(view(pack, 41))).toBe('cast');
-        const take = (phase('restock').params as { withdraw: { item: string }[] }).withdraw;
-        expect(take.map(t => t.item)).toEqual(['Salmon', 'Tuna', 'Swordfish', 'Trout']);
+        const fills = (phase('restock').params as { withdraw: Fill[] }).withdraw;
+        const takes = (bank: Record<string, number>) =>
+            fills.map(f =>
+                toFill(f, { held: () => 0, bank: n => bank[n] ?? 0, level: () => 99, questDone: () => true }),
+            );
+        expect(takes({ Trout: 40, Salmon: 8, Tuna: 30 })[0]).toEqual([
+            { item: 'Salmon', count: 8 },
+            { item: 'Tuna', count: 8 },
+        ]);
+        expect(takes({ Trout: 14 })).toEqual([[], [{ item: 'Trout', count: 4 }]]);
     });
 
     test('the staves come before any rune', () => {
@@ -162,7 +170,7 @@ describe('magic-blast-giants', () => {
         const take = (phase('bank-east').params as { withdraw: { item: string; count: number }[] }).withdraw;
         expect(plan.bankNeeds).toEqual([
             { item: 'Coins', count: take.find(t => t.item === 'Coins')!.count },
-            expect.objectContaining({ label: 'Salmon, Trout, Tuna or Swordfish', count: 4 }),
+            { item: leastFood(7), count: 4 },
         ]);
     });
 
