@@ -158,6 +158,8 @@ export default defineRoute({
         {
             name: 'body-runecraft-99',
             plan: 'body-runecraft',
+            // its essence is what ends Mining: iron mined in its place would be ticks thrown away
+            trains: ['Runecraft', 'Mining'],
             spells: false, // the loop's own casts are its trips
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips

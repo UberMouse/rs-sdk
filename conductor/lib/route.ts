@@ -74,6 +74,11 @@ export interface Leg extends LegSpec {
      */
     coins?: number | ((v: PlanView) => number);
     /**
+     * The skills the leg trains, where its plan's goal and tasks do not say (lib/route-needs.ts trained): XP a quest
+     * rewards, or a plan without a goal. `--go-on` holds later legs back for these.
+     */
+    trains?: readonly string[];
+    /**
      * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
      * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
      */

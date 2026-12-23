@@ -147,6 +147,8 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
+            trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],
             spells: false, // its walks say themselves which cast
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,

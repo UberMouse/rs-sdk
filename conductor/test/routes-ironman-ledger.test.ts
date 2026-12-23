@@ -7,7 +7,7 @@
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
 import { hasItsCoins, type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
-import { ALSO_GIVES, EATERS, TRAINS_NOTHING, waitsFor } from '../lib/route-needs';
+import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
@@ -286,6 +286,11 @@ function changed(name: string, until: Leg['until']): Leg {
     plans.set(one, plans.get(at(name))!);
     return one;
 }
+/** Every reason a later leg has to wait for the leg `name`, whatever the account holds. */
+function reasons(name: string): string {
+    const later = route.legs.slice(route.legs.indexOf(at(name)) + 1).filter(l => l.skip === undefined);
+    return later.map(l => waitsFor(l, at(name), sources) ?? '').join(' ');
+}
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
 function goOnOrder(blocked: Leg): Leg[] {
     const open = route.legs.filter(l => l.skip === undefined);
@@ -305,6 +310,56 @@ function goOnOrder(blocked: Leg): Leg[] {
 }
 
 const at = (name: string) => route.legs.find(l => l.name === name)!;
+
+/** Skills each leg gained over 10,000 XP in when c6fresh1 played the route (2026-12-22, its run records), less where it says so. */
+const GAINED: Record<string, string> = {
+    'first-coins': 'Thieving', // 800, all there is to do
+    'restless-ghost': 'Prayer',
+    'waterfall-rush': 'Attack Strength',
+    'fight-arena': 'Attack Strength Thieving',
+    'knights-99': 'Thieving',
+    'fly-85': 'Fishing Cooking',
+    'harpoon-99': 'Fishing Cooking',
+    'magic-to-66-blast': 'Magic Hitpoints Attack',
+    'agility-99': 'Agility',
+    'shantay-shopping': 'Smithing', // 1,875, to level 15
+    'priest-in-peril': 'Prayer',
+    'druidic-ritual': 'Herblore', // 6,250
+    'jungle-potion': 'Herblore',
+    crafting80: 'Crafting',
+    'opening-coins': 'Thieving',
+    'knights-sword': 'Smithing',
+    'elemental-workshop': 'Smithing Crafting Mining',
+    'holy-grail': 'Defence Prayer',
+    'yew-kit': 'Thieving',
+    'fm-wc-99': 'Firemaking Woodcutting',
+    'fletch-arrows': 'Fletching Woodcutting',
+    'yew-alch': 'Woodcutting Fletching Magic',
+    'lost-city': 'Strength',
+    'ranged-prep': 'Ranged',
+    'nature-spirit': 'Crafting Hitpoints Defence Attack',
+    'mortton-temple': 'Crafting Herblore Strength',
+    'ghast-ranged': 'Ranged Hitpoints Prayer',
+    'magic-smithing-99': 'Magic Smithing Mining',
+    'death-plateau': 'Attack',
+    'troll-stronghold': 'Strength Hitpoints',
+    'eadgars-ruse': 'Herblore',
+    'goutweed-food': 'Cooking Fishing',
+    'herblore-to-slayer': 'Herblore Magic',
+    'power-amulet': 'Strength',
+    'slayer-99': 'Strength Hitpoints Defence Slayer Attack Magic Prayer Ranged Herblore',
+    'bone-yard-prayer': 'Prayer',
+    'herblore-99': 'Herblore Magic',
+    'body-talisman': 'Strength Hitpoints',
+    'plague-city': 'Mining',
+    'body-runecraft-99': 'Runecraft Mining Magic',
+    // not played there: the plan of a leg that was, or its one task
+    'magic-to-66': 'Magic',
+    'entrana-glass': 'Crafting',
+    'ranged-dragons': 'Ranged',
+    'magic-smithing-rest': 'Magic Smithing',
+    'mining-99': 'Mining',
+};
 
 describe('the Iron Man route ledger', () => {
     test('every entry names a leg of the route', () => {
@@ -333,7 +388,36 @@ describe('the Iron Man route ledger', () => {
 
     test('every leg the needs tables name is one of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
-        expect([...Object.keys(ALSO_GIVES), ...EATERS, ...TRAINS_NOTHING].filter(n => !names.has(n))).toEqual([]);
+        expect([...Object.keys(ALSO_GIVES), ...EATERS].filter(n => !names.has(n))).toEqual([]);
+    });
+
+    // The table shows a leg that would stop much of the route before it does (zaff-staves held back 32 of 46).
+    test('a leg put off holds others back for a level only if it trains that skill', () => {
+        const legs = route.legs.filter(l => l.skip === undefined);
+        const wrong: string[] = [];
+        const table = legs.slice(0, -1).map((blocked, i) => {
+            const why = legs.slice(i + 1).flatMap(l => waitsFor(l, blocked, sources) ?? []);
+            for (const skill of new Set(why.flatMap(w => /^(\w+) levels$/.exec(w)?.[1] ?? [])))
+                if (!GAINED[blocked.name]?.split(' ').includes(skill)) wrong.push(`${blocked.name}: ${skill}`);
+            const now = Object.keys(waiting(blocked, accountWith(900_000))).length;
+            return `${blocked.name.padEnd(22)} ${now} of ${legs.length - i - 1} wait`;
+        });
+        console.log(`Put off alone, all coins held, nothing else owned:\n${table.join('\n')}`);
+        expect(wrong).toEqual([]);
+    });
+    test('an errand its leg wants no more after a level or a quest gives neither', () => {
+        for (const errand of [
+            'zaff-air',
+            'dusty-key',
+            'slayer-supplies',
+            'buy-pickaxe',
+            'law-talisman',
+            'guild-runes',
+            'entrana-buckets',
+            'read-scroll',
+        ])
+            expect(reasons(errand)).not.toMatch(/levels|quest |not known/);
+        expect(reasons('plague-city')).toMatch(/quest elena/);
     });
 
     // alch coins are counted on, and the essence ends Mining: neither is in the leg's until

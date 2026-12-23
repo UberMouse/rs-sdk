@@ -44,6 +44,7 @@ const level = (skill: string, n: number) => (v: PlanView) => v.level(skill) >= n
 const leg = (name: string, skill: string, more: Partial<Leg> = {}): Leg => ({
     name,
     plan: name,
+    trains: [skill],
     until: level(skill, 10),
     ...more,
 });
@@ -750,6 +751,9 @@ describe('a blocked leg holds back what is not there', () => {
     });
 });
 
+const baited = (v: PlanView) => v.level('Fishing') >= 20 || v.inv('Rope') > 0;
+const errandTo = (until: Leg['until']): Leg => ({ name: 'errand', plan: 'errand', until });
+
 describe('waitsFor', () => {
     const plans: Record<string, Partial<PlanDef>> = {};
     const text: Record<string, string> = {};
@@ -778,6 +782,48 @@ describe('waitsFor', () => {
             plan: (spec: LegSpec) => planOf(spec.plan!, { phases: [phase({ ...work, name: 'combat' }, {})] }),
         };
         expect(waitsFor(kit, melee, fights)).toBe('Attack levels');
+    });
+
+    test('a level is given by a leg that trains it: by the goal and tasks of its plan, or as it states', () => {
+        const errand: Leg = { name: 'errand', plan: 'errand', until: baited };
+        const angler = leg('angler', 'Fishing');
+        const goal = { until: (v: PlanView) => v.level('Fishing') >= 20 };
+        const fishes = { phases: [phase({ ...work, name: 'fishing' }, {})] };
+        const shops = { phases: [phase({ ...work, name: 'shop' }, {})] };
+        const given = (plan: Partial<PlanDef>, more: Partial<Leg> = {}) => {
+            plans['errand'] = plan;
+            return why(angler, { ...errand, ...more });
+        };
+        expect(given({ ...goal, ...fishes })).toBe('Fishing levels');
+        // the leg's until alone, the goal of a plan that only shops, a task that only gets the bait
+        expect(given(fishes)).toBeNull();
+        expect(given({ ...goal, ...shops })).toBeNull();
+        expect(given(shops, { trains: ['Fishing'] })).toBe('Fishing levels');
+        expect(given({ ...goal, ...fishes }, { trains: [] })).toBeNull();
+        delete plans['errand'];
+    });
+
+    test('a quest is given by the leg that cannot end without it, if its plan is there for it', () => {
+        const after = quest('elemental_workshop');
+        expect(
+            why(
+                after,
+                errandTo(v => v.questDone('squire') && v.inv('Rope') > 0),
+            ),
+        ).toBe('Smithing levels');
+        const either = errandTo(v => v.inv('Rope') > 0 || v.quest('squire') !== 'none');
+        expect(why(after, either)).toBeNull();
+        // it reads what the probe does not hold: counted as given
+        const odd = errandTo(v => v.questDone('squire') || v.state.player!.worldX > 0);
+        expect(why(after, odd)).toBe('Smithing levels');
+        const waits = errandTo(v => v.questDone('squire') && v.inv('Rope') === 0);
+        expect(why(after, waits)).toBe('Smithing levels');
+        plans['errand'] = { until: v => v.inv('Rope') === 0 };
+        expect(why(after, waits)).toBeNull();
+        plans['errand'] = { until: v => v.questDone('squire') };
+        expect(why(after, waits)).toBe('Smithing levels');
+        delete plans['errand'];
+        expect(why(after, { ...waits, task: work })).toBeNull();
     });
 
     test('what training leaves behind counts: the food of the fishing, the ore of the mining', () => {

@@ -144,6 +144,7 @@ export default defineRoute({
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',
+            trains: ['Ranged', 'Prayer'],
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },
