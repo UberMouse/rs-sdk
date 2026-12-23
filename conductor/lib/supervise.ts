@@ -132,6 +132,8 @@ export async function supervise(
             return `no state from the client for ${Math.round(s.stateAge / 1000)}s`;
         return null;
     };
+    /** This supervisor has started a client: one that runs as ours has the settings any new one would. */
+    let startedHere = false;
     const ensureClient = async () => {
         let said = false;
         let saidAt: number | null = null;
@@ -153,6 +155,7 @@ export async function supervise(
             try {
                 await d.startClient();
                 d.log('client connected');
+                startedHere = true;
                 return;
             } catch (e) {
                 refused = e instanceof LoginRefused ? refused + 1 : 0;
@@ -278,8 +281,10 @@ export async function supervise(
             d.ping('route complete');
             return over('complete');
         }
-        // nothing brings it back: starting again would only spend the server's time on an account that no longer counts
-        if (kind && ENDS_FOR_GOOD.includes(kind)) {
+        // Nothing brings it back: starting again would only spend playtime. A client's settings are mended by a new client
+        // when it was someone else's; one started here has what bot.env and the environment say, and so would the next.
+        const ourSettings = kind === 'client-settings' && startedHere && d.client() === 'running';
+        if (kind && (ENDS_FOR_GOOD.includes(kind) || ourSettings)) {
             d.ping(`stopped for good (${reason})`);
             return over('for-good');
         }
