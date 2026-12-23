@@ -55,33 +55,44 @@ test('what a talk shows is read from the script up to its end', () => {
     expect(heardAt(SHAMUS).at(-1)).toBe('The leprechaun magically disappears.');
 });
 
+/** Several whole plans are played in one test: past bun's 5 s limit when the machine is busy. */
+const SLOW_MS = 30_000;
+
 // From the Dramen tree on: the whole quest plans walks over half the map.
-test('the plan killed at each phase boundary comes to the same end', async () => {
-    expect(questOf(lostCity)).toBe('zanaris');
-    const [plain, ...restarts] = await restartCases(lostCity, facts, atTree());
-    expect(plain!.failure).toBeNull();
-    expect(plain!.game.stage).toBe(facts.complete);
-    expect(restarts.length).toBe(plain!.result.phases.length - 1);
-    expect(restarts.map(c => c.failure)).toEqual(restarts.map(() => null));
-});
+test(
+    'the plan killed at each phase boundary comes to the same end',
+    async () => {
+        expect(questOf(lostCity)).toBe('zanaris');
+        const [plain, ...restarts] = await restartCases(lostCity, facts, atTree());
+        expect(plain!.failure).toBeNull();
+        expect(plain!.game.stage).toBe(facts.complete);
+        expect(restarts.length).toBe(plain!.result.phases.length - 1);
+        expect(restarts.map(c => c.failure)).toEqual(restarts.map(() => null));
+    },
+    SLOW_MS,
+);
 
-test('a death leaves three items and the bot in Lumbridge, and the plan reads that state', async () => {
-    const game = new Game(facts, atTree(), () => 0);
-    const held = { knife: 1, coins: 500, bronze_axe: 1, shark: 2 };
-    game.held = new Map(Object.entries(held));
-    game.killed();
-    expect([...game.held.values()].reduce((a, b) => a + b)).toBe(3);
-    expect([game.at.x, game.at.z, game.deaths]).toEqual([3221, 3218, 0]);
+test(
+    'a death leaves three items and the bot in Lumbridge, and the plan reads that state',
+    async () => {
+        const game = new Game(facts, atTree(), () => 0);
+        const held = { knife: 1, coins: 500, bronze_axe: 1, shark: 2 };
+        game.held = new Map(Object.entries(held));
+        game.killed();
+        expect([...game.held.values()].reduce((a, b) => a + b)).toBe(3);
+        expect([game.at.x, game.at.z, game.deaths]).toEqual([3221, 3218, 0]);
 
-    // Three dearer things are worn, so the kit's knife is lost: a restart reading the pack of before would not miss it.
-    const armed = { ...atTree(), bank: {}, worn: ['rune_full_helm', 'rune_platebody', 'rune_platelegs'] };
-    const [, ...deaths] = await restartCases(lostCity, facts, armed, undefined, { die: true });
-    const lostKnife = (cases: typeof deaths) => cases.some(c => c.failure?.reason.includes('knife'));
-    expect(lostKnife(deaths)).toBe(true);
-    // With coins banked the runner buys another.
-    const paid = await restartCases(lostCity, facts, { ...armed, bank: { coins: 100 } }, undefined, { die: true });
-    expect(lostKnife(paid)).toBe(false);
-});
+        // Three dearer things are worn, so the kit's knife is lost: a restart reading the pack of before would not miss it.
+        const armed = { ...atTree(), bank: {}, worn: ['rune_full_helm', 'rune_platebody', 'rune_platelegs'] };
+        const [, ...deaths] = await restartCases(lostCity, facts, armed, undefined, { die: true });
+        const lostKnife = (cases: typeof deaths) => cases.some(c => c.failure?.reason.includes('knife'));
+        expect(lostKnife(deaths)).toBe(true);
+        // With coins banked the runner buys another.
+        const paid = await restartCases(lostCity, facts, { ...armed, bank: { coins: 100 } }, undefined, { die: true });
+        expect(lostKnife(paid)).toBe(false);
+    },
+    SLOW_MS,
+);
 
 const stuck = (tile: number, stage: number) => kindOf({ phase: 'walk', reason: `stuck at ${tile} (stage ${stage})` });
 
