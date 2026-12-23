@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
-import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from '../../lib/env';
+import { type BotEnv, FETCH_TIMEOUT_MS, gatewayStatus, REPO_ROOT } from '../../lib/env';
 import { bankRecordPath, dropBankRecord } from '../../lib/bank-record';
 import { dropShopLedger, shopLedgerPath } from '../../lib/shop-ledger';
 import { deathsPath, dropDeaths } from '../../lib/deaths';
@@ -187,7 +187,7 @@ export async function exportSave(env: BotEnv): Promise<ExistingSave> {
 export async function requireNoController(env: BotEnv, doing: string): Promise<void> {
     let controllers: number;
     try {
-        controllers = await controllerCount(env);
+        ({ controllers } = await gatewayStatus(env));
     } catch (e) {
         throw new Error(`could not check ${env.username} for a running controller (${errMessage(e)}); not ${doing}`, {
             cause: e,
