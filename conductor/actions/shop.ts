@@ -40,7 +40,7 @@ import { stateLag } from '../lib/state-lag';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { CANT_REACH, messageCursor, messageSince, messagesSince } from './messages';
 import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from './modal';
 
 /** bot.openShop's 10s timeout, in ticks. */
@@ -64,7 +64,11 @@ export type CloseShopResult = CloseModalResult;
 type TradeFailure = 'invalid-amount' | 'shop-not-open' | 'item-not-found' | 'partial-fill' | 'send-failed' | 'timeout';
 export type BuyResult =
     | { ok: true; amountBought: number; item: InventoryItem | undefined; message: string }
-    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & { amountBought: number });
+    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & {
+          amountBought: number;
+          /** The server said the shelf ran out, and nothing else was in the way of any order. */
+          ranOut?: true;
+      });
 export type SellResult =
     | { ok: true; amountSold: number; message: string }
     | (Failure<TradeFailure | 'rejected'> & { amountSold: number });
@@ -449,7 +453,7 @@ function stopOverstocked(s: BotWorldState, buying: readonly Buying[]): void {
 }
 
 /** What an order came to as of `s`. */
-function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
+function buyResult(s: BotWorldState, b: Buying, shut: boolean, ranOut: boolean): BuyResult {
     const amountBought = boughtIn(s, b);
     const quantity = classifyQuantity(b.requested, amountBought);
     if (quantity.complete) {
@@ -460,16 +464,17 @@ function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
             message: `Bought ${b.name} x${amountBought}`,
         };
     }
+    if (b.refusal) return { ok: false, ...b.refusal, amountBought };
     if (shut) {
         const closed = `Shop closed with ${b.name} x${amountBought} of ${b.requested} bought`;
         return { ok: false, reason: 'shop-not-open', amountBought, message: closed };
     }
-    if (b.refusal) return { ok: false, ...b.refusal, amountBought };
     const short = `Bought ${b.name} x${amountBought} of ${b.requested} requested`;
-    if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short };
+    const empty = ranOut && { ranOut: true as const };
+    if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short, ...empty };
     if (b.refusedSend !== null) return { ok: false, reason: 'send-failed', amountBought, message: b.refusedSend };
     const why = `Failed to buy ${b.name} (no coins, out of stock, or full inventory?)`;
-    return { ok: false, reason: 'timeout', amountBought, message: why };
+    return { ok: false, reason: 'timeout', amountBought, message: why, ...empty };
 }
 
 /**
@@ -563,7 +568,10 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
         if (empty >= SHOP_ATTEMPTS) break;
     }
     if (!closing && !s.shop.isOpen) shut = true;
-    return lines.map(l => ('id' in l ? buyResult(s, l, shut) : l));
+    // a message names no item: it is the shelf for each that came short, where the server had no other reason to give
+    const why = messagesSince(s, cursor).filter(m => BUY_REFUSED.test(m.text));
+    const ranOut = why.length > 0 && why.every(m => /run out of stock/i.test(m.text));
+    return lines.map(l => ('id' in l ? buyResult(s, l, shut, ranOut) : l));
 }
 
 /**
