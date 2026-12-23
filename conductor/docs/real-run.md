@@ -24,23 +24,26 @@ will do, a plain export will not): the world index reads the last commit of `ser
 3. `[run]` Two more lines in `bots/<name>/bot.env` (the file already has `SERVER=<host>`, `LITE_PUBLISH=tick-end` and
    `LITE_PAIR_PRAYERS=1`):
    `GATEWAY_URL=ws://localhost:<port>` and `TELEMETRY=false`. The file holds the password: never commit or print it.
-4. `[run]` Our gateway, detached, in a loop that starts it again. Nothing else restarts it, and without it nothing plays:
-
-    ```bash
-    cd <folder>/server/gateway
-    while :; do AGENT_PORT=<port> GATEWAY_HOSTNAME=127.0.0.1 ENGINE_MANAGEMENT_URL=http://127.0.0.1:1 bun run gateway.ts; sleep 1; done
-    ```
-
-    `curl -s localhost:<port>/status` answers `"status":"running"`. The management address is off on purpose: the default is a
-    local engine's, which knows nothing of this account.
+4. Not in a worktree under `.claude/worktrees/`: `wt-reap` runs every hour and removes any with nothing unpushed that no
+   process works in, ignored files and `bot.env` with them, as a run that is down leaves it. Not in `/tmp` either.
 
 ## Start
 
-`[run]` From the clone:
+`[local]` From the clone, in a terminal (`nix develop <clone>` where `bun` is not found):
 
 ```bash
-setsid -f bun conductor/tools/supervise.ts <name> --route ironman > supervisor.out 2>&1 < /dev/null
+bun conductor/tools/run-host.ts start <name> --route ironman --thread <Inbox message id>
 ```
+
+It starts the gateway, on the port of `GATEWAY_URL`, and the supervisor, and keeps both running. `--thread` is the Inbox
+thread that hears of a stop; `--notify '<command>'` sends the messages with another command, which gets them as JSON on stdin.
+The settings are kept: every later start is `start <name>`. Arguments for `supervise.ts` go behind `--`, those for `run-task.ts`
+behind a second one, both with `--route`: `-- --hang 30 -- --until ticks:9000`.
+
+`start` first sends a message that says so, and starts nothing where that is not taken. It refuses while another bot plays on the
+same remote server from this machine, from whatever checkout, and names it. There is no way past it: stop the public test run
+before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
+in, so start none.
 
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
@@ -55,15 +58,120 @@ What `conductor/runs/<name>/` shows in the first half minute:
 `supervise.log` with the client started again every ten seconds and no `LEG` line means the supervisor does not see the bot in
 the game: check `GATEWAY_URL` and the gateway.
 
-## Watch, stop, resume
+## Watch, stop, look and go on, reboot
 
-- Watch: `tail -F` on `supervise.log` (every stop is a line) and on the `LEG`, `PUT-OFF` and `RESULT` lines of
-  `supervise-route.log`.
-- `[run]` Stop: SIGTERM to the pid in `supervise.pid`. The route ends, the bot is logged out; the log ends with `the bot is out
-of the world` and `stopped`. Never kill the client or the route alone to stop.
-- `[run]` Resume: the start command again. It goes on at the first leg not done, and inside a quest where the quest stands.
+- Watch: `run-host.ts status <name>`, and `tail -F` on `supervise.log` (every stop is a line) and on the `LEG`, `PUT-OFF` and
+  `RESULT` lines of `supervise-route.log`. `gateway.log` and `supervisor.out` are beside them.
+- `[local]` Stop: `run-host.ts stop <name>`. The route ends, the bot is logged out, then everything ends. It says whether the bot
+  is out of the world. Nothing else stops a run: a process that is killed, by SIGTERM too, is started again.
+- `status` says `check down` for a run that is up: nobody would be told of a stop. `run-host.ts start <name>` starts the check alone.
+- `[local]` Resume: `run-host.ts start <name>`. It goes on at the first leg not done, and inside a quest where the quest stands.
+- It waits for a look (a message says so): see to the bot's gear and what killed it. Then change the code or
+  `touch conductor/runs/<name>/route-reload`. Where it was stopped meanwhile: `run-host.ts start <name> --looked`.
 - `[run]` New code: commit, stop, pull into the clone, resume. `touch conductor/runs/<name>/route-reload` loads it at a leg's end.
-- A crash of the machine: start the gateway, then the start command. `[not run]`
+- `[local]` Before a reboot or a shutdown that is planned: `run-host.ts stop <name>`. A shutdown ends the gateway, the client and the
+  supervisor at once, so nothing logs the bot out and it is left standing where it is, in a fight too.
+- After a reboot: unlock the disk, log in, open a terminal, and
+
+    ```bash
+    nix develop <clone> -c bun <clone>/conductor/tools/run-host.ts start <name>
+    ```
+
+    `[local]`, with every process killed and the units gone in place of the reboot. All it needs is on disk: `bot.env`, and
+    `host.json` with the rest of `conductor/runs/<name>/`. Nothing tells anybody that the machine is down.
+
+A message comes once for each of these: the route is complete, has stopped for good or reached its `--until`; it waits for a look;
+more than 5 restarts in an hour; 400 s (1,000 ticks) with no XP, no new tile and no new task while the route plays; 40 minutes
+(6,000 ticks) with neither XP nor a leg done; nobody has played the bot for 10 minutes; it could not be seen for 10 minutes; all
+its processes were gone; under 3 GB of disk. The 40 minutes are three times the longest such stretch of a whole route `[run]`:
+1,849 and 1,866 ticks, the Waterfall Quest, in the recordings of c6fresh1 and c6fresh2. Restarts, nothing left
+to play, no progress, no gain, nobody plays, not seen and processes gone but started again share one message an hour: it names all
+that is on, and what began since the last one, also where it is over by now. The others come at once, and again each hour while they
+last. A wait for a shelf is no "nobody plays", but it counts towards the 40 minutes. A message that cannot be sent is tried again each minute, and neither the run
+nor the other messages wait for it. The conditions are in `lib/run-alarm.ts`.
+
+A check that fails is said by a unit of its own (`rs-run-<name>-check-failed`), once an hour until a check ends well. Nothing watches the
+timer itself: whoever conducts the real run looks at `at` in `conductor/runs/<name>/alarm.json` each hour, or at the age that
+`status` prints. Over two minutes old, it is dead: `run-host.ts start <name>` starts it again and leaves the run alone.
+
+## What keeps it running
+
+`rs-run-<name>.scope` is a systemd unit of the user that holds every process of the run, apart from the shell it was started in.
+In it `run-host.sh` starts the gateway and the supervisor again, and the supervisor the client and the route. Outside it, the
+timer `rs-run-<name>-check` looks each minute: it sends the messages, starts the whole unit again when it is gone, and ends a
+route whose supervisor and client are both dead.
+
+What a user can do about memory, and what not:
+
+- **Killed last.** The kernel, and `earlyoom` here, kill by size plus `oom_score_adj`. Nobody but root sets that under 0. A
+  systemd _service_ of the user gets at least 100, which weighs as much as 6 GB here, so the run would go before any test run. The
+  unit is a _scope_, which keeps the 0 of the terminal. Start it from a terminal therefore; one the timer had to start again has
+  100 (`status` shows it): `stop` and `start` at the next chance.
+- `bun conductor/tools/oom-scores.ts` raises an agents' session's own test runs to 800 and its test servers and bots to 400, so
+  that they go before the run.
+- **Never swapped out**: `MemorySwapMax=0`. **Bounded**: over 3 GB (its peak was 0.9) the kernel kills its biggest process alone.
+- `MemoryMin` is no use to a user: `user@1000.service` is granted 64 MB for all its units, and the machine's own governor needs it.
+
+## What else on this machine could end it
+
+| What                                                                   | What happens now                                                                                                                                                                                           | Left to do                                                                             |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Memory runs out                                                        | above                                                                                                                                                                                                      | root: see below                                                                        |
+| The machine is paused by its host, and the clock jumps when it goes on | frozen for 60 s in the middle of play it went on by itself, 7 s after the thaw `[local]`. The pause counts as no idle time for the messages. A long one drops the line, which is the row "line dead" below | the host must not sleep for the length of the run: its own setting, not seen from here |
+| Suspend of the VM itself                                               | none in the last ten days, and no idle action is set                                                                                                                                                       | -                                                                                      |
+| Disk full (34 GB free of 335, 90% used on 2026-12-23)                  | the run writes 8.6 MB an hour with its recordings (the public test run, 14.5 MB in 1 h 41 min): 330 MB in 38 hours. Agents' checkouts are what fills the disk. A message comes under 3 GB                  | -                                                                                      |
+| Logs that grow                                                         | in that number, but for `gateway.log`: a line or two for each action, some 20 MB in 38 hours                                                                                                               | -                                                                                      |
+| `nix-gc`, each night at 03:15                                          | keeps the `bun` of a process that runs, and of a dev shell that is rooted                                                                                                                                  | -                                                                                      |
+| `nixos-rebuild`                                                        | not automatic; by hand it restarts changed units, and a transient unit is none of those `[not run]`                                                                                                        | none during the run, and no reboot                                                     |
+| `wt-reap`, each hour                                                   | removes a worktree with the run's clone in it while the run is down                                                                                                                                        | the clone elsewhere                                                                    |
+| `/tmp` is cleaned after 10 days                                        | nothing of the run is in it                                                                                                                                                                                | -                                                                                      |
+| `pkill bun`, or an agent that stops "its" processes                    | each is started again                                                                                                                                                                                      | -                                                                                      |
+| The user's service manager ends                                        | the unit, the check and all else of the user's go with it. Lingering is on, so a logout does not do it                                                                                                     | the start command                                                                      |
+| The machine is off, or waits for the disk's password after a reboot    | nothing here can tell anybody                                                                                                                                                                              | the start command                                                                      |
+
+Drills of `run-host.ts` on our own server at 400 ms, stealing from knights, 2026-12-23. Ticks are the longest time without XP:
+
+| What                                                                                                   | Ticks                                                |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Client killed; gateway killed                                                                          | 44; 44                                               |
+| Supervisor killed                                                                                      | 14, which play has by itself                         |
+| Supervisor killed, and the client 8 s later                                                            | 155; 499 before the check ended the route left alone |
+| The whole unit stopped                                                                                 | 117, up to a minute of it until the next check       |
+| Memory of the unit filled by another process                                                           | 8: that process was killed                           |
+| Its limit under what the run needs: route, client and supervisor killed                                | 56                                                   |
+| Frozen for 60 s                                                                                        | 168, of them 150 the freeze                          |
+| Every process killed and the timer gone, a minute's pause, the start command from an empty environment | 198, of them 150 the pause                           |
+| Server stopped for 403 s                                                                               | 1,085, of them 1,007 the stop                        |
+
+The same with a fresh account on route `ironman`, first legs, our own server at 400 ms, 2026-12-23 `[local]`:
+
+| Case                                                                    | Ticks without play                  |
+| ----------------------------------------------------------------------- | ----------------------------------- |
+| Client killed / supervisor killed / gateway killed                      | 13 / 1 / 12                         |
+| Line silent for 30 s / for 5 minutes                                    | 77 / 752, of them 75 / 750 the drop |
+| Game server down for 38 s                                               | 105, of them 95 the outage          |
+| All units stopped as by a shutdown, a minute's pause, the start command | 258, of them 150 the pause          |
+
+`stop` in a fight logged the bot out in 8 s, and `start` went on at the same leg and the same monster. On top of these comes what a
+new client costs: it does not trust the stored bank and walks to the nearest one first, 137 ticks after the server's restart.
+
+`[not run]`: the real Inbox, a full disk, a real reboot, and the messages for no progress, no gain and a bot that is not seen with a
+real client.
+
+**Logins.** Every login of a supervisor goes through one count (`LOGIN_WAIT_MS` in `lib/supervise.ts`): a dropped line is picked up
+at once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one `[simulated]`. A
+server that is down is knocked at more often, as nothing logs in. A wrong password (3), a ban (4) or a locked account (18) ends the
+run for good. After a login limit (9) the next comes ten minutes later at the
+earliest, after too many tries (16) 75 s. A `route-reload` ends such a wait, once. Code 11 is a ban of this address or
+a fault that passes: it waits like the rest, so look at `lite-client.log` when it stays. A new supervisor counts from 0, so do not
+start one over and over by hand.
+
+What needs root, and so the person's own configuration:
+
+- `oom_score_adj` under 0 for the run. `earlyoom` and the kernel then never pick it.
+- Real `MemoryMin` for the run: 1 GB more on `user-1000.slice` and on `user@1000.service` both, or the claim takes from the desktop's.
+- A start by itself at a boot: a unit file in `~/.config/systemd/user`, which home-manager writes. It would still wait for the disk's
+  password, and would run with a score of 100.
 
 ## Interruptions
 
@@ -103,7 +211,8 @@ What the run remembers and the server does not is in `conductor/runs/<name>/`: `
 
 Every death is a ping: leg, tile, what hit last, what was lost; one that came while the line was down is found at the next login. After the fourth, or once deaths hold back every leg left, the
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
-then change the code or make `conductor/runs/<name>/route-reload`; a supervisor that was stopped is started with `-- --looked`.
+then change the code or make `conductor/runs/<name>/route-reload`; a run that was stopped is started with `run-host.ts start <name> --looked`, which
+holds for that one start.
 
 ## What differs from our own server
 

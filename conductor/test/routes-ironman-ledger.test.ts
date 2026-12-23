@@ -451,6 +451,7 @@ describe('the Iron Man route ledger', () => {
     test('every leg the needs tables name is one of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
         expect([...Object.keys(ALSO_GIVES), ...EATERS].filter(n => !names.has(n))).toEqual([]);
+        expect(route.legs.flatMap(l => l.insteadOf ?? []).filter(n => !names.has(n))).toEqual([]);
     });
 
     // The table shows a leg that would stop much of the route before it does (zaff-staves held back 32 of 46).
@@ -486,6 +487,26 @@ describe('the Iron Man route ledger', () => {
         });
         expect(wrong).toEqual([]);
     }, 60_000);
+    test('knight-coins alchs longbows only when there are some', () => {
+        for (const l of ['fletch-arrows', 'yew-alch'])
+            expect(waiting(at(l), accountWith(900_000))['knight-coins']).toBeUndefined();
+    });
+    test("coins earned for Herblore's Laws are spent on nothing else", () => {
+        const laws = at('herblore-99').prep!.find(p => p.name === 'herblore-laws')!;
+        const buy = sources.plan(laws).phases.find(p => p.name === 'buy')!.params as (v: PlanView) => {
+            buy: { item: string }[];
+        };
+        expect(new Set(buy(accountWith(5_280)).buy.map(b => b.item))).toEqual(new Set(['Law rune']));
+    });
+    test('the late teleport runes are saved for by nobody', () => {
+        const late = at('guild-runes-teleport-late');
+        const v = routeView(
+            world().quests({}).inv('Coins', 19_698, { id: 995 }).skill('Magic', 66).skill('Agility', 1).build(),
+            new Map([['Coins', 0]]),
+        );
+        const planned = (legs: readonly Leg[]) => pursePlanned(legs, at('guild-runes-teleport'), v);
+        expect(planned(route.legs)).toEqual(planned(route.legs.filter(l => l !== late)));
+    });
     test('knight-coins spends what runes there are, whoever else would', () => {
         for (const coins of [500, 20_000, 70_000])
             expect(waiting(at('yew-kit'), accountWith(coins))['knight-coins']).toBeUndefined();
@@ -582,6 +603,19 @@ describe('the Iron Man route ledger', () => {
     });
 
     // guild-runes-teleport counts as done until Magic 66: its runes were missed at leg 6 and earned at leg 12, 559 ticks
+    test('with the Magic leg put off, the first leg that needs Magic comes after magic-to-66 and its runes', () => {
+        const blast = at('magic-to-66-blast');
+        const needsIt = route.legs
+            .slice(route.legs.indexOf(blast) + 1)
+            // the visits count as done below Magic 66
+            .filter(l => l.skip === undefined && !l.onlySaves && waitsFor(l, blast, sources) === 'Magic levels')
+            .map(l => l.name);
+        const order = route.legs.map(l => l.name);
+        expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66') + 1);
+        expect(needsIt[0]).toBe('yew-kit');
+        expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
+    });
+
     test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {
         const view = accountWith(1);
         const { keep } = pursePlanned(route.legs, at('knights-99'), view);
