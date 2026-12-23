@@ -117,6 +117,11 @@ then change the code or make `conductor/runs/<name>/route-reload`; a supervisor 
 - `[run]` Aubury's Mind, Chaos and Death runes were at 0 in all 17 openings between 08:11 and 08:29Z. With the shop open for 53
   ticks on end, Fire and Air came back five times and Mind was never on the shelf at the end of a tick: somebody buys each one
   as it arrives. Do not wait there in the game: log out, or train Magic on runes from elsewhere. 141 Fire runes cost 959 coins.
+- `[run]` Agility 99 took 7,901 ticks (7,156 on our own server), the difference all on walks without teleport runes. The Wilderness
+  course itself was as fast (68 laps, 12 falls), with nobody else on it from 09:04 to 09:38Z. The plan now banks what is worn before it.
+  Players with skulls stand at the edge above Edgeville. The plan has no answer to them but to eat and go on.
+- `[run]` Magic short of 66: the dead end `runes-short` passes the leg and the route goes on in order. A Magic leg that _fails_ is put
+  off instead, and nearly every leg after it waits for it.
 - **A click sent when a tick's state arrives is near the edge of the next tick.** The round trip is about 235 ms (the client
   socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
   Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats now go
