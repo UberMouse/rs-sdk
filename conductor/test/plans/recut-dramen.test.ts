@@ -34,6 +34,7 @@ const next = (o: At) => plan.phases.find(p => !p.when || p.when(viewOf(o)))?.nam
 const LUMBRIDGE = { x: 3222, z: 3218 };
 const TREE = { x: 2860, z: 9737 };
 const FISH = Array<string>(22).fill('Swordfish');
+const KEBABS = Array<string>(22).fill('Kebab');
 
 describe('recut-dramen', () => {
     test.each([
@@ -41,6 +42,7 @@ describe('recut-dramen', () => {
         ['the pack is banked', { at: LUMBRIDGE, held: ['Knife', 'Dragon longsword'] }, 'stash'],
         ['food for the zombies', { at: LUMBRIDGE }, 'stock'],
         ['the ship', { at: LUMBRIDGE, held: ['Knife', ...FISH] }, 'board'],
+        ['the ship, with what food the Slayer block leaves', { at: LUMBRIDGE, held: ['Knife', ...KEBABS] }, 'board'],
         ['down the ladder', { at: { x: 2830, z: 3360 }, held: ['Knife', ...FISH] }, 'ladder'],
         ['an axe off the zombies', { at: { x: 2840, z: 9765 } }, 'get-axe'],
         ['the tree', { at: TREE, held: ['Knife', 'Bronze axe'] }, 'chop-dramen'],

@@ -1,8 +1,12 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
+import { STAFF_COINS } from '@conductor/plans/lib/zaff';
+import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
+import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
@@ -12,7 +16,7 @@ import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
-import { mainland } from '@conductor/plans/lost-city';
+import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
@@ -84,6 +88,28 @@ export default defineRoute({
     name: 'ironman-4-unlocks',
     spells: true,
     legs: [
+        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
+        // Before the coins are made: it spends 8-17,000 that yew-kit and fletch-arrows would be short of.
+        {
+            name: 'magic-to-66',
+            plan: 'magic-blast-giants',
+            coins: v =>
+                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
+            prep: [
+                {
+                    name: 'magic-coins',
+                    plan: 'knight-coins-magic',
+                    until: v =>
+                        v.level('Magic') >= 66 ||
+                        v.held('Staff of air') > 0 ||
+                        v.held('Staff of fire') > 0 ||
+                        owned(v, 'Coins') >= MAGIC_COINS,
+                    maxTicks: 5_000,
+                },
+            ],
+            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            maxTicks: 10_000,
+        },
         // Only when the opening left less than part 4 spends before its yews pay.
         {
             name: 'opening-coins',
@@ -101,6 +127,7 @@ export default defineRoute({
         {
             name: 'knights-sword',
             plan: 'knights-sword',
+            coins: v => (begun(v, 'squire') ? 0 : 100),
             prep: [
                 {
                     name: 'clear-pack',
@@ -131,6 +158,7 @@ export default defineRoute({
         {
             name: 'elemental-workshop',
             plan: 'elemental-workshop',
+            coins: v => (begun(v, 'elemental_workshop') ? 0 : 20),
             prep: [
                 // its key is cut with a blade: only an account that comes without one goes for it here
                 ...weaponPreps('elemental_workshop', against('elemental_earth', { where: SLASHES })),
@@ -152,6 +180,7 @@ export default defineRoute({
         {
             name: 'merlins-crystal',
             plan: 'merlins-crystal',
+            coins: v => (v.held(EXCALIBUR) > 0 ? 0 : 30),
             prep: [
                 {
                     name: 'merlins-prep',
@@ -169,6 +198,10 @@ export default defineRoute({
         {
             name: 'holy-grail',
             plan: 'holy-grail',
+            // four fares, two once it has begun, and the Lady's price for a sword a death took
+            coins: v =>
+                (begun(v, 'grail') ? 60 : 300) +
+                (begun(v, 'grail') && owned(v, EXCALIBUR) + v.worn(EXCALIBUR) === 0 ? 500 : 0),
             prep: [
                 {
                     name: 'grail-prep',
@@ -189,6 +222,15 @@ export default defineRoute({
         {
             name: 'yew-kit',
             plan: 'yew-kit',
+            // the axe's: a death since the shopping took the only one
+            prep: [
+                {
+                    name: 'yew-hammer',
+                    plan: 'hammer-prep',
+                    until: v => axeOwned(v) || owned(v, 'Hammer') > 0,
+                    maxTicks: 1_500,
+                },
+            ],
             // yews already made need no kit, whatever became of the axe or the runes
             until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
             // a short shelf: the bows its natures cover are alched, and the knights make up the coins
@@ -206,6 +248,14 @@ export default defineRoute({
         // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
         // (part 5), and willows make up what a short shop or purse leaves
         { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        // Only when Zaff's shelf was bare, or the coins short, at the Magic leg. The air one waits for part 7.
+        {
+            name: 'zaff-fire',
+            plan: 'zaff-fire',
+            coins: STAFF_COINS,
+            until: v => owned(v, 'Staff of fire') > 0,
+            maxTicks: 3_000,
+        },
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
@@ -219,6 +269,13 @@ export default defineRoute({
             plan: 'ranged-bow',
             // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
             prep: [
+                {
+                    // the plan has to find one banked, and a death takes the one carried
+                    name: 'bow-knife',
+                    plan: 'knife-prep',
+                    until: v => strungMagicBow(v) || owned(v, 'Knife') > 0,
+                    maxTicks: 1_500,
+                },
                 {
                     name: 'bow-string',
                     task: bank,
@@ -266,6 +323,7 @@ export default defineRoute({
         {
             name: 'silver-bar',
             plan: 'silver-bar',
+            coins: 200,
             until: v => sickleGot(v) || (owned(v, 'Silver bar') > 0 && owned(v, 'Sickle mould') === 0),
             // no sickle of it here: the quest's plan makes one
             enough: v => owned(v, 'Silver bar') > 0,
@@ -277,6 +335,7 @@ export default defineRoute({
         {
             name: 'plague-kit',
             plan: 'plague-kit',
+            coins: 200,
             until: v => begun(v, 'elena') || plagueKitHeld(v),
             maxTicks: 4_000,
         },
@@ -331,6 +390,21 @@ export default defineRoute({
         {
             name: 'buy-dragon-dagger',
             plan: 'buy-dragon-dagger',
+            coins: MELEE_WEAPON.coins,
+            prep: [
+                {
+                    // the way into Zanaris: a death on the way there takes those Lost City cut
+                    name: 'dagger-staff',
+                    plan: 'recut-dramen',
+                    until: v =>
+                        haveWeapon(v) ||
+                        inZanaris(v) ||
+                        (v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0 &&
+                            !inWild(v) &&
+                            planeOf(v.floor, v.x, v.z) !== '0u-entrana-dungeon'),
+                    maxTicks: 3_000,
+                },
+            ],
             until: haveWeapon,
             maxTicks: 4_000, // est 150
         },

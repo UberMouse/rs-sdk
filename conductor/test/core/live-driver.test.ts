@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -86,7 +86,40 @@ function driverOn(fake: FakeSdk, stallMs = 1000) {
     return new LiveDriver(fake as unknown as BotSDK, sinks(), stallMs);
 }
 
+/** The timer `midTick` sets on a driver that saw `ticks` ticks of `tickMs`, `since` ms after the last. */
+async function hold(tickMs: number, ticks: number, since: number) {
+    let now = 1000;
+    const clock = spyOn(performance, 'now').mockImplementation(() => now);
+    const fake = new FakeSdk();
+    const d = driverOn(fake);
+    for (let t = 1; t <= ticks; t++) {
+        now += tickMs;
+        fake.publish(worldState(t));
+    }
+    now += since;
+    const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void) => f()) as never);
+    await d.midTick();
+    const asked = timers.mock.calls.map(c => c[1]);
+    timers.mockRestore();
+    clock.mockRestore();
+    d.close();
+    return asked;
+}
+
 describe('LiveDriver', () => {
+    // Public server, 2026-12-23: a beat sent on arrival of the state had 45 ms to spare, and 60 of 324 came a tick late
+    describe('midTick', () => {
+        test('waits until half a tick after the state came', async () => {
+            expect(await hold(400, 8, 3)).toEqual([197]);
+        });
+
+        test('does not wait past it, on a fast clock, or before it knows the tick', async () => {
+            expect(await hold(400, 8, 250)).toEqual([]);
+            expect(await hold(100, 8, 0)).toEqual([]);
+            expect(await hold(400, 3, 0)).toEqual([]);
+        });
+    });
+
     test('overlapping nextTick callers all get the next state whose tick advanced', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);

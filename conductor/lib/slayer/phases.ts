@@ -240,6 +240,7 @@ function keyPhases(r: SlayerRules): Phase[] {
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
                 spells: r.walkCasts(v),
+                lone: true,
             }),
             {
                 name: 'key-jailer',

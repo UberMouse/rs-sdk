@@ -13,7 +13,6 @@ import { bankAt, F, upTo } from '@conductor/plans/lib/phases';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import interact from '@conductor/tasks/interact';
 import shop from '@conductor/tasks/shop';
-import wait from '@conductor/tasks/wait';
 
 const BAR = 'Silver bar';
 export const MOULD = 'Sickle mould';
@@ -65,24 +64,21 @@ export default definePlan({
             },
             { name: 'cast-sickle', when: v => v.inv(BAR) > 0 && v.inv(MOULD) > 0, obtains: [SICKLE], ...F(2) },
         ),
-        // `follows` on both: a look at an empty shelf and the wait for it are no stall (at most 50 in a row)
         phase(
             shop,
             {
                 npc: 'Silver merchant',
                 at: { x: 2658, z: 3316 },
-                buy: [{ item: BAR, count: 1, minCount: 0, maxUnitPrice: PRICE }],
+                buy: [{ item: BAR, count: 1, maxUnitPrice: PRICE }],
+                patience: 1_050,
             },
             {
                 name: 'buy',
-                when: v => v.inv(BAR) === 0 && v.coins >= PRICE && v.free > 0 && v.runs('buy') === v.runs('restock'),
-                follows: true,
+                when: v => v.inv(BAR) === 0 && v.coins >= PRICE && v.free > 0,
+                // another player may have been quicker
+                onFail: 'retry',
+                maxFails: 5,
             },
-        ),
-        phase(
-            wait,
-            { ticks: 200 },
-            { name: 'restock', when: v => v.inv(BAR) === 0 && v.runs('buy') > v.runs('restock'), follows: true },
         ),
     ],
 });

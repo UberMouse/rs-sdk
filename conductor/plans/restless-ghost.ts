@@ -23,6 +23,7 @@ import {
     questSteps,
     readJournal,
     ran,
+    op,
     talk,
     useEach,
     who,
@@ -72,7 +73,10 @@ export default questSteps('priest', {
     steps: [
         go('to-lumbridge', { x: 3244, z: 3200, level: 0 }, westStart, { tol: 6, p: { waypoints: [TOWER_DOOR] } }),
         // The finish: the coffin was just opened (or already was): use the skull on it.
-        useEach('use-skull', ['Skull'], 'Coffin', COFFIN_SPOT, ['Skull', just('open-coffin-final')]),
+        useEach('use-skull', ['Skull'], 'Coffin', COFFIN_SPOT, ['Skull', just('open-coffin-final')], {
+            // another player may close it in between: opened again
+            skip: 4,
+        }),
         item('wear-amulet', AMULET.source, '^wear', held(AMULET)),
         // The skeleton the skull summons is chasing: run to the coffin (travel may start in combat).
         flee('flee-skeleton', { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 }, ['Skull', inCombat], { tol: 3 }),
@@ -80,7 +84,8 @@ export default questSteps('priest', {
         open('open-coffin-final', 'Coffin', COFFIN_SPOT, 'Skull', { skip: true }),
         get('fetch-skull', [SKULL_SPOT.x, SKULL_SPOT.z, 3], ['Skull'], [wearing, told]),
         talk('ghost-talk', ghost, just('open-coffin'), { skip: true, ch: ['now tell me what the problem is'] }),
-        open('open-coffin', 'Coffin', COFFIN_SPOT, [wearing, not(just('ghost-talk'))], { skip: true }),
+        // An open one (another player's, for 300 ticks) calls the ghost by its Search.
+        op('open-coffin', 'Coffin', /^(Open|Search)$/, COFFIN_SPOT, [wearing, not(just('ghost-talk'))], { skip: true }),
         // A death takes the amulet; he gives a spare for as long as the account has none.
         talk('urhney-again', urhney, [written('priest', /I found Father Urhney/), lacks(AMULET), not(wearing)], {
             ch: ["I've lost the amulet"],

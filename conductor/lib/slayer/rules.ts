@@ -29,7 +29,7 @@ import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
-import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
+import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
@@ -1441,6 +1441,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const usable = LEAVE_TELEPORTS.filter(
             ({ name, quest }) =>
                 castable(v, name) &&
+                // A last hit can land with the bot: it still reads as attacked where it has just arrived.
+                !atDestination(v.state, TELEPORTS[name]) &&
                 (quest === undefined || v.questDone(quest)) &&
                 !(name === 'ardougne' && v.count(ARDOUGNE_CAST_FAILED) > 0),
         ).map(t => t.name);

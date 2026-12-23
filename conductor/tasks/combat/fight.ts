@@ -31,6 +31,7 @@ import {
     FIGHT_SLICE_TICKS,
     LEVEL_UP_WAIT_TICKS,
     LOCKED_RETRY_TICKS,
+    LONE_RETRY_TICKS,
     NO_AMMO_GRACE_TICKS,
     NO_FREE_REACHABLE,
     NO_TARGET_LIMIT,
@@ -45,6 +46,7 @@ import {
 import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
+    busyTarget,
     cappedWithoutFood,
     cutOffTargets,
     finishDue,
@@ -89,8 +91,9 @@ export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
     const spell = COMBAT_SPELLS[p.spell];
     const level = findSkill(s, 'Magic')?.level ?? 0;
     if (level < spell.level) return `${p.spell} needs Magic ${spell.level}, the bot has ${level}`;
-    // Only a worn staff counts, and only for its own element's rune.
-    const supplied = s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
+    // A staff stands in for its own element's rune: the one the run wields (`weapon`), else the one worn.
+    const named = typeof p.weapon === 'string' ? STAFF_RUNES[p.weapon] : undefined;
+    const supplied = named ?? s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
     for (const [rune, n] of Object.entries(spell.runes)) {
         if (rune === supplied) continue;
         const have = countItems(s, exactName(rune));
@@ -410,6 +413,13 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
                 code: 'too-strong',
             },
         };
+    }
+    const { tick } = ctx.state();
+    const busy = busyTarget(ctx.state(), ctx.params);
+    if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
+        ctx.memory.loneTriedAt = tick;
+        noTarget.reset();
+        return { target: busy };
     }
     const cutOff = needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;
     if (cutOff) {

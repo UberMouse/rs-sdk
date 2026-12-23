@@ -180,17 +180,18 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   stops at the gate to eat only under the least Hitpoints. The Slayer plans take theirs from the spots' `way`.
 - Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
   spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
-  - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
-    counts its own casts. In doubt refuse, and open it once a cast there has been played;
-  - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
-  - a leg's `spells: { keep: [forHerblore] }`: the runes a later leg casts, computed from that leg's own needs
-    (`plans/lib/ironman.ts`). A walk casts only while pack and bank hold that much after it; with no bank record the pack alone
-    counts.
+    - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
+      counts its own casts. In doubt refuse, and open it once a cast there has been played;
+    - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
+    - a leg's `spells: { keep: [forHerblore] }`: the runes a later leg casts, computed from that leg's own needs
+      (`plans/lib/ironman.ts`). A walk casts only while pack and bank hold that much after it; with no bank record the pack alone
+      counts.
 
-  A phase param `spells: true` and the `teleport` task are the plan's own casts: no refusal and no `keep` holds them back, and
-  the walk goes on foot without the runes. Bank phases of a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`) or take the banked
-  runes along (`takeRunes`, `runeKit` in `plans/lib/rune-kit.ts`), except before a stretch they must not be carried into (a tomb
-  that refuses runes, the Wilderness, where a death drops them). `test/route-casts.test.ts` lists every cast of the route.
+    A phase param `spells: true` and the `teleport` task are the plan's own casts: no refusal and no `keep` holds them back, and
+    the walk goes on foot without the runes. Bank phases of a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`) or take the banked
+    runes along (`takeRunes`, `runeKit` in `plans/lib/rune-kit.ts`), except before a stretch they must not be carried into (a tomb
+    that refuses runes, the Wilderness, where a death drops them). `test/route-casts.test.ts` lists every cast of the route.
+
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)
@@ -298,6 +299,19 @@ failure with no XP between. XP does not extend it for ever, as in a crowd a faul
 10 such retries and 1,500 ticks, both, since the last real gain they count (`CROWDED_RETRIES`, `CROWDED_TICKS` in
 `lib/plan/rails.ts`). A real gain is 100 XP per level of the skill, over one run or several. A phase that `'continue'`s is left alone, as it has somewhere else to go. So
 `respawnWaitTicks` and `maxWaitTicks` need no slack for rivals.
+
+A phase with `lone: true` works on something the server has one of, or a few (a quest's boss, a pipe one player at a time
+uses, a herb patch searched empty), so another player may have it. A run that got nowhere (failed with no code of its own,
+or ended by its `until`, with no XP and the plan's `progress` unmoved) is no strike and not idle: after 2 ticks the plan
+chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
+`LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
+`repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
+ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the plan's
+`progress` last changed, by whichever phase. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
+failure that does not name another player ("You need a key") lets the phases below go first when the phase `'continue'`s;
+with none that applies, it is tried again. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
+target that only shows as busy, every 4 ticks. What the server does at each such place:
+[`learnings/shared-quest-state.md`](../../learnings/shared-quest-state.md).
 
 ### The `wait` task
 
@@ -791,6 +805,27 @@ checked against each of those plans. The plan viewer (`tools/plan-view/source.ts
 the builder call naming it and shows its `when` argument and its options' `until` and `onFail`. Phases built inside a
 plans/lib module (`waterfall.ts`) are not in the plan file run-task copies for the viewer, so its source panel
 shows only the thin plan: the accepted cost of sharing a whole plan body.
+
+### Purchases beside other players
+
+Others buy from the same shelves, so a line can be short, dear or empty at any visit.
+
+- **The `shop` task waits at the counter.** Once everything else of the visit is bought, a sold-out line short of its `minCount` (else of
+  its `count`) is waited for with the shop open and bought as it comes back, for `patience` ticks: 200 by default, at most 1,050, 0 for not
+  at all. It waits for no line that the shop's own rate, or the rate units came back at so far, cannot fill in what is left. A full shelf costs no tick.
+- **`minCount: 0` waits for nothing** and ends `done` with nothing bought. Give the least that is worth the walk.
+- **`SCARCE`** (`plans/lib/phases.ts`) is the patience for a tool that is back in 400 to 500 ticks.
+- **`supply(name, spec)`** (`plans/lib/supply.ts`) unfolds into one phase a shop, for something several shops have: all but the last are asked and left,
+  the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
+- **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
+  visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
+- **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;
+  after 60 ticks of attack the run fails as sold out, for the plan's `onFail`.
+- **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
+  restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
+  is bread from the Baker or, once he is out or was robbed, from the stall beside him.
+- `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
+  with what the route does without it.
 
 ## Goals: how the conductor and task-runners split the work
 

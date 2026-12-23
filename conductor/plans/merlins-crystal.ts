@@ -144,6 +144,8 @@ export default questSteps(ID, {
             'Giant crystal',
             [2766, 3491, 1, 2],
             [lit.some, exc.some, bones.none, not(freedSeen)],
+            // Broken by another player, it is back 50 ticks later (quest_arthur.rs2).
+            { lone: true },
         ),
         stage(
             summonReady,
@@ -241,6 +243,7 @@ export default questSteps(ID, {
                 skill: 'Strength',
                 allowMaxed: true,
             },
+            lone: true,
         }),
 
         // --- Camelot: Arthur, Gawain, Lancelot, then the crate ---

@@ -65,6 +65,13 @@ const FRESH: Account = {
 const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
+    // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-fire and zaff-air back it up)
+    'magic-to-66-blast': {
+        items: { 'Staff of air': 1, 'Staff of fire': 1 },
+        // its until is also met by part 3 begun, which the walk would take over the level
+        levels: { Magic: 66 },
+        source: 'plan magic-blast-giants',
+    },
     'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
     'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
@@ -187,6 +194,11 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // the Guild's shelf held every Nature rune
                         'guild-natures',
                         'magic-smithing-rest',
+                        // part 2's magic leg again, only when it was put off for want of runes
+                        'magic-to-66',
+                        // the staves' backstop
+                        'zaff-fire',
+                        'zaff-air',
                     ].includes(id),
             ),
         ).toEqual([]);
@@ -752,5 +764,31 @@ describe('dk-prep', () => {
         expect(r.result.inventoryDelta).toEqual({ Shark: 12 });
         const fedOnShark = held(held(fighter(), 'Dragon longsword'), 'Shark', 8);
         expect(dkReady(routeView(fedOnShark.build(), null))).toBe(true);
+    });
+});
+
+describe('a Magic leg put off for want of runes', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const leg = (name: string) => def.legs.find(l => l.name === name)!;
+    const world40 = world().skill('Magic', 40, xpForLevel(40)).skill('Agility', 1, 0);
+    const short = routeView(world40.build(), new Map());
+
+    test('the route goes on past it, and past the Guild runes its door keeps back', () => {
+        expect(leg('magic-to-66-blast').deadEnds).toEqual(['runes-short']);
+        expect(leg('guild-runes-teleport').until(short)).toBe(true);
+    });
+
+    test('a restart in the middle of part 3 does not walk back to it', () => {
+        const restarted = routeView(world40.skill('Agility', 99, xpForLevel(99)).build(), new Map());
+        const legs = ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99', 'priest-in-peril'].map(leg);
+        expect(nextLeg(legs, restarted).pending[0]?.name).toBe('priest-in-peril');
+    });
+
+    test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
+        const names = def.legs.map(l => l.name);
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
+        expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
+        expect(leg('magic-to-66').until(short)).toBe(false);
     });
 });

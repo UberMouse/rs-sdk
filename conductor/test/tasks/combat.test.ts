@@ -10,7 +10,7 @@ import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
 import combat, { AFTER_WALK_TICKS, KILL_LOOT_WINDOW_TICKS, startsInCombat } from '../../tasks/combat';
-import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS } from '../../tasks/combat/params';
+import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS, LONE_RETRY_TICKS } from '../../tasks/combat/params';
 import { attackFailed, settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
 import {
@@ -1937,6 +1937,17 @@ describe('combat: Magic', () => {
     test('a carried (not worn) staff covers nothing', async () => {
         const w = chickenAt(base.skill('Magic', 1, 0).inv('Staff of air', 1, { id: 1381 }).inv('Mind rune', 5));
         expect(await refusal(w, MAGIC_PARAMS)).toBe('preflight: Wind Strike needs 1 Air rune, the bot has 0');
+    });
+
+    test('a carried staff named as `weapon` covers its rune: the run wields it before it casts', async () => {
+        const w = chickenAt(
+            base
+                .skill('Magic', 1, 0)
+                .inv('Staff of air', 1, { id: 1381, options: [{ text: 'Wield', opIndex: 2 }] })
+                .inv('Mind rune', 5),
+        );
+        // past preflight, at the wield this world does not answer
+        expect(await refusal(w, { ...MAGIC_PARAMS, weapon: 'Staff of air' })).not.toStartWith('preflight');
     });
 
     test('the cast count restarts when the counted NPC is gone, so a respawn reusing its index is not accumulated', async () => {
@@ -4521,5 +4532,70 @@ describe("combat: single-way combat's refusals, which come while the bot faces t
         expect(after(later.message(MINE))).toEqual(['under-attack', undefined]);
         expect(after(later.message(THEIRS))).toEqual(['lost', undefined]);
         expect(after(base.tick(6))).toEqual(['lost', undefined]);
+    });
+});
+
+const forTicks = (n: number): StopCondition[] => [{ kind: 'ticks', ticks: n }];
+const fights = (a: BotAction): Effect | undefined =>
+    a.type === 'interactNpc' ? s => world(s).fighting(CHICKEN).build() : undefined;
+
+describe('combat: `lone`, a target the server has one of', () => {
+    const LONE = { ...PARAMS, lone: true };
+    const RIVAL = { x: COOP.x + 2, z: COOP.z };
+    /** The one chicken, in a rival's fight or only facing them as they talk: the client shows both alike. */
+    const busy = chickenAt(base, COOP.x + 1, COOP.z, { inCombat: true }).otherPlayer('Rival', 7, RIVAL);
+    const onBusy = (params: object) =>
+        simulate(combat, { params, timeline: busy.series(1), stops: forTicks(30), react: fights });
+    /** Runs `LONE` and gives the ticks of its attacks besides; `react` as the world answers them. */
+    const attacks = async (timeline: BotWorldState[], n: number, react?: (a: BotAction) => Effect | undefined) => {
+        const at: number[] = [];
+        const r = await simulate(combat, {
+            params: { ...LONE, respawnWaitTicks: 200 },
+            timeline,
+            stops: forTicks(n),
+            react: (a, s) => {
+                if (a.type === 'interactNpc') at.push(s.tick);
+                return react?.(a);
+            },
+        });
+        return { r, at };
+    };
+
+    test('one that shows as busy is attacked all the same, where a run without it waits', async () => {
+        expect((await onBusy(LONE)).sends).toContain(ATTACK);
+        expect((await onBusy(PARAMS)).sends).toEqual([]);
+    });
+
+    test('one really fought is tried again and again, with ticks between, and never the player', async () => {
+        const { r, at } = await attacks(busy.series(1), 100, () => s => world(s).tick(s.tick).message(THEIRS).build());
+        expect(r.result.reason).toBe('reached 100 ticks');
+        expect(at.length).toBeGreaterThan(8);
+        for (const [i, t] of at.slice(1).entries()) expect(t - at[i]!).toBeGreaterThanOrEqual(LONE_RETRY_TICKS);
+        expect(new Set(r.sends)).toEqual(new Set([ATTACK]));
+    });
+
+    test('dead, it is waited for and attacked as it is back', async () => {
+        const { r, at } = await attacks(
+            base.series(130, (w, i) => (i < 120 ? w : chickenAt(w))),
+            128,
+            fights,
+        );
+        expect(at[0]).toBeGreaterThanOrEqual(120);
+        expect(r.sends[0]).toBe(ATTACK);
+    });
+
+    test("dead at a rival's hand after the bot hit it, the next one is attacked", async () => {
+        const { at } = await attacks(
+            base.series(100, (w, i) => {
+                const struck = w.skill('Attack', 1, i >= 4 ? 8 : 0).otherPlayer('Rival', 7, RIVAL);
+                if (i < 2) return chickenAt(struck);
+                if (i < 8) return chickenAt(struck).fighting(CHICKEN);
+                return i < 70 ? struck.fighting(false) : chickenAt(struck, COOP.x + 1, COOP.z, { index: 6 });
+            }),
+            80,
+        );
+        expect(at[0]).toBeLessThan(5);
+        expect(at.some(t => t >= 70)).toBe(true);
+        expect(at.filter(t => t > 10 && t < 70)).toEqual([]);
     });
 });

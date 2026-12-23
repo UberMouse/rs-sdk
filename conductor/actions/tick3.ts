@@ -114,25 +114,30 @@ const BEAT_GAP_TICKS = 10;
 /**
  * Sets the skill clock, drops the cut, then sends `click` when it returns an action, all in one `sendAll` so the
  * packets leave together: sent one by one each waited for the client's result, which spread a beat over 66 to 89 ms
- * of the server's tick and left the last of them late on a slow link. `click` is therefore asked before the knife goes
- * out. A refused send holds none of the others back. Returns why the client refused one, or null when it took them all.
+ * of the server's tick and left the last of them late on a slow link. They go out in the middle of a tick: sent on
+ * arrival of its state, 3 beats in 10 reached the public server a tick late, and the catch was 0.39 a beat, not 0.68.
+ * `click` is therefore asked before the knife goes out. A refused send holds none of the others back. Returns why the
+ * client refused one, or null when it took them all.
  */
 export function* beat(
     items: { knife: InventoryItem; log: InventoryItem },
     click: () => BotAction | null,
 ): Op<string | null> {
     const then = click();
-    const [used, made, closed, clicked] = yield* sendAll([
-        {
-            type: 'useItemOnItem',
-            sourceSlot: items.knife.slot,
-            targetSlot: items.log.slot,
-            reason: 'tick3: knife on log',
-        },
-        { type: 'clickComponent', componentId: SHAFTS_MAKE_ONE, reason: 'tick3: make 1' },
-        { type: 'closeModal', reason: 'tick3: drop the cut' },
-        ...(then ? [then] : []),
-    ]);
+    const [used, made, closed, clicked] = yield* sendAll(
+        [
+            {
+                type: 'useItemOnItem',
+                sourceSlot: items.knife.slot,
+                targetSlot: items.log.slot,
+                reason: 'tick3: knife on log',
+            },
+            { type: 'clickComponent', componentId: SHAFTS_MAKE_ONE, reason: 'tick3: make 1' },
+            { type: 'closeModal', reason: 'tick3: drop the cut' },
+            ...(then ? [then] : []),
+        ],
+        { midTick: true },
+    );
     // the click says most about a beat that did nothing; with no knife on the log the menu's sends say nothing
     const told = [clicked, ...(used!.success ? [closed, made] : [used])];
     return told.find(r => r && !r.success)?.message ?? null;

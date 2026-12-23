@@ -211,7 +211,13 @@ export const buy = (
     wares: Buy[],
     when: Predicate | undefined,
     opts?: Opts,
-): Phase => phase(shop, { npc, ...opt('at', atShop), buy: wares }, named(name, when, opts));
+    extra?: Omit<ShopIn, 'npc' | 'at' | 'buy'>,
+): Phase => phase(shop, { npc, ...opt('at', atShop), buy: wares, ...extra }, named(name, when, opts));
+/**
+ * Ticks to wait at the counter for a tool that one shop has few of and is back in 400 to 500 ticks (a Harpoon at Harry's, a
+ * Steel axe at Bob's, a Dragon dagger at Jakut's): that, and once more for one another player took.
+ */
+export const SCARCE = { patience: 1_000 } as const;
 
 /** Wear `gear` from the pack. */
 export const wear = (

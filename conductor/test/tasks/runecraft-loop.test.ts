@@ -1,3 +1,4 @@
+import { findLongPath, initPathfinding } from '../../../sdk/pathfinding';
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { LOOP_ALTARS, tilesToRock } from '../../lib/runecraft-loop';
@@ -86,7 +87,7 @@ describe('runecraft-loop: the trip', () => {
         expect([...new Set(r.sends)]).toEqual([
             'Mine Rune Essence',
             'cast Falador Teleport',
-            'run to (2988, 3427)',
+            'run to (2987, 3425)',
             'use Body talisman on Mysterious ruins',
             'Craft-rune Altar',
             'cast Ardougne Teleport',
@@ -244,7 +245,7 @@ describe('runecraft-loop: ends', () => {
         [
             'a run to the ruins that does not move',
             script([falador(), 3]),
-            'to-altar: 3 runs in a row failed (last: not moving toward (2988, 3427))',
+            'to-altar: 3 runs in a row failed (last: not moving toward (2987, 3425))',
         ],
         [
             'a run to the wizard that does not move',
@@ -307,7 +308,21 @@ describe('runecraft-loop: refusals', () => {
     });
 });
 
+type Tile = { x: number; z: number };
+/** Tiles of the shortest way between two tiles. */
+const tiles = (a: Tile, b: Tile) => {
+    let at = a;
+    let n = 0;
+    for (const w of findLongPath(0, a.x, a.z, b.x, b.z)) {
+        n += Math.max(Math.abs(w.x - at.x), Math.abs(w.z - at.z));
+        at = w;
+    }
+    expect([at.x, at.z]).toEqual([b.x, b.z]);
+    return n;
+};
+
 describe('runecraft-loop: geography', () => {
+    initPathfinding();
     test('tilesToRock measures to the edge of the 5x5 rock', () => {
         const rock = { x: 2891, z: 4847 };
         expect(tilesToRock({ x: 2896, z: 4847 }, rock)).toBe(1);
@@ -321,5 +336,17 @@ describe('runecraft-loop: geography', () => {
             for (const [i, t] of way.slice(1).entries())
                 expect(Math.max(Math.abs(t.x - way[i]!.x), Math.abs(t.z - way[i]!.z))).toBeLessThanOrEqual(20);
         }
+    });
+
+    test('the hops are on a shortest way, from every tile the Falador Teleport lands on', () => {
+        // where the talisman is used from
+        const ends = { air: { x: 2988, z: 3294 }, body: { x: 3052, z: 3447 } };
+        for (const altar of ['air', 'body'] as const)
+            for (let x = 2963; x <= 2967; x++)
+                for (let z = 3376; z <= 3380; z++) {
+                    const way: Tile[] = [{ x, z }, ...LOOP_ALTARS[altar].hops, ends[altar]];
+                    const by = way.slice(1).reduce((n, t, i) => n + tiles(way[i]!, t), 0);
+                    expect(by).toBe(tiles({ x, z }, ends[altar]));
+                }
     });
 });
