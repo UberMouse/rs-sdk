@@ -235,7 +235,6 @@ function keyPhases(r: SlayerRules): Phase[] {
                 // Slayer sets out with a full pack: a fish makes room for the key.
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
-                respawnWaitTicks: 40,
                 spells: r.walkCasts(v),
             }),
             {

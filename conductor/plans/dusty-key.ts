@@ -59,7 +59,6 @@ export default definePlan({
                 food: [...FOODS],
                 loot: ['Jail key'],
                 area: { x: 2932, z: 9696, radius: 6 },
-                respawnWaitTicks: 40,
             }),
             {
                 name: 'jailer',

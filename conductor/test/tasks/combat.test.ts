@@ -9,14 +9,9 @@ import { withoutInterim } from '../paths';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
-import combat, {
-    AFTER_WALK_TICKS,
-    ATTACK_RETRY_TICKS,
-    KILL_LOOT_WINDOW_TICKS,
-    startsInCombat,
-} from '../../tasks/combat';
-import { DROP_LAG_TICKS } from '../../tasks/combat/params';
-import { settleKill } from '../../tasks/combat/fight';
+import combat, { AFTER_WALK_TICKS, KILL_LOOT_WINDOW_TICKS, startsInCombat } from '../../tasks/combat';
+import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS } from '../../tasks/combat/params';
+import { attackFailed, settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
 import {
     judgeAttack,
@@ -30,6 +25,7 @@ import {
 } from '../../tasks/combat/refusals';
 import type { Ctx } from '../../tasks/combat/params';
 import { recentlyHit } from '../../lib/interrupts';
+import { LOST_GIVE_UP_COUNT, LOST_GIVE_UP_TICKS } from '../../lib/lost';
 import { pickTarget } from '../../tasks/combat/targets';
 import { consume, said, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
@@ -305,7 +301,7 @@ describe('combat: fighting', () => {
             stops: [{ kind: 'ticks', ticks: 60 }],
         });
         expect(r.result.reason).toBe('reached 60 ticks');
-        expect(logged(r).filter(l => l.includes('already in combat')).length).toBeGreaterThan(6);
+        expect(logged(r).filter(l => l.includes('Someone else is fighting that.')).length).toBeGreaterThan(6);
     });
 
     test('six failed attacks in a row fail the run with the last reason, before the watchdog', async () => {
@@ -1477,7 +1473,7 @@ describe('combat: targetRange visible', () => {
 
 describe('combat: the step budget', () => {
     test('the fight step fits its longest walk, the attack and the retry wait', () => {
-        expect(AFTER_WALK_TICKS).toBe(1 + ATTACK_WAIT_TICKS + ATTACK_RETRY_TICKS);
+        expect(AFTER_WALK_TICKS).toBe(1 + ATTACK_WAIT_TICKS + LOCKED_RETRY_TICKS);
         expect(stepBudgetTicks(combat.stepTimeoutMs ?? 0)).toBeGreaterThanOrEqual(WALK_MAX_TICKS + AFTER_WALK_TICKS);
     });
 });
@@ -4030,9 +4026,9 @@ const refusedChicken = (s: ReturnType<World['build']>) => {
     const m = noRefusals();
     const passedOver = Array.from({ length: TARGET_REFUSALS }, () => {
         noteAttack(m, s, { index: CHICKEN, name: 'Chicken' });
-        return judgeAttack(m, s, true);
+        return judgeAttack(m, s, true)?.passedOver;
     });
-    expect(passedOver).toEqual([null, null, 'Chicken']);
+    expect(passedOver).toEqual([undefined, undefined, 'Chicken']);
     return m;
 };
 const indexes = (m: ReturnType<typeof noRefusals>, w: World) =>
@@ -4278,5 +4274,183 @@ describe('combat: Magic under a flicked prayer', () => {
         expect(r.result.status).toBe('done');
         expect(casts.length).toBeGreaterThanOrEqual(4);
         for (const c of casts) expect(clicks.filter(t => t > c.sent && t < c.paid)).toEqual([]);
+    });
+});
+
+/**
+ * A server that turns the bot to the NPC it attacks or casts at and answers `text` on the next tick, as the recordings
+ * have it, and still shows the target a tick or two; an attack on NPC `but` begins a fight instead.
+ */
+const refusing =
+    (text: string, but?: number): TimelineOptions['react'] =>
+    (action, state) => {
+        if (action.type !== 'interactNpc' && action.type !== 'spellOnNpc') return undefined;
+        const { npcIndex } = action;
+        return s => {
+            if (s.tick > state.tick + 6) return s;
+            if (npcIndex === but) return world(s).fighting(npcIndex).build();
+            const w = s.tick <= state.tick + 3 ? world(s).fighting(npcIndex) : world(s);
+            return said(text, state.tick + 1)(w.build());
+        };
+    };
+/** Whom the run attacked or cast at, in order. */
+const clicked = (r: Simulation) =>
+    r.driver.commands.flatMap(c =>
+        c.type === 'send' && (c.action.type === 'interactNpc' || c.action.type === 'spellOnNpc')
+            ? [c.action.npcIndex]
+            : [],
+    );
+const MINE = "I'm already under attack!";
+const THEIRS = 'Someone else is fighting that.';
+
+/** Whether 20 losses to other players, 100 ticks apart with `xpEach` between, end the run. */
+function losing(xpEach: number): boolean {
+    let s = coop.build();
+    const ctx = {
+        params: PARAMS,
+        memory: { refusals: noRefusals() },
+        state: () => s,
+        streak: () => ({ reset() {} }),
+        task: combat,
+    };
+    return Array.from({ length: 20 }, (_, i) => {
+        s = coop
+            .tick(100 * i)
+            .skill('Attack', 1, xpEach * i)
+            .build();
+        return attackFailed(ctx as unknown as Ctx, true, THEIRS);
+    }).some(f => f !== undefined);
+}
+
+describe("combat: single-way combat's refusals, which come while the bot faces the target", () => {
+    const WOLF = 9;
+    /** A stray that is no target of the run hits the bot, which loses a hitpoint now and then. */
+    const strayOn = (w: World, combatLevel: number, name = 'Wolf') =>
+        w
+            .npc(name, COOP.x - 1, COOP.z, { index: WOLF, options: ['Attack'], attacking: true, combatLevel })
+            .series(900, (f, i) =>
+                i < 2
+                    ? w.tick(f.build().tick)
+                    : f.player({
+                          hp: 90 - Math.floor(i / 30),
+                          maxHp: 99,
+                          inCombat: true,
+                          lastDamageTick: f.build().tick,
+                      }),
+            );
+
+    test('the stray that locks the bot out is fought, without `fightBack`, from the second refusal on', async () => {
+        for (const [w, params] of [
+            [coop, PARAMS],
+            [mage, MAGIC_PARAMS],
+        ] as const) {
+            const r = await simulate(combat, {
+                params,
+                timeline: strayOn(w, 2),
+                react: refusing(MINE, WOLF),
+                stops: [{ kind: 'ticks', ticks: 40 }],
+            });
+            expect(clicked(r).slice(0, 3)).toEqual([CHICKEN, CHICKEN, WOLF]);
+        }
+    });
+
+    test('of two of the target that face the bot, the one just refused is not the one hitting it', async () => {
+        for (const [w, params] of [
+            [base, PARAMS],
+            [deserted, MAGIC_PARAMS],
+        ] as const) {
+            const r = await simulate(combat, {
+                params,
+                timeline: strayOn(
+                    w.npc('Chicken', COOP.x, COOP.z, { index: CHICKEN, options: ['Attack'], attacking: true }),
+                    2,
+                    'Chicken',
+                ),
+                react: refusing(MINE, WOLF),
+                stops: [{ kind: 'ticks', ticks: 40 }],
+            });
+            expect(clicked(r).slice(0, 3)).toEqual([CHICKEN, CHICKEN, WOLF]);
+        }
+    });
+
+    test('one the bot may not fight ends the run at once, hit all the while', async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: strayOn(coop, 300),
+            react: refusing(MINE),
+            stops: [{ kind: 'ticks', ticks: 850 }],
+        });
+        expect(r.result.reason).toBe(`fight: 6 attacks in a row failed (last: ${MINE})`);
+        expect(new Set(clicked(r))).toEqual(new Set([CHICKEN]));
+        expect(r.driver.state().tick).toBeLessThan(40);
+    });
+
+    test('a lock that passes by itself is outlasted', async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.series(100, (w, i) => (i > 14 ? w.fighting(CHICKEN).skill('Attack', 1, 25) : w)),
+            react: (a, st) => (st.tick < 13 ? refusing(MINE)!(a, st) : undefined),
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('done');
+    });
+
+    test('refusals with XP between them, as auto-retaliate wins it from a stray, never add up', async () => {
+        let won = 0;
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.series(100),
+            // The XP lands before the next attack goes out, so it is no attack's own.
+            react: (a, st) => {
+                const no = refusing(MINE)!(a, st);
+                if (!no) return undefined;
+                const total = 200 * ++won;
+                return s => {
+                    const next = (no as (b: BotWorldState) => BotWorldState)(s);
+                    return s.tick >= st.tick + 2 ? world(next).skill('Attack', 1, total).build() : next;
+                };
+            },
+            stops: [{ kind: 'ticks', ticks: 80 }],
+        });
+        expect(r.result.reason).toContain('reached 80 ticks');
+        expect(clicked(r).length).toBeGreaterThan(12);
+    });
+
+    test('losses to other players with XP between them do not add up either', () => {
+        expect([losing(0), losing(200)]).toEqual([true, false]);
+    });
+
+    test("another player's fights end the run only after the lost rule's ticks", async () => {
+        for (const [w, params] of [
+            [coop, PARAMS],
+            [mage, MAGIC_PARAMS],
+        ] as const) {
+            const r = await simulate(combat, {
+                params,
+                timeline: w.series(900),
+                react: refusing(THEIRS),
+                stops: [{ kind: 'ticks', ticks: 850 }],
+            });
+            // The engine's rail for one message said over and over ends it as late (lib/refused.ts).
+            expect(r.result.reason).toMatch(/in a row went to others or were gone|refused \d+ times/);
+            expect(r.result.reason).toContain(THEIRS);
+            expect(clicked(r).length).toBeGreaterThan(LOST_GIVE_UP_COUNT);
+            expect(r.driver.state().tick).toBeGreaterThan(LOST_GIVE_UP_TICKS);
+        }
+    });
+
+    test('an attack that began is judged by what comes of it: XP, a late refusal, or the NPC gone', () => {
+        const s = coop.build();
+        const after = (w: World) => {
+            const m = noRefusals();
+            noteAttack(m, s, { index: CHICKEN, name: 'Chicken' });
+            return [judgeAttack(m, w.build())?.kind, judgeAttack(m, w.build())?.kind];
+        };
+        const later = coop.tick(6);
+        expect(after(later.fighting(CHICKEN))).toEqual([undefined, undefined]);
+        expect(after(later.skill('Attack', 1, 25))).toEqual(['gained', undefined]);
+        expect(after(later.message(MINE))).toEqual(['under-attack', undefined]);
+        expect(after(later.message(THEIRS))).toEqual(['lost', undefined]);
+        expect(after(base.tick(6))).toEqual(['lost', undefined]);
     });
 });

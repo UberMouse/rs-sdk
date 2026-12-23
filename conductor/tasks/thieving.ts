@@ -15,7 +15,7 @@ import { castOf, readyCast } from '../actions/held-queue';
 import { collisionPaths } from '../actions/paths';
 import { WALK_MAX_TICKS } from '../actions/walk';
 import { log, type Op, send, ticks } from '../core/op';
-import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
+import { areaWatchReport, orOthers, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { foodInInventory, wantsToEat } from '../lib/eat-step';
 import { refuseSkillLevel } from '../lib/preflight';
@@ -388,7 +388,11 @@ export default defineTask({
                     const looks = noTarget.add();
                     if (looks >= NO_TARGET_LIMIT)
                         return {
-                            fail: `no free reachable ${ctx.params.npc} ${ctx.params.area ? 'in the area' : 'in view'} after ${looks} looks`,
+                            fail: orOthers(
+                                ctx,
+                                ctx.memory.areaWatch,
+                                `no free reachable ${ctx.params.npc} ${ctx.params.area ? 'in the area' : 'in view'} after ${looks} looks`,
+                            ),
                         };
                     const area = ctx.params.area;
                     if (

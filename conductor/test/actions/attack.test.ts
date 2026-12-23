@@ -62,21 +62,17 @@ describe('attack', () => {
         expect(driver.ticksElapsed).toBe(0);
     });
 
-    test('a single-way combat refusal is already-in-combat', async () => {
-        for (const text of ["I'm already under attack!", 'Someone else is fighting that.']) {
-            const { result } = await runOp([coop.build(), coop.tick(2).message(text).build()], ctx =>
-                attack(ctx, chicken),
-            );
-            expect(result).toEqual({ ok: false, reason: 'already-in-combat', message: 'Chicken is already in combat' });
-        }
-    });
-
-    test('the fight starting on the tick of a refusal is still a start', async () => {
-        const { result } = await runOp(
-            [coop.build(), coop.tick(2).message("I'm already under attack!").fighting(INDEX).build()],
-            ctx => attack(ctx, chicken),
-        );
-        expect(result).toEqual({ ok: true });
+    test('a single-way combat refusal says whose fight it is, also on the tick the bot turns to the target', async () => {
+        const said = { "I'm already under attack!": 'under-attack', 'Someone else is fighting that.': 'others-fight' };
+        for (const [message, reason] of Object.entries(said))
+            for (const faces of [false, true]) {
+                const refused = coop.tick(2).message(message);
+                const { result } = await runOp(
+                    [coop.build(), (faces ? refused.fighting(INDEX) : refused).build()],
+                    ctx => attack(ctx, chicken),
+                );
+                expect(result).toEqual({ ok: false, reason: reason as never, message });
+            }
     });
 
     test('the NPC leaving view first is target-gone', async () => {
