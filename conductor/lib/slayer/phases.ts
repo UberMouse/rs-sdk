@@ -238,6 +238,7 @@ function keyPhases(r: SlayerRules): Phase[] {
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
                 spells: r.walkCasts(v),
+                lone: true,
             }),
             {
                 name: 'key-jailer',
@@ -1034,6 +1035,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ...wield(s),
             finisher: s.finisher === true,
             area: s.area,
+            ...(s.prefer && { prefer: s.prefer }),
             maxLevelGap: s.gap ?? 60,
             fightBack: s.fightBack === true || s.ladder?.fightBack === true,
             // A task that ends among respawning monsters is left, not waited out: the phases above that leave all act under attack.

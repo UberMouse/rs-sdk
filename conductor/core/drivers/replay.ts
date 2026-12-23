@@ -117,6 +117,8 @@ export class ReplayDriver implements Driver {
         return this.current;
     }
 
+    async midTick(): Promise<void> {}
+
     nextTick(): Promise<BotWorldState> {
         this.enter();
         if (this.stopped) return Promise.reject(this.stopped);

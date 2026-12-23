@@ -31,7 +31,7 @@
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
@@ -82,8 +82,10 @@ import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
+import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
+import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
-import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
+import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
 import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
@@ -803,6 +805,8 @@ const run = await runScript(
             warn,
             ticksFromBank,
         });
+        recordShelves(sdk, { path: shelfRecordPath(botName), server: env.server ?? '', warn });
+        recordThefts(sdk, { path: theftRecordPath(botName), server: env.server ?? '', warn });
         openShopLedger({
             path: shopLedgerPath(botName),
             server: env.server ?? '',
@@ -927,14 +931,6 @@ async function runJob(sdk: BotSDK): Promise<void> {
     }
 }
 
-/** A reload asked for by hand (a fix in task or library code): the file is there, and is taken away. */
-function reloadAsked(bot: string): string | null {
-    const file = reloadFile(bot);
-    if (!existsSync(file)) return null;
-    rmSync(file, { force: true });
-    return `asked for by ${file}`;
-}
-
 /** A plan of `specs` whose file is no longer what this process loaded, as the reason for a new one to take over. */
 function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null {
     for (const spec of specs) {
@@ -990,11 +986,16 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     // a reload asked for before this process loaded the code is answered by its start
-    if (args.goOn && existsSync(reloadFile(botName))) {
-        rmSync(reloadFile(botName), { force: true });
-        dropDeaths(deathsPath(botName));
-    }
-    const deaths = args.goOn && deathBook(sdk, { path: deathsPath(botName), code: codeHash(ROUTE_CODE_DIRS), warn });
+    const reloaded = args.goOn && takeReload(reloadFile(botName));
+    if (reloaded || args.looked) markLooked(deathsPath(botName));
+    const deaths =
+        args.goOn &&
+        deathBook(sdk, {
+            path: deathsPath(botName),
+            code: codeHash(ROUTE_CODE_DIRS),
+            warn,
+            onDeath: death => print(`DEATH ${JSON.stringify(death)}`),
+        });
     if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
@@ -1164,7 +1165,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                     ...(deaths && { deaths }),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
-                    reload: specs => reloadAsked(botName) ?? changedPlan(specs, r.plans),
+                    reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),
                 },
             }),
             // the account's save at each leg boundary, for the shadow and a runner to restart the leg from. A server

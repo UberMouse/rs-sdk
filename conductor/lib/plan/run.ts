@@ -8,6 +8,8 @@ import type { WalkSpells } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
 import { safeSpotTracker } from '../epilogue';
+import { type ShelfMemory, shelfMemory } from '../shelf-memory';
+import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type SlayerMemory, slayerMemory } from '../slayer';
@@ -62,6 +64,10 @@ export interface RunPlanOptions {
      * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
      */
     bank?: ReadonlyMap<string, number>;
+    /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
+    shelves?: ShelfMemory;
+    /** The thefts the process knows of (theft-memory.ts), read the same way. */
+    thefts?: TheftMemory;
     /**
      * Another run follows this one at once (a route's next leg, LegRun.handover) and this holds when what this one was for
      * is done: a plan that ends done with it true reads no late reward XP (settle.ts `settleXp`), unless its last phase
@@ -146,6 +152,10 @@ export class PlanRun {
     readonly walkOuts = walkOuts();
     /** The bank as last seen open in any state the plan or a phase read: item name -> count. */
     readonly bankSeen: BankMemory;
+    /** Each shop's shelf as last seen open. */
+    readonly shelves: ShelfMemory;
+    /** The market owners robbed lately. */
+    readonly thefts: TheftMemory;
     /** The bank as first seen open: the bank the plan started with, for the result's bankDelta. */
     bankFirst: ReadonlyMap<string, number> | null = null;
     /** Whether this run has seen the bank open. */
@@ -217,6 +227,8 @@ export class PlanRun {
         this.emit = event => sinks.event(event);
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
         this.bankSeen = bankMemory(opts.bank);
+        this.shelves = opts.shelves ?? shelfMemory();
+        this.thefts = opts.thefts ?? theftMemory();
         this.journalSeen = journalMemory(sight => {
             if (sight.changed) this.journalChanged = true;
             this.emit({ type: 'journal', ...sight });
@@ -261,6 +273,8 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.seen = s;
     run.safe.observe(s);
     run.bankSeen.observe(s);
+    run.shelves.observe(s);
+    run.thefts.observe(s);
     run.bankOpened ||= s.bank.isOpen;
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);

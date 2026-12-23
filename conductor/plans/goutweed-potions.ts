@@ -80,7 +80,8 @@ const SPARE_WATER = 3;
 /** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 const WATER_LOW = 10;
 const WATER_BUY = 70;
-const WATER_PRICE = 6;
+/** What a shelf others have emptied asks; 4 at a full one. */
+const WATER_PRICE = 24;
 const BETTY = { x: 3012, z: 3259 };
 const RUNE_COINS = 1000;
 
@@ -102,8 +103,11 @@ const ARDOUGNE_BANK = { x: 2655, z: 3283, radius: 3 };
 const AEMAD = { x: 2614, z: 3293 };
 const HUDO = { x: 2446, z: 3509, level: 1 };
 const FUNCH = { x: 2491, z: 3488, level: 1 };
-/** Herblore XP a Vial of water is brewed into, on average over the herb table: how many the rest of the way takes. */
-const XP_PER_VIAL = 1700;
+/**
+ * Herblore XP a Vial of water is brewed into, on average over the herb table: how many the rest of the way takes. c6fresh1
+ * took 337 for 642,646 XP. A visit for chocolate buys what is short.
+ */
+const XP_PER_VIAL = 1900;
 const VIAL_STOCK = 500;
 const ARDOUGNE_COINS = 5000;
 /** Coins under which no Vials are bought (Aemad's price stops at 15, a Jatix visit costs more). */
@@ -123,7 +127,7 @@ const BUY_SLOTS = 26;
 const NEWT_STOCK = 13;
 /** Banked Vials of water from which a visit is for Eyes of newt alone, which needs no fountain. */
 const VIALS_ENOUGH = 2 * BATCH;
-const COINS = 400;
+const COINS = 500;
 // White berries lie beside a Red dragon's ground in Wilderness level 37 (bone-route's spots).
 const BERRY_ROUTE = [
     { x: 3214, z: 3809, item: 'White berries' as const },
@@ -707,8 +711,8 @@ export default definePlan({
                     at: { x: 2899, z: 3427 },
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
-                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, maxUnitPrice: 5 }] : []),
-                        ...(empties > 0 ? [{ item: 'Vial', count: empties, maxUnitPrice: 12 }] : []),
+                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, minCount: 1 }] : []),
+                        ...(empties > 0 ? [{ item: 'Vial', count: empties, minCount: 1, maxUnitPrice: 12 }] : []),
                     ],
                 };
             },
@@ -832,7 +836,7 @@ export default definePlan({
             {
                 npc: 'Betty',
                 at: BETTY,
-                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: WATER_PRICE }],
+                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: WATER_LOW, maxUnitPrice: WATER_PRICE }],
             },
             { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
         ),

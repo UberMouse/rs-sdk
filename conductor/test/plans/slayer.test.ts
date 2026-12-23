@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
-import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
+import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
@@ -191,6 +191,7 @@ function view(o: Opts = {}): PlanView {
                     ? undefined
                     : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
+            nearbyPlayers: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             tick: 1,
             player: {
@@ -1769,6 +1770,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(paramsOf(chaeldar, view(inside))).toMatchObject({
             target: 'Fire giant',
             area: { x: 2661, z: 9490, radius: 18 },
+            prefer: { x: 2660, z: 9481, radius: 9 },
             fightBack: true,
             buryBones: true,
         });
@@ -1812,6 +1814,10 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         const first = spawnRows('fire-giant', 0);
         expect(first.length).toBe(3);
         for (const b of first) expect(spawnWithin(fire, b, 3), JSON.stringify(b)).toBe(true);
+        // The part fought in first holds the three southern giants whole, and neither of the others.
+        const { prefer } = spotOfKey('fire giants');
+        expect(first.map(b => spawnWithin(prefer!, b, 3)).filter(Boolean).length).toBe(1);
+        expect(spawnWithin(prefer!, { x: [2655, 2664], z: [9480, 9482] }, 3)).toBe(true);
         const demon = spotOfKey('greater demons').area;
         const second = spawnRows('greater-demon', 2);
         expect(second.length).toBe(5);
@@ -2664,11 +2670,22 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         });
         expect(lootOf('cockatrice', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(lootOf('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
-        // No herb in the table: a full pack leaves coins and runes.
+        // Coins and runes nothing later needs: no kill is waited out for them.
         expect(lootOf('pyrefiends', 80)).toEqual({
-            loot: SLAYER_LOOT.pyrefiends!,
+            loot: [],
+            lootNear: ['Ashes', ...SLAYER_LOOT.pyrefiends!, ...RUNECRAFT_LOOT],
+        });
+        expect(lootOf('jellies', 99)).toEqual({ loot: [], lootNear: [...SLAYER_LOOT.jellies!, ...RUNECRAFT_LOOT] });
+        // No herb in the table: a full pack leaves coins and runes.
+        expect(lootOf('greater demons', 80)).toEqual({
+            loot: SLAYER_LOOT['greater demons']!,
             lootNear: ['Ashes', ...RUNECRAFT_LOOT],
         });
+        // Nor do they hold a herb or a root: for those a kill is waited out.
+        for (const k of ['pyrefiends', 'jellies', 'bloodveld']) {
+            expect(lootOf(k, 1).loot).toEqual([]);
+            for (const i of SLAYER_LOOT[k]!) expect(i).toMatch(/^Coins$| rune$/);
+        }
         // Ashes: from beside the bot and with a slot free only, and none once Herblore is 99.
         expect(lootOf('lesser demons', 80)).toEqual({ loot: [], lootNear: ['Ashes', ...RUNECRAFT_LOOT] });
         expect(lootOf('lesser demons', 99)).toEqual({ loot: [], lootNear: RUNECRAFT_LOOT });
@@ -3445,6 +3462,18 @@ describe('a task over among monsters that respawn: the bot leaves, it does not f
         };
         expect(chosen(chaeldar, view(hill))).toBe('leave-cast');
         expect(chosen(chaeldar, view({ ...hill, fighting: undefined }))).not.toBe('leave-cast');
+    });
+
+    // c6fresh2, 2026-12-23: a Wild dog's hit landed on the tick of the jump, 2 tiles off the spell's own, and the plan ended.
+    test('landed by the cast with its last hit still fresh, it waits that out and goes on to the master', () => {
+        const last = { phase: 'leave-cast', status: 'done' as const };
+        const landed = view({ ...DOGS, at: [3219, 3219], pack: RUNES, last });
+        expect(chosen(chaeldar, landed)).toBe('settle');
+        const at = (ticks: number) =>
+            ({ ...landed, state: { ...landed.state, tick: landed.state.tick + ticks } }) as PlanView;
+        const { until } = phaseOf(chaeldar, 'settle');
+        expect([until!(at(RECENT_HIT_TICKS)), until!(at(RECENT_HIT_TICKS + 1))]).toEqual([false, true]);
+        expect(chosen(chaeldar, at(RECENT_HIT_TICKS + 1))).toBe('slayer-assign');
     });
 
     test('a failed cast is not tried again: the way out is walked', () => {
@@ -4315,6 +4344,9 @@ describe('the legs that may cast a teleport say so', () => {
         // from behind the Taverley gate every walk out casts, the restock too
         const deep = { ...pack(1, 3, 1), x: 2859, z: 9845 };
         for (const name of ['buy-room', 'restock']) expect(casts(name, deep), name).toBe(true);
+        // Zanaris lies as deep, but the walk out of it keeps them
+        const market = { ...pack(1, 5, 1), x: 3212, z: 9549 };
+        expect(casts('buy-room', market)).toEqual(escape);
         const stocked = view({ ...rich, at: [2679, 3275], bankItems: { 'Air rune': 100 } });
         const low = pack(3, 7, 3);
         expect(casts('restock', { ...low, bank: stocked.bank })).toBe(true);
@@ -4452,6 +4484,31 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         expect(chosen(chaeldar, view({ ...weak, fish: 9 }))).toBe('fight-sparse');
         // Without the points it prays at an altar first.
         expect(chosen(chaeldar, view({ ...trip, at: GATE, fish: 8, prayer: { points: 0, level: 80 } }))).toBe('altar');
+    });
+
+    test('a hurt bot with a crowded pack asks for no more fish than its restock takes, so none is due after it', () => {
+        const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k)).slice(0, 12);
+        const runes: [string, number][] = [
+            ['Law rune', 30],
+            ['Air rune', 100],
+            ['Water rune', 15],
+        ];
+        let asked = 0;
+        for (const points of [0, 60])
+            for (let hp = 5; hp <= 99; hp += 2) {
+                const o: Opts = { ...trip, at: [2965, 3378], hp: [hp, 99], prayer: { points, level: 80 } };
+                const pack = [...kit, ...runes];
+                const before = view({ ...o, pack, fish: 1 });
+                if (chosen(chaeldar, before) !== 'restock') continue;
+                asked++;
+                const { withdraw } = paramsOf(chaeldar, before) as { withdraw: { item: string; count: number }[] };
+                const took = foodCount(withdraw);
+                const after = view({ ...o, pack, fish: took, last: { phase: 'restock', status: 'done' } });
+                expect(['restock', 'topup'], `${points} points, ${hp} HP, ${took} fish`).not.toContain(
+                    chosen(chaeldar, after),
+                );
+            }
+        expect(asked).toBeGreaterThan(40);
     });
 
     test('behind it the fight goes on by the usual minimum', () => {

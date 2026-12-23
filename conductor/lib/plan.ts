@@ -12,6 +12,8 @@ import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
+import type { ShelfSeen } from './shelf-memory';
+import type { StallOwner } from './theft-memory';
 import type { SlayerTask } from './slayer';
 import type { EndedRun, TaskDef, TaskResult, TaskStatus } from './task';
 import type { TimeShare, TimeShareResult } from './time-share';
@@ -26,6 +28,16 @@ export interface PlanView {
     free: number;
     /** Bank count as last seen open during this plan; undefined until the bank has been seen open. */
     bank(item: ItemSpec): number | undefined;
+    /**
+     * A shop's line as last seen with the shop open, in this run or an earlier one (lib/shelf-memory.ts); undefined until it
+     * has been, and always in a route's own predicates. `shop` is the title it opens under. Others buy too: for sizing coins and picking a shop.
+     */
+    shelf(shop: string, item: string): ShelfSeen | undefined;
+    /**
+     * This market owner still knows the bot stole from his stall, in this run or an earlier one (lib/theft-memory.ts): talked
+     * to or traded with he sets the guards on it. Always false in a route's own predicates.
+     */
+    robbed(owner: StallOwner): boolean;
     /** Base level; throws on an unknown skill. */
     level(skill: string): number;
     /**
@@ -173,6 +185,14 @@ export interface Phase {
      * is left out of the idle rail and counted as a wait (TaskDef.waits), bounded by the same maxWaits in a row.
      */
     follows?: true;
+    /**
+     * The server has one of what the phase works on (a quest's boss, a crystal somebody broke), so another player may
+     * have it. A run that got nowhere for want of it, failed or ended by `until`, is no failure and not idle: the plan
+     * goes on choosing, for LONE_WAIT_TICKS without progress while players are about, LONE_RESPAWN_TICKS with none
+     * (lib/plan/rails.ts), and then ends saying so. A failure of no known kind lets the phases below go first
+     * under `onFail: 'continue'`.
+     */
+    lone?: true;
     /** Whether the runner settles after this phase's runs (see `PlanDef.settle`); default the plan's. */
     settle?: boolean;
     /**
@@ -221,6 +241,7 @@ export type PhaseOptions = Partial<
         | 'onFail'
         | 'maxFails'
         | 'follows'
+        | 'lone'
         | 'settle'
         | 'obtains'
         | 'optionalItems'

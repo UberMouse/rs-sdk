@@ -87,6 +87,8 @@ export default definePlan({
         ...levelAtLeast('Smithing', 71),
     },
     bankNeeds: [{ item: 'Hammer' }],
+    // the Hammer is the axe's
+    needsUnless: axeOwned,
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
     until: v => v.bank('Coins') !== undefined && axeOwned(v) && shopped(v),
     phases: [

@@ -28,7 +28,7 @@ import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
-import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
+import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
@@ -290,18 +290,25 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 };
 /**
  * Combat flicks a set of prayers at no drain (`flick` the protection, named first, with the rest in `prayers`). The set adds Ultimate
- * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; Incredible Reflexes adds nothing and a third prayer overflows the
- * server's five clicks a tick: two prayers are four clicks plus the flick's re-attack op, which keeps the swing at the weapon's
+ * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; two prayers are four clicks plus the flick's re-attack op, which keeps the swing at the weapon's
  * speed, lib/prayer-flick.ts). The one switch: false leaves the protection alone.
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
+/**
+ * Incredible Reflexes as a third, flicked behind the swing: tested, not part of the plan. Hellhounds without potions, 2026-12-23, three
+ * runs each: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. Before it is turned on: the flick leaves the bot
+ * without a target for a tick, which the plan's fight reads as its end (`until`) and stops for a dose with the hound still on it.
+ */
+const THIRD_PRAYER = false;
+const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The combat params of the prayers a fight runs on: the one place that names them. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return {};
-    const offensive =
-        PRAYER_SET_FLICK && v.level('Prayer') >= ULTIMATE_STRENGTH.level ? [ULTIMATE_STRENGTH.prayer] : [];
+    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(THIRD_PRAYER ? [INCREDIBLE_REFLEXES] : [])]
+        .filter(p => v.level('Prayer') >= p.level)
+        .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
 
@@ -395,9 +402,10 @@ const walkRunes = () =>
 const ESCAPE_KEPT = { leaves: Object.fromEntries(ESCAPE.runes.map(r => [r.name, r.count])) };
 /**
  * The teleports a walk may cast: those that leave the pack the escape's runes, or any when they are too few for it already. Out of a
- * dungeon any too: that cast is what they are kept for.
+ * dungeon any too: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
  */
-const walkCasts = (v: PlanView): CastRule => (surfaceZ(v.z) !== v.z || !castable(v, 'falador') ? true : ESCAPE_KEPT);
+const walkCasts = (v: PlanView): CastRule =>
+    (surfaceZ(v.z) !== v.z && !inZanaris(v)) || !castable(v, 'falador') ? true : ESCAPE_KEPT;
 /** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
 const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
@@ -618,8 +626,7 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
 const HALE_HP_SHARE = 0.75;
 const HALE_FOOD = 2;
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
-const leaveFood = (s: SlayerSpot, v: PlanView) => {
-    const min = minFood(s, v);
+const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
     const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
@@ -766,8 +773,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodN = (v: PlanView) => v.inv(tripFood(v));
     /** The food the bank is known to hold (0 until it was seen open: a top-up needs it seen, a restock does not). */
     const bankFood = (v: PlanView) => bankedFood(v, tripFood(v)) ?? 0;
+    /**
+     * `minFood` as far as a restock can fill it: a hurt bot's crowded pack holds fewer fish than its way asks for, and the restock
+     * would be due again at once. It sets out on what fits, eats that on the way, and turns back for more if it must.
+     */
+    const minNow = (s: SlayerSpot, v: PlanView) => {
+        const [min, base] = [minFood(s, v), baseFood(s, v)];
+        if (min === base) return base;
+        const id = bankNow(v);
+        return Math.min(min, Math.max(base, restockTake(v, id, foodTake(v, id))));
+    };
+    const leaveNow = (s: SlayerSpot, v: PlanView) => leaveFood(s, v, minNow(s, v));
     /** A fight is left: the food is under what it goes on with, or the fish are too few and only kebabs make it up. */
-    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveFood(s, v) || !kebabsEnough(s, v);
+    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveNow(s, v) || !kebabsEnough(s, v);
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
@@ -987,7 +1005,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         entryGettable(s, v) &&
         kebabsEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
-        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveFood(s, v) && !recovering(v);
+        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveNow(s, v) && !recovering(v);
     /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
     const fightOn = (s: SlayerSpot, v: PlanView) =>
         fightReady(s, v) && !tollShort(s, v) && (s.quest === undefined || inMorytania(v));
@@ -1003,7 +1021,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const leavingMorytania = (v: PlanView) => {
         if (!inMorytania(v)) return false;
         const s = spotOf(v);
-        return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minFood(s, v) || bankHasFood(v)));
+        return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minNow(s, v) || bankHasFood(v)));
     };
     const rerollable = (v: PlanView) =>
         spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
@@ -1119,7 +1137,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
-        return foodN(v) < (s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD);
+        return foodN(v) < (s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD);
     };
     /**
      * The bot is bound for a fightable spot, carries the fish to enter it but not its target, and the bank is known to hold some: it tops
@@ -1139,14 +1157,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
             v.z < UNDERGROUND_Z &&
             isPoisoned(v.state) &&
             !heldAntidote(v) &&
-            n < minFood(s, v) + bitesFor(POISON_ON_THE_WAY, v);
+            n < minNow(s, v) + bitesFor(POISON_ON_THE_WAY, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && !drained && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
         // The restock's own amount, so the two never disagree: the trip brings what is asked for, and none is due after it.
         const want = restockTake(v, bankNow(v), reach);
         // Flicked: a trip for a pack well under it only; unflicked or drained: for any fish short.
         const due = flicked && !drained ? n < want * TOPUP_UNDER_SHARE && want - n >= TOPUP_MIN_SHORT : n < want;
-        if (n < minFood(s, v) || !due || bankFood(v) === 0) return false;
+        if (n < minNow(s, v) || !due || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1168,7 +1186,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (missing === 0 && !runesLow(v)) return false;
         const s = spotOf(v);
         // The loot is banked for them, and food down to what the bot sets out with.
-        const food = s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD;
+        const food = s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD;
         if (Math.max(v.free, restockSlots(v) - food) < missing) return false;
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1358,6 +1376,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const usable = LEAVE_TELEPORTS.filter(
             ({ name, quest }) =>
                 castable(v, name) &&
+                // A last hit can land with the bot: it still reads as attacked where it has just arrived.
+                !atDestination(v.state, TELEPORTS[name]) &&
                 (quest === undefined || v.questDone(quest)) &&
                 !(name === 'ardougne' && v.count(ARDOUGNE_CAST_FAILED) > 0),
         ).map(t => t.name);
@@ -1428,7 +1448,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         leavingMorytania,
         rerollDue,
         rerollable,
-        minFood,
+        minFood: minNow,
         missingGear,
         keyDue,
         masterBankNow,

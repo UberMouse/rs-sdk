@@ -43,7 +43,7 @@ import interact from '@conductor/tasks/interact';
 import prayer from '@conductor/tasks/prayer';
 import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
-import { px, pz } from '@conductor/plans/lib/view';
+import { fightsBot, px, pz } from '@conductor/plans/lib/view';
 import { exact } from '@conductor/lib/intents';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 
@@ -89,6 +89,8 @@ const jailed = any(seen(/liking to you|take him to the cells/i), lockedUp);
 const scorpionDown = any(
     seen(/tougher challenge|your puppy|Bring on Bouncer/i),
     says(/After I'd defeated the Scorpion|defeated a giant Scorpion/),
+    // the General, killed by another player, says nothing after the Scorpion: the Bouncer on the bot does
+    all(inCombat, v => fightsBot(v, /^Bouncer$/, 2)),
 );
 const mourned = seen(/only friend|Nooooo|pleasure of killing you|They may go/i);
 const bouncerDown = any(mourned, says(/a giant Scorpion and a monstrous dog/));
@@ -109,12 +111,16 @@ const generalDue = all(bouncerDown, not(freed));
 const midFight = all(inArena, inCombat, v => v.journalAge(ID) === undefined, not(ogreDown), not(jailed));
 /**
  * The beast is the one out. Begun again, the stage is from the journal or from who attacks, so one still in its cage
- * must not count; in one go the story says which comes next, and its fight may wait at the cage for it.
+ * must not count; in one go the story says which comes next, and its fight may wait at the cage for it, once: another
+ * player's goes back into its cage when they leave, and stays there until Jeremy is talked to again.
  */
 const out =
-    (name: string): Cond =>
+    (name: string, fought: string): Cond =>
     v =>
-        near(name, v.journalAge(ID) !== undefined || midFight(v) ? RING_EAST : Infinity)(v);
+        near(name, v.journalAge(ID) !== undefined || midFight(v) || v.runs(fought) > 0 ? RING_EAST : Infinity)(v);
+const ogreOut = out('Khazard Ogre', 'ogre');
+const scorpionOut = out('Khazard Scorpion', 'scorpion');
+const bouncerOut = out('Bouncer', 'bouncer');
 const beastNear = any(near('Khazard Ogre', RING_EAST), near('Khazard Scorpion', RING_EAST), near('Bouncer', RING_EAST));
 
 // Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
@@ -253,13 +259,8 @@ export default questSteps(ID, {
             [inArena, any(all(bouncerDown, not(generalDue)), all(midFight, near('General Khazard'), not(beastNear)))],
             { max: 4 },
         ),
-        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), out('Bouncer')]),
-        beast('scorpion', 'Khazard Scorpion', [
-            inArena,
-            any(jailed, midFight),
-            not(scorpionDown),
-            out('Khazard Scorpion'),
-        ]),
+        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), bouncerOut]),
+        beast('scorpion', 'Khazard Scorpion', [inArena, any(jailed, midFight), not(scorpionDown), scorpionOut]),
         stage(
             [jailed, not(scorpionDown)],
             // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
@@ -284,15 +285,15 @@ export default questSteps(ID, {
             any(not(bouncerDown), generalDue),
             not(just('nudge')),
             any(
-                all(not(ogreDown), not(out('Khazard Ogre'))),
+                all(not(ogreDown), not(ogreOut)),
                 // a flick's click closed the ogre's last dialog before the General came into it
                 all(ogreDown, not(jailed)),
-                all(jailed, not(scorpionDown), not(out('Khazard Scorpion'))),
-                all(scorpionDown, not(out('Bouncer'))),
+                all(jailed, not(scorpionDown), not(scorpionOut)),
+                all(scorpionDown, not(bouncerOut)),
                 generalDue,
             ),
         ]),
-        beast('ogre', 'Khazard Ogre', [inArena, out('Khazard Ogre'), not(ogreDown)]),
+        beast('ogre', 'Khazard Ogre', [inArena, ogreOut, not(ogreDown)]),
         // a beast on its way out of its cage, or the General's pages on their way
         task('release-wait', wait, { ticks: 10, inFight: true }, [inArena, any(not(bouncerDown), generalDue)]),
         // --- Jeremy ---
@@ -305,6 +306,8 @@ export default questSteps(ID, {
             {
                 max: 4,
                 on: [2617, 3167],
+                // gone for 100 ticks once another player has let him out
+                lone: true,
             },
         ),
         // --- the keys ---

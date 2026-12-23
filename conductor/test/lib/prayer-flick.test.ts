@@ -7,6 +7,7 @@ import {
     FLICK_PERIOD_TICKS,
     FLICK_HOLD_TICKS,
     FLICK_SETTLE_TICKS,
+    SWING_FLICK_TICKS,
     flickAhead,
     flickInFlight,
     prayerFlickGuard,
@@ -296,6 +297,38 @@ describe('prayerFlickGuard', () => {
 
     test('a name that is no prayer is refused', () => {
         expect(() => prayerFlickGuard('Protect from Nothing', {})).toThrow();
+    });
+});
+
+describe('three prayers on', () => {
+    const ALL = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
+    /** The ticks flicks go out on from tick 10, with the splats of the bot's swings showing on `splats`. */
+    const flicks = (splats: number[], names: readonly string[] = ALL, on = [MELEE, ULTIMATE, INCREDIBLE]) => {
+        const g = prayerFlickGuard(names, {});
+        const at: number[] = [];
+        for (let t = 10; t <= 30; t++) {
+            const past = splats.filter(x => x <= t).map(tick => ({ tick, type: 'damage_dealt' }));
+            const s = { ...fighting(t, on), combatEvents: past } as ReturnType<typeof withPrayer>;
+            if (!g.when(s, run)) continue;
+            at.push(t);
+            fire(g, s);
+        }
+        return at;
+    };
+
+    test('go out on the splat of each swing, so the late third is back before the next', () => {
+        expect(flicks([12, 16, 20, 24, 28])).toEqual([10, 12, 16, 20, 24, 28]);
+        // a weapon of five ticks: the one sent on 20 is read on 21, the tick of the swing whose splat shows on 22
+        expect(flicks([12, 17, 22])).toEqual([10, 12, 16, 20, 22, 26, 30]);
+    });
+
+    test('with no swing seen go out within the drain timer, and fall in behind the next', () => {
+        expect(flicks([12, 16, 27])).toEqual([10, 12, 16, 20, 24, 27]);
+        expect(SWING_FLICK_TICKS).toBeLessThan(5);
+    });
+
+    test('two on keep the short period, however many are named', () => {
+        expect(flicks([12, 16], ALL, [MELEE, ULTIMATE])).toEqual([10, 13, 16, 19, 22, 25, 28]);
     });
 });
 

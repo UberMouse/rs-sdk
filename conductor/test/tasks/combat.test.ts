@@ -10,7 +10,7 @@ import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
 import combat, { AFTER_WALK_TICKS, KILL_LOOT_WINDOW_TICKS, startsInCombat } from '../../tasks/combat';
-import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS } from '../../tasks/combat/params';
+import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS, LONE_RETRY_TICKS } from '../../tasks/combat/params';
 import { attackFailed, settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
 import {
@@ -1022,6 +1022,17 @@ describe('combat: bones and loot', () => {
         }
     });
 
+    test('without `buryBones` the step decides without the state: a replayed fight meets no read its recording lacks', () => {
+        const step = combat.steps.find(s => s.name === 'bury-bones')!;
+        const ctx = {
+            params: { ...PARAMS, buryBones: false },
+            state: () => {
+                throw new Error('state read');
+            },
+        } as unknown as Parameters<typeof step.when>[0];
+        expect(step.when(ctx)).toBe(false);
+    });
+
     test('bones that never bury fail after three tries', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, buryBones: true },
@@ -1928,6 +1939,17 @@ describe('combat: Magic', () => {
         expect(await refusal(w, MAGIC_PARAMS)).toBe('preflight: Wind Strike needs 1 Air rune, the bot has 0');
     });
 
+    test('a carried staff named as `weapon` covers its rune: the run wields it before it casts', async () => {
+        const w = chickenAt(
+            base
+                .skill('Magic', 1, 0)
+                .inv('Staff of air', 1, { id: 1381, options: [{ text: 'Wield', opIndex: 2 }] })
+                .inv('Mind rune', 5),
+        );
+        // past preflight, at the wield this world does not answer
+        expect(await refusal(w, { ...MAGIC_PARAMS, weapon: 'Staff of air' })).not.toStartWith('preflight');
+    });
+
     test('the cast count restarts when the counted NPC is gone, so a respawn reusing its index is not accumulated', async () => {
         let magic = 0;
         const r = await simulate(combat, {
@@ -2467,7 +2489,7 @@ describe('combat: prayer flick', () => {
             react: flickReact(),
             stops: xp(25),
         });
-        expect(r.result.warnings?.some(w => w.includes('third comes back a tick late'))).toBe(true);
+        expect(r.result.warnings?.some(w => w.includes('the third and the re-attack land a tick late'))).toBe(true);
         const pair = await simulate(combat, {
             params: { ...params, prayers: ['Protect from Melee', 'Ultimate Strength'] },
             timeline: tab(kill(coop, 40, 24)),
@@ -2816,6 +2838,64 @@ describe('combat: level params', () => {
             stops: xp(25),
         });
         expect(ok.result.status).toBe('done');
+    });
+});
+
+/** The world of the `prefer` tests: the bot at `x` in the coop's row, its chickens, and what the bot then sent. */
+const henAt = (x: number) =>
+    world()
+        .player({ at: { x, z: COOP.z } })
+        .skill('Attack', 1, 0)
+        .combatStyle(0);
+const hen = (w: ReturnType<typeof world>, x: number, index: number, inCombat = false) =>
+    w.npc('Chicken', x, COOP.z, { index, options: ['Attack'], inCombat });
+type Sim = Awaited<ReturnType<typeof simulate>>;
+const picks = (r: Sim) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []));
+const walksOf = (r: Sim) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
+
+describe('combat: prefer', () => {
+    const PART = { x: COOP.x + 9, z: COOP.z, radius: 4 };
+    const params = { ...PARAMS, area: { ...AREA, radius: 14 }, prefer: PART };
+
+    test('a target in the preferred part comes before a nearer one outside it', async () => {
+        const w = hen(hen(henAt(COOP.x), COOP.x + 1, 5), PART.x, 6);
+        const r = await simulate(combat, { params, timeline: w.series(30), react: walking() });
+        expect(picks(r)[0]).toBe(6);
+        const plain = await simulate(combat, {
+            params: { ...params, prefer: undefined },
+            timeline: w.series(30),
+            react: walking(),
+        });
+        expect(picks(plain)[0]).toBe(5);
+    });
+
+    test('with those taken by other players, the nearest of the others is fought', async () => {
+        const w = hen(hen(henAt(COOP.x), COOP.x + 1, 5), PART.x, 6, true);
+        const r = await simulate(combat, { params, timeline: w.series(30), react: walking() });
+        expect(picks(r)[0]).toBe(5);
+    });
+
+    test('with no free target in view it goes to the centre of the area, once, and waits there', async () => {
+        const w = hen(henAt(PART.x), PART.x + 1, 6, true);
+        const r = await simulate(combat, { params, timeline: w.series(40), react: walking() });
+        expect(picks(r)).toEqual([]);
+        expect(walksOf(r).length).toBeGreaterThan(0);
+        for (const a of walksOf(r)) expect(Math.hypot(a.x - AREA.x, a.z - AREA.z)).toBeLessThanOrEqual(5);
+        const home = await simulate(combat, { params, timeline: hen(henAt(COOP.x), PART.x, 6, true).series(40) });
+        expect(walksOf(home)).toEqual([]);
+    });
+
+    test('from outside the area the walk goes to the preferred part', async () => {
+        const w = hen(henAt(COOP.x + 30), PART.x, 6);
+        const r = await simulate(combat, { params, timeline: w.series(10), react: walking() });
+        expect(walksOf(r)[0]!.x).toBeGreaterThanOrEqual(PART.x - 3);
+    });
+
+    test('a preferred part whose centre lies outside the area is refused', () => {
+        const far = combat.params.safeParse({ ...params, prefer: { ...PART, x: COOP.x + 40 } });
+        expect(far.success).toBe(false);
     });
 });
 
@@ -4452,5 +4532,70 @@ describe("combat: single-way combat's refusals, which come while the bot faces t
         expect(after(later.message(MINE))).toEqual(['under-attack', undefined]);
         expect(after(later.message(THEIRS))).toEqual(['lost', undefined]);
         expect(after(base.tick(6))).toEqual(['lost', undefined]);
+    });
+});
+
+const forTicks = (n: number): StopCondition[] => [{ kind: 'ticks', ticks: n }];
+const fights = (a: BotAction): Effect | undefined =>
+    a.type === 'interactNpc' ? s => world(s).fighting(CHICKEN).build() : undefined;
+
+describe('combat: `lone`, a target the server has one of', () => {
+    const LONE = { ...PARAMS, lone: true };
+    const RIVAL = { x: COOP.x + 2, z: COOP.z };
+    /** The one chicken, in a rival's fight or only facing them as they talk: the client shows both alike. */
+    const busy = chickenAt(base, COOP.x + 1, COOP.z, { inCombat: true }).otherPlayer('Rival', 7, RIVAL);
+    const onBusy = (params: object) =>
+        simulate(combat, { params, timeline: busy.series(1), stops: forTicks(30), react: fights });
+    /** Runs `LONE` and gives the ticks of its attacks besides; `react` as the world answers them. */
+    const attacks = async (timeline: BotWorldState[], n: number, react?: (a: BotAction) => Effect | undefined) => {
+        const at: number[] = [];
+        const r = await simulate(combat, {
+            params: { ...LONE, respawnWaitTicks: 200 },
+            timeline,
+            stops: forTicks(n),
+            react: (a, s) => {
+                if (a.type === 'interactNpc') at.push(s.tick);
+                return react?.(a);
+            },
+        });
+        return { r, at };
+    };
+
+    test('one that shows as busy is attacked all the same, where a run without it waits', async () => {
+        expect((await onBusy(LONE)).sends).toContain(ATTACK);
+        expect((await onBusy(PARAMS)).sends).toEqual([]);
+    });
+
+    test('one really fought is tried again and again, with ticks between, and never the player', async () => {
+        const { r, at } = await attacks(busy.series(1), 100, () => s => world(s).tick(s.tick).message(THEIRS).build());
+        expect(r.result.reason).toBe('reached 100 ticks');
+        expect(at.length).toBeGreaterThan(8);
+        for (const [i, t] of at.slice(1).entries()) expect(t - at[i]!).toBeGreaterThanOrEqual(LONE_RETRY_TICKS);
+        expect(new Set(r.sends)).toEqual(new Set([ATTACK]));
+    });
+
+    test('dead, it is waited for and attacked as it is back', async () => {
+        const { r, at } = await attacks(
+            base.series(130, (w, i) => (i < 120 ? w : chickenAt(w))),
+            128,
+            fights,
+        );
+        expect(at[0]).toBeGreaterThanOrEqual(120);
+        expect(r.sends[0]).toBe(ATTACK);
+    });
+
+    test("dead at a rival's hand after the bot hit it, the next one is attacked", async () => {
+        const { at } = await attacks(
+            base.series(100, (w, i) => {
+                const struck = w.skill('Attack', 1, i >= 4 ? 8 : 0).otherPlayer('Rival', 7, RIVAL);
+                if (i < 2) return chickenAt(struck);
+                if (i < 8) return chickenAt(struck).fighting(CHICKEN);
+                return i < 70 ? struck.fighting(false) : chickenAt(struck, COOP.x + 1, COOP.z, { index: 6 });
+            }),
+            80,
+        );
+        expect(at[0]).toBeLessThan(5);
+        expect(at.some(t => t >= 70)).toBe(true);
+        expect(at.filter(t => t > 10 && t < 70)).toEqual([]);
     });
 });

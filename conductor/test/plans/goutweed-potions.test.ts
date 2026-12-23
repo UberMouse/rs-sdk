@@ -263,6 +263,15 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ at, held, bank: { 'Vial of water': 500 } }))).toBe('from-west');
     });
 
+    test('buys no more Vials than the way to 99 takes', () => {
+        const at = { x: 2662, z: 3305 };
+        const held = { 'Law rune': 2, 'Water rune': 2, Coins: 5000 };
+        // c6fresh1 before its first herb, which took 337
+        const start = { at, held, level: 80, xp: 355_812 };
+        expect(next(view({ ...start, bank: { 'Vial of water': 338 } }))).toBe('aemad');
+        expect(next(view({ ...start, bank: { 'Vial of water': 339 } }))).toBe('from-west');
+    });
+
     test('near 99 a batch brews with the Vials there are, when no more are wanted', () => {
         const near = { level: 98, xp: xpForLevel(99) - 7000 };
         const bank = { 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 5 };

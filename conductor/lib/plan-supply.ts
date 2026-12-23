@@ -73,7 +73,7 @@ export const obtainedNames = (phase: Phase): string[] =>
     (phase.obtains ?? []).flatMap(o => (isIntent(o) ? tiers(o) : o));
 
 /** Whether `phase` produces the item (lower-case `name`): by a param naming it, or by what its task makes. */
-function produces(phase: Phase, name: string): boolean {
+export function produces(phase: Phase, name: string): boolean {
     const p = asParams(phase.params);
     const task = phase.task.name;
     if (obtainedNames(phase).some(o => o.toLowerCase() === name)) return true;

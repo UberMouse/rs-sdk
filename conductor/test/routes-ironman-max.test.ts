@@ -3,7 +3,7 @@
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
-import type { PlanDef } from '../lib/plan';
+import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
@@ -192,9 +192,10 @@ test('a restart on a goutweed trip goes on with the leg the trip was for, though
         const [leg] = nextLeg(legs, v).pending;
         return [leg!.name, ...(leg!.prep ?? []).filter(p => !p.until(v)).map(p => p.name)];
     };
-    const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3 };
+    // a trip wears the Staff of air, or the leg that buys one would be first
+    const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3, 'Staff of air': 1 };
     for (const [x, z, held] of [
-        [2858, 10074, { 'Law rune': 1, 'Water rune': 1 }],
+        [2858, 10074, { 'Law rune': 1, 'Water rune': 1, 'Staff of air': 1 }],
         [2906, 9803, scales],
     ] as const) {
         expect(start(1, 70, x, z, held)).toEqual(['herblore-to-slayer']);
@@ -604,11 +605,30 @@ describe('stock plans', () => {
     });
 });
 
+describe('guild-runes-ironman', () => {
+    test('buys the Law and Fire runes the route stops without before any Nature rune', () => {
+        const { params } = guildIronman.phases.find(p => p.name === 'buy')!;
+        const { buy } = (params as (v: PlanView) => { buy: { item: string }[] })(
+            view(afterPart5().inv('Coins', 47_600, { id: 995 }), {}),
+        );
+        const order = [...new Set(buy.map(b => b.item))];
+        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+    });
+});
+
 describe('death-plateau', () => {
-    test('takes the banked bread when all ten are there, else it goes to the baker', () => {
+    test('takes what bread is banked, and the baker is asked for the rest only', () => {
         const w = afterPart5();
         expect(picks(deathPlateau, w, { Bread: 10 })).toContain('banked-bread');
-        expect(picks(deathPlateau, w, { Bread: 9 })).not.toContain('banked-bread');
+        expect(picks(deathPlateau, w, { Bread: 3 })).toContain('banked-bread');
+        expect(picks(deathPlateau, w, {})).not.toContain('banked-bread');
+        const { params } = deathPlateau.phases.find(p => p.name === 'buy-bread')!;
+        expect((params as (v: PlanView) => unknown)(view(w.inv('Bread', 3)))).toMatchObject({
+            buy: [{ item: 'Bread', count: 7, minCount: 1 }],
+        });
+        const without = deathPlateau.phases.find(p => p.name === 'buy-bread')!;
+        expect(without.onFail).toBe('continue');
+        expect(without.counts!({ status: 'failed' } as never, view(w))).toEqual(['no-bread']);
     });
     test('the banked bread is taken before the walk north, from the bank the supplies came from', () => {
         const names = picks(deathPlateau, afterPart5(), { Bread: 10 });
@@ -639,8 +659,6 @@ describe('gathering plans', () => {
     test('plague-kit fetches first, then shops for what is short', () => {
         expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');
         const paid = afterPart5().inv('Coins', 500, { id: 995 });
-        expect(picks(plagueKit, paid)).toEqual(
-            expect.arrayContaining(['buckets-varrock', 'rope', 'snape', 'to-funch']),
-        );
+        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'rope', 'snape', 'to-funch']));
     });
 });

@@ -10,6 +10,10 @@
 // The server decodes 5 button clicks per tick (ClientGameProtCategory USER_EVENT), so a flick of n prayers is 2n clicks
 // and with 3 or more the last on lands a tick late: that prayer is off for one tick in FLICK_PERIOD_TICKS. The
 // guard clicks the protection first and the rest in their order, so a third prayer is the one that is late. The drain stays zero.
+// Three prayers are therefore flicked behind the bot's own swing (SWING_FLICK_TICKS): the swing of tick T shows its splat at T+1,
+// the clicks land at T+2 (three off, protection and second back on) and the third and the attack at T+3, before the next
+// swing at T+4. The protection is up at every hit, as with two. For weapons of 4 ticks (the Dragon dagger): with one of 5 some
+// swings go without the third.
 // Every prayer click runs `p_clearpendingaction` (the if_button scripts, skill_prayer/scripts/prayers/*.rs2), which clears the
 // player's interaction, so a flick drops the combat target. The swing time is kept (`%action_delay` is a clock, and
 // player_melee.rs2 re-arms the op while it runs), but the bot saw the target gone a tick later and re-clicked a tick after
@@ -52,6 +56,15 @@ export const FLICK_PERIOD_TICKS = 3;
  * to run.
  */
 export const FLICK_HOLD_TICKS = 4;
+
+/**
+ * The longest a set of three or more goes without a flick when no swing of the bot shows (it eats, or walks to the next target): the
+ * period of the fastest melee weapon, inside the 5 ticks of the timer.
+ */
+export const SWING_FLICK_TICKS = 4;
+
+/** A hit or miss of the bot shows in this state for the first time. */
+const swungNow = (s: BotWorldState) => s.combatEvents.some(e => e.type === 'damage_dealt' && e.tick === s.tick);
 
 /** The worn slot of the weapon (sdk equipment). */
 const WEAPON_SLOT = 3;
@@ -184,7 +197,7 @@ export function fightTarget(s: BotWorldState) {
 }
 
 /**
- * A guard that, every FLICK_PERIOD_TICKS ticks while any prayer of `names` is on, sends an off for each of those on and
+ * A guard that, every FLICK_PERIOD_TICKS ticks (three or more prayers: behind each swing) while any prayer of `names` is on, sends an off for each of those on and
  * then an on for each, in the same tick, then the attack op on the NPC being fought (the clicks clear the player's
  * interaction, see the header). The task turns the prayers on and off; name every prayer the run holds, or the timer
  * keeps running. A task adds it through `guardsFor`, passing the run's params as `key` so its steps can ask
@@ -238,9 +251,14 @@ export function prayerFlickGuard(
             // Asked on every state, whatever else holds the flick back: it compares the energy with the last one's.
             // With a round trip on the wire the clicks sent the tick before land in the delay: they go out again at once,
             // behind it. Without one those took effect and these do nothing.
-            const due = specialDelays(s)
-                ? since === 1
-                : since >= (taking.has(key) ? FLICK_HOLD_TICKS : FLICK_PERIOD_TICKS);
+            const period = taking.has(key)
+                ? FLICK_HOLD_TICKS
+                : flicked.filter(f => prayerActive(s, f.index)).length < 3
+                  ? FLICK_PERIOD_TICKS
+                  : swungNow(s)
+                    ? FLICK_SETTLE_TICKS
+                    : SWING_FLICK_TICKS;
+            const due = specialDelays(s) ? since === 1 : since >= period;
             return due && !pending.has(key) && anyOn(s) && clear(s);
         },
         *run(): Op<void> {

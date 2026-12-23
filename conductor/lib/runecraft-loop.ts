@@ -72,7 +72,7 @@ export interface LoopRoute {
 }
 const BY_CROMPERTY: LoopRoute = { back: BACK_SPELL, wizard: CROMPERTY, runes: TRIP_RUNES };
 
-/** The altars a run from the Falador Teleport landing reaches: `ruinsId` is the ruins loc (loc.pack), `hops` the way there (from the Entrana dock for law). */
+/** The altars a run from the Falador Teleport landing reaches: `ruinsId` is the ruins loc (loc.pack), `hops` the way there (from the Entrana dock for law), which a corner a tile off lengthens on every trip. */
 export const LOOP_ALTARS = {
     air: {
         ...ALTARS.air,
@@ -85,7 +85,7 @@ export const LOOP_ALTARS = {
             { x: 3006, z: 3349 },
             { x: 3006, z: 3333 },
             { x: 3001, z: 3317 },
-            { x: 2989, z: 3302 },
+            { x: 2994, z: 3302 },
         ],
     },
     body: {
@@ -95,11 +95,11 @@ export const LOOP_ALTARS = {
         rune: 'Body rune',
         hops: [
             { x: 2965, z: 3395 },
-            { x: 2977, z: 3411 },
-            { x: 2988, z: 3427 },
-            { x: 2996, z: 3433 },
+            { x: 2976, z: 3411 },
+            { x: 2987, z: 3425 },
+            { x: 2995, z: 3433 },
             { x: 3012, z: 3433 },
-            { x: 3028, z: 3434 },
+            { x: 3031, z: 3446 },
             { x: 3044, z: 3446 },
         ],
     },

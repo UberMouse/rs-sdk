@@ -3,8 +3,9 @@
 import { boatOut, caveSteps, inWild, mainland, outOfWild, STAFF } from '@conductor/plans/lost-city';
 import { finished, questSteps } from '@conductor/plans/lib/quest-steps';
 
-/** Food to board with: only the zombies that drop the axe are fought. */
+/** Food to board with, of any kind: only the zombies that drop the axe are fought, and the Slayer block leaves no better. */
 const LEAST_FOOD = 5;
+const HEALS = 0;
 
 export default questSteps('zanaris', {
     name: 'recut-dramen',
@@ -14,5 +15,5 @@ export default questSteps('zanaris', {
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     until: v => v.held(STAFF) > 0 && mainland(v) && !inWild(v),
     progress: v => [v.inv(STAFF), v.inv('Dramen branch'), v.inv(/ axe$/i), mainland(v), inWild(v)].join('|'),
-    steps: [...outOfWild, ...caveSteps, boatOut([finished('zanaris'), mainland], LEAST_FOOD)],
+    steps: [...outOfWild, ...caveSteps, boatOut([finished('zanaris'), mainland], LEAST_FOOD, HEALS)],
 });

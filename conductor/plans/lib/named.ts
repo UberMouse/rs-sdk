@@ -34,3 +34,8 @@ export const YEW_LONGBOW = exact('Yew longbow', 'fletched to be alched');
 export const IRON_PLATEBODY = exact('Iron platebody', 'smithed to be alched');
 export const FLY_FISH = exact(['Trout', 'Salmon'], 'what the fly rod catches');
 export const MITHRIL_SCIMITAR = exact('Mithril scimitar', 'the leg buys it for its price: Excalibur follows');
+/** Zeke has one Mithril scimitar, back in 4,000 ticks: the next best he has does until Excalibur. */
+export const EARLY_SCIMITARS = [
+    MITHRIL_SCIMITAR,
+    ...exact(['Steel scimitar', 'Iron scimitar'], 'what Zeke has left with the Mithril one sold'),
+];

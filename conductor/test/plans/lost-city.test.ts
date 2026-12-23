@@ -34,6 +34,7 @@ const view = ({
             recentDialogs: [{ text: said }],
             gameMessages: [],
             nearbyNpcs: [],
+            nearbyPlayers: [],
         },
         inv: (item: ItemSpec) => inv.filter(h => pattern(item).test(h)).length,
         runs: () => 0,
@@ -42,6 +43,8 @@ const view = ({
         z,
         floor: 0,
         questDone: () => false,
+        journalAge: () => 1,
+        journalSays: () => undefined,
     }) as unknown as PlanView;
 
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;

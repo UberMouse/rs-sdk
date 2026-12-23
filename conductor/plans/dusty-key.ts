@@ -58,10 +58,12 @@ export default definePlan({
                 special: true,
                 food: [...FOODS],
                 loot: ['Jail key'],
+                lone: true,
                 area: { x: 2932, z: 9696, radius: 6 },
             }),
             {
                 name: 'jailer',
+                lone: true,
                 when: v =>
                     !has(v, 'Jail key') &&
                     !has(v, 'Dusty key') &&
