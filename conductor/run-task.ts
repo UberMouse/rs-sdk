@@ -559,7 +559,7 @@ function withEpilogue(
         TICK_STALL_MS,
     );
     epilogueDriver = driver;
-    bankUnnoted(sdk);
+    const bankNotedAgain = bankUnnoted(sdk);
     // A logged-out lite client publishes nothing more: the gateway says it has left, and the driver is closed.
     let gone = false;
     let watch: ReturnType<typeof setInterval> | undefined;
@@ -609,6 +609,7 @@ function withEpilogue(
             unwatch?.();
             clearInterval(watch);
             driver.close();
+            bankNotedAgain();
             if (epilogueDriver === driver) epilogueDriver = null;
             if (normalEpilogue === flow) normalEpilogue = null;
         }
