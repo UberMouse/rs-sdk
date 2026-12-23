@@ -37,6 +37,8 @@ import { recordReads } from '../../lib/plan/view';
 import { journalOf } from '../../lib/journal-memory';
 import { journalTitle, QUEST_TAB_REQUIRED, QUESTS } from '../../lib/quests';
 import { SETTLE_TICKS } from '../../lib/engine';
+import { configId } from '../../lib/packs';
+import { shopLayouts } from '../../lib/shop-stock';
 import type { StopCondition } from '../../lib/stop';
 import { defineTask, type Outcome, type TaskResult } from '../../lib/task';
 import { countItems, TICK_MS } from '../../lib/util';
@@ -833,6 +835,33 @@ describe('kit', () => {
         expect(ran(r)).toEqual(['kit', 'kit-coins', 'kit-shop', 'kit', 'train']);
         // no kit item counts as gained by the plan
         expect(r.result.inventoryDelta).toEqual({});
+    });
+
+    test('a cheap tool whose shelf is empty ends the plan with what was sold out, for the route to wait for', async () => {
+        const w = world()
+            .skill('Woodcutting', 1, 0)
+            .player({ at: { x: 3231, z: 3204 } })
+            .loc('Bank booth', 3231, 3207, { options: ['Bank', 'Collect'] })
+            .npc('Bob', 3231, 3203, { options: ['Talk-to', 'Trade'] });
+        const bobs = shopLayouts().find(l => l.name === 'axeshop')!;
+        const pick = configId('obj', 'bronze_pickaxe')!;
+        const line = (l: { id: number; count: number }) =>
+            l.id === pick ? { name: 'Bronze pickaxe', count: 0 } : { name: `Axe ${l.id}`, count: l.count };
+        const shop = shopReact(bobs.stock.map(l => ({ id: l.id, buyPrice: 1, ...line(l) })));
+        const bank = bankReact(BANKED);
+        const r = await sim(withKit([{ item: 'Bronze pickaxe' }, { item: 'Knife' }]), {
+            timeline: [w.build()],
+            react: (action, state) =>
+                plant(action) ??
+                (state.shop.isOpen || (action.type === 'interactNpc' && /trade/i.test(action.reason))
+                    ? shop(action, state)
+                    : bank(action, state)),
+        });
+        expect(r.result).toMatchObject({
+            code: 'plan-kit',
+            soldOut: [{ shop: 'Bob', item: 'Bronze pickaxe', short: 1 }],
+            atCounter: true,
+        });
     });
 
     test('an optional kit entry the pack and the bank lack does not end the plan', async () => {

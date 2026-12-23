@@ -6,12 +6,12 @@ import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/ks-prep';
 import { type World, world } from '../world';
 
-const view = (w: World) =>
+const view = (w: World, bank: ReadonlyMap<string, number> | null = null) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
         last: null,
-        bank: null,
+        bank,
         journal: { text: () => undefined, age: () => undefined } as never,
         slayer: undefined,
     });
@@ -70,4 +70,26 @@ test('a batch that smelts into one bar is followed by another, which fills the s
     expect(mined(short.inv('Iron ore', 2, { id: 440 }))).toBe(false);
     const room = 28 - short.build().inventory.length;
     expect(mined(short.inv('Iron ore', room, { id: 440 }))).toBe(true);
+});
+
+const order = (name: string, w: World, bank: ReadonlyMap<string, number> | null = null) => {
+    const params = plan.phases.find(p => p.name === name)!.params as (v: unknown) => { buy: { item: string }[] };
+    return params(view(w, bank)).buy.map(b => b.item);
+};
+
+test('a purchase asks for what is missing alone, on its first try and on every later one', () => {
+    const none = arrived.inv('Bucket', 0).inv('Jug', 0);
+    expect(order('shop-containers', none)).toEqual(['Bucket', 'Jug']);
+    expect(order('shop-containers', none.inv('Bucket'))).toEqual(['Jug']);
+    expect(order('shop-containers', none.inv('Jug of water', 1, { id: 1937 }))).toEqual(['Bucket']);
+    expect(order('shop-needle-thread', arrived.inv('Thread'))).toEqual(['Needle']);
+    expect(order('shop-needle-thread', arrived, new Map([['Needle', 1]]))).toEqual(['Thread']);
+
+    const ore = atMine(tooled, 6);
+    expect(order('shop-flour', ore)).toEqual(['Pot of flour', 'Redberries']);
+    // the flour was sold out: its next try leaves the berries alone, and the flour alone is still an errand
+    const berries = ore.inv('Redberries', 1, { id: 1951 });
+    expect(picks(berries)).toBe('shop-flour');
+    expect(order('shop-flour', berries)).toEqual(['Pot of flour']);
+    expect(picks(berries.inv('Pot of flour', 1, { id: 1933 }))).toBe('smelt-iron');
 });

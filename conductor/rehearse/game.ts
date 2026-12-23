@@ -32,6 +32,7 @@ import { deathOf, RESPAWN as DIED_TO } from '../tools/lib/death';
 import { baseState } from '../lib/plan-coverage';
 import { QUESTS, type QuestProgress } from '../lib/quests';
 import { levelForXp, xpForLevel } from '../lib/xp';
+import type { ShelfLack } from '../lib/restock';
 import { planWay } from '../lib/walk-graph';
 import { WORLD } from '../lib/world-index';
 import { holds, value } from './conditions';
@@ -1177,20 +1178,22 @@ export class Game {
     walked: unknown = null;
     /** What the visit under way is for: it tells the shop of a keeper whose own script opens it. */
     wants: string[] = [];
-    /** One of an item for the runner's kit: bought at once, or as one comes back within `patience`. */
-    buyOne(keeper: string, item: string, price: number, patience: number): boolean {
+    /** One of an item for the runner's kit: bought at once, or as one comes back within `patience`; else what was sold out. */
+    buyOne(keeper: string, item: string, price: number, patience: number): ShelfLack | null {
         const [npc] = this.npcsLike(`^${keeper}$`);
-        if (!npc) return false;
+        if (!npc) return null;
         const drawn = Math.min(this.bank.get('coins') ?? 0, Math.max(0, price - (this.held.get('coins') ?? 0)));
         if (drawn) this.give('coins', drawn);
         this.bank.set('coins', (this.bank.get('coins') ?? 0) - drawn);
         for (const end = this.clock + patience; this.clock <= end; this.clock++) {
             const lines = this.shelves!.shows(npc.npc, 'Trade', [item], this.clock)?.shopItems;
-            if (!lines) return false;
+            if (!lines) return null;
             const at = lines.findIndex(i => same(i.name, item) && i.count > 0);
-            if (at >= 0) return this.buyFrom(npc.npc, 'Trade', at, 1);
+            if (at < 0) continue;
+            this.buyFrom(npc.npc, 'Trade', at, 1);
+            return null;
         }
-        return false;
+        return this.shelves!.lack(npc.npc, item);
     }
     private buyFrom(keeper: string, option: string, line: number, amount: number): boolean {
         const coins = this.held.get('coins') ?? 0;

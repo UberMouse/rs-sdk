@@ -1399,6 +1399,75 @@ describe('shop: a sold-out line comes back', () => {
         expect((await run(t => (t >= 90 ? 1 : 0))).result.diagnostics).toBeUndefined();
     });
 
+    const OTHER_AXE = `Axe ${AXES.stock.find(l => l.id !== PICK.id)!.id}`;
+    /** A visit to Bob for `buy`, with so many pickaxes on his shelf. */
+    const visit = async (buy: object[], pickaxes = 0, coins = 100) => {
+        const { result, sends } = await simulate(shop, {
+            params: { npc: 'Bob', patience: 0, buy },
+            timeline: bob.inv('Coins', coins).series(1),
+            react: restocking(() => pickaxes),
+        });
+        return { ...result, sends };
+    };
+
+    describe('told of a visit to several lines', () => {
+        const each = expect.any(Number);
+
+        test('an empty line that is the last, behind one bought and the shop closed', async () => {
+            const r = await visit([
+                { item: OTHER_AXE, count: 1 },
+                { item: PICK.name, count: 1 },
+            ]);
+            expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([`buy ${OTHER_AXE}`]);
+            expect(r).toMatchObject({
+                status: 'failed',
+                code: 'sold-out',
+                diagnostics: { soldOut: [{ shop: 'Bob', item: PICK.name, short: 1, each }] },
+            });
+        });
+
+        test('an empty line behind one that ends the run', async () => {
+            const open = restocking(() => 0);
+            const r = await simulate(shop, {
+                params: {
+                    npc: 'Bob',
+                    buy: [
+                        { item: OTHER_AXE, count: 1 },
+                        { item: PICK.name, count: 1 },
+                    ],
+                },
+                timeline: bob.series(1),
+                // nothing of the first one ever arrives
+                react: (action, state) => (action.type === 'shopBuy' ? undefined : open!(action, state)),
+            });
+            expect(r.result.reason).toContain(`buy ${OTHER_AXE} x1 failed (timeout`);
+            expect(r.result.diagnostics?.soldOut).toMatchObject([{ item: PICK.name }]);
+        });
+
+        test('what is still needed, and once the minimum arrived only what is wished for', async () => {
+            const lack = async (minCount: number) =>
+                (await visit([{ item: PICK.name, count: 5, minCount }], 2)).diagnostics?.soldOut;
+            expect(await lack(3)).toEqual([{ shop: 'Bob', item: PICK.name, short: 1, each }]);
+            expect(await lack(2)).toEqual([{ shop: 'Bob', item: PICK.name, short: 3, each, optional: true }]);
+        });
+    });
+
+    test('a last one that another player took first is a sold-out shelf', async () => {
+        let taken = false;
+        const open = restocking(() => (taken ? 0 : 1));
+        const r = await simulate(shop, {
+            params: { npc: 'Bob', patience: 0, buy: [{ item: PICK.name, count: 1 }] },
+            timeline: bob.series(1),
+            react: (action, state) => {
+                if (action.type !== 'shopBuy') return open!(action, state);
+                taken = true;
+                return s => world(s).shop(axes(0), {}, "Bob's Brilliant Axes").build();
+            },
+        });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'sold-out' });
+        expect(r.result.diagnostics?.soldOut).toHaveLength(1);
+    });
+
     test('a guard that cuts the wait leaves it on, with what is left of the patience', async () => {
         const hungry = bob.inv('Shrimps', 1);
         const r = await simulate(shop, {
