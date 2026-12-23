@@ -212,7 +212,7 @@ function* closeBoxes(run: GuardRun): Op<string | null> {
     }
     const r = yield* dismiss(run, {
         modals: !allowed.includes('interface'),
-        ...(keepsDialog && { page: (s, clicks) => isLevelUp(s) || (clicks > 0 && isUnlockPage(s)) }),
+        ...(keepsDialog && { page: levelUpPage }),
     });
     return r.ok ? null : r.message;
 }
@@ -467,7 +467,7 @@ export const playerFightGuard: TaskGuard<{ failed: number }, GuardName> = {
         const before = run.state();
         const blocked = !standsInWilderness(before) && !nothingOpen(before);
         if (!blocked) yield* retaliate(run, false, 'the Wilderness');
-        else if (isLevelUp(before)) yield* dismiss(run, { modals: false, page: isLevelUp });
+        else if (isLevelUp(before)) yield* dismiss(run, { modals: false, page: levelUpPage });
         const s = run.state();
         if (blocked && nothingOpen(s)) return;
         if (s.autoRetaliateEnabled !== true || standsInWilderness(s)) return;
@@ -542,6 +542,9 @@ export const isLevelUp = (s: BotWorldState) => /you just advanced an? \w+ level/
  * caller with a click to anchor on takes it as one only right after that click.
  */
 export const isUnlockPage = (s: BotWorldState) => /\b(can|are) now\b/i.test(dialogWords(s));
+
+/** For `dismiss`: a level-up's own pages only, the one its click opens included. */
+const levelUpPage = (s: BotWorldState, clicks: number) => isLevelUp(s) || (clicks > 0 && isUnlockPage(s));
 
 /** Took a hit (a 0 splat counts) within RECENT_HIT_TICKS. */
 export const recentlyHit = (s: BotWorldState): boolean => {
