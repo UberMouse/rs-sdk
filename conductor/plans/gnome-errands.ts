@@ -112,11 +112,6 @@ export default definePlan({
                 tile: { x: 2611, z: 3287 },
             },
         ),
-        phase(
-            shop,
-            { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Vial of water', count: 1 }] },
-            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, onFail: 'retry', maxFails: 3 },
-        ),
         // The wheat field is walled (the east side at x 2656 is closed): walk in through the farm's doors first.
         walk(
             'wheat-in',
@@ -134,6 +129,12 @@ export default definePlan({
                 area: { ...FARM, radius: 10 },
             }),
             { name: 'wheat', when: v => owned(v, 'Grain') < GRAIN, maxFails: 4 },
+        ),
+        // Leave the visit to Aemad until the grain is in hand.
+        phase(
+            shop,
+            { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Vial of water', count: 1 }] },
+            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, onFail: 'retry', maxFails: 3 },
         ),
     ],
 });
