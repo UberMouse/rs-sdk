@@ -382,7 +382,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let stuckAfterMs = DEFAULT_STUCK_AFTER_MS;
     let badDeclaration: string | null = null;
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
-    const ways = wayGuards(opts.ways ?? []);
+    const { prayers: kept = [] } = (parsed.success ? parsed.data : {}) as { prayers?: string[] };
+    const ways = wayGuards(opts.ways ?? [], kept);
     const paramGuards = [...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []), ...ways.guards];
     try {
         stuckAfterMs = taskStuckWindowMs(def);

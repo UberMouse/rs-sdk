@@ -2,7 +2,7 @@
 import { UNDERGROUND_Z } from '../connectors';
 import type { PlanView } from '../plan';
 import { place } from '../places';
-import { BLUE_DRAGONS_WAY, type Way } from '../way';
+import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
 
 /** A fight spot: one task's monster, where to meet it, and the bank to restock at. */
 export interface SlayerSpot {
@@ -26,10 +26,10 @@ export interface SlayerSpot {
     /** An item the way needs in the pack or worn (the Dusty key of the Taverley gate, got by the plan's Jailer errand; the bronze dragons' Dragonfire shield, which the plan cannot get). */
     item?: string;
     /**
-     * The way costs HP (a range of aggressive NPCs is crossed, both ways): the bot sets out, in or out, only with `hp` or
+     * The `way` is under attack in both directions: the bot sets out, in or out, only with the way's least Hitpoints or
      * more, eating first. `zone` holds the crossing and the spot: inside it the fight goes on whatever the HP.
      */
-    toll?: { hp: number; zone: { x: number; z: number; radius: number } };
+    toll?: { zone: { x: number; z: number; radius: number } };
     /** A dangerous stretch every walk to the spot goes through (lib/way.ts): prayed through and eaten up for. The restock takes the food. */
     way?: Way;
     /** Other monsters hit the bot there and stop it attacking the task's ("I'm already under attack!"): they are fought back (combat `fightBack`). */
@@ -777,13 +777,10 @@ export const KARAMJA_SPOTS: SlayerSpot[] = [
  * (walker routes from every side) runs along z 3604 inside their range, so entering costs HP: the floor and food are set for it.
  */
 const TROLL_AREA = { x: 2872, z: 3584, radius: 6 };
-/** Each crossing of the Thrower range costs about 36-42 HP (learnings/hazards.md); 110 assumes about 99 Hitpoints, as the toll is absolute HP. Mountain Trolls (level 69, 90 HP, cowardly) hit once per 6 ticks. */
+/** Without the prayer a crossing of the Thrower range costs about 30 HP (lib/way.ts); 110 assumes about 99 Hitpoints, as the way's are absolute. Mountain Trolls (level 69, 90 HP, cowardly) hit once per 6 ticks. */
 const TROLL_COMBAT = 110;
-/**
- * The Thrower crossing (x 2843 east, z 3604) costs up to ~45 HP, and the low-HP guard stops to eat at half (50 of 99): set out
- * with 90 and it never does. The zone is x 2843-2891, z 3568-3616.
- */
-const TROLL_TOLL = { hp: 90, zone: { x: 2867, z: 3592, radius: 24 } };
+/** The Thrower crossing and the pocket: x 2843-2891, z 3568-3616. */
+const TROLL_TOLL = { zone: { x: 2867, z: 3592, radius: 24 } };
 /**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
@@ -831,6 +828,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         bones: true,
         respawn: 100,
         toll: TROLL_TOLL,
+        way: THROWER_TROLLS_WAY,
         // A Thrower Troll that followed the bot in holds single combat until it is killed (it counts for the task).
         fightBack: true,
     },
