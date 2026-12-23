@@ -18,7 +18,7 @@ import {
 } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { MAX_XP, xpForLevel } from '../lib/xp';
-import { HERBLORE_CASTS, herbloreLaws } from '../plans/guild-runes-rc';
+import { herbloreLaws } from '../plans/guild-runes-rc';
 import { naturesRest } from '../plans/lib/ironman';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 
@@ -216,14 +216,6 @@ describe('Herblore without Snape grass, after Slayer', () => {
         expect(ran).toEqual(['herblore-99', 'herblore-laws', 'herblore-99']);
         expect(r.visits).toEqual([{ had: 2, got: wanted(start, POOR) }]);
     });
-
-    test('a restart that knows of the poor grass buys the difference before the leg', async () => {
-        const few = withRunes(start, 'Law rune', wanted(start, new Map()));
-        expect(wanted(few, POOR)).toBeGreaterThan(wanted(few, new Map()));
-        const r = played(few, new Map(POOR), [true]);
-        expect((await r.process()).ran).toEqual(['herblore-laws', 'herblore-99']);
-        expect((await played(few, new Map(), [true]).process()).ran).toEqual(['herblore-99']);
-    });
 });
 
 describe('the Law runes for the rest of Herblore', () => {
@@ -242,24 +234,73 @@ describe('the Law runes for the rest of Herblore', () => {
         expect(wanted(at(xp, bank), new Map())).toBeGreaterThanOrEqual(cast);
     });
 
-    test('a few casts after the visit a restart goes on without another', async () => {
+    /**
+     * Processes on a Guild shelf that holds `shelf` Laws and gets `back` between two of them. A run of the leg casts what is
+     * held down to the 2 its plan cannot begin a trip with, for 7,000 XP each.
+     */
+    const played = async (laws: number, shelf: number, back = 0, processes = 1) => {
         const leg = def.legs[legNo('herblore-99')]!;
         const prep = leg.prep!.filter(p => p.name === 'herblore-laws');
-        const ran = async (gone: number) =>
-            (
-                await route(
-                    [{ ...bare(leg), prep }],
-                    withRunes(start, 'Law rune', wanted(start, new Map()) - gone),
-                    (name, a) => ({
-                        account:
-                            name === 'herblore-laws'
-                                ? withRunes(a, 'Law rune', wanted(a, new Map()))
-                                : withXp(a, { Herblore: MAX_XP }),
+        const from = withXp(start, { Herblore: 352_721 });
+        const asked: number[] = [];
+        const r = route([{ ...bare(leg), prep }], withRunes(from, 'Law rune', laws), (name, a) => {
+            const held = runesOf(a, 'Law rune');
+            if (name === 'herblore-laws') {
+                const lacks = wanted(a, new Map()) - held;
+                asked.push(lacks);
+                const got = Math.min(Math.floor(shelf), lacks);
+                shelf -= got;
+                return {
+                    account: withRunes(a, 'Law rune', held + got),
+                    ...(got && { bought: { 'law rune': got } }),
+                    ...(got < lacks && {
+                        soldOut: [{ shop: 'Magic Store owner', item: 'Law rune', short: lacks - got, each: 300 }],
                     }),
-                ).process()
-            ).ran;
-        expect(await ran(HERBLORE_CASTS)).toEqual(['herblore-99']);
-        expect(await ran(HERBLORE_CASTS + 1)).toEqual(['herblore-laws', 'herblore-99']);
+                };
+            }
+            const xp = Math.min(MAX_XP, xpOf(a, 'Herblore') + (held - 2) * 7_000);
+            const after = withRunes(withXp(a, { Herblore: xp }), 'Law rune', 2);
+            return xp === MAX_XP
+                ? { account: after }
+                : { account: after, status: 'failed', code: 'plan-requires', deadEnd: 'no-laws' };
+        });
+        const ran: string[][] = [];
+        const ends: string[] = [];
+        for (let i = 0; i < processes && ends.at(-1) !== 'complete'; i++) {
+            const { ran: legs, result } = await r.process();
+            ran.push(legs.map(l => l.replace('herblore-', '')));
+            ends.push(result.stop.kind);
+            shelf += back;
+        }
+        return { ran, ends, asked, xp: xpOf(r.at.account, 'Herblore') };
+    };
+
+    test.each([80, 20])('a bare shelf: %i Laws are cast first, and then the leg waits for more', async laws => {
+        const r = await played(laws, 0, 0, 3);
+        expect(r.ran).toEqual([['99'], ['laws'], ['laws']]);
+        expect(r.ends.slice(1)).toEqual(['restock', 'restock']);
+        expect(r.xp).toBe(352_721 + (laws - 2) * 7_000);
+    });
+    test('a bare shelf and 2 Laws: the leg waits, and plays on as soon as a round is there', async () => {
+        const none = await played(2, 0, 0, 2);
+        expect(none.ran).toEqual([['laws'], ['laws']]);
+        expect(none.ends).toEqual(['restock', 'restock']);
+        const some = await played(2, 0, 7.5, 2);
+        expect(some.ran).toEqual([['laws'], ['laws', '99']]);
+    });
+    test('a restart in the middle goes straight on, whatever the shelf had', async () => {
+        for (const laws of [80, 20, 7]) expect((await played(laws, 0)).ran).toEqual([['99']]);
+        expect((await played(6, 1_000)).ran).toEqual([['laws', '99']]);
+    });
+    test('a full shelf: one visit, which asks for all the rest takes', async () => {
+        const r = await played(80, 1_000, 0, 5);
+        expect(r.ran.flat()).toEqual(['99', 'laws', '99']);
+        expect(r.ends.at(-1)).toBe('complete');
+    });
+    test('a shelf at a trickle ends at Herblore 99 with no failure on record', async () => {
+        const r = await played(80, 0, 15, 20);
+        expect(r.ends.at(-1)).toBe('complete');
+        expect(r.ends.slice(1, -1).every(e => e === 'restock' || e === 'failed')).toBe(true);
     });
 });
 

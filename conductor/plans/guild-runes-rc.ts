@@ -16,9 +16,10 @@ import {
 
 /** Herblore XP the banked leaves do not brew: goutweed still to steal. */
 export const toSteal = (v: PlanView) => (herbloreDone(v) ? 0 : Math.max(0, MAX_XP - xpInHand(v)));
-/** Laws over what the trips take. Of them HERBLORE_CASTS may be gone before a restart goes to the Guild for more. */
+/** Laws over what the trips take. */
 const HERBLORE_SPARE = 10;
-export const HERBLORE_CASTS = 6;
+/** The least the plan begins a trip with (3), and what a storeroom trip casts (4). */
+const A_ROUND = 7;
 /**
  * XP of goutweed a Law rune steals: 56 went on the 439,000 XP of the runs below. Without Snape grass a trip's herbs pay less
  * (126 went on 504,000 XP: lonetree, 2026-12-24).
@@ -40,6 +41,12 @@ export const herbloreLaws = (v: PlanView) =>
           Math.ceil(toSteal(v) / (noGrass(v) ? STOLEN_PER_LAW_GRASSLESS : STOLEN_PER_LAW)) +
           LAWS_PER_TRIP * Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / BREWED_PER_TRIP) +
           Math.max(0, owned(v, 'Dwarf weed') - owned(v, 'Wine of zamorak'));
+/**
+ * Low enough to go to the Guild, which then sells the full number. With more the trips go on, as a visit later costs the same
+ * walk as one now, and the shelf may be bare: 80 Laws in hand take Herblore from 84 to about 95.
+ */
+export const herbloreLawsLow = (v: PlanView) =>
+    owned(v, 'Law rune') < Math.min(A_ROUND, herbloreLaws(v) - HERBLORE_SPARE);
 
 // Bought in this order, the Law runes last: coins that run short leave only Law runes unbought.
 export const RC_VISIT = {
