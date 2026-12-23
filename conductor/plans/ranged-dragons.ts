@@ -6,7 +6,7 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
-import { exact, arrowsFor, BOW, toKeep } from '@conductor/lib/intents';
+import { exact, arrowsFor, BOW, toKeep, toTake } from '@conductor/lib/intents';
 import { inCombat } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
@@ -22,7 +22,9 @@ const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.sta
 const OAK = exact('Oak shortbow', 'the best bow Lowe sells for so little');
 const FOOD_MIN = 8;
 const MIN_ARROWS = 50;
-const arrowsHeld = (v: PlanView) => v.held(arrowsFor(v));
+/** What the bow held shoots: a better one may be banked. */
+const arrows = (v: PlanView) => arrowsFor({ ...v, bank: () => 0 });
+const arrowsHeld = (v: PlanView) => v.held(arrows(v));
 const ready = (v: PlanView) => below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0 && v.level('Ranged') < 99;
 const bowHeld = (v: PlanView) => v.held(BOW) > 0;
 
@@ -56,7 +58,7 @@ export default definePlan({
         { item: 'Coins', count: 3700 },
         { item: fishPattern(), label: 'fish', count: FOOD_MIN },
     ],
-    needsUnless: v => arrowsHeld(v) > 0,
+    needsUnless: v => arrowsHeld(v) >= MIN_ARROWS,
     until: v => v.level('Ranged') >= 99,
     phases: [
         phase(
@@ -79,7 +81,12 @@ export default definePlan({
                 // whichever bows and arrows the bank has; with none, Lowe's sells an Oak shortbow and Iron arrows
                 optionalItems: ['Dusty key'],
                 when: v =>
-                    !below(v) && (foodN(v) < FOOD_MIN || arrowsHeld(v) < MIN_ARROWS || !bowHeld(v)) && !fetchedLast(v),
+                    !below(v) &&
+                    (foodN(v) < FOOD_MIN ||
+                        arrowsHeld(v) < MIN_ARROWS ||
+                        !bowHeld(v) ||
+                        toTake(BOW, v) !== undefined) &&
+                    !fetchedLast(v),
             },
         ),
         // A bow and arrows only when the bank had none: the errand comes first so the fights name what it buys.
@@ -138,7 +145,7 @@ export default definePlan({
         phase(
             combat,
             v => {
-                const ammo = toKeep(arrowsFor(v), v);
+                const ammo = toKeep(arrows(v), v);
                 return { ...dragons, weapon: toKeep(BOW, v), ammo, loot: ammo ? [ammo] : [] };
             },
             {
@@ -146,7 +153,8 @@ export default definePlan({
                 when: v => ready(v) && bowHeld(v) && arrowsHeld(v) > 0,
                 until: v => v.level('Ranged') >= 99,
                 onFail: 'retry',
-                maxFails: 10,
+                // a kind of arrow gone, or the food, fails a fight
+                maxFails: 60,
             },
         ),
         phase(

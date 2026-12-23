@@ -25,7 +25,7 @@ export const STALL_FOOD = exact(
     "what the Ardougne baker's stall gives",
 );
 export const MAGIC_SHORTBOW = exact('Magic shortbow', 'ranged-bow makes it, before the Ranged level that draws it');
-export const STARTER_BOW = exact('Shortbow', 'Lowe sells it for the first Ranged levels, and the ghasts below 50');
+export const STARTER_BOW = exact('Shortbow', 'Lowe sells it for the first Ranged levels');
 export const IRON_ARROW = exact('Iron arrow', 'the best a Shortbow shoots, bought from Lowe');
 export const STEEL_ARROW = exact('Steel arrow', 'fletched and bought for the Magic shortbow: the best Lowe has cheap');
 export const MITHRIL_ARROW = exact('Mithril arrow', "fletched from Hickton's arrowtips");

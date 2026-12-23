@@ -1,5 +1,6 @@
 // A plan asks for what it needs ("the best axe", lib/intents.ts). One that wants a single item of a kind wraps its name in
-// `exact(item, reason)`; this test finds the names that do not. The plans off the Iron Man route that still name items
+// `exact(item, reason)`; this test finds the names that do not, where they are written as a string of their own (not in a
+// pattern or as an object's key). The plans off the Iron Man route that still name items
 // are in fixtures/named-tiers.json, a list that only gets shorter: `UPDATE_NAMED_TIERS=1 bun test
 // conductor/test/named-tiers.test.ts` takes out what is gone and adds nothing.
 import { describe, expect, test } from 'bun:test';

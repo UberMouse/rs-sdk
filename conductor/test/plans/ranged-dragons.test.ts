@@ -13,10 +13,20 @@ interface Held {
     runs?: Record<string, number>;
     free?: number;
     last?: string;
+    banked?: Record<string, number>;
     /** The bows in `items` are unstrung: no Wield option. */
     unstrung?: boolean;
 }
-const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last, unstrung }: Held): PlanView => {
+const view = ({
+    items = {},
+    ranged = 80,
+    z = 9768,
+    runs = {},
+    free = 10,
+    last,
+    unstrung,
+    banked = {},
+}: Held): PlanView => {
     const state = {
         player: { worldX: 2898, worldZ: z, combat: { inCombat: false } },
         equipment: [],
@@ -33,7 +43,8 @@ const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last, u
         state,
         inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item, able)),
         held: (item: ItemSpec) => heldCount(state as unknown as BotWorldState, pattern(item, able)),
-        bank: () => 0,
+        bank: (item: ItemSpec) =>
+            Object.entries(banked).reduce((n, [name, c]) => n + (pattern(item, able).test(name) ? c : 0), 0),
         runs: (name: string) => runs[name] ?? 0,
         free,
         last: last ? { phase: last, status: 'done', reason: '' } : null,
@@ -119,6 +130,14 @@ describe('ranged-dragons: what applies', () => {
         expect(phaseNames(view({ ...top, runs: { restock: 4 }, last: 'fight' }))).toContain('restock');
         expect(phaseNames(view({ ...top, runs: { restock: 4 }, last: 'restock' }))).not.toContain('restock');
         expect(phaseNames(view({ ...top, runs: { restock: 4, lowes: 1 }, last: 'lowes' }))).not.toContain('restock');
+    });
+
+    test('a better bow in the bank is fetched from the surface, and changes no fight before', () => {
+        const items = { ...FOOD, Shortbow: 1, 'Iron arrow': 300, 'Steel arrow': 300 };
+        const banked = { 'Magic shortbow': 1 };
+        expect(shoots(view({ items, banked }))).toEqual(['Shortbow', 'Iron arrow']);
+        expect(phaseNames(view({ items, banked, z: 3370 }))).toContain('restock');
+        expect(phaseNames(view({ items, banked, z: 3370, ranged: 49 }))).not.toContain('restock');
     });
 
     test('at Ranged 99 no fight applies', () => {
