@@ -10,7 +10,7 @@ import {
     type InventoryItem,
     type NearbyNpc,
 } from '../../sdk/types';
-import { attack, OTHERS_FIGHT } from '../actions/attack';
+import { attack, COMBAT_LOCK_TICKS, OTHERS_FIGHT } from '../actions/attack';
 import { drop } from '../actions/drop';
 import { equip } from '../actions/equip';
 import { interactItem, interactLoc, interactNpc, sendUseOnNpc } from '../actions/interact';
@@ -161,7 +161,7 @@ export interface GhastMemory {
     fight: { index: number; x: number; z: number; hit: boolean; boosted: boolean } | null;
     refilling: boolean;
     skip: Record<number, number>;
-    /** Ghasts another player is fighting: skipped even while they target a player. */
+    /** Ghasts that are not the bot's to fight, another player's: skipped even while they target a player. */
     taken: Record<number, number>;
     /** The latest refused use of the pouch or attack since one worked, for the no-ghast failure. */
     lastRefusal: string | null;
@@ -642,7 +642,12 @@ function* engageStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
             ctx.memory.taken[npc.index] = ctx.state().tick + SKIP_TICKS;
             return;
         }
-        ctx.memory.skip[npc.index] = ctx.state().tick + (r.reason === 'under-attack' ? 2 : SKIP_TICKS);
+        // Not the one fighting the bot, so if it targets a player it is another's: left alone while the lock may last, for
+        // the bot's own, which this refusal says nothing against.
+        const underAttack = r.reason === 'under-attack';
+        const now = byIndex(ctx.state(), npc.index) ?? npc;
+        if (underAttack && attacksPlayer(now)) ctx.memory.taken[npc.index] = ctx.state().tick + COMBAT_LOCK_TICKS;
+        else ctx.memory.skip[npc.index] = ctx.state().tick + (underAttack ? 2 : SKIP_TICKS);
         yield* log(`attack failed: ${r.message}`);
         return ENGAGE_FAILS.miss(ctx, r.message);
     }

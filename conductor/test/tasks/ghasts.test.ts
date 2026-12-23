@@ -46,6 +46,10 @@ interface SwampSpec {
     refused?: (n: number) => boolean;
     /** Every attack on this ghast is refused: it is another player's fight. */
     othersGhast?: number;
+    /** What the server says to that: "Someone else is fighting that." unless given. */
+    othersSay?: string;
+    /** Another player's visible ghast (index 9), beside the bot from when its Steel arrows are gone. */
+    othersComes?: boolean;
     /** A drop, a style change, a fill or a walk the server ignores. */
     ignore?: ('drop' | 'style' | 'fill' | 'walk')[];
     /** A level-up dialog opens on this tick and stays until clicked through. */
@@ -243,7 +247,10 @@ function swamp(spec: SwampSpec = {}) {
         }
         if (a.type === 'interactNpc') {
             sim.attacks.push({ tick: now, index: a.npcIndex });
-            if (a.npcIndex === spec.othersGhast) return void sim.messages.push('Someone else is fighting that.');
+            if (a.npcIndex === spec.othersGhast) {
+                sim.target = null;
+                return void sim.messages.push(spec.othersSay ?? 'Someone else is fighting that.');
+            }
             if (spec.refuseAttack && refused(sim.attacks.length - 1)) return void sim.messages.push(spec.refuseAttack);
             sim.target = a.npcIndex;
         }
@@ -297,6 +304,8 @@ function swamp(spec: SwampSpec = {}) {
     const step = () => {
         if (spec.hurt && now === spec.hurt.from) sim.hp = spec.hurt.hp;
         if (spec.arrowsGone) sim.ground = sim.ground.filter(g => g.name !== 'Steel arrow');
+        if (spec.othersComes && sim.bow && sim.quiver === 0 && !sim.ghasts.some(g => g.index === 9))
+            sim.ghasts.unshift({ ...ghast(9, HERE.x + 1, HERE.z, true), attacking: true });
         const fought = sim.ghasts.find(g => g.index === sim.target);
         if (sim.target !== null && !fought) sim.target = null;
         const shoots = spec.arrows !== undefined;
@@ -319,7 +328,7 @@ function swamp(spec: SwampSpec = {}) {
             sim.target = null;
         } else if (shoots && now % 4 === 0) {
             // The ghast's hit turns the bot to face it again (auto-retaliate).
-            sim.target = sim.ghasts.find(g => g.visible)?.index ?? null;
+            sim.target = sim.ghasts.find(g => g.visible && g.index !== spec.othersGhast)?.index ?? null;
         }
         for (const a of queue.splice(0)) apply(a);
         for (let i = 0; i < 2 && sim.walk; i++) {
@@ -764,6 +773,19 @@ describe('ghasts: the last arrow shot with the ghast still on the bot, in a plan
         expect(sim.kills).toBe(1);
         // one reveal: it is the ghast it left, not a new one
         expect(sim.uses).toHaveLength(1);
+    });
+
+    test("another player's visible ghast nearer than its own is clicked once, then its own is killed", async () => {
+        const { runs, sim } = await played({
+            iron: 100,
+            ghasts: [ghast(1, HERE.x + 3, HERE.z)],
+            othersComes: true,
+            othersGhast: 9,
+            othersSay: "I'm already under attack!",
+        });
+        expect(runs[1]).toMatchObject({ phase: 'iron' });
+        expect(sim.attacks.map(a => a.index).slice(0, 3)).toEqual([1, 9, 1]);
+        expect(sim.kills).toBe(1);
     });
 
     test('with no other kind the bot leaves at once', async () => {
