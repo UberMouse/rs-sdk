@@ -71,6 +71,8 @@ export interface RunPlanOptions {
     pace?: PaceStore;
     /** The players in the areas the world feed counts, on a server that has one. */
     crowds?: CrowdFeed;
+    /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
+    purse?: PlanView['purse'];
     /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
     shelves?: ShelfMemory;
     /** The thefts the process knows of (theft-memory.ts), read the same way. */

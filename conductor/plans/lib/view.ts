@@ -84,6 +84,8 @@ export const nearLoc = (v: PlanView, re: RegExp) => v.state.nearbyLocs.some(l =>
 
 /** The Karamja surface, which only the ferry leaves eastward of: no walk or bank trip starts from it. */
 export const onKaramja = (v: PlanView): boolean => px(v) >= 2720 && px(v) <= 2970 && pz(v) >= 2870 && pz(v) < 3200;
+/** The Karamja ferry one way, to Port Sarim or from it. */
+export const FARE = 30;
 
 /** An NPC whose name `re` matches is in a fight within `reach` tiles that is not another listed player's. */
 export const fightsBot = (v: PlanView, re: RegExp, reach = 8) =>

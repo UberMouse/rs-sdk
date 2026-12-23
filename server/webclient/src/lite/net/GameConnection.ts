@@ -49,6 +49,8 @@ export interface ConnectOptions {
     rsaExponent?: string;
     /** Reconnect after a dropped socket (opcode 18 instead of 16). */
     reconnect?: boolean;
+    /** Called right before the first byte of the login: from there on the server may count it as one. */
+    onLogin?(): void;
 }
 
 export class LoginError extends Error {
@@ -126,6 +128,7 @@ export class GameConnection {
             out.pos = 0;
             out.p1(14);
             out.p1(loginServer);
+            opts.onLogin?.();
             stream.write(out.data, 2);
 
             // Engine sends 8 ignored bytes before the status byte.
