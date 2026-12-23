@@ -6,6 +6,7 @@ import { BotStateCollector } from '#/bot/StateCollector.js';
 import type { BotAction } from '#/bot/types.js';
 import Packet from '#/io/Packet.js';
 
+import { captureBaseInterfaces } from './interfaces.js';
 import { LiteClient } from './LiteClient.js';
 import { PRAYER_PAIR_HOLD_MS, PrayerPairHold } from './prayer-pair.js';
 
@@ -82,6 +83,7 @@ function flickMessages(pairPrayers?: boolean): number[] {
         }
         out.pos = 0;
     };
+    captureBaseInterfaces();
     const client = new LiteClient({ connection: { out, flush, isClosed: false } as never, locIndex: {} as never, username: 'pair', password: 'x', pairPrayers });
     try {
         for (let click = 0; click < 2; click++) {
