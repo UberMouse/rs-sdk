@@ -1,7 +1,7 @@
 // The goutweed-potions plan's choice of leg from what the bank, the pack and the position hold.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import type { TaskResult } from '../../lib/task';
+import type { EndedRun, TaskResult } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import plan, { midTrip, xpInHand } from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
@@ -321,6 +321,23 @@ describe('goutweed-potions: trips', () => {
             'stash',
         );
         expect(next(view({ at, held: { Herb: 22 }, last: { phase: 'exchange' } }))).toBe('stash');
+    });
+
+    test('goes for wine no more in a run on which other players got it on two trips', () => {
+        const bank = { ...SUPPLIES, 'Dwarf weed': 15 };
+        const trip = {
+            level: 72,
+            bank,
+            held: { 'Law rune': 10, 'Water rune': 2 },
+            last: { phase: 'wine', status: 'failed' },
+        };
+        expect(next(view({ ...trip, counted: { outraced: 1 } }))).toBe('wine');
+        expect(next(view({ ...trip, counted: { outraced: 2 } }))).not.toBe('wine');
+        expect(next(view({ level: 72, bank, counted: { outraced: 1 } }))).toBe('wine-kit');
+        expect(next(view({ level: 72, bank, counted: { outraced: 2 } }))).not.toBe('wine-kit');
+        const counts = plan.phases.find(p => p.name === 'wine')!.counts!;
+        expect(counts({ code: 'outraced' } as EndedRun, view())).toEqual(['outraced']);
+        expect(counts({ code: 'attacked' } as EndedRun, view())).toEqual([]);
     });
 
     test('camps the Chaos Temple for wine at 15 dwarf weed short, from level 72', () => {

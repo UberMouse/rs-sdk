@@ -2,18 +2,19 @@
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
 import type { CastRule } from '../../actions/context';
-import { FOODS } from '../../lib/food';
+import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
-import { poisonPin } from '../../lib/poison';
+import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
+    bankHasFood,
     bestSpot,
     AMULET,
     CLIMBING_BOOTS,
@@ -67,6 +68,9 @@ import chaeldar, { spec as chaeldarSpec } from '../../plans/slayer-chaeldar';
 import { withIntents } from '../stock';
 
 const FISH = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
+/** The food of a restock's withdrawals: one entry, the best banked first, up to `count` in the pack. */
+const isFood = (w: object): w is { fill: unknown; count: number } => 'fill' in w;
+const foodCount = (withdraw: unknown) => (withdraw as object[]).find(isFood)!.count;
 interface Opts {
     /** undefined: not known yet; null: no task; else the task as the game words it. */
     task?: string | null;
@@ -547,6 +551,16 @@ describe('kebabs at a spot they are not food enough for: the food count', () => 
         );
     });
 
+    test("Death Plateau's Trout are no food while it is not done, other banked fish are", () => {
+        for (const [bankItems, noDeath, food] of [
+            [{ Trout: 10 }, true, false],
+            [{ Trout: 11 }, true, true],
+            [{ Tuna: 10 }, true, true],
+            [{ Trout: 10 }, false, true],
+        ] as [Record<string, number>, boolean, boolean][])
+            expect(bankHasFood(view({ fish: 0, bankFish: 0, bankItems, noDeath }))).toBe(food);
+    });
+
     test('where kebabs are food enough, and with fish alone, the count is as before', () => {
         expect(demonFightSpent(kebabStockView(0, 15, 0, 99, atDemons))).toBe(false);
         expect(chosen(chaeldar, kebabStockView(0, 20, 0, 99, atDemons))).toBe('fight-sparse');
@@ -673,7 +687,7 @@ const restockParams = (o: Opts) => paramsOf(chaeldar, view({ ...GOBLINS, fish: 2
 
 type Withdraw = { item: string; count: number; upTo: boolean; fillTo: { items: string[]; count: number } };
 
-const fish = (o: Opts) => (restockParams(o).withdraw as Withdraw[]).find(w => w.item === 'Shark')!.fillTo.count;
+const fish = (o: Opts) => foodCount(restockParams(o).withdraw);
 
 describe('teleport runes: carried through the restock, cast on the walks back', () => {
     const RUNES = TELEPORT_RUNES.map(r => [r.item, r.count] as const);
@@ -690,7 +704,7 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
         // No potion is known to be banked: the food is next.
-        expect(withdraw[RUNES.length]?.item).toBe(FOODS[0]!);
+        expect(withdraw[RUNES.length] as unknown).toEqual({ fill: foodOf(), count: expect.any(Number) });
     });
 
     test('the restock walk to its bank may cast a teleport', () => {
@@ -823,7 +837,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(chosen(vannaka, view({ ...banshees, ...at }))).toBe('gear-buy');
         expect(paramsOf(vannaka, view({ ...banshees, ...at }))).toMatchObject({
             npc: 'Vannaka',
-            buy: [{ item: 'Earmuffs', count: 1, maxUnitPrice: EARMUFFS.cost }],
+            buy: [{ item: 'Earmuffs', count: 1, maxUnitPrice: EARMUFFS.atEmpty! }],
         });
         const poor = view({ ...banshees, ...at, coins: 10, bankCoins: 5000 });
         expect(chosen(vannaka, poor)).toBe('gear-coins');
@@ -847,8 +861,25 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(params.depositAllExcept).toEqual(expect.arrayContaining(['Coins', 'Earmuffs']));
         expect(params.depositAllExcept).not.toContain('Elemental shield');
         expect(params.depositAllExcept).not.toContain('Grimy guam');
-        expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.cost - 10 }]);
+        // the last on the shelf costs more
+        expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.atEmpty! - 10 }]);
+        const known = (bankCoins: number | undefined, coins = 10) =>
+            (paramsOf(vannaka, view({ ...banshees, at: [3094, 3492], level: 0, coins, bankCoins })) as typeof params)
+                .withdraw[0]!.count;
+        expect([known(195), known(191)]).toEqual([195, 191]);
         expect(p.keeps).toEqual(params.depositAllExcept);
+    });
+
+    test('a refused purchase on the full-shelf price goes back for the rest before the task is given away', () => {
+        const at = { ...banshees, at: [3094, 3492] as [number, number], level: 0, bankCoins: 5000 };
+        // the coins in the pack do until a purchase has failed
+        expect(chosen(vannaka, view({ ...at, coins: EARMUFFS.cost }))).not.toBe('gear-coins');
+        const refused = view({ ...at, coins: EARMUFFS.cost, counts: { 'buyFailed:0': 1, 'unsold:0': 1 } });
+        expect(chosen(vannaka, refused)).toBe('gear-coins');
+        expect(paramsOf(vannaka, refused)).toMatchObject({ withdraw: [{ item: 'Coins', count: 9 }] });
+        // the bank has no more: the pack's coins try again
+        const poor = view({ ...at, bankCoins: 0, coins: EARMUFFS.cost, counts: { 'unsold:0': 1 } });
+        expect(chosen(vannaka, poor)).not.toBe('gear-coins');
     });
 
     test('a failed coins errand rerolls a task that can be, and is tried again for one that cannot', () => {
@@ -1155,9 +1186,7 @@ describe('Taverley: the Dusty key', () => {
     test('the fish take leaves a slot for the banked key, and none when the key is held or the bank has none', () => {
         const pack = ['Coins', 'Dramen staff', 'Enchanted gem', 'Dragonfire shield'];
         const take = (o: Opts) =>
-            (paramsOf(vannaka, view({ ...task, fish: 2, bankFish: 40, pack, ...o })).withdraw as Withdraw[]).find(
-                w => w.item === 'Lobster',
-            )!.fillTo.count;
+            foodCount(paramsOf(vannaka, view({ ...task, fish: 2, bankFish: 40, pack, ...o })).withdraw);
         // 28 slots, the four kept items, the key and the two reserved: 21 fish; the take is otherwise 24.
         expect(take({ bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(21);
         expect(take({ bankItems: { Lobster: 40 } })).toBe(24);
@@ -1705,7 +1734,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
                 };
                 // A potion is listed twice: once for the part-used vial, then to fill.
                 const of = (item: string) => Math.max(0, ...withdraw.filter(w => w.item === item).map(w => w.count));
-                return { fish: of('Shark'), strength: of('Super strength(3)'), attack: of('Super attack(3)') };
+                return { fish: foodCount(withdraw), strength: of('Super strength(3)'), attack: of('Super attack(3)') };
             };
             const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k));
             const loads = [0, 6, 11, 13, 16].map(n => taken(kit.slice(0, n)));
@@ -1843,11 +1872,9 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         });
         // The state's pack is what the slot count reads: shield, staff, gem and coins are four of its items.
         expect(chosen(chaeldar, noAxe)).toBe('restock');
-        const swordfish = (paramsOf(chaeldar, noAxe).withdraw as { item: string; count: number }[]).find(
-            w => w.item === 'Swordfish',
-        )!;
+        const fishTaken = foodCount(paramsOf(chaeldar, noAxe).withdraw);
         // 28 slots less the four held, the axe and the two reserved ones.
-        expect(swordfish.count).toBe(21);
+        expect(fishTaken).toBe(21);
     });
 
     test('the fish leave a slot for the axe too when the pack also holds the teleport runes', () => {
@@ -1859,11 +1886,9 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             bankItems: { 'Steel axe': 1 },
         });
         expect(chosen(chaeldar, withRunes)).toBe('restock');
-        const swordfish = (paramsOf(chaeldar, withRunes).withdraw as { item: string; count: number }[]).find(
-            w => w.item === 'Swordfish',
-        )!;
+        const fishTaken = foodCount(paramsOf(chaeldar, withRunes).withdraw);
         // 28 slots less the nine held (shield, staff, gem, coins, five runes), the axe and the two reserved ones.
-        expect(swordfish.count).toBe(16);
+        expect(fishTaken).toBe(16);
     });
 
     test('the entry coins are the fee and both fares, and the axe is any of the bank axes', () => {
@@ -3294,8 +3319,8 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             expect(params.withdraw).toContainEqual(expect.objectContaining({ item: 'Antipoison(3)' }));
             expect(params.depositAllExcept).not.toContain('Herb');
             // the vials come before the food, which takes what they leave
-            const items = (params.withdraw as { item: string }[]).map(w => w.item);
-            expect(items.indexOf('Antipoison(3)')).toBeLessThan(items.indexOf('Tuna'));
+            const withdraw = params.withdraw as { item?: string }[];
+            expect(withdraw.findIndex(w => w.item === 'Antipoison(3)')).toBeLessThan(withdraw.findIndex(isFood));
         });
 
         test('once they are held the bot goes on', () => {
@@ -3723,11 +3748,9 @@ describe('setting out with the fish the kills eat', () => {
     );
 });
 
-/** The fish of `kind` a restock in that state takes up to. */
-const taken = (o: Opts, kind = 'Lobster') =>
-    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw.find(
-        w => w.item === kind,
-    )!.fillTo.count;
+/** The food a restock in that state takes up to. */
+const taken = (o: Opts) =>
+    foodCount((phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw);
 
 describe("a flicked trip takes the food its kills can cost, not the spot's full amount", () => {
     const hounds = {
@@ -3766,10 +3789,10 @@ describe("a flicked trip takes the food its kills can cost, not the spot's full 
     });
     test('weaker food takes more of it', () => {
         // 4 Trout (28) + 120 = 148 HP.
-        expect(taken({ ...hounds, bankItems: { Trout: 200 } }, 'Trout')).toBe(22);
+        expect(taken({ ...hounds, bankItems: { Trout: 200 } })).toBe(22);
     });
     test('never fewer than a trip is begun with', () => {
-        expect(taken({ ...hounds, bankItems: { Shark: 200 } }, 'Shark')).toBe(10);
+        expect(taken({ ...hounds, bankItems: { Shark: 200 } })).toBe(10);
     });
     test.each([
         ['unflicked: under the Prayer level', { prayer: { points: 30, level: 40 } }],
@@ -4069,7 +4092,7 @@ describe('with one of the two boosts missing, the other is used', () => {
             const { withdraw } = paramsOf(chaeldar, view({ ...low, pack: kit.slice(0, 6), bankItems })) as {
                 withdraw: { item: string; count: number }[];
             };
-            return withdraw.find(w => w.item === 'Shark')!.count;
+            return foodCount(withdraw);
         };
         expect(fishWith(0)).toBe(fishWith(5) + 2);
     });
@@ -4123,7 +4146,9 @@ describe('a gear purchase', () => {
         const v = view({ ...owner, task: 'Banshees' });
         for (const name of ['gear-buy', 'gear-coins']) {
             const p = phaseOf(vannaka, name);
-            expect(p.counts!(ended('failed'), v)).toEqual(['buyFailed:0']);
+            expect(p.counts!(ended('failed'), v)).toEqual(
+                name === 'gear-buy' ? ['buyFailed:0', 'unsold:0'] : ['buyFailed:0'],
+            );
             expect(p.counts!(ended('done'), v)).toEqual([]);
             expect(p.maxFails).toBeGreaterThan(2);
         }
@@ -4354,6 +4379,70 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         // 80 asked for, 32 left: 48 HP, four Lobsters.
         expect(taken({ ...trip, hp: [32, 99] }) - taken(trip)).toBe(4);
         expect(taken({ ...trip, hp: [85, 99] })).toBe(taken(trip));
+    });
+
+    describe('poisoned on leaving Falador with just the fish the fight is left at (c6fresh1, 2026-12-23)', () => {
+        const least = { ...trip, at: [2946, 3368] as [number, number], fish: 4 };
+        test('with no cure the pack is topped up first, by what the poison takes and more, and once', () => {
+            expect(chosen(chaeldar, view(least))).toBe('fight-sparse');
+            const v = stung(view(least));
+            expect(chosen(chaeldar, v)).toBe('topup');
+            // 40 HP on the walk are four Lobsters
+            const take = foodCount(paramsOf(chaeldar, v).withdraw);
+            expect(take).toBeGreaterThanOrEqual(4 + 4);
+            for (let n = 4; n <= take; n++)
+                expect(chosen(chaeldar, stung(view({ ...least, fish: n }))), `${n} fish`).toBe(
+                    n < 4 + 4 ? 'topup' : 'fight-sparse',
+                );
+            // the poison of the message at tick 1 has worn off
+            const later = { ...v, state: { ...v.state, tick: 2 + POISON_LASTS_TICKS } } as PlanView;
+            expect(chosen(chaeldar, later)).toBe('fight-sparse');
+        });
+        test('the near death at Slayer 91: 9 fish at 52 HP and a crowded pack go up to all it takes, a cure is brewed first', () => {
+            const kit = [
+                'Leaf-bladed spear',
+                'Bronze axe',
+                'Super strength(1)',
+                'Super strength(3)',
+                'Super attack(1)',
+            ];
+            const recorded = {
+                ...least,
+                kills: 73,
+                hp: [52, 99] as [number, number],
+                fish: 0,
+                coins: 15_954,
+                bankItems: { Trout: 26, Kebab: 56, Marrentill: 86 },
+                worn: ['Amulet of power', 'Dragon dagger', 'Mirror shield', 'Climbing boots'],
+                pack: [
+                    ...TELEPORT_RUNES.map(({ item, count }): [string, number] => [item, count]),
+                    ...kit,
+                    'Super attack(3)',
+                    'Dramen staff',
+                    ...Array<string>(2).fill('Rune longsword'),
+                    ...Array<string>(6).fill('Salmon'),
+                    ...Array<string>(3).fill('Trout'),
+                ],
+            };
+            const v = stung(view(recorded));
+            expect(chosen(chaeldar, v)).toBe('topup');
+            expect(foodCount(paramsOf(chaeldar, v).withdraw)).toBeGreaterThan(9);
+            const brew = { ...recorded.bankItems, 'Irit leaf': 3, 'Vial of water': 5, 'Unicorn horn dust': 2 };
+            expect(chosen(chaeldar, stung(view({ ...recorded, levels: { Herblore: 80 }, bankItems: brew })))).toBe(
+                'potion-kit',
+            );
+        });
+        test('a cure in the pack is drunk, and in the dungeon or with an empty bank no trip is made', () => {
+            expect(chosen(chaeldar, stung(view({ ...least, pack: ['Antipoison(3)'] })))).toBe('antidote');
+            for (const o of [{ at: GATE }, { bankFish: 0, bankItems: {} }])
+                expect(chosen(chaeldar, stung(view({ ...least, ...o })))).not.toBe('topup');
+        });
+        test('however crowded the pack, a trip is made only for fish it has the slots for', () => {
+            for (let kit = 0; kit < 24; kit++) {
+                const v = stung(view({ ...least, pack: Array<string>(kit).fill('Mirror shield') }));
+                expect(chosen(chaeldar, v) === 'topup', `${28 - kit} slots`).toBe(28 - kit > 4);
+            }
+        });
     });
 
     test('too hurt and too short of fish for it, the bot turns back at the gate', () => {

@@ -2,7 +2,7 @@ import { z } from 'zod/v4';
 import { type BotWorldState, type GroundItem, PRAYER_LEVELS } from '../../sdk/types';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import { castWhenFree, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
+import { castWhenFree, missingRunes, staffSupplies, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, ticks, wait } from '../core/op';
 import {
@@ -13,7 +13,7 @@ import {
     prayerFlickGuard,
     withRetake,
 } from '../lib/prayer-flick';
-import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
+import { areaWatchReport, type AreaWatch, newAreaWatch, orOthers, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { mayTake, takeRefusal } from '../lib/ground-owner';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -30,6 +30,12 @@ const NO_PRAYER = 'With `protect`: no prayer points left, or the Prayer level is
 export const PROTECT_REACH = 6;
 /** Ticks to wait for a spawn to reappear before looking again. */
 const WAIT_TICKS = 5;
+/** More Law runes lost than wines (say) got that end a `telegrab` run: the server takes the runes before it looks whether the item is still there (telegrab.rs2). */
+export const LOST_CASTS_LIMIT = 3;
+/** A player this close to the item takes it by hand before a cast lands (3 ticks after the server reads it)... */
+const RIVAL_TILES = 1;
+/** ...so it is left to them this long first; one still lying there then is one they are not after. */
+export const RIVAL_TICKS = 3;
 /** The longest wait the param allows: 300 s. */
 const MAX_WAIT_TICKS = 750;
 /** The wait when the param is left out: 90 s. */
@@ -123,7 +129,7 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            "Cast Telekinetic Grab on each item instead of taking it, for one whose take is punished (the Chaos Temple's Wine of zamorak). A blocked-tile item refused from where the bot stands (no line to it) is tried again from beside its tile. Costs a Law and an Air rune a cast (a worn staff of air supplies the Air) and needs Magic 33, neither checked at the start; a refused cast counts as a failed pickup.",
+            "Cast Telekinetic Grab on each item instead of taking it, for one whose take is punished (the Chaos Temple's Wine of zamorak). A blocked-tile item refused from where the bot stands (no line to it) is tried again from beside its tile. Costs a Law and an Air rune a cast (a worn staff of air supplies the Air) and needs Magic 33, neither checked at the start; a refused cast counts as a failed pickup. A cast that comes too late costs its runes too: the run ends `outraced` once ${LOST_CASTS_LIMIT} more were lost than items got, casts only after ${RIVAL_TICKS} ticks at an item with a player beside it, and never spends the runes `leaveBy` needs.",
         ),
     protect: z
         .enum(FLICK_PRAYERS)
@@ -163,6 +169,8 @@ interface PickupMemory {
     spawnTiles: Set<string> | null;
     /** Wilderness: HP at the last look, to tell HP falling while a player is near. */
     lastHp: number | null;
+    /** With `telegrab`: the items got, and the casts whose runes went for one another player got first. */
+    casts: { got: number; lost: number };
     /** What `onEnd` left behind when its `leaveBy` cast failed (a result warning); null otherwise. */
     leftBehind: string | null;
 }
@@ -188,6 +196,15 @@ function takeable(ctx: Ctx, want: PickupParams['items'][number], g: GroundItem):
     if (!mayTake(ctx.state(), g)) return false;
     if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
     return !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+}
+
+/** One more cast would leave too few runes for the way out, which there are enough for now. */
+function castSpendsWayOut(s: BotWorldState, { leaveBy }: PickupParams): boolean {
+    if (!leaveBy) return false;
+    const home = TELEPORTS[leaveBy];
+    const spent = ['Law rune', ...(staffSupplies(s, 'Air rune') ? [] : ['Air rune'])];
+    const after = s.inventory.map(i => (spent.includes(i.name) ? { ...i, count: i.count - 1 } : i));
+    return missingRunes(s, home).length === 0 && missingRunes({ ...s, inventory: after }, home).length > 0;
 }
 
 /** Another player is in view: a drop of theirs may lie among the items. */
@@ -283,10 +300,18 @@ function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
         const why = left
             ? ` (the one at (${left.x}, ${left.z}) is left: ${takeRefusal(ctx.state(), left) ?? 'not a lone item on a spawn tile'})`
             : '';
-        return { fail: `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}` };
+        const none = `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}`;
+        return { fail: left ? none : orOthers(ctx, ctx.memory.areaWatch, none) };
     }
     const seen = (s: BotWorldState) => outsideSighting(s, area, s.groundItems, g => exactName(want).test(g.name));
-    yield* trackIdle(ctx, ctx.memory.areaWatch, seen, ticks(WAIT_TICKS));
+    // On the tick it shows, not at the next look: another player may have it by then. One lying there now is refused.
+    const lying = (s: BotWorldState) =>
+        s.groundItems
+            .filter(g => exactName(want).test(g.name) && inArea(area, g))
+            .map(g => `${g.id}@${tileKey(g.x, g.z)}`);
+    const refused = new Set(lying(ctx.state()));
+    const shows = wait(`${want} to appear`, s => lying(s).some(key => !refused.has(key)), WAIT_TICKS);
+    yield* trackIdle(ctx, ctx.memory.areaWatch, seen, shows);
 }
 
 export default defineTask({
@@ -309,6 +334,8 @@ export default defineTask({
         'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
         'no-prayer': NO_PRAYER,
         'pack-full': 'The pack has no slot for a wanted item.',
+        outraced: `With \`telegrab\`: other players got the item first, for ${LOST_CASTS_LIMIT} more Law runes than the run took items.`,
+        'runes-kept': 'With `telegrab` and `leaveBy`: another cast would spend the runes of the way out.',
     },
     spots: [
         'Panning tray on a Table: `area` {x:3369,z:3379,radius:4}.',
@@ -327,6 +354,7 @@ export default defineTask({
         areaWatch: newAreaWatch(),
         spawnTiles: null,
         lastHp: null,
+        casts: { got: 0, lost: 0 },
         leftBehind: null,
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
@@ -475,11 +503,29 @@ export default defineTask({
                         return;
                     }
                 }
+                const laws = held(ctx.state(), 'Law rune');
+                if (ctx.params.telegrab) {
+                    const { got } = ctx.memory.casts;
+                    if (castSpendsWayOut(ctx.state(), ctx.params))
+                        return got > 0
+                            ? {
+                                  done: `${got} ${item.name} taken; the runes left are for the way out`,
+                                  code: 'runes-kept',
+                              }
+                            : { fail: 'a cast would spend the runes of the way out', code: 'runes-kept' };
+                    if (ctx.state().nearbyPlayers.some(o => chebyshev(o, item) <= RIVAL_TILES)) {
+                        const lies = (s: BotWorldState) =>
+                            s.groundItems.some(g => g.id === item.id && g.x === item.x && g.z === item.z);
+                        const w = yield* wait(`the player beside ${item.name} to take it`, s => !lies(s), RIVAL_TICKS);
+                        if (w.kind === 'met') return lostOne(ctx, `${item.name} was taken by the player beside it`);
+                    }
+                }
                 const picked = yield* withRetake(ctx.params, item, ctx.state(), pickup(ctx, item, ctx.params.telegrab));
                 const fails = ctx.streak('pickupFails');
                 if (picked.ok) {
                     fails.reset();
                     gainedOne(ctx);
+                    ctx.memory.casts.got++;
                     ctx.memory.standTries = 0;
                     return;
                 }
@@ -487,7 +533,16 @@ export default defineTask({
                 // A take refused from this side (a wall between) is tried from the next side.
                 if (blocked && picked.reason === 'cant-reach') ctx.memory.standTries += 1;
                 if (picked.reason === 'inventory-full') return { fail: picked.message, code: 'pack-full' };
-                if (picked.reason === 'taken-by-other') return lostOne(ctx, picked.message);
+                if (picked.reason === 'taken-by-other') {
+                    const { casts } = ctx.memory;
+                    if (ctx.params.telegrab && held(ctx.state(), 'Law rune') < laws) casts.lost++;
+                    if (casts.lost - casts.got >= LOST_CASTS_LIMIT)
+                        return {
+                            fail: `${casts.lost} casts lost their runes to other players, ${casts.got} got ${item.name}`,
+                            code: 'outraced',
+                        };
+                    return lostOne(ctx, picked.message);
+                }
                 const limit = failLimit(blocked, ctx.params.telegrab);
                 if (fails.add() >= limit) return { fail: `${limit} pickups in a row failed (last: ${picked.message})` };
             },

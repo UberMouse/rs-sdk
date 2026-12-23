@@ -35,6 +35,19 @@ describe('habitOf', () => {
         expect(habitOf(run({ reason: 'something else' }))).toBe('other');
     });
 
+    test("what other players had is a habit of its own, whatever words of another rule's it holds", () => {
+        for (const reason of [
+            'fight: 8 in a row went to others or were gone, over 501 ticks (last: Someone else is fighting that.)',
+            'jailer: fight: no free reachable Jailer in the area; other players were there',
+            'wine: pickup: 3 casts lost their runes to other players, 0 got Wine of zamorak',
+            'refused 251 times with no XP or inventory change: "Someone else is fighting that." (last target: Attack Chicken)',
+        ])
+            expect(habitOf(run({ reason }))).toBe('other players');
+        expect(
+            habitOf(run({ reason: 'refused 20 times with no XP or inventory change: "I can\'t reach that!"' })),
+        ).toBe('effect evidence');
+    });
+
     test('killed runs and bad params are no habit', () => {
         expect(habitOf(run({ reason: 'killed by SIGTERM' }))).toBeUndefined();
         expect(habitOf(run({ status: 'error', reason: 'invalid params: tolerance: too small' }))).toBeUndefined();

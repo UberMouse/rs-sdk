@@ -119,6 +119,10 @@ A `--until minutes:N` stop can land while the player is fighting. The next `comb
 
 A level-up dialog can interrupt the until-level check, so a plan's combat phase may end one kill late and overshoot its target by a level (Attack 21 for a goal of 20). [v 2026-10-23 conductor3 local]
 
+## Refused attacks in single-way combat
+
+`player_combat.rs2` refuses an attack for 8 ticks after another fight's last hit: "I'm already under attack!" (another NPC is hitting the bot: nothing else can be attacked until it is dead or gone) and "Someone else is fighting that." (another player's target). The bot faces the target all the same, on the tick of the refusal, so `player.combat.targetIndex` does not show that an attack was taken: read the message. One "already under attack" right after a kill is only the last NPC's death not yet run; several in a row are a stray. Fighting the stray instead of re-clicking the target made 72-84k Attack XP in 500 ticks (4 runs) on Canifis `Man` (they turn into Wolfmen) against 37-58k (2 runs). [v 2026-12-23 hxc4w10 local instance 2]
+
 ## Finding New Targets
 
 After killing an NPC, find the next one quickly:

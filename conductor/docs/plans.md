@@ -291,6 +291,14 @@ climb, a key pickup) that should simply be tried again: its failure stays out of
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
 `'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`.
 
+One failure is no count against a phase: a wait for a target that ran out with other players in view (the reason ends
+`; other players were there`, `OTHERS_THERE` in `lib/lost.ts`; `combat`, `pickup` and `thieving` say it). Where it would
+count towards the plan's end the phase is tried again, until `LOST_GIVE_UP_TICKS` (500) have passed since the first such
+failure with no XP between. XP does not extend it for ever, as in a crowd a fault of the bot's own ends the same way: past
+10 such retries and 1,500 ticks, both, since the last real gain they count (`CROWDED_RETRIES`, `CROWDED_TICKS` in
+`lib/plan/rails.ts`). A real gain is 100 XP per level of the skill, over one run or several. A phase that `'continue'`s is left alone, as it has somewhere else to go. So
+`respawnWaitTicks` and `maxWaitTicks` need no slack for rivals.
+
 ### The `wait` task
 
 `wait` (`conductor/tasks/wait.ts`, params `ticks` 1 to 1500 and `orFail`, default false) waits that

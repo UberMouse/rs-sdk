@@ -6,7 +6,7 @@ import { type Op, ticks, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { interactLoc } from './interact';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { CANT_REACH, dialogSince, messageCursor, messageSince } from './messages';
 
 /** The ticks an obstacle gets from the send to the XP: the walk to it and its scripted movement (16 s). */
 export const OBSTACLE_WAIT_TICKS = Math.ceil(16_000 / TICK_MS);
@@ -48,7 +48,10 @@ export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp, se
 
     const crossed = (s: BotWorldState) => agilityXp(s) > xpBefore && spot(s) !== startedAt;
     const refused = (s: BotWorldState) =>
-        messageSince(s, cursor, OBSTACLE_REFUSED) ?? messageSince(s, cursor, CANT_REACH);
+        messageSince(s, cursor, OBSTACLE_REFUSED) ??
+        // The rope swings say it in a message box (barbarian_course.rs2, wilderness_course.rs2).
+        dialogSince(s, cursor, OBSTACLE_REFUSED) ??
+        messageSince(s, cursor, CANT_REACH);
     const fell = (s: BotWorldState) => messageSince(s, cursor, OBSTACLE_FELL);
     const w = yield* wait(
         `cross ${loc.name} (${loc.x},${loc.z})`,

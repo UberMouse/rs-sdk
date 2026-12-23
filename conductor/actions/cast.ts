@@ -8,6 +8,7 @@
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';
+import { fightRefusal } from './attack';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
@@ -27,7 +28,16 @@ const LOW_LEVEL = /magic level is not high enough/i;
 
 type CastResult =
     | { ok: true; xpGained: number }
-    | Failure<'no-runes' | 'level' | 'cant-reach' | 'target-gone' | 'send-failed' | 'timeout'>;
+    | Failure<
+          | 'no-runes'
+          | 'level'
+          | 'cant-reach'
+          | 'under-attack'
+          | 'others-fight'
+          | 'target-gone'
+          | 'send-failed'
+          | 'timeout'
+      >;
 
 const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 
@@ -35,7 +45,8 @@ const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
  * Casts the combat spell with component id `spell` on `npc` and waits until Magic XP is gained.
  * `no-runes` and `level` are the server's refusals ("You do not have enough Air Runes to cast this
  * spell.", "Your Magic level is not high enough for this spell."); `cant-reach` is the client finding no
- * route (nothing sent) or "I can't reach that!"; `target-gone` is the NPC leaving view first.
+ * route (nothing sent) or "I can't reach that!"; `under-attack` and `others-fight` are single-way combat's
+ * refusals (actions/attack.ts); `target-gone` is the NPC leaving view first.
  */
 export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellName: string): Op<CastResult> {
     const before = ctx.state();
@@ -60,7 +71,7 @@ export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellNa
         messageSince(s, cursor, NO_RUNES) ?? messageSince(s, cursor, LOW_LEVEL) ?? messageSince(s, cursor, CANT_REACH);
     const w = yield* wait(
         `cast ${spellName} on ${npc.name}`,
-        s => magicXp(s) > xp0 || !!refusal(s) || !visible(s),
+        s => magicXp(s) > xp0 || !!refusal(s) || !!fightRefusal(s, cursor) || !visible(s),
         CAST_WAIT_TICKS,
     );
     const gained = magicXp(w.state) - xp0;
@@ -71,6 +82,8 @@ export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellNa
     if (low) return { ok: false, reason: 'level', message: low };
     if (messageSince(w.state, cursor, CANT_REACH))
         return { ok: false, reason: 'cant-reach', message: `Cannot reach ${npc.name}` };
+    const fought = fightRefusal(w.state, cursor);
+    if (fought) return { ok: false, ...fought };
     if (!visible(w.state))
         return { ok: false, reason: 'target-gone', message: `${npc.name} disappeared before the cast landed` };
     return { ok: false, reason: 'timeout', message: `Timeout waiting for ${spellName} on ${npc.name}` };

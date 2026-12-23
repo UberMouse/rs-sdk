@@ -10,7 +10,7 @@ import {
     type InventoryItem,
     type NearbyNpc,
 } from '../../sdk/types';
-import { attack } from '../actions/attack';
+import { attack, OTHERS_FIGHT } from '../actions/attack';
 import { drop } from '../actions/drop';
 import { equip } from '../actions/equip';
 import { interactItem, interactLoc, interactNpc, sendUseOnNpc } from '../actions/interact';
@@ -60,8 +60,6 @@ export const QUIVER_LOW = 40;
 export const PLANT_SLOTS = 4;
 /** What an attacking ghast leaves of the food when the pouch is empty. */
 const ROTTEN = /^rotten food$/i;
-/** The server's refusal of a ghast that is another player's fight. */
-const OTHERS_FIGHT = /someone else is (already )?fighting/i;
 /** A ghast that could not be revealed or attacked is left alone this long. */
 const SKIP_TICKS = 20;
 /** Consecutive refused uses of the pouch, or refused attacks, before the task fails (each step counts its own). */
@@ -577,10 +575,15 @@ function* revealStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
     );
     if (charges(w.state) >= had) {
         const why = refused(w.state) ?? 'the pouch did nothing';
+        ctx.memory.lastRefusal = why;
+        // Another player's fight: as in engageStep, no failure of the bot's.
+        if (OTHERS_FIGHT.test(why)) {
+            ctx.memory.taken[npc.index] = w.state.tick + SKIP_TICKS;
+            return;
+        }
         // "Under attack" clears by itself a few ticks after the last fight.
         if (/under attack/i.test(why)) yield* ticks(3);
         else ctx.memory.skip[npc.index] = w.state.tick + SKIP_TICKS;
-        ctx.memory.lastRefusal = why;
         return ENGAGE_FAILS.miss(ctx, why);
     }
     ctx.memory.reveals++;
@@ -613,7 +616,7 @@ function* engageStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
             ctx.memory.taken[npc.index] = ctx.state().tick + SKIP_TICKS;
             return;
         }
-        ctx.memory.skip[npc.index] = ctx.state().tick + (r.reason === 'already-in-combat' ? 2 : SKIP_TICKS);
+        ctx.memory.skip[npc.index] = ctx.state().tick + (r.reason === 'under-attack' ? 2 : SKIP_TICKS);
         yield* log(`attack failed: ${r.message}`);
         return ENGAGE_FAILS.miss(ctx, r.message);
     }

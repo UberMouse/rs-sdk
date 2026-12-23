@@ -4,10 +4,11 @@
 import { bankHp, FISH, foodHeal, KEBAB } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { kebabStock } from '@conductor/plans/kebab-stock';
-import { goutweedHp, slayerHp } from '@conductor/plans/lib/ironman';
+import { stealHp } from '@conductor/plans/goutweed-food';
+import { slayerHp } from '@conductor/plans/lib/ironman';
 
 /** The HP of `fishHp` the goutweed trips still to make leave over. */
-export const spareFishHp = (v: PlanView, fishHp: number) => Math.max(0, fishHp - goutweedHp(v));
+export const spareFishHp = (v: PlanView, fishHp: number) => Math.max(0, fishHp - stealHp(v));
 
 /** Kebabs to have banked: the HP the block needs that the spare banked fish do not heal. */
 export const slayerKebabs = (v: PlanView) =>

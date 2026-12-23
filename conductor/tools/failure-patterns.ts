@@ -26,6 +26,7 @@ export const HABITS = [
     'reach',
     'effect evidence',
     'quiet end',
+    'other players',
     'no-progress loop',
     'low hp',
     'other',
@@ -46,6 +47,11 @@ const CODES: Record<string, Habit | null> = {
 /** For reasons without such a code; the first match wins. */
 const RULES: [Habit | null, RegExp][] = [
     [null, /killed by SIG|client stopped|disconnect/],
+    // lib/lost.ts, and pickup's `outraced`. Ahead of `reach`, whose words some of them hold.
+    [
+        'other players',
+        /in a row went to others or were gone|other players were there|lost their runes to other players|refused \d+ times.*(someone else is|another player is)/i,
+    ],
     [
         'under attack',
         /in combat at \(|handle the attacker|still in combat|attacked while|interrupt:under-attack|^attacked|: attacked/,

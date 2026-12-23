@@ -4,7 +4,18 @@ import { readConfigs } from '../../../wiki/world/sources/configs';
 import { readScripts } from '../../../wiki/world/sources/triggers';
 import { configId } from '../../lib/packs';
 import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
-import { buyRefusal, defaultStock, shopAdvantage, shopLayouts, shopPrices, surplusTicks } from '../../lib/shop-stock';
+import {
+    buyRefusal,
+    defaultStock,
+    orderCost,
+    shopAdvantage,
+    shopLayouts,
+    shopPrices,
+    surplusTicks,
+} from '../../lib/shop-stock';
+import { SLAYER_GEAR } from '../../lib/slayer/spots';
+import { AXE_COINS } from '../../plans/fm-wc-99';
+import { MELEE_WEAPON } from '../../plans/lib/ironman';
 
 const VIAL = 229;
 const NEWT = 221;
@@ -271,5 +282,31 @@ describe("against the server's own configs and formula", () => {
     test('a shop no config fits has no known prices', () => {
         const stranger = { ...open('herbloreshop'), title: 'Nowhere', shopItems: [line(0, { id: 1 })] };
         expect(shopPrices(stranger)).toEqual([]);
+    });
+});
+
+/** `take` of `obj` with only those left on the shelf `inv`. */
+const last = (inv: string, obj: string, take: number) => {
+    const shop = open(inv);
+    const id = configId('obj', obj)!;
+    const cost = Number(readConfigs('obj').get(obj)!.cost![0]);
+    const base = shopLayouts()
+        .find(l => l.name === inv)!
+        .stock.find(l => l.id === id)!.count;
+    return Math.max(...shopPrices(shop).map(p => orderCost({ count: take, baseCost: cost }, base, take, p)));
+};
+describe('the coins drawn for a dear purchase', () => {
+    test('buy the last of the shelf too', () => {
+        const objs: Record<string, string> = {
+            Earmuffs: 'slayer_earmuffs',
+            'Nose peg': 'slayer_nosepeg',
+            'Mirror shield': 'slayer_mirror_shield',
+            'Leaf-bladed spear': 'slayer_leafbladed_spear',
+            'Bag of salt': 'slayer_bag_of_salt',
+        };
+        for (const { item, cost, take = 1, atEmpty = cost * take } of SLAYER_GEAR)
+            expect([item, atEmpty >= last('slayershop', objs[item]!, take)]).toEqual([item, true]);
+        expect(last('dragonswordshop', 'dragon_dagger', 1)).toBe(MELEE_WEAPON.coins);
+        expect(last('axeshop', 'steel_axe', 1) + 1).toBeLessThanOrEqual(AXE_COINS);
     });
 });
