@@ -88,6 +88,7 @@ Agents (all dispatched in the background):
 | `runsSinceRetro` | plan and task runs since the last retrospective: the journal's `kind: "run"` lines since `lastRetroAt`, recounted on every runner report (Loop step 5) |
 | `runners` | `{ <bot>: { agentId, stateFile, goal, route? } }`: the runner that owns the bot's current goal or route, its agent ID (for `SendMessage`), the **absolute** path of its state file, the objective id it works, and for a route the route's name. Set on dispatch; kept while it waits on a `DECISION NEEDED` answer or a script fix; removed when the goal closes |
 | `lastRetroAt` | ISO timestamp of the last retrospective (the run start, before the first) |
+| `lastSwarmRetroAt` | ISO timestamp of the last look-back on how the swarm worked together (Loop step 8) |
 | `openGate` | `{kind: "script-approval", doc: <abs path of the changed task file>, taskId, worker, replay}` from a task-author's return until `task-review` commits or reverts; `worker` and `replay` (the replay path of the load the author's final smoke test ran from) are what its fix authors test on |
 | `workers` | the worker pool: `{ <worker>: <task id or agent it is assigned to> \| null }`. Assign a free worker in each task-author brief. It stays assigned through that change's `task-review` (its fix authors reuse it) and is set back to `null` when the review commits or reverts. A second fix agent running in parallel gets another free worker, recorded here too |
 | `shadow` | `{ worker, route } \| null`: the shadow worker account (set up once, on instance 5; never in `workers`) and the route its driver runs; the driver itself is an `inFlight` `shell` entry with its pid |
@@ -130,10 +131,11 @@ Seed `invariants` with the list below on the first write.
   proves nothing, and the main bot reports its own result.
 - A runner's state file is the runner's: read it, never write it.
 - Every task-author change goes through the `task-review` skill before it is committed.
-- **A swarm's ghost thread stays alive.** The person reads it to follow the work, and it does not reach
-  subagents by itself. So every merge, decision, finding and handover gets one plain line there
-  (`plannotator inbox swarm say`) beside the direct message, from whoever made it, and each agent
-  keeps its status line (`swarm doing`) current. Put this in every brief.
+- **A swarm's ghost thread stays alive, and short.** The person reads it to follow the work, and it does
+  not reach subagents by itself. One plain line there (`plannotator inbox swarm say`), beside the direct
+  message, for what changes another agent's work: a merge, a decision, a finding, a handover, a
+  question. Progress, waiting and "still running" go into the status line (`swarm doing`), which each
+  agent keeps current; nobody repeats there what another has said. Put this in every brief.
 - **A second reader from another model.** A change that can cost the account (a death, the Iron Man
   status, a stop for good) and a route decision also go to Codex, without your own view or the
   other reviewers' findings; a code change still gets its `task-review`. Commands and briefs:
@@ -236,6 +238,13 @@ Seed `invariants` with the list below on the first write.
    curator, and make agent-prompt or tool fixes it names with transcript evidence (small,
    reviewed, committed as `agents: <what and why>`). Each proposal is done, queued or refused with a reason
    in the journal: one left without an answer is lost. Reset `runsSinceRetro`, set `lastRetroAt`.
+   **Swarm look-back** (the person asked for it regularly, 2026-12-23): with every retrospective, and
+   in a swarm also after each build that reaches main when six hours have passed since
+   `lastSwarmRetroAt`, one agent reads the agents' transcripts and the ghost thread for how the team
+   worked: who waited on whom, work done twice, messages that came late or never, findings nobody
+   used, talk nobody needed, and whether the last look-back's changes were kept and helped. Its
+   changes go into the instruction files and are listed in the Inbox. Method and the first numbers
+   to compare with: `.durable-state/reports/swarm-study.md`.
 
 ### Looking for what we missed
 
