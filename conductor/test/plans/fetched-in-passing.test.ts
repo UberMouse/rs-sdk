@@ -52,14 +52,18 @@ describe('shantay-shopping', () => {
 describe('gnome-errands', () => {
     const FUNCH = { x: 2493, z: 3488, level: 1 };
     const after = (v: At) => view({ at: FUNCH, ran: ['kit'], ...v });
-    const groceries = { 'Bucket of milk': 1, 'Chocolate dust': 5 };
+    const groceries = { 'Bucket of milk': 1, 'Chocolate dust': 5, Dwellberries: 1 };
     test('buys the treat and the groceries at Funch, no Knife when one is held', () => {
         expect(buys(gnomeErrands, 'groceries', after({ pack: { Knife: 1 } }))).toEqual({
             Pineapple: 1,
             Vodka: 1,
             'Bucket of milk': 1,
             'Chocolate dust': 5,
+            Dwellberries: 1,
         });
+        // Funch had no berries: they are not asked for again
+        const none = after({ pack: { Knife: 1 }, ran: ['kit', 'groceries'] });
+        expect(buys(gnomeErrands, 'groceries', none)).not.toHaveProperty('Dwellberries');
     });
     test('goes no further than what is missing: the parrot in steps, then the vial and the grain', () => {
         const pack = { ...groceries, Knife: 1, Vodka: 1 };

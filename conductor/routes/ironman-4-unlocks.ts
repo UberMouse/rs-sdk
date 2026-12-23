@@ -11,10 +11,13 @@ import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
+import interact from '@conductor/tasks/interact';
+import travel from '@conductor/tasks/travel';
 import { bankHp, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
@@ -28,6 +31,9 @@ import {
     STARTER_BOW,
     STEEL_ARROW,
 } from '@conductor/plans/lib/named';
+
+/** Plague City's reward, which teaches the Ardougne Teleport. */
+const SCROLL = 'A magic scroll';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 /**
@@ -264,6 +270,37 @@ export default defineRoute({
             // no sickle of it here: the quest's plan makes one
             enough: v => owned(v, 'Silver bar') > 0,
             maxTicks: 4_000, // the shelf's one bar is back in 1,000
+        },
+        // Plague City, for the Ardougne Teleport: here the bot is in Ardougne and all it takes is banked (736 ticks in all,
+        // 1,399 in part 9). The two Herblore legs then buy their Vials filled at Aemad's instead of walking 21 times to
+        // Taverley, and the walks to Ardougne cast.
+        {
+            name: 'plague-kit',
+            plan: 'plague-kit',
+            until: v => begun(v, 'elena') || plagueKitHeld(v),
+            maxTicks: 4_000,
+        },
+        {
+            name: 'plague-city',
+            plan: 'plague-city',
+            prep: [
+                {
+                    name: 'to-east-ardougne',
+                    task: travel,
+                    params: { to: { x: 2575, z: 3333, level: 0 }, tolerance: 8 },
+                    until: v => begun(v, 'elena') || v.within({ x: 2575, z: 3333, radius: 100 }),
+                    maxTicks: 2_000,
+                },
+            ],
+            until: v => v.questDone('elena'),
+            maxTicks: 5_000, // measured 1,038 with the berries still to fetch (c6fresh1)
+        },
+        {
+            name: 'read-scroll',
+            task: interact,
+            params: { target: 'item', name: `^${SCROLL}$`, option: 'Read' },
+            until: v => v.questDone('elena') && v.inv(SCROLL) === 0,
+            maxTicks: 200, // measured 13
         },
         {
             name: 'food-stock',
