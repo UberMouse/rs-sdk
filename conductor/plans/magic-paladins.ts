@@ -273,6 +273,13 @@ const move = (
 const MIN_POINTS = 5;
 const drained = (v: PlanView) => v.state.prayers.prayerPoints < MIN_POINTS;
 /**
+ * The casts to 66 took 22 points on the public server, half of them under the level-ups of the first two spells, whose
+ * pages leave no tick for the flick. The altar is 9 tiles off the way from the bank to the castle; from the hall it is a
+ * trip of 160 ticks (played).
+ */
+const POINTS_FOR_ALL = 25;
+const praysFirst = (v: PlanView) => !inRoom(v) && v.state.prayers.prayerPoints < POINTS_FOR_ALL;
+/**
  * The Paladins hit in melee alone, up to 8: flicked, the prayer turns every blow. It stays up into the next cast phase, which
  * would each leave it off for 4 or 5 ticks with the Paladin still hitting, and is off at the end of any other run: a walk
  * out of 250 ticks is longer than 47 points last unflicked. `prayer-off` is for a run begun with it on.
@@ -359,7 +366,7 @@ export default definePlan({
         phase(
             interact,
             { target: 'loc', name: '^Altar$', option: '^Pray', at: altar.at({ tolerance: 2 }), expect: 'recharge' },
-            { name: 'pray', when: v => !trained(v) && drained(v), onFail: 'retry', maxFails: FAILS },
+            { name: 'pray', when: v => !trained(v) && (drained(v) || praysFirst(v)), onFail: 'retry', maxFails: FAILS },
         ),
         ...CASTS.map(c =>
             phase(

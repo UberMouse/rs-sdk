@@ -217,6 +217,13 @@ describe('magic-paladins: the steps', () => {
         expect([until(view(points(w, 5))), until(view(points(w, 4)))]).toEqual([false, true]);
     });
 
+    test('with fewer points than the casts take it prays on the way in, not in the middle of them', () => {
+        expect(pick(points(fed(account), 24), 'pack', ['pack'])).toBe('pray');
+        expect(pick(points(fed(account), 25), 'pack', ['pack'])).toBe('steal');
+        expect(pick(points(magic(fed(account), 66), 0), 'pack', ['pack'])).not.toBe('pray');
+        expect(pick(points(fed(inHall(account)), 24))).toBe('steal');
+    });
+
     test('the prayer stays up between casts, and goes off before a walk, a bank or a pocket, never in a fight', () => {
         const w = chaos(fed(inHall(account)), 140);
         expect(pick(on(w))).toBe('wind-strike-staff-air');
