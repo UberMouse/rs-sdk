@@ -167,7 +167,6 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
     'plague-city': { 'stairs-up': 230 },
     'poison-dagger': { unwield: 40 },
     'power-amulet': { 'to-zanaris': 130 },
-    'prayer-99': { leave: 130 },
     'priest-in-peril': { give: 180 },
     'recut-dramen': { 'off-deck': 230 },
     'slayer-chaeldar': { via: 130 },

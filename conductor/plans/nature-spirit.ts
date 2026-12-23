@@ -467,9 +467,16 @@ export default questSteps(ID, {
             ch: ['Silver sickle'],
             retry: 3,
         }),
-        buy('mould', 'Dommik', { x: 3322, z: 3194 }, one('Sickle mould'), [anySickle.none, '!Sickle mould'], {
-            bare: true,
-        }),
+        buy(
+            'mould',
+            'Dommik',
+            { x: 3322, z: 3194 },
+            one('Sickle mould'),
+            [anySickle.none, 'Silver bar', '!Sickle mould'],
+            {
+                bare: true,
+            },
+        ),
         // ---- Drezel, the barrier, the swamp ----
         op('pass', 'Holy barrier', 'Pass-through', [3440, 9889, 2], [on, dungeon, not(inGrotto), anySickle.some], {
             expect: 'pass through the holy barrier',

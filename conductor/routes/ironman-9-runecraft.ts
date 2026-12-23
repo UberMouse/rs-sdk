@@ -56,6 +56,9 @@ const LEFT = {
     ],
 };
 
+/** Logged-out waits of 15 minutes that bring all of part 6's Nature runes to an empty shelf: 1,142, one back in 300 ticks. */
+const NATURE_WAITS = 160;
+
 export default defineRoute({
     name: 'ironman-9-runecraft',
     spells: true,
@@ -181,7 +184,10 @@ export default defineRoute({
             coins: v => (v.level('Slayer') < 99 ? 0 : runesCost(v, { 'Nature rune': naturesWanted })),
             spends: 72_000,
             until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
+            // Nothing comes after it, so it waits for the lot, some 7 a wait; what a shelf others keep empty gives is cast.
             enough: v => owned(v, 'Nature rune') > 0,
+            waitFor: v => owned(v, 'Nature rune') >= naturesWanted(v),
+            waits: NATURE_WAITS,
             maxTicks: 3_000,
         },
         {
@@ -190,6 +196,7 @@ export default defineRoute({
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
+            wants: ['no-natures'],
             maxTicks: 15_000,
         },
         {

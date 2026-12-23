@@ -46,7 +46,6 @@ import {
     DUSTY_KEY,
     EAST_TRAPDOOR,
     FALADOR_VIA,
-    slayerLoot,
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
@@ -92,6 +91,7 @@ import {
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
+    EAT_BELOW,
     ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
@@ -286,15 +286,6 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
-/**
- * Bones worth their 6 to 7 ticks: 375 XP and up, against the 27 a tick of the Bone Yard. Plain Bones (112.5) lose 2 to 3
- * ticks each (c6fresh1's whole block, 2026-12-23: wiki/skills/prayer.md).
- */
-const WORTH_BURYING: ('Big bones' | 'Babydragon bones' | 'Dragon bones')[] = [
-    'Big bones',
-    'Babydragon bones',
-    'Dragon bones',
-];
 /** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
 const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
 
@@ -1028,18 +1019,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             target: s.target,
             skill: trainSkill(v),
             thenSkills: [...MELEE],
-            ...slayerLoot(s, v.level('Herblore')),
-            // Food the kills left may take is not eaten for loot: that ended the fight with a bank trip at full Hitpoints.
-            roomFood: r.roomFood(s, v),
-            lootJunk: ['Vial'],
+            ...r.packRoom(s, v),
             allowMaxed: true,
             special: true,
             food: FOOD,
-            eatBelow: 0.5,
-            // A bury costs ticks for nothing once Prayer is 99.
-            buryBones: s.bones === true && v.level('Prayer') < 99,
-            bones: WORTH_BURYING,
-            boneSlot: true,
+            eatBelow: EAT_BELOW,
             // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),

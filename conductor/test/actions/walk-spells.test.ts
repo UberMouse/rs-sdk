@@ -264,7 +264,7 @@ describe('a teleport that fails, over the walks of one run', () => {
         dest = DEST,
     ) {
         let state = equipped.inv('Law rune', 10).build();
-        const ctx = { state: () => state, pathfinder: straightPaths() };
+        const ctx = { ...OP_ALONE, state: () => state, pathfinder: straightPaths() };
         const casts: number[] = [];
         for (const [n, answer] of answers.entries()) {
             const start = world(state)

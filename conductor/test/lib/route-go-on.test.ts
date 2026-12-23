@@ -170,6 +170,9 @@ async function play(
     return { result, ran, putOff, records };
 }
 
+/** Two legs, the first with enough as it is, and a shelf worth its waits or not (`worth`: no more). */
+const satisfied = (worth: boolean) => [leg('agility', 'Agility', { enough: () => true, waitFor: () => worth }), WOOD];
+
 /** A count of waits for shelves with `left` of them left. */
 const waitBook = (left = 6, first: string | null = null) => {
     const done: string[] = [];
@@ -185,7 +188,10 @@ const waitBook = (left = 6, first: string | null = null) => {
             played: () => {},
             leave: () => {},
             isLeft: () => false,
+            made: () => {},
+            isMade: () => false,
             reached: () => {},
+            idle: () => {},
         },
     };
 };
@@ -201,13 +207,16 @@ const toldWith = async (left: number) => {
     return runs;
 };
 
-/** Processes one after another on the same files; what each ran. */
+/** Processes one after another on the same files, a minute between them; what each ran. */
 const processes = () => {
     const dir = mkdtempSync(join(tmpdir(), 'left-'));
-    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {} });
+    let now = 0;
+    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {}, now: () => now });
     return {
-        start: (legs: Leg[], setup: Setup = {}) =>
-            play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } }),
+        start: (legs: Leg[], setup: Setup = {}) => {
+            now += 60_000;
+            return play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } });
+        },
         clean: () => rmSync(dir, { recursive: true }),
     };
 };
@@ -259,6 +268,15 @@ describe('runRoute with goOn', () => {
             expect(b.waited).toEqual([]);
         });
 
+        test('waits though it has enough where the leg says what is worth it, then goes on', async () => {
+            const end = { ...soldOut, status: 'done' as const };
+            expect((await short(waitBook(), { end }, satisfied(false))).result.stop.kind).toBe('restock');
+            const used = await short(waitBook(0), { end }, satisfied(false));
+            expect(used.ran).toEqual(['agility', 'wood']);
+            expect(used.putOff).toEqual([]);
+            expect((await short(waitBook(), { end }, satisfied(true))).ran).toEqual(['agility', 'wood']);
+        });
+
         const atEnd = { end: { ranOut: true as const, deadEnd: 'short' } };
 
         test('a leg passed at its dead end is not played again by the next process until another is done', async () => {
@@ -274,13 +292,24 @@ describe('runRoute with goOn', () => {
             expect(next.result.warnings?.join()).toContain(
                 'left behind by an earlier process with no leg done since: agility',
             );
-            // a whole process that did nothing: it may be what the others lack
-            expect((await start('fails')).ran).toContain('agility');
-            expect((await start('done', { fingerprintOf: () => 'new' })).ran).toContain('agility');
+            expect((await start('done')).ran).not.toContain('agility');
             // wood done since may have brought what it lacked
+            expect((await start('fails')).ran).toContain('agility');
+            expect((await start('fails')).ran).not.toContain('agility');
             expect((await start('fails', { fingerprintOf: () => 'new' })).ran).toContain('agility');
-            expect((await start('fails', { fingerprintOf: () => 'newer' })).ran).toContain('agility');
-            expect((await start('fails', { fingerprintOf: () => 'newer', from: 'agility' })).ran).toContain('agility');
+            expect((await start('fails', { fingerprintOf: () => 'new', from: 'agility' })).ran).toContain('agility');
+            p.clean();
+        });
+
+        // cleared by any process that did nothing, it took turns with the blocked leg: 30 replays in 60 processes
+        test('beside a leg blocked for good it comes back once an hour, not every second process', async () => {
+            const p = processes();
+            const legs = [leg('agility', 'Agility', { deadEnds: ['short'] }), WOOD];
+            const setup: Setup = { tries: { agility: ['fails'], wood: ['fails'] }, ...atEnd };
+            const at: number[] = [];
+            for (let minute = 0; minute < 180; minute++)
+                if ((await p.start(legs, setup)).ran.includes('agility')) at.push(minute);
+            expect(at).toEqual([0, 61, 122]);
             p.clean();
         });
 

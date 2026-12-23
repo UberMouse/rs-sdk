@@ -8,6 +8,8 @@ import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { owned } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 
+/** The errand both visits are, part 2's and part 4's late one: once the runes are cast, a restart does not go for more. */
+export const TELEPORT_ERRAND = 'teleport-runes';
 export const TELEPORT_VISIT = {
     'Law rune': () => 50,
     'Air rune': () => 150,
@@ -27,9 +29,10 @@ const tooLate = (v: PlanView) => begun(v, 'arthur') || v.level('Firemaking') > 1
 /** On the Agility course, or in the Wilderness round it. */
 const onCourse = (v: PlanView) =>
     (v.level('Agility') > 1 && v.level('Agility') < 99) || isInWilderness(v.floor, v.x, v.z);
-/** Nothing to buy now. The Guild's door asks for Magic 66: until then every walk is on foot. */
-export const teleportRunesDone = (v: PlanView) =>
-    owned(v, 'Law rune') > 0 || v.level('Magic') < 66 || tooLate(v) || onCourse(v) || midQuest(v);
+/** No visit now, whatever is held. The Guild's door asks for Magic 66: until then every walk is on foot. */
+export const pastTeleportVisit = (v: PlanView) => v.level('Magic') < 66 || tooLate(v) || onCourse(v) || midQuest(v);
+/** Nothing to buy now. */
+export const teleportRunesDone = (v: PlanView) => owned(v, 'Law rune') > 0 || pastTeleportVisit(v);
 export default guildRunes(
     'guild-runes-teleport',
     'Law and elemental runes at the Magic Guild store for the teleports of the quest legs, taking what it has if short',

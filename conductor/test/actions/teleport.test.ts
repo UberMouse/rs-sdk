@@ -1,3 +1,4 @@
+import { OP_ALONE } from '../../actions/context';
 import { describe, expect, test } from 'bun:test';
 import {
     atDestination,
@@ -119,7 +120,7 @@ describe('castWhenFree', () => {
                               .player({ at: { x: 3222, z: 3219 } })
                               .build(),
         });
-        const r = await interpret(castWhenFree({ state: () => driver.state() }, spell), { driver });
+        const r = await interpret(castWhenFree({ ...OP_ALONE, state: () => driver.state() }, spell), { driver });
         expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
         expect(clicks).toBe(2);
     });
