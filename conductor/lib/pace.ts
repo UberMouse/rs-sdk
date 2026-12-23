@@ -48,7 +48,8 @@ export const TAKEN_TICKS = 100;
 export const TAKEN_SHARE = 0.9;
 /**
  * The same for a longer wait: six rivals on six Abyssal demons (2026-12-23) left the bot 340 ticks without XP, every demon taken in 83%
- * of them. No Slayer fight on a server of one's own went over 65 without XP.
+ * of them. The bot's own faults make long waits too, 114 ticks at the Hellhounds with nobody else there (2026-12-21: the run had ended
+ * to drink a potion and stood out a fight still on), which is why the share counts and not the wait alone.
  */
 export const DRY_TICKS = 200;
 export const DRY_SHARE = 0.6;
@@ -179,6 +180,8 @@ export function paceMemory(
     const countedAt = new Map<string, number>();
     let spec: PaceSpec | undefined;
     let last: { tick: number; xp: number; total: number } | undefined;
+    /** This phase run has counted a tick at the spot. */
+    let counted = false;
 
     const count = (seen: PaceSeen, at: PaceSpec, s: BotWorldState, ticks: number, xp: number, gained: boolean) => {
         const sight = sightOf(s, at);
@@ -212,10 +215,12 @@ export function paceMemory(
         begin(next) {
             spec = next;
             last = undefined;
+            counted = false;
         },
         end({ status, xpGained }) {
-            const quiet = spec && record.spots[spec.key]?.quiet;
-            if (spec && status === 'failed' && !xpGained[spec.skill] && quiet && wasTaken(quiet, SLICE_TICKS)) {
+            // Counted there by this run: the ticks an earlier one left say nothing of a run that failed on the way.
+            const quiet = spec && counted ? record.spots[spec.key]?.quiet : undefined;
+            if (spec && quiet && status === 'failed' && !xpGained[spec.skill] && wasTaken(quiet, SLICE_TICKS)) {
                 record.crowds[spec.key] = { ...takenVerdict(spec, quiet), at: clock() };
                 onChange(record);
             }
@@ -235,6 +240,7 @@ export function paceMemory(
             if (last && ticks > 0 && ticks <= GAP_TICKS) {
                 const seen = (record.spots[spec.key] ??= { slices: [], quiet: { ticks: 0, taken: 0 }, most: 0 });
                 count(seen, spec, s, ticks, now.xp - last.xp, now.total > last.total);
+                counted = true;
             }
             last = now;
             return s;

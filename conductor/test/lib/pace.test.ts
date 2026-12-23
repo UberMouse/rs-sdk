@@ -215,6 +215,21 @@ const ended = (rivals: number, xpGained: Record<string, number>, status = 'faile
     return m.crowd('demons')?.why;
 };
 
+test('a run that failed before it reached the spot finds no crowd in the ticks an earlier one left there', () => {
+    const quiet = { ticks: 90, taken: 90 };
+    const m = paceMemory({ spots: { demons: { slices: [], quiet, most: SPAWNS } }, crowds: {} });
+    m.begin(SPEC);
+    m.end({ status: 'failed', xpGained: {} });
+    expect(m.crowd('demons')).toBeUndefined();
+    // nor in those of the run before it in this process
+    m.begin(SPEC);
+    for (const s of ticksAt(40, { rivals: SPAWNS })) m.observe(s);
+    m.end({ status: 'done', xpGained: {} });
+    m.begin(SPEC);
+    m.end({ status: 'failed', xpGained: {} });
+    expect(m.crowd('demons')).toBeUndefined();
+});
+
 describe('over a restart', () => {
     let dir = '';
     beforeAll(() => {

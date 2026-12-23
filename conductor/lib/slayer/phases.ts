@@ -1139,7 +1139,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     counts: (res, v) =>
                         v.slayer
                             ? [
-                                  r.rerollKey(v.slayer.key),
+                                  ...(r.rerollSettles(v) ? [r.rerollKey(v.slayer.key)] : []),
                                   ...(res.status === 'failed'
                                       ? [missedKey(v.slayer.key), missedNowKey(v.slayer.key, v)]
                                       : []),
