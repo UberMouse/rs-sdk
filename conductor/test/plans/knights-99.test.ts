@@ -121,6 +121,22 @@ describe('knights-99', () => {
             expect(paramsOf('steal')).toMatchObject({ escape: true });
         });
 
+        // c6fresh3, 2026-12-23: 26 clicks with the Baker looking on, 6 ticks each
+        test('a theft the Baker sees is tried again after 4 ticks', async () => {
+            const clicks: number[] = [];
+            await simulatePlan(
+                { ...plan, phases: plan.phases.filter(p => p.name !== 'stash') },
+                {
+                    timeline: Array.from({ length: 40 }, (_, t) => ({ ...cakes(full, 3).build(), tick: t })),
+                    react: (a, s) => (a.type === 'interactLoc' ? void clicks.push(s.tick) : consume(a, s)),
+                    bank: new Map(),
+                    stops: [{ kind: 'ticks', ticks: 20 }],
+                },
+            );
+            expect(clicks[1]! - clicks[0]!).toBeLessThanOrEqual(6);
+            expect(clicks.length).toBeGreaterThan(2);
+        });
+
         test('started again hurt with nothing to eat, it steals before it goes to the bank', () => {
             expect(restarted(market)).toBe('to-stall');
             expect(restarted(full)).toBe('steal');

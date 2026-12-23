@@ -4,10 +4,13 @@ import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/course';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { isInWilderness } from '@conductor/lib/wilderness';
+import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { EARLY_ARMOUR } from '@conductor/plans/lib/named';
 import { bankAt, flee, unequipAll, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
+import items from '@conductor/tasks/items';
 
 const FOOD = foodOf(10);
 const DOOR = { x: 2998, z: 3915 };
@@ -35,6 +38,13 @@ const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
 /** The teleport runes wait in the bank over the Wilderness laps, where a player could take them; no cast is made there. */
 const runesBanked = (v: PlanView) => (v.bank('Law rune') ?? 0) > 0;
+/** Taken off before the laps, for the quests after them: the armour, and the staff that pays the teleports' Air runes. */
+const GEAR = [...EARLY_ARMOUR, exact('Staff of air', "it stands in for the teleports' Air runes")];
+const gearHeld = (v: PlanView) => GEAR.filter(g => v.inv(g) > 0);
+/** One try each: what does not fit stays banked, and what cannot be worn stays in the pack. */
+const gearBanked = (v: PlanView) => v.runs('runes-back') === 0 && GEAR.some(g => (v.bank(g) ?? 0) > 0);
+const toDress = (v: PlanView) => v.runs('dress') === 0 && gearHeld(v).length > 0;
+const owed = (v: PlanView) => runesBanked(v) || gearBanked(v);
 const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 /** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
 const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
@@ -54,10 +64,10 @@ export default definePlan({
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
         'What is worn comes off, and the pack is banked down to food before the walk in, ' +
-        'teleport runes included; they are drawn again once out. A ' +
+        'teleport runes included; the runes, the Khazard armour and the Staff of air are drawn again once out. A ' +
         'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
-    until: v => done(v) && !runesBanked(v),
+    until: v => done(v) && !owed(v) && !toDress(v),
     phases: [
         phase(
             agility,
@@ -98,11 +108,20 @@ export default definePlan({
         bankAt(
             'runes-back',
             { ...EDGEVILLE, radius: 5 },
-            { keep: [...fishHealing(10), ...TELEPORT_KIT], take: TELEPORT_KIT.map(item => upTo(item, 100_000)) },
-            v => done(v) && runesBanked(v) && atEdge(v),
-            { optionalItems: TELEPORT_KIT },
+            {
+                keep: [...fishHealing(10), ...TELEPORT_KIT, ...GEAR],
+                take: [...TELEPORT_KIT.map(item => upTo(item, 100_000)), ...GEAR.map(item => upTo(item, 1))],
+            },
+            v => done(v) && owed(v) && atEdge(v),
+            { optionalItems: [...TELEPORT_KIT, ...GEAR] },
         ),
-        walk('to-edge', EDGEVILLE, v => (restock(v) || (done(v) && runesBanked(v))) && !atEdge(v), undefined, {
+        phase(items, (v: PlanView) => ({ equip: gearHeld(v) }), {
+            name: 'dress',
+            when: v => done(v) && toDress(v),
+            onFail: 'retry',
+            maxFails: 2,
+        }),
+        walk('to-edge', EDGEVILLE, v => (restock(v) || (done(v) && owed(v))) && !atEdge(v), undefined, {
             tolerance: 4,
         }),
         phase(

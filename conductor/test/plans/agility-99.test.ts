@@ -17,17 +17,38 @@ interface Opts {
     free?: number;
     /** Runs of bank-draynor so far. */
     draynor?: number;
+    /** The armour and the staff taken off before the laps: how many of each are banked, and are held. */
+    gear?: { banked?: number; held?: number; tries?: number; dressed?: number };
 }
-const view = ({ x, z, food, agility, banked = 0, laws = 0, worn = 0, free = 8, draynor = 1 }: Opts): PlanView =>
+const GEAR = ['Khazard helmet', 'Khazard armour', 'Staff of air'];
+const isGear = (item: unknown) => typeof item === 'string' && GEAR.includes(item);
+const view = ({
+    x,
+    z,
+    food,
+    agility,
+    banked = 0,
+    laws = 0,
+    worn = 0,
+    free = 8,
+    draynor = 1,
+    gear = {},
+}: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
         x,
         z,
         free,
-        inv: () => food,
+        inv: (item: unknown) => (isGear(item) ? (gear.held ?? 0) : food),
         level: () => agility,
-        bank: () => laws,
-        runs: (name: string) => (name === 'bank-edge' ? banked : name === 'bank-draynor' ? draynor : 1),
+        bank: (item: unknown) => (isGear(item) ? (gear.banked ?? 0) : laws),
+        runs: (name: string) =>
+            ({
+                'bank-edge': banked,
+                'bank-draynor': draynor,
+                'runes-back': gear.tries ?? 0,
+                dress: gear.dressed ?? 0,
+            })[name] ?? 1,
     }) as unknown as PlanView;
 
 const chosen = (o: Opts) => plan.phases.find(p => p.when?.(view(o)) ?? true)?.name;
@@ -97,6 +118,26 @@ describe('plan agility-99', () => {
         expect(chosen({ ...PLACES.draynor, ...out })).toBe('to-edge');
         expect(plan.until!(view({ ...PLACES.edgeville, ...out }))).toBe(false);
         expect(plan.until!(view({ ...PLACES.edgeville, ...out, laws: 0 }))).toBe(true);
+    });
+
+    // c6fresh3, 2026-12-23: what came off before the laps stayed in the bank until Holy Grail was done
+    test('the armour and the staff taken off before the laps are worn again once out', () => {
+        const out = { ...PLACES.edgeville, food: 3, agility: 99, banked: 1 };
+        const end = (gear: Opts['gear'], more = {}) => plan.until!(view({ ...out, gear, ...more }));
+        expect(chosen({ ...out, gear: { banked: 1 } })).toBe('runes-back');
+        expect(end({ banked: 1 })).toBe(false);
+        expect(chosen({ ...out, gear: { held: 1, tries: 1 } })).toBe('dress');
+        expect(end({ held: 1, tries: 1 })).toBe(false);
+        const dress = plan.phases.find(p => p.name === 'dress')!;
+        expect((dress.params as (v: PlanView) => unknown)(view({ ...out, gear: { held: 1 } }))).toEqual({
+            equip: GEAR,
+        });
+        // no second go for what the pack had no slot for, nor for what would not be worn
+        expect(end({ banked: 1, tries: 1 })).toBe(true);
+        expect(end({ held: 1, tries: 1, dressed: 1 })).toBe(true);
+        // never in the Wilderness, nor between the laps
+        expect(chosen({ ...out, ...PLACES.wildPath, gear: { held: 1 } })).toBe('leave');
+        expect(chosen({ ...out, agility: 60, gear: { held: 1, banked: 1 } })).not.toBe('dress');
     });
 });
 
