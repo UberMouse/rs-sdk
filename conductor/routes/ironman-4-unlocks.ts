@@ -355,7 +355,12 @@ export default defineRoute({
             name: 'knight-coins',
             plan: 'knight-coins',
             // alchs longbows in the stuns, when it has all it takes
-            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', 'Yew longbow'],
+            doesWithout: [
+                'Staff of fire',
+                'Nature rune',
+                'longbow',
+                exact('Yew longbow', 'the bow the yews before this leg are fletched into, alched in the stuns'),
+            ],
             refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun

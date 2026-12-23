@@ -11,6 +11,8 @@ import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
+import type { Area } from './area';
+import type { CrowdSeen } from './crowd-feed';
 import type { Crowd, PaceSpec } from './pace';
 import type { QuestProgress } from './quests';
 import type { ShelfLack } from './restock';
@@ -142,6 +144,13 @@ export interface PlanView {
      * Kept over a restart of the process and, for CROWD_KEPT_MS, over the end of the Slayer task it was found on.
      */
     outpaced(spec: PaceSpec): Crowd | undefined;
+    /** A phase held to `spec` has worked at its spot for the present Slayer task, so the bot goes by what it saw there. */
+    workedAt(spec: PaceSpec): boolean;
+    /**
+     * The other players in an area, near or far, by the world feed (lib/crowd-feed.ts); undefined on a server of ours, for an area the
+     * feed does not count, and when its last count is over 5 minutes old. A plan must do without it: it decides then as if none were asked.
+     */
+    crowdAt(area: Area): CrowdSeen | undefined;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */
