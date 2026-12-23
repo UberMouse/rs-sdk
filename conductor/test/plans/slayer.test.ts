@@ -905,14 +905,14 @@ describe('kebabs as the only food', () => {
     });
 
     test('never at the specters, whatever the Hitpoints', () => {
-        // at the spot with few left: a longer task is Turael's (KIND_YIELD)
+        // The task is fought once its two swaps are used up (yield.ts).
+        const counts = { 'skipped:aberrant specters': 2 };
         const specters = (fish: number) =>
             kebabDemons(99, fish, {
                 task: 'Aberrant Specters',
-                kills: 5,
                 ...TOWER,
-                at: [3422, 3545],
                 pack: [['Kebab', 20], 'Nose peg'],
+                counts,
             });
         expect(kebabReady('aberrant specters', specters(14))).toBe(true);
         expect(kebabReady('aberrant specters', specters(0))).toBe(false);
@@ -3724,9 +3724,9 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const v = skipVerdict('rockslugs', 67)!;
         expect(v.rate).toBeCloseTo(3.96, 1);
         expect(v.floor).toBeCloseTo(12.5, 1);
+        const slow = ['rockslugs', 'aberrant specters'];
         // On the line: which side depends on the length.
         const close = ['trolls', 'black demons', 'abyssal demons', 'crawling hands'];
-        const slow = ['rockslugs', 'aberrant specters'];
         for (const kills of [55, 70, 85]) {
             for (const kind of slow) expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(true);
             for (const kind of Object.keys(KIND_YIELD).filter(
@@ -3770,13 +3770,6 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(skipVerdict('hellhounds', 70, { atSpot: true })!.ticks).toBe(70 * KIND_YIELD.hellhounds!.ticks);
     });
 
-    test('a specter task under way is left for Turael too, its last few kills are not', () => {
-        expect(skipVerdict('aberrant specters', 73, { atSpot: true })!.skip).toBe(true);
-        expect(skipVerdict('aberrant specters', 5, { atSpot: true })!.skip).toBe(false);
-        const tower = { task: 'Aberrant Specters', kills: 73, combat: 124, fish: 18, slayer: 77 };
-        expect(chosen(chaeldar, view(tower))).toBe('reroll');
-    });
-
     test('a long rockslug task is rerolled at Turael with a [slayer-skip] note, a short one is fought', () => {
         const v = slugs();
         expect(chosen(chaeldar, v)).toBe('reroll');
@@ -3788,6 +3781,27 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(chosen(chaeldar, slugs({ kills: 10, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
         // The same long task at the spot with the salt, away from the master: still skipped, though the walk in is no longer charged.
         expect(chosen(chaeldar, slugs({ at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('reroll');
+    });
+
+    test('the specters go back to Turael too: before the peg is bought, and from among them; the last few are killed', () => {
+        const base: Opts = { task: 'Aberrant Specters', combat: 124, pip: true, fish: 17, bankFish: 40 };
+        const given = view({ ...base, kills: 80 });
+        expect(chosen(chaeldar, given)).toBe('reroll');
+        expect(paramsOf(chaeldar, given)).toMatchObject({ master: 'Turael', reroll: true });
+        expect(paramsOf(chaeldar, given).note).toMatch(/^\[slayer-skip\] aberrant specters x80: 3\.9 xp\/tick/);
+        const among: Opts = { ...base, ...TOWER, at: [3424, 3541], worn: ['Nose peg'] };
+        const runes: Opts['pack'] = [
+            ['Law rune', 30],
+            ['Air rune', 150],
+            ['Earth rune', 20],
+            ['Water rune', 15],
+            ['Fire rune', 10],
+        ];
+        // Out of the Tower first: by a teleport, or the trapdoor.
+        expect(chosen(chaeldar, view({ ...among, kills: 67, pack: runes }))).toBe('cast-out');
+        expect(chosen(chaeldar, view({ ...among, kills: 67 }))).toBe('morytania-open');
+        expect(chosen(chaeldar, view({ ...base, kills: 67, at: [2965, 3378], worn: ['Nose peg'] }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ ...among, kills: 3 }))).toBe('fight');
     });
 
     test('nothing else asks for a restock, the salt or the walk first: a skipped task is a task with no spot', () => {
