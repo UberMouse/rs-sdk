@@ -2,11 +2,25 @@
 // and swordfish later legs eat.
 // Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';
-import { bankHp } from '@conductor/lib/food';
+import { bankHp, FOODS, packFish } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
+import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
+
+/**
+ * Fish for the walk to Varrock over White Wolf Mountain at about 31 Hitpoints and Defence 1. At combat 70 the level-38
+ * white wolves (at most 4 a hit) and the Big Wolf (at most 7) hunt the bot; the most recorded is 16 HP in 4 hits, which
+ * stopped a bot without food (learnings/hazards.md). Six Swordfish heal 84, six Salmon 54.
+ */
+const CROSSING_FISH = 6;
+/** Not the Trout, which Death Plateau takes. */
+const CROSSING_KINDS = FOODS.filter(f => f !== 'Trout' && f !== 'Kebab');
+const CROSSING_KEPT: string[] = ['Coins', ...TELEPORT_KIT, ...FOODS];
+/** East of this the mountain has begun: a restart goes on over it. */
+const MOUNTAIN_WEST = 2820;
 
 export default defineRoute({
     name: 'ironman-2-fishing',
@@ -40,6 +54,27 @@ export default defineRoute({
                     until: v =>
                         v.level('Magic') >= 66 || v.held('Staff of air') > 0 || owned(v, 'Coins') >= MAGIC_COINS,
                     maxTicks: 5_000,
+                },
+                {
+                    name: 'crossing-fish',
+                    task: bank,
+                    params: {
+                        depositAllExcept: CROSSING_KEPT,
+                        withdraw: CROSSING_KINDS.map(item => ({
+                            item,
+                            count: CROSSING_FISH,
+                            upTo: true,
+                            fillTo: { items: [...FOODS], count: CROSSING_FISH },
+                        })),
+                    },
+                    until: v =>
+                        v.level('Magic') >= 66 ||
+                        v.held('Staff of air') > 0 ||
+                        v.x > MOUNTAIN_WEST ||
+                        // only once nothing else is held: met halfway through a deposit, it would stop the bank run there
+                        (v.state.inventory.every(i => CROSSING_KEPT.includes(i.name)) &&
+                            (packFish(v) >= CROSSING_FISH || CROSSING_KINDS.every(f => v.bank(f) === 0))),
+                    maxTicks: 800,
                 },
                 // the plan's own walk to Varrock goes by Lumbridge: get there directly first
                 {

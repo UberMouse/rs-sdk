@@ -82,6 +82,7 @@ export default defineRoute({
             maxTicks: 6_000, // est 1,800, measured 2,998
         },
         { name: 'druidic-ritual', plan: 'druidic-ritual', until: v => v.questDone('druid'), maxTicks: 3_000 }, // est 1,350
+        // after the Attack training: at combat 64 or lower the Tribesmen there hunt and poison the bot (learnings/hazards.md)
         { name: 'jungle-potion', plan: 'jungle-potion', until: v => v.questDone('junglepotion'), maxTicks: 2_500 }, // est 985
         {
             name: 'observatory',

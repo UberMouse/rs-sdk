@@ -372,7 +372,9 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
                 isIntent(k) ? tiers(k)[0]! : k,
             );
             if (!kept) return false;
-            let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
+            let w = world().skill('Fletching', 1).skill('Runecraft', 1).skill('Magic', 1).inv('Junk', 1, { id: 1 });
+            // at Catherby: `crossing-fish` is left out east of White Wolf Mountain
+            w = w.player({ at: { x: 2807, z: 3441 } });
             // the teleport runes are left out: every kept name at once would not fit a pack
             // and all pickaxes but one
             kept.filter(n => !isTeleportRune(n) && !tiers(PICKAXE).slice(1).includes(n)).forEach(
@@ -381,6 +383,20 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
             return p.until(routeView(w.build(), new Map()));
         });
     expect(early.map(p => p.name)).toEqual([]);
+});
+
+test('the walk to Varrock over White Wolf Mountain starts with fish, unless it has begun or none is banked', async () => {
+    const prep = ['ironman-2-fishing', 'magic-to-66-blast/crossing-fish'] as const;
+    const catherby = world()
+        .skill('Magic', 1)
+        .inv('Coins', 18_120)
+        .player({ at: { x: 2807, z: 3441 } });
+    expect(await met(...prep, catherby, { Swordfish: 100 })).toBe(false);
+    const fish = catherby.inv('Swordfish', 6, { id: 373 });
+    expect(await met(...prep, fish, { Swordfish: 94 })).toBe(true);
+    const none = { Shark: 0, Swordfish: 0, Lobster: 0, Tuna: 0, Salmon: 0 };
+    expect(await met(...prep, catherby, { ...none, Trout: 10 })).toBe(true);
+    expect(await met(...prep, catherby.player({ at: { x: 2850, z: 3490 } }), { Swordfish: 100 })).toBe(true);
 });
 
 /** The account as magic-to-66-blast leaves it. */
