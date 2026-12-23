@@ -47,13 +47,6 @@ export const lacksIn = (diagnostics: Record<string, unknown> | undefined): Shelf
 export const refillMs = (lacks: readonly ShelfLack[], tickMs: number): number =>
     Math.min(RESTOCK_MAX_MS, Math.max(RESTOCK_MIN_MS, ...lacks.map(l => l.short * l.each * tickMs)));
 
-/**
- * Until when a leg is refused whose waits are used up: longer than the pauses between a supervisor's starts, whatever the
- * shelf takes to refill, or every other start would walk to the empty shelf again.
- */
-export const refusedTill = (lacks: readonly ShelfLack[], tickMs: number, now: number): number =>
-    now + Math.max(LEFT_MS, ...lacks.map(l => l.short * l.each * tickMs));
-
 export const lacksText = (lacks: readonly ShelfLack[]): string =>
     lacks.map(l => `${l.short} ${l.item} at ${l.shop}`).join(', ');
 

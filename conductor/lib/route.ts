@@ -27,7 +27,7 @@ import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
-import { lacksText, refillMs, refusedTill, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
+import { lacksText, refillMs, LEFT_MS, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
 import { type Holdings, gains, isQuest, midQuest, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { BASE_TICK_MS, type TickRate, tickRateFields } from './tick-rate';
@@ -643,9 +643,12 @@ export interface LegFailure {
      * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
      */
     unmet?: { state: string; detail: string };
+    /** It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it. */
+    waitsUsed?: true;
     /**
-     * It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it, till
-     * this time (wall clock, ms). The shelf may be full by then, and nobody be there to change the plan.
+     * Of a `--go-on` route's run that ended for want of what a shelf was out of in it: it is refused till this time (wall clock,
+     * ms), LEFT_MS after it. The shelf may be full by then, and nobody be there to change the plan. Longer than the pauses
+     * between a supervisor's starts, or every other start would walk to the empty shelf again.
      */
     refusedTill?: number;
     /** RouteDeps.fingerprintOf of what the run ran: a fix to it is a fresh signature. */
@@ -794,9 +797,9 @@ export const ENDS_FOR_GOOD: readonly string[] = [
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
 export const SHADOW_SKIP = 'shadow skip';
 
-/** Whether a record has reached a stop: REPEAT_FAILURES with no progress, PROGRESS_CEILING with progress, or `refusedTill`. */
+/** Whether a record has reached a stop: REPEAT_FAILURES with no progress, PROGRESS_CEILING with progress, or `waitsUsed`. */
 const repeatsOut = (rec: LegFailure): boolean =>
-    rec.count >= REPEAT_FAILURES || (rec.progressedRuns ?? 0) >= PROGRESS_CEILING || rec.refusedTill !== undefined;
+    rec.count >= REPEAT_FAILURES || (rec.progressedRuns ?? 0) >= PROGRESS_CEILING || !!rec.waitsUsed;
 
 /** A failure record that refuses its leg's run: repeated out (repeatsOut) on what is still the same plan, and not lapsed. */
 const blocks = (rec: LegFailure | undefined, fp: string, now: number): rec is LegFailure =>
@@ -845,7 +848,7 @@ export function unmetUntil(until: Predicate, v: PlanView): { state: string; deta
 /** A repeated-out record's RESULT reason, `sig` the failure as said. */
 const repeatReason = (rec: LegFailure, sig: string) =>
     `leg ${rec.leg} failed ${
-        rec.refusedTill !== undefined
+        rec.waitsUsed
             ? 'for a shelf that stayed sold out, its waits used up'
             : rec.count >= REPEAT_FAILURES
               ? `the same way ${rec.count} times in a row`
@@ -1269,13 +1272,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             ledgerFailed = true;
         }
     };
+    /** LegFailure.refusedTill of a failure of `r`. */
+    const lapseOf = (r: PlanResult): number | undefined =>
+        deps.goOn && r.soldOut?.length ? wallNow() + LEFT_MS : undefined;
     /**
      * Records a run's end in the ledger and returns the failure record it leaves (null for none). A `done` run clears
      * its row. A failed, stuck or error run of the same signature and plan as the record adds 1 to `count`, or when it
      * gained XP sets `count` to 1 and adds 1 to `progressedRuns`; any other failure starts a record. A kill, or a cap
-     * the plan did not end `done`, is no failure: the record stays as it was. `till`: LegFailure.refusedTill.
+     * the plan did not end `done`, is no failure: the record stays as it was. `waitsUsed`: LegFailure's.
      */
-    const noteEnd = async (lr: LegRun, r: PlanResult, till?: number): Promise<LegFailure | null> => {
+    const noteEnd = async (lr: LegRun, r: PlanResult, waitsUsed: boolean): Promise<LegFailure | null> => {
         const row = rowName(lr);
         if (r.status === 'done') {
             if (records.has(row)) await setRecord(row, null);
@@ -1285,13 +1291,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const phase = failedPhase(r);
         const reason = failureReason(r.reason);
         const planFingerprint = fingerprintOf(lr.leg, row);
+        const refusedTill = lapseOf(r);
         const prev = records.get(row);
         const same =
             prev !== undefined &&
             prev.phase === phase &&
             prev.reason === reason &&
-            // a lapsed refusal's look is a first one again
-            prev.refusedTill === undefined &&
+            // once over a shelf and once not are two failures, and only the first kind lapses
+            (prev.refusedTill === undefined) === (refusedTill === undefined) &&
             prev.planFingerprint === planFingerprint;
         // a run that gained XP made progress: not the unproductive loop the cap is for
         const progressed = Object.values(r.xpGained).some(xp => xp > 0);
@@ -1303,7 +1310,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             reason,
             count,
             progressedRuns,
-            ...(till !== undefined && { refusedTill: till }),
+            ...(waitsUsed && { waitsUsed }),
+            ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
         };
@@ -1318,8 +1326,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     const noteUnmet = async (lr: LegRun, r: PlanResult, prev: LegFailure | undefined, v: PlanView) => {
         const row = rowName(lr);
         const planFingerprint = fingerprintOf(lr.leg, row);
+        const refusedTill = lapseOf(r);
         const unmet = unmetUntil((lr.leg as PrepLeg).until, v);
-        const same = prev?.phase === UNTIL_UNMET && prev.planFingerprint === planFingerprint ? prev : undefined;
+        const same =
+            prev?.phase === UNTIL_UNMET &&
+            prev.planFingerprint === planFingerprint &&
+            (prev.refusedTill === undefined) === (refusedTill === undefined)
+                ? prev
+                : undefined;
         const progressed = same !== undefined && same.unmet?.state !== unmet.state;
         const rec: LegFailure = {
             leg: row,
@@ -1328,6 +1342,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             unmet,
             count: same && !progressed ? same.count + 1 : 1,
             progressedRuns: (same?.progressedRuns ?? 0) + (progressed ? 1 : 0),
+            ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
         };
@@ -1348,16 +1363,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             : null;
 
     /**
-     * The wait a run is to have for a shelf others emptied, counted; `till` where it has had them all
-     * (LegFailure.refusedTill), null where none is due. One is when it ended short of its goal by the plan's own end, with something sold out and not `enough` for the leg.
-     * Not in the Wilderness, nor in the middle of a quest but at the counter itself: nothing is played out there.
+     * The wait a run is to have for a shelf others emptied, counted; `used up` where it has had them all
+     * (LegFailure.waitsUsed), null where none is due. One is when it ended short of its goal by the plan's own end, with
+     * something sold out and not `enough` for the leg. Not in the Wilderness, nor in the middle of a quest but at the counter itself: nothing is played out there.
      */
     function restockWait(
         lr: LegRun,
         r: PlanResult,
         v: PlanView,
         leg: Leg,
-    ): { ms: number; why: string } | { till: number } | null {
+    ): { ms: number; why: string } | 'used up' | null {
         const book = deps.goOn?.restocks;
         if (!book) return null;
         const row = rowName(lr);
@@ -1372,11 +1387,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (settled || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;
         const nth = book.wait(row, { leg: leg.name, lacks, ...(r.bought && { bought: r.bought }) }, limit);
-        const tickMs = tickRateFields(deps).tickMs ?? BASE_TICK_MS;
         // a lack from an earlier phase is not what it ended at; a wait that could not be written down is not used up
-        if (nth === null)
-            return r.atCounter && !book.left(row, limit) ? { till: refusedTill(lacks, tickMs, wallNow()) } : null;
-        const ms = refillMs(lacks, tickMs);
+        if (nth === null) return r.atCounter && !book.left(row, limit) ? 'used up' : null;
+        const ms = refillMs(lacks, tickRateFields(deps).tickMs ?? BASE_TICK_MS);
         return { ms, why: `sold out: ${lacksText(lacks)}; wait ${nth} of ${limit ?? RESTOCK_TRIES} logged out` };
     }
 
@@ -1429,7 +1442,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 : '';
         const { enough } = lr.leg as Leg;
         const due = v && restockWait(lr, r, v, route.legs[index]!);
-        const refill = due && 'ms' in due ? due : null;
+        const refill = due === 'used up' ? null : due;
         if (refill) r = { ...legDone(r, refill.why), status: 'failed' };
         else if (met) r = legDone(r, "the leg's until holds");
         else if (passes(lr.leg, r)) r = legDone(r, 'the leg goes on after it');
@@ -1451,8 +1464,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             (limit !== undefined && !!r.soldOut?.length) || (r.deadEnd !== undefined && wants?.includes(r.deadEnd));
         const faultless =
             refill || (deps.goOn && forWant) || deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
-        const failure =
-            r.status !== 'done' && faultless ? null : await noteEnd(lr, r, due && 'till' in due ? due.till : undefined);
+        const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r, due === 'used up');
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
             try {
@@ -1624,7 +1636,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (!deps.retry)
             return deps.goOn ? null : result('repeat-failure', 'failed', block.leg, repeatBlockReason(block));
         for (const { row, rec } of block.rows) {
-            const { refusedTill: _, ...rest } = rec;
+            const { waitsUsed: _, refusedTill: __, ...rest } = rec;
             await setRecord(row, { ...rest, count: 0, progressedRuns: 0 });
         }
         return null;
@@ -1750,7 +1762,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (restock) return restock;
         const what = `prep "${prep.name}"`;
         // out of work short of its until is the same finding as done short of it, unless the until is unjudged
-        if (r.status !== 'done' && (!(r.ranOut && !unjudged) || failure?.refusedTill !== undefined))
+        if (r.status !== 'done' && (!(r.ranOut && !unjudged) || failure?.waitsUsed))
             return (
                 repeated(lr, r, failure, unjudged) ??
                 result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
