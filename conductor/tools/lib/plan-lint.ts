@@ -122,7 +122,6 @@ export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
     'gnome-errands',
     'holy-grail',
     'knight-coins',
-    'knight-coins-magic',
     'knight-coins-opening',
     'knight-coins-rc',
     'knights-sword',
