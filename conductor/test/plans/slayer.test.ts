@@ -47,6 +47,7 @@ import bankTask from '../../tasks/bank';
 import {
     KIND_YIELD,
     killXp,
+    ownVerdict,
     PRAYER_XP_PER_TICK,
     REFERENCE_XP_PER_TICK,
     REROLL_TICKS,
@@ -143,6 +144,8 @@ interface Opts {
     worked?: string[];
     /** Slayer XP gained since the master said the kills. */
     slayerXp?: number;
+    /** Ticks since the first kill paid, and the Prayer XP trained in them; the Slayer XP of them is `slayerXp`. */
+    made?: { ticks: number; prayer?: number };
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -166,7 +169,14 @@ function view(o: Opts = {}): PlanView {
             ? undefined
             : o.task === null
               ? null
-              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30, xp: 0 };
+              : {
+                    name: o.task,
+                    key: slayerKey(o.task),
+                    count: o.kills ?? 30,
+                    left: o.kills ?? 30,
+                    xp: 0,
+                    ...(o.made && { paid: { tick: 1 - o.made.ticks, slayer: 0, prayer: 0 } }),
+                };
     const packed = (name: string) =>
         (o.pack ?? []).reduce<number>(
             (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
@@ -227,6 +237,7 @@ function view(o: Opts = {}): PlanView {
                 ...(o.slayerXp === undefined
                     ? []
                     : [{ name: 'Slayer', level: 99, baseLevel: 99, experience: o.slayerXp }]),
+                ...(o.made ? [{ name: 'Prayer', level: 80, baseLevel: 80, experience: o.made.prayer ?? 0 }] : []),
             ],
             tick: 1,
             player: {
@@ -3802,6 +3813,61 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(chosen(chaeldar, view({ ...among, kills: 67 }))).toBe('morytania-open');
         expect(chosen(chaeldar, view({ ...base, kills: 67, at: [2965, 3378], worn: ['Nose peg'] }))).toBe('reroll');
         expect(chosen(chaeldar, view({ ...among, kills: 3 }))).toBe('fight');
+    });
+
+    describe('a kind with no row is judged by what its task makes', () => {
+        const veld: Opts = { ...TOWER, task: 'Bloodveld', kills: 70, combat: 124, fish: 17, bankFish: 40 };
+        // Five kills in 1,200 ticks, bank trips and all.
+        const slowly: Opts = { ...veld, slayerXp: 6000, made: { ticks: 1200 } };
+        const leaves = (o: Opts) => phaseOf(chaeldar, 'fight').until!(view(o));
+        /** Whether the task goes back to Turael, once the bot is out of the Tower. */
+        const swapped = (o: Opts) => chosen(chaeldar, view({ ...o, at: [2965, 3378], level: 0 })) === 'reroll';
+
+        test('too slow for long enough, the fight ends between two kills and the task goes back to Turael', () => {
+            expect(KIND_YIELD.bloodveld).toBeUndefined();
+            expect([leaves(slowly), swapped(slowly)]).toEqual([true, true]);
+            const v = view({ ...slowly, at: [2965, 3378], level: 0 });
+            expect(paramsOf(chaeldar, v)).toMatchObject({ master: 'Turael', reroll: true });
+            expect(paramsOf(chaeldar, v).note).toMatch(
+                /^\[slayer-skip\] bloodveld x65: 6\.0 xp\/tick .* by its own rate over 1200 ticks \(reference 14\.3/,
+            );
+            // not in the middle of a kill
+            expect(leaves({ ...slowly, fighting: 'Bloodveld' })).toBe(false);
+        });
+
+        test('not before it has run long enough, not at a good rate, and not for the last few', () => {
+            for (const o of [
+                { ...slowly, made: { ticks: 1199 } },
+                // 13 kills in the time: the rate of a bloodveld task on a server of one's own is higher still (22 XP a tick)
+                { ...slowly, slayerXp: 13 * 1200 },
+                { ...slowly, kills: 9 },
+                { ...veld, slayerXp: 6000 },
+            ])
+                expect([leaves(o), swapped(o)], JSON.stringify(o)).toEqual([false, false]);
+        });
+
+        test('the bones buried count for it, until Prayer is 99', () => {
+            // 9 kills: 10 XP a tick; the bones of 9 saved 340 ticks of Prayer training.
+            const bones: Opts = {
+                ...slowly,
+                slayerXp: 9 * 1200,
+                made: { ticks: 1200, prayer: 340 * PRAYER_XP_PER_TICK },
+            };
+            expect(swapped(bones)).toBe(false);
+            expect(swapped({ ...bones, made: { ticks: 1200 } })).toBe(true);
+            expect(swapped({ ...bones, prayer: { level: 99 } })).toBe(true);
+        });
+
+        test('a kind with a row keeps its row, one of Turael is never given back, and two swaps are the most', () => {
+            const made = { ticks: 5000 };
+            expect(ownVerdict('hellhounds', 70, { ticks: 5000, xp: 1160, prayer: 0 })).toBeUndefined();
+            const hounds: Opts = { task: 'Hellhounds', kills: 70, combat: 126, key: true, fish: 17, bankFish: 40 };
+            expect(chosen(chaeldar, view({ ...hounds, slayerXp: 1160, made }))).not.toBe('reroll');
+            const lair: Opts = { task: 'Kalphite', kills: 70, combat: 126, pack: ['Rope', 'Shantay pass'], fish: 17 };
+            expect(chosen(chaeldar, view({ ...lair, slayerXp: 400, made }))).not.toBe('reroll');
+            const twice = { ...slowly, counts: { 'skipped:bloodveld': 2 } };
+            expect([leaves(twice), swapped(twice)]).toEqual([false, false]);
+        });
     });
 
     test('nothing else asks for a restock, the salt or the walk first: a skipped task is a task with no spot', () => {

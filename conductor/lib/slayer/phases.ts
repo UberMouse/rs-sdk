@@ -996,9 +996,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         until: (v: PlanView) =>
             finished(v) ||
             r.fightSpent(spotNow(v), v) ||
-            // Other players hold the spot: between two kills, for another spot of the task or a reroll. Not with an attacker on the
-            // bot: the end of the run would stand under its hits with no prayer up, and it is a kill besides.
-            (!isAttacked(v.state) && !ownFight(v.state) && r.crowdLeft(v)) ||
+            // Other players hold the spot, or the task has turned out too slow: between two kills, for another spot of the task or a
+            // reroll. Not with an attacker on the bot: the end of the run would stand under its hits with no prayer up, and it is a
+            // kill besides.
+            (!isAttacked(v.state) && !ownFight(v.state) && (r.crowdLeft(v) || r.provedSlow(v))) ||
             (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending

@@ -161,6 +161,18 @@ const hunted = (from: number, rises: number[]) => {
     return m.task()!;
 };
 
+const gemSays = (left: number) => `You're currently assigned to kill bloodveld; only ${left} more to go.`;
+/** The memory of a task whose first kill was seen at tick 8. */
+const begun = () => {
+    const { m } = track();
+    m.observe(withXp(0, 5000));
+    m.observe(withXp(1, 5000, 'Your new task is to kill 70 Bloodveld.'));
+    expect(m.task()!.paid).toBeUndefined();
+    m.observe(withXp(8, 6200));
+    expect(m.task()!.paid).toEqual({ tick: 8, slayer: 6200, prayer: 0 });
+    return m;
+};
+
 describe('slayerMemory', () => {
     test('knows nothing until the game says something', () => {
         const { m, changes } = track();
@@ -226,6 +238,28 @@ describe('slayerMemory', () => {
         expect(m.task()).toEqual({ name: 'hill giants', key: 'hill giants', count: 0, left: 9 });
         m.observe(at(80, "You need something new to hunt. Come and see me when you can and I'll give you a new task."));
         expect(m.task()).toBeNull();
+    });
+
+    describe('what the task makes is measured from its first kill', () => {
+        test('later kills and the gem leave it, a new assignment starts anew', () => {
+            const m = begun();
+            m.observe(withXp(16, 7400));
+            m.observe(withXp(20, 7400, gemSays(68)));
+            expect(m.task()).toMatchObject({ left: 68, paid: { tick: 8, slayer: 6200 } });
+            m.observe(withXp(25, 7400, 'Your new task is to kill 60 Bloodveld.'));
+            expect(m.task()!.paid).toBeUndefined();
+        });
+
+        test('ticks out of the game do not count, nor does a server that starts its clock again', () => {
+            const m = begun();
+            m.observe(withXp(18, 6200));
+            expect(m.task()!.paid!.tick).toBe(8);
+            // 500 ticks unseen: ten were played since the first kill, and still are
+            m.observe(withXp(518, 6200));
+            expect(518 - m.task()!.paid!.tick).toBe(10);
+            m.observe(withXp(3, 6200));
+            expect(3 - m.task()!.paid!.tick).toBe(10);
+        });
     });
 
     test('a kill shared with another player pays half and counts whole', () => {

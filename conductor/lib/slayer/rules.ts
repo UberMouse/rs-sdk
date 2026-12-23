@@ -56,6 +56,7 @@ import {
 import {
     CROWD_MARGIN_TICKS,
     KIND_YIELD,
+    ownVerdict,
     killXp,
     rerollPays,
     sharedTaskTicks,
@@ -872,6 +873,19 @@ const xpLeft = (s: SlayerSpot, v: PlanView): number | undefined => {
     const kills = Math.max(killsSince(v.slayer, kill), since / kill);
     return Math.max(kill, (v.slayer.left - kills) * kill);
 };
+/** The verdict on a kind with no row, by what its task has made since the first kill. */
+const ownVerdictOf = (s: SlayerSpot, v: PlanView) => {
+    const kind = s.kind ?? s.key;
+    const [paid, xp, kill] = [v.slayer?.paid, xpLeft(s, v), killXp(kind)];
+    if (!paid || xp === undefined || kill === undefined) return undefined;
+    const since = (skill: 'Slayer' | 'Prayer', from: number) => (findSkill(v.state, skill)?.experience ?? from) - from;
+    const made = {
+        ticks: v.state.tick - paid.tick,
+        xp: since('Slayer', paid.slayer),
+        prayer: since('Prayer', paid.prayer),
+    };
+    return ownVerdict(kind, xp / kill, made, v.level('Prayer') >= 99);
+};
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
 const flickedCost = (s: SlayerSpot, v: PlanView) =>
     FLICKED_COST[s.kind ?? s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
@@ -1208,12 +1222,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         v.count(missedKey(s.key)) === 0 &&
         skipsMade(s.key, v) < MAX_SKIPS &&
         v.slayer.left > 0
-            ? skipVerdict(s.kind ?? s.key, v.slayer.left, {
+            ? (skipVerdict(s.kind ?? s.key, v.slayer.left, {
                   atSpot: v.within(s.area),
                   prayerDone: v.level('Prayer') >= 99,
-              })
+              }) ?? ownVerdictOf(s, v))
             : undefined;
     const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
+    /** Slow by what the task itself has made (`ownVerdict`). A row's verdict is given before the fight: it changes with every step over the area's edge. */
+    const provedSlow = (v: PlanView) => {
+        const s = spotOf(v);
+        const verdict = s && skipVerdictOf(s, v);
+        return verdict?.skip === true && verdict.over !== undefined;
+    };
     /** The log line of the skip of the current task, when that is why it is rerolled. It names the rate whenever the verdict says skip, even if another clause also parks the spot. */
     const skipNoteOf = (v: PlanView): string | undefined => {
         const s = spotOf(v);
@@ -1706,6 +1726,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollCounts,
         crowdNoteOf,
         crowdLeft,
+        provedSlow,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,

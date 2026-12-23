@@ -3,6 +3,7 @@
 // message (skill_slayer/scripts/slayer_master.rs2, slayer_gem.rs2, slayer_task.rs2). The plan keeps one memory of it
 // across its phases, fed every state the plan or a phase reads (lib/plan.ts, PlanView.slayer), as the journals are.
 import { isPlayerChat, type BotWorldState } from '../../sdk/types';
+import { GAP_TICKS } from './pace';
 import { findSkill } from './util';
 
 /** The masters a task can ask: where each stands (wiki/npcs/<master>.md). Chaeldar and Duradel refuse a low combat level. */
@@ -30,6 +31,11 @@ export interface SlayerTask {
     xp?: number;
     /** Each rise of the Slayer XP since, oldest first (absent: none yet): `killsSince` counts the kills by it. */
     gains?: number[];
+    /**
+     * The tick of the first kill seen to pay, and the Slayer and Prayer XP then: what the task makes, its bank trips included, is
+     * measured from there. Kept when the gem says the task again; moved on by the ticks the bot was out of the game.
+     */
+    paid?: { tick: number; slayer: number; prayer: number };
 }
 
 /**
@@ -150,6 +156,7 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                     count: task && task.key === slayerKey(e.name) ? task.count : 0,
                     left: e.left,
                     xp,
+                    ...(task?.paid && task.key === slayerKey(e.name) && { paid: task.paid }),
                 };
                 break;
             case 'none':
@@ -164,11 +171,21 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
     return {
         observe(s) {
             if (s === seen) return s;
+            const passed = seen ? s.tick - seen.tick : 0;
             seen = s;
             startTick ??= s.tick;
+            if (task?.paid && (passed < 0 || passed > GAP_TICKS))
+                task = { ...task, paid: { ...task.paid, tick: task.paid.tick + passed } };
             const xp = findSkill(s, 'Slayer')?.experience;
             if (task && xp !== undefined) {
-                if (most !== undefined && xp > most) task = { ...task, gains: [...(task.gains ?? []), xp - most] };
+                if (most !== undefined && xp > most) {
+                    const paid = task.paid ?? {
+                        tick: s.tick,
+                        slayer: xp,
+                        prayer: findSkill(s, 'Prayer')?.experience ?? 0,
+                    };
+                    task = { ...task, gains: [...(task.gains ?? []), xp - most], paid };
+                }
                 most = Math.max(most ?? xp, xp);
             }
             const open = new Set<string>();
