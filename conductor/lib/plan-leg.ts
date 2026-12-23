@@ -14,6 +14,7 @@ import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
 import type { CrowdFeed } from './crowd-feed';
+import type { GainWatch } from './gain-watch';
 import type { PaceStore } from './pace-record';
 import { shelvesOf } from './shelf-memory';
 import { theftsOf } from './theft-memory';
@@ -47,6 +48,8 @@ export interface PlanLegContext {
     bank?: ReadonlyMap<string, number> | null;
     /** Where the measured spots are kept over a restart (RunPlanOptions.pace). */
     pace?: PaceStore;
+    /** RunPlanOptions.gains. */
+    gains?: GainWatch;
     /** RunPlanOptions.crowds. */
     crowds?: CrowdFeed;
     /** RunPlanOptions.purse. */
@@ -142,6 +145,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
     let result = await runPlan(def, {
         ...(ctx.bank && { bank: ctx.bank }),
         ...(ctx.pace && { pace: ctx.pace }),
+        ...(ctx.gains && { gains: ctx.gains }),
         ...(ctx.crowds && { crowds: ctx.crowds }),
         ...(ctx.purse && { purse: ctx.purse }),
         ...(shelves && { shelves }),

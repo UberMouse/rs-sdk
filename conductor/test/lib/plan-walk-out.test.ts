@@ -272,6 +272,7 @@ async function reads(walking: boolean) {
         journalSeen: { observe: () => {} },
         slayerSeen: { observe: () => {} },
         pace: { observe: () => {} },
+        gains: { observe: () => {} },
         lastPlanTick: null,
     } as unknown as PlanRun;
     const bank = phase(bankTask, {}, { name: 'bank' });

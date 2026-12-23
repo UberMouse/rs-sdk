@@ -9,6 +9,7 @@ import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
+import { type NO_GAIN_CODE, NO_GAIN_TICKS } from './gain-watch';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { Area } from './area';
@@ -381,6 +382,11 @@ export interface PlanDef {
      */
     maxIdlePhases?: number;
     /**
+     * For a plan that can go longer than NO_GAIN_TICKS without a gain (lib/gain-watch.ts) and is right to: the ticks after which
+     * a run of it is ended all the same, and why it takes that long. There is no way to have no limit.
+     */
+    noGain?: { ticks: number; why: string };
+    /**
      * Set, every walk of every phase may cast a spellbook teleport with runes the pack holds (lib/teleport-kit.ts), but
      * for a phase that says `spells: false`. A route sets it on its legs' plans (RouteDef.spells), so a plan says it only to
      * refuse: `false` where a cast would undo the work. Absent, a plan run by itself walks.
@@ -511,6 +517,9 @@ export function definePlan(def: PlanDef): PlanDef {
         throw new Error(
             `plan "${def.name}": phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``,
         );
+    const { noGain } = def;
+    if (noGain && !(Number.isFinite(noGain.ticks) && noGain.ticks > NO_GAIN_TICKS && noGain.why.trim()))
+        throw new Error(`plan "${def.name}": noGain takes more than ${NO_GAIN_TICKS} ticks and says why`);
     return Object.defineProperty({ ...def }, PLAN_BRAND, { value: true });
 }
 
@@ -588,7 +597,8 @@ export const PREP_END_CODES = ['plan-requires', 'plan-needs', 'plan-kit'] as con
  * bank run fetching `kit` did not end done. The rest: `plan-idle` the phases ran out of work, or kept running and got
  * nowhere, with the plan's `until` unmet (rails.ts); `no-phase` no phase applies; `repeat-fail` a phase failed
  * `maxFails` times in a row; `preflight` a phase was refused at preflight and that ended the plan; `under-attack` a
- * phase stayed refused under attack, or the bot could not be got out (escape.ts); `died`.
+ * phase stayed refused under attack, or the bot could not be got out (escape.ts); `died`;
+ * `no-gain` nothing was gained for too long (gain-watch.ts).
  */
 export type PlanEndCode =
     | (typeof PREP_END_CODES)[number]
@@ -597,4 +607,6 @@ export type PlanEndCode =
     | 'repeat-fail'
     | 'preflight'
     | 'under-attack'
+    // its runs gained nothing for too long (lib/gain-watch.ts)
+    | typeof NO_GAIN_CODE
     | 'died';

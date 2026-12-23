@@ -6,7 +6,7 @@
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
 import { endangered } from '../epilogue';
-import { diedSince, findFood, guardLabel, lowForAttackers, recentlyHit } from '../interrupts';
+import { diedSince, findFood, guardLabel, isAttacked, lowForAttackers, recentlyHit } from '../interrupts';
 import { poisonOnly } from '../poison';
 import {
     invalidParams,
@@ -19,6 +19,8 @@ import {
     type PlanResult,
     type PlanView,
 } from '../plan';
+import type { ExternalEnd } from '../engine';
+import { NO_GAIN_CODE, NO_GAIN_ENDS } from '../gain-watch';
 import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';
 import { tickRateFields } from '../tick-rate';
@@ -33,7 +35,7 @@ import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './roo
 import { addRun, finish as finishPlan, killedResult } from './result';
 import { lacksIn } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
-import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
+import { escapeAfterFailure, escapeRefusal, leaveFight, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
 import { type Selection, selectPhase } from './select';
 import { pauseLone, settleCombatFlag, settlePhase } from './settle';
@@ -161,7 +163,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                     // waiting it out only costs ticks and HP.
                     handsOver: end => {
                         if (stop.error) return false;
-                        if (stop.planEnd) return stop.planEnd.status === 'done' && !!wayOutNow(run);
+                        if (stop.planEnd) return leavesFight(stop.planEnd) && !!wayOutNow(run);
                         const now = stateOrNull(run);
                         return !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
                     },
@@ -232,6 +234,9 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         now: now.state,
                         progress: { before: startedAt, after: progressAt(run, now) },
                     });
+                // the plan chooses again, whatever `onFail` and `maxFails` say: a leg that ends here would not get its new login
+                if (stop.noGain && decision === 'fail') decision = 'retry';
+                if (stop.noGain && decision === 'continue') rails.skipIfOther(phase.name);
                 waits = lone === true || (!planEnd && rails.waitsForOthers(phase, result, decision, now.state));
                 if (waits) run.ran.add(lone ? 'lone-wait' : 'crowded');
                 if (waits && decision) decision = 'retry';
@@ -242,7 +247,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const end =
                 planEnd ??
                 rails.refusedAgain(phase, result) ??
-                (typeof lone === 'object' ? lone : waits ? null : rails.failed(phase, result, decision));
+                (typeof lone === 'object' ? lone : waits || stop.noGain ? null : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase.name, result);
             if (hurt) return finish(run, hurt);
@@ -306,14 +311,20 @@ function wayOutNow(run: PlanRun) {
     return s ? wayOut(run, observe(run, s)) : undefined;
 }
 
+/** An end the plan chose itself, with the bot fit to walk out of a fight first. */
+const leavesFight = (end: PlanEnd) => end.status === 'done' || end.code === NO_GAIN_CODE;
+
 /**
- * Ends the plan with `end`. A `done` one that finds the bot fighting where a phase says how to get out runs that phase
+ * Ends the plan with `end`. A `done` one, or one for want of a gain, that finds the bot fighting where a phase says how to get out runs that phase
  * first, at most WAY_OUT_TICKS; what is still hitting the bot after it is the epilogue's (lib/epilogue.ts). A way out
- * that did not end done is named in the reason; a death or an error in it is the plan's end.
+ * that did not end done is named in the reason; a death or an error in it is the plan's end. One for want of a gain that is
+ * still attacked with no such phase disengages: a new login follows, and a fight holds a logout up.
  */
 async function endPlan(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
-    const out = end.status === 'done' ? wayOutNow(run) : undefined;
+    const out = leavesFight(end) ? wayOutNow(run) : undefined;
     const s = stateOrNull(run);
+    if (!out && s && end.code === NO_GAIN_CODE && isAttacked(s))
+        return finish(run, (await leaveFight(run, end.phase ?? 'plan', 'ended')) ?? end);
     if (!out || !s) return finish(run, end);
     const { phase, summary, v } = out;
     const failedOut = (why: string) => {
@@ -518,6 +529,8 @@ class PhaseStop {
     error: string | null = null;
     /** The phase's own `until` ended it. */
     phaseUntil = false;
+    /** It gained nothing for too long, and the plan may choose once more. */
+    noGain = false;
     /**
      * The phase's latest clock read. The engine reads the clock at the top of each check and then calls externalStop,
      * which uses that read rather than one of its own. The CLI's clock reads through the phase's driver, so its recording
@@ -536,7 +549,7 @@ class PhaseStop {
     /** One clock for the plan's stops and the phase's watchdog and durations. */
     readonly now = () => (this.checkedAt = this.run.now());
 
-    check(state: BotWorldState): string | null {
+    check(state: BotWorldState): string | ExternalEnd | null {
         const { run, phase } = this;
         const s = observe(run, state);
         const stopped = stopMet(run, s, this.checkedAt);
@@ -552,13 +565,27 @@ class PhaseStop {
                 this.planEnd = { status: 'done', reason: PLAN_UNTIL };
                 return PLAN_UNTIL;
             }
-            if (!phaseUntil || !ask(phase, 'until', () => phaseUntil(v))) return null;
+            if (!phaseUntil || !ask(phase, 'until', () => phaseUntil(v))) return this.gainless(s);
             this.phaseUntil = true;
             return PHASE_UNTIL;
         } catch (e) {
             this.error = errMessage(e);
             return this.error;
         }
+    }
+
+    /** The end of a run in a stretch without a gain that is too long (lib/gain-watch.ts), and in time the plan's. */
+    private gainless(s: BotWorldState): ExternalEnd | null {
+        const { gains, def } = this.run;
+        const { name } = this.phase;
+        if (!gains.over(def.noGain?.ticks)) return null;
+        // the low-HP guard eats first; with nothing left to eat there is no better moment to wait for
+        if (isAttacked(s) && lowForAttackers(s) && findFood(s)) return null;
+        const end = { reason: `no gain (XP, a quest, an item) for ${gains.quiet} ticks`, code: NO_GAIN_CODE } as const;
+        if (gains.strike(++this.run.gainlessEnds >= NO_GAIN_ENDS))
+            this.planEnd = { status: 'stuck', code: end.code, phase: name, reason: `${name}: ${end.reason}` };
+        else this.noGain = true;
+        return end;
     }
 }
 
@@ -571,7 +598,9 @@ function endsPlan({ name }: Phase, result: TaskResult, stop: PhaseStop): PlanEnd
         return { status: 'failed', reason: `${name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`, code: 'died' };
     // A phase that did not end done (a guard failing the settle, or any other failure on that tick) fails the ending plan.
     if (stop.planEnd)
-        return result.status === 'done' ? stop.planEnd : { status: result.status, reason: `${name}: ${result.reason}` };
+        return result.status === 'done' || stop.planEnd.code === NO_GAIN_CODE
+            ? stop.planEnd
+            : { status: result.status, reason: `${name}: ${result.reason}` };
     return null;
 }
 
