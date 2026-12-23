@@ -100,6 +100,20 @@ function fails(input: Omit<CycleInput, 'items'>, re: RegExp): void {
     expect(() => run(input)).toThrow(re);
 }
 
+/** An alch or superheat: `from` to `to` every `ticksPerAttempt` ticks, on the walk. */
+const cast = (from: string, to: string, ticksPerAttempt: number): ActionModel => ({
+    ticksPerAttempt,
+    success: 1,
+    xpTenths: { magic: 100 },
+    products: [{ obj: to, count: 1 }],
+    consumes: [{ obj: from, count: 1 }],
+    onWalk: true,
+});
+
+/** The trip of ore withdrawn and taken through `steps`. */
+const trip = (steps: ActionModel[], end: 'bank' | 'keep', legs: number[], here: boolean[]) =>
+    run({ gather: { withdraw: 'ore' }, sink: { mode: 'process', steps: steps.map(s => [s]), end, legs, here } }).trip;
+
 describe('constants', () => {
     test('drops go five a tick with the re-click in the pool, a bank visit adds none, an eat 3 ticks', () => {
         // USER_EVENT.limit 5 (ClientGameProtCategory.ts:6); bank.rs2 @openbank has no delay; consume.rs2:3 `2, 3`.
@@ -542,6 +556,35 @@ describe('process sink, chained steps', () => {
         ]);
         expect(r.suppliesGpPerHour).toBeCloseTo(ore * 14, 6);
         expect(r.gpPerHour).toBeCloseTo((ore / 5) * 500, 6);
+    });
+
+    describe('casts on the walk that leaves their stand (onWalk)', () => {
+        // The withdrawal above: 25 ore, a cast of 3 ticks each (75), 5 plates of 5 (25), then an alch of 5 a plate (25).
+        const heat = cast('ore', 'bar', 3);
+
+        test('a cast is free over that walk, and costs its ticks past it', () => {
+            // 75 of casts on a walk of 15: 60 left, and the smithing's 25. The walk back carries none.
+            expect(trip([heat, smith], 'bank', [15, 15], [true, false])).toMatchObject({ process: 85, travel: 30 });
+            // On a walk of 100 all 75 are free, and no more than that.
+            expect(trip([heat, smith], 'bank', [100, 15], [true, false])).toMatchObject({ process: 25, travel: 115 });
+        });
+
+        test('casts that leave only coins go on past the bank, on the walk home', () => {
+            // 5 alchs of 5 after the smithing: 10 free to the bank and 10 home, 5 left; bars left to bank stop there.
+            const alch = cast('plate', 'coins', 5);
+            const legs = [15, 10, 10];
+            const here = [false, true];
+            expect(trip([{ ...smith, consumes: [{ obj: 'ore', count: 5 }] }, alch], 'bank', legs, here)).toMatchObject({
+                process: 30,
+            });
+            expect(
+                trip([{ ...smith, consumes: [{ obj: 'ore', count: 5 }] }, cast('plate', 'bar', 5)], 'bank', legs, here),
+            ).toMatchObject({ process: 40 });
+        });
+
+        test('one before another action at the same stand has no walk', () => {
+            expect(trip([heat, smith], 'bank', [15, 15], [true, true])).toMatchObject({ process: 100 });
+        });
     });
 
     describe('a non-stackable supply', () => {

@@ -385,6 +385,9 @@ What a record can say, beyond a gather and a sink (the code is the reference; ea
   starting the step again, once it takes more than `upTo` actions: the anvil's Make 10), `start` (ticks once a trip,
   where the first action is later than the cadence: the spinning menu) and `perTick` (the most actions one tick runs,
   where an action takes no tick of its own: stringing).
+- **Casts** (`superheat`, `alchemy`: `ActionModel.onWalk`). A spell cast on an item holds the player but not a walk
+  already clicked, so the casts that end a stand's steps are free over the walk that leaves it, and only the ticks past
+  it are charged. High Alchemy's coins take a slot.
 - **Laps.** An `agility` method's one attempt is a whole lap of a course site (`model/families/agility.ts`): each
   obstacle's moves are its crossing rows and gate rows (`Gate.standTicks`: the success ticks by stand tile, the most
   being `Gate.ticks`), the falls of rolled moves priced in at the profile's hitpoints, and the lap is the cheapest round
@@ -464,7 +467,7 @@ Adding a method:
 | A method's tile, params, sink, plans or a measured figure                                                                                            | its record in `wiki/world/methods.ts`, then `bun run world`                                                                                                                                                                                     |
 | A method's floor (a formula, a cycle or tool rule)                                                                                                   | the family module in `wiki/world/model/families/`, or `model/` (`cycle.ts`, `rate.ts`, `roll.ts`), with its hand-worked test                                                                                                                    |
 | A kill's floor: hit chance, max hit, swings, damage taken, an npc's stats, styles or bonuses, drops                                                  | `wiki/world/model/combat.ts`, `model/families/combat.ts`, `model/npcs.ts`, `model/items.ts`, `sources/droptables.ts`, with a hand-worked test                                                                                                   |
-| A kill's Food/hr (the food gate)                                                                                                                     | its record in `CALIBRATIONS` in `wiki/world/methods.ts` (hand-maintained: the recording harness was retired in r5)                                                                                                |
+| A kill's Food/hr (the food gate)                                                                                                                     | its record in `CALIBRATIONS` in `wiki/world/methods.ts` (hand-maintained: the recording harness was retired in r5)                                                                                                                              |
 
 Then run `bun run world` and commit the code with the regenerated files. What is learned in game
 about a place (a hazard, a route, a rate measured) goes in `learnings/` per the `knowledge` skill,

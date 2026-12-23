@@ -8,14 +8,14 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | Method | Where | Min | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 99 | gp/hr | Binding | Measured |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `willow-seers-longbow-bank` | [Seers' Village (Kandarin)](../places/seers-village.md) `tree:seers-village:1` | 1.37M at 40 | - | - | - | 1.37M | 1.49M | 1.6M | 1.7M | 1.79M | 1.88M | 1.96M | 303k | player | 887k at 40 (63%) |
-| `yew-catherby-longbow-alch` | [Kandarin](../places/kandarin.md) `tree:kandarin:79` | 980k at 70 | - | - | - | - | - | - | 980k | 1.05M | 1.12M | 1.21M | 412k | player | - |
+| `yew-catherby-longbow-alch` | [Kandarin](../places/kandarin.md) `tree:kandarin:79` | 900k at 70 | - | - | - | - | - | - | 900k | 959k | 1.02M | 1.09M | 223k | player | - |
 
 - `willow-seers-longbow-bank`: Willows at Seers' Village, cut and strung into willow longbows there, banked at Seers. Plans: willow-longbows. The plan carries 13 bow strings and chops 13 logs a trip; the floor cuts and strings each log as it is chopped, so the strings free their slots.
   - **Requires**: Reach: none. Levels: Woodcutting 30, Fletching 40, each with the other skills at 99; every skill at once: 40. Tools: best axe (wielded), Knife.
   - **Sink**: fletching here, then fletching here, then bank at [Seers' Village bank (Seers' Village)](../places/seers-village-bank.md) `bank:seers-village-bank:0`; legs 6 + 5 run ticks.
   - **Supplies/hr** at 99: 946 Bow string; 9.46k gp.
   - **Measured**: 887k at 40 by conductor2w3 on 2026-10-16, with the Mithril axe.
-- `yew-catherby-longbow-alch`: Yews at Catherby, cut and strung into yew longbows, High Alched. Plans: yew-alch. The floor model has no High Alchemy step: the plan casts it on each bow (Magic XP and 768 coins a bow) on its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks at Seers on conductor4w2, adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the chopping rolls).
-  - **Requires**: Reach: none. Levels: Woodcutting 60, Fletching 70, each with the other skills at 99; every skill at once: 70. Tools: best axe (wielded), Knife.
-  - **Sink**: fletching here, then fletching here, then bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 25 + 25 run ticks.
-  - **Supplies/hr** at 99: 322 Bow string; 3.22k gp.
+- `yew-catherby-longbow-alch`: Yews at Catherby, cut and strung into yew longbows, High Alched. Plans: yew-alch. The plan casts High Alchemy on each bow (768 coins) on its walks and at the bank; the bank gives the bow strings and takes the coins. Two runs of 2804 ticks at Seers on conductor4w2, adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the chopping rolls).
+  - **Requires**: Reach: none. Levels: Woodcutting 60, Fletching 70, Magic 55, each with the other skills at 99; every skill at once: 70. Tools: best axe (wielded), Knife.
+  - **Sink**: fletching here, then fletching here, then alchemy here, then bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 25 + 25 run ticks.
+  - **Supplies/hr** at 99: 290 Bow string, 290 Nature rune, 1.45k Fire rune; 14.5k gp.

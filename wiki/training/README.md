@@ -14,7 +14,7 @@ One page per skill a curated method trains: 53 methods in [wiki/world/methods.ts
 | [Fishing](fishing.md) | 7 |
 | [Fletching](fletching.md) | 2 |
 | [Hitpoints](hitpoints.md) | 8 |
-| [Magic](magic.md) | 6 |
+| [Magic](magic.md) | 7 |
 | [Mining](mining.md) | 15 |
 | [Prayer](prayer.md) | 7 |
 | [Ranged](ranged.md) | 1 |

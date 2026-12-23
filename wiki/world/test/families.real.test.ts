@@ -52,6 +52,10 @@ describe('the script values the families port as constants (families.test.ts run
         const superheat = script('skill_magic/scripts/spells/superheat.rs2');
         expect(superheat.match(/p_delay\((\d+)\);/g)).toEqual(['p_delay(1);']);
         expect(superheat).toContain('inv_del(inv, $ore1, 1);');
+        const alchemy = script('skill_magic/scripts/spells/alchemy.rs2');
+        const high = alchemy.slice(alchemy.indexOf('[label,magic_spell_high_alch]'));
+        expect(high.match(/p_delay\((\d+)\);/)![0]).toBe('p_delay(3);');
+        expect(high).toContain('def_int $profit = max(scale(6, 10, oc_cost($item)), 1);');
         const smelting = script('skill_smithing/scripts/smelting/smelting.rs2');
         expect(smelting).toContain(
             'weakqueue*(start_smelt_ore, calc(%action_delay - map_clock - 1))($struct, $count);',
