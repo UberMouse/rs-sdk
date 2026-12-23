@@ -382,7 +382,7 @@ describe('over a restart', () => {
             m.begin({ ...SPEC, crowdedBy: ['attacked', 'died'] });
             m.end({ status: 'failed', ...(code && { code }), xpGained: { [SPEC.skill]: 500 } });
             const crowd = code === 'attacked' || code === 'died';
-            expect(m.crowd(SPEC.key)?.measured).toBe(crowd ? 0 : undefined);
+            expect<number | undefined>(m.crowd(SPEC.key)?.measured).toBe(crowd ? 0 : undefined);
             expect(Object.keys(kept.crowds)).toEqual(crowd ? [SPEC.key] : []);
         }
         const m = paceMemory();
