@@ -188,3 +188,46 @@ describe("a prayer handed to the plan's next fight", () => {
         expect(isOn(r)).toBe(false);
     });
 });
+
+/** The two buttons of the combat tab. */
+const clicks: React = a =>
+    a.type === 'clickComponent' && (a.componentId === 150 || a.componentId === 151)
+        ? s => ({ ...s, autoRetaliateEnabled: a.componentId === 150 })
+        : undefined;
+
+describe('auto-retaliate where a Magic fight goes on in the next phase', () => {
+    const CASTS = {
+        target: 'Hill giant',
+        skill: 'Magic' as const,
+        spell: 'Wind Strike' as const,
+        food: ['Swordfish'],
+        area: { x, z, radius: 10 },
+    };
+    const mage = giant(400, s => {
+        const { inventory, skills } = world()
+            .skill('Magic', 40)
+            .inv('Air rune', 50, { id: 556 })
+            .inv('Mind rune', 50, { id: 558 })
+            .build();
+        return { ...s, autoRetaliateEnabled: true, inventory: [...s.inventory, ...inventory], skills };
+    });
+    const casting = phase(combat, CASTS, { name: 'first', when: v => v.runs('first') === 0, until: since(20) });
+    const played = async (second: Phase) => {
+        const r = await simulatePlan(definePlan({ name: 'test-plan', phases: [casting, second], until: ran('last') }), {
+            timeline: mage,
+            react: walking(clicks),
+        });
+        return r.driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.reason?.startsWith('auto retaliate') ? [c.action.reason] : [],
+        );
+    };
+
+    test('another Magic phase finds it off: no swing in place of its first cast', async () => {
+        const sent = await played(phase(combat, CASTS, { name: 'last', until: since(40) }));
+        expect(sent).toEqual(['auto retaliate off', 'auto retaliate on']);
+    });
+
+    test('a phase of another kind turns it on itself', async () => {
+        expect(await played(last)).toEqual(['auto retaliate off', 'auto retaliate on']);
+    });
+});

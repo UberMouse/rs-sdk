@@ -395,13 +395,12 @@ function* approach(ctx: Ctx, to: P['route'][number]): Op<void> {
 export default defineTask({
     name: 'bone-route',
     description:
-        'Picks up bones (buried, for Prayer) or White berries (kept) from map spawns along a route, over and over. ' +
-        'Take one, bury a bone, run to the next tile; a tile with nothing to take is passed over. ' +
+        'Picks up bones (buried, for Prayer) or White berries (kept) from map spawns along a route, over and over; a tile with nothing to take is passed over. ' +
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
-        `A bone on a tile new to the run is left for ${UNPROVEN_TICKS} ticks unless its respawn is seen, as is one on a tile out of view for ` +
-        `${OUT_OF_VIEW_TICKS} ticks while another player was seen in the last ${COMPANY_TICKS}: it may be a drop made unseen. ` +
+        `A bone on a tile new to the run waits ${UNPROVEN_TICKS} ticks unless its respawn is seen; so does one out of view for ` +
+        `${OUT_OF_VIEW_TICKS} with a player seen in the last ${COMPANY_TICKS}. ` +
         'It works in the Wilderness with auto-retaliate off and ignores monsters; food held is eaten at low HP, on the way out too. ' +
         'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',

@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan, { CURES, JUNGLE_COINS } from '../../plans/jungle-potion';
+import shop from '../../tasks/shop';
+import { shopReact } from '../react';
 import interact from '../../tasks/interact';
 import { simulate } from '../simulate';
 import { type World, world } from '../world';
@@ -84,18 +86,54 @@ describe('jungle-potion: the cures for the Cave crawlers', () => {
         .quests({ junglepotion: 'started' })
         .recentDialog(['It grows in darkness.'])
         .inv('Rogues purse', 1, { id: 1534 });
-    const rich = out.inv('Coins', JUNGLE_COINS);
+    const rich = out.inv('Coins', JUNGLE_COINS - 30);
+    const visit = plan.phases.find(p => p.name === 'cures')!;
+    const order = (v: PlanView) => (typeof visit.params === 'function' ? visit.params(v) : visit.params);
+    const cure = 'Antipoison(3)';
+    const vial = 'Vial of water';
 
-    test('bought once with the last herb in hand, then it is handed in', () => {
-        expect(picks(viewOf(rich))).toBe('cures');
-        expect(params('cures')).toMatchObject({ npc: 'Jiminua', buy: [{ item: 'Antipoison(3)', count: CURES }] });
-        expect(picks(viewOf(rich.inv('Antipoison(3)', 1, { id: 175 })))).toBe('hand-in');
+    for (const [stock, water] of [
+        [10, 50],
+        [10, 0],
+        [0, 50],
+        [0, 0],
+    ] as const) {
+        test(`one visit with ${stock} cures and ${water} water vials on the shelf`, async () => {
+            const w = rich.player({ at: { x: 2767, z: 3122 } }).npc('Jiminua', 2767, 3123, { options: ['Trade'] });
+            expect(picks(viewOf(w))).toBe('cures');
+            const r = await simulate(shop, {
+                params: order(viewOf(w)) as never,
+                timeline: w.series(1),
+                react: shopReact([
+                    { name: cure, id: 175, count: stock, buyPrice: 432 },
+                    { name: vial, id: 227, count: water, buyPrice: 3 },
+                ]),
+            });
+            expect(r.result.status).toBe('done');
+            expect(r.sends.filter(s => s === 'Trade Jiminua')).toHaveLength(1);
+            expect(r.result.inventoryDelta[cure] ?? 0).toBe(stock ? CURES : 0);
+            expect(r.result.inventoryDelta[vial] ?? 0).toBe(water ? 1 : 0);
+            expect(picks(viewOf(w, { cures: 1 }))).toBe('hand-in');
+        });
+    }
+
+    test('only missing lines are ordered, including a vial alone', () => {
+        const held = rich.inv(cure, 1, { id: 175 });
+        expect(picks(viewOf(held))).toBe('cures');
+        expect(order(viewOf(held))).toMatchObject({ buy: [{ item: vial, count: 1 }] });
+        for (const v of [
+            viewOf(rich.inv(vial, 1, { id: 227 })),
+            { ...viewOf(rich), bank: (i: unknown) => (i === vial ? 1 : 0) },
+        ])
+            expect(order(v)).toMatchObject({ buy: [{ item: cure, count: CURES }] });
+        expect(picks(viewOf(held.inv(vial, 1, { id: 227 })))).toBe('hand-in');
     });
 
-    test('without the coins, or after a shop that sold none, the quest goes on', () => {
-        expect(picks(viewOf(out.inv('Coins', 300)))).toBe('hand-in');
-        expect(picks(viewOf(rich, { cures: 1 }))).toBe('hand-in');
-        expect(plan.phases.find(p => p.name === 'cures')?.onFail).toBe('continue');
+    test('reserve the return fare even at empty-shelf prices and continue after a shop failure', () => {
+        expect(JUNGLE_COINS).toBe(60 + CURES * 489 + 5);
+        expect(picks(viewOf(out.inv('Coins', 34)))).toBe('hand-in');
+        expect(order(viewOf(out.inv('Coins', 35)))).toMatchObject({ buy: [{ item: vial }] });
+        expect(visit.onFail).toBe('continue');
     });
 
     test('not for an earlier herb', () => {

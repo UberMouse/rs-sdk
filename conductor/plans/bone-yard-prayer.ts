@@ -107,7 +107,7 @@ export const YARD: PaceSpec = {
     skill: 'Prayer',
     unit: { xp: 29, ticks: 1 },
     area: { x: 3243, z: 3737, radius: 42 },
-    gate: { window: 1500, lost: 600, others: 1 / 3 },
+    slow: { window: 1500, lost: 600, others: 1 / 3 },
     crowdedBy: [NO_BONES, ATTACKED, 'died'],
 };
 /** Prayer XP a tick on the ghasts at Attack and Strength 99 with a Dragon dagger, the way and the bank trips counted (500 kills, wiki/skills/prayer.md). */

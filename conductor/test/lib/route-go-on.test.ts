@@ -27,6 +27,7 @@ import {
     runRoute,
     STATUS_IN_DOUBT_CODE,
 } from '../../lib/route';
+import { routeOutput } from '../../lib/supervise';
 import { defineTask } from '../../lib/task';
 import { z } from 'zod/v4';
 import { checkStops } from '../../lib/stop';
@@ -169,6 +170,13 @@ async function play(
     });
     return { result, ran, putOff, records };
 }
+
+/** What the supervisor counts of these `LEG` lines. */
+const legsMet = (rows: object[]) => {
+    const out = routeOutput(() => {});
+    for (const row of rows) out.line(`LEG ${JSON.stringify(row)}`);
+    return out.legsMet();
+};
 
 /** Two legs, the first with enough as it is, and a shelf worth its waits or not (`worth`: no more). */
 const satisfied = (worth: boolean) => [leg('agility', 'Agility', { enough: () => true, waitFor: () => worth }), WOOD];
@@ -319,7 +327,11 @@ describe('runRoute with goOn', () => {
                 const { prep: _, coins: __, spends: ___, ...rest } = def.legs.find(l => l.name === name)!;
                 return rest;
             };
-            const smith = world().tick(100).skill('Magic', 80, xpForLevel(80)).skill('Smithing', 80, xpForLevel(80));
+            const smith = world()
+                .tick(100)
+                .skill('Magic', 80, xpForLevel(80))
+                .skill('Smithing', 80, xpForLevel(80))
+                .skill('Slayer', 1, 0);
             const slayer = world().tick(100).inv('Shantay pass', 1, { id: 1854 });
             const cases: [string, string, World, World][] = [
                 ['guild-natures', 'magic-smithing-rest', smith.inv('Nature rune', 100), smith],
@@ -358,6 +370,18 @@ describe('runRoute with goOn', () => {
                 'agility',
             );
             p.clean();
+        });
+
+        test('a leg that goes on short of its goal lets the next one play at once, and its line does not say it met it', async () => {
+            const supply = leg('agility', 'Agility', { enough: () => true });
+            const { ran, result } = await play([supply, WOOD], { tries: { agility: ['capped'] } });
+            expect(ran).toEqual(['agility', 'wood']);
+            expect(result.legs.map(({ leg: name, status, goalMet }) => [name, status, goalMet])).toEqual([
+                ['agility', 'done', false],
+                ['wood', 'done', true],
+            ]);
+            // what the supervisor makes of those lines: one leg got somewhere, the short one alone would not have
+            expect([legsMet(result.legs), legsMet(result.legs.slice(0, 1))]).toEqual([1, 0]);
         });
 
         test('waits for a prep too, under its own name', async () => {

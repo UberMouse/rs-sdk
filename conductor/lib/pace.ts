@@ -4,9 +4,8 @@
 // (`paceVerdict`); the memory only counts. Two ways to be hopeless:
 //
 //   slow    of the last WINDOW_TICKS the XP paid for LOST_TICKS fewer than were spent, at the planned rate: a spot that pays nothing
-//           shows after LOST_TICKS, one at half its rate after the whole window. And other players fought the spot's targets in at
-//           least OTHERS_SHARE of it: slow without them is the bot's own fault, not the spot's. A spot with another price for leaving
-//           says its own numbers (`gate`).
+//           shows after LOST_TICKS, one at half its rate after the whole window; a phase may name its own two (`slow`). And other players fought the spot's targets in at
+//           least OTHERS_SHARE of it: slow without them is the bot's own fault, not the spot's.
 //   taken   no XP at all for TAKEN_TICKS, with no free target in view and a player for every target in nearly all of them; or for
 //           twice as long in most of them (a respawn stands free for a tick or two before a rival has it).
 //
@@ -18,13 +17,6 @@ import { type Area, inArea } from './area';
 import { PLAYER_TARGET_OFFSET } from './interrupts';
 import { findSkill, totalXp } from './util';
 
-/** The `slow` rule's numbers: `lost` ticks short of the planned pay within `window`, with others there in the share `others` of it. */
-export interface SlowGate {
-    window: number;
-    lost: number;
-    others: number;
-}
-
 /** What a phase's work at one spot should pay. */
 export interface PaceSpec {
     /** The spot, unique in the plan. */
@@ -34,12 +26,15 @@ export interface PaceSpec {
     /** One unit of the work (a kill): its XP and the ticks it takes on a spot of one's own. Absent: only `taken` is judged. */
     unit?: { xp: number; ticks: number };
     /**
+     * The `slow` rule's window, the ticks lost in it and the share of it with others there (default OTHERS_SHARE), for a job shorter than
+     * WINDOW_TICKS or a spot with another price for leaving.
+     */
+    slow?: { window: number; lost: number; others?: number };
+    /**
      * The NPCs worked on, by exact name (case-insensitive). Absent, the work is no fight (bones picked up off the map): every other
      * player in the area is then in its way, and only `slow` is judged.
      */
     target?: string;
-    /** When the spot is `slow`; default WINDOW_TICKS, LOST_TICKS and OTHERS_SHARE, a Slayer reroll's. */
-    gate?: SlowGate;
     /** Codes of a phase run's end that say by themselves that others have the spot (an attack by a player): kept as a crowd that left no pay. */
     crowdedBy?: readonly string[];
     /** Where the work is; ticks outside it (the way in, a bank trip) do not count. */
@@ -57,7 +52,6 @@ export const WINDOW_TICKS = 1200;
 export const LOST_TICKS = 600;
 /** Other players fight the targets in at least this share of a slow window. */
 export const OTHERS_SHARE = 0.5;
-const SLOW: SlowGate = { window: WINDOW_TICKS, lost: LOST_TICKS, others: OTHERS_SHARE };
 /** Ticks without XP, every target taken, that end the wait. */
 export const TAKEN_TICKS = 100;
 /** Of those ticks, the share in which no target was free and there was a player for each. */
@@ -122,10 +116,9 @@ const takenVerdict = (spec: Pick<PaceSpec, 'unit'>, quiet: PaceSeen['quiet']): P
 });
 
 /** The gate: whether what was seen at a spot says to leave it, and why. */
-export function paceVerdict(spec: Pick<PaceSpec, 'unit' | 'gate'>, seen: PaceSeen): PaceVerdict | undefined {
+export function paceVerdict(spec: Pick<PaceSpec, 'unit' | 'slow'>, seen: PaceSeen): PaceVerdict | undefined {
     const planned = plannedRate(spec);
     const { quiet } = seen;
-    const gate = spec.gate ?? SLOW;
     if (wasTaken(quiet, TAKEN_TICKS) || wasTaken(quiet, DRY_TICKS, DRY_SHARE)) return takenVerdict(spec, quiet);
     const sum = seen.slices.reduce(
         (a, s) => ({ ticks: a.ticks + s.ticks, xp: a.xp + s.xp, others: a.others + s.others }),
@@ -134,7 +127,8 @@ export function paceVerdict(spec: Pick<PaceSpec, 'unit' | 'gate'>, seen: PaceSee
     if (planned === undefined || sum.ticks === 0) return undefined;
     const measured = sum.xp / sum.ticks;
     const others = sum.others / sum.ticks;
-    return sum.ticks - sum.xp / planned >= gate.lost && others >= gate.others
+    return sum.ticks - sum.xp / planned >= (spec.slow?.lost ?? LOST_TICKS) &&
+        others >= (spec.slow?.others ?? OTHERS_SHARE)
         ? { why: 'slow', measured, planned, ticks: sum.ticks, others }
         : undefined;
 }
@@ -180,6 +174,8 @@ export interface PaceMemory {
     crowd(key: string): Crowd | undefined;
     /** The job is over or another: nothing measured for it holds any more, only the crowds found. */
     clear(): void;
+    /** The bot was away too long for any of it to hold, the crowds included: each spot is judged from what it sees there next. */
+    forget(): void;
 }
 
 /** What is kept, by spot: what the present job measured, and the crowds of this one and those before it. */
@@ -223,13 +219,12 @@ export function paceMemory(
         slice.others += sight.fought ? ticks : 0;
         // The oldest slices go while the rest still make a window.
         let sum = seen.slices.reduce((n, x) => n + x.ticks, 0);
-        const { window, lost } = at.gate ?? SLOW;
-        while (sum - seen.slices[0]!.ticks >= window) sum -= seen.slices.shift()!.ticks;
+        while (sum - seen.slices[0]!.ticks >= (at.slow?.window ?? WINDOW_TICKS)) sum -= seen.slices.shift()!.ticks;
         const verdict = paceVerdict(at, seen);
         const found = verdict !== undefined && record.crowds[at.key] === undefined;
         if (verdict) record.crowds[at.key] = { ...verdict, at: clock() };
         // As many ticks as would have shown a dead spot, and it pays: whoever was there has gone.
-        else if (sum >= lost) delete record.crowds[at.key];
+        else if (sum >= (at.slow?.lost ?? LOST_TICKS)) delete record.crowds[at.key];
         if (full || found) onChange(record);
     };
 
@@ -280,6 +275,12 @@ export function paceMemory(
         clear() {
             if (Object.keys(record.spots).length === 0) return;
             record.spots = {};
+            last = undefined;
+            onChange(record);
+        },
+        forget() {
+            record.spots = {};
+            record.crowds = {};
             last = undefined;
             onChange(record);
         },

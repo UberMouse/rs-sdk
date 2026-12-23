@@ -11,7 +11,7 @@ import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import type { PlanView } from '../lib/plan';
 import { IRONMAN_COINS } from '../plans/knight-coins';
-import { MAGIC_COINS } from '../plans/magic-blast-giants';
+import { KIT_COINS } from '../plans/magic-kit';
 import { runesCostEmpty } from '../plans/lib/guild-runes';
 import { TELEPORT_VISIT } from '../plans/guild-runes-teleport';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
@@ -130,8 +130,10 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'knights-99': { flow: { Coins: 22_000 }, run: 'saves/opening-after-knights.json' },
     'fly-85': { flow: { Coins: -3_400 }, run: 'model: 500 Feathers were 3,205, and the rod and net' },
     'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
-    // the staves and the casting runes
-    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
+    // both staffs and the Air and Fire runes, at a full shelf
+    'magic-kit': { flow: { Coins: -KIT_COINS }, run: 'model: the store price curve' },
+    // 80 a pocket, from 62 pockets on
+    'magic-to-66-blast': { flow: { Coins: 5_000 }, run: 'rsrc1, public-stock save, 2026-12-23' },
     // 50 Law, 150 Air and the other elementals for the quest legs' teleports
     'guild-runes-teleport': { flow: { Coins: -3_100 }, run: 'model: the store price curve' },
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
@@ -402,7 +404,7 @@ const GAINED: Record<string, string> = {
     'knights-99': 'Thieving',
     'fly-85': 'Fishing Cooking',
     'harpoon-99': 'Fishing Cooking',
-    'magic-to-66-blast': 'Magic Hitpoints Attack',
+    'magic-to-66-blast': 'Magic Hitpoints Thieving',
     'agility-99': 'Agility',
     'shantay-shopping': 'Smithing', // 1,875, to level 15
     'priest-in-peril': 'Prayer',
@@ -437,6 +439,8 @@ const GAINED: Record<string, string> = {
     'body-runecraft-99': 'Runecraft Mining Magic',
     // not played there: the plan of a leg that was, or its one task
     'magic-to-66': 'Magic',
+    'magic-to-66-giants': 'Magic',
+    'magic-to-66-rest': 'Magic',
     'entrana-glass': 'Crafting',
     'ranged-dragons': 'Ranged',
     'ghast-prayer': 'Prayer',
@@ -666,7 +670,7 @@ describe('the Iron Man route ledger', () => {
             .filter(l => l.skip === undefined && !l.onlySaves && waitsFor(l, blast, sources) === 'Magic levels')
             .map(l => l.name);
         const order = route.legs.map(l => l.name);
-        expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66') + 1);
+        expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66-rest') + 1);
         expect(needsIt[0]).toBe('yew-kit');
         expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
     });
@@ -674,7 +678,7 @@ describe('the Iron Man route ledger', () => {
     test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {
         const view = accountWith(1);
         const { keep } = pursePlanned(route.legs, at('knights-99'), view);
-        expect(keep).toBeGreaterThanOrEqual(6_150 + 1_100 + MAGIC_COINS + runesCostEmpty(view, TELEPORT_VISIT));
+        expect(keep).toBeGreaterThanOrEqual(6_150 + 1_100 + KIT_COINS + runesCostEmpty(view, TELEPORT_VISIT));
         // what comes off opening-coins, no more than that leg fills up to
         expect(keep).toBeLessThan(OPENING_COINS);
     });
