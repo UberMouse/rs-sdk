@@ -68,6 +68,8 @@ import { against } from '@conductor/plans/lib/weapon';
 import { nearNpc } from '@conductor/plans/lib/view';
 import { POUCH_ID } from '@conductor/tasks/ghasts';
 import wait from '@conductor/tasks/wait';
+import { exact } from '@conductor/lib/intents';
+import { GHOSTSPEAK } from '@conductor/plans/lib/named';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
@@ -75,7 +77,7 @@ const SWAMP = ['quest:druidspirit>=1'];
 const MET = [...PP, ...SWAMP];
 const WEAPON = against('ghast_vis');
 /** Drezel's pies too: nothing asks for them. */
-const FOOD = [...FOODS, 'Meat pie', 'Apple pie'];
+const FOOD = [...FOODS, ...exact(['Meat pie', 'Apple pie'], "Drezel's: nothing asks for them")];
 
 const dungeon = posZ.gt(9800); // Drezel's mausoleum dungeon
 const inGrotto = inBox(3425, 3460, 9728, 9765);
@@ -98,7 +100,7 @@ const blessed = inv('Silver sickle(b)');
 const anySickle = total(sickle, blessed);
 /** No sickle, plain or blessed: a death took it, once the quest is begun with one (`start` needs it held). */
 const sickleLost = all(anySickle.none, inv('Sickle mould').none);
-const noAmulet = all(inv('Ghostspeak amulet').none, not(worn(/ghostspeak/i)));
+const noAmulet = all(inv(GHOSTSPEAK).none, not(worn(/ghostspeak/i)));
 const mirror = inv('Mirror');
 const journal = inv('Journal');
 const spell = inv('Druidic spell');
@@ -181,7 +183,7 @@ export default questSteps(ID, {
     // The sickle needs a Silver bar and 10 gp for the mould. The amulet is in the bank unless a death took it (`amulet`).
     kit: [
         { item: 'Coins', count: 10 },
-        { item: 'Ghostspeak amulet', optional: true },
+        { item: GHOSTSPEAK, optional: true },
     ],
     needs: [{ item: 'Silver bar' }],
     // begun, or the sickle already made (a restart after the furnace)
@@ -191,7 +193,7 @@ export default questSteps(ID, {
     until: any(finished(ID), pouchLost),
     steps: [
         readJournal(ID, 'start'),
-        wear('wear-amulet', ['Ghostspeak amulet'], ['Ghostspeak amulet', not(worn(/ghostspeak/i))], { max: 2 }),
+        wear('wear-amulet', [GHOSTSPEAK], [GHOSTSPEAK, not(worn(/ghostspeak/i))], { max: 2 }),
         // ---- after a death, here or in an earlier quest: what it dropped, then the way back over the Salve ----
         refit(
             undefined,

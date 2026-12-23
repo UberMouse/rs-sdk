@@ -1,4 +1,4 @@
-import { wornAt } from '../../lib/intents';
+import { BOW, wornAt } from '../../lib/intents';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { readFileSync } from 'node:fs';
@@ -1017,6 +1017,18 @@ describe('bank: an intent', () => {
             expect(short.result.reason).toContain('23 food (sure 7 or more) held and banked, need 24');
             const none = await atBank({ kit: [{ item: fill, count: 2, optional: true }] }, standing, bankReact([]));
             expect(none.result.status).toBe('done');
+        });
+        test('an unstrung bow is no bow, banked or in the pack', async () => {
+            const [unstrung, strung] = [
+                { name: 'Yew shortbow', count: 3, id: 68 },
+                { name: 'Yew shortbow', count: 1, id: 857 },
+            ];
+            const held = standing.inv('Shortbow', 1, { id: 841 }).skill('Ranged', 60);
+            const none = await atBank({ withdraw: [BOW] }, held, bankReact([unstrung]));
+            expect(none.result.status).toBe('done');
+            expect(none.result.inventoryDelta).toEqual({});
+            const r = await atBank({ withdraw: [BOW] }, held, bankReact([unstrung, strung]));
+            expect(r.result.inventoryDelta).toEqual({ Shortbow: -1, 'Yew shortbow': 1 });
         });
         test('what is left for later stays', async () => {
             const leave = [{ item: 'Trout', count: 18 }];

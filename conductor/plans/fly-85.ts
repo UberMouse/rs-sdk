@@ -3,7 +3,7 @@
 // the trout and salmon banked for quests; the rest of the catch is dropped. Starts in Ardougne with the opening's coins,
 // net and axe; what is missing of the last two is bought. A beat
 // costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other (learnings/fishing.md).
-import { AXE } from '@conductor/lib/intents';
+import { exact, AXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
@@ -14,6 +14,7 @@ import fishing from '@conductor/tasks/fishing';
 import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { FLY_FISH, STALL_FOOD } from '@conductor/plans/lib/named';
 
 /** Where harpoon-99 takes over: its fish from here reach Fishing 99. */
 const HARPOON_FROM = 85;
@@ -37,7 +38,7 @@ const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEA
  * The stall food the opening leaves in the pack. The walk from Ardougne to Port Sarim crosses White Wolf Mountain, whose
  * wolves hit a 31 hp account with no Defence: it goes along (learnings/hazards.md).
  */
-const STALL_FOOD = ['Bread', 'Cake', '2/3 cake', 'Slice of cake', 'Chocolate slice'];
+const NET_FISH = exact(['Shrimps', 'Anchovies'], 'what the net catches');
 /** East of this the mountain is behind a walk from Ardougne. */
 const MOUNTAIN_EAST = 2900;
 /** More than the rod, the net, an axe and FEATHERS cost (500 feathers were 3,205: the price rises as the shelf empties). */
@@ -52,7 +53,7 @@ const FEATHERS_MIN = 100;
 const needsNet = (v: PlanView) =>
     v.level('Fishing') < 20 || (v.level('Cooking') < 15 && v.inv(/^raw (shrimps|anchovies)$/i) < SHRIMPS);
 const fishingDone = (v: PlanView) => v.level('Fishing') >= HARPOON_FROM;
-const banked = (v: PlanView) => (v.bank('Trout') ?? 0) + (v.bank('Salmon') ?? 0);
+const banked = (v: PlanView) => FLY_FISH.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 const raw = (v: PlanView) => v.inv(/^raw (shrimps|anchovies|trout|salmon)$/i);
 const cooked = (v: PlanView) => v.inv(/^(trout|salmon)$/i);
 const wantBank = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) < QUEST_FISH;
@@ -143,7 +144,7 @@ export default definePlan({
             'buy-axe',
             'Bob',
             { x: 3232, z: 3203 },
-            one('Bronze axe'),
+            one(exact('Bronze axe', 'for a few logs, the cheapest Bob sells')),
             v => !needsNet(v) && !fishingDone(v) && !hasAxe(v) && v.runs('buy-axe') < 2,
             { onFail: 'continue' },
         ),
@@ -162,13 +163,13 @@ export default definePlan({
         ),
         // What is not eaten by a quest: everything cooked once the bank holds enough, and every raw fish no level or
         // fire is left for.
-        dropOf('drop-shrimps', 'Shrimps', () => true),
-        dropOf('drop-anchovies', 'Anchovies', () => true),
+        dropOf('drop-shrimps', NET_FISH[0], () => true),
+        dropOf('drop-anchovies', NET_FISH[1], () => true),
         dropOf('drop-raw-salmon', 'Raw salmon', v => !cookingDone(v) && v.level('Cooking') < 25),
         dropOf('drop-last-salmon', 'Raw salmon', v => fishingDone(v) && cookingDone(v)),
         dropOf('drop-last-trout', 'Raw trout', v => fishingDone(v) && cookingDone(v)),
-        dropOf('drop-trout', 'Trout', v => !wantBank(v)),
-        dropOf('drop-salmon', 'Salmon', v => !wantBank(v)),
+        dropOf('drop-trout', FLY_FISH[0], v => !wantBank(v)),
+        dropOf('drop-salmon', FLY_FISH[1], v => !wantBank(v)),
         // After the drops: a pack still holding fish would fill with a handful of logs.
         phase(
             woodcutting,

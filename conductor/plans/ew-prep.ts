@@ -14,6 +14,7 @@ import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 
 /** The quest's 4 and the axe's bar. */
 const COAL_WANTED = 4 + AXE_COAL;
@@ -63,13 +64,12 @@ export default definePlan({
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
     kit: [{ item: PICKAXE }, { item: 'Coins', count: 20 }, { item: PLAIN_FOOD, count: 10 }],
     phases: [
-        // A death takes the weapon that cuts the key. The tutorial's sword is as good, where it is still banked.
+        // A death takes the weapon that cuts the key. Any that slashes is as good, where one is banked.
         bankAt(
             'blade',
             undefined,
-            { keep: undefined, take: [upTo('Bronze sword', 1)] },
+            { keep: undefined, take: [{ best: 'weapon', where: SLASHES }] },
             v => v.quest('elemental_workshop') === 'started' && v.runs('blade') === 0 && v.held(BLADE) === 0,
-            { optionalItems: ['Bronze sword'] },
         ),
         // shantay-shopping's Hammer, and what ks-prep bought beside Rimmington's store; the last quest's empties stay there
         bankAt(
@@ -111,13 +111,13 @@ export default definePlan({
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
-        ...['Jug', 'Pot', 'Swordfish', 'Bucket'].map(item =>
+        ...['Jug', 'Pot', SWORDFISH, 'Bucket'].map(item =>
             phase(
                 items,
                 { drop: [{ item: `^${item}$`, count: 1 }] },
                 {
                     name: `drop-${item.toLowerCase()}`,
-                    when: v => v.inv(item) > (item === 'Swordfish' ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    when: v => v.inv(item) > (item === SWORDFISH ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
                     maxFails: 3,
                 },
             ),

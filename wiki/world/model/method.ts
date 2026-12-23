@@ -237,8 +237,8 @@ function withdrawObj(def: MethodDef): string {
 /**
  * The profile a record is modelled at: `profile` wearing the record's gear, but for each of the profile's own worn
  * objs (a query's), which takes its slots (Item.wearpos) off the record's: equipping an obj takes off every worn one
- * sharing a slot with it, a two-handed sword the shield too (~wearpos_conflicts, player/scripts/equip.rs2:417,
- * 475-488).
+ * sharing a slot with it, a two-handed sword the shield too (~wearpos_conflicts, player/scripts/equip.rs2:420,
+ * 478-491).
  */
 export function wearing(def: Pick<MethodDef, 'gear'>, profile: Profile, items: Items): Profile {
     if (!def.gear?.length) return profile;

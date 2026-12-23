@@ -15,6 +15,7 @@ import fletching, { stringing } from '@conductor/tasks/fletching';
 import pick from '@conductor/tasks/pick';
 import spinning from '@conductor/tasks/spinning';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 
 const WILLOW_LONGBOW_UNSTRUNG = 58;
 const PAIRS = 12;
@@ -118,7 +119,7 @@ export const fletchTo = (level: number, name: string) =>
             bankAt(
                 'bank-axe',
                 { x: 3269, z: 3167, radius: 3, level: 0 },
-                { keep: ['Knife', AXE, 'Swordfish'], take: [AXE] },
+                { keep: ['Knife', AXE, SWORDFISH], take: [AXE] },
                 v => v.level('fletching') < 40 && v.held(AXE) === 0,
             ),
             // ---- 1-40: Lumbridge shafts

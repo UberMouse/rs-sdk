@@ -113,6 +113,10 @@ await sdk.sendCloseModal();
 await new Promise(r => setTimeout(r, 500));
 ```
 
+The server hides the tabs while a bank or shop is open: a pack, prayer or spell click under one is refused with no message.
+It takes a close packet at the end of the tick, so a close and an equip sent together lose the equip: wait for the bank to
+shut. A walk click shuts it at once, and a pack click behind the walk in the same tick lands. [v 2026-12-23 simplify1 local]
+
 ## Shantay Pass chest
 
 The bank task uses the Shantay Pass bank chest ([the bank index](../wiki/services/bank.md)): its option is `Open` and a message box comes before the bank, which the run clicks through. Verified at (3308, 3120). [v 2026-12-22 conductor4w4 local]

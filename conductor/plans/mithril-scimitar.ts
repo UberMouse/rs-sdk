@@ -3,8 +3,8 @@
 import { definePlan } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, upTo, wear } from '@conductor/plans/lib/phases';
+import { MITHRIL_SCIMITAR } from '@conductor/plans/lib/named';
 
-const SCIMITAR = 'Mithril scimitar';
 const PRICE = 1_100;
 
 export default definePlan({
@@ -12,10 +12,10 @@ export default definePlan({
     description: 'Buy a Mithril scimitar from Zeke (Al Kharid) and wear it',
     requires: { 'Attack 20+': v => v.level('Attack') >= 20 },
     bankNeeds: [{ item: 'Coins', count: PRICE }],
-    needsUnless: v => v.inv(SCIMITAR) > 0,
-    until: v => v.worn(SCIMITAR) > 0,
+    needsUnless: v => v.inv(MITHRIL_SCIMITAR) > 0,
+    until: v => v.worn(MITHRIL_SCIMITAR) > 0,
     phases: [
-        wear('wear', [SCIMITAR], v => v.inv(SCIMITAR) > 0),
+        wear('wear', [MITHRIL_SCIMITAR], v => v.inv(MITHRIL_SCIMITAR) > 0),
         // the shop asks for a free slot
         bankAt(
             'bank',
@@ -27,9 +27,9 @@ export default definePlan({
             'buy',
             'Zeke',
             { x: 3288, z: 3190 },
-            [{ item: SCIMITAR, count: 1, maxUnitPrice: PRICE }],
+            [{ item: MITHRIL_SCIMITAR, count: 1, maxUnitPrice: PRICE }],
             v => v.inv('Coins') >= PRICE,
-            { obtains: [SCIMITAR], maxFails: 3 },
+            { obtains: [MITHRIL_SCIMITAR], maxFails: 3 },
         ),
     ],
 });

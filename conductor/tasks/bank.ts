@@ -42,7 +42,7 @@ import {
     toFill,
     usable,
 } from '../lib/intents';
-import { heldCount, held as holds, wornCount } from '../lib/items';
+import { heldCount, held as holds, isUnstrung, wornCount } from '../lib/items';
 import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
@@ -368,11 +368,18 @@ function planDeposit(
     };
 }
 
+/** What an intent may take: an unstrung bow has the strung one's name, and is no bow. */
+const usableRows = (view: View): View => ({
+    inventory: view.inventory,
+    bank: view.bank.filter(i => !isUnstrung(i.id)),
+});
 /** What an intent is resolved against: the pack and the bank of `view`, and the worn gear. */
 const stockOf = (ctx: Ctx, view: View): Stock => ({
     ...ableOf(ctx.state()),
-    held: name => countItems(view, exactName(name)) + wornCount(ctx.state(), exactName(name)),
-    bank: name => view.bank.reduce((n, i) => n + (exactName(name).test(i.name) ? i.count : 0), 0),
+    held: name =>
+        countItems({ inventory: view.inventory.filter(i => !isUnstrung(i.id)) }, exactName(name)) +
+        wornCount(ctx.state(), exactName(name)),
+    bank: name => usableRows(view).bank.reduce((n, i) => n + (exactName(name).test(i.name) ? i.count : 0), 0),
 });
 
 /** The better one banked comes out and the worse ones in the pack go in. Resumes by itself: once it is held, nothing is better. */
@@ -386,7 +393,10 @@ function planBest(ctx: Ctx, { intent }: Extract<Operation, { kind: 'best' }>, vi
         );
     return {
         names: [item, ...worse.map(i => i.name)].map(n => n.toLowerCase()),
-        moves: [...worse.map(i => ({ deposit: i, amount: 'all' as const })), ...withdrawalRows({ item }, view, 1)],
+        moves: [
+            ...worse.map(i => ({ deposit: i, amount: 'all' as const })),
+            ...withdrawalRows({ item }, usableRows(view), 1),
+        ],
         *finish(results) {
             for (const r of results)
                 if (!r.ok) return `withdraw best ${intent.best} (${item}) failed (${r.reason}): ${r.message}`;
@@ -406,7 +416,7 @@ function planFill(ctx: Ctx, op: Extract<Operation, { kind: 'fill' }>, view: View
     const taken = wanted.flatMap(({ item, count }) => {
         const amount = Math.min(count, inventoryRoom(after, exactName(item), asNotes));
         if (amount <= 0) return [];
-        const rows = withdrawalRows({ item }, after, amount);
+        const rows = withdrawalRows({ item }, usableRows(after), amount);
         applyMoves(after, rows, asNotes);
         moves.push(...rows);
         return [{ item, amount }];

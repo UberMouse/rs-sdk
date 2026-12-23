@@ -215,7 +215,7 @@ export function readPrayers(data: {
 
 /** What a combat model reads of the profile's worn objs. */
 export interface Gear {
-    /** Each worn-bonus param summed over the worn objs (`~equip_get_bonuses`, player/scripts/equip.rs2:244-285). */
+    /** Each worn-bonus param summed over the worn objs (`~equip_get_bonuses`, player/scripts/equip.rs2:247-288). */
     bonuses: Record<Bonus, number>;
     /** The obj in the weapon slot, null for none. */
     weapon: Equipment | null;
@@ -231,13 +231,13 @@ export interface Gear {
  * The slot the weapon is in: player_melee.rs2:27 reads `inv_getobj(worn, ^wearpos_rhand)`, `^wearpos_rhand = 3`
  * (player/configs/equip.constant:5), the slot ObjType.getWearPosId gives `wearpos=righthand`
  * (server/engine/src/cache/config/ObjType.ts:106-107). An obj goes in the slot of its first wearpos
- * (`oc_wearpos`, equip.rs2:376).
+ * (`oc_wearpos`, equip.rs2:379).
  */
 const WEAPON_SLOT = 'righthand';
 
 /**
  * The gear of `profile.worn`. Throws a ProfileError when two worn objs share a slot (`~wearpos_conflicts` compares
- * every `wearpos`, `wearpos2` and `wearpos3` of the two, player/scripts/equip.rs2:474-488) or one needs a higher base
+ * every `wearpos`, `wearpos2` and `wearpos3` of the two, player/scripts/equip.rs2:477-491) or one needs a higher base
  * level to wield than the profile has (the levelrequire labels check `stat_base`, levelrequire/scripts/
  * levelrequire.rs2:6-12), or a claimed prayer needs more base Prayer than it has (PrayerTier.at). Every combat caller
  * reads the profile through here, so this is where the prayers are checked. A wield check's quest varps are returned in `quests`, not checked.

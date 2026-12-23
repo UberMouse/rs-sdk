@@ -40,6 +40,7 @@ import {
 import { nearSpot } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
 import wait from '@conductor/tasks/wait';
+import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
@@ -95,7 +96,7 @@ export default questSteps(ID, {
     fails: { max: 8 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {
-        pie: 'Redberry pie',
+        pie: REDBERRY_PIE,
         portrait: 'Portrait',
         bars: bars.ge(2),
         blurite: 'Blurite ore',
@@ -160,8 +161,8 @@ export default questSteps(ID, {
             [started(ID), bars.ge(2), '!Blurite ore', '!Portrait'],
             { bare: true },
         ),
-        talk('thurgo-pie', thurgo, [started(ID), 'Redberry pie', nearReldo], { ch: ['redberry pie'] }),
-        talk('reldo', reldo, [started(ID), 'Redberry pie', not(nearReldo)], { ch: ['Imcando'] }),
+        talk('thurgo-pie', thurgo, [started(ID), REDBERRY_PIE, nearReldo], { ch: ['redberry pie'] }),
+        talk('reldo', reldo, [started(ID), REDBERRY_PIE, not(nearReldo)], { ch: ['Imcando'] }),
         talk('squire-start', squire, not(begun(ID)), {
             bare: true,
             ch: ['life as a squire', 'make a new sword', 'would these dwarves', 'give it a go'],

@@ -6,6 +6,7 @@ import { AMULET } from '@conductor/lib/slayer/rules';
 import { armourFor } from '@conductor/plans/lib/weapon';
 import { findSkill } from '@conductor/lib/util';
 import { MAX_XP, xpForLevel } from '@conductor/lib/xp';
+import { exact } from '@conductor/lib/intents';
 
 export const xpOf = (v: PlanView, skill: string) => findSkill(v.state, skill)?.experience ?? 0;
 /** Pack plus bank (the bank as last seen; nothing while it has not been). */
@@ -163,7 +164,7 @@ export const GUILD_LAWS = HERBLORE_LAWS + (LAW_TRIPS ? 40 : 240);
  * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
  */
-export const MELEE_WEAPON = { name: 'Dragon dagger', price: 30_000 };
+export const MELEE_WEAPON = { name: exact('Dragon dagger', 'docs/slayer-rate.md'), price: 30_000 };
 /** For the trolls: part 4's set (waterfall-armour) or better, which the glass, magic and prayer legs leave banked. */
 export const ARMOUR = armourFor('troll_champion');
 /**
@@ -188,7 +189,11 @@ export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR :
 export const SLAYER_RUNES = { 'Air rune': 340, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
 export const amuletWool = (v: PlanView) =>
-    v.level('Slayer') >= 2 || v.worn(AMULET) + owned(v, AMULET) > 0 || owned(v, 'Diamond amulet') > 0 ? 0 : 1;
+    v.level('Slayer') >= 2 ||
+    v.worn(AMULET) + owned(v, AMULET) > 0 ||
+    owned(v, exact('Diamond amulet', 'the Amulet of power is enchanted from it')) > 0
+        ? 0
+        : 1;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

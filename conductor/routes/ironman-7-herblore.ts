@@ -24,6 +24,7 @@ import { wearPreps } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
+import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 
 const PESTLE = 'Pestle and mortar';
 /** goutweed-potions buys and fills Vials by the dozen (Eadgar's Ruse buys one): the potions block is under way. */
@@ -86,7 +87,7 @@ export default defineRoute({
                     // The plan's own supplies take nothing with 23 fish held, so they are all drawn here, strongest first.
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins', ...GOUTWEED_EATEN, 'Climbing boots'],
+                        depositAllExcept: ['Coins', ...GOUTWEED_EATEN, CLIMBING_BOOTS],
                         withdraw: [
                             { item: 'Coins', count: 100, upTo: true },
                             { fill: foodOf(GOUTWEED_MIN_HEAL), count: TROLL_FISH },

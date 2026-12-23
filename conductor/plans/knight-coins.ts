@@ -13,6 +13,7 @@ import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 import { upTo, walk } from '@conductor/plans/lib/phases';
 import { onKaramja } from '@conductor/plans/lib/view';
 import type { PlanView } from '@conductor/lib/plan';
+import { BREAD, IRON_PLATEBODY, YEW_LONGBOW } from '@conductor/plans/lib/named';
 
 const bankArea = { x: 2657, z: 3285, radius: 4 };
 const FOOD: string[] = [...FOODS];
@@ -20,8 +21,8 @@ const NATURE = 'Nature rune';
 const STAFF = 'Staff of fire';
 /** What the stuns alch, by the banked item's obj id (an unstrung Yew longbow has the same name) and its note's. */
 const ALCHS = [
-    { item: 'Yew longbow', id: 855, note: 856 },
-    { item: 'Iron platebody', id: 1115, note: 1116 },
+    { item: YEW_LONGBOW, id: 855, note: 856 },
+    { item: IRON_PLATEBODY, id: 1115, note: 1116 },
 ];
 const ALCH_NOTES = ALCHS.map(a => a.note);
 /** What stays in the pack at a bank visit besides food. */
@@ -52,7 +53,7 @@ const total = (v: PlanView): number => banked(v) + v.inv('Coins');
 // `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(100_000);`
 // `loaf`: a Bread for a later quest is bought beside the knights before the last coins are banked, and picked for on top.
 export const knightCoins = (target: number, name = 'knight-coins', { loaf = false } = {}) => {
-    const goal = (v: PlanView) => target + (loaf && !bakerAsked(v) && owned(v, 'Bread') === 0 ? LOAF_GP : 0);
+    const goal = (v: PlanView) => target + (loaf && !bakerAsked(v) && owned(v, BREAD) === 0 ? LOAF_GP : 0);
     return definePlan({
         name,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
@@ -147,7 +148,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                 {
                     name: 'restock',
                     when: v =>
-                        nearArdougne(v) && v.inv(food) === 0 && (v.bank('Swordfish') === undefined || bankHp(v) > 0),
+                        nearArdougne(v) && v.inv(food) === 0 && (v.bank(FOOD[0]!) === undefined || bankHp(v) > 0),
                 },
             ),
             phase(

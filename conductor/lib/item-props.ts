@@ -49,6 +49,10 @@ export interface Item extends Bonuses {
     guard: number;
     /** Of a weapon: the style the combat task trains Strength with (tasks/combat/fight.ts `styleFor`). */
     strike?: { style: MeleeStyle; type: DamageType };
+    /** Of a bow or crossbow: the category of what it shoots, never of a higher `tier` than its own (player_ranged.rs2). */
+    shoots?: string;
+    /** Of the same: how often it hits on Rapid, by its part of the attack roll (range bonus + 64) a tick; the arrow alone makes the max hit. */
+    aim?: number;
     /** It cuts webs, cacti and the workshop's book. */
     slashes: boolean;
     /** Of food (lib/food.ts): the Hitpoints a bite heals, those it is sure to, and those a pack slot is sure to hold. */
@@ -67,6 +71,7 @@ export interface Item extends Bonuses {
     use?: Needs;
 }
 
+const SHOOTS: Readonly<Record<string, string>> = { weapon_bow: 'arrows', weapon_crossbow: 'bolts' };
 const FREE: Needs = { levels: [], quests: [] };
 const CHECKERS: Readonly<Record<string, Tool>> = {
     '~woodcutting_axe_checker': 'axe',
@@ -149,6 +154,10 @@ export function gameItems(): readonly Item[] {
             armour: !weapon && asks('defence') && !asks('slayer'),
             guard: d.bonus.stabDef + d.bonus.slashDef + d.bonus.crushDef,
             slashes: d.slashes,
+            ...(SHOOTS[d.category ?? ''] && {
+                shoots: d.config === 'ogre_bow' ? 'ogre_arrows' : SHOOTS[d.category!],
+                aim: Math.round((10 * (d.bonus.range + 64)) / (d.attackRate - 1)) / 10,
+            }),
             ...tool,
             ...(tool?.tool === 'axe' && { chop: chops.get(d.config)! }),
             ...(tool?.tool === 'pickaxe' && { mineDelay: d.mineDelay }),

@@ -54,7 +54,10 @@ if (~in_duel_arena(coord) = true) {
     }
     return(true);
 }
-if (~in_castlewars_game(coord) = true) {
+if (~in_castlewars_game(coord) = true | ~in_castlewars_game(.coord) = true) {
+    if (~in_castlewars_game(coord) = false | ~in_castlewars_game(.coord) = false) {
+        return(false);
+    }
     if (%castlewars_team = .%castlewars_team) {
         if (%castlewars_team = ^castlewars_team_saradomin) mes("Saradomin won't let you attack your allies!");
         else mes("Zamorak wants you to kill your enemies!");
@@ -84,7 +87,10 @@ if (~in_duel_arena(coord) = true) {
     }
     return(true); // important!! Duel arena doesnt have normal pvp rules
 }
-if (~in_castlewars_game(coord) = true) {
+if (~in_castlewars_game(coord) = true | ~in_castlewars_game(.coord) = true) {
+    if (~in_castlewars_game(coord) = false | ~in_castlewars_game(.coord) = false) {
+        return(false);
+    }
     if (%castlewars_team = .%castlewars_team) {
         if (%castlewars_team = ^castlewars_team_saradomin) mes("Saradomin won't let you attack your allies!");
         else mes("Zamorak wants you to kill your enemies!");
@@ -203,7 +209,8 @@ if (.p_finduid(.uid) = true) {
 if ($damage < 0) {
     return;
 }
-.queue(pvp_damage, $delay, $damage);
+// strong: a normal queue waits for modals, so reopening one every tick (e.g. the skill guide) held the hit off forever
+.strongqueue(pvp_damage, $delay, $damage);
 
 // needs to be a queue
 [queue,pvp_damage](int $damage)
@@ -213,7 +220,7 @@ if (inv_getobj(worn, ^wearpos_ring) = ring_of_recoil & map_members = ^true & .fi
     // Having it here instead of the opplayer2 trigger will allow this bug to occur
     def_int $recoil_damage = add(scale(10, 100, $damage), 1);
     $recoil_damage = min($recoil_damage, .stat(hitpoints));
-    .queue(recoil_damage, 0, $recoil_damage);
+    .strongqueue(recoil_damage, 0, $recoil_damage);
     ~ring_of_recoil_lose_charge($recoil_damage);
 }
 ~damage_self($damage);

@@ -46,6 +46,9 @@ import type { PlanView } from '@conductor/lib/plan';
 import { px, pz } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
 import wait from '@conductor/tasks/wait';
+import { exact } from '@conductor/lib/intents';
+
+const DWELLBERRIES = exact('Dwellberries', "Alrena's gas mask is made with them");
 
 const ID = 'elena';
 const on = started(ID);
@@ -221,12 +224,12 @@ export default questSteps(ID, {
             stage(
                 not(hasMask),
                 // The berries lie inside the wood (the Loose Railing is the only way): the walk out squeezes back through it.
-                go('leave-wood', [2650, 3310], ['Dwellberries', inWood], {
+                go('leave-wood', [2650, 3310], [DWELLBERRIES, inWood], {
                     tol: 4,
                     p: { waypoints: [{ x: 2725, z: 3485 }] },
                 }),
                 talk('alrena', who('Alrena', [2573, 3333, 2]), {
-                    if: [east, not(inWood), 'Dwellberries'],
+                    if: [east, not(inWood), DWELLBERRIES],
                     obtains: ['Gas mask'],
                     // The click through her dialog has failed once live: talk again rather than end the plan.
                     retry: 3,
@@ -245,7 +248,7 @@ export default questSteps(ID, {
                 get(
                     'berries',
                     [2666, 3488, 9],
-                    [{ item: 'Dwellberries', count: 1 }],
+                    [{ item: DWELLBERRIES, count: 1 }],
                     [any(east, inWood), '!Dwellberries'],
                     {
                         wait: 300,

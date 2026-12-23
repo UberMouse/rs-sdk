@@ -125,6 +125,42 @@ weapon: most strength first, with what it asks to wield it
     Bronze dagger                    3   attack 1
     Bronze dagger(p)                 3   attack 1
 
+bow: most aim first, with what it asks to wield it
+    Magic shortbow                44.3   ranged 50
+    Yew shortbow                    37   ranged 40
+    Maple shortbow                  31   ranged 30
+    Willow shortbow                 28   ranged 20
+    Magic longbow                 26.6   ranged 50
+    Oak shortbow                    26   ranged 5
+    Shortbow                        24   ranged 1
+    Yew longbow                   22.2   ranged 40
+    Maple longbow                 18.6   ranged 30
+    Willow longbow                16.8   ranged 20
+    Oak longbow                   15.6   ranged 5
+    Longbow                       14.4   ranged 1
+
+arrow: most rangeStrength first, with what it asks to wield it
+    Rune fire arrows                49
+    Rune arrow                      49
+    Rune arrow(p)                   49
+    Adamnt fire arrows              31
+    Adamant arrow                   31
+    Adamant arrow(p)                31
+    Broad arrows                    28   slayer 55, ranged 50
+    Mithril fire arrows             22
+    Mithril arrow                   22
+    Mithril arrow(p)                22
+    Ice arrows                      16
+    Steel fire arrows               16
+    Steel arrow                     16
+    Steel arrow(p)                  16
+    Iron arrow                      10
+    Iron arrow(p)                   10
+    Iron fire arrows                10
+    Bronze arrow                     7
+    Bronze arrow(p)                  7
+    Bronze fire arrows               7
+
 food: most fills first, with what it asks to use it
     Manta ray                       22
     Sea turtle                      21

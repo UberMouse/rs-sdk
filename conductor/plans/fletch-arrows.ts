@@ -15,11 +15,12 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { fletchTo } from '@conductor/plans/fletch-99';
 import { buyEntries, owned, xpOf } from '@conductor/plans/lib/ironman';
 import { F, upTo } from '@conductor/plans/lib/phases';
-import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
+import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
 import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { IRON_ARROW, MITHRIL_ARROW, STEEL_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 
 export const TARGET = 70;
 /** Steel arrows to make: what plans/ghast-prayer.ts takes. */
@@ -57,10 +58,10 @@ const KEEP = [
     HEADLESS,
     STEEL_TIPS,
     MITHRIL_TIPS,
-    'Steel arrow',
-    'Mithril arrow',
+    STEEL_ARROW,
+    MITHRIL_ARROW,
     STARTER_BOW,
-    'Iron arrow',
+    IRON_ARROW,
     // Camelot from the Fishing Guild to Hickton's
     ...TELEPORT_KIT,
 ];
@@ -79,7 +80,7 @@ export function arrows(v: PlanView) {
     const feathers = v.inv(FEATHER);
     const steelTips = v.inv(STEEL_TIPS);
     const mithrilTips = v.inv(MITHRIL_TIPS);
-    const steelToMake = Math.max(0, STEEL_ARROWS - owned(v, 'Steel arrow'));
+    const steelToMake = Math.max(0, STEEL_ARROWS - owned(v, STEEL_ARROW));
     // a second visit does not ask for Steel again: what the shop was short of is made up in Mithril
     const steel = v.runs('buy-tips') === 0 ? steelToMake : Math.min(steelToMake, steelTips);
     let xp = Math.max(0, xpForLevel(TARGET) - xpOf(v, 'Fletching'));
@@ -114,8 +115,8 @@ const starter = (v: PlanView) =>
         ? []
         : [
               ...(owned(v, STARTER_BOW) === 0 ? [{ item: STARTER_BOW, count: 1 }] : []),
-              ...(owned(v, 'Iron arrow') < STARTER_ARROWS
-                  ? [{ item: 'Iron arrow', count: STARTER_ARROWS - owned(v, 'Iron arrow') }]
+              ...(owned(v, IRON_ARROW) < STARTER_ARROWS
+                  ? [{ item: IRON_ARROW, count: STARTER_ARROWS - owned(v, IRON_ARROW) }]
                   : []),
           ];
 const STARTER_COST = 50 + shopCost(3, STARTER_ARROWS);

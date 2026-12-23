@@ -5,7 +5,8 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
-import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
+import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
+import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import { armourFor, inUse } from '@conductor/plans/lib/weapon';
@@ -84,7 +85,7 @@ export default definePlan({
                     { item: 'Coins', count: PRICE },
                     upTo('Diamond', 1),
                     ...ARMOUR,
-                    ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo('Iron arrow', STARTER_ARROWS)] : []),
+                    ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo(IRON_ARROW, STARTER_ARROWS)] : []),
                 ],
             }),
             {

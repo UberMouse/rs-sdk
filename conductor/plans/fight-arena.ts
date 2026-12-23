@@ -44,6 +44,8 @@ import prayer from '@conductor/tasks/prayer';
 import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 import { px, pz } from '@conductor/plans/lib/view';
+import { exact } from '@conductor/lib/intents';
+import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 
 const ID = 'arena';
 
@@ -137,7 +139,7 @@ const beast = (name: string, target: string, when: If) =>
         p: {
             skill: 'Strength',
             allowMaxed: true,
-            food: ['Swordfish', 'Cake', 'Bread', 'Shrimps'],
+            food: exact(['Swordfish', 'Cake', 'Bread', 'Shrimps'], 'what the opening has in the pack'),
             eatBelow: 0.5,
             // Bare hands take 430 ticks over the Bouncer
             fightTicks: 600,
@@ -205,7 +207,7 @@ export default questSteps(ID, {
             task(
                 'again-coins',
                 thieving,
-                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: ['Shrimps', 'Bread'] },
+                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: TUTORIAL_FOOD },
                 [needsBrew, inv('Coins').lt(5), posX.gt(3104)],
                 { until: inv('Coins').ge(8) },
             ),

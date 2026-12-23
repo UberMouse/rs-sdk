@@ -2,13 +2,14 @@
 // and swordfish later legs eat.
 // Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';
-import { bankHp, FOODS, packFish } from '@conductor/lib/food';
+import { bankHp, FOODS, KEBAB, packFish } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
+import { TROUT } from '@conductor/plans/lib/named';
 
 /**
  * Fish for the walk to Varrock over White Wolf Mountain at about 31 Hitpoints and Defence 1. At combat 70 the level-38
@@ -17,7 +18,7 @@ import travel from '@conductor/tasks/travel';
  */
 const CROSSING_FISH = 6;
 /** Not the Trout, which Death Plateau takes. */
-const CROSSING_KINDS = FOODS.filter(f => f !== 'Trout' && f !== 'Kebab');
+const CROSSING_KINDS = FOODS.filter(f => f !== TROUT && f !== KEBAB);
 const CROSSING_KEPT: string[] = ['Coins', ...TELEPORT_KIT, ...FOODS];
 /** East of this the mountain has begun: a restart goes on over it. */
 const MOUNTAIN_WEST = 2820;

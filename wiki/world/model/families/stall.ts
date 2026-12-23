@@ -36,14 +36,14 @@ export const stall: FamilyFactory = data => {
             requireLevel(profile, 'thieving', int(row, 'level'), `stealing from ${subtype}`);
             const loot = lootRows(row);
             return {
-                // The steal's p_delay(0) (thieving.rs2:70) holds the player before the loot.
+                // The steal's p_delay(0) (thieving.rs2:71) holds the player before the loot.
                 ticksPerAttempt: clickTicks(0),
                 success: 1,
                 xpTenths: { thieving: int(row, 'experience') },
                 products: lootExpectation(loot, int(row, 'loot_total'), 'first'),
                 consumes: [],
                 // Every steal swaps the stall for its empty loc for ~scale_by_playercount(respawn_ticks)
-                // (thieving.rs2:64, :116).
+                // (thieving.rs2:65, :120).
                 deplete: { chance: 1, respawnTicks: scaleByPlayercount(int(row, 'respawn_ticks')) },
                 features: features.length,
             };

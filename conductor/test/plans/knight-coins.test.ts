@@ -1,10 +1,12 @@
 // knight-coins: the coin target is a parameter, checked against banked plus carried coins.
 import { leastFood } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
+import { bankMemory } from '../../lib/bank-memory';
 import type { PlanView } from '../../lib/plan';
 import { KNIGHT_AREA } from '../../plans/lib/knights';
 import opening, { OPENING_COINS } from '../../plans/knight-coins-opening';
 import defaultPlan, { IRONMAN_COINS, knightCoins } from '../../plans/knight-coins';
+import { world } from '../world';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
     ({
@@ -23,6 +25,19 @@ const thieving = (p: ReturnType<typeof knightCoins>) => p.phases.find(ph => ph.t
 /** No food, standing at (x, z). */
 const at = (x: number, z: number) =>
     ({ ...view({ food: 0, x }), state: { player: { worldX: x, worldZ: z }, inventory: [] } }) as unknown as PlanView;
+
+/** The phases that apply with five Yew longbows of that obj id in the bank, and all it takes to alch them. */
+const banking = (id: number) => {
+    const memory = bankMemory();
+    memory.observe(
+        world()
+            .bank([{ name: 'Yew longbow', count: 5, id }])
+            .build(),
+    );
+    const bank = new Map([...memory.counts()!, ['Coins', 10], ['Nature rune', 50]]);
+    const v = { ...view({ food: 5 }), level: () => 60, bank: (n: string) => bank.get(n) ?? 0 };
+    return names(knightCoins(190_000), { ...v, worn: () => 1 } as unknown as PlanView);
+};
 
 describe('knight-coins target', () => {
     const plan = knightCoins(190_000);
@@ -55,6 +70,10 @@ describe('knight-coins target', () => {
         const v = view({ bank: 100_000, coins: 90_000, food: 5 });
         expect(names(plan, v)).toEqual(['bank-coins']);
         expect(plan.until!(v)).toBe(false);
+    });
+    test('banked Yew longbows are fetched to alch, and unstrung ones are none', () => {
+        expect(banking(855)).toContain('take-alchs');
+        expect(banking(66)).not.toContain('take-alchs');
     });
     test('restock still runs when food is out and under target', () => {
         expect(names(plan, view({ bank: 10, coins: 100, food: 0 }))).toContain('restock');

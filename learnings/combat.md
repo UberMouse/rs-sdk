@@ -58,6 +58,12 @@ const isAnimating = (state?.player?.animId ?? -1) !== -1;
 
 The client holds the flag for a fixed real time after a hit (lite 8 s, browser 6 s), whatever the server's tick length. With no target, conductor states end it 32 ticks after the last recorded hit (`conductor/lib/combat-flag.ts`); raw `sdk` reads do not. From the client code (`server/webclient/src/lite/protocol/entities.ts`, `client/Client.ts`), not measured in a run.
 
+## Hits and open windows
+
+Every NPC hit, a 0 too, shuts whatever window or dialog is open when it lands, and none waits for one to close (they are
+strong-queued, `npc_combat.rs2`; a death is too). An attack also shuts it as it is made. So a make menu, a gem's dialog or a
+shop under attack may have to be opened again, and an arrow or spell in flight shuts one opened behind it. [server data 2026-12-23]
+
 ## Safe Training Locations
 
 | Location | Coordinates | Targets | Notes |

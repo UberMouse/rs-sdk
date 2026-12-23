@@ -693,8 +693,13 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
   fill never fails, short or not; a `kit` entry held and banked short of its count does. `lib/food.ts` has the intents:
   `foodOf(minHeal)` strongest first, `leastFood(minHeal)` weakest first, both of food sure to heal at least that; what is
   left out heals little (7) or, as a kebab, may heal nothing. `leastFood()` puts kebabs first, as nothing is sure of one.
+- `BOW` is the bow that hits most in the time; `arrowsFor(v)` is an intent made from the one the account means: arrows it is
+  strong enough for. A bank visit takes `[BOW, { fill: arrowsFor(v), count: 200 }]`; a task that owns its shots by name
+  (`ghasts`, `combat`) gets one kind, `toKeep(arrowsFor(v), v)`, and is run again for the next (`plans/ghast-prayer.ts`).
 
-A new family is one entry in `FAMILIES`. A leg that makes or buys one exact item goes on naming it.
+A new family is one entry in `FAMILIES`. A leg that wants one item and no other says
+why: `exact('Steel axe', 'the best Bob sells')`, in `plans/lib/named.ts` when several legs share it. `test/named-tiers.test.ts`
+refuses a bare name on the route; the plans off it are in a list that only gets shorter.
 
 ## Where plans live
 

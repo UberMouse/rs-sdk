@@ -8,6 +8,7 @@ import { inScene } from '../../actions/run-hops';
 import { cleanText, PAGE_WAIT_TICKS, pageOf } from '../../actions/talk';
 import { UNEQUIP_OPTION_INDEX } from '../../actions/unequip';
 import { log, type Op, send, sendAll, wait } from '../../core/op';
+import { itemData } from '../../lib/combat-data';
 import { ESSENCE } from '../../lib/runecraft';
 import {
     BANK_BOOTH_ID,
@@ -65,11 +66,14 @@ export const SHIP_KIT: Kit = {
     ],
 };
 
-/** Worn slots the monk does not look at: neck, feet, ring and ammunition (monk_of_entrana.rs2 names the categories). */
-const FREE_SLOTS = new Set([2, 10, 12, 13]);
+/** Worn slots the monk does not look at: neck, ring and ammunition (monk_of_entrana.rs2 names the categories). */
+const FREE_SLOTS = new Set([2, 12, 13]);
+/** Of the feet he refuses metal and Mystic boots; Climbing boots and other soft ones are of no category he names. */
+const FEET_SLOT = 10;
+const softBoots = (i: InventoryItem) => i.slot === FEET_SLOT && itemData(i.name)?.category !== 'armour_feet';
 /** What is worn that would keep the bot off the ship; the pickaxe, which the trip banks itself, is not counted. */
 export const refusedWorn = (s: BotWorldState): InventoryItem[] =>
-    s.equipment.filter(i => !FREE_SLOTS.has(i.slot) && !isPickaxe(i.name));
+    s.equipment.filter(i => !FREE_SLOTS.has(i.slot) && !softBoots(i) && !isPickaxe(i.name));
 
 const wornPickaxe = (s: BotWorldState) => s.equipment.find(i => isPickaxe(i.name));
 const heldPickaxe = (s: BotWorldState) => s.inventory.find(i => isPickaxe(i.name));
