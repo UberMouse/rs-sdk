@@ -749,8 +749,8 @@ export interface CombatMemory {
     fightTarget: { index: number; name: string } | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */
     finishedUse: { index: number; tick: number } | null;
-    /** `lootInGap`: the tick of the bot's last swing, and the melee XP at the last look (./gap.ts). */
-    swing: { tick: number; xp: number | null };
+    /** `lootInGap`: the tick of the bot's last swing, the melee XP at the last look, and the Slayer XP as the last kill died (./gap.ts). */
+    swing: { tick: number; xp: number | null; killTick: number | null; slayerXp: number };
     /** Run totals for the RESULT's diagnostics. */
     kills: number;
     lootPicked: number;

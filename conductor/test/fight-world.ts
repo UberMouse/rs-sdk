@@ -23,6 +23,8 @@ export interface FightOptions {
     hp?: (tick: number) => number;
     /** What the bot carries. */
     pack?: string[];
+    /** The kills left of a Slayer task: each death is credited (XP, and with the last the message) `late` ticks after the usual one. */
+    slayer?: { left: number; late?: number };
     /** Prayers on from the start. */
     prayers?: string[];
     /** More on each tick's state (another player, ...). */
@@ -45,6 +47,8 @@ export class FightDriver extends TimelineDriver {
     readonly taken: { tick: number; name: string }[] = [];
     readonly buried: number[] = [];
     readonly eaten: number[] = [];
+    /** Attacks the server refused for another player's fight. */
+    refused = 0;
     private readonly foes: (Foe & { pending: number; deadAt: number | null })[];
     private ground: (Tile & { name: string })[] = [];
     private readonly pack: string[];
@@ -58,6 +62,8 @@ export class FightDriver extends TimelineDriver {
     private lockedAt = -1;
     private heldUntil = -1;
     private xp = 0;
+    private readonly credits: number[] = [];
+    private credited = 0;
     private splat: number | null = null;
     private said: { tick: number; text: string }[] = [];
     private inbox: BotAction[] = [];
@@ -118,6 +124,8 @@ export class FightDriver extends TimelineDriver {
             this.timerFrom = t;
         }
         for (const f of this.foes) this.turnOf(f, t);
+        if (this.credits.includes(t) && ++this.credited === this.fight.slayer!.left)
+            this.said.push({ tick: t, text: "You've completed your task, return to a Slayer Master." });
         if (t > this.heldUntil) this.act(t);
         return this.show(t);
     }
@@ -156,6 +164,7 @@ export class FightDriver extends TimelineDriver {
             if (f.hp > 0) return;
             f.deadAt = t;
             this.lockedAt = t;
+            if (this.fight.slayer) this.credits.push(t + 1 + (this.fight.slayer.late ?? 0));
         } else if (f.deadAt !== null && t === f.deadAt + DEATH_TICKS)
             for (const name of f.drop ?? []) this.ground.push({ name, x: f.x, z: f.z });
     }
@@ -179,6 +188,7 @@ export class FightDriver extends TimelineDriver {
         }
         if (foe.takenAt !== undefined && t >= foe.takenAt) {
             this.target = null;
+            this.refused++;
             this.said.push({ tick: t, text: 'Someone else is fighting that.' });
             return;
         }
@@ -198,6 +208,7 @@ export class FightDriver extends TimelineDriver {
     private show(t: number): BotWorldState {
         const hp = this.eaten.length > 0 ? FULL_HP : (this.fight.hp?.(t) ?? FULL_HP);
         let w = this.base.tick(t).player({ at: this.at, hp });
+        if (this.fight.slayer) w = w.skill('Slayer', 1, this.credited * 100);
         w = w.skill('Attack', 1, this.xp).skill('Prayer', 1, this.buried.filter(b => b < t).length * 15);
         // The bones leave the pack, with their XP, a tick after the bury.
         const held = [...this.pack, ...(this.buried.includes(t) ? [BONES] : [])];

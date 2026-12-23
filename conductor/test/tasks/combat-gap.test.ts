@@ -31,6 +31,12 @@ const pace = (d: FightDriver, index: number) => {
     return at.slice(1).map((t, i) => t - at[i]!);
 };
 
+/** The NPCs attacked, in order, each run of one once. */
+const attacked = (d: FightDriver) =>
+    d.commands
+        .flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []))
+        .filter((n, i, all) => n !== all[i - 1]);
+
 // Slayer's rule for a full pack: a fish is given up for a herb, never for a feather.
 const FULL = { food: ['Lobster'], eatBelow: 0.3, lootMakeRoom: 'eat', roomFor: ['Herb'], roomFood: 1 };
 const packed = (lobsters: number) => [
@@ -190,14 +196,59 @@ describe('combat: lootInGap', () => {
         expect(sends.filter(s => /take/i.test(s))).toEqual([]);
     });
 
-    test("the task's last kill waits for its drop", async () => {
-        const done = "You've completed your task, return to a Slayer Master.";
-        const { driver, result } = await run([first({ drop: ['Feather'] }), next(3)], {
-            params: { stopOnTaskComplete: true, handOver: true },
-            more: (w, t) => (t >= 7 ? w.message(done) : w),
+    const SLAYER = { stopOnTaskComplete: true, handOver: true };
+    // The message comes with the kill's Slayer XP, a tick after the death or later: until then any kill may be the last.
+    for (const late of [0, 2])
+        test(`the task's last kill, credited ${late} ticks late: no swing and no click at the next, and its drop is taken`, async () => {
+            const { driver, result } = await run([first({ drop: ['Feather'] }), next(3)], {
+                params: SLAYER,
+                slayer: { left: 1, late },
+            });
+            expect(result.code).toBe('task-complete');
+            expect(attacked(driver)).toEqual([FIRST]);
+            expect(driver.swings.filter(w => w.index === NEXT)).toEqual([]);
+            expect(driver.taken).toHaveLength(1);
         });
-        expect(result.code).toBe('task-complete');
+
+    test("a kill that was not the task's last is gone on from as its credit shows, before the drop", async () => {
+        const { driver } = await run([first({ drop: ['Feather'] }), next(3)], { params: SLAYER, slayer: { left: 9 } });
+        expect(driver.gapAfter(FIRST)).toBe(4);
         expect(driver.taken).toHaveLength(1);
+        expect(pace(driver, NEXT).filter(t => t > 4)).toEqual([]);
+    });
+
+    test('the task ends with a kill made while a drop is taken: both drops come along, nothing more is attacked', async () => {
+        const foes = [
+            first({ drop: ['Feather'] }),
+            next(3, { hp: 1, drop: ['Herb'] }),
+            { index: 7, x: SPOT.x + 5, z: SPOT.z, hp: 4 },
+        ];
+        const { driver, result } = await run(foes, { params: SLAYER, slayer: { left: 2 } });
+        expect(result.code).toBe('task-complete');
+        expect(driver.taken.map(t => t.name)).toEqual(['Feather', 'Herb']);
+        expect(attacked(driver)).toEqual([FIRST, NEXT]);
+    });
+
+    test('the last of `kills` dies while a drop is taken: its own drop is waited for', async () => {
+        const foes = [first({ drop: ['Feather'] }), next(3, { hp: 1, drop: ['Herb'] })];
+        const { driver, result } = await run(foes, { params: { kills: 2 } });
+        expect(result.code).toBe('kills');
+        expect(driver.taken.map(t => t.name)).toEqual(['Feather', 'Herb']);
+    });
+
+    test('the foe goes to another player while the drop is taken: it is not attacked again', async () => {
+        const plain = (await run([first({ drop: ['Feather'] }), next(3)], {})).driver;
+        const took = plain.taken[0]!.tick;
+        const foes = [
+            first({ drop: ['Feather'] }),
+            next(3, { takenAt: took }),
+            { index: 7, x: SPOT.x + 5, z: SPOT.z, hp: 4 },
+        ];
+        const { driver } = await run(foes, {});
+        expect(driver.taken).toHaveLength(1);
+        expect(attacked(driver)).toEqual([FIRST, NEXT, 7]);
+        expect(driver.swings.filter(w => w.index === 7)).toHaveLength(4);
+        expect(driver.refused).toBe(0);
     });
 
     test('the last of `kills` waits for its drop', async () => {

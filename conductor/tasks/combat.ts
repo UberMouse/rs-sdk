@@ -97,7 +97,7 @@ import {
     worthRoom,
     wantedGroundItems,
 } from './combat/loot';
-import { attackAgain, buryNow, dropDue, gapFoe, gapLoot } from './combat/gap';
+import { buryNow, dropDue, gapFoe, gapLoot, goesOn, noteSwing } from './combat/gap';
 import { isProtection, prayerChoice, safeUnprotected } from './combat/choices';
 import {
     fighting,
@@ -137,6 +137,7 @@ import {
     UNLOCK_PAGE_TICKS,
     waitForKill,
     walkAndAttack,
+    backToFight,
 } from './combat/fight';
 
 export {
@@ -372,7 +373,7 @@ export default defineTask({
         prayersTurnedOn: [],
         fightTarget: null,
         finishedUse: null,
-        swing: { tick: -Infinity, xp: null },
+        swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0 },
         kills: 0,
         lootPicked: 0,
         lootFailing: new Set(),
@@ -754,7 +755,7 @@ export default defineTask({
                     : null;
                 if (buried?.kind !== 'met') return BURY_FAILS.missWith(ctx, 'bones did not bury');
                 BURY_FAILS.clear(ctx);
-                yield* attackAgain(ctx, foe);
+                return yield* backToFight(ctx, foe);
             },
         },
         {
@@ -820,7 +821,7 @@ export default defineTask({
                 const foe = gapFoe(ctx);
                 const failed = yield* takeLoot(ctx, item);
                 if (failed) return failed;
-                yield* attackAgain(ctx, foe);
+                return yield* backToFight(ctx, foe);
             },
         },
         {
@@ -837,7 +838,10 @@ export default defineTask({
                     // The drop spawns as the NPC leaves the list, a few ticks after it shows 0 HP.
                     const w = yield* wait(
                         'drop after the kill',
-                        s => killDropItems(ctx, observed(ctx, s)).length > 0 || !stillListed(s, kill),
+                        s => {
+                            noteSwing(ctx, observed(ctx, s));
+                            return killDropItems(ctx, s).length > 0 || !stillListed(s, kill) || goesOn(ctx, s);
+                        },
                         Math.max(1, DROP_LAG_TICKS - (ctx.state().tick - kill.tick)),
                     );
                     observeGround(ctx, w.state);

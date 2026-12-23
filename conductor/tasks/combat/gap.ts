@@ -6,14 +6,13 @@
 // when the next swing is already due. A take sent on S or S+1 of an item within 2 tiles is done by S+3, and so is a bury
 // (`p_delay(0)`, and the server takes no op while the player is delayed): the attack sent behind either lands before S+4.
 import type { BotWorldState, GroundItem, NearbyNpc } from '../../../sdk/types';
-import { attack } from '../../actions/attack';
-import { type Op } from '../../core/op';
-import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick } from '../../lib/prayer-flick';
+import { ticksSinceFlick } from '../../lib/prayer-flick';
 import { wantsToEat } from '../../lib/eat-step';
 import { lowForAttackers } from '../../lib/interrupts';
-import { type CombatParams, type Ctx, DROP_LAG_TICKS, KILL_LOOT_WINDOW_TICKS, sameNpc } from './params';
+import { findSkill } from '../../lib/util';
+import { type CombatParams, type Ctx, DROP_LAG_TICKS, KILL_LOOT_WINDOW_TICKS, kindOf } from './params';
 import { countBones, killDropItems, lootNames, stillListed, waitsForDrops, wantedGroundItems } from './loot';
-import { fighting, npcDead, pickTarget, taskCompleted } from './targets';
+import { fighting, pickTarget, targetEnded, taskCompleted } from './targets';
 
 /** How far the next target may stand to be attacked before the drop shows: the walk fits the swing gap. */
 export const GO_ON_TILES = 5;
@@ -40,6 +39,35 @@ export function noteSwing(ctx: Ctx, s: BotWorldState): void {
     else if (s.combatEvents.some(e => e.type === 'damage_dealt' && e.sourceType === 'player' && e.tick === s.tick))
         m.tick = Math.max(m.tick, s.tick - 1);
     m.xp = xp;
+    const kill = ctx.memory.ground.lastKill;
+    if (kill && kill.tick !== m.killTick) {
+        m.killTick = kill.tick;
+        m.slayerXp = slayerXp(s);
+    }
+}
+
+const slayerXp = (s: BotWorldState) => findSkill(s, 'Slayer')?.experience ?? 0;
+
+/**
+ * The last kill may be the task's last. The server queues its credit, the Slayer XP and with the task's last kill the message,
+ * for the tick after the death, or later while the player is busy (slayer_task.rs2 progress_task): only the XP without the message
+ * says that the task goes on. A death first seen late, its XP already in, stays in doubt and is waited out.
+ */
+function maybeLastOfTask(ctx: Ctx, s: BotWorldState): boolean {
+    if (!ctx.params.stopOnTaskComplete) return false;
+    if (taskCompleted(s, ctx.startTick)) return true;
+    const { swing, ground } = ctx.memory;
+    if (!ground.lastKill || kindOf(ground.lastKill.name) !== kindOf(ctx.params.target)) return false;
+    return swing.killTick !== ground.lastKill.tick || slayerXp(s) <= swing.slayerXp;
+}
+
+/** The last kill was the last of `kills`, counted yet or not. */
+function lastOfKills(ctx: Ctx, s: BotWorldState): boolean {
+    const { kills, target } = ctx.params;
+    if (kills === undefined) return false;
+    const e = ctx.memory.fightTarget;
+    const pending = e && targetEnded(s, e) && kindOf(e.name) === kindOf(target) ? 1 : 0;
+    return ctx.memory.kills + pending >= kills;
 }
 
 /**
@@ -56,8 +84,7 @@ export const paysOwed = (ctx: Ctx, s: BotWorldState): boolean => inGaps(ctx.para
  * forgotten), and it was not the last of the task or of `kills`. Once the bot fights on, its drop is the gap's.
  */
 export function goesOn(ctx: Ctx, s: BotWorldState): boolean {
-    if (!inGaps(ctx.params) || taskCompleted(s, ctx.startTick)) return false;
-    if (ctx.params.kills !== undefined && ctx.memory.kills >= ctx.params.kills) return false;
+    if (!inGaps(ctx.params) || maybeLastOfTask(ctx, s) || lastOfKills(ctx, s)) return false;
     if (fighting(s)) return true;
     // Low on HP the next fight waits, and the drop is waited for as without `lootInGap`.
     if (wantsToEat(s, ctx.params) || lowForAttackers(s)) return false;
@@ -85,10 +112,8 @@ export const buryNow = (ctx: Ctx, s: BotWorldState): boolean =>
     countBones(ctx.params, s) > 0 && (!inGaps(ctx.params) || !fighting(s) || inGap(ctx, s));
 
 /** A take or a bury is due between two swings: what the fight's wait wakes on. */
-export function gapDue(ctx: Ctx, s: BotWorldState): boolean {
-    noteSwing(ctx, s);
-    return inGap(ctx, s) && (countBones(ctx.params, s) > 0 || !!gapLoot(ctx, s));
-}
+export const gapDue = (ctx: Ctx, s: BotWorldState): boolean =>
+    inGap(ctx, s) && (countBones(ctx.params, s) > 0 || !!gapLoot(ctx, s));
 
 /**
  * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
@@ -110,14 +135,4 @@ export function gapFoe(ctx: Ctx): NearbyNpc | undefined {
     const s = ctx.state();
     if (!inGaps(ctx.params) || !fighting(s)) return undefined;
     return s.nearbyNpcs.find(n => n.index === s.player?.combat.targetIndex);
-}
-
-/** Attacks `foe` again behind the take or bury that dropped the fight, unless it is over or an eat is due first. */
-export function* attackAgain(ctx: Ctx, foe: NearbyNpc | undefined): Op<void> {
-    const s = ctx.state();
-    const npc = foe && s.nearbyNpcs.find(n => sameNpc(n, foe));
-    if (!npc || npcDead(npc) || wantsToEat(s, ctx.params)) return;
-    // A flick due now would drop the attack and, with no target on, send none: it goes first.
-    if (ticksSinceFlick(ctx.params, s.tick) >= FLICK_PERIOD_TICKS) yield* flickAhead(ctx.params, s);
-    yield* attack(ctx, npc);
 }
