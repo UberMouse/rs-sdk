@@ -81,6 +81,7 @@ import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
 import { act } from '../core/fixtures';
+import combatTask from '../../tasks/combat';
 import { simulate, simulatePlan } from '../simulate';
 import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
@@ -288,6 +289,8 @@ function view(o: Opts = {}): PlanView {
 const pickPhase = (plan: PlanDef, v: PlanView): Phase | undefined =>
     plan.phases.find(p => (p.when?.(v) ?? true) && !p.until?.(v));
 const chosen = (plan: PlanDef, v: PlanView) => pickPhase(plan, v)?.name;
+/** Tiles from the middle of an area, as its radius counts them. */
+const off = (a: { x: number; z: number }, [x, z]: number[]) => Math.max(Math.abs(a.x - x!), Math.abs(a.z - z!));
 /** Chaeldar's kinds with two spots, the second for when others hold the first. */
 const TWO_SPOT_KINDS = ['bears', 'blue dragons', 'hellhounds', 'monkeys', 'spiders'];
 /** What takes the bot from one of them to the other: the fight that walks out, or the errand before the way there. */
@@ -506,12 +509,47 @@ describe('a task other players hold', () => {
         const crowd = { [`Hellhound@${north!.area.x}`]: 0 };
         const inside = view({ ...o, crowd, at: [2871, 9841] });
         expect(chosen(chaeldar, inside)).toBe('next-room');
-        expect(paramsOf(chaeldar, inside)).toMatchObject({ area: south!.area, flick: 'Protect from Melee' });
+        expect(paramsOf(chaeldar, inside)).toMatchObject({
+            area: { x: south!.area.x, z: south!.area.z },
+            flick: 'Protect from Melee',
+        });
         // out of the room (the south one overlaps it by a few tiles) the fight takes over, and is not ended
         for (const at of [[2871, 9833] as const, [2876, 9838] as const])
             expect(chosen(chaeldar, view({ ...o, crowd, at: [...at] })), at.join()).toBe('fight-sparse');
         // with too few fish for a fight there, the bank first
         expect(chosen(chaeldar, view({ ...o, crowd, fish: 2, bankFish: 100, at: [2871, 9841] }))).toBe('restock');
+    });
+
+    test('from the tiles between the two Hellhound rooms it walks on, with no hound to be seen', async () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        // floor of the one way between them: still in the north room, 11 and 12 tiles from the middle of the south one
+        for (const at of [
+            [2871, 9835],
+            [2868, 9836],
+            [2860, 9836],
+        ] as [number, number][]) {
+            expect(off(north!, at)).toBeLessThanOrEqual(north!.radius);
+            expect(off(south!, at)).toBeGreaterThan(south!.radius);
+            const o: Opts = { task: 'Hellhounds', combat: 126, key: true, kills: 60, fish: 20, at };
+            const v = view({ ...o, prayer: { points: 80, level: 89 }, crowd: { [`Hellhound@${north!.x}`]: 0 } });
+            expect(chosen(chaeldar, v)).toBe('next-room');
+            const there = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+                .reduce((w, name) => w.skill(name, 99), world())
+                .inv('Lobster', 20, { id: 379 })
+                .player({ at: { x: at[0], z: at[1] }, combatLevel: 126 });
+            const r = await simulate(combatTask, {
+                params: { ...paramsOf(chaeldar, v) },
+                timeline: there
+                    .series(40)
+                    .map(w => ({ ...w, prayers: { ...w.prayers, prayerPoints: 80, prayerLevel: 89 } })),
+                react: walking(),
+                externalStop: s => (off(south!, [s.player!.worldX, s.player!.worldZ]) <= south!.radius ? 'in' : null),
+            });
+            expect(r.steps[0], at.join()).toBe('return-to-area');
+            expect(r.result.reason).toContain('in');
+            const { worldX, worldZ } = r.driver.state().player!;
+            expect(off(south!, [worldX, worldZ]), at.join()).toBeLessThanOrEqual(south!.radius);
+        }
     });
 
     test('every kind with two spots: from each of them, held, the bot is taken on to the other', () => {
@@ -555,7 +593,7 @@ describe('a task other players hold', () => {
                 at: [area.x, area.z],
             });
         expect(chosen(chaeldar, at(south!))).toBe('next-room');
-        expect(paramsOf(chaeldar, at(south!))).toMatchObject({ area: north });
+        expect(paramsOf(chaeldar, at(south!))).toMatchObject({ area: { x: north!.x, z: north!.z } });
         expect(chosen(chaeldar, at(north!))).toBe('fight-sparse');
     });
 
