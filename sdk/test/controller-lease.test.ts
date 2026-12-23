@@ -18,7 +18,11 @@ let server: Server | null = null;
  */
 function fakeGateway(
     answer: (n: number, msg: Record<string, unknown>, ws: Socket) => void,
-    { statusDelayMs = 0, onClose }: { statusDelayMs?: number; onClose?: (ws: Socket) => void } = {},
+    {
+        statusDelayMs = 0,
+        onClose,
+        onAction,
+    }: { statusDelayMs?: number; onClose?: (ws: Socket) => void; onAction?: (type: string) => void } = {},
 ): () => number {
     let connects = 0;
     let statusRequests = 0;
@@ -36,6 +40,7 @@ function fakeGateway(
             message(ws, raw) {
                 const msg = JSON.parse(String(raw));
                 if (msg.type === 'sdk_connect') answer(++connects, msg, ws);
+                if (msg.type === 'sdk_action') onAction?.(msg.action.type);
             },
             close(ws) {
                 onClose?.(ws);
@@ -255,6 +260,30 @@ describe('connection ownership', () => {
         await expect(sdk.connect()).rejects.toThrow(/before game state was ready/);
         expect(Date.now() - started).toBeLessThan(1000); // not readyTimeout
         expect(sdk.getConnectionState()).toBe('disconnected');
+    });
+
+    test('an action sent while reconnecting is dropped, not sent once connected again', async () => {
+        const actions: string[] = [];
+        let first: Socket | undefined;
+        fakeGateway(
+            (n, _msg, ws) => {
+                if (n === 1) first = ws;
+                ws.send(ok);
+            },
+            { onAction: type => actions.push(type) },
+        );
+        const sdk = makeSDK();
+        try {
+            await sdk.connect();
+            first!.close();
+            await until(() => sdk.getConnectionState() === 'reconnecting');
+            expect(await sdk.sendPickup(1, 2, 3)).toMatchObject({ success: false, reason: 'disconnected' });
+            expect(sdk.getConnectionState()).toBe('connected');
+            await Bun.sleep(100);
+            expect(actions).toEqual([]);
+        } finally {
+            await sdk.disconnect();
+        }
     });
 
     test('no reconnect timer survives disconnect()', async () => {
