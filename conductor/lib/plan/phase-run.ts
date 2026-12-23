@@ -83,6 +83,7 @@ export async function runPhase(
             ),
         );
         flight.result = result;
+        run.pace.end(result);
         return { phaseRun, result, startTick: state.tick };
     } finally {
         run.pace.begin(undefined);

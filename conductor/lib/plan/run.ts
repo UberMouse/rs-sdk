@@ -227,7 +227,7 @@ export class PlanRun {
             if (sight.changed) this.journalChanged = true;
             this.emit({ type: 'journal', ...sight });
         });
-        this.pace = paceMemory(opts.pace?.kept(), spots => opts.pace?.write(spots));
+        this.pace = paceMemory(opts.pace?.kept(), record => opts.pace?.write(record));
         this.slayerSeen = slayerMemory(change => {
             // The gem only repeats the task there is; anything else said starts or ends one.
             if (change.event !== 'gem') this.pace.clear();

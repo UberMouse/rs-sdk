@@ -6,11 +6,13 @@
 //   slow    of the last WINDOW_TICKS the XP paid for LOST_TICKS fewer than were spent, at the planned rate: a spot that pays nothing
 //           shows after LOST_TICKS, one at half its rate after the whole window. And other players fought the spot's targets in at
 //           least OTHERS_SHARE of it: slow without them is the bot's own fault, not the spot's.
-//   taken   no XP at all for TAKEN_TICKS, with no free target in view and a player for every target in nearly all of them.
+//   taken   no XP at all for TAKEN_TICKS, with no free target in view and a player for every target in nearly all of them; or for
+//           twice as long in most of them (a respawn stands free for a tick or two before a rival has it).
 //
-// What was measured lives as long as the job (a Slayer assignment): the plan clears it when the job changes. The process writes it
+// What was measured lives as long as the job (a Slayer assignment): the plan clears it when the job changes. That a spot was hopeless
+// is kept for CROWD_KEPT_MS beyond it: the next job there is judged from that instead of being walked to. The process writes both
 // beside the bank record, so a restart goes on counting (lib/pace-record.ts).
-import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import type { BotWorldState, NearbyNpc, NearbyPlayer } from '../../sdk/types';
 import { type Area, inArea } from './area';
 import { PLAYER_TARGET_OFFSET } from './interrupts';
 import { findSkill, totalXp } from './util';
@@ -32,8 +34,9 @@ export interface PaceSpec {
 /** Ticks a counted slice of the window spans. */
 export const SLICE_TICKS = 50;
 /**
- * The window of the `slow` rule and the ticks lost in it that make a spot slow. Luck alone took windows of 600 ticks down to 37% of
- * the planned rate and none of 1,200 under 51% (every Slayer fight recorded on a server of one's own, 2026-12-22/23).
+ * The window of the `slow` rule and the ticks lost in it that make a spot slow: what leaving costs. A Slayer reroll is 1,140 ticks and
+ * pays 8,000 XP on the way, so it costs some 580 (slayer/yield.ts). Luck alone lost 482 at most in windows of 1,200 (every Slayer
+ * fight recorded on a server of one's own, 2026-12-22/23), and took windows of 600 down to 37% of the planned rate.
  */
 export const WINDOW_TICKS = 1200;
 export const LOST_TICKS = 600;
@@ -43,6 +46,16 @@ export const OTHERS_SHARE = 0.5;
 export const TAKEN_TICKS = 100;
 /** Of those ticks, the share in which no target was free and there was a player for each. */
 export const TAKEN_SHARE = 0.9;
+/**
+ * The same for a longer wait: six rivals on six Abyssal demons (2026-12-23) left the bot 340 ticks without XP, every demon taken in 83%
+ * of them. The longest wait without XP on a server of one's own was 65 ticks.
+ */
+export const DRY_TICKS = 200;
+export const DRY_SHARE = 0.6;
+/** Away from the spot (or from the game) for longer than this, the bot counts its quiet ticks there anew. */
+const AWAY_TICKS = 100;
+/** A crowd is taken to be there still for this long after it was last seen (wall clock: the players' time, not the server's ticks). */
+export const CROWD_KEPT_MS = 2 * 60 * 60_000;
 /** More ticks between two states than this are a gap (a lost connection), not work. */
 const GAP_TICKS = 10;
 
@@ -73,15 +86,29 @@ export interface PaceVerdict {
     others: number;
 }
 
+/** A spot found hopeless, and when it was last seen so (wall clock, ms). */
+export interface Crowd extends PaceVerdict {
+    at: number;
+}
+
 export const plannedRate = (spec: Pick<PaceSpec, 'unit'>): number | undefined =>
     spec.unit && spec.unit.xp / spec.unit.ticks;
+
+const wasTaken = (quiet: PaceSeen['quiet'], least: number, share = TAKEN_SHARE) =>
+    quiet.ticks >= least && quiet.taken >= share * quiet.ticks;
+const takenVerdict = (spec: Pick<PaceSpec, 'unit'>, quiet: PaceSeen['quiet']): PaceVerdict => ({
+    why: 'taken',
+    measured: 0,
+    planned: plannedRate(spec),
+    ticks: quiet.ticks,
+    others: quiet.taken / quiet.ticks,
+});
 
 /** The gate: whether what was seen at a spot says to leave it, and why. */
 export function paceVerdict(spec: Pick<PaceSpec, 'unit'>, seen: PaceSeen): PaceVerdict | undefined {
     const planned = plannedRate(spec);
     const { quiet } = seen;
-    if (quiet.ticks >= TAKEN_TICKS && quiet.taken >= TAKEN_SHARE * quiet.ticks)
-        return { why: 'taken', measured: 0, planned, ticks: quiet.ticks, others: quiet.taken / quiet.ticks };
+    if (wasTaken(quiet, TAKEN_TICKS) || wasTaken(quiet, DRY_TICKS, DRY_SHARE)) return takenVerdict(spec, quiet);
     const sum = seen.slices.reduce(
         (a, s) => ({ ticks: a.ticks + s.ticks, xp: a.xp + s.xp, others: a.others + s.others }),
         { ticks: 0, xp: 0, others: 0 },
@@ -94,7 +121,11 @@ export function paceVerdict(spec: Pick<PaceSpec, 'unit'>, seen: PaceSeen): PaceV
         : undefined;
 }
 
-/** What one state shows of the spot: its targets, those free, and the other players there. */
+const fights = (p: NearbyPlayer, n: NearbyNpc) =>
+    (p.combatTargetType === 'npc' && p.combatTargetIndex === n.index) ||
+    n.targetIndex - PLAYER_TARGET_OFFSET === p.index;
+
+/** What one state shows of the spot: its targets, those free, and the other players there, shooting in from outside it included. */
 export function sightOf(
     s: BotWorldState,
     spec: PaceSpec,
@@ -103,14 +134,8 @@ export function sightOf(
     const targets = s.nearbyNpcs.filter(
         n => n.name.toLowerCase() === name && n.hp !== 0 && n.healthPercent !== 0 && inArea(spec.area, n),
     );
-    const players = s.nearbyPlayers.filter(p => inArea(spec.area, p));
-    const foughtBy = (n: NearbyNpc) =>
-        players.some(
-            p =>
-                (p.combatTargetType === 'npc' && p.combatTargetIndex === n.index) ||
-                n.targetIndex - PLAYER_TARGET_OFFSET === p.index,
-        );
-    const fought = targets.filter(foughtBy);
+    const players = s.nearbyPlayers.filter(p => inArea(spec.area, p) || targets.some(n => fights(p, n)));
+    const fought = targets.filter(n => players.some(p => fights(p, n)));
     return {
         targets: targets.length,
         free: targets.filter(n => !n.inCombat && !fought.includes(n)).length,
@@ -125,23 +150,42 @@ const standsIn = (area: Area, p: { worldX: number; worldZ: number; level: number
 export interface PaceMemory {
     /** A phase run starts, with what it is held to (undefined: nothing is measured until the next). */
     begin(spec: PaceSpec | undefined): void;
+    /** The phase run is over. One that failed without any of the pay at a spot wholly taken found a crowd, though it did not wait TAKEN_TICKS. */
+    end(result: { status: string; xpGained: Readonly<Record<string, number>> }): void;
     observe(s: BotWorldState): BotWorldState;
     seen(key: string): PaceSeen | undefined;
-    /** The job is over or another: nothing measured for it holds any more. */
+    /** The spot was found hopeless, in this job or one before it, and not too long ago. */
+    crowd(key: string): Crowd | undefined;
+    /** The job is over or another: nothing measured for it holds any more, only the crowds found. */
     clear(): void;
 }
 
-/** What is kept of a job, by spot. */
-export type PaceRecord = Record<string, PaceSeen>;
+/** What is kept, by spot: what the present job measured, and the crowds of this one and those before it. */
+export interface PaceRecord {
+    spots: Record<string, PaceSeen>;
+    crowds: Record<string, Crowd>;
+}
+export const NO_PACE: PaceRecord = { spots: {}, crowds: {} };
+export const crowdHolds = (c: Crowd, now: number): boolean => now >= c.at && now - c.at <= CROWD_KEPT_MS;
 
-/** A pace memory, from what an earlier process measured of the same job. `onSlice` hears of the record each time a slice is full. */
-export function paceMemory(kept: PaceRecord = {}, onSlice: (r: PaceRecord) => void = () => {}): PaceMemory {
-    let record: PaceRecord = structuredClone(kept);
+/** A pace memory, from what an earlier process kept. `onChange` hears of the record each time a slice is full or a crowd is found. */
+export function paceMemory(
+    kept: PaceRecord = NO_PACE,
+    onChange: (r: PaceRecord) => void = () => {},
+    clock: () => number = Date.now,
+): PaceMemory {
+    const record: PaceRecord = structuredClone(kept);
+    /** The tick each spot was last counted at by this process. */
+    const countedAt = new Map<string, number>();
     let spec: PaceSpec | undefined;
     let last: { tick: number; xp: number; total: number } | undefined;
 
     const count = (seen: PaceSeen, at: PaceSpec, s: BotWorldState, ticks: number, xp: number, gained: boolean) => {
         const sight = sightOf(s, at);
+        const before = countedAt.get(at.key);
+        // Who held the spot before the bot was away says nothing of who does now.
+        if (before === undefined || s.tick - before > AWAY_TICKS) seen.quiet = { ticks: 0, taken: 0 };
+        countedAt.set(at.key, s.tick);
         seen.most = Math.max(seen.most, sight.targets);
         const taken = sight.free === 0 && sight.players >= Math.max(1, seen.most);
         seen.quiet = gained
@@ -156,12 +200,26 @@ export function paceMemory(kept: PaceRecord = {}, onSlice: (r: PaceRecord) => vo
         // The oldest slices go while the rest still make a window.
         let sum = seen.slices.reduce((n, x) => n + x.ticks, 0);
         while (sum - seen.slices[0]!.ticks >= WINDOW_TICKS) sum -= seen.slices.shift()!.ticks;
-        if (full) onSlice(record);
+        const verdict = paceVerdict(at, seen);
+        const found = verdict !== undefined && record.crowds[at.key] === undefined;
+        if (verdict) record.crowds[at.key] = { ...verdict, at: clock() };
+        // As many ticks as would have shown a dead spot, and it pays: whoever was there has gone.
+        else if (sum >= LOST_TICKS) delete record.crowds[at.key];
+        if (full || found) onChange(record);
     };
 
     return {
         begin(next) {
             spec = next;
+            last = undefined;
+        },
+        end({ status, xpGained }) {
+            const quiet = spec && record.spots[spec.key]?.quiet;
+            if (spec && status === 'failed' && !xpGained[spec.skill] && quiet && wasTaken(quiet, SLICE_TICKS)) {
+                record.crowds[spec.key] = { ...takenVerdict(spec, quiet), at: clock() };
+                onChange(record);
+            }
+            spec = undefined;
             last = undefined;
         },
         observe(s) {
@@ -175,18 +233,22 @@ export function paceMemory(kept: PaceRecord = {}, onSlice: (r: PaceRecord) => vo
             const now = { tick: s.tick, xp: skill.experience, total: totalXp(s) };
             const ticks = last ? now.tick - last.tick : 0;
             if (last && ticks > 0 && ticks <= GAP_TICKS) {
-                const seen = (record[spec.key] ??= { slices: [], quiet: { ticks: 0, taken: 0 }, most: 0 });
+                const seen = (record.spots[spec.key] ??= { slices: [], quiet: { ticks: 0, taken: 0 }, most: 0 });
                 count(seen, spec, s, ticks, now.xp - last.xp, now.total > last.total);
             }
             last = now;
             return s;
         },
-        seen: key => record[key],
+        seen: key => record.spots[key],
+        crowd(key) {
+            const c = record.crowds[key];
+            return c && crowdHolds(c, clock()) ? c : undefined;
+        },
         clear() {
-            if (Object.keys(record).length === 0) return;
-            record = {};
+            if (Object.keys(record.spots).length === 0) return;
+            record.spots = {};
             last = undefined;
-            onSlice(record);
+            onChange(record);
         },
     };
 }

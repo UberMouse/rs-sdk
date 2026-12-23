@@ -61,9 +61,26 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },
     // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
     trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
+    // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
+    monkeys: { xp: 60, ticks: 20.5, overhead: 0 },
     // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.
     'bronze dragons': { xp: 1220, ticks: 125, overhead: 650, prayer: 1800, loot: 5 },
 };
+
+/** Slayer XP of a kill (10 x the Hitpoints) of the kinds without a row that are rerolled or have a second spot: what the kills left still pay. */
+const KILL_XP: Readonly<Record<string, number>> = {
+    turoth: 770,
+    'aberrant specters': 900,
+    bloodveld: 1200,
+    'infernal mages': 600,
+    'hill giants': 350,
+    'ice giants': 700,
+    'ice warriors': 590,
+    'moss giant': 600,
+    spiders: 350,
+    bears: 250,
+};
+export const killXp = (kind: string): number | undefined => KIND_YIELD[kind]?.xp ?? KILL_XP[kind];
 
 /**
  * Slayer XP per tick of the plan over a whole cycle when it follows the verdicts below (the solved average, Slayer 75 to 99; the 47,000

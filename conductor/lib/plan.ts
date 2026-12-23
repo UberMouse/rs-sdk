@@ -11,7 +11,7 @@ import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
-import type { PaceSpec, PaceVerdict } from './pace';
+import type { Crowd, PaceSpec } from './pace';
 import type { QuestProgress } from './quests';
 import type { SlayerTask } from './slayer';
 import type { EndedRun, TaskDef, TaskResult, TaskStatus } from './task';
@@ -118,9 +118,9 @@ export interface PlanView {
     slayer: SlayerTask | null | undefined;
     /**
      * Why other players make a spot hopeless, by what the runs of phases with a `pace` measured there (lib/pace.ts), or undefined.
-     * Kept over a restart of the process, and forgotten once the Slayer task is another or done.
+     * Kept over a restart of the process and, for CROWD_KEPT_MS, over the end of the Slayer task it was found on.
      */
-    outpaced(spec: PaceSpec): PaceVerdict | undefined;
+    outpaced(spec: PaceSpec): Crowd | undefined;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */

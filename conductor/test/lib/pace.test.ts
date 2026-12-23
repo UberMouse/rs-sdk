@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
 import {
+    CROWD_KEPT_MS,
+    DRY_TICKS,
     LOST_TICKS,
+    NO_PACE,
     paceMemory,
     type PaceRecord,
     type PaceSeen,
@@ -109,6 +112,33 @@ describe('what is measured', () => {
         expect(sightOf(spot(world(), 0, 3).build(), SPEC)).toEqual({ targets: 3, free: 3, players: 0, fought: false });
     });
 
+    test('players who shoot at the targets from outside the area count, others outside it do not', () => {
+        const far = (aims: boolean) => {
+            const s = spot(world(), SPAWNS, SPAWNS).build();
+            return {
+                ...s,
+                nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, inCombat: false })),
+                nearbyPlayers: s.nearbyPlayers.map(p => ({
+                    ...p,
+                    x: LUMBRIDGE.x + 20,
+                    ...(!aims && { combatTargetType: null, combatTargetIndex: -1 }),
+                })),
+            } as BotWorldState;
+        };
+        expect(sightOf(far(true), SPEC)).toMatchObject({ free: 0, players: SPAWNS, fought: true });
+        expect(sightOf(far(false), SPEC)).toMatchObject({ free: SPAWNS, players: 0, fought: false });
+    });
+
+    test('taken ticks from before the bot was away do not count with those after it', () => {
+        const m = paceMemory();
+        m.begin(SPEC);
+        for (const s of ticksAt(96, { rivals: SPAWNS })) m.observe(s);
+        expect(m.seen('demons')!.quiet.taken).toBe(95);
+        for (const s of ticksAt(11, { rivals: 0, from: 2100 })) m.observe(s);
+        expect(m.seen('demons')!.quiet).toEqual({ ticks: 10, taken: 0 });
+        expect(m.crowd('demons')).toBeUndefined();
+    });
+
     test('every spawn held by another player: left after TAKEN_TICKS, the respawn waits included', () => {
         const held = leavesAt(ticksAt(300, { rivals: SPAWNS }));
         expect(held).toMatchObject({ why: 'taken', at: TAKEN_TICKS });
@@ -118,6 +148,18 @@ describe('what is measured', () => {
             .tick(2)
             .series(200, (w, i) => spot(w, SPAWNS, i % 40 < 25 ? SPAWNS : 0).skill('Slayer', 90, 6_000_000));
         expect(leavesAt([...first, ...respawning])?.why).toBe('taken');
+    });
+
+    test('respawns that stand free for a moment before a rival has them only make the wait twice as long', () => {
+        const contested = world()
+            .tick(1)
+            .series(400, (w, i) => spot(w, i % 10 < 2 ? SPAWNS - 1 : SPAWNS, SPAWNS).skill('Slayer', 90, 6_000_000));
+        expect(leavesAt(contested)).toMatchObject({ why: 'taken', at: DRY_TICKS });
+        // every other tick free: a target to be had
+        const half = world()
+            .tick(1)
+            .series(400, (w, i) => spot(w, i % 2 ? SPAWNS - 1 : SPAWNS, SPAWNS).skill('Slayer', 90, 6_000_000));
+        expect(leavesAt(half)).toBeUndefined();
     });
 
     test('one spawn free, or fewer players than spawns, is no taken spot', () => {
@@ -164,6 +206,15 @@ describe('what is measured', () => {
     });
 });
 
+/** The crowd a run of 61 ticks at the spot found by its end. */
+const ended = (rivals: number, xpGained: Record<string, number>, status = 'failed') => {
+    const m = paceMemory();
+    m.begin(SPEC);
+    for (const s of ticksAt(61, { rivals })) m.observe(s);
+    m.end({ status, xpGained });
+    return m.crowd('demons')?.why;
+};
+
 describe('over a restart', () => {
     let dir = '';
     beforeAll(() => {
@@ -182,8 +233,8 @@ describe('over a restart', () => {
         });
 
     test('a second memory goes on from the first one: together they take no longer than one', () => {
-        let written: PaceRecord = {};
-        const first = paceMemory({}, r => (written = structuredClone(r)));
+        let written = NO_PACE;
+        const first = paceMemory(NO_PACE, r => (written = structuredClone(r)));
         first.begin(SPEC);
         for (const s of ticksAt(500, { rivals: SPAWNS - 1 })) first.observe(s);
         const rest = ticksAt(400, { rivals: SPAWNS - 1, from: 1 });
@@ -195,16 +246,58 @@ describe('over a restart', () => {
     });
 
     test('the record holds on the same server, for an account with no less XP, for an hour; a save loaded removes it', () => {
-        const spots = { demons: window(500, 0, 1) };
+        const spots = { ...NO_PACE, spots: { demons: window(500, 0, 1) } };
         store().write(spots);
         expect(store({ xp: 1200, now: 5_000_000 + PACE_KEPT_MS }).kept()).toEqual(spots);
-        expect(store({ server: 'there' }).kept()).toEqual({});
-        expect(store({ xp: 999 }).kept()).toEqual({});
-        expect(store({ now: 5_000_001 + PACE_KEPT_MS }).kept()).toEqual({});
+        expect(store({ server: 'there' }).kept()).toEqual(NO_PACE);
+        expect(store({ xp: 999 }).kept()).toEqual(NO_PACE);
+        expect(store({ now: 5_000_001 + PACE_KEPT_MS }).kept()).toEqual(NO_PACE);
         dropPaceRecord(join(dir, 'pace.json'));
-        expect(store().kept()).toEqual({});
+        expect(store().kept()).toEqual(NO_PACE);
         writeFileSync(join(dir, 'broken.json'), '{"spots":');
-        expect(store({ file: 'broken.json' }).kept()).toEqual({});
+        expect(store({ file: 'broken.json' }).kept()).toEqual(NO_PACE);
+    });
+
+    test('a crowd found outlives its job and the process for two hours, by the time it was last seen', () => {
+        let clock = 5_000_000;
+        let written = NO_PACE;
+        const first = paceMemory(
+            NO_PACE,
+            r => (written = structuredClone(r)),
+            () => clock,
+        );
+        first.begin(SPEC);
+        for (const s of ticksAt(120, { rivals: SPAWNS })) first.observe(s);
+        expect(written.crowds.demons).toMatchObject({ why: 'taken', at: clock });
+        first.clear();
+        expect(first.seen('demons')).toBeUndefined();
+        expect(first.crowd('demons')?.why).toBe('taken');
+        store({ file: 'crowd.json', now: clock }).write(written);
+        const later = (ms: number) => store({ file: 'crowd.json', now: clock + ms }).kept();
+        expect(later(PACE_KEPT_MS + 1)).toEqual({ spots: {}, crowds: written.crowds });
+        expect(later(CROWD_KEPT_MS + 1)).toEqual(NO_PACE);
+        clock += CROWD_KEPT_MS + 1;
+        expect(first.crowd('demons')).toBeUndefined();
+    });
+
+    test('a remembered crowd is forgotten once the spot pays again for as long as a dead one would have shown', () => {
+        const m = paceMemory();
+        m.begin(SPEC);
+        for (const s of ticksAt(120, { rivals: SPAWNS })) m.observe(s);
+        m.clear();
+        const good = ticksAt(LOST_TICKS + 2, { rivals: 1, every: 111, from: 1000 });
+        for (const s of good.slice(0, 300)) m.observe(s);
+        expect(m.crowd('demons')).toBeDefined();
+        for (const s of good.slice(300)) m.observe(s);
+        expect(m.crowd('demons')).toBeUndefined();
+    });
+
+    test('a run that gave up unpaid at a spot wholly taken found a crowd before TAKEN_TICKS; paid, or with a target free, it did not', () => {
+        // the teleport of the walk there pays Magic XP
+        expect(ended(SPAWNS, { Magic: 480 })).toBe('taken');
+        expect(ended(SPAWNS, { Slayer: 1500 })).toBeUndefined();
+        expect(ended(SPAWNS, {}, 'stopped')).toBeUndefined();
+        expect(ended(SPAWNS - 1, {})).toBeUndefined();
     });
 
     const held = definePlan({
@@ -214,7 +307,7 @@ describe('over a restart', () => {
     });
 
     test('a plan measures while its phase runs, and one started again goes on counting', async () => {
-        let spots: PaceRecord = {};
+        let spots = NO_PACE;
         const pace = { kept: () => spots, write: (r: PaceRecord) => (spots = structuredClone(r)) };
         const run = (n: number, from: number) =>
             simulatePlan(held, {
@@ -224,14 +317,17 @@ describe('over a restart', () => {
             });
         const first = await run(90, 1);
         expect(first.result.reason).not.toContain('until');
-        expect(spots.demons!.quiet.taken).toBeGreaterThanOrEqual(SLICE_TICKS);
-        const second = await run(90, 500);
-        expect(second.result).toMatchObject({ status: 'done' });
-        expect(second.driver.state().tick - 500).toBeLessThan(70);
+        expect(spots.spots.demons!.quiet.taken).toBeGreaterThanOrEqual(SLICE_TICKS);
+        const slices = spots.spots.demons!.slices.reduce((n, x) => n + x.ticks, 0);
+        await run(90, 500);
+        expect(spots.spots.demons!.slices.reduce((n, x) => n + x.ticks, 0)).toBeGreaterThanOrEqual(
+            slices + SLICE_TICKS,
+        );
     });
 
     test('a new task forgets what the old one measured, the gem reading does not', async () => {
-        const kept = { demons: { ...NONE, quiet: { ticks: 200, taken: 200 } } };
+        const crowds = { demons: { why: 'taken' as const, measured: 0, ticks: 200, others: 1, at: Date.now() } };
+        const kept = { spots: { demons: { ...NONE, quiet: { ticks: 200, taken: 200 } } }, crowds };
         const said = async (text: string) => {
             let spots: PaceRecord = kept;
             const pace = { kept: () => kept, write: (r: PaceRecord) => (spots = structuredClone(r)) };
@@ -242,7 +338,7 @@ describe('over a restart', () => {
             );
             return spots;
         };
-        expect(await said("You've completed your task, return to a Slayer master.")).toEqual({});
+        expect(await said("You've completed your task, return to a Slayer master.")).toEqual({ spots: {}, crowds });
         expect(await said("You're assigned to kill abyssal demons; only 12 more to go.")).toEqual(kept);
     });
 });

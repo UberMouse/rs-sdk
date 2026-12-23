@@ -4,7 +4,7 @@ import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
-import { type PaceMemory, paceVerdict } from '../pace';
+import type { PaceMemory } from '../pace';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
 import { ableOf, type ItemSpec, pattern, stateless } from '../intents';
@@ -78,8 +78,8 @@ export interface PlanViewContext {
     bank: ReadonlyMap<string, number> | null;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
-    /** What was measured at the spots (`PlanView.outpaced`); nothing when absent. */
-    pace?: Pick<PaceMemory, 'seen'>;
+    /** The crowds found at the spots (`PlanView.outpaced`); none when absent. */
+    pace?: Pick<PaceMemory, 'crowd'>;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
 }
@@ -173,10 +173,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return journalSeen.age(id);
         },
         slayer,
-        outpaced: spec => {
-            const seen = pace?.seen(spec.key);
-            return seen && paceVerdict(spec, seen);
-        },
+        outpaced: spec => pace?.crowd(spec.key),
     };
 }
 

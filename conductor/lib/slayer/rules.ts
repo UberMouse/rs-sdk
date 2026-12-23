@@ -3,7 +3,7 @@
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { attackers, inFight, isAttacked } from '../interrupts';
-import type { PaceSpec } from '../pace';
+import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
@@ -50,7 +50,7 @@ import {
     potionWithdrawals,
     strengthDue,
 } from './potions';
-import { KIND_YIELD, rerollPays, skipNote, skipVerdict, UNKNOWN_KIND_XP_PER_TICK } from './yield';
+import { KIND_YIELD, killXp, rerollPays, skipNote, skipVerdict, UNKNOWN_KIND_XP_PER_TICK } from './yield';
 import {
     ANTI_DRAGON_SHIELD,
     type BankId,
@@ -504,6 +504,8 @@ const rerollKey = (key: string) => `rerolled:${key}`;
  * skip is not tried again for it and the fight goes on instead. Permanent for the run's kind, deliberately: no retry loop.
  */
 export const missedKey = (key: string) => `reroll-missed:${key}`;
+/** The same for the present assignment alone (they are numbered by the master's): what a crowd's reroll goes by. */
+export const missedNowKey = (key: string, v: PlanView) => `${missedKey(key)}@${v.runs(ASSIGN_PHASE)}`;
 /**
  * Entries one assignment may make into a dungeon that charges a fee: the first, and one more after a flee or a lost fight; a third
  * would be paid for a task the kit cannot finish, so it is parked (rerolled) instead.
@@ -722,8 +724,22 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
             (!s.shield || (hasShield(v) && v.level('Prayer') < 99)),
     );
     const strong = own.filter(s => v.combatLevel >= s.minCombat);
-    // One that other players do not hold comes first; with every one of them held the reroll decides (`crowdedOut`).
-    return strong.find(s => !v.outpaced(paceOf(s))) ?? strong[0] ?? own[0];
+    // One that other players do not hold comes first, unless the few kills left cost less where the bot stands than the way there; with
+    // every one of them held the reroll decides (`crowdedOut`).
+    const free = strong.find(s => !v.outpaced(paceOf(s)));
+    if (!free) return strong[0] ?? own[0];
+    const here = strong.find(s => v.within(s.area) && v.outpaced(paceOf(s)));
+    return here && !movePays(here, free, v) ? here : free;
+};
+/** Ticks from one spot of a task to another, roughly: one a tile as the crow flies, twice what running takes. A dungeon lies under its surface. */
+const wayTicks = (a: SlayerSpot, b: SlayerSpot) =>
+    Math.max(Math.abs(a.area.x - b.area.x), Math.abs((a.area.z % UNDERGROUND_Z) - (b.area.z % UNDERGROUND_Z)));
+/** The kills left cost more at `here`, at the rate it makes, than the way to `there` and the same kills at the planned rate. */
+const movePays = (here: SlayerSpot, there: SlayerSpot, v: PlanView): boolean => {
+    const crowd = v.outpaced(paceOf(here));
+    const xp = xpLeft(here, v);
+    if (!crowd || crowd.measured === 0 || xp === undefined) return true;
+    return xp / crowd.measured > wayTicks(here, there) + xp / plannedRate(paceOf(there))!;
 };
 /** What a spot's fight should pay (`Phase.pace`): its row of yield.ts, or the low rate any kind makes. */
 export const paceOf = (s: SlayerSpot): PaceSpec => ({
@@ -733,9 +749,9 @@ export const paceOf = (s: SlayerSpot): PaceSpec => ({
     target: s.target,
     area: s.area,
 });
-/** The Slayer XP the kills left still pay, undefined for a kind with no row. The master's count goes down by the XP gained since. */
+/** The Slayer XP the kills left still pay, undefined for a kind whose kill has no figure. The master's count goes down by the XP gained since. */
 const xpLeft = (s: SlayerSpot, v: PlanView): number | undefined => {
-    const kill = KIND_YIELD[s.kind ?? s.key]?.xp;
+    const kill = killXp(s.kind ?? s.key);
     if (kill === undefined || !v.slayer) return undefined;
     const since = v.slayer.xp === undefined ? 0 : (findSkill(v.state, 'Slayer')?.experience ?? 0) - v.slayer.xp;
     return Math.max(kill, v.slayer.left * kill - Math.max(0, since));
@@ -891,23 +907,28 @@ export function slayerRules(spec: SlayerPlanSpec) {
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
+    /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
+    const movesOn = (s: SlayerSpot, v: PlanView) =>
+        !v.within(s.area) &&
+        spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && v.outpaced(paceOf(o)) !== undefined);
     const fightCounts = (r: EndedRun, v: PlanView): string[] => {
         const quick = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
         const s = spotOf(v);
         if (key === undefined || !s) return quick;
         if (r.code === 'losing-fight') return [...quick, 'lost', lostKey(key)];
-        return r.code === NOTHING_REACHED && rerolls(s) ? [...quick, parkKey(key)] : quick;
+        // Every target of one spot taken, with another spot of the task to go to (`bestSpot` has it already): that one is tried first.
+        return r.code === NOTHING_REACHED && rerolls(s) && !movesOn(s, v) ? [...quick, parkKey(key)] : quick;
     };
     /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
     const lossParked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
     /**
      * Other players hold the spot (lib/pace.ts) and a reroll pays better than the kills left at the rate it makes there. Not once a
-     * reroll of the kind has failed: the fight goes on instead, as for a slow task.
+     * reroll of this assignment has failed: the fight goes on instead, as for a slow task.
      */
     const crowdedOut = (s: SlayerSpot, v: PlanView) => {
-        if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedKey(s.key)) > 0) return undefined;
+        if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedNowKey(s.key, v)) > 0) return undefined;
         const crowd = v.outpaced(paceOf(s));
         const xp = crowd && xpLeft(s, v);
         const stays =
@@ -917,12 +938,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The fight the bot stands in is to be left for the crowd: for another spot of the task, or for a reroll. */
     const crowdLeft = (v: PlanView) => {
         const s = spotOf(v);
-        if (!s) return false;
-        if (crowdedOut(s, v)) return true;
-        return (
-            !v.within(s.area) &&
-            spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && v.outpaced(paceOf(o)) !== undefined)
-        );
+        return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
     /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since, or other players hold it. */
     const parked = (s: SlayerSpot, v: PlanView) =>
@@ -934,7 +950,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const c = s && crowdedOut(s, v);
         if (!c) return undefined;
         const paid = c.why === 'taken' ? 'every target taken, no XP' : `${c.measured.toFixed(1)} xp/tick`;
-        return `[slayer-crowded] ${s.key}: ${paid} over ${c.ticks} ticks (planned ${c.planned?.toFixed(1)}), others there ${Math.round(100 * c.others)}% of them: rerolled at Turael`;
+        return `[slayer-crowded] ${s.key}: ${paid} over ${c.ticks} ticks (planned ${c.planned?.toFixed(1)}), others there ${Math.round(100 * c.others)}% of them, last seen so at ${new Date(c.at).toISOString()}: rerolled at Turael`;
     };
     /**
      * A fight run at a spot with no respawn wait of its own (the default) that found no target and gained no XP: the targets are caged, behind a gate
