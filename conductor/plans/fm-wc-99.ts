@@ -11,7 +11,7 @@
 // Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
 // the willows. So the chop breaks off once for them.
 import { mayTake } from '@conductor/lib/ground-owner';
-import type { Intent } from '@conductor/lib/intents';
+import { exact, tiers, type Intent } from '@conductor/lib/intents';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -24,14 +24,16 @@ import firemaking from '@conductor/tasks/firemaking';
 import bank from '@conductor/tasks/bank';
 import pickup from '@conductor/tasks/pickup';
 import woodcutting from '@conductor/tasks/woodcutting';
-import { exact } from '@conductor/lib/intents';
 
 const nearLumb = (v: PlanView) => nearSpot(v, { x: 3215, z: 3230 }, 45);
 const nearDraynor = (v: PlanView) => nearSpot(v, { x: 3090, z: 3240 }, 30);
 /** Worth a trip to the bank or to Bob. */
 const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 const SEERS_AXE: Intent = { best: 'axe', where: { tier: { min: 31 } } };
+/** The last Steel axe of Bob's shelf and a Tinderbox; test/lib/shop-stock.test.ts holds it to the shop's configs. */
 export const AXE_COINS = 212;
+/** An axe good enough for the willows and the yews is in the pack, worn or banked. */
+export const axeForYews = (v: PlanView) => tiers(GOOD_AXE).some(axe => v.held(axe) + (v.bank(axe) ?? 0) > 0);
 const kit = (v: PlanView) => hasAxe(v) && v.inv(/^tinderbox$/i) > 0;
 
 const ASHES = 'Ashes';

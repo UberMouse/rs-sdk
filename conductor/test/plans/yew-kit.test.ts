@@ -6,7 +6,9 @@ import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/yew-kit';
 import { EARLY_NATURES, YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
+import { simulatePlan } from '../simulate';
 import { countOf } from '../stock';
+import { world } from '../world';
 
 interface Opts {
     inv?: Record<string, number>;
@@ -56,6 +58,29 @@ const buys = (v: PlanView) => {
 const NATURES = YEW_BOWS + EARLY_NATURES;
 const natures = { 'Nature rune': NATURES };
 
+/** The plan at the chest, its object's id for so many ticks at a time, the runes held already. */
+const atChest = async (...spans: [id: number, ticks: number][]) => {
+    const items = { ...natures, Coal: 6, Hammer: 1, 'Law rune': YEW_KIT_LAWS };
+    const states = spans.flatMap(([id, n]) => {
+        const w = world()
+            .player({ at: { x: 2587, z: 3291, level: 1 } })
+            .skill('Thieving', 80)
+            .skill('Magic', 66)
+            .skill('Smithing', 71)
+            .skill('Firemaking', 1)
+            .skill('Fletching', 70, xpForLevel(70));
+        const s = Object.entries(items)
+            .reduce((x, [name, c]) => x.inv(name, c, { id: 3000 + name.length }), w)
+            .loc('Chest', 2588, 3291, { id, options: ['Open', 'Search for traps'] })
+            .build();
+        return Array.from({ length: n }, () => s);
+    });
+    const phases = plan.phases.filter(p => p.name !== 'kit');
+    const timeline = states.map((s, tick) => ({ ...s, tick }));
+    const r = await simulatePlan({ ...plan, phases }, { timeline, bank: new Map([['Coins', 0]]) });
+    return { ...r, ran: r.runs.map(x => x.phase) };
+};
+
 describe('yew-kit', () => {
     test('banks first', () => expect(first(view({ runs: {} }))).toBe('kit'));
     test('with coal and no ore it goes to the castle chest', () =>
@@ -75,7 +100,16 @@ describe('yew-kit', () => {
     test('a search that came to nothing at a full chest is made again, however often it was waited for', () => {
         const v = view({ inv: kit, chest: 2570, runs: { kit: 1, 'chest-respawn': 2 } });
         expect(plan.phases.filter(p => p.when!(v)).map(p => p.name)).toEqual(['castle-chest']);
-        expect(plan.phases.find(p => p.name === 'castle-chest')!.onFail).toBe('continue');
+    });
+    test('one search in vain at a full chest does not end the plan', async () => {
+        const { ran } = await atChest([2570, 5000]);
+        expect(ran.length).toBeGreaterThan(1);
+        expect(new Set(ran)).toEqual(new Set(['castle-chest']));
+    });
+    test('a rival at every refill, the runes held: it ends camped, for the route to go on after', async () => {
+        const { result, ran } = await atChest([2572, 300], [2570, 20], [2572, 700], [2570, 20], [2572, 5000]);
+        expect(ran).toContain('give-up');
+        expect(result).toMatchObject({ ranOut: true, deadEnd: 'chest-camped' });
     });
     test('others had it at two refills: the runes are bought and the plan ends as camped, without the axe', () => {
         const runs = { kit: 1, 'chest-respawn': 2 };
@@ -90,10 +124,10 @@ describe('yew-kit', () => {
         expect(plan.mayLogOut!(view({ inv: kit, lost: true }))).toBe(false);
         expect(plan.mayLogOut!(view({ inv: { 'Adamant axe': 1 }, lost: true }))).toBe(true);
     });
-    test('the willows burnt with a Steel axe, it does not go back to the chest', () => {
+    test('the willows begun with a Steel axe, it does not go back to the chest', () => {
         const steel = { bank: { 'Steel axe': 1 }, inv: { ...kit, ...natures, 'Law rune': YEW_KIT_LAWS } };
         expect([plan.until!(view(steel)), first(view(steel))]).toEqual([false, 'castle-chest']);
-        expect(plan.until!(view({ ...steel, firemaking: 99 }))).toBe(true);
+        for (const firemaking of [2, 60, 99]) expect(plan.until!(view({ ...steel, firemaking }))).toBe(true);
         // runes lost since are still bought
         const short = view({ ...steel, inv: kit, firemaking: 99 });
         expect([plan.until!(short), first(short)]).toEqual([false, 'to-store']);

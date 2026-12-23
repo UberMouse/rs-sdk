@@ -21,6 +21,7 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
+import { AXE_COINS, axeForYews } from '@conductor/plans/fm-wc-99';
 import { axeSettled, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
@@ -251,7 +252,9 @@ export default defineRoute({
             plan: 'fm-wc-99',
             trains: ['Firemaking', 'Woodcutting'],
             doesWithout: ['Herblore'],
-            spends: 260,
+            // Bob's Steel axe, when yew-kit made none: its runes may have taken the whole purse
+            coins: v => (v.level('Firemaking') >= 99 || axeForYews(v) ? 0 : AXE_COINS),
+            spends: 48,
             // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
             until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,

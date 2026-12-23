@@ -42,11 +42,11 @@ const ore = (v: PlanView) => v.inv(ORE) > 0;
 const coal = (v: PlanView) => v.inv('Coal') >= AXE_COAL;
 export const axeOwned = (v: PlanView) => owned(v, AXE) + v.worn(AXE) > 0;
 /**
- * The axe is had, or no longer worth the chest: fm-wc-99 has been played with the Steel axe it bought when others kept
- * the chest, and what is left, the yews, gains 1,700 ticks at most for some 900 to 2,000.
+ * The axe is had, or no longer worth the chest: fm-wc-99 has begun with the Steel axe it bought when others kept the chest,
+ * and a restart does not play the waits there again.
  */
 export const axeSettled = (v: PlanView) =>
-    axeOwned(v) || (v.level('Firemaking') >= 99 && owned(v, STEEL) + v.worn(STEEL) > 0);
+    axeOwned(v) || (v.level('Firemaking') > 1 && owned(v, STEEL) + v.worn(STEEL) > 0);
 export const naturesBought = (v: PlanView) => owned(v, NATURE) >= yewNaturesAffordable(v);
 /** Law runes the teleport back may have taken from the share bought here. */
 const LAW_SLACK = 5;
@@ -178,8 +178,9 @@ export default definePlan({
             { ...CHEST, tolerance: 2 },
             v => forChest(v) && !chestShows(v, LOOTED_CHEST),
             // A search can come to nothing at a full chest too: the server spends the first click of a bot that stood idle
-            // on a random event (trapped_chest.rs2, afk_event). It is made again at once.
-            F(2 * CHEST_WAITS + 2),
+            // on a random event (trapped_chest.rs2, afk_event). It is made again at once: 'continue' would pass over this phase,
+            // the only one that applies at a full chest.
+            { onFail: 'retry', maxFails: 2 * CHEST_WAITS + 2 },
             { expect: 'find treasure inside' },
         ),
         phase(

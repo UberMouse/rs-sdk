@@ -89,12 +89,18 @@ export const shopCost = (base: number, count: number) => {
     return coins;
 };
 
+/**
+ * No coin in the pack nor the bank, as a run started again after the shops may find it: a shop turns that bot away, so
+ * what it holds is all there is to fletch.
+ */
+const broke = (v: PlanView) => v.inv('Coins') === 0 && v.bank('Coins') === 0;
+
 /** The arrows still to tip to reach the target, and what is short of them. */
 export function arrows(v: PlanView) {
     const headless = v.inv(HEADLESS);
     const shafts = v.inv(SHAFT);
     const feathers = v.inv(FEATHER);
-    const visits = v.runs('buy-tips');
+    const visits = broke(v) ? TIP_VISITS : v.runs('buy-tips');
     const steelToMake = Math.max(0, STEEL_ARROWS - owned(v, STEEL_ARROW));
     // a later visit does not ask for Steel again: what the shop was short of is made up in the next metal
     const steel = visits === 0 ? steelToMake : Math.min(steelToMake, v.inv(STEEL_TIPS));
@@ -105,8 +111,8 @@ export function arrows(v: PlanView) {
         ...TIPS.filter(t => t !== STEEL_TIPS && t !== filler).map((t): [Tips, number] => [t, v.inv(t)]),
         ...(filler ? [[filler, Infinity] as [Tips, number]] : []),
     ];
-    // the Guild visited twice and still short: only the Feathers held can be used
-    const most = v.runs('buy-feathers') >= 2 ? headless + feathers : Infinity;
+    // the Guild visited twice and still short, or no coins for it: only the Feathers held, or banked, can be used
+    const most = broke(v) || v.runs('buy-feathers') >= 2 ? headless + feathers + (v.bank(FEATHER) ?? 0) : Infinity;
     let xp = Math.max(0, xpForLevel(TARGET) - xpOf(v, 'Fletching'));
     let count = 0;
     const short: Partial<Record<Tips, number>> = {};
@@ -221,15 +227,19 @@ export default definePlan({
             // after the tips, which the coins are for first
             when: v =>
                 below(v) &&
+                !broke(v) &&
                 (arrows(v).tips === 0 || v.runs('buy-tips') >= TIP_VISITS) &&
                 v.runs('buy-starter') === 0 &&
                 starter(v).length > 0,
-            ...F(1),
+            // asked once; ranged-prep buys what is not there. One failure allowed would end the plan with it.
+            ...F(2),
         }),
         phase(shop, v => ({ npc: 'Roachey', at: GUILD, buy: buyEntries(FEATHER, arrows(v).feathers).map(sometimes) }), {
             name: 'buy-feathers',
             when: v => below(v) && arrows(v).feathers > 0 && v.runs('buy-feathers') < 2,
-            ...F(3),
+            // 'continue' would pass over it, and a bot with its tips and shafts has nothing else to do at an empty shelf
+            onFail: 'retry',
+            maxFails: 3,
         }),
         phase(
             shop,
