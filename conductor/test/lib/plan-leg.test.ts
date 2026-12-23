@@ -3,12 +3,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
-import { definePlan, phase, type PlanResult } from '../../lib/plan';
+import { z } from 'zod/v4';
+import { readRecording, recordingFile } from '../../core/drivers/recording';
+import { defineTask } from '../../lib/task';
+import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
 import { runPlan } from '../../lib/plan/runner';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from '../../lib/plan-leg';
 import { defineRoute, type LegRun, type RouteResult, rowName, runRoute } from '../../lib/route';
 import { openLiveRun } from '../../lib/run-cli';
 import { knownTickRate } from '../../lib/tick-rate';
+import { replayRun } from '../../tools/lib/replay';
 import { chopper, FakeGame, logsOf } from '../core/fake-game';
 
 const dir = mkdtempSync(join(tmpdir(), 'plan-leg-'));
@@ -27,6 +31,24 @@ const chopTwice = () =>
         until: v => v.runs('chopper') >= 2,
     });
 
+const chops = chopper({ dropAt: 99 });
+/** Chops until `logs` are held. */
+const choppedTo = defineTask({
+    name: 'chopped-to',
+    description: 'replay fixture with params',
+    memory: () => ({ chops: 0, hesitated: false }),
+    params: z.object({ logs: z.number() }),
+    steps: [
+        {
+            name: 'enough',
+            when: ctx => logsOf(ctx.state()) >= ctx.params.logs,
+            run: () => ({ done: 'enough logs' }),
+        },
+        // They read no params, so the wider ones are theirs too.
+        ...(chops.steps as never[]),
+    ],
+});
+
 /** The fake game as the SDK runPlanLeg drives, with the `waitForTicks` a plan reads late XP through. */
 function sdkOf(game: FakeGame): BotSDK {
     const nextTick = () =>
@@ -42,6 +64,34 @@ function sdkOf(game: FakeGame): BotSDK {
 /** What a plan's own events say, without the parts that differ from run to run. */
 const shape = (events: Record<string, unknown>[]) =>
     events.map(e => ({ type: e.type, phase: e.phase, status: e.status, reason: e.reason }));
+
+/** `plan` run as one leg on a fresh fake game. */
+async function playLeg(plan: PlanDef): Promise<PlanResult> {
+    const game = new FakeGame();
+    const handles = newPlanLegHandles();
+    const sdk = sdkOf(game);
+    game.start();
+    try {
+        const result = await runPlanLeg(sdk, plan, {
+            bot: 'tester',
+            dir,
+            runsRoot: dir,
+            stops: [],
+            tickRate: knownTickRate(200),
+            digestEvery: 0,
+            safe: { spot: () => null },
+            handles,
+            killed: () => false,
+            onResult: () => {},
+            print: () => {},
+            warn: () => {},
+        });
+        return result;
+    } finally {
+        game.stop();
+        handles.watchdog?.finish();
+    }
+}
 
 describe('runPlanLeg', () => {
     test("logs the plan's own events between its source and its epilogue, as runPlan emits them", async () => {
@@ -134,6 +184,46 @@ describe('runPlanLeg', () => {
             const own = logEvents(join(dir, `${end.runId}.ndjson`)).find(e => e.type === 'result');
             expect(own?.partOf).toBe(result.runId);
         }
+    });
+
+    test('a phase with computed params is recorded with what its task was given, and replays', async () => {
+        const plan = definePlan({
+            name: 'chop-more',
+            phases: [phase(choppedTo, v => ({ logs: logsOf(v.state) + 2 }), { name: 'more' })],
+            until: v => v.runs('more') >= 2,
+        });
+        const result = await playLeg(plan);
+        expect(result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        const ends = logEvents(result.logFile).filter(e => e.type === 'phase-end');
+        const recordings = ends.map(e => readRecording(recordingFile(join(dir, `${e.runId}.ndjson`))));
+        expect(recordings.map(r => r.header.run.params)).toEqual([{ logs: 2 }, { logs: 4 }]);
+        for (const recording of recordings) {
+            const report = await replayRun(recording, choppedTo);
+            expect(report.divergence).toBeNull();
+            expect(report.matched).toBeGreaterThan(0);
+            expect(report.replayed).toMatchObject({ status: 'done', reason: 'enough: enough logs' });
+        }
+    });
+
+    test('computed params that throw end the plan with the phase run logged', async () => {
+        const plan = definePlan({
+            name: 'chop-none',
+            phases: [
+                phase(
+                    choppedTo,
+                    () => {
+                        throw new Error('no tree to choose');
+                    },
+                    { name: 'more' },
+                ),
+            ],
+            until: () => false,
+        });
+        const result = await playLeg(plan);
+        expect(result.status).toBe('error');
+        expect(result.reason).toContain('no tree to choose');
+        const begun = logEvents(result.logFile).find(e => e.type === 'phase-start');
+        expect(readRecording(recordingFile(join(dir, `${begun!.runId}.ndjson`))).header.run.params).toBeUndefined();
     });
 
     test("the leg's bank record reaches the plan's predicates", async () => {

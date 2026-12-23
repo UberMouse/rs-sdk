@@ -86,13 +86,14 @@ export interface RunPlanOptions {
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**
-     * A new phase run; `index` counts the plan's phase runs from 0. `inputs.bank` is the bank record it starts with
+     * A new phase run; `index` counts the plan's phase runs from 0. `inputs.params` is what its task is given (a phase's
+     * computed params worked out, and what the plan adds to them), absent when working them out threw. `inputs.bank` is the bank record it starts with
      * (ExecuteOptions.bank), `walkSpells` the leave its walks have to cast, `ways` the plan's dangerous ways, for the run's recorded inputs.
      */
     newPhaseRun(
         phase: Phase,
         index: number,
-        inputs?: { bank?: Record<string, number>; walkSpells?: WalkSpells; ways?: readonly Way[] },
+        inputs?: { params?: unknown; bank?: Record<string, number>; walkSpells?: WalkSpells; ways?: readonly Way[] },
     ): PhaseRun;
     /** Phases in a row that change nothing before the plan fails. Default in rails.ts. */
     maxIdlePhases?: number;

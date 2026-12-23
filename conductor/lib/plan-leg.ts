@@ -172,7 +172,8 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
                 dir,
                 task: p.task.name,
                 bot,
-                params: p.params,
+                // What the task is given: never the phase's own, which may be a function of the view.
+                params: inputs?.params,
                 stops: [],
                 partOf: runId,
                 tickRate: ctx.tickRate,

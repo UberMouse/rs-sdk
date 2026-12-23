@@ -292,7 +292,9 @@ A phase that fails `continue` with no fallback phase whose `when` holds leaves n
 climb, a key pickup) that should simply be tried again: its failure stays out of the idle rail, and
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
 `'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
-failure ends the plan. The plan lint refuses that (`TRIES_UNDECIDED` lists the plans not decided on yet).
+failure ends the plan. The plan lint refuses that. A phase meant to stop at its first failure says
+`onFail: 'fail'` (`once` in quest-steps) and has its reason in `ONE_TRY` (`tools/lib/plan-lint.ts`): a fight whose `when` does
+not look at food, Hitpoints and gear again, or a try that costs hundreds of ticks to fail again.
 
 One failure is no count against a phase: a wait for a target that ran out with other players in view (the reason ends
 `; other players were there`, `OTHERS_THERE` in `lib/lost.ts`; `combat`, `pickup` and `thieving` say it). Where it would
@@ -538,7 +540,8 @@ threshold or a signal.
 ## Results, logs and stats
 
 - Each phase writes its own NDJSON log and `.ticks.ndjson.gz` recording as a task run does today,
-  so `replay.ts` works per phase unchanged.
+  so `replay.ts` works per phase unchanged. Its header holds the params the task was given: computed ones worked out,
+  with what the plan added (kit kept, loot, a bank's walk-out).
 - The plan writes `conductor/runs/<bot>/<runId>-plan-<name>.ndjson`: the plan source path with the
   CLI's `pid` and Claude Code `session` (`source`), a `select` event per phase choice (the phase
   chosen, what each phase's `when` and `until` answered, the last phase run, inventory, free slots
