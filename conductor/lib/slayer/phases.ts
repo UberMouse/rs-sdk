@@ -92,6 +92,7 @@ import {
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
+    EAT_BELOW,
     ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
@@ -1021,7 +1022,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             allowMaxed: true,
             special: true,
             food: FOOD,
-            eatBelow: 0.5,
+            eatBelow: EAT_BELOW,
             // A bury costs ticks for nothing once Prayer is 99.
             buryBones: s.bones === true && v.level('Prayer') < 99,
             bones: WORTH_BURYING,
