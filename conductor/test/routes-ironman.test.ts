@@ -176,6 +176,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'poison-dagger',
                         'entrana-glass',
                         'knight-coins',
+                        // only a block short of them in the middle goes
+                        'slayer-air-runes',
                         // the Guild's shelf held every Nature rune
                         'guild-natures',
                         'magic-smithing-rest',

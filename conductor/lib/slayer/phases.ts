@@ -545,8 +545,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 return v.within(s.toll.zone) && cur && r.fightOn(cur, v)
                     ? undefined
                     : Math.min(1, s.toll.hp / v.hp.max);
-            // The way to the locked part of the Taverley dungeon passes blue dragons, whose breath no prayer stops (losses of 17 and
-            // 23 in one crossing, c6fresh1). At the bank only: right after a restock, and the next one fills the pack up again.
+            // The way to the locked part of the Taverley dungeon passes blue dragons (dragon fire took 17 and 23 in one crossing,
+            // c6fresh1). Protect from Magic would hold it to 10; the walk does not pray it. At the bank only: right after a restock, and the next one fills the pack up again.
             return cur?.item === DUSTY_KEY && v.lastDone(RESTOCK_PHASE) ? DEEP_WALK_HP_SHARE : undefined;
         };
         phases.push(

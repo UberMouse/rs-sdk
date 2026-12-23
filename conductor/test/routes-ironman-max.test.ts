@@ -404,6 +404,17 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[2]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
 });
 
+test('Air runes are bought in the middle of the Slayer block only, once few are left', () => {
+    const due = (level: number, air: number) =>
+        !met('slayer-air-runes', at(afterPart5(), 'Slayer', level), { 'Air rune': air });
+    expect([due(94, 45), due(94, 59), due(94, 60), due(1, 45), due(99, 45)]).toEqual([true, true, false, false, false]);
+    // pack and bank together, and a bare shelf does not stop the route
+    expect(
+        met('slayer-air-runes', at(afterPart5(), 'Slayer', 94).inv('Air rune', 45, { id: 556 }), { 'Air rune': 15 }),
+    ).toBe(true);
+    expect(legNamed('slayer-air-runes').enough!(view(at(afterPart5(), 'Slayer', 94)))).toBe(true);
+});
+
 test('the banked parts of two Antipoisons are mixed before the Slayer block, and nothing is fetched for a missing part', () => {
     const [herbs, mix] = legNamed('slayer-99').prep!;
     const parts = { 'Unicorn horn dust': 2, Marrentill: 86, 'Vial of water': 5 };

@@ -8,6 +8,7 @@ import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
+import { AIR_LOW } from '@conductor/plans/slayer-air-runes';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
@@ -93,6 +94,15 @@ export default defineRoute({
                 slayerDone(v) ||
                 (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
             maxTicks: 2_000, // 130 kebabs at most, about 2 ticks each and the trips
+        },
+        {
+            // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
+            name: 'slayer-air-runes',
+            plan: 'slayer-air-runes',
+            until: v =>
+                slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
+            enough: () => true,
+            maxTicks: 2_000,
         },
         {
             name: 'slayer-supplies',
