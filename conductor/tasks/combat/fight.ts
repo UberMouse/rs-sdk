@@ -46,7 +46,7 @@ import {
 import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
-    busyTarget,
+    busyTargets,
     cappedWithoutFood,
     cutOffTargets,
     finishDue,
@@ -415,10 +415,13 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
         };
     }
     const { tick } = ctx.state();
-    const busy = busyTarget(ctx.state(), ctx.params);
+    // The only one there is attacked for as long as it takes. Of several, one that refused is passed over as above, and with
+    // every one of them in another's fight the wait below runs out.
+    const all = busyTargets(ctx.state(), ctx.params);
+    const busy = all.length > 1 ? busyTargets(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params)[0] : all[0];
     if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
         ctx.memory.loneTriedAt = tick;
-        noTarget.reset();
+        if (all.length === 1) noTarget.reset();
         return { target: busy };
     }
     const cutOff = needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;

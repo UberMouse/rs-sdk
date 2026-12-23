@@ -4574,6 +4574,30 @@ describe('combat: `lone`, a target the server has one of', () => {
         expect(new Set(r.sends)).toEqual(new Set([ATTACK]));
     });
 
+    describe('with several of them, all busy', () => {
+        const pair = chickenAt(busy, COOP.x - 2, COOP.z, { index: 6, inCombat: true });
+        const run = (but?: number, ticks = 400) =>
+            simulate(combat, {
+                params: LONE,
+                timeline: pair.series(1),
+                stops: forTicks(ticks),
+                react: refusing(THEIRS, but),
+            });
+
+        test('the one in nobody\u2019s fight is come to, past one that refuses', async () => {
+            const r = await run(6, 60);
+            expect(clicked(r).slice(0, TARGET_REFUSALS + 1)).toEqual([CHICKEN, CHICKEN, CHICKEN, 6]);
+        });
+
+        test('with each one refusing, the run ends for the plan to go elsewhere', async () => {
+            const r = await run();
+            expect(new Set(clicked(r))).toEqual(new Set([CHICKEN, 6]));
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('no free reachable');
+            expect(r.driver.state().tick).toBeLessThan(200);
+        });
+    });
+
     test('dead, it is waited for and attacked as it is back', async () => {
         const { r, at } = await attacks(
             base.series(130, (w, i) => (i < 120 ? w : chickenAt(w))),
