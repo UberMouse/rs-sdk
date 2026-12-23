@@ -318,6 +318,8 @@ export interface Case {
     state: BotWorldState;
     last: Last;
     runs: (phase: string) => number;
+    /** Those of `runs` that ended done. */
+    timesDone: (phase: string) => number;
     bank: ReadonlyMap<string, number> | null;
     journal: Map<string, { text: string; age: number }>;
     slayer: SlayerTask | null | undefined;
@@ -536,7 +538,10 @@ function neighbour(c: Case, rng: Rng, quests: string[]): Case {
         };
     else if (kind === 'dialog') out.state = { ...s, dialog: { ...s.dialog, isOpen: !s.dialog.isOpen } };
     else if (kind === 'quest') out.state = withQuests(s, pick(rng, ['none', 'started', 'done'] as const), quests, rng);
-    else if (kind === 'runs') out.runs = (phase: string) => (c.runs(phase) + 1) % 3;
+    else if (kind === 'runs') {
+        out.runs = (phase: string) => (c.runs(phase) + 1) % 3;
+        out.timesDone = (phase: string) => Math.min(c.timesDone(phase) + 1, out.runs(phase));
+    }
     return out;
 }
 
@@ -569,6 +574,9 @@ export function generateCases(
         const runsMode = i % 4;
         const runSeed = Math.floor(rng() * 2 ** 31);
         const runs = (phase: string) => (runsMode < 3 ? runsMode : hash(`${runSeed}:${phase}`) % 3);
+        // where the runs are mixed some of them failed
+        const timesDone = (phase: string) =>
+            runsMode < 3 ? runsMode : hash(`${runSeed}:done:${phase}`) % (runs(phase) + 1);
         const m = synthetic ? mutate(base.state, rng, pool, i % 2 === 1) : { state: base.state, notes: [] };
         const questMode = pool.targeted ? pick(rng, TARGET_QUEST_MODES) : QUEST_MODES[i % QUEST_MODES.length]!;
         const state = withQuests(m.state, questMode, p.quests, rng);
@@ -592,7 +600,7 @@ export function generateCases(
             `quests ${questMode}`,
             ...m.notes,
         ].join('; ');
-        return { state, last, runs, bank, journal, slayer, label };
+        return { state, last, runs, timesDone, bank, journal, slayer, label };
     };
     const run = (c: Case) => {
         checked++;
@@ -756,10 +764,20 @@ function onFails(def: PlanDef, results: TaskResult[]): Map<string, string[]> {
     return out;
 }
 
+/** The phase summaries of a case, as its view reads them. */
+export const summariesOf = (def: PlanDef, c: Case) =>
+    new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name), statuses: { done: c.timesDone(p.name) } }]));
+
 const viewOfCase = (def: PlanDef, c: Case): PlanView => {
-    const summaries = new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name) }]));
     const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
-    return planView(c.state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+    return planView(c.state, {
+        def,
+        summaries: summariesOf(def, c),
+        last: c.last,
+        bank: c.bank,
+        journal,
+        slayer: c.slayer,
+    });
 };
 
 /** What the runner does with a phase of this name's failures: `maxFails` counts only where a failure is survived. */
@@ -901,11 +919,14 @@ function changeOne(def: PlanDef, c: Case, rng: Rng, p: Pools, points: { x: numbe
             out.state = { ...s, prayers: { ...s.prayers, activePrayers: on.map(() => all) } };
         },
         () => {
-            const [name, n, was] = [pick(rng, phases), Math.floor(rng() * 3), c.runs];
-            out.runs = phase => (phase === name ? n : was(phase));
+            const [name, n] = [pick(rng, phases), Math.floor(rng() * 3)];
+            const done = Math.floor(rng() * (n + 1));
+            out.runs = phase => (phase === name ? n : c.runs(phase));
+            out.timesDone = phase => (phase === name ? done : c.timesDone(phase));
         },
         () => {
             out.runs = () => 0;
+            out.timesDone = () => 0;
         },
         () => {
             out.state = withQuests(s, pick(rng, ['none', 'started', 'started', 'done'] as const), p.quests, rng);

@@ -19,7 +19,7 @@ Counted over the largest plans (fremennik-trials 918 lines, tourist-trap 627, bi
 ```ts
 export default questSteps(ID, {
     name: 'fremennik-trials',
-    fails: { max: 4 },        // onFail/maxFails of a step that sets none
+    fails: { retry: 3 },      // onFail/maxFails of a step that sets none
     dialog: true,             // opens with dialog('dialog', dialogOpen, { onFail: 'continue' })
     flags: { maze: mazeDone, seerkey: 'Seers\' key', lyre: 'Enchanted lyre' },   // progress = progressFlags
     steps: [ ... ],
@@ -28,9 +28,9 @@ export default questSteps(ID, {
 
 A step is `kind(name, ...arguments, when?, options?)`. `when` is an `If`: a condition function, an item name (held),
 `'!name'` (not held), or a list of those (all). A plain object in its place is the options: `if` (the same `If`), `skip: n`
-(`F(n)`: continue, `n` failures end the plan), `max: n` (`{ maxFails: n }`), `until`, `settle`, `obtains`, and the
+(`F(n)`: continue, `n` failures end the plan), `retry: n` (tried again at once, `n` failures end the plan), `once` (the first one does), `until`, `settle`, `obtains`, and the
 kind's own keys (`on` the loc's tile, `ch` dialog choices, `p` more task params, `tol`, `at`, `expect`, `wait`).
-Spots are tuples, `[x, z, tolerance = 1, level?]` as `at()` takes them; tiles `[x, z, level?]`. Naming rule below. A step sets `skip` or `max`, not both; the
+Spots are tuples, `[x, z, tolerance = 1, level?]` as `at()` takes them; tiles `[x, z, level?]`. Naming rule below. A step sets one of `skip`, `retry` and `once`; the
 positional `when` and `if` are one or the other, and options go in the `when` slot or after it, not both (each throws).
 
 | kind                                                                        | names it takes                        | treatment                                                                                               |

@@ -84,6 +84,7 @@ export default questSteps(ID, {
             [2580, 9640, 40],
             any(inCombat, v => v.last?.status === 'failed' && v.last.code === 'attacked'),
             {
+                skip: 6,
                 p: {
                     skill: 'Strength',
                     allowMaxed: true,

@@ -2,8 +2,9 @@
 import { describe, expect, test } from 'bun:test';
 import waterfallRush from '../../plans/waterfall-rush';
 import { planView } from '../../lib/plan/view';
+import { ended } from '../view';
 import { world } from '../world';
-import { resumed } from './resumed';
+import { type Resumed, resumed } from './resumed';
 
 const ALMERA = "The boy, Hudon's looking for treasure in the waterfall.";
 const HUDON = 'I found Hudon a short raft ride down the river. Maybe I need to do a little research.';
@@ -19,6 +20,16 @@ const runes = (air: number, earth: number, water: number) => ({
     'Earth rune': earth,
     'Water rune': water,
 });
+
+/** The next step in Draynor Village after a death, with what was run before. */
+const inDraynor = (before: Partial<Resumed>) =>
+    resumed(waterfallRush, {
+        quest: 'waterfall',
+        journal: BOOK,
+        at: { x: 3092, z: 3246 },
+        held: { Coins: 200, Rope: 1 },
+        ...before,
+    });
 
 describe('waterfall-rush begun again', () => {
     test.each([
@@ -86,7 +97,7 @@ const next = (
     );
     const v = planView(w.build(), {
         def: waterfallRush,
-        summaries: new Map(waterfallRush.phases.map(p => [p.name, { runs: runs[p.name!] ?? 0 }])),
+        summaries: new Map(waterfallRush.phases.map(p => [p.name, ended(runs[p.name!] ?? 0)])),
         last: null,
         bank: null,
         ...(shelves && { shelves }),
@@ -186,7 +197,7 @@ describe('waterfall-rush at an empty rune shelf', () => {
         );
         return planView(w.build(), {
             def: waterfallRush,
-            summaries: new Map(waterfallRush.phases.map(p => [p.name, { runs: runs[p.name!] ?? 0 }])),
+            summaries: new Map(waterfallRush.phases.map(p => [p.name, ended(runs[p.name!] ?? 0)])),
             last: null,
             bank: null,
             ...(runs['buy-runes'] && { shelves: EMPTY }),
@@ -230,5 +241,12 @@ describe('waterfall-rush at an empty rune shelf', () => {
         const shelves = EMPTY;
         expect(next({ Coins: 30, Rope: 1, 'Air rune': 6 }, SHOP, { runs, shelves })).toBe('again-rune-coins');
         expect(next({ Coins: 293, Rope: 1, 'Air rune': 6 }, SHOP, { runs, shelves })).toBe('again-runes');
+    });
+
+    test('a bank stop that failed is made again, before the coins and the runes', () => {
+        const bank = waterfallRush.phases.find(p => p.name === 'again-bank')!;
+        expect(bank.onFail).toBe('retry');
+        expect(inDraynor({ failed: 'again-bank' })).toBe('again-bank');
+        expect(inDraynor({ ran: ['again-bank'] })).not.toBe('again-bank');
     });
 });

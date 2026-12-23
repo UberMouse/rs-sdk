@@ -55,8 +55,13 @@ export interface PlanView {
     questDone(id: string): boolean;
     /** Hit points; `{ current: 0, max: 0 }` in a state with no player (the client is not in game). */
     hp: { current: number; max: number };
-    /** Finished runs of that phase in this plan; throws on a name the plan has no phase for. */
+    /**
+     * How often that phase was tried in this plan: its finished runs, the failed ones too. For a bound on the tries, or for
+     * what is asked for once. Whether it was DONE is `timesDone`. Throws on a name the plan has no phase for.
+     */
     runs(phase: string): number;
+    /** How often that phase ended `done` in this plan. Throws on a name the plan has no phase for. */
+    timesDone(phase: string): number;
     /**
      * How often a phase's `counts` named `name` so far in this plan run; 0 for a name nobody has counted. The plan's
      * memory for what the runs of phases cannot say (a fight lost, a task parked): a name a phase counts, kept by

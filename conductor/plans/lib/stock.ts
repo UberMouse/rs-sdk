@@ -102,7 +102,7 @@ export function stockPlan(
                               `to-${w.npc.toLowerCase().replaceAll(' ', '-')}-${w.item.toLowerCase().replaceAll(' ', '-')}`,
                               { x, z, level },
                               v => buys(v, w) && !there(v),
-                              { maxFails: 3 },
+                              { onFail: 'retry', maxFails: 2 },
                               w.via && { waypoints: [w.via] },
                           ),
                           buy,

@@ -7,6 +7,7 @@ import shop from '../../tasks/shop';
 import { shopReact } from '../react';
 import interact from '../../tasks/interact';
 import { simulate } from '../simulate';
+import { ended } from '../view';
 import { type World, world } from '../world';
 
 const CAVE = { x: 2866, z: 9517 };
@@ -14,7 +15,7 @@ const noJournal = { text: () => null, age: () => null };
 const viewOf = (w: World, runs: Record<string, number> = {}) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: runs[p.name] ?? 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, ended(runs[p.name] ?? 0)])),
         last: null,
         bank: null,
         journal: noJournal as never,

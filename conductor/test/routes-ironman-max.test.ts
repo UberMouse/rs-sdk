@@ -66,7 +66,9 @@ const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpF
 const view = (w: World, banked: Record<string, number> = {}) =>
     routeView(w.build(), new Map(Object.entries({ Coins: 0, ...banked })));
 const picks = (plan: PlanDef, w: World, banked: Record<string, number> = {}) =>
-    plan.phases.filter(p => !p.when || p.when({ ...view(w, banked), runs: () => 0 })).map(p => p.name);
+    plan.phases
+        .filter(p => !p.when || p.when({ ...view(w, banked), runs: () => 0, timesDone: () => 0 }))
+        .map(p => p.name);
 
 const { def } = await loadRoute('ironman', REPO_ROOT);
 const specs = new Map<string, LegSpec>(def.legs.map(l => [l.name, l]));

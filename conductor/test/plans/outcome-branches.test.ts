@@ -19,6 +19,7 @@ const view = (last: Last | null, opts: { at?: [number, number]; dialogOpen?: boo
             nearbyNpcs: [],
         },
         runs: () => 0,
+        timesDone: () => 0,
         journalSays: () => undefined,
         journalAge: () => undefined,
         last,

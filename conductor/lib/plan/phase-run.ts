@@ -14,7 +14,7 @@ import { viewOf } from './view';
 
 /** What a phase run starts from. */
 export interface PhaseStart {
-    /** Asked once the run is open, so params that throw (a function of the view) end a run that has a log. */
+    /** Asked once, before the run opens (its recording holds them); a throw ends the run once it is open, so that it has a log. */
     params: () => unknown;
     state: BotWorldState;
     /** The clock when it started; read once the run is open when absent. */
@@ -44,7 +44,9 @@ export async function runPhase(
     const bank = bankRecord(run) ?? undefined;
     const walkSpells = walkSpellsOf(run, phase, state);
     const ways = extra.ways ?? run.def.ways;
+    const given = paramsOf(start);
     const phaseRun = run.opts.newPhaseRun(phase, index, {
+        ...('params' in given && { params: given.params }),
         ...(bank && { bank }),
         ...(walkSpells && { walkSpells }),
         ...(ways && { ways }),
@@ -74,6 +76,7 @@ export async function runPhase(
     };
     run.inFlight = flight;
     try {
+        if ('threw' in given) throw given.threw;
         if (phase.forgetsPace) run.pace.forget();
         run.pace.begin(phase.pace && ask(phase, 'pace', () => phase.pace!(viewOf(run, state))));
         const result = await executeTask(
@@ -81,7 +84,7 @@ export async function runPhase(
             executeOptions(
                 run,
                 phaseRun,
-                start.params(),
+                given.params,
                 { ran, ...(bank && { bank }), ...(walkSpells && { walkSpells }) },
                 extra,
             ),
@@ -92,6 +95,15 @@ export async function runPhase(
     } finally {
         run.pace.begin(undefined);
         await close(run, phase.name, phaseRun);
+    }
+}
+
+/** What the phase's task is to be given, or what working that out threw. */
+function paramsOf(start: PhaseStart): { params: unknown } | { threw: unknown } {
+    try {
+        return { params: start.params() };
+    } catch (e) {
+        return { threw: e };
     }
 }
 

@@ -184,6 +184,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     {
                         name: `make-room-${kind.toLowerCase()}`,
                         when: v => chaliceNeedsRoom(v) && v.inv(kind) >= 6,
+                        onFail: 'retry',
                         maxFails: 3,
                     },
                 ),
@@ -265,7 +266,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'ledge-door',
                 { x: 2575, z: 9861, level: 0 },
                 v => onLedge(v) && has(v, AMULET),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tolerance: 1 },
             ),
             interactUse(
@@ -274,7 +275,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 '^Dead tree$',
                 at(2512, 3466),
                 v => onIslet(v) && has(v, 'Rope'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tile: tile(2512, 3465), unreachable: true },
             ),
             interactUse(
@@ -283,7 +284,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 '^Rock$',
                 at(2512, 3477),
                 v => onIsland(v) && has(v, AMULET) && has(v, 'Rope'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tile: tile(2512, 3468), unreachable: true },
             ),
             // after the tomb: runes (and food) back out of the bank
@@ -331,7 +332,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !onIsland(v) &&
                     !onIslet(v) &&
                     !onLedge(v),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tolerance: 1, met: [`quest:${Q}>=1`] },
             ),
             // ---- Glarial's tomb ----
@@ -340,8 +341,13 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             ladderUp(
                 'tomb-bail',
                 at(2555, 9844),
-                v => inTomb(v) && !inCombat(v) && hpFrac(v) < 0.5 && box(v, 2550, 2557, 9840, 9848),
-                { maxFails: 4 },
+                // with nothing to eat it goes back for food as soon as the way in would refuse it
+                v =>
+                    inTomb(v) &&
+                    !inCombat(v) &&
+                    hpFrac(v) < (food(v) > 0 ? 0.5 : 0.8) &&
+                    box(v, 2550, 2557, 9840, 9848),
+                { onFail: 'retry', maxFails: 3 },
             ),
             flee('tomb-flee', { x: 2555, z: 9844, level: 0 }, v => inTomb(v) && inCombat(v), F(4), { tolerance: 1 }),
             eat('tomb-eat', EAT, v => inTomb(v) && !inCombat(v) && hpFrac(v) < 0.6 && food(v) > 0, {
@@ -352,13 +358,13 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'tomb-exit',
                 at(2555, 9844),
                 v => inTomb(v) && has(v, AMULET) && has(v, URN) && !lastDone(v, 'tomb-exit'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             walk(
                 'exit-settle',
                 { x: 2561, z: 3448, level: 0 },
                 v => inTomb(v) && lastDone(v, 'tomb-exit'),
-                { maxFails: 2 },
+                { onFail: 'retry', maxFails: 2 },
                 { tolerance: 1 },
             ),
             search(
@@ -368,7 +374,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 at(2541, 9811),
                 undefined,
                 v => inTomb(v) && has(v, AMULET) && !has(v, URN),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             locOp(
                 'tomb-chest',
@@ -377,7 +383,8 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 at(2530, 9845),
                 v => inTomb(v) && !has(v, AMULET),
                 {
-                    maxFails: 6,
+                    onFail: 'retry',
+                    maxFails: 3,
                 },
             ),
             eat(
@@ -422,14 +429,19 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !has(v, URN) &&
                     surface(v) &&
                     v.state.equipment.length === 0 &&
-                    gearHeld(v) &&
+                    // or the tomb was left with too little to eat to go in again
+                    (gearHeld(v) || food(v) < 8) &&
                     !lastIs(v, 'bank-gear-off'),
             ),
             // ---- Golrie's cellar ----
             openLoc('cell-door', '^Door$', at(2515, 9577), v => atGolrie(v) && has(v, PEBBLE), {
-                maxFails: 4,
+                onFail: 'retry',
+                maxFails: 3,
             }),
-            ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && !atGolrie(v) && has(v, PEBBLE), { maxFails: 4 }),
+            ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && !atGolrie(v) && has(v, PEBBLE), {
+                onFail: 'retry',
+                maxFails: 3,
+            }),
             // Golrie's talk ends where its script pauses (the dialog closes for the search of the junk, a few ticks before
             // the pebble page opens): stand still, as a step cancels the script, until the pebble or the next page
             phase(
@@ -444,6 +456,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                         lastDone(v, 'golrie') &&
                         !v.state.dialog.isOpen,
                     until: v => has(v, PEBBLE) || v.state.dialog.isOpen,
+                    onFail: 'retry',
                     maxFails: 2,
                 },
             ),
@@ -454,7 +467,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'golrie',
                 { npc: '^Golrie$', at: at(2515, 9579, 2, 0) },
                 v => atGolrie(v) && !has(v, PEBBLE) && has(v, KEY),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             talkUse(
                 'cell-key',
@@ -473,13 +486,13 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 at(2548, 9566),
                 'key',
                 v => inCellar(v) && !has(v, PEBBLE) && !has(v, KEY) && !lastIs(v, 'cellar-crate'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             walk(
                 'key-settle',
                 { x: 2545, z: 9566, level: 0 },
                 v => inCellar(v) && !has(v, KEY) && lastDone(v, 'cellar-crate'),
-                { maxFails: 2 },
+                { onFail: 'retry', maxFails: 2 },
                 { tolerance: 1 },
             ),
             ladderDown(
@@ -492,7 +505,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !has(v, AMULET) &&
                     surface(v) &&
                     nearCellarLadder(v),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             walk(
                 'to-cellar',
@@ -505,7 +518,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !has(v, AMULET) &&
                     surface(v) &&
                     !nearCellarLadder(v),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tolerance: 1 },
             ),
             // reading again is harmless; the last phase orders it ahead of the walk to the cellar
@@ -527,7 +540,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'book-settle',
                 { x: 2518, z: 3431, level: 0 },
                 v => !has(v, BOOK) && lastDone(v, 'bookcase'),
-                { maxFails: 2 },
+                { onFail: 'retry', maxFails: 2 },
                 { tolerance: 1 },
             ),
             search(
@@ -543,7 +556,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     surface(v) &&
                     nearHadley(v) &&
                     !lastDone(v, 'bookcase'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             // ---- island ----
             locOp(
@@ -552,7 +565,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'wim',
                 at(2512, 3477),
                 v => onIsland(v) && !has(v, AMULET) && lastIs(v, 'hudon-talk', 'hudon-dialog'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tile: tile(2512, 3468), unreachable: true, expect: 'washed downstream' },
             ),
             dialog('hudon-dialog', v => onIsland(v) && !has(v, AMULET) && v.state.dialog.isOpen, {
@@ -585,14 +598,14 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     surface(v) &&
                     !nearHadley(v) &&
                     !onIsland(v),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { tolerance: 1, met: [`quest:${Q}>=1`] },
             ),
             talkTo(
                 'almera',
                 { npc: '^Almera$', at: at(2522, 3496, 2, 0) },
                 v => v.quest(Q) === 'none' && has(v, 'Rope') && food(v) >= 8 && bankRunes(v) >= 6,
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
                 { choices: ['How can I help'] },
             ),
             ...(spec.prep ?? []),
@@ -626,7 +639,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     { item: 'Water rune', count: 6 },
                 ],
                 v => v.quest(Q) === 'none' && runesMin(v) < 6 && bankRunes(v) < 6 && has(v, 'Rope') && food(v) >= 8,
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             buy(
                 'buy-rope',
@@ -634,7 +647,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 { x: 2803, z: 3430 },
                 one('Rope'),
                 v => v.quest(Q) === 'none' && !has(v, 'Rope') && food(v) >= FOOD_STOCK,
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 3 },
             ),
             phase(
                 cooking,

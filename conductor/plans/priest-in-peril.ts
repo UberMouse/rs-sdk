@@ -222,7 +222,7 @@ export default questSteps(ID, {
             barrier('pass-try', dungeon),
         ),
         // --- stages 8-60: 50 rune essence, Drezel meets us in the dungeon, then takes it ---
-        talk('give', drezelDungeon, [late, ess.some, not(inMine)], { max: 5 }),
+        talk('give', drezelDungeon, [late, ess.some, not(inMine)], { retry: 3 }),
         task('leave-mine', essenceMine, { action: 'leave' }, [inMine, v => v.full]),
         task('mine', mining, { rock: 'essence', onFull: 'stop' }, [inMine, v => !v.full]),
         stage(

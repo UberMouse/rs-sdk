@@ -15,6 +15,7 @@ import shop from '../tasks/shop';
 import { type Counter, CounterDriver } from './shop-counter';
 import magic from '../plans/magic-blast-giants';
 import { simulate, simulatePlan } from './simulate';
+import { ended } from './view';
 import { world } from './world';
 
 const PARTS = [
@@ -154,7 +155,7 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
             const after = (runs: number) =>
                 planView(START, {
                     def,
-                    summaries: new Map(def.phases.map(p => [p.name, { runs }])),
+                    summaries: new Map(def.phases.map(p => [p.name, ended(runs)])),
                     last: null,
                     bank: new Map([['Coins', 100_000]]),
                     journal: { text: () => undefined, age: () => undefined },

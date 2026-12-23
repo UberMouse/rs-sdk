@@ -19,6 +19,7 @@ import {
     not,
     open,
     questSteps,
+    did,
     ran,
     said,
     stage,
@@ -60,7 +61,7 @@ const paid = said(/give the lad 100 coins|Weren't you listening/i);
 const fed = all(`!${MILK}`, `!${SEASONED}`, `!${KITTEN}`);
 // One crate of six holds the kitten while the sardine is fed, so all six searched with none held means it went back.
 const cratesSearched = all(...crates.map((_, i) => ran(crateName(i)).some));
-const kittenBack = all(fed, any(ran('return-kitten').some, cratesSearched));
+const kittenBack = all(fed, any(did('return-kitten').some, cratesSearched));
 
 export default questSteps(ID, {
     name: 'gertrudes-cat',

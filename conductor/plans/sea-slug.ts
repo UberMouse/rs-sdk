@@ -18,7 +18,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     stage,
     talk,
     tally,
@@ -34,7 +34,7 @@ const plat = all(posX.ge(2745), posX.lt(2795), posZ.lt(3305));
 const litTorch = tally(v => idCount(v, 594));
 const unlitTorch = tally(v => idCount(v, 596));
 /** `prev` has run and `next` has not: the step after `prev`, once. */
-const after = (prev: string, next: string): Cond[] => [ran(prev).some, ran(next).none];
+const after = (prev: string, next: string): Cond[] => [did(prev).some, did(next).none];
 
 const shout = (name: string, when: Cond[]) =>
     op(name, 'Crates', 'Shout-across', [2764, 3286, 1, 1], when, { retry: 4 });
@@ -65,9 +65,9 @@ export default questSteps(ID, {
     dialog: true,
     fails: { retry: 3 },
     // The quest tab and the phases that have run once each, in quest order, and the torch lit.
-    flags: { ...Object.fromEntries(STEPS.map(p => [p, ran(p).some])), torch: litTorch.some },
+    flags: { ...Object.fromEntries(STEPS.map(p => [p, did(p).some])), torch: litTorch.some },
     steps: [
-        talk('caroline-end', caroline, [ard, ran('home').some]),
+        talk('caroline-end', caroline, [ard, did('home').some]),
         stage(
             plat,
             talk('home', holgartPlat, after('crane', 'home'), { p: { travels: true } }),
@@ -75,7 +75,7 @@ export default questSteps(ID, {
             shout('kennith3', after('panel', 'kennith3')),
             op('panel', 'Loose panel', 'Kick', [2765, 3287], after('kennith2', 'panel'), { retry: 4 }),
             shout('kennith2', after('ladder', 'kennith2')),
-            up('ladder', [2784, 3285], [litTorch.some, ran('ladder').none], { retry: 4 }),
+            up('ladder', [2784, 3285], [litTorch.some, did('ladder').none], { retry: 4 }),
             item('rub', 'Dry sticks', 'Rub-together', ['Dry sticks', unlitTorch.some, litTorch.none], {
                 expect: 'torch lights|smoke momentarily|die out',
                 skip: 12,
@@ -83,9 +83,9 @@ export default questSteps(ID, {
         ),
         mix('dry', 'Broken glass', 'Damp sticks', 'Dry sticks', ['Broken glass', 'Damp sticks']),
         stage(
-            [plat, ran('bailey').some, '!Dry sticks', litTorch.none],
+            [plat, did('bailey').some, '!Dry sticks', litTorch.none],
             get('sticks', [2784, 3289, 3], [{ item: 'Damp sticks', count: 1 }], '!Damp sticks', { wait: 50 }),
-            get('glass', [2765, 3278, 3], [{ item: 'Broken glass', count: 1 }], ['!Broken glass', ran('ladder').none], {
+            get('glass', [2765, 3278, 3], [{ item: 'Broken glass', count: 1 }], ['!Broken glass', did('ladder').none], {
                 wait: 50,
             }),
         ),
@@ -93,13 +93,13 @@ export default questSteps(ID, {
         stage(
             island,
             talk('back', who('Holgart', [2799, 3319, 2]), after('kent', 'back'), { p: { travels: true } }),
-            talk('kent', who('Kent', [2793, 3320, 2]), ran('kent').none),
+            talk('kent', who('Kent', [2793, 3320, 2]), did('kent').none),
         ),
         stage(
             plat,
             talk('sail', holgartPlat, after('kennith1', 'sail'), { p: { travels: true } }),
             up('up1', [2784, 3285], [floor(0), ...after('holgart2', 'kennith1')], { retry: 4 }),
-            open('door', 'Door', [2765, 3284, 1, 1], [floor(1), ...after('up1', 'door'), ran('kennith1').none], {
+            open('door', 'Door', [2765, 3284, 1, 1], [floor(1), ...after('up1', 'door'), did('kennith1').none], {
                 skip: 3,
             }),
             shout('kennith1', after('holgart2', 'kennith1')),
@@ -111,7 +111,7 @@ export default questSteps(ID, {
                 p: { travels: true },
             }),
             talk('holgart1', holgartArd, after('caroline', 'holgart1')),
-            talk('caroline', caroline, ran('caroline').none, { ch: ['I suppose so'] }),
+            talk('caroline', caroline, did('caroline').none, { ch: ['I suppose so'] }),
         ),
     ],
 });
