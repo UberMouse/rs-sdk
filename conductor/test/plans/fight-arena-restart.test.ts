@@ -173,6 +173,11 @@ describe('fight-arena after a death', () => {
         expect(back(GUARD, DRUNK, { Coins: 9 }, worn)).toBe('buy-brew');
     });
 
+    test('too few coins for the brew without a death: from the Man in Yanille', () => {
+        expect(back(GUARD, DRUNK, { Coins: 1 }, worn)).toBe('brew-coins');
+        expect(back(GUARD, DRUNK, { Coins: 5 }, worn)).toBe('buy-brew');
+    });
+
     test("locked up before: the west door's guard takes the bot to the arena, prayer on, no armour", () => {
         expect(back(ROAD, CELLS)).toBe('again-door');
         expect(back(WEST_DOOR, CELLS)).toBe('again-ring-on');

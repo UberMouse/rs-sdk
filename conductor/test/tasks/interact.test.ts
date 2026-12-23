@@ -206,6 +206,15 @@ describe('interact: failures', () => {
         expect(r.sends).toEqual(['Open Coffin']);
     });
 
+    test('waitTicks ends the wait for an effect sooner, and is never more than the default', async () => {
+        const params = { ...coffinParams, waitTicks: 6 };
+        const r = await simulate(interact, { params, timeline: graveyard.series(200) });
+        expect(r.result.reason).toBe('interact: no-effect: /^open$/i on Coffin showed no effect within 6 ticks');
+        expect(r.sends).toEqual(['Open Coffin']);
+        // the watchdog's `silent` list counts the default
+        expect(interact.params.safeParse({ ...params, waitTicks: INTERACT_WAIT_TICKS + 1 }).success).toBe(false);
+    });
+
     test('a send the client refuses is retried; a later one that works is done', async () => {
         let tries = 0;
         const r = await simulate(interact, {

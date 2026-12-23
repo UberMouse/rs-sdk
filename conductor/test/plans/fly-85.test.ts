@@ -49,6 +49,17 @@ describe('fly-85', () => {
         expect(chosen(view({ inv }))).toContain('drop-stall-food');
         expect(chosen(view({ inv, x: 2850 }))).not.toContain('drop-stall-food');
     });
+    test("harpoon-99's Harpoon comes with the rod if the shop has one, in the net's slot once the netting is done", () => {
+        const rod = plan.phases.find(p => p.name === 'buy-rod')!.params as { buy: object[] };
+        expect(rod.buy).toEqual([
+            { item: 'Fly fishing rod', count: 1 },
+            { item: 'Harpoon', count: 1, minCount: 0 },
+        ]);
+        const inv = { ...kit, 'Fly fishing rod': 1, Feather: 500 };
+        expect(chosen(view({ fishing: 20, cooking: 15, inv: { ...inv, Harpoon: 1 } }))).toContain('drop-net');
+        expect(chosen(view({ fishing: 19, cooking: 15, inv: { ...inv, Harpoon: 1 } }))).not.toContain('drop-net');
+        expect(chosen(view({ fishing: 20, cooking: 15, inv }))).not.toContain('drop-net');
+    });
     test('what the bank did not give is bought', () => {
         expect(chosen(view({ inv: { Coins: 22_000, 'Fly fishing rod': 1, Feather: 1 } }))).toContain('buy-net');
         expect(chosen(view({ fishing: 30, cooking: 20, inv: { 'Fly fishing rod': 1, Feather: 1 } }))).toContain(

@@ -84,10 +84,23 @@ function thief(outcomes: Outcome[], inner: (a: BotAction, s: BotWorldState) => E
 }
 
 describe('thieving: pickpocketing', () => {
-    test('picks the nearest free reachable Man in the area, repeatedly', async () => {
-        const far = manAt(castle, SPOT.x + 3, SPOT.z, 8);
+    // the public server, 2026-12-23: in 41 of 257 looks every knight in view was fighting another thief, and the bot stood
+    test('a Man in a fight with somebody else is picked like any other', async () => {
+        const far = manAt(base, SPOT.x + 3, SPOT.z, 8);
         const busy = far.npc('Man', SPOT.x, SPOT.z + 1, { index: 9, options: ['Pickpocket'], inCombat: true });
-        const outside = busy.npc('Man', SPOT.x + 9, SPOT.z, { index: 10, options: ['Pickpocket'] });
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: busy.series(1),
+            react: thief(['success']).react,
+            stops: xp(8),
+        });
+        expect(r.result.status).toBe('done');
+        expect(targets(r)[0]).toBe(9);
+    });
+
+    test('picks the nearest reachable Man in the area, repeatedly', async () => {
+        const far = manAt(castle, SPOT.x + 3, SPOT.z, 8);
+        const outside = far.npc('Man', SPOT.x + 9, SPOT.z, { index: 10, options: ['Pickpocket'] });
         const t = thief(['success']);
         const r = await simulate(thieving, {
             params: PARAMS,
@@ -525,11 +538,8 @@ describe('thieving: failure streaks', () => {
         expect(r.driver.state().player?.worldX).toBeLessThan(edge.x);
     });
 
-    test('a Man outside the area or already fighting is no target', async () => {
-        const w = manAt(base, SPOT.x + 9, SPOT.z).npc('Man', SPOT.x, SPOT.z + 1, {
-            options: ['Pickpocket'],
-            inCombat: true,
-        });
+    test('a Man outside the area is no target', async () => {
+        const w = manAt(base, SPOT.x + 9, SPOT.z);
         const r = await simulate(thieving, { params: PARAMS, timeline: w.series(1) });
         expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 50 looks');
     });
@@ -684,13 +694,6 @@ describe('thieving: seenOutsideArea diagnostic', () => {
         expect(r.result.diagnostics?.seenOutsideAreaTicks).toBe(r.result.diagnostics?.idleTicks);
         expect(r.result.warnings?.[0]).toContain('seenOutsideArea');
         expect(r.result.warnings?.[0]).toContain(`(${SPOT.x + 12},${SPOT.z})`);
-    });
-
-    test('a Man busy in a fight outside the area does not count', async () => {
-        const w = base.npc('Man', SPOT.x + 12, SPOT.z, { index: 9, options: ['Pickpocket'], inCombat: true });
-        const r = await simulate(thieving, { params: PARAMS, timeline: w.series(1) });
-        expect(r.result.diagnostics?.seenOutsideAreaTicks).toBe(0);
-        expect(r.result.warnings).toBeUndefined();
     });
 });
 

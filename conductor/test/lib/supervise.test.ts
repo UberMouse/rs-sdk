@@ -127,6 +127,16 @@ const triesUntil = async (back: number, error: () => Error) => {
 };
 const gaps = (at: number[]) => at.slice(1).map((t, i) => t - at[i]!);
 
+/** A route whose client is not in the game from `from`, for `ms`; a new client ends the trouble. */
+const troubled = (from: number, ms: number) =>
+    run({
+        runs: [
+            { ms: MIN, end: end('complete') },
+            { ms: MIN, end: end('complete') },
+        ],
+        status: (now, w) => ({ ...FINE, inGame: w.clients > 0 || now < from || now >= from + ms }),
+    });
+
 describe('supervise', () => {
     test('a complete route ends it, as does its own --until', async () => {
         expect(await run({ runs: [{ ms: 5000, end: end('complete') }] })).toMatchObject({
@@ -212,6 +222,18 @@ describe('supervise', () => {
         expect(r.pings[0]).toContain('the client has exited: starting both again');
     });
 
+    test('trouble that is over within END_WAIT_MS leaves the route alone; trouble that stays starts both again', async () => {
+        // at the start of the route, as after a login, and in the middle of it
+        for (const from of [1, 10_000]) {
+            const over = await troubled(from, END_WAIT_MS);
+            expect(over).toMatchObject({ how: 'complete', starts: [0], clients: [], pings: ['route complete'] });
+            const stays = await troubled(from, MIN);
+            expect(stays.starts).toHaveLength(2);
+            expect(stays.clients).toHaveLength(1);
+            expect(stays.pings[0]).toBe('the client is not in the game: starting both again');
+        }
+    });
+
     test('a client with no state for hangMs is replaced; a gateway that does not answer is no reason', async () => {
         const hangs = await run({
             runs: [
@@ -239,10 +261,14 @@ describe('supervise', () => {
         expect(r.pings.filter(p => p.includes('does not start'))).toHaveLength(1);
     });
 
-    test('while the line is down a login is tried at most LINE_DOWN_WAIT_MS apart', async () => {
-        const tries = await triesUntil(2 * MIN, () => new Error('connection refused'));
-        expect(Math.max(...gaps(tries))).toBe(LINE_DOWN_WAIT_MS);
-        expect(tries.at(-1)! - 2 * MIN).toBeLessThanOrEqual(LINE_DOWN_WAIT_MS);
+    test('a dropped line is tried every LINE_DOWN_WAIT_MS; a server that stays down is knocked at less and less', async () => {
+        const tries = await triesUntil(30 * MIN, () => new Error('connection refused'));
+        const longest = (from: number, to: number) =>
+            Math.max(...gaps(tries).filter((_, i) => tries[i]! >= from && tries[i + 1]! <= to));
+        expect(longest(0, MIN)).toBe(LINE_DOWN_WAIT_MS);
+        expect(longest(3 * MIN, 9 * MIN)).toBeCloseTo(30_000);
+        expect(longest(12 * MIN, 30 * MIN)).toBeCloseTo(60_000);
+        expect(tries.filter(t => t < 8 * MIN).length).toBeLessThan(40);
     });
 
     test('a server that refuses the login is backed off from, to the longest wait', async () => {

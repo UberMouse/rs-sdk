@@ -109,7 +109,8 @@ const kitCost = (v: PlanView) =>
     );
 /** At the counter with the rope the coins come from Port Sarim's Man (`runeCoins`), not from Lumbridge again. */
 const poor: Cond = v => v.inv('Coins') < kitCost(v) && !(scarce(v) && v.inv('Rope') > 0);
-const shortOfRunes: Cond = v => scarce(v) && v.inv('Coins') < kitCost(v);
+/** With the 5 coins of the next leg's Khali brew (fight-arena), which a full shelf's prices leave over. */
+const shortOfRunes: Cond = v => scarce(v) && v.inv('Coins') < kitCost(v) + 5;
 /** Two looks for the dropped runes and they are not there. */
 const runesGone = all(ran('take-runes').ge(2), not(runes(6)));
 /**

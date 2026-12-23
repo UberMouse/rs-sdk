@@ -80,6 +80,8 @@ Levels and XP (`rock_level`, `rock_exp` in tenths) from `server/content/scripts/
 | Ardougne iron, adamant pickaxe, 3 rocks | (2692, 3329) | 63+ | 3 rocks, respawn-bound: 7.60 ticks/ore stationary (1.037M/h), 7.64 area r4 (1.031M/h); brown bears ignored combat 69 | ~1.03M (local, drop each ore) | 2026-10-11 conductor2w1 local |
 | Khazard iron rocks (plan `iron-ore-bank-khazard`), banking for Superheat | see plan | 53+ (run 53-94 and 99) | adamant pickaxe. About 811 iron ore banked in 8,584 ticks from Mining 53 (10.6 per ore: 7.7 mining, 2.7 bank and travel); at Mining 99 ~8,400 ticks (~6,285 mining, 928 banking, rest walking) | not measured | 2026-12-21 conductor5 local |
 
+Khazard iron beside other players: mine all nine rocks. The `khazard-platebodies` leg takes 6,367 ticks alone, 6,377 with the four northern rocks (2625-2626, 3149-3151) mined out by a rival, and 6,878-6,983 with one rival on the five southern ones. Kept to the southern five it takes 9,409 with a rival there of the same rule, and is not done at 14,000 with one that clicks the nearest rock (one run each). [v 2026-12-23 conductor4w6 local]
+
 Rates marked "drop each ore" use the miner since 02b861cd5; the other rows used drop-when-full (about 25% slower at Al Kharid north). Why 4-rock layouts beat 3-rock ones: `learnings/mining.md` (Iron layouts).
 
 Copper, tin and iron rocks all lie within 1-4 tiles of the centre; no attackers at the mine. Do not walk in from Falador along z ~3376: the Varrock stone circle (~3223, 3373) has dark wizards (`learnings/hazards.md`); approach via (3260, 3335). See `learnings/mining.md` for identifying rocks.

@@ -61,7 +61,7 @@ const MAX_STUN_TICKS = Math.max(...Object.values(PICKPOCKET_NPCS).map(n => n.stu
 
 const DEFAULT_EAT_BELOW = 0.6;
 /**
- * Looks with no free target to reach before failing (50 x NO_TARGET_WAIT_TICKS = 150 ticks of waiting, plus any
+ * Looks with no target to reach before failing (50 x NO_TARGET_WAIT_TICKS = 150 ticks of waiting, plus any
  * recentre walks). Roaming NPCs such as the Ardougne Knights leave the area or fight for a while, and a killed one
  * is back in 100 ticks (the engine's default respawnrate); one behind a shut door is walked to, not waited for.
  */
@@ -140,7 +140,7 @@ const Params = z.object({
         .min(1)
         .describe('The NPC to pickpocket, by exact name (case-insensitive), e.g. "Man", "Farmer".'),
     area: AreaSchema.optional().describe(
-        'Where to work: only NPCs inside it are picked, and the bot walks back toward its centre when none is free. Without it, any matching NPC in view.',
+        'Where to work: only NPCs inside it are picked, and the bot walks back toward its centre when none is there. Without it, any matching NPC in view.',
     ),
     food: z
         .array(z.string().trim())
@@ -198,40 +198,44 @@ const stunFrom = (ctx: Ctx) => {
     ctx.memory.stunnedUntil = ctx.state().tick + (npcInfo(ctx.params.npc)?.stun ?? MAX_STUN_TICKS) + STUN_MARGIN_TICKS;
 };
 
-/** A free NPC of the task's kind with a Pickpocket option, whether or not there is a route to it. */
-const wantedFree = (n: NearbyNpc, p: ThievingParams) =>
-    exactName(p.npc).test(n.name) && !n.inCombat && n.options.some(o => PICKPOCKET_OPTION.test(o));
+/**
+ * An NPC of the task's kind with a Pickpocket option, whether or not there is a route to it. One in a fight counts: the
+ * server asks only that the thief is in none (pickpocket.rs2), and where many steal most are busy with somebody else.
+ */
+const wanted = (n: NearbyNpc, p: ThievingParams) =>
+    exactName(p.npc).test(n.name) && n.options.some(o => PICKPOCKET_OPTION.test(o));
 
 /** An NPC of the task's kind the bot could pick now, wherever it stands. */
-const freeNpc = (n: NearbyNpc, p: ThievingParams) => n.reachable !== false && wantedFree(n, p);
+const reachableNpc = (n: NearbyNpc, p: ThievingParams) => n.reachable !== false && wanted(n, p);
 
 /** Tiles off along x and z together: 1 is beside the bot, 2 is diagonal to it. */
 const stepsOff = (state: BotWorldState, n: NearbyNpc) =>
     state.player ? Math.abs(n.x - state.player.worldX) + Math.abs(n.z - state.player.worldZ) : 0;
 
 /**
- * The NPCs that pass `free` and stand where the task may work, nearest first; of two as near, one beside the bot
+ * The NPCs that pass `fits` and stand where the task may work, nearest first; of two as near, one beside the bot
  * before one diagonal to it, which the bot has to step to (an NPC is not picked across a corner).
  */
-const inRange = (state: BotWorldState, p: ThievingParams, free: typeof freeNpc) =>
+const inRange = (state: BotWorldState, p: ThievingParams, fits: typeof reachableNpc) =>
     state.nearbyNpcs
         .filter(
             n =>
-                free(n, p) &&
+                fits(n, p) &&
                 inArea(p.area, n) &&
                 // Without an area nothing refuses a route to the Wilderness before the bot is in it.
                 (p.area !== undefined || !isInWilderness(state.player?.level ?? 0, n.x, n.z)),
         )
         .sort((a, b) => a.distance - b.distance || stepsOff(state, a) - stepsOff(state, b));
 
-/** The nearest free, reachable, in-area NPC with a Pickpocket option. */
-const pickTarget = (state: BotWorldState, p: ThievingParams): NearbyNpc | undefined => inRange(state, p, freeNpc)[0];
+/** The nearest reachable, in-area NPC with a Pickpocket option. */
+const pickTarget = (state: BotWorldState, p: ThievingParams): NearbyNpc | undefined =>
+    inRange(state, p, reachableNpc)[0];
 
 /** The nearest cut-off target with a shut door on the way (actions/approach.ts): a nearer penned one does not hide it. */
 function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
     const paths = ctx.pathfinder ?? collisionPaths;
     const s = ctx.state();
-    return inRange(s, ctx.params, wantedFree).find(
+    return inRange(s, ctx.params, wanted).find(
         n => n.reachable === false && decideApproach(paths, s, n.name, npcTarget(ctx, n.index)(), true).kind === 'walk',
     );
 }
@@ -296,10 +300,10 @@ export default defineTask({
     name: 'thieving',
     description:
         'Pickpockets one kind of NPC, repeating until stopped. ' +
-        'It picks the nearest free, reachable one, and with none opens the way to one behind a shut door. A caught attempt stuns the bot (' +
+        'It picks the nearest reachable one, busy fighting or not, and with none opens the way to one behind a shut door. A caught attempt stuns the bot (' +
         `${STUN_TICKS} ticks, ${PICKPOCKET_NPCS.hero!.stun} for a Hero) and deals damage (1 to 4 by NPC); the NPC does not fight back. ` +
         'Eats `food` when low, together with the next pick and not inside a stun (it would lengthen it); with no food held it waits ' +
-        'for HP to regenerate, and fails if it does not. When no free NPC is in the area it waits, and fails after ' +
+        'for HP to regenerate, and fails if it does not. When no such NPC is in the area it waits, and fails after ' +
         `${NO_TARGET_LIMIT} looks (${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks). Loot (coins) accumulates. ` +
         'With `alch` it casts High Level Alchemy on those items, one in each stun. ' +
         'Refuses an NPC with no pickpocket config, one above the Thieving level, and an area reaching the Wilderness.',
@@ -401,12 +405,14 @@ export default defineTask({
                         (looks - NO_TARGET_RECENTRE_AFTER) % NO_TARGET_RECENTRE_EVERY === 0
                     ) {
                         // Waiting at the area's edge (or out of the NPCs' sight) only sees what wanders past it.
-                        yield* log(`no ${ctx.params.npc} free for ${looks} looks: walking back toward the area centre`);
+                        yield* log(
+                            `no ${ctx.params.npc} to reach for ${looks} looks: walking back toward the area centre`,
+                        );
                         const failure = yield* walkToArea(ctx, area);
                         if (failure) return { fail: failure };
                     }
                     const seen = (s: BotWorldState) =>
-                        outsideSighting(s, ctx.params.area, s.nearbyNpcs, n => freeNpc(n, ctx.params));
+                        outsideSighting(s, ctx.params.area, s.nearbyNpcs, n => reachableNpc(n, ctx.params));
                     yield* trackIdle(ctx, ctx.memory.areaWatch, seen, ticks(NO_TARGET_WAIT_TICKS));
                     return;
                 }

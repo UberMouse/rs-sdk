@@ -1,5 +1,6 @@
 // The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
 import { UNDERGROUND_Z } from '../connectors';
+import { exact } from '../intents';
 import type { PlanView } from '../plan';
 import { place } from '../places';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
@@ -108,6 +109,8 @@ export interface Gear {
     item: string;
     /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master sells it at that price). */
     cost: number;
+    /** What `take` cost once others have bought the shelf all but empty: 1 in 1,000 more for each unit gone. */
+    atEmpty?: number;
     slot: 'head' | 'shield' | 'weapon' | 'stack';
     take?: number;
     min?: number;
@@ -292,7 +295,12 @@ const ardougneVia = (x: number, z: number, radius: number): Via => ({
  */
 const KANDARIN_COMBAT = 51;
 /** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
-export const MAGIC_SHORTBOW: Shoot = { weapon: 'Magic shortbow', ammo: 'Iron arrow', level: 50, arrowsPerKill: 3 };
+export const MAGIC_SHORTBOW: Shoot = {
+    weapon: exact('Magic shortbow', 'the bow the route makes (ranged-bow): the best there is'),
+    ammo: exact('Iron arrow', 'kills a level-3 monkey as well as a better one, and some are lost in the pen'),
+    level: 50,
+    arrowsPerKill: 3,
+};
 const TOWER_GROUND_VIA: Via = {
     x: 3420,
     z: 3556,
@@ -349,23 +357,25 @@ export const bankArea = (id: BankId) => ({ ...place(`bank:${id}`).area(4), level
  * The Slayer shop's gear (skill_slayer/configs/slayershop.inv, slayer.obj, scripts/slayer_equipment.rs2 for the wear
  * levels), sold at the same price by every master. Default stock only: nothing here needs a player's trade.
  */
-export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, slot: 'head' };
-export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, slot: 'head' };
+export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, atEmpty: 209, slot: 'head' };
+export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, atEmpty: 209, slot: 'head' };
 export const MIRROR_SHIELD: Gear = {
     item: 'Mirror shield',
     cost: 5000,
+    atEmpty: 5245,
     slot: 'shield',
     wield: { skill: 'Defence', level: 20 },
 };
 export const LEAF_BLADED_SPEAR: Gear = {
     item: 'Leaf-bladed spear',
     cost: 31000,
+    atEmpty: 32519,
     slot: 'weapon',
     twoHanded: true,
     wield: { skill: 'Attack', level: 50 },
 };
 /** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
-export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, slot: 'stack', take: 70, min: 5 };
+export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, atEmpty: 4130, slot: 'stack', take: 70, min: 5 };
 export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
 /** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
 export const JAILER_COMBAT = 60;
@@ -1198,7 +1208,14 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     // The root (21/128) is the one ingredient of a Super strength potion that no shop sells.
     cockatrice: ['Herb', 'Limpwurt root'],
     turoth: ['Herb', 'Limpwurt root', 'Coins', 'Law rune', 'Nature rune'],
-    kurask: ['Herb', 'Limpwurt root', 'White berries', 'Coins', 'Nature rune', 'Rune longsword'],
+    kurask: [
+        'Herb',
+        'Limpwurt root',
+        'White berries',
+        'Coins',
+        'Nature rune',
+        exact('Rune longsword', 'a drop, to be alched'),
+    ],
     'cave crawlers': [
         'Herb',
         'Snape grass',

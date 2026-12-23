@@ -78,6 +78,8 @@ interface InteractOptions {
      * not): the caller names the outcome it needs.
      */
     expect?: RegExp;
+    /** Ticks to wait for the effect, the walk up to the target included; default INTERACT_WAIT_TICKS. A bite at food keeps its own. */
+    waitTicks?: number;
 }
 
 /** The option texts a target offers, for a message. */
@@ -278,7 +280,7 @@ function* attempt(
     target: InteractTarget,
     what: string,
     send: () => Op<InteractResult>,
-    { expect, settle }: InteractOptions,
+    { expect, settle, waitTicks = INTERACT_WAIT_TICKS }: InteractOptions,
     bite = false,
 ): Op<InteractionResult> {
     const before = ctx.state();
@@ -291,7 +293,7 @@ function* attempt(
     const w = yield* wait(
         `${what} ${name}`,
         s => verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, watch(s)) !== null,
-        bite ? BITE_WAIT_TICKS : INTERACT_WAIT_TICKS,
+        bite ? BITE_WAIT_TICKS : waitTicks,
     );
     // At the end of the wait a bare message counts at once.
     const verdict = verdictOf(target, before, cursor, expect, 0, w.state, watch(w.state));
@@ -311,6 +313,6 @@ function* attempt(
     return {
         ok: false,
         reason: 'no-effect',
-        message: `${what} on ${name} showed no effect within ${INTERACT_WAIT_TICKS} ticks`,
+        message: `${what} on ${name} showed no effect within ${waitTicks} ticks`,
     };
 }

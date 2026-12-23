@@ -31,6 +31,7 @@ const nearDraynor = (v: PlanView) => nearSpot(v, { x: 3090, z: 3240 }, 30);
 /** Worth a trip to the bank or to Bob. */
 const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 const SEERS_AXE: Intent = { best: 'axe', where: { tier: { min: 31 } } };
+export const AXE_COINS = 212;
 const kit = (v: PlanView) => hasAxe(v) && v.inv(/^tinderbox$/i) > 0;
 
 const ASHES = 'Ashes';
@@ -135,14 +136,14 @@ export default definePlan({
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     until: v => v.level('Firemaking') >= 99,
     phases: [
-        // A banked axe and tinderbox are taken. What is missing is bought with up to 201 gp (Steel axe 200, Tinderbox 1)
+        // A banked axe and tinderbox are taken. What is missing is bought with up to AXE_COINS (Steel axe 200, or 208 for the last of its shelf, Tinderbox 1)
         // from the bank: no `bankNeeds`, which would ask the coins of an account whose kit is banked.
         bankAt(
             'bank-start',
             undefined,
             {
                 keep: ['Coins', ...TELEPORT_KIT, ...BEAT_KEEP, GOOD_AXE],
-                take: [GOOD_AXE, upTo('Tinderbox', 1), upTo('Coins', 201), upTo('Knife', 1)],
+                take: [GOOD_AXE, upTo('Tinderbox', 1), upTo('Coins', AXE_COINS), upTo('Knife', 1)],
             },
             // a banked Adamant axe is worth the visit to an account that holds another kit
             v => v.runs('bank-start') === 0 && (!kit(v) || (!adamant(v) && (v.bank(SEERS_AXE) ?? 0) > 0)),
