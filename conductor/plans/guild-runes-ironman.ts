@@ -12,6 +12,9 @@ export const FIRST_VISIT = {
     'Fire rune': () => 130,
 };
 
+/** What the visit may not come away without: part 7's teleports, which nothing else buys. */
+export const FIRST_VISIT_MUST = { 'Law rune': FIRST_VISIT['Law rune'], 'Fire rune': FIRST_VISIT['Fire rune'] };
+
 export default guildRunes(
     'guild-runes-ironman',
     'Nature, Law, Water and Fire runes at the Magic Guild store: what the Iron Man route still needs of each',

@@ -80,6 +80,9 @@ export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: st
     'ghast-arrows': { items: ['Iron arrow'] },
 };
 
+/** Errands that train nothing: a level in their `until` only says when what they fetch is wanted no more. */
+export const TRAINS_NOTHING = new Set(['zaff-air']);
+
 /** What the needs of a leg are read from: a spec's own plan, and its file's text where it has one. */
 export interface LegSources {
     plan(spec: LegSpec): PlanDef;
@@ -136,7 +139,8 @@ function given(leg: Leg): Facts | null {
             else facts.items.push(g);
         }
     }
-    for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
+    if (TRAINS_NOTHING.has(leg.name)) facts.skills.clear();
+    else for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
     for (const s of ALSO_GIVES[leg.name]?.skills ?? []) facts.skills.add(s);
     facts.items.push(...(ALSO_GIVES[leg.name]?.items ?? []));
     return facts;
@@ -262,6 +266,56 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     return null;
 }
 
+/** What the account has now, for waitsFor: `coins` when it holds what the leg pays (lib/route.ts hasItsCoins). */
+export interface Holdings {
+    view: PlanView;
+    coins: boolean;
+}
+
+/** More than any leg counts to. */
+const PLENTY = 1e9;
+
+/**
+ * Whether `blocked` has no more of `item` to give, by its own `until`: with plenty of everything else that until is met
+ * on what is owned of the item, and not on none of it.
+ */
+function delivered(blocked: Leg, item: string, v: PlanView): boolean {
+    const met = (none: boolean) => {
+        const count = (real: (spec: Name) => number) => (spec: Name) =>
+            matches(spec, item) ? (none ? 0 : real(spec)) : PLENTY;
+        const rich: PlanView = {
+            ...v,
+            inv: count(s => v.inv(s)),
+            held: count(s => v.held(s)),
+            worn: count(s => v.worn(s)),
+            bank: count(s => v.bank(s) ?? 0),
+            level: () => 99,
+            questDone: () => true,
+        };
+        return !!blocked.until(rich);
+    };
+    try {
+        return met(false) && !met(true);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Whether `leg` lacks nothing of an item `blocked` gives: `blocked` has no more of it to give, or the count every list of
+ * the leg's plans asks for is owned. An item only its text names has no count, so it is lacked until delivered; so is
+ * everything while the bank is unseen.
+ */
+function lacksNoneOf(item: Name, leg: Leg, blocked: Leg, from: LegSources, v: PlanView): boolean {
+    if (typeof item !== 'string' || v.bank('') === undefined) return false;
+    if (delivered(blocked, item, v)) return true;
+    const listed = ([leg, ...(leg.prep ?? [])] as LegSpec[])
+        .map(s => from.plan(s))
+        .flatMap(d => [...(d.kit ?? []), ...(d.needs ?? []), ...(d.bankNeeds ?? [])])
+        .filter(n => matches(n.item, item));
+    return listed.length > 0 && listed.every(n => v.held(n.item) + (v.bank(n.item) ?? 0) >= (n.count ?? 1));
+}
+
 /** Whether the leg is there for a quest. */
 export const isQuest = (leg: Leg): boolean => named([leg.until]).quests.size > 0;
 
@@ -277,9 +331,11 @@ export function gains(leg: Leg, v: PlanView): string {
 
 /**
  * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
- * or may need, or a stock both draw on. Null when there is neither and it can be played now.
+ * or may need, or a stock both draw on. Null when there is neither and it can be played now. With `now` an item is
+ * waited for only while the leg lacks it (lacksNoneOf), and coins only while they are short, or while the amount of
+ * neither can be told: of a leg that earns the other must state its own (`Leg.coins`), of one that only pays `blocked` must.
  */
-export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | null {
+export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holdings): string | null {
     const gives = given(blocked);
     if (!gives) return `what ${blocked.name} gives is not known`;
     const a = asked(leg, from);
@@ -288,14 +344,18 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | nul
 
     for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
     for (const s of gives.skills) if (needs.skills.has(s) || mentions(text, s)) return `${s} levels`;
+    const earns = gives.items.includes('Coins');
+    const paid = !!now?.coins && (earns ? leg : blocked).coins !== undefined;
     for (const i of gives.items) {
+        if (i === 'Coins' ? paid : now && lacksNoneOf(i, leg, blocked, from, now.view)) continue;
         // what a leg eats in its fights is seldom said
         if (fights && FOODS.some(f => matches(i, f))) return 'food';
         if (needs.items.some(n => matches(n, i)) || saysItem(text, i)) return `item ${i}`;
     }
     const theirs = draws(blocked, from);
     // coins it was to earn are not there to spend either
-    if (gives.items.includes('Coins')) theirs.add('Coins');
+    if (earns) theirs.add('Coins');
+    if (paid) theirs.delete('Coins');
     for (const stock of draws(leg, from)) if (theirs.has(stock)) return `${stock} to spend`;
     return null;
 }

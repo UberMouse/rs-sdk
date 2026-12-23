@@ -39,6 +39,8 @@ export default defineRoute({
         {
             name: 'rune-mysteries',
             plan: 'rune-mysteries',
+            // the Waterfall's Earth runes at an emptied shelf
+            coins: v => (begun(v, 'runemysteries') ? 0 : 150),
             // agility-99 ends in Edgeville; a run cut short at 99 can leave the bot in the Wilderness, where
             // rune-mysteries' walk is interrupted
             prep: [
@@ -57,12 +59,15 @@ export default defineRoute({
         {
             name: 'shantay-shopping',
             plan: 'shantay-shopping',
+            // at an emptied shelf
+            coins: v => (shantayDone(v) ? 0 : 1_010),
             until: v => begun(v, 'priestperil') || shantayDone(v),
             maxTicks: 1_500,
         },
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
+            coins: v => (begun(v, 'priestperil') ? 0 : 10),
             prep: [
                 {
                     name: 'priest-kit',
@@ -89,9 +94,15 @@ export default defineRoute({
             until: v => v.questDone('priestperil'),
             maxTicks: 6_000, // est 1,800, measured 2,998
         },
-        { name: 'druidic-ritual', plan: 'druidic-ritual', until: v => v.questDone('druid'), maxTicks: 3_000 }, // est 1,350
+        { name: 'druidic-ritual', plan: 'druidic-ritual', coins: 0, until: v => v.questDone('druid'), maxTicks: 3_000 }, // est 1,350
         // after the Attack training: at combat 64 or lower the Tribesmen there hunt and poison the bot (learnings/hazards.md)
-        { name: 'jungle-potion', plan: 'jungle-potion', until: v => v.questDone('junglepotion'), maxTicks: 2_500 }, // est 985
+        {
+            name: 'jungle-potion',
+            plan: 'jungle-potion',
+            coins: v => (onKaramja(v) ? 0 : begun(v, 'junglepotion') ? 60 : JUNGLE_COINS),
+            until: v => v.questDone('junglepotion'),
+            maxTicks: 2_500,
+        }, // est 985
         {
             name: 'observatory',
             plan: 'observatory',
@@ -102,6 +113,8 @@ export default defineRoute({
         {
             name: 'crafting80',
             plan: 'crafting80',
+            // the shears
+            coins: v => (v.level('Crafting') >= 10 ? 0 : 10),
             // jungle-potion ends on Karamja: take the ferry home first
             prep: [
                 {
@@ -118,6 +131,7 @@ export default defineRoute({
         {
             name: 'gnome-errands',
             plan: 'gnome-errands',
+            coins: 50,
             // Eadgar's Ruse and Plague City use them up
             until: v => begun(v, 'eadgar') || begun(v, 'elena') || errandsDone(v),
             maxTicks: 2_000,

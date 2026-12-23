@@ -4,7 +4,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
-import { buyEntries, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
+import { buyEntries, EMPTY_SHELF, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
@@ -38,6 +38,10 @@ export const runesCost = (v: PlanView, wants: Runes) =>
         for (let n = 0; n < count; n++) sum += runePrice(RUNE_COST[item]!, sold + n);
         return sum;
     }, 0);
+
+/** The same at a shelf others have emptied: what a leg states that may not come away without them (`Leg.coins`). */
+export const runesCostEmpty = (v: PlanView, wants: Runes) =>
+    runesShort(v, wants).reduce((sum, { item, count }) => sum + EMPTY_SHELF * RUNE_COST[item]! * count, 0);
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** The store has been bought from once: what it was short of is left for a later visit. */
