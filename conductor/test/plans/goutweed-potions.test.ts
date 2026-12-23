@@ -1024,9 +1024,9 @@ class VialWorld extends TimelineDriver {
         for (const [index, npc] of ['Aemad', 'Jatix'].entries())
             if (npc !== 'Aemad' || this.aemad !== 'absent')
                 w = w.npc(npc, this.at.x, this.at.z + 1, { index: index + 1, options: ['Talk-to', 'Trade'] });
-        const vials = this.aemad === 'dear' ? 500 : 0;
-        if (this.trading === 'Aemad')
-            w = shelf(w, 'adventurershop', { 227: { name: 'Vial of water', count: vials, buyPrice: 16 } });
+        // over the plan's limit of 15 only where it is dear: the price is looked at before the shelf
+        const vials = this.aemad === 'dear' ? { count: 500, buyPrice: 16 } : { count: 0, buyPrice: 2 };
+        if (this.trading === 'Aemad') w = shelf(w, 'adventurershop', { 227: { name: 'Vial of water', ...vials } });
         if (this.trading === 'Jatix')
             w = shelf(w, 'herbloreshop', {
                 221: { name: 'Eye of newt', count: 0, buyPrice: 3 },
@@ -1117,18 +1117,23 @@ class VialWorld extends TimelineDriver {
 async function playVials(aemad: Visit) {
     const w = new VialWorld(aemad);
     const def: PlanDef = { ...plan, requires: undefined, phases: plan.phases.map(p => w.standIn(p)) };
-    const { result } = await simulatePlan(def, { driver: w, waitsOut: true });
-    return { ran: w.ran, result };
+    const { result, runs } = await simulatePlan(def, { driver: w, waitsOut: true });
+    /** How each visit to Aemad ended. */
+    const reasons = runs.filter(r => r.phase === 'aemad').map(r => r.result.reason);
+    return { ran: w.ran, result, reasons, visits: runs.filter(r => r.phase === 'aemad').map(r => r.result) };
 }
 const aemadVisits = (ran: string[]) => ran.filter(n => n === 'aemad').length;
 
 describe('goutweed-potions: a shelf of Aemad that sells no Vials', () => {
-    for (const [aemad, what] of [
-        ['bare', 'sold out'],
-        ['dear', 'dearer than the limit'],
+    for (const [aemad, what, reason] of [
+        ['bare', 'sold out', 'Vial of water is out of stock'],
+        ['dear', 'dearer than the limit', 'above maxUnitPrice 15'],
     ] as const)
         test(`${what}: one visit, then Jatix, and the route hears of both shelves`, async () => {
-            const { ran, result } = await playVials(aemad);
+            const { ran, result, reasons, visits } = await playVials(aemad);
+            expect(reasons).toEqual([expect.stringContaining(reason)]);
+            const { counts: countsOfVisit } = plan.phases.find(p => p.name === 'aemad')!;
+            expect(countsOfVisit!(visits[0]!, view())).toEqual(['aemad-bare']);
             expect(ran.slice(0, 7)).toEqual([
                 'stash',
                 'ardougne-kit',
