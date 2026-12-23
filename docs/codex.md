@@ -99,7 +99,7 @@ plannotator inbox coordinator close "$thread"
 
 The machine's RAM is shared. Within the brief, run one or two small test files at a time
 on your own. Put larger checks through the shared queue named in the brief.
-Follow the [build-slot rules](../CLAUDE.md) for heavy commands. `kx-build-slot`
+Follow the [queue rules](../CLAUDE.md) for heavy commands. `check.ts`, `onetest.sh`
 and `git commit` write outside the sandbox and need escalation. If the brief
 forbids a check, report the gap.
 

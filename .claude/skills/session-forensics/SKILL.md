@@ -5,7 +5,6 @@ description: Analyse Claude Code transcripts - the conductor's session plus ever
 
 # Session forensics
 
-Ported from kawaka's `session-forensics` (scripts unchanged; procedure trimmed to rs-sdk).
 Every claim in the output carries **transcript coordinates**: file, turn number, verbatim
 quote.
 
