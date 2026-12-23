@@ -1,4 +1,4 @@
-import { runScript } from '../../runner';
+import { BotDisconnectedError, runScript } from '../../runner';
 
 const mode = process.argv[2];
 const options = { printState: false, timeout: 60_000 };
@@ -19,6 +19,14 @@ if (mode === 'consecutive') {
 } else if (mode === 'success') {
     const result = await runScript(async () => {}, options);
     console.log(`RUN_FINISHED:${result.success}`);
+} else if (mode === 'wait') {
+    const result = await runScript(async ({ sdk }) => {
+        // done once it has been cut off and hears states again
+        await new Promise<void>(cut => sdk.onConnectionStateChange(c => c === 'reconnecting' && cut()));
+        await sdk.waitForConnection(30_000);
+        await sdk.waitForStateChange(5000);
+    }, { ...options, onDisconnect: 'wait', reconnectTimeout: 5000, reconnectMaxDelay: 1000 });
+    console.log(`RUN_FINISHED:${result.success}:${result.error instanceof BotDisconnectedError}`);
 } else {
     throw new Error(`Unknown runner lifecycle mode: ${mode}`);
 }

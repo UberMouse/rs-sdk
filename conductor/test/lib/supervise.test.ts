@@ -1,3 +1,4 @@
+import { TICK_STALL_MS } from '../../lib/engine';
 import { describe, expect, test } from 'bun:test';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from '../../lib/restock';
 import { DEATHS_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
@@ -11,6 +12,10 @@ import {
     LOGIN_WAIT_MS,
     REFUSED_FOR_GOOD,
     END_WAIT_MS,
+    GATEWAY_WAIT_MS,
+    HANG_MS,
+    IN_GAME_WAIT_MS,
+    POLL_MS,
     type BotStatus,
     IDLE_RETRY_MS,
     PUT_OFF_TRIES,
@@ -254,6 +259,34 @@ describe('supervise', () => {
         expect(hangs.clients).toEqual([21_000 + END_WAIT_MS]);
         const silent = await run({ runs: [{ ms: MIN, end: end('complete') }], status: () => null });
         expect(silent.clients).toEqual([]);
+    });
+
+    test('a client is given time to come back to a gateway that just did; one that does not is replaced', async () => {
+        /** The gateway is away from 10 s to `up`, and has the client again `late` after that. */
+        const back = (up: number, late: number, routeMs = MIN) =>
+            run({
+                runs: [
+                    { ms: routeMs, end: end(routeMs === MIN ? 'complete' : 'failed') },
+                    { ms: 0, end: end('complete') },
+                ],
+                status: (now, w) =>
+                    now < 10_000 ? FINE : now < up ? null : { ...FINE, inGame: w.clients > 0 || now >= up + late },
+            });
+        for (let up = 13_000; up < 14_000; up += 100)
+            expect(await back(up, 6_000)).toMatchObject({ clients: [], starts: [0] });
+        // the route has given up on it meanwhile: started again with the client there is
+        const ended = await back(40_500, 6_000, 42_000);
+        expect(ended.clients).toEqual([]);
+        expect(ended.starts[1]).toBeGreaterThanOrEqual(46_500);
+        const gone = await back(13_000, 10 * MIN);
+        expect(gone.clients).toHaveLength(1);
+        expect(gone.clients[0]).toBeLessThanOrEqual(13_000 + IN_GAME_WAIT_MS + END_WAIT_MS + 2 * POLL_MS);
+    });
+
+    // run-task.ts waits that long for its gateway
+    test('a route waits for its gateway past the look that would replace a silent client, and ends before a stall', () => {
+        expect(GATEWAY_WAIT_MS).toBeGreaterThan(HANG_MS + POLL_MS + END_WAIT_MS);
+        expect(GATEWAY_WAIT_MS).toBeLessThan(TICK_STALL_MS);
     });
 
     test('a client that does not connect is tried again, said once in SAY_AGAIN_MS', async () => {

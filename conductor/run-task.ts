@@ -37,6 +37,8 @@ import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
 import { isLocalServer, waitForLiveClient, runScript } from '../sdk/runner';
 import { type ClientMode, clientWarning, routeClientRefusal, routeGatewayRefusal } from './lib/client-settings';
+import { outageLimit } from './lib/outage';
+import { GATEWAY_RETRY_MS, GATEWAY_WAIT_MS } from './lib/supervise';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
 import { executeTask, type RunStart, TICK_STALL_MS } from './lib/engine';
@@ -860,9 +862,13 @@ const run = await runScript(
             const end = resultLine.printed;
             recorder.save(!!end && 'status' in end && mayBlameBank(end));
         });
+        // A dropped gateway line leaves the bot in the game: the run goes on once it is back, up to a limit. The control
+        // lease comes back only if it is free, and nothing chosen before the drop is sent (lib/outage.ts).
+        const outage = outageLimit(sdk, GATEWAY_WAIT_MS);
         try {
-            await runJob(sdk);
+            await Promise.race([runJob(sdk), outage.reached]);
         } finally {
+            outage.stop();
             // A kill is being finished (epilogue, RESULT, exit): the process must not wind down under it.
             if (signalFlow) await signalFlow;
         }
@@ -873,7 +879,12 @@ const run = await runScript(
             await settleScreenshots();
         }
     },
-    { printState: false, takeover },
+    {
+        printState: false,
+        takeover,
+        onDisconnect: 'ignore', // `outageLimit` ends the run
+        reconnectMaxDelay: GATEWAY_RETRY_MS,
+    },
 );
 
 async function runJob(sdk: BotSDK): Promise<void> {

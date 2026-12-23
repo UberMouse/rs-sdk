@@ -144,11 +144,22 @@ export const LOGOUT_RETRY_MS = 60_000;
 /** The tries, and the pause between them, at getting the bot out before the supervisor ends. */
 export const LOGOUT_TRIES = 5;
 export const LOGOUT_AGAIN_MS = 5_000;
-/** How long our own running client that is not in the game is given to show up there: its login is on the way. */
+/** How long our own running client that is not in the game is given to show up there: its login, or its way back to a gateway, is under way. */
 export const IN_GAME_WAIT_MS = 10_000;
-const POLL_MS = 1_000;
+export const POLL_MS = 1_000;
+/** No state from the client for this long: it hangs (unless the supervisor is told another length). */
+export const HANG_MS = 20_000;
 /** How long a route has to end by itself once its client is in trouble: one that logged out is printing its RESULT. */
 export const END_WAIT_MS = 3_000;
+/**
+ * How long a run waits for new states after its gateway dropped it, before it ends as it would have at once (run-task.ts). The client plays
+ * on without the gateway, but nobody acts, so waiting is only better while it is shorter than a new start of the route. Longer than
+ * the look above takes to replace a client that is silent for HANG_MS, which ends the run itself; shorter than the engine's
+ * stall (TICK_STALL_MS), which would blame the leg for it.
+ */
+export const GATEWAY_WAIT_MS = 25_000;
+/** The longest pause between two tries at it: doubled each time from 1 s on, the last try in that wait would be after 15 s. */
+export const GATEWAY_RETRY_MS = 2_000;
 /** A route told to stop with a client to act with: longer than run-task.ts's kill epilogue and its wall. */
 export const STOP_GRACE_MS = 60_000;
 /** One whose client is in trouble has nothing to act with. */
@@ -175,10 +186,14 @@ export async function supervise(
     };
     /** When the client was last seen well. */
     let wellAt = 0;
+    let unansweredAt = Number.NEGATIVE_INFINITY;
+    /** Our client still runs and the gateway only just answers again: it tries that every 3 s (server/webclient lite/runner.ts). */
+    const comingBack = () => d.client() === 'running' && d.now() - unansweredAt < IN_GAME_WAIT_MS;
     /** Why the client cannot be driven now, or null. A gateway that does not answer says nothing against it. */
     const lookAtClient = async (): Promise<string | null> => {
         const mine = d.client();
         const s = await d.status();
+        if (!s) unansweredAt = d.now();
         // another client than the one that exited may have the bot: then its states are fresh
         if (mine === 'gone' && !(s?.inGame && s.stateAge !== null && s.stateAge < FRESH_MS))
             return 'the client has exited';
@@ -240,6 +255,10 @@ export async function supervise(
         for (let tries = 0; !d.stopped();) {
             const why = await clientTrouble();
             if (!why) return null;
+            if (comingBack()) {
+                await pause(poll);
+                continue;
+            }
             // a second login would push off a client that is not ours to stop
             if (d.client() === 'none' && (await d.status())?.inGame) {
                 if (!said) d.ping(`${why}, and it was not started here: waiting for it`);
@@ -393,7 +412,7 @@ export async function supervise(
             await pause(poll, ended);
             if (ended()) break;
             trouble = d.stopped() ? 'told to stop' : await clientTrouble();
-            if (!trouble) continue;
+            if (!trouble || (!d.stopped() && comingBack())) continue;
             if (!d.stopped()) {
                 await pause(END_WAIT_MS, ended);
                 // it ended by itself: its RESULT says why

@@ -36,7 +36,7 @@ import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
@@ -48,7 +48,7 @@ const [bot, ...given] = positionals;
 const { more, ...first } = withoutLooked(given);
 /** `--looked`, until the first start has seen to it. */
 let { looked } = first;
-const hang = Number(flags.hang ?? 20);
+const hang = Number(flags.hang ?? HANG_MS / 1000);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
 const env = loadBotEnvOrFail(bot);
