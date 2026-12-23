@@ -8,25 +8,46 @@ A code review or offline test needs no game connection.
 
 ### Claude as coordinator
 
-Start one Plannotator Inbox thread for the job. Give Codex a decision to inform
-or a small change it can own. Choose the kind of answer you need.
+Ask early, while the answer can still change the plan. Allow a couple of
+minutes for a second opinion on a route change, risks before a long run or a
+problem that has stalled. Get a second reviewer when a change could cost the
+account. Skip routine fixes and questions already settled by measurements.
 
-- **Route or risk.** Give the target time, rules, measured splits, known risks to
-  skip and the public conditions to assume. Ask for the worst failures, cheapest
-  guards and time saved, with arithmetic and a cheap test that could disprove each.
-- **Independent review.** Give the base and head commits, intended behaviour and
-  test evidence. Ask for findings in order of impact with file and line, failure
-  case and fix. Keep your conclusions separate until Codex has formed its view.
-- **Small build.** Give Codex a branch from the reviewed base and its own
-  worktree outside hidden directories, such as a sibling of the main checkout.
-  Name the files in scope, what must stay unchanged and how to prove it works.
+Start one Inbox thread per job. For reading, use the project. For review or
+build, use a dedicated worktree beside the main checkout on its own branch
+from the reviewed base. Hidden folders such as .claude/worktrees are refused.
+Choose one start command. Set `thread` to the returned thread ID.
 
-Include the working directory, the exact revision for each source, where to
-find evidence, what can run, memory limits, forbidden files and who can decide.
-For a route, tie timings to a run ID and commit. For a shortage, give the
-entry inventory, XP and stock, how much other players can take, and whether
-to minimise typical time or guarantee a finish with no restock. Say which
-reports to read last. Set an answer limit and a stopping point.
+```sh
+plannotator inbox coordinator start --agent codex --project rs-sdk --name "…" --body - < brief.txt
+plannotator inbox coordinator start --agent codex --folder "$worktree" --name "…" --body - < brief.txt
+plannotator inbox coordinator tell "$thread" "…"
+plannotator inbox coordinator show "$thread"
+```
+
+Fill in the blanks. Add the working directory, allowed commands, shared queue,
+off-limits files and actions, decision owner and stopping point to each brief.
+
+**Route or risk**
+
+> Read only. Decide … under rules …, targeting … ticks. Optimise for
+> [typical time / guaranteed finish]. Baseline for each timing is run ID …, commit
+> … and ticks …. Entry inventory, XP and stock are …. Others can take
+> …. Skip known risks …. Check sources … before reading reports ….
+> Rank three risks or savings with evidence, tick arithmetic, cheapest guard
+> and a cheap test that could disprove each. Recommend one first step.
+
+**Independent review**
+
+> Read only. Review `<base>..<head>` by hash. Expected behaviour ….
+> Evidence …. Check … especially. Rank findings by impact with file and
+> line, failure case and fix. If none, say what remains untested.
+
+**Small build**
+
+> On branch … from commit … implement … within paths …. Preserve ….
+> Prove it with …. Commit by topic and report hashes, checks and gaps.
+> Stop before merge.
 
 ### Codex as contributor
 
@@ -34,25 +55,38 @@ Read the thread and reply with `send_message` using the brief's `reply_to`.
 Keep the checklist current. Send blockers promptly. Otherwise aim for one
 answer under a page, strongest finding first. Cite source lines at the named
 revision, separate measurements from estimates, state assumptions and explain
-where your independent reading differs. For a build, list paths, checks,
-remaining gaps and proposed commit groups. Stop at the agreed handoff.
+where your independent reading differs. Ask the coordinator about scope in the thread.
 
-The coordinator answers scope questions in the same thread and handles any
-decision reserved for the person. After someone other than the author reviews
-the change, the coordinator commits each topic by path, merges the reviewed
-work and closes the thread with the outcome. Codex leaves the changes in its
-worktree for that handoff. Never push as part of this workflow.
+For a build, complete required pre-commit checks, including task review for
+task code. Commit each topic on your own branch before independent review.
+Name the same paths in `git add -- <paths>` and `git commit -- <paths>`.
+After a blank line, add `Co-Authored-By: Codex <noreply@openai.com>`.
 
-### Permissions
+Send the hashes, paths, checks and remaining gaps. Never push or merge.
 
-Stay within the brief even when automatic review is enabled. When the session
-uses `approvals_reviewer = "auto_review"` and the brief permits escalation,
-submit the exact needed command with its reason through normal approval.
-If escalation is off limits, send the coordinator the working directory, exact
-command and reason in the thread before attempting anything privileged.
-The coordinator can run an allowed step and report the result. If review
-rejects a command, report the action and reason and respect the refusal.
-Never work around a denial or weaken permissions. Continue independent work.
+**Coordinator follow-up.** Verify each game claim against the game source before building on it. Tell
+Codex which findings held up and which failed in the thread. Tell the person
+where the two disagree. Have someone other than the author review the exact
+commits. Only the coordinator merges the reviewed work. Report the outcome,
+then finish the thread.
+
+```sh
+plannotator inbox coordinator done "$thread"
+plannotator inbox coordinator close "$thread"
+```
+
+### Permissions and memory
+
+Memory is shared. Within the brief, run one or two small test files at a time
+on your own. Put larger checks through the shared queue named in the brief.
+Follow the [build-slot rules](../AGENTS.md) for heavy commands. If the brief
+forbids a check, report the gap.
+
+With `approvals_reviewer = "auto_review"` and escalation allowed, submit the
+exact command and reason for normal approval, including for a blocked commit.
+If escalation is off limits, send the coordinator the directory, command and
+reason instead. Report any denial and its reason. Never bypass a refusal or
+weaken permissions. Continue independent work.
 
 ## Using the shared procedures
 
