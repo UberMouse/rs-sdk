@@ -675,6 +675,17 @@ describe('the Iron Man route ledger', () => {
         expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
     });
 
+    test('three failed purchases of Air runes put their leg off, and no later leg with it', () => {
+        const air = at('slayer-air-runes');
+        const later = route.legs.slice(route.legs.indexOf(air) + 1).filter(l => l.skip === undefined);
+        const unmarked = { ...air, onlySaves: undefined };
+        const from = { ...sources, plan: (l: LegSpec) => sources.plan(l === unmarked ? air : l) };
+        const held = (blocked: Leg) => later.filter(l => waitsFor(l, blocked, from) !== null).map(l => l.name);
+        expect(held(air)).toEqual([]);
+        // what the mark is for
+        expect(held(unmarked)).toContain('slayer-99');
+    });
+
     test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {
         const view = accountWith(1);
         const { keep } = pursePlanned(route.legs, at('knights-99'), view);
