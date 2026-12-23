@@ -157,10 +157,7 @@ describe('magic-blast-giants', () => {
     });
 
     test('a rare rune over its cap is not asked for again: each ask buys one at that price', () => {
-        const counted = phase('buy-death').counts!(
-            { reason: 'finish: short: Death rune 1 of 95 (price)' } as unknown as EndedRun,
-            view({}, 1, counter),
-        );
+        const counted = phase('buy-death').counts!({ code: 'price-stop' } as unknown as EndedRun, view({}, 1, counter));
         const later = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 3 }, counted };
         expect(first(view({ Salmon: 8 }, 1, later))).toBe('buy-chaos');
     });

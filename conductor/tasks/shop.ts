@@ -203,6 +203,8 @@ const inFlightAt = (ctx: Ctx, index: number) =>
 type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
+/** The note on a purchase in the done reason that its price limit stopped short of `count`. */
+const PRICE_NOTE = ' (price)';
 /** The outcomes a purchase that failed ends the run with. */
 const IRONMAN_CODES = ['unstocked', 'overstocked', 'status-at-risk', 'status-in-doubt'] as const;
 type FailCode = 'pack-full' | (typeof IRONMAN_CODES)[number];
@@ -357,7 +359,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                     t,
                     got,
                     over,
-                    ' (price)',
+                    PRICE_NOTE,
                     `buy ${t.item} x${t.count} stopped at its price limit (got ${got}): ${over}; ${left} coins left`,
                 );
             }
@@ -574,6 +576,7 @@ export default defineTask({
     ],
     outcomes: {
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
+        'price-stop': 'Done with `minCount` bought: a purchase stopped at its `maxUnitPrice`.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
         overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,
         'status-at-risk':
@@ -709,6 +712,7 @@ export default defineTask({
                 const short = ctx.memory.short.length ? `; short: ${ctx.memory.short.join(', ')}` : '';
                 return {
                     done: `all ${tradesOf(ctx.params).length} trades made; coins received ${ctx.memory.coinsReceived}, spent ${ctx.memory.coinsSpent}${short}`,
+                    ...(ctx.memory.short.some(s => s.endsWith(PRICE_NOTE)) && { code: 'price-stop' }),
                 };
             },
         },
