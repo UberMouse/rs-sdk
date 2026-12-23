@@ -5,8 +5,8 @@ description: Agent-driven review -> verify -> fix loop for bot task code (conduc
 
 # Task review
 
-Adapted from kawaka's `branch-review`: parallel lens finders, a recall-first verifier, then a
-fix-forward loop. Here there is no human gate: the conductor acts on the verified findings.
+Parallel lens finders, a recall-first verifier, then a fix-forward loop. There is no human gate:
+the conductor acts on the verified findings.
 
 ```
 change (uncommitted from task-author, or a commit range)
@@ -34,7 +34,7 @@ Usually the change is the uncommitted diff under `conductor/` that a task-author
 To review code already committed, name a range instead (`git diff <base>..HEAD -- conductor/`);
 then §4's revert becomes "report the A findings to the user" — never rewrite landed history.
 
-Keep the author's report: its unit tests (`conductor/test/`, run with `bun test conductor`) and
+Keep the author's report: its unit tests (`conductor/test/`, the files that cover the change) and
 smoke-test RESULT lines are evidence for the reviewers. Missing tests are a contract finding (T8),
 not a gap to wave through; which changes need unit tests is contract T8
 (`.claude/review-lenses/contract.md`), and any changed task needs a passing integration smoke. When
@@ -57,7 +57,7 @@ Dispatch one `task-reviewer` per lens **in a single message** (they run in paral
 Lens: <lens>
 Change: <the diff command; new files: <list>>
 Purpose: <one line: what the change is for>
-Evidence: <unit tests added/changed and whether `bun test conductor` passes; smoke-test RESULT lines; their logFile and screenshot paths; what couldn't be run>
+Evidence: <unit tests added/changed and whether the test files that cover the change pass; smoke-test RESULT lines; their logFile and screenshot paths; what couldn't be run>
 Return the JSON from .claude/review-lenses/common.md only.
 ```
 
@@ -101,8 +101,7 @@ upstream would own); then add it to `## Review follow-ups` in `conductor/roadmap
 ## 3. Fix
 
 Dispatch `task-author` with every fix finding (inline, or in a brief file for many). Whoever runs this loop never edits
-the task files itself: every fix goes through a `task-author` (retro #3: a review delegate committed its own fixes,
-4778e2480). While a dispatched agent runs, end the turn and wait for its notification; never poll it with Monitor or
+the task files itself: every fix goes through a `task-author`. While a dispatched agent runs, end the turn and wait for its notification; never poll it with Monitor or
 sleep loops.
 
 ```
@@ -150,9 +149,8 @@ new defect). Then:
 
 ## 5. Commit
 
-A review never runs the full `bun run test:integration`: it is too slow for the loop (a review
-once took 76 minutes for a 140-line change, with every fix author re-running it, 2026-10-11, and
-the user ruled it out). Before the commit, the unit tests that cover the touched files, `bun run lint`,
+A review never runs the full `bun run test:integration`: it is too slow for the loop
+(the user ruled it out, 2026-10-11). Before the commit, the unit tests that cover the touched files, `bun run lint`,
 `bun run fmt:check` and the integration tests named after the touched files
 (`bun run test:integration <name>`) are the gate.
 

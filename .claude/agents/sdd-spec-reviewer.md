@@ -20,8 +20,8 @@ Read the diff and the touched files in full. Check every acceptance criterion on
 - Missing: requested but absent, or claimed but not there.
 - Extra: built but not requested, including anything the spec puts out of scope.
 - Misunderstood: right problem, wrong reading.
-- Tests: does a test actually pin each behaviour a criterion names? Run `bun test conductor`
-  (and only that, plus `bun run verify:conductor` if needed).
+- Tests: does a test actually pin each behaviour a criterion names? Run the test
+  files that cover the change (`bun conductor/tools/check.ts . --files <changed files>`), never the whole suite.
 
 Earlier tasks are committed: a dependency on them is legitimate.
 
