@@ -230,6 +230,8 @@ const target = sdk.getState()?.nearbyNpcs.find(n => /^al-kharid warrior$/i.test(
 
 The west side of the east stall is not that spot: from (2666, 3310) one steal in two drew a guard, and at 10 Hitpoints the guards killed the bot in 40 ticks. [v 2026-12-22 simplify1 local] Buying from the Baker is safer and enough: 10 Bread, 3 Cakes and 8 Chocolate slices a visit (533 gp, about 120 Hitpoints; Bread restocks one per 100 ticks) fed Knights of Ardougne from Thieving 57 to 99 in four visits, 31 Hitpoints, no bank. [v 2026-12-22 simplify1 local]
 
+From (2669, 3310) 33 thefts drew no guard and fed Knights of Ardougne from Thieving 57 to 99 with no coins: about 10 ticks a theft, 370 of the leg's 2,937 ticks, lowest Hitpoints 13 of 31. [v 2026-12-23 knt1 local] On the public server the Baker's shelves stood empty and this stall full in all of 56 looks. [v 2026-12-23 public]
+
 Stand on **(2669, 3310)** to steal from the **east** Baker's stall at (2667, 3310) without guards aggroing. This is a safe spot — guards don't path here.
 
 - **Heads up on the stand tile**: (2669, 3310) is the Baker's own spawn tile, and Baker (id 571) is `blockwalk=yes`. You can only stand there once he has wandered off it — expect the walk to fail or stop short while he's home. Retry, or accept an adjacent tile.
