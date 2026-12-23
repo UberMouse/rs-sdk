@@ -100,11 +100,11 @@ const wanted = (n: NearbyNpc, p: CombatParams) =>
 
 const wantedFree = (n: NearbyNpc, p: CombatParams) => wanted(n, p) && !n.inCombat;
 
-/** With `lone`: the in-limit target in range that shows as busy, which may only be facing a player (LONE_RETRY_TICKS). */
-export function busyTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
-    if (!p.lone) return undefined;
+/** With `lone`: the in-limit targets in range that show as busy, which may only be facing a player (LONE_RETRY_TICKS). */
+export function busyTargets(state: BotWorldState, p: CombatParams): NearbyNpc[] {
+    if (!p.lone) return [];
     const limit = levelLimit(state, p);
-    return state.nearbyNpcs.find(
+    return state.nearbyNpcs.filter(
         n => n.inCombat && wanted(n, p) && n.reachable !== false && n.combatLevel <= limit && inRange(state, p, n),
     );
 }

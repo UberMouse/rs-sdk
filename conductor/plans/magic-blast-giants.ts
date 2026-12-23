@@ -15,9 +15,10 @@ import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import { bankAt, F, flee, upTo, walk } from '@conductor/plans/lib/phases';
-import { owned } from '@conductor/plans/lib/ironman';
 import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import prayer from '@conductor/tasks/prayer';
+import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { TROUT } from '@conductor/plans/lib/named';
 
 const giants = { x: 3107, z: 9834, radius: 12 };
@@ -154,8 +155,6 @@ export const magicBegun = (v: PlanView) =>
     v.inv('Mind rune') > (xp(v) > 0 ? 0 : NEW_MINDS) ||
     v.inv('Chaos rune') + v.inv('Death rune') > 0 ||
     (atCounter(v) && v.coins >= MIN_COINS);
-/** The leg's coins are in runes or a staff, or about to be: they are not made up to the full sum again. A staff in the bank counts, as agility-99 leaves it there. */
-export const magicPaid = (v: PlanView) => magicBegun(v) || STAVES.some(s => owned(v, s) > 0);
 /** Ready to buy: from the bank, or a restart at the counter itself, which buys before anything else. */
 const ready = (v: PlanView) =>
     v.runs('bank-east') + v.runs('to-giants') + v.runs('restock') > 0 ||
@@ -197,6 +196,16 @@ function heldXp(v: PlanView): number {
 }
 /** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
 const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
+/** Runes for a trip at six times their base, a staff held: what the leg may go on with. */
+const TRIP_COINS = 3_000;
+/**
+ * The leg's coins are in its runes and staff, the bank's too (agility-99 banks the staff): they are not made up to the full
+ * sum again. Not after a death that left the staff and nothing to cast or to buy it with.
+ */
+export const magicPaid = (v: PlanView): boolean => {
+    const all: PlanView = { ...v, inv: item => v.inv(item) + (v.bank(item) ?? 0) };
+    return magicBegun(all) && (v.coins + (v.bank('Coins') ?? 0) >= TRIP_COINS || worthATrip(all));
+};
 /** A shopping round begins with the plan and with each trip to the giants. */
 const round = (v: PlanView) => v.runs('to-giants');
 /** Time for the shop: nothing to cast, the first trip, or at the counter and still short. */
@@ -243,12 +252,15 @@ const fighting = {
 /**
  * From Prayer 43 the giants' blows are all turned (they only hit in melee), flicked at no points: an account with the
  * opening's Defence 1 and 32 Hitpoints otherwise runs out of food and walks out to restock.
+ * It stays on from one spell's phase to the next: switched off by the one and on by the other it was off for 5 ticks,
+ * 4 times a leg, with the giant still hitting (up to 8 Hitpoints lost of 32, 2026-12-23).
  */
 const protect = (v: PlanView) =>
     // combat refuses a prayer with no points left, though the flick spends none
     v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
-        ? { prayers: [PROTECT], flick: PROTECT }
+        ? { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: 'next-fight' as const }
         : ({} as const);
+const protectedNow = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 const canCast = (v: PlanView) => !trained(v) && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
 /** The staff the next spell is cast with lies in the pack: wielded before the fight. */
@@ -306,6 +318,10 @@ export default definePlan({
             }),
             { name: 'wield-staff', when: v => !below(v) && wantsStaff(v) },
         ),
+        // Above ground only, for a run started with it on. Below, the walk out takes the fight with the prayer still on
+        // (unflicked, a point in about 5 ticks, and nothing here recharges), and the runner switches it off behind it: a
+        // phase in between would have the fight waited out, on the last of the food.
+        phase(prayer, { off: [PROTECT] }, { name: 'protect-off', when: v => !below(v) && protectedNow(v) }),
         casting('strike', 'Wind Strike'),
         casting('fire-strike', 'Fire Strike'),
         casting('wind-bolt', 'Wind Bolt'),

@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
 import { wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult, type PlanView } from '../../lib/plan';
+import { REPO_ROOT } from '../../lib/env';
+import { loadRoute } from '../../lib/run-cli';
+import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
 import { restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
@@ -193,6 +196,17 @@ const toldWith = async (left: number) => {
     return runs;
 };
 
+/** Processes one after another on the same files; what each ran. */
+const processes = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'left-'));
+    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {} });
+    return {
+        start: (legs: Leg[], setup: Setup = {}) =>
+            play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } }),
+        clean: () => rmSync(dir, { recursive: true }),
+    };
+};
+
 describe('runRoute with goOn', () => {
     test('a failed leg is put off, the legs that need nothing of it play on, and it is tried again after them', async () => {
         const { result, ran, putOff } = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails', 'done'] } });
@@ -240,24 +254,76 @@ describe('runRoute with goOn', () => {
             expect(b.waited).toEqual([]);
         });
 
+        const atEnd = { end: { ranOut: true as const, deadEnd: 'short' } };
+
         test('a leg passed at its dead end is not played again by the next process until another is done', async () => {
-            const at = { end: { ranOut: true as const, deadEnd: 'short' } };
+            const p = processes();
             const legs = [leg('agility', 'Agility', { deadEnds: ['short'] }), WOOD, THIEF];
-            const dir = mkdtempSync(join(tmpdir(), 'left-'));
-            const path = join(dir, 'restocks.json');
             const start = async (wood: Try, over: Partial<RouteDeps> = {}) => {
-                const restocks = restockBook({ path, warn: () => {} });
                 const tries: Record<string, Try[]> = { agility: ['fails'], wood: [wood], thief: ['fails'] };
-                return (await play(legs, { tries, ...at, over: { goOn: { restocks }, ...over } })).ran;
+                return p.start(legs, { tries, ...atEnd, over });
             };
-            expect(await start('fails')).toEqual(['agility', 'wood', 'thief']);
-            expect(await start('fails')).not.toContain('agility');
-            expect(await start('fails', { fingerprintOf: () => 'new' })).toContain('agility');
-            expect(await start('fails', { fingerprintOf: () => 'new', from: 'agility' })).toContain('agility');
-            // another leg done may have brought what it lacked
-            expect(await start('done', { fingerprintOf: () => 'new' })).not.toContain('agility');
-            expect(await start('fails', { fingerprintOf: () => 'new' })).toContain('agility');
-            rmSync(dir, { recursive: true });
+            expect((await start('fails')).ran).toEqual(['agility', 'wood', 'thief']);
+            const next = await start('fails', { fingerprintOf: () => 'same' });
+            expect(next.ran).toEqual(['wood', 'thief']);
+            expect(next.result.warnings?.join()).toContain(
+                'left behind by an earlier process with no leg done since: agility',
+            );
+            // a whole process that did nothing: it may be what the others lack
+            expect((await start('fails')).ran).toContain('agility');
+            expect((await start('done', { fingerprintOf: () => 'new' })).ran).toContain('agility');
+            // wood done since may have brought what it lacked
+            expect((await start('fails', { fingerprintOf: () => 'new' })).ran).toContain('agility');
+            expect((await start('fails', { fingerprintOf: () => 'newer' })).ran).toContain('agility');
+            expect((await start('fails', { fingerprintOf: () => 'newer', from: 'agility' })).ran).toContain('agility');
+            p.clean();
+        });
+
+        test('the last Natures and the Slayer supplies are bought again by the process after the one that used them', async () => {
+            const { def } = await loadRoute('ironman', REPO_ROOT);
+            const real = (name: string): Leg => {
+                const { prep: _, coins: __, spends: ___, ...rest } = def.legs.find(l => l.name === name)!;
+                return rest;
+            };
+            const smith = world().tick(100).skill('Magic', 80, xpForLevel(80)).skill('Smithing', 80, xpForLevel(80));
+            const slayer = world().tick(100).inv('Shantay pass', 1, { id: 1854 });
+            const cases: [string, string, World, World][] = [
+                ['guild-natures', 'magic-smithing-rest', smith.inv('Nature rune', 100), smith],
+                [
+                    'slayer-supplies',
+                    'slayer-99',
+                    slayer.skill('Slayer', 1, 0).inv('Rope', 1, { id: 954 }).inv('Law rune', 80),
+                    slayer.skill('Slayer', 20, xpForLevel(20)).inv('Law rune', 40),
+                ],
+            ];
+            for (const [supply, user, brought, usedUp] of cases) {
+                const p = processes();
+                const legs = [real(supply), real(user)];
+                const setup: Setup = {
+                    tries: { [supply]: ['capped'], [user]: ['fails'] },
+                    over: { bank: new Map([['Coins', 0]]) },
+                };
+                expect((await p.start(legs, { ...setup, start: brought.build() })).ran.slice(0, 2)).toEqual([
+                    supply,
+                    user,
+                ]);
+                expect((await p.start(legs, { ...setup, start: usedUp.build() })).ran[0]).toBe(supply);
+                p.clean();
+            }
+        });
+
+        test('a leg that brought enough of a supply is played again once the next leg has used it up', async () => {
+            const p = processes();
+            const supply = leg('agility', 'Agility', { enough: () => true });
+            const setup: Setup = { tries: { agility: ['capped'], wood: ['fails'] }, end: { status: 'done' } };
+            for (let i = 0; i < 3; i++) expect((await p.start([supply, WOOD], setup)).ran).toContain('agility');
+            // one that only saves ticks (the Guild's teleport runes) is nothing the next leg waits for
+            const saves = [{ ...supply, onlySaves: true as const }, WOOD];
+            await p.start(saves, { ...setup, over: { fingerprintOf: () => 'saves' } });
+            expect((await p.start(saves, { ...setup, over: { fingerprintOf: () => 'saves' } })).ran).not.toContain(
+                'agility',
+            );
+            p.clean();
         });
 
         test('waits for a prep too, under its own name', async () => {

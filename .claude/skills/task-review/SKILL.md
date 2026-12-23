@@ -46,8 +46,7 @@ If the change touches only a task's catalog text (`description`, param `.describ
 `contract`, `robustness` and `safety`, plus `game-semantics` when it encodes a game rule (a
 requirement, a loc's behaviour, a drop). If it touches only tooling (`conductor/tools/`, the plan
 linter, run-task flags; no task, action or engine code), run `contract` and `robustness` alone, at any size
-(retro #3: the 573-line plan-lint change got 10 findings and 0 fixes from five lenses). Otherwise run all five. Retro #8: 62% of findings were
-C/D and dropped, and a one-file walker change got 7 findings and 0 fixes from all five. The lenses are written for the generator-step
+(the other lenses find nothing there worth a fix). Otherwise run all five. The lenses are written for the generator-step
 pattern in `.claude/agents/task-author.md`.
 
 ## 1. Find
@@ -104,7 +103,7 @@ upstream would own); then add it to `## Review follow-ups` in `conductor/roadmap
 Dispatch `task-author` with every fix finding (inline, or in a brief file for many). Whoever runs this loop never edits
 the task files itself: every fix goes through a `task-author` (retro #3: a review delegate committed its own fixes,
 4778e2480). While a dispatched agent runs, end the turn and wait for its notification; never poll it with Monitor or
-sleep loops (retro #3: one delegate spent 39.8 M cache reads on 267 such polls).
+sleep loops.
 
 ```
 Fix review findings in <files>, smoke-testing on worker <worker> from save <save>
@@ -115,7 +114,7 @@ For each: <file>:<line> [<lens> <criterion>, band <band>] <summary>
 Change only what these findings call for. Re-run `bun test` on the changed area, the integration
 tests for the files you touched (`bun run test:integration <name>`, never the full suite), and
 `bun run lint`, in the foreground (timeout 600000; never `bun test conductor` or `verify:conductor`, §5): never end your turn while something
-you started is still running (retro #13: a fix agent did, and its orchestrator was made to report early).
+you started is still running.
 Format only your files (`bunx oxfmt <files>`, not `bun run fmt`: other agents' uncommitted
 files are in conductor/ too); a verify error in a file you didn't touch is theirs, not yours.
 Leave the change uncommitted; report per finding: fixed / couldn't (why), and the RESULT lines.
@@ -158,8 +157,9 @@ the user ruled it out). Before the commit, the unit tests that cover the touched
 
 The full pair (`bun run verify:conductor`, `bun test conductor`) is the **landing lane's**: one lander
 rebases the reviewed commits in order, runs the pair once per batch, and hands back a red commit. Nobody
-else runs it. Retro #16 measured 58% of review time with a check queued or running, about 160 full runs
-for ten landings.
+else runs it. It takes one queue place: all its steps in one command under one `kx-build-slot` (or the
+repo's check tool, once there is one), since a step queued by itself waits behind everybody again. Nobody
+repeats a check that has a result for the same hash: quote that result.
 
 Before you commit and report, make sure nothing you started is still running (a test or smoke
 run in the background, a subagent): wait for it or stop it. An orchestrator that reports with

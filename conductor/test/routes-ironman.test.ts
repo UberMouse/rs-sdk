@@ -797,7 +797,7 @@ describe('a Magic leg put off for want of runes', async () => {
 
     test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
         const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 2);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
@@ -806,11 +806,14 @@ describe('a Magic leg put off for want of runes', async () => {
     test('the staff it was begun with asks for no more coins, worn or banked by agility-99, in part 2 or in part 4', () => {
         const away = world40.player({ at: { x: 2660, z: 3300 } });
         const worn = away.equipment({ name: 'Staff of fire', id: 1387 });
-        const banked = new Map([['Staff of air', 1]]);
+        const banked = new Map([
+            ['Staff of air', 1],
+            ['Coins', 9_000],
+        ]);
         const views = [
             routeView(away.build(), new Map()),
             routeView(away.build(), banked),
-            routeView(worn.build(), null),
+            routeView(worn.build(), new Map([['Coins', 9_000]])),
         ];
         for (const name of ['magic-to-66-blast', 'magic-to-66']) {
             const coins = leg(name).coins as (v: PlanView) => number;
