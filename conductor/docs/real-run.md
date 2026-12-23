@@ -41,7 +41,9 @@ The settings are kept: every later start is `start <name>`. Arguments for `super
 behind a second one, both with `--route`: `-- --hang 30 -- --until ticks:9000`.
 
 `start` first sends a message that says so, and starts nothing where that is not taken. It refuses while another bot plays on the
-same remote server from this machine, from whatever checkout, and names it: stop that one first. There is no way past it.
+same remote server from this machine, from whatever checkout, and names it. There is no way past it: stop the public test run
+before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
+in, so start none.
 
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
@@ -77,10 +79,16 @@ the game: check `GATEWAY_URL` and the gateway.
     `host.json` with the rest of `conductor/runs/<name>/`. Nothing tells anybody that the machine is down.
 
 A message comes once for each of these: the route is complete, has stopped for good or reached its `--until`; it waits for a look;
-more than 5 restarts in an hour; 400 s (1,000 ticks) with no XP, no new tile and no new phase while the route plays; nobody has
-played the bot for 10 minutes; all its processes were gone; under 3 GB of disk. One that lasts is said again each
-hour, and one that comes back after five minutes is a new one. A message that cannot be sent is tried again each minute, and
-neither the run nor the other messages wait for it. The conditions are in `lib/run-alarm.ts`.
+more than 5 restarts in an hour; 400 s (1,000 ticks) with no XP, no new tile and no new task while the route plays; 40 minutes
+(6,000 ticks) with neither XP nor a leg done; nobody has played the bot for 10 minutes; it could not be seen for 10 minutes; all
+its processes were gone; under 3 GB of disk. The 40 minutes are three times the longest such stretch of a whole route `[run]`:
+1,849 and 1,866 ticks, the Waterfall Quest, in the recordings of c6fresh1 and c6fresh2. One that lasts is said again each hour, and
+one that comes back after five minutes is a new one. A message that cannot be sent is tried again each minute, and neither the run
+nor the other messages wait for it. The conditions are in `lib/run-alarm.ts`.
+
+A check that fails is said by a unit of its own (`rs-run-<name>-check-failed`), once until a check ends well. Nothing watches the
+timer itself: whoever conducts the real run looks at `at` in `conductor/runs/<name>/alarm.json` each hour, or at the age that
+`status` prints. Over two minutes old, it is dead: `run-host.ts start <name>` starts it again and leaves the run alone.
 
 ## What keeps it running
 

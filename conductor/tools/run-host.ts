@@ -69,6 +69,16 @@ interface Host {
     startedAt: number;
 }
 
+/** Runs `write`; false, and said on stderr, where that fails: a full disk must not keep a check from telling of it. */
+const tryWrite = (write: () => void): boolean => {
+    try {
+        write();
+        return true;
+    } catch (e) {
+        console.error(`not written: ${errMessage(e)}`);
+        return false;
+    }
+};
 const log = (line: string) => appendFileSync(file('supervise.log'), `${new Date().toISOString()} host: ${line}\n`);
 /** Whole or not at all: a full disk or a kill leaves the one before. */
 const save = (name: string, value: unknown) => {
@@ -84,6 +94,24 @@ const load = <T>(name: string): T | null => {
         return null;
     }
 };
+
+/** Where the alarm's state goes when the disk takes nothing: without it each check would say the same again. */
+const RUNTIME = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid!()}`;
+const ALARM_IN_MEMORY = join(RUNTIME, `rs-run-${bot}-alarm.json`);
+const saveAlarm = (state: AlarmState): void => {
+    if (tryWrite(() => save('alarm.json', state))) rmSync(ALARM_IN_MEMORY, { force: true });
+    else tryWrite(() => writeFileSync(ALARM_IN_MEMORY, JSON.stringify(state)));
+};
+const loadAlarm = (): AlarmState | null => {
+    const [disk, memory] = [load<AlarmState>('alarm.json'), existsSync(ALARM_IN_MEMORY) ? ALARM_IN_MEMORY : null];
+    const kept = memory && (JSON.parse(readFileSync(memory, 'utf8')) as AlarmState);
+    return kept && kept.at > (disk?.at ?? 0) ? kept : disk;
+};
+/** What tells of a check that fails: a unit of this login only, written anew by each start. */
+const RUNTIME_UNITS = join(RUNTIME, 'systemd/user');
+const FAILED_DIR = join(RUNTIME, `rs-run-${bot}`);
+const FAILED_MARK = join(FAILED_DIR, 'told');
+const CHECK_FAILED = `${CHECK}-failed.service`;
 
 const systemctl = (...args: string[]) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' });
 const isActive = (unit: string): boolean => systemctl('is-active', unit).stdout.trim() === 'active';
@@ -175,11 +203,45 @@ async function startScope(host: Host, looked: boolean): Promise<boolean> {
     return until(() => isActive(SCOPE), 30_000);
 }
 
-function startTimer(): void {
+const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+/** Sent with no part of ours but a shell, as what fails may be this file or its imports. */
+function writeCheckFailed(host: Host): void {
+    const text = `The run of ${bot}: its check fails, so no other message can come. Look at: systemctl --user status ${CHECK}`;
+    const input = { reply_to: host.thread ?? undefined, body: text, idempotency_key: `${bot}-check-HOUR` };
+    const tell = host.notify ? `sh -c ${quote(host.notify)}` : 'plannotator inbox call send_message -';
+    mkdirSync(FAILED_DIR, { recursive: true, mode: 0o700 });
+    writeFileSync(
+        join(FAILED_DIR, 'tell.sh'),
+        // once for each time it breaks: a check that ends well removes the mark
+        `[ -e ${quote(FAILED_MARK)} ] && exit 0\nprintf %s ${quote(JSON.stringify(input))} | sed "s/-check-HOUR/-check-$(date +%Y%m%d%H)/" | ${tell} && : > ${quote(FAILED_MARK)}\n`,
+        { mode: 0o700 },
+    );
+    const kept = KEPT_ENV.flatMap(k =>
+        process.env[k] ? [`Environment="${k}=${process.env[k]!.replaceAll('%', '%%')}"`] : [],
+    );
+    mkdirSync(RUNTIME_UNITS, { recursive: true });
+    writeFileSync(
+        join(RUNTIME_UNITS, CHECK_FAILED),
+        `[Service]\nType=oneshot\nTimeoutStartSec=60\n${kept.join('\n')}\nExecStart=/bin/sh ${join(FAILED_DIR, 'tell.sh')}\n`,
+    );
+    systemctl('daemon-reload');
+}
+
+function startTimer(host: Host): void {
+    writeCheckFailed(host);
     const args = ['--user', '--quiet', '--collect', `--unit=${CHECK}`, '--on-calendar=*:0/1'];
     args.push('--timer-property=AccuracySec=1s', `--working-directory=${REPO_ROOT}`);
     // 100 is the least it can have; a run the check starts has the same
-    args.push('-p', 'OOMScoreAdjust=100', '-p', 'Type=oneshot', '-p', 'TimeoutStartSec=600');
+    args.push(
+        '-p',
+        `OnFailure=${CHECK_FAILED}`,
+        '-p',
+        'OOMScoreAdjust=100',
+        '-p',
+        'Type=oneshot',
+        '-p',
+        'TimeoutStartSec=600',
+    );
     args.push(...KEPT_ENV.flatMap(k => (process.env[k] ? [`--setenv=${k}=${process.env[k]}`] : [])));
     args.push(process.execPath, 'conductor/tools/run-host.ts', 'check', bot!);
     const r = spawnSync('systemd-run', args, { encoding: 'utf8' });
@@ -200,8 +262,8 @@ async function start(): Promise<void> {
         if (isActive(SCOPE)) fail(`${bot} already runs in ${SCOPE}: stop it first`, 2);
         if (supervisorPid()) fail(`${bot} already has a supervisor (pid ${supervisorPid()}): stop it first`, 2);
     };
-    if (isActive(SCOPE) && supervisorPid() && !isActive(`${CHECK}.timer`) && !existsSync(file('host.stop'))) {
-        startTimer();
+    if (old && isActive(SCOPE) && supervisorPid() && !isActive(`${CHECK}.timer`) && !existsSync(file('host.stop'))) {
+        startTimer(old!);
         return console.log(`${bot} already runs and nothing watched it: its check is started again, and nothing else`);
     }
     refuseRunning();
@@ -234,11 +296,12 @@ async function start(): Promise<void> {
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
     // messages that never got out are still owed
-    save('alarm.json', { ...freshAlarm(Date.now()), outbox: load<AlarmState>('alarm.json')?.outbox ?? [] });
+    save('alarm.json', { ...freshAlarm(Date.now()), outbox: loadAlarm()?.outbox ?? [] });
+    rmSync(ALARM_IN_MEMORY, { force: true });
     const up = await startScope(host, given?.looked || more.includes('--looked') || (flags.looked ?? false));
     if (up) {
         // before the supervisor is waited for: however slow that is, the run is watched
-        startTimer();
+        startTimer(host);
         if (await until(() => supervisorPid() !== null, SUPERVISOR_START_MS))
             return console.log(`${bot} runs in ${SCOPE}. Watch: tail -F ${file('supervise.log')}`);
     }
@@ -261,13 +324,23 @@ async function stop(): Promise<void> {
         s => s.inGame,
         () => null,
     );
-    if (!stopScope()) fail(`${bot} is NOT stopped: ${SCOPE} is still up (systemctl --user status ${SCOPE})`);
+    const down = stopScope();
+    rmSync(join(RUNTIME_UNITS, CHECK_FAILED), { force: true });
+    rmSync(FAILED_DIR, { recursive: true, force: true });
+    rmSync(ALARM_IN_MEMORY, { force: true });
+    if (!down) fail(`${bot} is NOT stopped: ${SCOPE} is still up (systemctl --user status ${SCOPE})`);
     console.log(
         inGame === false
             ? `${bot} is stopped and out of the world`
             : `${bot} is stopped, but nothing says it is logged out: ${file('supervise.log')}`,
     );
 }
+
+/** The legs done, by the lines its route printed. */
+const legsDone = (): number =>
+    existsSync(file('supervise-route.log'))
+        ? (readFileSync(file('supervise-route.log'), 'utf8').match(/^LEG \{.*"status":"done"/gm)?.length ?? 0)
+        : 0;
 
 /** XP, tile and phase of a bot its route drives; null when none does. Throws when that cannot be seen. */
 async function playing(): Promise<Look['playing']> {
@@ -279,7 +352,9 @@ async function playing(): Promise<Look['playing']> {
         const phase = readdirSync(dir)
             .filter(f => TASK_LOG.test(f) && !f.includes('-plan-'))
             .toSorted()
-            .at(-1);
+            .at(-1)
+            // without its time: a task tried again and again is no progress
+            ?.replace(/^\d{4}-\d\d-\d\dT[\d-]*Z-/, '');
         return {
             xp: totalXp(state),
             x: state.player!.worldX,
@@ -304,8 +379,9 @@ function send(host: Host, m: Message): boolean {
     return r.status === 0;
 }
 
-/** The starts of the whole unit by the check in an hour: each is a login that no supervisor's count knows of. */
+/** The starts of the whole unit by the check in an hour, each a login that no supervisor's count knows of, before they get rare. */
 const REVIVALS_AN_HOUR = 5;
+const REVIVAL_REST_MS = 10 * 60_000;
 
 /**
  * A route whose supervisor was killed plays on alone, and the next supervisor waits for it as for any controller. Once its
@@ -316,7 +392,7 @@ async function endOrphan(): Promise<void> {
     const s = await gatewayStatus(env).catch(() => null);
     if (!s || s.inGame || s.controllers === 0) return;
     for (const pid of routePids()) {
-        log(`the route (pid ${pid}) has no client and no supervisor: ending it`);
+        tryWrite(() => log(`the route (pid ${pid}) has no client and no supervisor: ending it`));
         process.kill(pid, 'SIGTERM');
     }
 }
@@ -328,7 +404,7 @@ async function check(): Promise<void> {
         (existsSync(file('supervise.log')) ? readFileSync(file('supervise.log'), 'utf8') : '')
             .split('\n')
             .filter(l => l && Date.parse(l.slice(0, l.indexOf(' '))) >= host.startedAt);
-    const before = load<AlarmState>('alarm.json') ?? freshAlarm(Date.now());
+    const before = loadAlarm() ?? freshAlarm(Date.now());
     const isOver = () => overLine(lines()) !== undefined;
     /** Nothing of the run is left that would start its supervisor again. */
     const lost = () => !supervisorPid() && !(isActive(SCOPE) && keeperAlive());
@@ -336,20 +412,26 @@ async function check(): Promise<void> {
     const revivals = (before.revivals ?? []).filter(t => Date.now() - t < 60 * 60_000);
     // twice: a unit that has only just come up has no loop for a moment
     if (!isOver() && lost() && (await sleep(5_000), lost()) && !isOver()) {
-        log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`);
+        tryWrite(() =>
+            log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`),
+        );
         stopScope();
         const crowd = crowded();
         // read again: ending the unit can take a minute and a half, and a person may have stopped the run in it
         if (existsSync(file('host.stop'))) return;
         if (crowd) revived = { up: false, why: crowd };
-        else if (revivals.length >= REVIVALS_AN_HOUR)
-            revived = { up: false, why: `it was started again ${revivals.length} times in the last hour` };
+        else if (revivals.length >= REVIVALS_AN_HOUR && Date.now() - revivals.at(-1)! < REVIVAL_REST_MS)
+            revived = {
+                up: false,
+                why: `it was started again ${revivals.length} times in the last hour, and is now every ten minutes`,
+            };
         else {
             revivals.push(Date.now());
             const up = await startScope(host, false);
             revived = { up: up && (await until(() => supervisorPid() !== null, SUPERVISOR_START_MS)) };
         }
-        if (!revived.up) log(`not started again: ${revived.why ?? 'it does not come up'}`);
+        const { up, why } = revived;
+        if (!up) tryWrite(() => log(`not started again: ${why ?? 'it does not come up'}`));
     }
     await endOrphan();
     const over = isOver();
@@ -357,19 +439,20 @@ async function check(): Promise<void> {
     const now: Look = {
         now: Date.now(),
         log: lines(),
+        legs: legsDone(),
         playing: over ? null : await playing().catch(e => void console.error(errMessage(e))),
         revived,
         diskFreeGb: (disk.bavail * disk.bsize) / 2 ** 30,
     };
     const state = { ...look(before, now, bot!), revivals };
     // written before sending too: a message found is not lost with a check that is killed at it
-    save('alarm.json', state);
+    saveAlarm(state);
     // each by itself: one that is never taken does not hold up the others
     const owed = state.outbox;
     for (const m of owed) {
         if (!send(host, m)) continue;
         state.outbox = state.outbox.filter(o => o !== m);
-        save('alarm.json', state);
+        saveAlarm(state);
     }
     // the supervisor says that it is over before it logs the bot out: it is left to finish
     if (!over || state.outbox.length > 0 || supervisorPid()) return;
@@ -382,11 +465,10 @@ async function check(): Promise<void> {
 async function status(): Promise<void> {
     const s = await gatewayStatus(env).catch(() => null);
     const bytes = systemctl('show', SCOPE, '-p', 'MemoryCurrent,MemoryPeak').stdout.trim().replaceAll('\n', ' ');
-    const alarm = load<AlarmState>('alarm.json');
+    const alarm = loadAlarm();
+    const age = alarm ? `${Math.round((Date.now() - alarm.at) / 1000)}s ago (one a minute is right)` : 'never';
     console.log(`unit ${isActive(SCOPE) ? 'up' : 'down'} ${bytes}`);
-    console.log(
-        `check ${isActive(`${CHECK}.timer`) ? 'up' : 'down'}, last ${alarm ? new Date(alarm.at).toISOString() : 'never'}`,
-    );
+    console.log(`check ${isActive(`${CHECK}.timer`) ? 'up' : 'down'}, last ${age}`);
     console.log(
         `supervisor ${supervisorPid() ?? 'down'}, bot ${s ? (s.inGame ? 'in the game' : 'out of the game') : 'unknown: no gateway'}`,
     );
@@ -398,6 +480,8 @@ async function status(): Promise<void> {
 if (command === 'start') await start();
 else if (command === 'stop') await stop();
 else if (command === 'status') await status();
-else if (command === 'check') await check();
-else fail(usage, 2);
+else if (command === 'check') {
+    await check();
+    rmSync(FAILED_MARK, { force: true });
+} else fail(usage, 2);
 process.exit(0);

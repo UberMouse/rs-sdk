@@ -1,5 +1,5 @@
 // When tools/run-host.ts tells a person about a run nobody watches: what a look at it each minute found, against what was
-// said before. Each thing is said once. All it knows of the run comes in as `Look`; sending is the caller's.
+// said before. All it knows of the run comes in as `Look`; sending is the caller's.
 
 /** One look at the run. */
 export interface Look {
@@ -7,7 +7,9 @@ export interface Look {
     /** The lines of supervise.log since the run was started by hand: `<ISO time> <text>`. */
     log: readonly string[];
     /** The route drives the bot in the game; null when it does not, undefined when that could not be seen. */
-    playing?: { xp: number; x: number; z: number; /** The newest phase's log. */ phase: string } | null;
+    playing?: { xp: number; x: number; z: number; /** The task it is at. */ phase: string } | null;
+    /** The legs done, as far as the route's log goes back. */
+    legs?: number;
     /** Its unit was gone: whether it was started again, or why not. */
     revived: { up: boolean; why?: string } | null;
     diskFreeGb: number;
@@ -26,6 +28,11 @@ export interface AlarmState {
     last: NonNullable<Look['playing']> | null;
     idleMs: number;
     awayMs: number;
+    /** For how long no look has seen anything. */
+    blindMs: number;
+    /** The XP and the legs at the last gain of either, and how long ago that is. */
+    gain: { xp: number; legs: number };
+    noGainMs: number;
     /** Conditions that were said: when each was last true, and last said. */
     said: Record<string, { on: number; told: number }>;
     /** Lines of the log that were said. */
@@ -41,6 +48,9 @@ export const freshAlarm = (now: number): AlarmState => ({
     last: null,
     idleMs: 0,
     awayMs: 0,
+    blindMs: 0,
+    gain: { xp: 0, legs: 0 },
+    noGainMs: 0,
     said: {},
     lines: [],
     outbox: [],
@@ -50,6 +60,12 @@ export const freshAlarm = (now: number): AlarmState => ({
 export const IDLE_MS = 400_000;
 /** The supervisor's own waits between tries are shorter, but for a server that stays down. */
 export const AWAY_MS = 10 * 60_000;
+export const BLIND_MS = 10 * 60_000;
+/**
+ * Neither XP nor a leg done: 6,000 ticks. The longest stretch of a whole route was 1,849 and 1,866 ticks, the Waterfall Quest, in the
+ * recordings of c6fresh1 and c6fresh2.
+ */
+export const NO_GAIN_MS = 40 * 60_000;
 export const RESTARTS_AN_HOUR = 5;
 export const DISK_LOW_GB = 3;
 /** A look counts for no more than this: after a pause of the whole machine the clock is far on and nothing was idle. */
@@ -64,6 +80,10 @@ const OVER = /^(route complete|stopped for good \(|route stopped at its --until)
 /** Those after which it waits for somebody: for as long as it takes, or to look again by itself every ten minutes. */
 const WAITS_FOR_EVER = /^waiting for changed code or a route-reload: /;
 const NOTHING_LEFT = /^nothing left to play until this is fixed: /;
+/** A wait it goes on from by itself, for so many minutes. */
+const WAITS_A_WHILE = /^waiting (\d+) minutes for /;
+/** The first word of a try at going on. */
+const GOES_ON = /^(route started$|starting a client: )/;
 
 interface Line {
     at: number;
@@ -83,6 +103,8 @@ const clip = (s: string): string => (s.length > 300 ? `${s.slice(0, 300)}...` : 
 
 /** The supervisor says `nothing left to play` anew after IDLE_RETRY_MS, a wait for the login and a route's start (lib/supervise.ts). */
 const NOTHING_LEFT_MS = 25 * 60_000;
+/** What the login may take after a wait that was said. */
+const LOGIN_MS = 5 * 60_000;
 
 /** What `l` adds to what was known, with any new message in the outbox. */
 export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
@@ -97,16 +119,17 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     const tell = (key: string, text: string) =>
         s.outbox.push({ key: `${bot}-${key}`, text: `The run of ${bot}: ${text}` });
     /**
-     * Says `text` when `on` turns true, and again each REMIND_MS while it stays so. `comesAndGoes`: a number near its limit, which
-     * is not said again sooner when it crosses it anew.
+     * Says `text` when `on` turns true, and again each REMIND_MS while it stays so. `still`: it is not over, though under its limit
+     * again. `comesAndGoes`: a number near its limit, which is not said again sooner when it crosses it anew.
      */
-    const condition = (name: string, on: boolean, text: () => string, comesAndGoes = false) => {
+    const condition = (name: string, on: boolean, text: () => string, { still = false, comesAndGoes = false } = {}) => {
         const was = s.said[name];
         if (on) {
             const say = was === undefined || l.now - was.told >= REMIND_MS;
             if (say) tell(`${name}-${l.now}`, text());
             s.said[name] = { on: l.now, told: say ? l.now : was!.told };
-        } else if (was && l.now - was.on >= REARM_MS && (!comesAndGoes || l.now - was.told >= REMIND_MS))
+        } else if (was && still) s.said[name] = { ...was, on: l.now };
+        else if (was && l.now - was.on >= REARM_MS && (!comesAndGoes || l.now - was.told >= REMIND_MS))
             delete s.said[name];
     };
 
@@ -134,7 +157,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         'nothing-left',
         !over && nothingLeft,
         () => `it has nothing left to play and tries again every ten minutes, logged out: ${clip(left!.text)}`,
-        true,
+        { comesAndGoes: true },
     );
 
     const recent = lines.filter(x => l.now - x.at < 60 * 60_000);
@@ -152,31 +175,61 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
             const why = recent.findLast(x => /starting (it|both) again/.test(x.text))?.text ?? lastText;
             return `it was started again ${restarts} times in the last hour. The last reason: ${clip(why)}`;
         },
-        true,
+        { comesAndGoes: true },
     );
+
+    // one that waits for a look was said above
+    const shelf = lines[lastOf(WAITS_A_WHILE)];
+    const shelfMs = 60_000 * Number(shelf && WAITS_A_WHILE.exec(shelf.text)![1]) + LOGIN_MS;
+    const waits =
+        nothingLeft ||
+        lastOf(WAITS_FOR_EVER) > lastOf(GOES_ON) ||
+        (shelf !== undefined && l.now - shelf.at < shelfMs && lastOf(WAITS_A_WHILE) > lastOf(/^route started$/));
 
     const p = l.playing;
     const { last } = s;
-    // a look that saw nothing counts neither way
+    s.blindMs = p === undefined ? s.blindMs + step : 0;
+    // a look that saw nothing counts neither way for the rest
     if (p !== undefined) {
         const same = p && last && p.xp === last.xp && p.x === last.x && p.z === last.z && p.phase === last.phase;
         s.idleMs = same ? s.idleMs + step : 0;
-        s.awayMs = p ? 0 : s.awayMs + step;
+        s.awayMs = p || waits ? 0 : s.awayMs + step;
         s.last = p ?? last;
     }
+    const gain = { xp: p?.xp ?? s.gain.xp, legs: l.legs ?? s.gain.legs };
+    if (gain.xp !== s.gain.xp || gain.legs !== s.gain.legs) s.noGainMs = 0;
+    // out of the game too, but for the waits: a bot that is thrown out again and again gets nowhere either
+    else if (p !== undefined && !waits) s.noGainMs += step;
+    s.gain = gain;
+    condition(
+        'blind',
+        !over && s.blindMs >= BLIND_MS,
+        () =>
+            `the bot could not be seen for ${Math.round(s.blindMs / 60_000)} minutes, so nobody knows whether it plays`,
+    );
+    const idle = !over && s.idleMs >= IDLE_MS;
+    const away = !over && !waits && s.awayMs >= AWAY_MS;
     condition(
         'idle',
-        !over && s.idleMs >= IDLE_MS,
+        idle,
         () =>
             `no progress for ${Math.round(s.idleMs / 60_000)} minutes: no XP, no new step, and it stands at (${s.last!.x},${s.last!.z}). It says it is playing ${s.last!.phase}`,
+        { still: s.idleMs > 0 },
     );
-    // one that waits for a look was said above
-    const waits = nothingLeft || lastOf(WAITS_FOR_EVER) > lastOf(/^route started$/);
     condition(
         'away',
-        !over && !waits && s.awayMs >= AWAY_MS,
+        away,
         () =>
             `nobody has played the bot for ${Math.round(s.awayMs / 60_000)} minutes. The last line of its log: ${clip(lastText)}`,
+        { still: s.awayMs > 0 },
+    );
+    // what those two say needs no second message
+    condition(
+        'no-gain',
+        !over && !idle && !away && s.noGainMs >= NO_GAIN_MS,
+        () =>
+            `no XP and no leg done for ${Math.round(s.noGainMs / 60_000)} minutes. It was last at (${s.last?.x},${s.last?.z}), at ${s.last?.phase}`,
+        { comesAndGoes: true },
     );
     // two names: that it could not be started is news also just after a time that it could
     condition(
@@ -194,7 +247,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         'disk',
         l.diskFreeGb < DISK_LOW_GB,
         () => `only ${l.diskFreeGb.toFixed(1)} GB of disk is free. With none left the run stops`,
-        true,
+        { comesAndGoes: true },
     );
     return s;
 }

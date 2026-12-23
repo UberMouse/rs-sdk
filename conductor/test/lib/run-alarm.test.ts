@@ -42,6 +42,15 @@ const nothingLeft = (m: number) => [
     ]).flat(),
 ];
 
+/** Logged out from minute 5 on, for a shelf. */
+const shelfWait = (until: number) =>
+    watch(1, until, m => ({
+        log: m < 5 ? START : [...START, line(5, 'waiting 15 minutes for a shelf (leg: why)')],
+        playing: m < 5 ? { ...AT, xp: m } : null,
+    })).texts;
+
+const toAndFro = (m: number) => ({ playing: { ...AT, x: m % 2 } });
+
 describe('the messages of a run', () => {
     test('a run that plays says nothing', () => {
         expect(watch(1, 300, () => ({})).texts).toEqual([]);
@@ -93,7 +102,7 @@ describe('the messages of a run', () => {
         expect(watch(1, 190, () => ({ playing: AT })).texts).toHaveLength(4);
         for (const change of ['xp', 'x', 'phase'] as const)
             expect(
-                watch(1, 60, m => ({ playing: { ...AT, [change]: change === 'phase' ? `p${m % 5}` : m } })).texts,
+                watch(1, 35, m => ({ playing: { ...AT, [change]: change === 'phase' ? `p${m % 5}` : m } })).texts,
             ).toEqual([]);
     });
 
@@ -120,9 +129,45 @@ describe('the messages of a run', () => {
     });
 
     test('a look that could not see the bot counts for nothing', () => {
-        expect(watch(1, 60, m => ({ playing: m < 3 ? AT : undefined })).texts).toEqual([]);
+        expect(watch(1, 11, m => ({ playing: m < 3 ? AT : undefined })).texts).toEqual([]);
         // and does not hide a bot that stands still
         expect(watch(1, 60, m => ({ playing: m % 2 ? AT : undefined })).texts).toHaveLength(1);
+    });
+
+    test('a bot that cannot be seen for ten minutes is said, and again each hour', () => {
+        const { texts } = watch(1, 75, m => ({ playing: m < 3 ? AT : undefined }));
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).toContain('could not be seen for 10 minutes');
+    });
+
+    test('busy with nothing to show for it: 40 minutes without XP or a leg done', () => {
+        const { texts } = watch(1, 45, toAndFro);
+        expect(texts).toHaveLength(1);
+        expect(texts[0]).toContain('no XP and no leg done for 40 minutes');
+        // a leg done, or XP, starts it anew
+        expect(watch(1, 60, m => ({ ...toAndFro(m), legs: m < 30 ? 1 : 2 })).texts).toEqual([]);
+        expect(watch(1, 60, m => ({ playing: { ...AT, x: m % 2, xp: m < 30 ? 1 : 2 } })).texts).toEqual([]);
+        // one that stands still is said once, not twice
+        expect(watch(1, 59, () => ({ playing: AT })).texts).toHaveLength(1);
+    });
+
+    test('a login that does not work after a wait for a look is said', () => {
+        const log = [
+            ...START,
+            line(20, 'waiting for changed code or a route-reload: died'),
+            line(60, 'starting a client: the client has exited'),
+        ];
+        const { texts } = watch(1, 75, m => ({
+            log: log.filter(l => Date.parse(l.split(' ')[0]!) <= T0 + m * MIN),
+            playing: m < 20 ? { ...AT, xp: m } : null,
+        }));
+        expect(texts).toHaveLength(2);
+        expect(texts[1]).toContain('nobody has played the bot for 10 minutes');
+    });
+
+    test('a wait for a shelf is no message, one that it does not come back from is', () => {
+        expect(shelfWait(24)).toEqual([]);
+        expect(shelfWait(40)).toHaveLength(1);
     });
 
     test('a unit that was gone is said, and that it could not be started again also right after', () => {

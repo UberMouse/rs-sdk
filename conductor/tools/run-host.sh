@@ -35,7 +35,8 @@ while [ ! -e "$dir/host.stop" ]; do
     # ended for good by its own word (lib/run-alarm.ts OVER): the check ends the unit
     tail -c "+$from" "$log" | grep -qE '^[^ ]+ (route complete|stopped for good \(|route stopped at its --until)' && exit
     # one that dies again and again waits longer each time: each start can be a login
-    [ $(($(date +%s) - began)) -ge 600 ] && pause=5
+    lived=$(($(date +%s) - began))
+    if [ $lived -ge 600 ]; then pause=5; elif [ $lived -ge 60 ] && [ $pause -gt 60 ]; then pause=60; fi
     say "the supervisor ended (exit $code): starting it again in ${pause}s"
     sleep $pause
     pause=$((pause * 2))
