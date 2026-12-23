@@ -95,6 +95,8 @@ export type Rec =
     | ({ k: 'r'; id: number; v?: unknown; err?: string } & Timing)
     /** A tick request rejected: the client stalled (`stall`) or disconnected. */
     | ({ k: 'e'; msg: string; stall?: boolean } & Timing)
+    /** A wait for the middle of the tick (Driver.midTick) ended; absent when there was none, and in recordings before 2026-12-23. */
+    | ({ k: 'm' } & Timing)
     /** The run's result. */
     | ({ k: 'end'; status: string; reason: string } & Timing)
     /**
@@ -252,6 +254,11 @@ export class Recorder {
 
     tickError(msg: string, stall: boolean): void {
         this.guard(() => this.write({ k: 'e', msg, ...(stall && { stall }) }));
+    }
+
+    /** A wait for the middle of the tick is over: states may have come during it. */
+    held(): void {
+        this.guard(() => this.write({ k: 'm' }));
     }
 
     /**

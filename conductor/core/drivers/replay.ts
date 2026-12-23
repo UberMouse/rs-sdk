@@ -46,10 +46,10 @@ const BLOCKED_MS = 20;
 /** Ticks the replay may run on, blocked short of a command the recording sent, to see whether it sends it late. */
 export const LOOKAHEAD_TICKS = 25;
 
-type Event = Extract<Rec, { k: 'p' | 'r' | 'e' }>;
+type Event = Extract<Rec, { k: 'p' | 'r' | 'e' | 'm' }>;
 type Sent = Extract<Rec, { k: 'c' }>;
 
-const isEvent = (r: Rec | undefined): r is Event => r?.k === 'p' || r?.k === 'r' || r?.k === 'e';
+const isEvent = (r: Rec | undefined): r is Event => r?.k === 'p' || r?.k === 'r' || r?.k === 'e' || r?.k === 'm';
 
 /** Commands compare as their JSON, as recorded: an `undefined` field is no field. */
 const commandKey = (cmd: RecordedCommand): string => canonical(JSON.parse(JSON.stringify(cmd)));
@@ -90,6 +90,8 @@ export class ReplayDriver implements Driver {
     private current: BotWorldState | null = null;
     private lastTick = -1;
     private pendingTick: (Settle<BotWorldState> & { promise: Promise<BotWorldState> }) | null = null;
+    /** Ends the wait for the middle of the tick the code is in. */
+    private pendingHold: (() => void) | null = null;
     private readonly pendingCommands = new Map<number, Settle<unknown>>();
     private readonly decoder = new StateDecoder();
     private clock: number;
@@ -117,7 +119,13 @@ export class ReplayDriver implements Driver {
         return this.current;
     }
 
-    async midTick(): Promise<void> {}
+    /** Waits as the recorded run did: to the end of its hold, when it recorded one before its next send. */
+    midTick(): Promise<void> {
+        this.progress++;
+        this.schedule();
+        if (this.stopped || this.missing || !this.heldNext()) return Promise.resolve();
+        return new Promise(resolve => (this.pendingHold = resolve));
+    }
 
     nextTick(): Promise<BotWorldState> {
         this.enter();
@@ -186,6 +194,21 @@ export class ReplayDriver implements Driver {
         this.stop('replay closed');
     }
 
+    private heldNext(): boolean {
+        for (let i = this.pos; i < this.records.length; i++) {
+            const r = this.records[i]!;
+            if (r.k === 'm') return true;
+            if (r.k === 'end' || (r.k === 'c' && r.cmd.type === 'send')) return false;
+        }
+        return false;
+    }
+
+    private releaseHold(): void {
+        const hold = this.pendingHold;
+        this.pendingHold = null;
+        hold?.();
+    }
+
     private head(): Rec | undefined {
         return this.records[this.pos];
     }
@@ -235,6 +258,9 @@ export class ReplayDriver implements Driver {
                 else c.resolve(rec.v);
                 return;
             }
+            case 'm':
+                this.releaseHold();
+                return;
             case 'e': {
                 const p = this.pendingTick;
                 this.pendingTick = null;
@@ -324,6 +350,7 @@ export class ReplayDriver implements Driver {
         const p = this.pendingTick;
         this.pendingTick = null;
         p?.reject(stopped);
+        this.releaseHold();
         for (const c of this.pendingCommands.values()) c.reject(stopped);
         this.pendingCommands.clear();
     }
