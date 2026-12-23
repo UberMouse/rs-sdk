@@ -66,6 +66,7 @@ import herblore, { cleaning, grinding, HERBS } from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import { canTeleport } from '@conductor/plans/lib/out-of-dungeon';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { EndedRun } from '@conductor/lib/task';
 import prayer from '@conductor/tasks/prayer';
@@ -771,7 +772,13 @@ export default definePlan({
             },
             { name: 'funch', when: v => west(v) && v.lastDone('to-funch'), onFail: 'continue' },
         ),
-        phase(teleport, { spell: 'falador' }, { name: 'from-west', when: west, onFail: 'retry', maxFails: 3 }),
+        phase(
+            teleport,
+            { spell: 'falador' },
+            { name: 'from-west', when: v => west(v) && canTeleport(v), onFail: 'retry', maxFails: 3 },
+        ),
+        // Another leg ended here, with the runes banked.
+        phase(travel, { to: BANK, tolerance: 3 }, { name: 'walk-from-west', when: west, onFail: 'retry', maxFails: 3 }),
         phase(
             pickup,
             (v: PlanView) => ({

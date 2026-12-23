@@ -263,7 +263,7 @@ describe('goutweed-potions: trips', () => {
 
     test('in Ardougne buys Vials round the South bank until enough, then walks to the gnomes and teleports home', () => {
         const at = { x: 2662, z: 3305 };
-        const held = { 'Law rune': 2, 'Water rune': 2, Coins: 5000 };
+        const held = { 'Law rune': 2, 'Water rune': 2, 'Air rune': 3, Coins: 5000 };
         const short = { Harralander: 25, 'Vial of water': 0, 'Pestle and mortar': 1 };
         const tele = { phase: 'to-ardougne' };
         expect(next(view({ at, held, bank: short, last: tele }))).toBe('aemad');
@@ -281,11 +281,13 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ at: gnomes, held, bank: enough, last: { phase: 'funch' } }))).toBe('from-west');
         // a restart out west with nothing to do there goes home
         expect(next(view({ at, held, bank: { 'Vial of water': 500 } }))).toBe('from-west');
+        // ended there by another leg, its runes banked
+        expect(next(view({ at, held: {}, bank: { 'Vial of water': 500, 'Law rune': 9 } }))).toBe('walk-from-west');
     });
 
     test('buys no more Vials than the way to 99 takes', () => {
         const at = { x: 2662, z: 3305 };
-        const held = { 'Law rune': 2, 'Water rune': 2, Coins: 5000 };
+        const held = { 'Law rune': 2, 'Water rune': 2, 'Air rune': 3, Coins: 5000 };
         // c6fresh1 before its first herb, which took 337
         const start = { at, held, level: 80, xp: 355_812 };
         expect(next(view({ ...start, bank: { 'Vial of water': 338 } }))).toBe('aemad');

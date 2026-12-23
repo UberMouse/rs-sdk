@@ -15,6 +15,12 @@ import { wildernessLevel } from '../lib/wilderness';
 
 const Params = z.object({
     spell: z.enum(TELEPORT_NAMES).describe('The standard-spellbook teleport, by the place it goes to.'),
+    escape: z
+        .boolean()
+        .default(false)
+        .describe(
+            'The cast is a step of the way out of a fight: a run that fails under attack at low HP goes back to the plan at once, whose next phase is the way out, rather than to the shared walk away from the fight.',
+        ),
 });
 
 type TeleportParams = z.infer<typeof Params>;
@@ -67,6 +73,7 @@ export default defineTask({
     startInCombat: () => true,
     // Casting out beats resting in place or failing in the low-HP guard with nothing to eat.
     keepGoingWithoutFood: () => true,
+    failsToPlan: params => params.escape,
 
     preflight(ctx) {
         const spell = spellOf(ctx);

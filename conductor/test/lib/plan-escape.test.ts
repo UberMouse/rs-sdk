@@ -12,6 +12,7 @@ import type { PlanRun } from '../../lib/plan/run';
 import { Ran } from '../../lib/ran';
 import { isAttacked } from '../../lib/interrupts';
 import combatTask from '../../tasks/combat';
+import teleport from '../../tasks/teleport';
 import waitTask from '../../tasks/wait';
 import { consume, walking } from '../react';
 import { type SimulatePlanOptions, simulatePlan } from '../simulate';
@@ -288,6 +289,20 @@ const heals: React = (action, state) => {
     };
 };
 
+const casts = (escape: boolean) =>
+    definePlan({
+        name: 'test-plan',
+        until: v => v.runs('work') >= 1,
+        phases: [
+            phase(
+                teleport,
+                { spell: 'falador', escape },
+                { name: 'cast', when: v => v.runs('cast') === 0, onFail: 'retry' },
+            ),
+            phase(waitTask, { ticks: 2, inFight: true }, { name: 'work' }),
+        ],
+    });
+
 describe('a phase that fails under attack below the eat line', () => {
     const start = loadFixture('troll-failed-under-fire');
     // The params of the recorded run: it failed for want of prayer points with the Troll General on the bot.
@@ -334,5 +349,20 @@ describe('a phase that fails under attack below the eat line', () => {
         ]);
         const p = r.driver.state().player!;
         expect(p.hp).toBeGreaterThanOrEqual(p.maxHp / 2);
+    });
+    // way-out's cast among the trolls: the walk away from the fight led back to the throwers
+    test('a refused cast with `escape` hands the fight to the next phase, without it the plan disengages first', async () => {
+        const held = troll.map(s =>
+            world({ ...s, inventory: [] })
+                .skill('Magic', 50)
+                .inv('Law rune', 1, { id: 563 })
+                .inv('Air rune', 3, { id: 556 })
+                .inv('Water rune', 1, { id: 555 })
+                .build(),
+        );
+        const played = async (escape: boolean) =>
+            ran(await simulatePlan(casts(escape), { timeline: held, react: walking(heals) }));
+        expect(await played(true)).toEqual(['cast', 'work']);
+        expect(await played(false)).toEqual(['cast', ESCAPE_PHASE, 'work']);
     });
 });

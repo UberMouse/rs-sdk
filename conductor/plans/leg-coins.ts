@@ -5,7 +5,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
 import { coinsMissing } from '@conductor/lib/purse';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { fareHome } from '@conductor/plans/lib/karamja';
+import { FARE_DEAD_END, fareHome } from '@conductor/plans/lib/karamja';
 import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { bankAt } from '@conductor/plans/lib/phases';
 import { knightsOnStallFood } from '@conductor/plans/lib/stall-food';
@@ -48,6 +48,7 @@ export default definePlan({
         "The coins a route's next leg lacks: from the nearest Man up to 100, from the Knights of Ardougne above",
     until: v => known(v) && coinsMissing(v) === 0,
     progress: v => `${v.coins}|${v.level('Thieving')}`,
+    deadEnds: FARE_DEAD_END,
     phases: [
         // a bank not yet seen may hold them
         phase(bank, (v: PlanView) => ({ toRead: true, depositAllExcept: v.state.inventory.map(i => i.name) }), {
@@ -59,7 +60,7 @@ export default definePlan({
             'room',
             undefined,
             { keep: ['Coins', ...TELEPORT_KIT, ...FOODS, ...STALL_FOOD] },
-            v => short(v) && v.full && v.coins === 0 && v.runs('room') === 0,
+            v => short(v) && !onKaramja(v) && v.full && v.coins === 0 && v.runs('room') === 0,
         ),
         ...fareHome(v => short(v)),
         phase(thieving, v => ({ npc: 'Man', area: nearestMan(v), food: TUTORIAL_FOOD }), {

@@ -10,8 +10,11 @@ import magic from '@conductor/routes/ironman-6-magic-smithing';
 import herblore from '@conductor/routes/ironman-7-herblore';
 import slayer from '@conductor/routes/ironman-8-slayer';
 import runecraft from '@conductor/routes/ironman-9-runecraft';
+import { withWayOut } from '@conductor/plans/lib/way-out';
 
 export default defineRoute({
     name: 'ironman',
-    legs: [start, fishing, quests, unlocks, ranged, magic, herblore, slayer, runecraft].flatMap(route => route.legs),
+    legs: [start, fishing, quests, unlocks, ranged, magic, herblore, slayer, runecraft].flatMap(route =>
+        route.legs.map(withWayOut),
+    ),
 });

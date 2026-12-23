@@ -16,15 +16,12 @@ import { FARE } from '@conductor/plans/lib/view';
 import {
     all,
     any,
-    floor,
     go,
     inBox,
     inv,
     item,
     not,
     op,
-    posX,
-    posZ,
     questSteps,
     ran,
     refit,
@@ -40,14 +37,14 @@ const ID = 'junglepotion';
 const on = started(ID);
 const notStarted = (v: PlanView) => v.quest(ID) === 'none';
 
-const underground = posZ.gt(9000);
-const surface = all(posZ.lt(6000), floor(0));
-// Karamja is south of z 3190 (Port Sarim, the mainland, is z 3200+ at x 3000+)
-const karamja = all(surface, posZ.lt(3190), posX.lt(2990));
-const portSarim = all(surface, inBox(2990, 3060, 3190, Infinity));
+// The caves under Karamja; any other dungeon is the mainland's.
+const underground = inBox(2690, 2880, 9450, 9660);
+// By its box: Yanille and Port Khazard lie as far south.
+const karamja = inBox(2720, 2990, 2870, 3189, 0);
+const portSarim = inBox(2990, 3060, 3190, 3519);
 const onDeck = inBox(2940, 2975, 3130, 3160, 1);
 /** Where a leg before this one, or a death, leaves the bot, with the quest still to do. */
-const mainland = all(surface, not(karamja), v => !v.questDone(ID));
+const mainland = all(not(karamja), not(underground), not(onDeck), v => !v.questDone(ID));
 
 // the herb of each stage, in quest order
 const HERB_NAMES = ['Snake weed', 'Ardrigal', 'Sito foil', 'Volencia moss', 'Rogues purse'];
