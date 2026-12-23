@@ -1478,6 +1478,10 @@
                 "minimum": 0,
                 "maximum": 600
             },
+            "lone": {
+                "default": false,
+                "type": "boolean"
+            },
             "prayers": {
                 "default": [],
                 "type": "array",
@@ -1495,7 +1499,15 @@
             },
             "keepPrayersOn": {
                 "default": false,
-                "type": "boolean"
+                "anyOf": [
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "type": "string",
+                        "const": "next-fight"
+                    }
+                ]
             },
             "fightBack": {
                 "default": false,
@@ -1510,6 +1522,13 @@
                 "default": "ignore",
                 "type": "string",
                 "enum": ["fail", "eat", "drop-junk", "ignore"]
+            },
+            "roomFor": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
             },
             "roomFood": {
                 "type": "integer",
@@ -3213,6 +3232,12 @@
                     },
                     "required": ["item", "count"]
                 }
+            },
+            "patience": {
+                "default": 200,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1050
             }
         },
         "required": ["npc"]

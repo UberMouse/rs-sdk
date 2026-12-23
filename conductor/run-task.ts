@@ -76,13 +76,18 @@ import {
 } from './lib/run-cli';
 import { runScreenshot, screenshotsPending, settleScreenshots } from './lib/screenshot';
 import { eatLineOf, type TaskDef, type TaskResult } from './lib/task';
-import { errMessage, fileStamp } from './lib/util';
+import { errMessage, fileStamp, totalXp } from './lib/util';
 import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
+import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
+import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
+import { restockBook, restocksPath } from './lib/restock';
+import { paceRecordPath, paceStore } from './lib/pace-record';
+import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
@@ -784,6 +789,42 @@ let keptBank: ReadonlyMap<string, number> | null = null;
 /** The bank of some process before, which may have changed since (BankRecorder.old). */
 let oldBank: ReadonlyMap<string, number> | null = null;
 
+/** Where a plan keeps what it measured of a crowded spot (lib/pace-record.ts). */
+const paceKept = (sdk: BotSDK) =>
+    paceStore({
+        path: paceRecordPath(botName),
+        server: env.server ?? '',
+        xp: () => {
+            const s = sdk.getState();
+            return s && s.skills.length > 0 ? totalXp(s) : undefined;
+        },
+        warn,
+    });
+
+/**
+ * The players at the spots far off, on a server elsewhere: conductor/tools/world-feed.ts counts them beside this process and ends when
+ * it does, whose exit closes the pipe. RS_WORLD_FEED=off runs without; RS_WORLD_FEED=<file> reads that file instead, on any server.
+ */
+const startWorldFeed = (): CrowdFeed | undefined => {
+    const given = process.env.RS_WORLD_FEED;
+    if (given === 'off') return undefined;
+    if (given) return crowdFeed({ path: given, server: env.server ?? '', withSelf: false });
+    if (isLocalServer(env.server)) return undefined;
+    try {
+        Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
+            stdin: 'pipe',
+            // stdout ends with the RESULT line
+            stdout: 'ignore',
+            stderr: 'inherit',
+        }).unref();
+    } catch (e) {
+        warn(`world feed not started: ${errMessage(e)}`);
+        return undefined;
+    }
+    return crowdFeed({ path: worldFeedPath(env.server), server: env.server, withSelf: true });
+};
+let crowds: CrowdFeed | undefined;
+
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
 
@@ -803,6 +844,8 @@ const run = await runScript(
             warn,
             ticksFromBank,
         });
+        recordShelves(sdk, { path: shelfRecordPath(botName), server: env.server ?? '', warn });
+        recordThefts(sdk, { path: theftRecordPath(botName), server: env.server ?? '', warn });
         openShopLedger({
             path: shopLedgerPath(botName),
             server: env.server ?? '',
@@ -893,6 +936,8 @@ async function runJob(sdk: BotSDK): Promise<void> {
         return;
     }
 
+    crowds = startWorldFeed();
+    sdk.onStateUpdate(s => crowds?.observe(s));
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
     try {
@@ -909,6 +954,8 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
                 file: job.plan.path,
                 runStart,
+                pace: paceKept(sdk),
+                ...(crowds && { crowds }),
                 stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1066,9 +1113,13 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
                 route: { name: r.def.name, runId: routeRunId, leg: rowName(lr) },
                 bank: lr.bank,
+                purse: lr.purse,
                 ...(lr.handover && { handover: lr.handover }),
+                ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
                 ...(loaded && { file: loaded.path }),
                 runStart,
+                pace: paceKept(sdk),
+                ...(crowds && { crowds }),
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1159,6 +1210,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             ...(args.goOn && {
                 goOn: {
                     ...(deaths && { deaths }),
+                    restocks: restockBook({ path: restocksPath(botName), warn }),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
                     reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),

@@ -14,6 +14,8 @@ export interface SlayerSpot {
     /** How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops its hits. */
     attack?: 'melee' | 'ranged' | 'magic' | 'none';
     area: { x: number; z: number; radius: number; level?: number };
+    /** The monster's spawns in `area` and the ticks one takes to come back: what other players leave of them (yield.ts `sharedTicks`). */
+    spawns?: { count: number; respawn: number };
     /** The bank to restock at, a `bank:` place id (conductor/tools/places.ts). */
     bank: BankId;
     /** Combat level the spot is fought from (the master's own floor for the task, or a margin for hazards). */
@@ -395,6 +397,20 @@ export const HARD = { take: 24, min: 7 };
 const DEEP_FOOD = { take: 24, min: 10 };
 const CRAWLER_FOOD = { take: 16, min: 5 };
 
+/** What the two Hellhound rooms of the Taverley Dungeon share (level 122, melee, single combat). */
+const HELLHOUNDS = {
+    key: 'hellhounds',
+    target: 'Hellhound',
+    bank: 'falador-west-bank',
+    minCombat: 90,
+    food: HARD,
+    item: DUSTY_KEY,
+    way: BLUE_DRAGONS_WAY,
+    gap: 50,
+    respawn: 60,
+    via: FALADOR_VIA,
+} satisfies Omit<SlayerSpot, 'area'>;
+
 /**
  * What Vannaka hands out that the bot can fight with the catalog as it is (no head or hand gear, no use-item
  * finisher, no Slayer level), at combat 60 to 90. Weights and amounts: skill_slayer/configs/slayer_master_tasks.dbrow.
@@ -446,6 +462,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         kind: 'adult blue dragons',
         target: 'Blue dragon',
         area: { x: 2900, z: 9800, radius: 10 },
+        spawns: { count: 3, respawn: 60 },
         bank: 'falador-west-bank',
         minCombat: 110,
         food: HARD,
@@ -461,6 +478,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         key: 'blue dragons',
         target: 'Baby blue dragon',
         area: { x: 2898, z: 9766, radius: 13 },
+        spawns: { count: 3, respawn: 60 },
         bank: 'falador-west-bank',
         minCombat: 65,
         food: MEDIUM,
@@ -471,17 +489,20 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         via: FALADOR_VIA,
     },
     {
-        key: 'hellhounds',
-        target: 'Hellhound',
-        area: { x: 2859, z: 9845, radius: 19 },
-        bank: 'falador-west-bank',
-        minCombat: 90,
-        food: HARD,
-        item: DUSTY_KEY,
-        way: BLUE_DRAGONS_WAY,
-        gap: 50,
-        respawn: 60,
-        via: FALADOR_VIA,
+        ...HELLHOUNDS,
+        // The north room: its eight spawns with their wander, and none of the south room's.
+        area: { x: 2859, z: 9845, radius: 14 },
+        spawns: { count: 8, respawn: 178 },
+    },
+    // The south room, some 30 tiles on: five spawns (wiki/npcs/hellhound.md), taken once other players hold the first (`bestSpot`). It pays
+    // the same: 55 kills in 3,797 ticks from Falador, against 3,604 and 3,788 in the north (one task there, 2026-12-23).
+    {
+        ...HELLHOUNDS,
+        area: { x: 2870, z: 9824, radius: 10 },
+        spawns: { count: 5, respawn: 178 },
+        // Poison spiders (level 64, they hunt any player beside them) wander in from the south: Protect from Melee stops their hits, not
+        // the poison (npc_combat_melee.rs2 poisons on a landed roll, whatever the prayer took off it).
+        poisons: true,
     },
 ];
 
@@ -525,6 +546,7 @@ export const TOWER_SPOTS: SlayerSpot[] = [
         key: 'crawling hands',
         target: 'Crawling Hand',
         area: { x: 3420, z: 3556, radius: 18 },
+        spawns: { count: 18, respawn: 30 },
         bank: 'canifis-bank',
         minCombat: 30,
         food: EASY,
@@ -598,11 +620,18 @@ const TOWER_TOP_VIA: Via = {
     pending: v => !v.within({ x: 3430, z: 3556, radius: 45, level: 2 }),
     wear: NOSE_PEG.item,
 };
-const towerTop = (key: string, target: string, slayer: number, area: { x: number; z: number; radius: number }) => ({
+const towerTop = (
+    key: string,
+    target: string,
+    slayer: number,
+    area: { x: number; z: number; radius: number },
+    count: number,
+) => ({
     key,
     target,
     slayer,
     area: { ...area, level: 2 },
+    spawns: { count, respawn: 30 },
     bank: 'canifis-bank' as const,
     minCombat: TOWER_TOP_COMBAT,
     food: HARD,
@@ -614,8 +643,8 @@ const towerTop = (key: string, target: string, slayer: number, area: { x: number
     via: TOWER_TOP_VIA,
 });
 export const TOWER_TOP_SPOTS: SlayerSpot[] = [
-    towerTop('abyssal demons', 'Abyssal demon', 85, { x: 3419, z: 3566, radius: 14 }),
-    towerTop('nechryael', 'Nechryael', 80, { x: 3440, z: 3566, radius: 12 }),
+    towerTop('abyssal demons', 'Abyssal demon', 85, { x: 3419, z: 3566, radius: 14 }, 6),
+    towerTop('nechryael', 'Nechryael', 80, { x: 3440, z: 3566, radius: 12 }, 5),
 ];
 
 /** Canifis, east of the Tower: its barrier is the same, the town is on the ground floor and walked to from the east side. */
@@ -672,6 +701,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'rockslugs',
         target: 'Rockslug',
         area: { x: 2799, z: 10018, radius: 12 },
+        spawns: { count: 7, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 30,
@@ -684,6 +714,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'cockatrice',
         target: 'Cockatrice',
         area: { x: 2792, z: 10034, radius: 14 },
+        spawns: { count: 7, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 45,
@@ -695,6 +726,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'pyrefiends',
         target: 'Pyrefiend',
         area: { x: 2761, z: 10005, radius: 15 },
+        spawns: { count: 13, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 45,
@@ -705,6 +737,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'basilisks',
         target: 'Basilisk',
         area: { x: 2742, z: 10009, radius: 17 },
+        spawns: { count: 8, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 65,
@@ -717,6 +750,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'jellies',
         target: 'Jelly',
         area: { x: 2704, z: 10027, radius: 12 },
+        spawns: { count: 10, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 70,
@@ -742,6 +776,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         key: 'kurask',
         target: 'Kurask',
         area: { x: 2698, z: 9997, radius: 11 },
+        spawns: { count: 5, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 90,
@@ -767,6 +802,7 @@ export const KARAMJA_SPOTS: SlayerSpot[] = [
         key: 'lesser demons',
         target: 'Lesser demon',
         area: { x: 2837, z: 9560, radius: 12 },
+        spawns: { count: 6, respawn: 60 },
         bank: 'draynor-bank',
         minCombat: LESSER_DEMON_COMBAT,
         food: { take: 20, min: 8 },
@@ -805,6 +841,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         poisons: true,
         // The wiki's spawn box x 2781-2795, z 9992-10000 (8 spawns) and its wander.
         area: { x: 2788, z: 9996, radius: 18 },
+        spawns: { count: 8, respawn: 30 },
         bank: SEERS,
         via: FREMENNIK_VIA,
         minCombat: 40,
@@ -817,6 +854,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         key: 'black demons',
         target: 'Black Demon',
         area: { x: 2861, z: 9775, radius: 14 },
+        spawns: { count: 4, respawn: 60 },
         bank: 'falador-west-bank',
         minCombat: BLACK_DEMON_COMBAT,
         food: DEEP_FOOD,
@@ -936,6 +974,7 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         key: 'fire giants',
         target: 'Fire giant',
         area: { x: 2661, z: 9490, radius: 18 },
+        spawns: { count: 5, respawn: 60 },
         // The southern three, which feed a lone bot (60 ticks to respawn, about 65 to a kill): a wild dog stands between the other two.
         prefer: { x: 2660, z: 9481, radius: 9 },
         bank: 'ardougne-south-bank',
@@ -950,6 +989,7 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         key: 'greater demons',
         target: 'Greater demon',
         area: { x: 2637, z: 9490, radius: 24, level: 2 },
+        spawns: { count: 7, respawn: 30 },
         bank: 'ardougne-south-bank',
         minCombat: 100,
         food: HARD,
@@ -964,6 +1004,7 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         key: 'bronze dragons',
         target: 'Bronze dragon',
         area: { x: 2735, z: 9487, radius: 14 },
+        spawns: { count: 3, respawn: 60 },
         bank: 'ardougne-south-bank',
         minCombat: 100,
         food: HARD,
@@ -1164,6 +1205,19 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
  */
 export const UNFIGHTABLE_KINDS: Readonly<Record<string, string>> = {};
 
+/** The spots whose players the world feed counts (lib/crowd-feed.ts): those a crowd there can be judged at before the walk. */
+export const SLAYER_CROWD_AREAS = [
+    ...VANNAKA_SPOTS,
+    ...CHAELDAR_SPOTS,
+    ...TOWER_TOP_SPOTS,
+    ...TOWER_SPOTS,
+    ...FREMENNIK_SPOTS,
+    ...KARAMJA_SPOTS,
+    ...BRIMHAVEN_SPOTS,
+]
+    .filter(s => s.spawns)
+    .map(s => s.area);
+
 /** The task kinds Turael hands out: he rerolls only a task that is not one of these (slayer_task.rs2 has_turael_task). */
 export const TURAEL_KINDS: readonly string[] = [
     'monkeys',
@@ -1260,6 +1314,11 @@ export const HERBLORE_LOOT: readonly string[] = [
     'Snape grass',
     'Eye of newt',
 ];
+/**
+ * The drops a full pack eats a fish for: Herblore's, the horn dust of the cures and the talisman of the Nature altar. Not the runes and
+ * coins: c6fresh1 maxed with thousands left (`SPARE_LOOT_KINDS`), and one Chaos rune cost a fish at the Fire giants (2026-12-23).
+ */
+export const ROOM_LOOT: string[] = [...HERBLORE_LOOT, 'Unicorn horn dust', 'Nature talisman'];
 /**
  * Kinds that drop only coins and runes the route has no later use for (test/routes-ironman-ledger.test.ts counts on none of the
  * block's; c6fresh1 maxed with 48,525 coins and 4,907 Fire runes left): taken as `lootNear`, so no kill is waited out for them.

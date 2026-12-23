@@ -40,12 +40,15 @@ Taken from what the user had to point out on the conductor4 run.
 | Promise audit (12-23) | Each tick saving landed since 12-21 against later recordings and fresh-account legs | Per-op promises held where a later run exists; grind estimates sum right (-1%), quest legs +21%, mostly failed runs; most perf commits had no later fresh-account leg | after each fresh run |
 | Stale plays (12-23) | Plans committed after the fresh account last played them | 15 of 37 at 14:10Z on 12-22 | while a fresh run exists |
 | Leftover processes (12-23) | Background commands of subagents still writing after their report (805 reported agents) | 18 of 204 that used them; 16 of 22 commands are idle wait loops, one CPU hog (6-shard scan, 35 min); `pgrep -f verify` waits ran 43 min to 8 h | if slot waits grow |
+| Real-server premortem (12-23) | What voids, charges or stops a 400 ms run among players | Another player's loot and overstocked shelves void an Iron Man; ticks stood logged in are charged, logged out is free | before each real run, after each upstream sync |
+| Server-branch walk (12-23) | Each op's trigger script for branches others or an earlier act set, joined to who stands there | Abyssal demons: 36 players on 6 spawns; a Baker opened after a theft; another's Tree Spirit | per new plan, before each real run |
+| Drop ledger (12-23) | What each kill dropped against what was taken (`[loot-skip]`, buries) | 137 Babydragon bones left with a full pack, ~3,300 ticks | after every Slayer block |
+| `%action_delay` census (12-23) | Every setter in `server/content`, for tick manipulation | None beats essence's 3 ticks or the temple's 4 | when upstream content changes |
 
 ## Untried
 
 | Angle | Question, data, hit | Likely prize |
 |---|---|---|
-| Tick manipulation trial | Does a needle-on-leather (+2) or an eat, then the resource click, roll early? One worker, harpoon then yew | large: every fish, log, ore, essence |
 | Rival's splits | What per-skill rates does a 38 h run imply; which skill are we furthest from | large: says where to look |
 | Luck budget | P90, not mean, of drop-gated steps (talismans, keys, seeds) in the runs | failures, hours of tail |
 | Stops per 10k ticks | Unattended stops per route-length and the cost of each recovery (reliability engineering) | 42k overhead |
@@ -54,12 +57,11 @@ Taken from what the user had to point out on the conductor4 run.
 | Never-run code | Task params and branches no recording ever took | code to delete, latent failures |
 | Counterfactual replay | `replay.ts` with a changed rule over old recordings: ticks where it decides otherwise | medium |
 | Order constraints | Which route orderings the server scripts really require | medium |
-| Real-server premortem | 400 ms, lag, other players, shared shop stock: what breaks | failures |
 | Agent economy | Tokens per tick saved, by dispatch type | tokens |
 | Hand-off loss | What a brief or report dropped that the next agent had to find again | waste |
 | Refused clicks without a message | UNSET_MAP_FLAG / `opRejectedCount` streaks, same method as the server's complaints | unknown |
 | Route ledger | Simulate parts 1-9 as supply and demand from measured use; where does a balance go negative or end in surplus | medium, and catches stalls |
 | Errand adjacency | For each buy or gather, which earlier leg passes within 100 tiles of the source (the bread case) | small to medium |
-| Constant audit | Every numeric target in plans and routes (coins, fish, runes) against the recorded use it was meant to cover | medium |
 | Quest-leg anatomy | For each quest leg over estimate, split ticks into walking, fighting, dialog and failed runs | medium: quest legs are +21% |
 | Unused params | Task params that save ticks (`tick3`, `carry`, `takeDrop`, `flick`) against the plan phases that could pass them and do not | medium |
+| Refusal drill | Replay each leg with the server answering "no" once per op (sold out, busy, taken): which phase comes next | stops and loops |

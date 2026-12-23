@@ -3,7 +3,7 @@
 // (plans/khazard-platebodies.ts).
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute } from '@conductor/lib/route';
+import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { FIRST_VISIT, FIRST_VISIT_MUST } from '@conductor/plans/guild-runes-ironman';
@@ -16,6 +16,11 @@ import { exact } from '@conductor/lib/intents';
 
 const PICK = exact('Rune pickaxe', 'the best sold, bought here');
 const PICK_PRICE = 32_000;
+/**
+ * Law runes part 7 begins with once the waits for more are used up, no more than they bring from a bare shelf: some 13
+ * goutweed trips. What it then lacks of Herblore part 9 makes, with a Guild visit of its own.
+ */
+const LEAST_LAWS = 40;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
 const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;
 const hasPick = (v: PlanView) => owned(v, PICK) + v.worn(PICK) > 0;
@@ -34,12 +39,10 @@ export default defineRoute({
                 npc: 'Nurmof',
                 at: { x: 2998, z: 9844 },
                 buy: [{ item: PICK, count: 1, maxUnitPrice: PICK_PRICE }],
+                // the only one, back in 700 ticks
+                patience: 1_050,
             },
             coins: PICK_PRICE,
-            requires: {
-                [`${PICK_PRICE} coins for the Rune pickaxe`]: v =>
-                    done(v) || owned(v, PICK) + v.worn(PICK) > 0 || owned(v, 'Coins') >= PICK_PRICE,
-            },
             prep: [
                 {
                     // a run that ends underground (prayer's dungeon) is left fighting nothing on the way up
@@ -49,6 +52,7 @@ export default defineRoute({
                     until: v => done(v) || v.z < 6400 || owned(v, PICK) + v.worn(PICK) > 0,
                     maxTicks: 2_000,
                 },
+                COINS_PREP,
                 {
                     // out of Morytania, when no glass took it to Port Sarim: the nearest bank there, Canifis, is the wrong way
                     name: 'to-varrock',
@@ -95,13 +99,15 @@ export default defineRoute({
             until: v => over(v) || runesMet(v, FIRST_VISIT),
             // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. The Law and
             // Fire runes are part 7's teleports, which nothing else buys.
-            enough: v => owned(v, 'Law rune') >= GUILD_LAWS - 20 && owned(v, 'Fire rune') >= 100,
+            enough: v => owned(v, 'Law rune') >= LEAST_LAWS && owned(v, 'Fire rune') >= 100,
+            waitFor: v => owned(v, 'Law rune') >= GUILD_LAWS - 20,
             maxTicks: 2_000,
         },
         {
             // the platebodies are alched on the run back to the rocks
             name: 'magic-smithing-99',
             plan: 'khazard-platebodies',
+            spends: 2_010, // a staff and a Hammer, when gone
             spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
             deadEnds: ['no-natures'],

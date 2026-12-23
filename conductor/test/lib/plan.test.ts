@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { ShelfLack } from '../../lib/restock';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -329,6 +330,36 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
             };
         },
     };
+};
+
+/** The patience each run of a purchase at a bare shelf was given, by a plan that asks for 1,050 ticks and tries it three times. */
+const patiences = async (more: Partial<PlanDef>, waitsOut?: true) => {
+    const seen: unknown[] = [];
+    const line = { shop: 'Bob', item: 'Hammer', short: 1, each: 500 };
+    const counter = defineTask({
+        name: 'shop',
+        description: 'plan test shop',
+        params: z.object({ patience: z.number().default(100) }),
+        diagnostics: () => ({ diagnostics: { soldOut: [line] } }),
+        steps: [{ name: 'buy', when: () => true, run: ctx => (seen.push(ctx.params.patience), { fail: 'out' }) }],
+    });
+    const def = definePlan({
+        name: 'test-plan',
+        phases: [phase(counter, { patience: 1_050 }, { onFail: 'retry', maxFails: 3 })],
+        ...more,
+    });
+    await sim(def, waitsOut && { waitsOut });
+    return seen;
+};
+
+/** What a plan that ends on `task`, or on what comes `after`, says was sold out. */
+const soldOutAfter = async (
+    task: Phase['task'],
+    more: PhaseOptions,
+    after: Phase[] = [],
+): Promise<Pick<PlanResult, 'soldOut' | 'atCounter'>> => {
+    const { result } = await sim(plan([phase(task, {}, { name: 'shop', ...more }), ...after], NEVER));
+    return { soldOut: result.soldOut, atCounter: result.atCounter };
 };
 
 describe('phase and definePlan', () => {
@@ -955,6 +986,17 @@ describe('requires', () => {
         expect(threw.result.code).toBeUndefined();
     });
 
+    test('one that fails where a dead end of the plan holds names that end, for the route to go on after', async () => {
+        const def = needs({ 'woodcutting 5+': v => v.level('Woodcutting') >= 5 });
+        const ends = { 'too low': (v: PlanView) => v.level('Woodcutting') < 5, other: () => true };
+        expect((await sim({ ...def, deadEnds: ends })).result).toMatchObject({
+            status: 'failed',
+            code: 'plan-requires',
+            deadEnd: 'too low',
+        });
+        expect((await sim({ ...def, deadEnds: { other: () => false } })).result.deadEnd).toBeUndefined();
+    });
+
     test('requirements are checked before every phase choice', async () => {
         const r = await sim(needs({ 'fewer than 2 trains': v => v.runs('train') < 2 }, v => v.runs('train') >= 3));
         expect(selected(r)).toEqual(['train', 'train']);
@@ -1352,29 +1394,28 @@ describe('onFail', () => {
             expect(rails().waitsForLone(run(0, 60, { after: 'b' }))).toBe(false);
         });
 
-        test('hits that never come to a real gain do not start the wait again for ever, nor does another phase', async () => {
+        test('the wait has a total, which hits and other phases do not start again but progress does', async () => {
             const p = phase(train, {}, { lone: true });
-            const rails = new Rails(plan([p]), {}, BASE.build());
-            let end: unknown = true;
-            let tick = 0;
-            for (let xp = 0; end === true && tick < 20_000; tick += 100, xp += 4)
-                end = rails.waitsForLone({
-                    phase: p,
-                    result: {
-                        status: 'failed',
-                        reason: `gone${OTHERS_THERE}`,
-                        xpGained: { Woodcutting: 4 },
-                    } as unknown as TaskResult,
-                    decision: 'retry',
-                    phaseUntil: false,
-                    before: RIVAL.skill('Woodcutting', 60, xp).tick(tick).build(),
-                    now: RIVAL.skill('Woodcutting', 60, xp + 4)
-                        .tick(tick + 100)
-                        .build(),
-                    progress: { before: 'a', after: 'a' },
-                });
-            expect(end).toMatchObject({ status: 'failed', code: 'repeat-fail' });
-            expect(tick).toBe(LONE_TOTAL_TICKS);
+            const lost = { status: 'failed', reason: `gone${OTHERS_THERE}`, xpGained: {} } as unknown as TaskResult;
+            /** The tick a wait of 100-tick runs ends at, each with `xp`; `stage` is the plan's progress at a tick. */
+            const endsAt = (xp: number, stage: (tick: number) => string) => {
+                const rails = new Rails(plan([p]), {}, BASE.build());
+                const at = (tick: number) =>
+                    RIVAL.skill('Woodcutting', 60, (tick / 100) * xp)
+                        .tick(tick)
+                        .build();
+                for (let tick = 0; tick < 20_000; tick += 100) {
+                    const progress = { before: stage(tick), after: stage(tick) };
+                    const run = { phase: p, result: lost, decision: 'retry' as const, phaseUntil: false, progress };
+                    if (rails.waitsForLone({ ...run, before: at(tick), now: at(tick + 100) }) !== true)
+                        return tick + 100;
+                }
+                return null;
+            };
+            for (const xp of [4, 400, 9000]) expect(endsAt(xp, () => 'a')).toBe(LONE_TOTAL_TICKS);
+            // A new stage every 1,000 ticks, come to between two of these runs.
+            expect(endsAt(4, tick => `stage ${Math.floor(tick / 1000)}`)).toBeNull();
+            expect(endsAt(4, tick => (tick < 2000 ? 'a' : 'b'))).toBe(2000 + LONE_TOTAL_TICKS);
 
             const r = await sim(
                 plan([
@@ -1841,6 +1882,57 @@ describe('rails', () => {
             reason: `${NOTHING}: a, b done (try: nothing to do); plan until not met`,
         });
         expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-idle');
+    });
+
+    test('a purchase that went short waits at the counter once a plan run, whatever its retries', async () => {
+        expect(await patiences({})).toEqual([1_050, 0, 0]);
+        expect(await patiences({}, true)).toEqual([100, 0, 0]);
+        expect(await patiences({ mayLogOut: () => false }, true)).toEqual([1_050, 1_050, 1_050]);
+    });
+
+    test('what a shelf was out of is told where the plan ended for want of it, and gone once it came', async () => {
+        const line = { shop: 'Bob', item: 'Hammer', short: 1, each: 500 };
+        /** Fails, the shelf empty but on its runs from `from` on. */
+        const shopping = (from = Infinity, more: Partial<ShelfLack> = {}) => {
+            let runs = 0;
+            return defineTask({
+                name: 'shopping',
+                description: 'plan test shop',
+                params: z.object({}),
+                diagnostics: () => (runs < from ? { diagnostics: { soldOut: [{ ...line, ...more }] } } : {}),
+                steps: [
+                    {
+                        name: 'shop',
+                        when: () => true,
+                        run: () => (++runs < from ? { fail: 'sold out' } : { done: 'bought' }),
+                    },
+                ],
+            });
+        };
+        const once: PhaseOptions = { when: v => v.runs('shop') < 2 };
+        expect(await soldOutAfter(shopping(), {})).toEqual({ soldOut: [line], atCounter: true });
+        expect(
+            await soldOutAfter(shopping(), { ...once, onFail: 'continue' }, [phase(noop, {}, { name: 'n' })]),
+        ).toMatchObject({ soldOut: [line] });
+        expect(await soldOutAfter(shopping(2), { ...once, onFail: 'retry' })).toEqual({});
+        // a line that could be done without is what a plan ends for under a dead end's name, or at that counter alone
+        const spare = shopping(Infinity, { optional: true });
+        const later: [PhaseOptions, Phase[]] = [
+            { when: v => v.runs('shop') < 1, onFail: 'continue' },
+            [phase(noop, {}, { name: 'n' })],
+        ];
+        expect(await soldOutAfter(spare, ...later)).toEqual({});
+        expect((await soldOutAfter(shopping(), ...later)).soldOut).toHaveLength(1);
+        expect((await soldOutAfter(spare, {})).soldOut).toHaveLength(1);
+        const named = { ...plan([phase(spare, {}, { name: 'shop', ...later[0] }), ...later[1]], NEVER) };
+        const dead = await sim({ ...named, deadEnds: { short: () => true } });
+        expect(dead.result.soldOut).toHaveLength(1);
+        // nor is a bot logged out where that loses something
+        const kept = await sim({ ...plan([phase(shopping(), {}, { name: 'shop' })], NEVER), mayLogOut: () => false });
+        expect(kept.result.soldOut).toBeUndefined();
+        // another phase's failure is not for want of it
+        const other = phase(failing('x'), {}, { name: 'x' });
+        expect(await soldOutAfter(shopping(), { ...once, onFail: 'continue' }, [other])).toEqual({});
     });
 
     test('a dead end names the end, also when an idle run failed; the until goes before it', async () => {

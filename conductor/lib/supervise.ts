@@ -6,12 +6,13 @@
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
 import type { Death } from './deaths';
+import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
 import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
     status: string;
-    stop: { kind: string; leg: string | null; reason: string; code?: string };
+    stop: { kind: string; leg: string | null; reason: string; code?: string; waitMs?: number };
 }
 
 export interface RunEnd {
@@ -45,7 +46,7 @@ export interface SuperviseDeps {
     client(): 'running' | 'gone' | 'none';
     /**
      * Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect,
-     * LoginRefused when the server said no.
+     * LoginRefused unless the server could not even be asked.
      */
     startClient(): Promise<void>;
     /** Gets the bot safe and logs it out (tools/lib/logout.ts); false, or a throw, when it is still in the world. */
@@ -81,8 +82,45 @@ export const UNANSWERED_BACKOFF_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_00
 export const LINE_DOWN_WAIT_MS = 5_000;
 export const lineDownWait = (downMs: number): number =>
     downMs < 60_000 ? LINE_DOWN_WAIT_MS : downMs < 10 * 60_000 ? Math.min(30_000, downMs / 6) : 60_000;
-/** The server answered a login and refused it (SuperviseDeps.startClient): those keep the whole of BACKOFF_MS. */
-export class LoginRefused extends Error {}
+/** A login the server was asked for and that did not hold: refused with `code`, or cut off (null). */
+export class LoginRefused extends Error {
+    constructor(
+        message: string,
+        readonly code: number | null = null,
+    ) {
+        super(message);
+    }
+}
+/**
+ * The login codes no new try mends (server/engine World.ts `onLoginMessage` and `onClientData`): 3, a wrong name or password;
+ * 4, an account that is banned (`banned_until` lies ahead); 18, an account that is locked, which our engine never sends but the
+ * client's table has.
+ */
+export const REFUSED_FOR_GOOD: readonly number[] = [3, 4, 18];
+/** The longest wait between logins that do not hold. */
+const LOGIN_REST_MS = 10 * 60_000;
+/**
+ * How long at least after the codes that ask for fewer logins: 9, a login limit, which our engine has a code for and never sends;
+ * 16, too many tries from this address, counts that live on for a minute and for 15 s, but also the answer while a login of this
+ * name is still being handled, where the bot may stand in a fight.
+ *
+ * Every other code waits by the count of LOGIN_WAIT_MS alone, as each can pass: 5, the last session is still logging out, or was
+ * taken over a moment ago; 6, another revision; 7, the world is full; 8, no login server; 11, a login server that asks for another
+ * try, but a ban of this address too; 13, a save that does not load.
+ */
+export const LEAST_WAIT_MS: Readonly<Record<number, number>> = { 9: LOGIN_REST_MS, 16: 75_000 };
+/**
+ * The wait before the next login, by the logins in a row that did not hold, the last one kept: a dropped line is picked up at
+ * once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one.
+ */
+export const LOGIN_WAIT_MS = [0, 0, 5_000, 60_000, 5 * 60_000, LOGIN_REST_MS] as const;
+/** A login that lasted less than this did not hold. */
+const LOGIN_SHORT_MS = 60_000;
+/** One that lasted this long clears the count. One between the two counts too, but leaves no more than a wait of a minute. */
+const LOGIN_HELD_MS = 10 * 60_000;
+const LOGIN_MIDDLING = 3;
+/** After a refusal nothing is tried at once. */
+const REFUSED_WAIT_MS = 5_000;
 /** A run this long got somewhere, though no leg ended in it. */
 const PRODUCTIVE_MS = 5 * 60_000;
 /** A route with nothing left to play is started again after this long even with no code changed. */
@@ -117,8 +155,8 @@ const stuck = (why: string): string => `could not log the bot out, its playtime 
 const backoff = (tries: number): number => BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)]!;
 
 /**
- * Runs the bot until its route is complete or has reached its own `--until`, it has ended for good (ENDS_FOR_GOOD), or
- * the supervisor is stopped.
+ * Runs the bot until its route is complete or has reached its own `--until`, it has ended for good (ENDS_FOR_GOOD,
+ * REFUSED_FOR_GOOD), or the supervisor is stopped.
  */
 export async function supervise(
     d: SuperviseDeps,
@@ -130,8 +168,10 @@ export async function supervise(
         const end = d.now() + ms;
         while (d.now() < end && !d.stopped() && !early()) await d.sleep(Math.min(poll, end - d.now()));
     };
+    /** When the client was last seen well. */
+    let wellAt = 0;
     /** Why the client cannot be driven now, or null. A gateway that does not answer says nothing against it. */
-    const clientTrouble = async (): Promise<string | null> => {
+    const lookAtClient = async (): Promise<string | null> => {
         const mine = d.client();
         const s = await d.status();
         // another client than the one that exited may have the bot: then its states are fresh
@@ -143,17 +183,58 @@ export async function supervise(
             return `no state from the client for ${Math.round(s.stateAge / 1000)}s`;
         return null;
     };
+    const clientTrouble = async (): Promise<string | null> => {
+        const why = await lookAtClient();
+        if (!why) wellAt = d.now();
+        return why;
+    };
     /** This supervisor has started a client: one that runs as ours has the settings any new one would. */
     let startedHere = false;
-    const ensureClient = async () => {
+    // Every login goes through `logIn`, and none before `nextLogin`: whatever ended the last one.
+    /** The logins in a row that did not hold. */
+    let shortLogins = 0;
+    let loginAt: number | null = null;
+    let nextLogin = 0;
+    const holdLogins = (atLeast: number) => {
+        const wait = LOGIN_WAIT_MS[Math.min(shortLogins, LOGIN_WAIT_MS.length - 1)]!;
+        nextLogin = Math.max(nextLogin, d.now() + Math.max(wait, atLeast));
+    };
+    /** The login that is on, if this supervisor made it, is over: the next one waits by how long it lasted. */
+    const loginOver = () => {
+        if (loginAt === null) return;
+        const lasted = wellAt - loginAt;
+        loginAt = null;
+        if (lasted >= LOGIN_HELD_MS) shortLogins = 0;
+        else if (lasted < LOGIN_SHORT_MS) shortLogins++;
+        else shortLogins = Math.min(shortLogins + 1, LOGIN_MIDDLING);
+        holdLogins(0);
+    };
+    /** `startClient`, counted. */
+    const logIn = async () => {
+        loginOver();
+        try {
+            await d.startClient();
+            loginAt = wellAt = d.now();
+        } catch (e) {
+            if (e instanceof LoginRefused) {
+                shortLogins++;
+                holdLogins(LEAST_WAIT_MS[e.code ?? -1] ?? REFUSED_WAIT_MS);
+            }
+            throw e;
+        }
+    };
+    /** The reason when the server refuses the account for good, else null once the client can be driven. */
+    const ensureClient = async (): Promise<string | null> => {
         let said = false;
         let saidAt: number | null = null;
-        /** Logins refused in a row. */
-        let refused = 0;
         const downAt = d.now();
-        for (let tries = 0; !d.stopped(); tries++) {
+        /** A route-reload ends the wait for a login, once: its file stays until a route starts. */
+        let hurried = false;
+        /** The tries at a server that could not be asked. */
+        let unasked = 0;
+        for (let tries = 0; !d.stopped();) {
             const why = await clientTrouble();
-            if (!why) return;
+            if (!why) return null;
             // a second login would push off a client that is not ours to stop
             if (d.client() === 'none' && (await d.status())?.inGame) {
                 if (!said) d.ping(`${why}, and it was not started here: waiting for it`);
@@ -161,23 +242,47 @@ export async function supervise(
                 await pause(5 * poll);
                 continue;
             }
-            await pause(refused > 0 ? backoff(refused) : Math.min(backoff(tries), lineDownWait(d.now() - downAt)));
-            if (d.stopped()) return;
+            loginOver();
+            const rest = nextLogin - d.now();
+            if (rest > 0) {
+                if (shortLogins > 0 && rest > REFUSED_WAIT_MS)
+                    d.log(`${shortLogins} logins in a row did not hold: the next in ${Math.round(rest / 1000)}s`);
+                const asked = () => !hurried && d.codeChanged(Number.POSITIVE_INFINITY);
+                await pause(rest, asked);
+                if (d.now() < nextLogin && asked()) {
+                    hurried = true;
+                    nextLogin = d.now();
+                }
+                // looked at again: someone may have the bot by now
+                continue;
+            }
             d.log(`starting a client: ${why}`);
+            tries++;
             try {
-                await d.startClient();
+                await logIn();
                 d.log('client connected');
                 startedHere = true;
-                return;
+                return null;
             } catch (e) {
-                refused = e instanceof LoginRefused ? refused + 1 : 0;
-                const line = `the client does not start (try ${tries + 1}): ${e instanceof Error ? e.message : String(e)}`;
+                const text = e instanceof Error ? e.message : String(e);
+                if (e instanceof LoginRefused) {
+                    if (REFUSED_FOR_GOOD.includes(e.code ?? -1)) return text;
+                    unasked = 0;
+                } else {
+                    unasked++;
+                    nextLogin = Math.max(
+                        nextLogin,
+                        d.now() + Math.min(backoff(unasked), lineDownWait(d.now() - downAt)),
+                    );
+                }
+                const line = `the client does not start (try ${tries}): ${text}`;
                 if (saidAt === null || d.now() - saidAt >= SAY_AGAIN_MS) {
                     saidAt = d.now();
                     d.ping(line);
                 } else d.log(line);
             }
         }
+        return null;
     };
     /** Waits until no one else drives the bot: a controller is never pushed off. */
     const freeLease = async () => {
@@ -211,6 +316,7 @@ export async function supervise(
             return e instanceof Error ? e.message : String(e);
         }
         d.log('the bot is out of the world');
+        loginOver();
         return null;
     };
     /** `tryLogOut`, and once more with a new client where ours hangs: a hung one cannot press the button. */
@@ -220,9 +326,11 @@ export async function supervise(
         const s = await d.status();
         // hung: in the game by the server's word, and saying nothing
         if (!s?.inGame || s.controllers > 0 || (s.stateAge ?? 0) <= o.hangMs) return why;
+        loginOver();
+        if (d.now() < nextLogin) return why;
         d.log('the client hangs: starting another to log out with');
         try {
-            await d.startClient();
+            await logIn();
         } catch (e) {
             d.log(`the client does not start: ${e instanceof Error ? e.message : String(e)}`);
             return why;
@@ -260,7 +368,11 @@ export async function supervise(
     let lastEnd = '';
     let repeats = 0;
     while (!d.stopped()) {
-        await ensureClient();
+        const refused = await ensureClient();
+        if (refused !== null) {
+            d.ping(`stopped for good (${refused})`);
+            return over('for-good');
+        }
         await freeLease();
         if (d.stopped()) break;
         const startedAt = d.now();
@@ -309,6 +421,19 @@ export async function supervise(
         if (kind === 'cap' && !trouble) {
             d.ping(`route stopped at its --until (${reason})`);
             return over('until');
+        }
+        // no failure of any kind, and the route has counted it
+        // though it took long to end: logged out by itself, its client looks like one in trouble
+        if (result?.stop.code === RESTOCK_CODE) {
+            const ms = Math.min(RESTOCK_MAX_MS, Math.max(RESTOCK_MIN_MS, result.stop.waitMs ?? 0));
+            const from = d.now();
+            d.ping(`waiting ${Math.round(ms / 60_000)} minutes for a shelf (${reason})`);
+            // out on purpose, and for longer than any pause between logins: no short login, but a good one still counts
+            if (loginAt !== null && wellAt - loginAt >= LOGIN_HELD_MS) shortLogins = 0;
+            loginAt = null;
+            // changed code does not bring the next login closer than any
+            await waitOut(ms, () => d.now() - from >= RESTOCK_MIN_MS && d.codeChanged(startedAt));
+            continue;
         }
         futile = legsDone > 0 || d.now() - startedAt >= PRODUCTIVE_MS ? 0 : futile + 1;
         if (kind === 'reload') {

@@ -1,9 +1,10 @@
 // What the real route does after a death that takes a thing an earlier leg fetches (lib/route.ts playOn).
 import { beforeAll, expect, test } from 'bun:test';
 import { memoryDeaths } from '../lib/deaths';
+import { gains } from '../lib/route-needs';
 import type { PlanResult } from '../lib/plan';
 import type { RouteDef } from '../lib/route';
-import { type LegRun, runRoute } from '../lib/route';
+import { type LegRun, routeView, runRoute } from '../lib/route';
 import { type LegPlan, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { world } from './world';
 
@@ -122,4 +123,15 @@ test.each(CASES)('a death that takes the %s in %s is followed by %s', async (ite
     expect(ran.slice(at + 1)).toContain(fetches);
     expect(ran.slice(ran.indexOf(fetches, at))).toContain(diesIn);
     expect(result.stop.code).not.toBe('deaths');
+});
+
+test("Hitpoints XP, as the Jailer's on the way to a new Dusty key, is no gain of the scale trips' leg", () => {
+    const leg = route.legs.find(l => l.name === 'herblore-to-slayer')!;
+    const at = (hitpoints: number, herblore: number) =>
+        gains(
+            leg,
+            routeView(world().skill('Hitpoints', 88, hitpoints).skill('Herblore', 84, herblore).build(), new Map()),
+        );
+    expect(at(463_995, 379_467)).toBe(at(461_380, 379_467));
+    expect(at(463_995, 379_500)).not.toBe(at(463_995, 379_467));
 });

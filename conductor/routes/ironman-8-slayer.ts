@@ -25,11 +25,11 @@ import {
     forRunecraft,
     forSlayer,
     KEPT_AT_SLAYER_1,
-    LAWS_BEFORE_KILLS,
     owned,
     ROPES,
     SLAYER_FOOD_HP,
-    SLAYER_LAWS,
+    SLAYER_LAWS_LEAST,
+    SLAYER_LAWS_WAITED,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
     slayerDone,
@@ -65,6 +65,13 @@ const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ??
 /** What the walks between the block's purchases and its start leave of them. */
 const LEFT = { keep: [forSlayer, forRunecraft] };
 
+/** The Ropes and Shantay passes slayer-supplies lacks, at its own budget for each. */
+const suppliesCoins = (v: PlanView) => {
+    const want = v.level('Slayer') >= 2 ? 1 : ROPES;
+    const short = (item: string) => Math.max(0, want - owned(v, item));
+    return slayerDone(v) ? 0 : 40 * short('Rope') + 10 * short('Shantay pass');
+};
+
 export default defineRoute({
     name: 'ironman-8-slayer',
     spells: true,
@@ -84,6 +91,7 @@ export default defineRoute({
             // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
             name: 'slayer-air-runes',
             plan: 'slayer-air-runes',
+            spends: 3_000,
             until: v =>
                 slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
             enough: () => true,
@@ -93,6 +101,9 @@ export default defineRoute({
         {
             name: 'slayer-supplies',
             plan: 'slayer-supplies',
+            // the Ropes and passes, which every Kalphite trip uses up; of the runes what the coins reach
+            coins: suppliesCoins,
+            spends: 41_000,
             prep: [runeKit],
             // past level 1 the block has begun and Kalphite trips use them up: a resume buys again only once one is out
             until: v =>
@@ -104,11 +115,10 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // a short shelf: the block starts with what there is, down to what its own gate asks
+            // a short shelf: the block starts with a few, and walks where it has none left to cast
+            waitFor: v => owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
             enough: v =>
-                owned(v, 'Rope') >= 1 &&
-                owned(v, 'Shantay pass') >= 1 &&
-                owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
+                owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
             maxTicks: 4_000,
         },
         {
@@ -147,16 +157,10 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            spends: 43_000,
+            // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
+            trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],
             spells: false, // its walks say themselves which cast
-            // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
-            // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
-            // as an unread bank changes this answer and makes the route open it.
-            requires: {
-                [`${SLAYER_LAWS - LAWS_BEFORE_KILLS} Law runes held or banked for teleports`]: v =>
-                    v.level('Slayer') >= 2 ||
-                    v.bank('Law rune') === undefined ||
-                    owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
-            },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [
                 {
@@ -204,6 +208,7 @@ export default defineRoute({
         {
             name: 'ranged-dragons',
             plan: 'ranged-dragons',
+            spends: 11_000,
             spells: false, // not played yet with casts
             prep: [
                 ...outOfDungeon(v => rangedDone(v) || atDragons(v)),
@@ -232,6 +237,7 @@ export default defineRoute({
         {
             name: 'bone-yard-prayer',
             plan: 'bone-yard-prayer',
+            spends: 30, // the Harpoon
             spells: false, // Wilderness laps and a death's way back
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
             prep: [

@@ -8,6 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
+import type { PlanView } from '../lib/plan';
 import { type Leg, type LegSpec, nextLeg, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
@@ -143,7 +144,6 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
-    'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',
     'mortton-temple: pack room for vial':
         "quest-gear banked the pack for Nature Spirit; the plan sheds that quest's leftovers",
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
@@ -470,6 +470,16 @@ describe('a prep is left out once its quest has begun', () => {
         }
     });
 
+    test('bare out of agility-99, the pickaxe of its kit held, Priest in Peril draws the scimitar and wields it', async () => {
+        const bare = fighter().quests({}).inv('Bronze pickaxe', 1, { id: 1265 });
+        const banked = { 'Mithril scimitar': 1, 'Staff of air': 1 };
+        const armed = bare.inv('Mithril scimitar', 1, { id: 1329 });
+        const leg = ['ironman-3-quests-crafting', 'priest-in-peril/take-weapon'] as const;
+        expect(await met(...leg, bare, banked)).toBe(false);
+        expect(await met(...leg, armed, banked)).toBe(true);
+        expect(await met('ironman-3-quests-crafting', 'priest-in-peril/wield-weapon', armed)).toBe(false);
+    });
+
     test('ew-prep runs again when a death took the tools before the key was cut, and not past it', async () => {
         const prep = 'elemental-workshop/ew-prep';
         const begun = questStarted('elemental_workshop');
@@ -492,7 +502,7 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met(...leg, w, { 'Law rune': 0 })).toBe(true);
         expect(await met(...leg, held(w, 'Swordfish', 24), { 'Law rune': 12 })).toBe(true);
         const { def } = await loadRoute('ironman-4-unlocks', REPO_ROOT);
-        const prep = def.legs.find(l => l.name === 'knights-sword')!.prep![0]!;
+        const prep = def.legs.find(l => l.name === 'knights-sword')!.prep!.find(p => p.name === 'clear-pack')!;
         const r = await simulate(bank, {
             params: prep.params as Record<string, unknown>,
             timeline: w
@@ -767,6 +777,10 @@ describe('dk-prep', () => {
     });
 });
 
+/** An account of level 40 Magic with these in the bank. */
+const holding = (banked: Record<string, number>) =>
+    routeView(world().skill('Magic', 40, xpForLevel(40)).build(), new Map(Object.entries(banked)));
+
 describe('a Magic leg put off for want of runes', async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
     const leg = (name: string) => def.legs.find(l => l.name === name)!;
@@ -778,6 +792,48 @@ describe('a Magic leg put off for want of runes', async () => {
         expect(leg('guild-runes-teleport').until(short)).toBe(true);
     });
 
+    test('an empty Guild shelf is waited for while its Laws are worth it, and never holds the route up', () => {
+        const visit = leg('guild-runes-teleport');
+        const fresh = ['Agility', 'Firemaking', 'Fletching'].reduce((w, skill) => w.skill(skill, 1, 0), world());
+        const with66 = fresh.skill('Magic', 66, xpForLevel(66)).build();
+        const laws = (n: number) => routeView(with66, new Map([['Law rune', n]]));
+        for (const [n, worth] of [
+            [0, false],
+            [33, false],
+            [34, true],
+        ] as const) {
+            expect([visit.until(laws(n)), visit.waitFor!(laws(n)), visit.enough!(laws(n))]).toEqual([
+                worth,
+                worth,
+                true,
+            ]);
+        }
+    });
+
+    test('part 7 begins on what the waits bring from a bare shelf of Law runes, once they are used up', () => {
+        const visit = leg('guild-runes');
+        const says = [39, 40, 129, 130].map(n => [
+            visit.enough!(holding({ 'Law rune': n, 'Fire rune': 130 })),
+            visit.waitFor!(holding({ 'Law rune': n, 'Fire rune': 130 })),
+        ]);
+        expect(says).toEqual([
+            [false, false],
+            [true, false],
+            [true, false],
+            [true, true],
+        ]);
+    });
+
+    test('the Runecraft visit buys the Natures part 6 went without, not at the cost of a Herblore still to do', async () => {
+        const natures = (await import('../plans/guild-runes-rc')).VISIT['Nature rune'];
+        const at = (herblore: number, magic: number) => {
+            const w = world().skill('Herblore', herblore).skill('Magic', magic).skill('Smithing', magic);
+            return natures(routeView(w.build(), new Map()));
+        };
+        expect([at(99, 99), at(80, 80)]).toEqual([0, 0]);
+        expect(at(99, 80)).toBeGreaterThan(100);
+    });
+
     test('a restart in the middle of part 3 does not walk back to it', () => {
         const restarted = routeView(world40.skill('Agility', 99, xpForLevel(99)).build(), new Map());
         const legs = ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99', 'priest-in-peril'].map(leg);
@@ -786,9 +842,96 @@ describe('a Magic leg put off for want of runes', async () => {
 
     test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
         const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 2);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
+    });
+
+    test('the staff it was begun with asks for no more coins, worn or banked by agility-99, in part 2 or in part 4', () => {
+        const away = world40.player({ at: { x: 2660, z: 3300 } });
+        const worn = away.equipment({ name: 'Staff of fire', id: 1387 });
+        const banked = new Map([
+            ['Staff of air', 1],
+            ['Coins', 9_000],
+        ]);
+        const views = [
+            routeView(away.build(), new Map()),
+            routeView(away.build(), banked),
+            routeView(worn.build(), new Map([['Coins', 9_000]])),
+        ];
+        for (const name of ['magic-to-66-blast', 'magic-to-66']) {
+            const coins = leg(name).coins as (v: PlanView) => number;
+            expect(views.map(v => coins(v) > 0)).toEqual([true, false, false]);
+        }
+        // the walk to the bank is due until a staff is in hand
+        const walk = leg('magic-to-66-blast').prep!.find(p => p.name === 'to-varrock-east')!;
+        expect(views.map(walk.until)).toEqual([false, false, true]);
+    });
+});
+
+describe('a restart with what the bot wears: it is not fetched again', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const pending = (w: World, ...names: string[]) =>
+        nextLeg(
+            names.map(n => def.legs.find(l => l.name === n)!),
+            routeView(w.build(), new Map()),
+        ).pending[0]?.name;
+    const skills = [
+        'Attack',
+        'Defence',
+        'Strength',
+        'Hitpoints',
+        'Ranged',
+        'Prayer',
+        'Agility',
+        'Fletching',
+        'Woodcutting',
+        'Herblore',
+        'Slayer',
+        'Fishing',
+        'Cooking',
+    ];
+    // fit for a goutweed trip, so only the staff decides
+    const fit = ['Attack', 'Defence', 'Hitpoints'];
+    const bare = skills.reduce(
+        (w, s) => (fit.includes(s) ? w.skill(s, 90, xpForLevel(90)) : w.skill(s, 1, 0)),
+        world().skill('Magic', 66, xpForLevel(66)),
+    );
+
+    test('the Staff of fire worn through yew-alch', () => {
+        expect(pending(bare.equipment({ name: 'Staff of fire', id: 1387 }), 'zaff-fire', 'yew-alch')).toBe('yew-alch');
+        expect(pending(bare, 'zaff-fire', 'yew-alch')).toBe('zaff-fire');
+    });
+
+    test('the Staff of air worn on a Troll trip', () => {
+        expect(pending(bare.equipment({ name: 'Staff of air', id: 1381 }), 'zaff-air', 'herblore-to-slayer')).toBe(
+            'herblore-to-slayer',
+        );
+        expect(pending(bare, 'zaff-air', 'herblore-to-slayer')).toBe('zaff-air');
+    });
+
+    test('the scimitar worn after the fly fishing fish are eaten', () => {
+        const fished = bare.skill('Fishing', 90, xpForLevel(90)).skill('Cooking', 70, xpForLevel(70));
+        const at = fished.player({ at: { x: 3200, z: 3400 } });
+        expect(pending(at.equipment({ name: 'Mithril scimitar', id: 1329 }), 'fly-85', 'harpoon-99')).toBe(
+            'harpoon-99',
+        );
+    });
+
+    test('a Steel scimitar worn counts as the Mithril one does', () => {
+        const fished = bare.skill('Fishing', 90, xpForLevel(90)).skill('Cooking', 70, xpForLevel(70));
+        const at = fished.player({ at: { x: 3200, z: 3400 } });
+        expect(pending(at.equipment({ name: 'Steel scimitar', id: 1325 }), 'fly-85', 'harpoon-99')).toBe('harpoon-99');
+        expect(pending(at, 'fly-85', 'harpoon-99')).toBe('fly-85');
+    });
+
+    test('a staff lost when nothing needs it any more', () => {
+        const done = bare
+            .skill('Fletching', 99, xpForLevel(99))
+            .skill('Woodcutting', 99, xpForLevel(99))
+            .skill('Slayer', 50, xpForLevel(50));
+        expect(pending(done, 'zaff-fire', 'agility-99')).toBe('agility-99');
+        expect(pending(done, 'zaff-air', 'agility-99')).toBe('agility-99');
     });
 });

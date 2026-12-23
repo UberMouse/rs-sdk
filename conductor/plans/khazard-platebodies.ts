@@ -221,7 +221,12 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Magic Store owner', buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }] },
+            // two on the shelf, one back in 1,000 ticks
+            {
+                npc: 'Magic Store owner',
+                buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }],
+                patience: 1_050,
+            },
             { name: 'buy-staff', when: v => gone(v, STAFF) },
         ),
         phase(

@@ -27,7 +27,7 @@ import type { Ctx } from '../../tasks/combat/params';
 import { recentlyHit } from '../../lib/interrupts';
 import { LOST_GIVE_UP_COUNT, LOST_GIVE_UP_TICKS } from '../../lib/lost';
 import { pickTarget } from '../../tasks/combat/targets';
-import { consume, said, walking } from '../react';
+import { consume, said, takeOne, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
 import { noRoute, refusalReason } from '../stops';
@@ -2509,6 +2509,40 @@ describe('combat: prayer flick', () => {
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
     });
 
+    const endsInFight = (taken: boolean, onAtStart = false) =>
+        simulate(combat, {
+            params: { ...params, keepPrayersOn: 'next-fight' },
+            timeline: tab(kill(coop, 40, 24)).map(s =>
+                onAtStart
+                    ? {
+                          ...s,
+                          prayers: {
+                              ...s.prayers,
+                              activePrayers: s.prayers.activePrayers.map((_, i) => i === MELEE),
+                          },
+                      }
+                    : s,
+            ),
+            react: flickReact(),
+            externalStop: s => (s.tick >= 14 ? 'until met' : null),
+            handsOver: () => taken,
+        });
+
+    describe("keepPrayersOn: 'next-fight'", () => {
+        test('the next phase takes the fight: it stays on', async () => {
+            const r = await endsInFight(true);
+            expect(r.result.reason).toBe('until met');
+            expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
+        });
+
+        test('nobody takes it (a stop, the end of the plan): it goes off, also one found on', async () => {
+            for (const onAtStart of [false, true])
+                expect((await endsInFight(false, onAtStart)).driver.state().prayers.activePrayers.some(Boolean)).toBe(
+                    false,
+                );
+        });
+    });
+
     test('a set of prayers is flicked together: every one off, then every one on, in each flick', async () => {
         const set = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
         const r = await simulate(combat, {
@@ -3205,8 +3239,42 @@ const boneRun = (spare: number, drop: (w: World) => World, roomFood = 1) =>
         react: consume,
         stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
     });
+/** A pickup moves the item into the pack's first free slot and a bury takes the bone out, on top of what `consume` does. */
+const packing: TimelineOptions['react'] = (action, state) => {
+    if (action.type === 'pickupItem')
+        return s => {
+            const slot = Array.from({ length: 28 }, (_, i) => i).find(i => !s.inventory.some(h => h.slot === i));
+            const lies = s.groundItems.find(g => g.id === action.itemId && g.x === action.x && g.z === action.z);
+            if (!lies || slot === undefined) return s;
+            const optionsWithIndex = /bones/i.test(lies.name) ? [{ text: 'Bury', opIndex: 1 }] : [];
+            const item = { slot, id: lies.id, name: lies.name, count: 1, optionsWithIndex };
+            return { ...s, groundItems: s.groundItems.filter(g => g !== lies), inventory: [...s.inventory, item] };
+        };
+    const used = action.type === 'useInventoryItem' && state.inventory.find(i => i.slot === action.slot);
+    if (used && /bones/i.test(used.name)) return takeOne(used.id, used.slot);
+    return consume(action, state);
+};
 const herbDrop = (w: World) => w.ground('Herb', COOP.x + 1, COOP.z + 1, 1, { id: 199 });
 const boneDrop = (name: string) => (w: World) => w.ground(name, COOP.x + 1, COOP.z + 1, 1, { id: 532 });
+
+const countOf = (sends: string[], what: string) => sends.filter(x => x === what).length;
+
+const withRoomFor = (roomFor: string[] | undefined, spare: number) =>
+    simulate(combat, {
+        params: {
+            ...PARAMS,
+            loot: ['Herb', 'Chaos rune'],
+            lootMakeRoom: 'eat',
+            food: ['Trout'],
+            roomFood: 1,
+            ...(roomFor && { roomFor }),
+        },
+        timeline: killedThenDrop(w =>
+            fullWithFood(w.ground('Chaos rune', COOP.x + 1, COOP.z + 1, 4, { id: 562 }), 3, spare),
+        ),
+        react: consume,
+        stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
+    });
 
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
@@ -3320,6 +3388,14 @@ describe('combat: loot with a full pack', () => {
         expect((await boneRun(2, herbDrop, 3)).sends).toContain('take Herb');
     });
 
+    test('roomFor: no food is given up for the loot it leaves out, which a free slot still takes', async () => {
+        expect((await withRoomFor(undefined, 0)).sends).toContain('Eat Trout');
+        const kept = await withRoomFor(['Herb'], 0);
+        expect(kept.sends).not.toContain('Eat Trout');
+        expect(kept.result.code).not.toBe('pack-full');
+        expect((await withRoomFor(['Herb'], 1)).sends).toContain('take Chaos rune');
+    });
+
     test('boneSlot: a full pack makes room for a wanted bone, never for one it leaves nor under roomFood', async () => {
         const made = await boneRun(0, boneDrop('Big bones'));
         expect(made.sends.indexOf('take Big bones')).toBeGreaterThan(made.sends.indexOf('Eat Trout'));
@@ -3328,6 +3404,95 @@ describe('combat: loot with a full pack', () => {
         const plain = await boneRun(0, boneDrop('Bones'));
         expect(plain.sends).not.toContain('Eat Trout');
         expect((await boneRun(2, boneDrop('Bones'))).sends).not.toContain('take Bones');
+    });
+
+    test('a 28-slot pack takes bone after bone and the herbs its food allows, and keeps the bones their slot', async () => {
+        // Four Trout, two of them to keep. Four kills drop a bone each, two of them a herb beside it.
+        const drops = [8, 24, 40, 56];
+        const look = (at0: World, tick: number) => {
+            let w = fullWithFood(at0, 4)
+                .fighting(false)
+                .skill('Attack', 1, 25 * drops.filter(at => tick >= at).length);
+            drops.forEach((at, n) => {
+                if (tick < at) return;
+                w = w.ground('Big bones', COOP.x + (n % 2), COOP.z + (n < 2 ? 1 : -1), 1, { id: 532 });
+                if (n % 2 === 0) w = w.ground('Herb', COOP.x + 1, COOP.z + (n < 2 ? 1 : -1), 1, { id: 199 });
+            });
+            // Its chicken stands there again ten ticks after each kill, and is fought for four.
+            const next = drops.find(at => tick < at);
+            if (next === undefined || tick < next - 6) return w;
+            return chickenAt(tick >= next - 4 ? w.fighting(CHICKEN) : w);
+        };
+        const r = await simulate(combat, {
+            params: {
+                ...PARAMS,
+                loot: ['Herb'],
+                buryBones: true,
+                bones: ['Big bones'],
+                boneSlot: true,
+                lootMakeRoom: 'eat',
+                food: ['Trout'],
+                roomFood: 2,
+                respawnWaitTicks: 60,
+            },
+            timeline: base.series(90, look),
+            react: packing,
+            stops: [{ kind: 'ticks', amount: 80 }] as unknown as StopCondition[],
+        });
+        const n = (what: string) => r.sends.filter(x => x === what).length;
+        expect(n('take Big bones')).toBe(4);
+        expect(n('Bury Big bones')).toBe(4);
+        // Two of the four Trout pay for the bones' slot and the first herb's; the second herb lies, for the last slot is the bones'.
+        expect(n('Eat Trout')).toBe(2);
+        expect(n('take Herb')).toBe(1);
+    });
+
+    test('roomFor: with bones to bury the food goes for them and the herb, not for the runes that dropped before it', async () => {
+        // Three kills with a full pack and three Trout to give: bone + Chaos rune, bone + Blood rune, bone + Herb.
+        const drops = [
+            { at: 8, name: 'Chaos rune', id: 562 },
+            { at: 24, name: 'Blood rune', id: 565 },
+            { at: 40, name: 'Herb', id: 199 },
+        ];
+        const look = (at0: World, tick: number) => {
+            let w = fullWithFood(at0, 5)
+                .fighting(false)
+                .skill('Attack', 1, 25 * drops.filter(d => tick >= d.at).length);
+            drops.forEach(({ at, name, id }, n) => {
+                if (tick < at) return;
+                w = w
+                    .ground('Big bones', COOP.x + (n % 2), COOP.z + (n < 2 ? 1 : -1), 1, { id: 532 })
+                    .ground(name, COOP.x + (n % 2), COOP.z + (n < 2 ? 1 : -1), 1, { id });
+            });
+            const next = drops.find(d => tick < d.at)?.at;
+            if (next === undefined || tick < next - 6) return w;
+            return chickenAt(tick >= next - 4 ? w.fighting(CHICKEN) : w);
+        };
+        const sends = async (roomFor?: string[]) =>
+            (
+                await simulate(combat, {
+                    params: {
+                        ...PARAMS,
+                        loot: ['Chaos rune', 'Blood rune', 'Herb'],
+                        ...(roomFor && { roomFor }),
+                        buryBones: true,
+                        bones: ['Big bones'],
+                        boneSlot: true,
+                        lootMakeRoom: 'eat',
+                        food: ['Trout'],
+                        roomFood: 2,
+                        respawnWaitTicks: 60,
+                    },
+                    timeline: base.series(75, look),
+                    react: packing,
+                    stops: [{ kind: 'ticks', amount: 65 }] as unknown as StopCondition[],
+                })
+            ).sends;
+        const all = await sends();
+        expect([countOf(all, 'Eat Trout'), countOf(all, 'take Herb')]).toEqual([3, 0]);
+        const kept = await sends(['Herb']);
+        expect([countOf(kept, 'Eat Trout'), countOf(kept, 'take Herb')]).toEqual([2, 1]);
+        expect(countOf(kept, 'Bury Big bones')).toBe(3);
     });
 
     test('a free slot loots as before, and a held stack takes the item with a full pack', async () => {
@@ -4572,6 +4737,50 @@ describe('combat: `lone`, a target the server has one of', () => {
         expect(at.length).toBeGreaterThan(8);
         for (const [i, t] of at.slice(1).entries()) expect(t - at[i]!).toBeGreaterThanOrEqual(LONE_RETRY_TICKS);
         expect(new Set(r.sends)).toEqual(new Set([ATTACK]));
+    });
+
+    describe('with several of them, all busy', () => {
+        const pair = chickenAt(busy, COOP.x - 2, COOP.z, { index: 6, inCombat: true });
+        const run = (but?: number, ticks = 400) =>
+            simulate(combat, {
+                params: LONE,
+                timeline: pair.series(1),
+                stops: forTicks(ticks),
+                react: refusing(THEIRS, but),
+            });
+
+        test('the one in nobody\u2019s fight is come to, past one that refuses', async () => {
+            const r = await run(6, 60);
+            expect(clicked(r).slice(0, TARGET_REFUSALS + 1)).toEqual([CHICKEN, CHICKEN, CHICKEN, 6]);
+        });
+
+        test('with each one refusing, the run ends for the plan to go elsewhere', async () => {
+            const r = await run();
+            expect(new Set(clicked(r))).toEqual(new Set([CHICKEN, 6]));
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('no free reachable');
+            expect(r.driver.state().tick).toBeLessThan(200);
+        });
+
+        test('attacks that land start the wait for a free one anew', async () => {
+            const EACH = 40;
+            const r = await simulate(combat, {
+                params: LONE,
+                // both killed and back every 40 ticks, never seen free
+                timeline: pair.series(401, (w, i) => (i % EACH < 8 ? w : world({ ...w.build(), nearbyNpcs: [] }))),
+                stops: forTicks(400),
+                react: (a, { tick }) => {
+                    if (a.type !== 'interactNpc') return undefined;
+                    const until = tick - (tick % EACH) + 8;
+                    return s => {
+                        const w = world(s).skill('Attack', 1, 8 * (1 + Math.floor(tick / EACH)));
+                        return (s.tick < until ? w.fighting(a.npcIndex) : w.fighting(false)).build();
+                    };
+                },
+            });
+            expect(r.result.reason).toBe('reached 400 ticks');
+            expect(clicked(r).length).toBeGreaterThanOrEqual(9);
+        });
     });
 
     test('dead, it is waited for and attacked as it is back', async () => {

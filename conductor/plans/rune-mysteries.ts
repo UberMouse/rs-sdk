@@ -53,7 +53,7 @@ export default questSteps('runemysteries', {
         // The finish: Sedridor takes the notes (no choices) and completes the quest.
         talk('sedridor-notes', sedridor, notes.some),
         // Aubury has the package: talk again for his notes.
-        talk('aubury-notes', aubury, [ran('aubury-package').some, pkg.none, notes.none]),
+        talk('aubury-notes', aubury, [ran('aubury-package').some, pkg.none, notes.none], { obtains: ['Notes'] }),
         talk('aubury-package', aubury, pkg.some, { ch: ['sent here with a package'] }),
         talk('sedridor-talisman', sedridor, ['Air talisman', ran('sedridor-talisman').none], {
             ch: ['looking for the head wizard', 'Ok, here you are', 'Yes, certainly'],
@@ -61,16 +61,19 @@ export default questSteps('runemysteries', {
         // Begun with nothing in hand: a restart forgot aubury-package and he holds the notes, or the notes were lost and he has
         // duplicates. At any other stage he opens his shop menu and the talk fails: Sedridor is asked next.
         talk('aubury-again', aubury, [started('runemysteries'), '!Air talisman', ran('aubury-again').lt(2)], {
+            obtains: ['Notes'],
             skip: 3,
         }),
         // He declined: a lost package is replaced (no choice, so the talk fails with it in the pack), and a package not yet
         // accepted is offered again. The Duke is for a lost talisman.
         talk('sedridor-again', sedridor, [started('runemysteries'), '!Air talisman', ran('sedridor-again').none], {
             ch: ['Yes, certainly'],
+            obtains: ['Research package'],
             skip: 3,
         }),
         // The quest begun and the talisman lost: he gives another, with nothing to accept.
-        talk('duke-again', duke, started('runemysteries'), { ch: ['quests for me'] }),
-        talk('duke', duke, { ch: ['quests for me', 'Sure, no problem'] }),
+        talk('duke-again', duke, started('runemysteries'), { ch: ['quests for me'], obtains: ['Air talisman'] }),
+        // With a full pack he drops it (agility-99 can end on 24 fish and the teleport runes): `obtains` frees a slot.
+        talk('duke', duke, { ch: ['quests for me', 'Sure, no problem'], obtains: ['Air talisman'] }),
     ],
 });

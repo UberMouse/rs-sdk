@@ -210,7 +210,7 @@ entry changes, or `--retry` (ledger: `conductor/runs/<bot>/route-failures.json`)
 of what later legs need).
 
 `--go-on` is for a run nobody watches: a leg that fails is put off (a `PUT-OFF <json>` line) and the route plays on with
-the later legs that need nothing it gives (an item owned in the count asked for is not needed) and draw on no stock it does (law and nature runes, the slayer and herblore fish; coins, unless pack and bank hold what both legs state as their `coins`), trying it again
+the later legs that need nothing it gives (an item owned in the count asked for is not needed) and draw on no stock it does (law and nature runes, the slayer and herblore fish; coins, unless the leg that failed states its `coins`, which it then earns itself, or it was to earn and the later one holds what it states; what else a leg states of this: `docs/route-runner-design.md`), trying it again
 once, when nothing else can be played and a leg was done since. A new process runs the failed
 legs again in route order, as the ledger allows. The route ends at once when a failed leg
 leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client,
@@ -234,6 +234,9 @@ again when either dies, or when the client publishes nothing for 20 s. Each stop
 `conductor/runs/<bot>/supervise.log`. It waits for another controller to leave, never takes over, and one bot has one
 supervisor. SIGTERM stops it and the route. Playtime runs while a bot stands logged in, so it logs the bot out before any
 wait longer than 8 s, when the route is over and when it is stopped, and logs in again to go on.
+
+For a run of days `tools/run-host.ts start <bot>` keeps the supervisor and a gateway running in a systemd unit of the user's and
+sends a message when the run needs somebody (`docs/real-run.md`).
 
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:

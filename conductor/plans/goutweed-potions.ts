@@ -45,6 +45,7 @@ import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food
 import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
 import { place } from '@conductor/lib/places';
 import { STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
+import { lacksIn } from '@conductor/lib/restock';
 import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -66,6 +67,7 @@ import shop from '@conductor/tasks/shop';
 import { TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
+import wait from '@conductor/tasks/wait';
 
 const PRAYER = 'Protect from Magic' as const;
 const BANK = { x: 2945, z: 3368, radius: 6 };
@@ -80,7 +82,8 @@ const SPARE_WATER = 3;
 /** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 const WATER_LOW = 10;
 const WATER_BUY = 70;
-const WATER_PRICE = 6;
+/** What a shelf others have emptied asks; 4 at a full one. */
+const WATER_PRICE = 24;
 const BETTY = { x: 3012, z: 3259 };
 const RUNE_COINS = 1000;
 
@@ -126,7 +129,7 @@ const BUY_SLOTS = 26;
 const NEWT_STOCK = 13;
 /** Banked Vials of water from which a visit is for Eyes of newt alone, which needs no fountain. */
 const VIALS_ENOUGH = 2 * BATCH;
-const COINS = 400;
+const COINS = 500;
 // White berries lie beside a Red dragon's ground in Wilderness level 37 (bone-route's spots).
 const BERRY_ROUTE = [
     { x: 3214, z: 3809, item: 'White berries' as const },
@@ -336,14 +339,16 @@ const nextBatch = (v: PlanView) => {
     const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
     return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
 };
+/** Vials the next batch has: the pack's empty ones are filled on the way to the bank. */
+const vialsHad = (v: PlanView) => have(v, 'Vial of water') + v.inv('Vial');
 /** The next batch is short of Vials and more are still wanted: near 99 it brews with those there are. */
 const vialsLack = (v: PlanView) => {
     const b = nextBatch(v);
-    return !!b && banked(v, 'Vial of water') < b.n && vialsWanted(v) > 0;
+    return !!b && vialsHad(v) < b.n && vialsWanted(v) > 0;
 };
 const newtsLack = (v: PlanView) => {
     const b = nextBatch(v);
-    return b?.s === 'newt' && banked(v, 'Eye of newt') < b.n;
+    return b?.s === 'newt' && have(v, 'Eye of newt') < b.n;
 };
 /** Vials (or newts) the next batch lacks. */
 const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
@@ -362,11 +367,24 @@ const chocolateDue = (v: PlanView) =>
 const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
 /** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached. */
 const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canGoWest(v));
+const JATIX = { x: 2899, z: 3427 };
+/** Jatix sold too few for the next batch: the run ends there, for the route to wait logged out (lib/restock.ts). */
+const JATIX_SHORT = 'jatix-short';
+const jatixShort = (v: PlanView) => v.count(JATIX_SHORT) > 0;
+const atJatix = (v: PlanView) => home(v) && v.within({ ...JATIX, radius: 6 });
+/** Coins for one Eye of newt or Vial off a shelf others emptied, at the most. */
+const DEAR_PRICE = 18;
+/**
+ * A visit that brings fewer than this of an item is no use: the next batch would send the bot straight back. With coins
+ * for fewer it takes those.
+ */
+const batchLacks = (v: PlanView, had: number) =>
+    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - had, Math.floor(v.inv('Coins') / DEAR_PRICE)));
 /** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
 const newtsToBuy = (v: PlanView, slots: number) =>
     canGoWest(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
         ? slots
-        : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
+        : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
 
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP);
 const grassDue = (v: PlanView) => deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
@@ -428,6 +446,8 @@ const wineDue = (v: PlanView) =>
     deficit(v, 'wine') >= atLeast(v, WINE_TRIP);
 /** At the bank with nothing it could brew as it is: running short of runes or Coins stops the run here. */
 const stuckWithout = (v: PlanView) => choosing(v) && (!batchGroup(v) || vialsDue(v));
+/** The Law runes are cast and the trips need more: a route goes on to what does not, and comes back with a Guild visit. */
+const noLaws = (v: PlanView) => stuckWithout(v) && have(v, 'Law rune') < 3;
 /** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
 const onWine = (v: PlanView) =>
     home(v) &&
@@ -482,11 +502,12 @@ export default definePlan({
     description:
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
+    deadEnds: { 'shelf-short': jatixShort, 'no-laws': noLaws },
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
         'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)': v =>
-            !stuckWithout(v) || have(v, 'Law rune') >= 3,
+            !noLaws(v),
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
         'Water runes, or Coins to buy them': v =>
             !stuckWithout(v) || have(v, 'Water rune') > 0 || have(v, 'Coins') >= WATER_PRICE,
@@ -703,22 +724,57 @@ export default definePlan({
             shop,
             (v: PlanView) => {
                 const pestle = noPestle(v) && herbLevel(v) >= 26 ? 1 : 0;
-                const newts = newtsToBuy(v, BUY_SLOTS - pestle);
-                const empties = BUY_SLOTS - pestle - newts;
+                // a restart at the counter holds what the last visit brought
+                const room = Math.min(BUY_SLOTS, v.free) - pestle;
+                const newts = Math.min(room, newtsToBuy(v, room));
+                const empties = room - newts;
                 return {
                     npc: 'Jatix',
-                    at: { x: 2899, z: 3427 },
+                    at: JATIX,
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
-                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, maxUnitPrice: 5 }] : []),
-                        ...(empties > 0 ? [{ item: 'Vial', count: empties, maxUnitPrice: 12 }] : []),
+                        ...(newts > 0
+                            ? [
+                                  {
+                                      item: 'Eye of newt',
+                                      count: newts,
+                                      minCount: Math.min(
+                                          newts,
+                                          newtsLack(v) ? batchLacks(v, have(v, 'Eye of newt')) : 0,
+                                      ),
+                                  },
+                              ]
+                            : []),
+                        ...(empties > 0
+                            ? [
+                                  {
+                                      item: 'Vial',
+                                      count: empties,
+                                      minCount: Math.min(empties, vialsLack(v) ? batchLacks(v, vialsHad(v)) : 0),
+                                      maxUnitPrice: 12,
+                                  },
+                              ]
+                            : []),
                     ],
                 };
             },
             {
                 name: 'buy',
-                when: v => home(v) && v.lastDone('vial-kit'),
+                // a restart at the counter asks again before anything else
+                when: v =>
+                    home(v) &&
+                    v.count(JATIX_SHORT) === 0 &&
+                    (v.lastDone('vial-kit') ||
+                        (atJatix(v) &&
+                            v.last === null &&
+                            v.bank('Coins') !== undefined &&
+                            jatixDue(v) &&
+                            v.inv('Coins') >= MIN_COINS &&
+                            v.free > 1)),
                 obtains: ['Pestle and mortar', 'Eye of newt', 'Vial'],
+                counts: r => (r.status !== 'done' && lacksIn(r.diagnostics).length > 0 ? [JATIX_SHORT] : []),
+                onFail: 'continue',
+                maxFails: 3,
             },
         ),
         phase(fill, { container: 'Vial', area: FOUNTAIN }, { name: 'fill', when: v => home(v) && v.inv('Vial') > 0 }),
@@ -801,6 +857,8 @@ export default definePlan({
                 counts: r => (r.status === 'done' ? [] : ['no-trade']),
             },
         ),
+        // The dead end is asked once the plan stands still.
+        phase(wait, { ticks: 1 }, { name: 'shelf-short', when: jatixShort }),
         // Everything gathered, bought, exchanged or brewed goes in, cleaning and grinding on the walk.
         phase(
             bank,
@@ -835,7 +893,7 @@ export default definePlan({
             {
                 npc: 'Betty',
                 at: BETTY,
-                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: WATER_PRICE }],
+                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: WATER_LOW, maxUnitPrice: WATER_PRICE }],
             },
             { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
         ),

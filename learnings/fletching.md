@@ -16,6 +16,9 @@
 
 - 600 Steel and 159 Mithril arrowtips (Hickton, Catherby) plus 51 logs of shafts and 759 Feathers take Fletching 1 to 70 in about 1,020 ticks from the Gnome Stronghold, one restart included, against 3,570 for Seers willow longbows. Coins: 18,300 for the tips, 4,551 for 613 Feathers (Fishing Guild). [v 2026-12-23 c5quest2 local, 200 ms ticks]
 - A shop price rises 1% of base for each unit under default stock, to 6x: 600 Steel arrowtips cost about 14,000, not 3,600. Hickton's tips restock one in 40 ticks, so a second buyer in the same world finds the shelf bare. [server data `catherby.inv`, `shop.rs2`; bare shelf v 2026-12-23]
+- The same leg from Seers with rivals at Hickton's: 878 ticks at a full shelf, 1,223 at a third of the Steel and Mithril, 1,449 at none.
+  What the tips leave is made up in willow longbows from Fletching 40 (146 XP a tick with banked strings); Iron tips give about 140 a
+  tick and need a second Feather trip, Bronze about 100. [v 2026-12-23 lonetree local instance 8]
 - Feathering and tipping have no delay, so a stack is made into arrows at five uses a tick and can gain twenty levels in one tick. Each queues a level-up page with the same text; only the dialog's `pageId` tells them apart (`dismiss` reads it). [v 2026-12-23 c5quest2 local]
 
 ## Notes

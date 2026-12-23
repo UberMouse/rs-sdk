@@ -8,8 +8,14 @@ import type { WalkSpells } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
 import { safeSpotTracker } from '../epilogue';
+import type { ShelfLack } from '../restock';
+import { type ShelfMemory, shelfMemory } from '../shelf-memory';
+import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
+import { type PaceMemory, paceMemory } from '../pace';
+import type { CrowdFeed } from '../crowd-feed';
+import type { PaceStore } from '../pace-record';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
 import { walkOuts } from './walk-out';
@@ -62,12 +68,24 @@ export interface RunPlanOptions {
      * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
      */
     bank?: ReadonlyMap<string, number>;
+    /** Where what the phases' `pace` measured is kept over a restart; without it each run starts anew. */
+    pace?: PaceStore;
+    /** The players in the areas the world feed counts, on a server that has one. */
+    crowds?: CrowdFeed;
+    /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
+    purse?: PlanView['purse'];
+    /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
+    shelves?: ShelfMemory;
+    /** The thefts the process knows of (theft-memory.ts), read the same way. */
+    thefts?: TheftMemory;
     /**
      * Another run follows this one at once (a route's next leg, LegRun.handover) and this holds when what this one was for
      * is done: a plan that ends done with it true reads no late reward XP (settle.ts `settleXp`), unless its last phase
      * is of a task whose rewards come late.
      */
     handover?: Predicate;
+    /** A route's leg that may still wait logged out for a sold-out shelf: a shop phase waits COUNTER_TICKS at most, once. */
+    waitsOut?: true;
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**
@@ -146,6 +164,10 @@ export class PlanRun {
     readonly walkOuts = walkOuts();
     /** The bank as last seen open in any state the plan or a phase read: item name -> count. */
     readonly bankSeen: BankMemory;
+    /** Each shop's shelf as last seen open. */
+    readonly shelves: ShelfMemory;
+    /** The market owners robbed lately. */
+    readonly thefts: TheftMemory;
     /** The bank as first seen open: the bank the plan started with, for the result's bankDelta. */
     bankFirst: ReadonlyMap<string, number> | null = null;
     /** Whether this run has seen the bank open. */
@@ -156,12 +178,19 @@ export class PlanRun {
     readonly journalSeen: JournalMemory;
     /** The Slayer task as last said in any state the plan or a phase read. */
     readonly slayerSeen: SlayerMemory;
+    /** What the phases with a `pace` measured at their spots for the present Slayer task. */
+    readonly pace: PaceMemory;
     /** Where the bot last stood out of combat, and the last poisoning seen: what a `disengage` run is told. */
     readonly safe = safeSpotTracker();
     /** Escapes made for each phase since a run of it last started (escape.ts). */
     readonly escapes = new Map<string, number>();
     /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
     readonly ownPrayers = new Set<number>();
+    /**
+     * Prayers (indices) a run with `keepPrayersOn: 'next-fight'` left on for the phase after it (own-prayers.ts), and whether
+     * that phase is still to come.
+     */
+    readonly handedPrayers = new Map<number, boolean>();
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;
@@ -190,6 +219,10 @@ export class PlanRun {
      * which may have cast another teleport.
      */
     teleportsLeftOut = 0;
+    /** What the last run of each phase found sold out (PlanResult.soldOut). */
+    readonly soldOut = new Map<string, ShelfLack[]>();
+    /** What the shop phases bought (PlanResult.bought). */
+    readonly bought = new Map<string, number>();
     /** What phases' `counts` have named, and how often (`PlanView.count`). */
     readonly counted = new Map<string, number>();
     count(name: string): number {
@@ -217,11 +250,18 @@ export class PlanRun {
         this.emit = event => sinks.event(event);
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
         this.bankSeen = bankMemory(opts.bank);
+        this.shelves = opts.shelves ?? shelfMemory();
+        this.thefts = opts.thefts ?? theftMemory();
         this.journalSeen = journalMemory(sight => {
             if (sight.changed) this.journalChanged = true;
             this.emit({ type: 'journal', ...sight });
         });
-        this.slayerSeen = slayerMemory(change => this.emit({ type: 'slayer', ...change }));
+        this.pace = paceMemory(opts.pace?.kept(), record => opts.pace?.write(record));
+        this.slayerSeen = slayerMemory(change => {
+            // The gem only repeats the task there is; anything else said starts or ends one.
+            if (change.event !== 'gem') this.pace.clear();
+            this.emit({ type: 'slayer', ...change });
+        });
         this.first = observe(this, opts.state());
         this.now = opts.now ?? (() => (this.seen ?? this.first).tick * TICK_MS);
         this.startedAt = this.now();
@@ -261,10 +301,13 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.seen = s;
     run.safe.observe(s);
     run.bankSeen.observe(s);
+    run.shelves.observe(s);
+    run.thefts.observe(s);
     run.bankOpened ||= s.bank.isOpen;
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);
     run.slayerSeen.observe(s);
+    run.pace.observe(s);
     return s;
 }
 

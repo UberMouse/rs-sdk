@@ -2,7 +2,8 @@
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
-import { attackers, inFight, isAttacked } from '../interrupts';
+import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
+import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
@@ -22,7 +23,7 @@ import {
 } from '../food';
 import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
-import { exactName, INVENTORY_SLOTS } from '../util';
+import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -30,6 +31,7 @@ import type { SlayerMaster } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
+import type { CrowdSeen } from '../crowd-feed';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
@@ -49,7 +51,16 @@ import {
     potionWithdrawals,
     strengthDue,
 } from './potions';
-import { skipNote, skipVerdict } from './yield';
+import {
+    CROWD_MARGIN_TICKS,
+    KIND_YIELD,
+    killXp,
+    rerollPays,
+    sharedTaskTicks,
+    skipNote,
+    skipVerdict,
+    UNKNOWN_KIND_XP_PER_TICK,
+} from './yield';
 import {
     ANTI_DRAGON_SHIELD,
     type BankId,
@@ -70,6 +81,8 @@ import {
     SLAYER_GEAR,
     MAGIC_SHORTBOW,
     type Shoot,
+    ROOM_LOOT,
+    slayerLoot,
     type SlayerSpot,
     TURAEL_KINDS,
     UNFIGHTABLE_KINDS,
@@ -144,13 +157,15 @@ const REROLL_FOOD = 4;
 interface FoodCost {
     reserve: number;
     kill: number;
+    /** The most HP any 10 and any 50 kills in a row took at the spot, no floor and no walk in: what loot leaves food for. */
+    lost?: { ten: number; fifty: number };
 }
 const TROLL_COST: FoodCost = { reserve: 430, kill: 33 };
 const MAGE_COST: FoodCost = { reserve: 120, kill: 6 };
 const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>> = {
     hellhounds: { slow: { reserve: 330, kill: 14 }, quick: { reserve: 100, kill: 1 } },
     'cave crawlers': { slow: { reserve: 160, kill: 5 }, quick: { reserve: 160, kill: 5 } },
-    'fire giants': { slow: { reserve: 110, kill: 6.5 }, quick: { reserve: 50, kill: 1 } },
+    'fire giants': { slow: { reserve: 110, kill: 6.5 }, quick: { reserve: 50, kill: 1, lost: { ten: 10, fifty: 20 } } },
     'infernal mages': { slow: MAGE_COST, quick: MAGE_COST },
     pyrefiends: { slow: { reserve: 50, kill: 1.5 }, quick: { reserve: 50, kill: 1 } },
     'blue dragons': { slow: { reserve: 90, kill: 1 }, quick: { reserve: 90, kill: 1 } },
@@ -158,9 +173,9 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
     'adult blue dragons': { quick: { reserve: 90, kill: 15 } },
     trolls: { slow: TROLL_COST, quick: TROLL_COST },
     'lesser demons': { quick: { reserve: 80, kill: 1 } },
-    'black demons': { quick: { reserve: 50, kill: 1 } },
-    basilisks: { quick: { reserve: 50, kill: 1 } },
-    cockatrice: { quick: { reserve: 50, kill: 1 } },
+    'black demons': { quick: { reserve: 50, kill: 1, lost: { ten: 31, fifty: 30 } } },
+    basilisks: { quick: { reserve: 50, kill: 1, lost: { ten: 0, fifty: 0 } } },
+    cockatrice: { quick: { reserve: 50, kill: 1, lost: { ten: 0, fifty: 0 } } },
     jellies: { quick: { reserve: 50, kill: 1 } },
     rockslugs: { quick: { reserve: 50, kill: 1 } },
     // 19 kills without a hit (2026-12-22); the reserve is for the walk up.
@@ -172,6 +187,17 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
 const QUICK_TICK_MS = 150;
 /** Counted by a fight on a server with long enough ticks: the `quick` food figures apply. Unknown or not yet seen: `slow`. */
 export const QUICK_TICKS = 'quickTicks';
+/**
+ * Counted by a flicked fight that ate for low Hitpoints at a spot whose `lost` says it never does (no fight there did in c6fresh1 or
+ * c6fresh2, 2026-12-23; Hellhounds and Cave crawlers often): the flicks come late, whatever the tick length, and `lost` holds no longer.
+ */
+export const ATE_LOW = 'ateLow';
+/** The steps of a fight that eat for low Hitpoints: the engine's guard and the task's own. */
+const LOW_HP_STEPS = [guardLabel('low-hp'), 'eat'];
+/** Share of the Hitpoints under which a fight eats. */
+export const EAT_BELOW = 0.5;
+/** Loot leaves food for this many times the `lost` of a spot: a neighbour there can make a kill take twice as long. */
+const LOST_MARGIN = 2;
 /** The prayer points (with `PRAYER_FLOOR_SHARE` of the level) a trip is begun with to take the flicked amount: a flick drains little, not nothing. */
 const FLICK_TRIP_POINTS = 10;
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
@@ -503,6 +529,8 @@ const rerollKey = (key: string) => `rerolled:${key}`;
  * skip is not tried again for it and the fight goes on instead. Permanent for the run's kind, deliberately: no retry loop.
  */
 export const missedKey = (key: string) => `reroll-missed:${key}`;
+/** The same for the present assignment alone (they are numbered by the master's): what a crowd's reroll goes by. */
+export const missedNowKey = (key: string, v: PlanView) => `${missedKey(key)}@${v.runs(ASSIGN_PHASE)}`;
 /**
  * Entries one assignment may make into a dungeon that charges a fee: the first, and one more after a flee or a lost fight; a third
  * would be paid for a task the kit cannot finish, so it is parked (rerolled) instead.
@@ -720,7 +748,108 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
             // The adults pay for their bones: with Prayer 99 their task is rerolled and the babies' is not (yield.ts).
             (!s.shield || (hasShield(v) && v.level('Prayer') < 99)),
     );
-    return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
+    const strong = own.filter(s => v.combatLevel >= s.minCombat);
+    // One that other players do not hold comes first, unless the few kills left cost less where the bot stands than the way there; with
+    // every one of them held the reroll decides (`crowdedOut`).
+    const free = strong.find(s => !heldBy(s, v));
+    if (!free) return strong[0] ?? own[0];
+    const here = strong.find(s => v.within(s.area) && heldBy(s, v));
+    if (here) return movePays(here, free, v) ? free : here;
+    // The task goes on in the room it was begun in: neither a count of far-off players nor a crowd forgotten calls the bot back.
+    const begun = strong.find(s => s.target === free.target && !heldBy(s, v) && v.workedAt(paceOf(s)));
+    return begun ?? lessCrowded(free, strong, v);
+};
+/** What the kills left cost at a spot not worked at yet, by the players the world feed counts there. */
+interface CrowdAhead {
+    crowd: CrowdSeen;
+    kills: number;
+    xp: number;
+    /** Ticks of the kills left and the way, among those players and with the spot to oneself. */
+    ticks: number;
+    alone: number;
+}
+/** Undefined without a count, for a kind with no row, and once the bot has worked there: then it goes by what it sees (`outpaced`). */
+const crowdAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
+    const row = KIND_YIELD[s.kind ?? s.key];
+    const xp = xpLeft(s, v);
+    if (!row || !s.spawns || xp === undefined || v.slayer?.key !== s.key || v.workedAt(paceOf(s))) return undefined;
+    const crowd = v.crowdAt(s.area);
+    if (!crowd) return undefined;
+    const kills = xp / row.xp;
+    const at = { spawns: s.spawns, prayerDone: v.level('Prayer') >= 99 };
+    return {
+        crowd,
+        kills: Math.ceil(kills),
+        xp,
+        ticks: sharedTaskTicks(row, kills, { ...at, players: crowd.players }),
+        alone: sharedTaskTicks(row, kills, { ...at, players: 0 }),
+    };
+};
+/** Those players make the kills left dearer than a reroll by the margin, which they would not be alone. */
+const tooMany = (c: CrowdAhead, v: PlanView): boolean => {
+    const prayerDone = v.level('Prayer') >= 99;
+    return rerollPays(c.xp, c.ticks - CROWD_MARGIN_TICKS, prayerDone) && !rerollPays(c.xp, c.alone, prayerDone);
+};
+/** Other players hold the spot (`outpaced`), as seen there; seen in an earlier task only, a count of now that finds too few of them says they have gone. */
+const heldBy = (s: SlayerSpot, v: PlanView): ReturnType<PlanView['outpaced']> => {
+    const crowd = v.outpaced(paceOf(s));
+    const c = crowd && crowdAhead(s, v);
+    return c && !tooMany(c, v) ? undefined : crowd;
+};
+/** Tiles from a spot within which an underground bot is in its dungeon: past the longest way in (110, the Fremennik cave to its Kurasks), short of the next dungeon. */
+const DUNGEON_REACH = 130;
+/** The way to the spot is paid for: the bot is in its dungeon, on its island, or for a spot in Morytania past the barrier. */
+const entered = (s: SlayerSpot, v: PlanView): boolean =>
+    (s.ladder !== undefined && insideLadder(s.ladder, v)) ||
+    (s.isle !== undefined && onIsle(s.isle, v)) ||
+    (s.quest !== undefined && inMorytania(v)) ||
+    (s.area.z >= UNDERGROUND_Z && v.within({ x: s.area.x, z: s.area.z, radius: DUNGEON_REACH }));
+/**
+ * `first`, or another spot of the same monster when the players counted at `first` cost more than that one, its own players and the way
+ * there. Not another monster of the task: the Blue dragons' adults have one or two players for some minutes, and leaving them for the
+ * babies was the worse choice in four of five of the counts recorded 2026-12-23.
+ */
+const lessCrowded = (first: SlayerSpot, spots: readonly SlayerSpot[], v: PlanView): SlayerSpot => {
+    const there = crowdAhead(first, v);
+    if (!there || there.ticks <= there.alone) return first;
+    // The way in is paid: only another room of the same dungeon is worth a turn.
+    const inside = entered(first, v);
+    let best = first;
+    let least = there.ticks - CROWD_MARGIN_TICKS;
+    for (const s of spots) {
+        if (s === first || s.target !== first.target || heldBy(s, v) || (inside && !entered(s, v))) continue;
+        const c = crowdAhead(s, v);
+        const ticks = c && c.ticks + wayTicks(first, s);
+        if (ticks === undefined || ticks >= least) continue;
+        best = s;
+        least = ticks;
+    }
+    return best;
+};
+/** Ticks from one spot of a task to another, roughly: one a tile as the crow flies, twice what running takes. A dungeon lies under its surface. */
+const wayTicks = (a: SlayerSpot, b: SlayerSpot) =>
+    Math.max(Math.abs(a.area.x - b.area.x), Math.abs((a.area.z % UNDERGROUND_Z) - (b.area.z % UNDERGROUND_Z)));
+/** The kills left cost more at `here`, at the rate it makes, than the way to `there` and the same kills at the planned rate. */
+const movePays = (here: SlayerSpot, there: SlayerSpot, v: PlanView): boolean => {
+    const crowd = heldBy(here, v);
+    const xp = xpLeft(here, v);
+    if (!crowd || crowd.measured === 0 || xp === undefined) return true;
+    return xp / crowd.measured > wayTicks(here, there) + xp / plannedRate(paceOf(there))!;
+};
+/** What a spot's fight should pay (`Phase.pace`): its row of yield.ts, or the low rate any kind makes. */
+export const paceOf = (s: SlayerSpot): PaceSpec => ({
+    key: `${s.key} ${s.target} ${s.area.x},${s.area.z}`,
+    skill: 'Slayer',
+    unit: KIND_YIELD[s.kind ?? s.key] ?? { xp: UNKNOWN_KIND_XP_PER_TICK, ticks: 1 },
+    target: s.target,
+    area: s.area,
+});
+/** The Slayer XP the kills left still pay, undefined for a kind whose kill has no figure. The master's count goes down by the XP gained since. */
+const xpLeft = (s: SlayerSpot, v: PlanView): number | undefined => {
+    const kill = killXp(s.kind ?? s.key);
+    if (kill === undefined || !v.slayer) return undefined;
+    const since = v.slayer.xp === undefined ? 0 : (findSkill(v.state, 'Slayer')?.experience ?? 0) - v.slayer.xp;
+    return Math.max(kill, v.slayer.left * kill - Math.max(0, since));
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
 const flickedCost = (s: SlayerSpot, v: PlanView) =>
@@ -737,11 +866,24 @@ const tripHp = (s: SlayerSpot, v: PlanView): number | undefined => {
     return cost.reserve + cost.kill * v.slayer.left;
 };
 /**
+ * The HP loot leaves food for, on top of the fight's minimum: `LOST_MARGIN` times what the kills left took at worst, less the HP
+ * the bot can lose before it eats. Where `lost` is not known, or a fight has shown it wrong (`ATE_LOW`), the whole of `trip`, the
+ * restock's figure (Cave crawlers need it).
+ */
+const roomHp = (s: SlayerSpot, v: PlanView, trip: number): number => {
+    const lost = flickedCost(s, v)?.lost;
+    if (!lost || v.count(ATE_LOW) > 0) return trip;
+    const worst = Math.max(lost.ten, (lost.fifty / 50) * (v.slayer?.left ?? 0));
+    return LOST_MARGIN * worst - Math.max(0, v.hp.current - EAT_BELOW * v.hp.max);
+};
+/**
  * The food loot is never eaten for: what the kills left can cost on top of the fight's minimum, where that is known. At the
- * minimum alone the next hits end the fight with a bank trip all the same (Cave crawlers, 2026-12-23: 10 Tuna eaten for herbs, then a trip).
+ * minimum alone the next hits end the fight with a bank trip all the same (Cave crawlers, 2026-12-23: 10 Tuna eaten for herbs, then
+ * a trip); with the restock's figure where nothing hits, herbs lie (Cockatrices, 2026-12-23: 12 food held, 14 kept, none eaten).
  */
 const roomFood = (s: SlayerSpot, v: PlanView): number => {
-    const hp = tripHp(s, v);
+    const trip = tripHp(s, v);
+    const hp = trip === undefined ? undefined : roomHp(s, v, trip);
     const floor = minFood(s, v);
     if (hp === undefined) return floor;
     let short = hp;
@@ -753,6 +895,42 @@ const roomFood = (s: SlayerSpot, v: PlanView): number => {
             kept++;
         }
     return short > 0 ? INVENTORY_SLOTS : Math.min(INVENTORY_SLOTS, kept);
+};
+/** Bones worth their 6 to 7 ticks: 375 XP and up, against the 27 a tick of the Bone Yard. Plain Bones (112.5) lose 2 to 3
+ * ticks each (c6fresh1's whole block, 2026-12-23: wiki/skills/prayer.md). */
+const WORTH_BURYING: ('Big bones' | 'Babydragon bones' | 'Dragon bones')[] = [
+    'Big bones',
+    'Babydragon bones',
+    'Dragon bones',
+];
+/** What a full pack drops for loot before it eats. */
+const LOOT_JUNK = ['Vial'];
+/** Kills left from which the bones' slot is worth a fish (about 25 ticks): a buried bone saves about 8. */
+const BONE_SLOT_KILLS = 4;
+/**
+ * What the pack of a fight keeps, all in one place. First the food (`roomFood`). Then one slot for the bones worth burying: a pack
+ * with none free drops an empty vial or eats one fish for it, though `roomFood` would keep that fish, but never one of the fight's
+ * minimum (Baby blue dragons, c6fresh2, 2026-12-23: 137 kills with a full pack, no bone taken). Every other slot is loot's, and the
+ * food above `roomFood` that of the herbs and what else the route needs (`ROOM_LOOT`).
+ */
+const packRoom = (s: SlayerSpot, v: PlanView) => {
+    // A bury costs ticks for nothing once Prayer is 99.
+    const buryBones = s.bones === true && v.level('Prayer') < 99;
+    const { loot, lootNear, lootMakeRoom } = slayerLoot(s, v.level('Herblore'));
+    const food = roomFood(s, v);
+    const noSlot = v.free === 0 && ![...LOOT_JUNK, ...WORTH_BURYING].some(i => v.inv(i) > 0);
+    const forBones = buryBones && noSlot && (v.slayer?.left ?? 0) >= BONE_SLOT_KILLS;
+    const makeRoom = buryBones ? 'eat' : lootMakeRoom;
+    return {
+        loot,
+        lootNear,
+        ...(makeRoom && { lootMakeRoom: makeRoom, roomFor: ROOM_LOOT }),
+        lootJunk: LOOT_JUNK,
+        roomFood: forBones ? Math.min(food, Math.max(minFood(s, v), v.inv(ANY_FOOD) - 1)) : food,
+        buryBones,
+        bones: WORTH_BURYING,
+        boneSlot: true,
+    };
 };
 /** What a poison takes on the walk to a `way`: about 200 ticks from Falador, 5 or 6 HP every 30 (c6fresh1, 2026-12-23). */
 const POISON_ON_THE_WAY = 40;
@@ -873,20 +1051,70 @@ export function slayerRules(spec: SlayerPlanSpec) {
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
+    /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
+    const movesOn = (s: SlayerSpot, v: PlanView) =>
+        !v.within(s.area) &&
+        spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && heldBy(o, v) !== undefined);
     const fightCounts = (r: EndedRun, v: PlanView): string[] => {
-        const quick = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
+        const seen = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
         const s = spotOf(v);
-        if (key === undefined || !s) return quick;
-        if (r.code === 'losing-fight') return [...quick, 'lost', lostKey(key)];
-        return r.code === NOTHING_REACHED && rerolls(s) ? [...quick, parkKey(key)] : quick;
+        if (key === undefined || !s) return seen;
+        const bitten = LOW_HP_STEPS.some(step => (r.stepRuns?.[step] ?? 0) > 0);
+        if (bitten && FLICKED_COST[s.kind ?? s.key]?.quick?.lost && flickReady(s.attack, v)) seen.push(ATE_LOW);
+        if (r.code === 'losing-fight') return [...seen, 'lost', lostKey(key)];
+        // Every target of one spot taken, with another spot of the task to go to (`bestSpot` has it already): that one is tried first.
+        return r.code === NOTHING_REACHED && rerolls(s) && !movesOn(s, v) ? [...seen, parkKey(key)] : seen;
     };
     /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
     const lossParked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
-    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since. */
+    /**
+     * Other players hold the spot (lib/pace.ts) and a reroll pays better than the kills left at the rate it makes there. Not once a
+     * reroll of this assignment has failed: the fight goes on instead, as for a slow task.
+     */
+    const crowdedOut = (s: SlayerSpot, v: PlanView) => {
+        if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedNowKey(s.key, v)) > 0) return undefined;
+        // Seen in an earlier task only, with the way in paid: the bot goes on and looks, whatever the feed says or does not.
+        if (entered(s, v) && !v.within(s.area) && !v.workedAt(paceOf(s))) return undefined;
+        const crowd = heldBy(s, v);
+        const xp = crowd && xpLeft(s, v);
+        const stays =
+            xp !== undefined && crowd!.measured > 0 && !rerollPays(xp, xp / crowd!.measured, v.level('Prayer') >= 99);
+        return stays ? undefined : crowd;
+    };
+    /**
+     * The players counted at a spot the bot has yet to reach make the task there dearer than a reroll by the margin, and it would not be
+     * without them (a kind slow by itself is `skipSlow`'s). In the spot already, the bot fights and goes by what it sees; nor is it
+     * turned round on the last of the way, its fare and its walk paid.
+     */
+    const crowdedAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
+        if (!rerolls(s) || v.within(s.area) || entered(s, v) || v.count(missedNowKey(s.key, v)) > 0) return undefined;
+        const c = crowdAhead(s, v);
+        return c && tooMany(c, v) ? c : undefined;
+    };
+    /** The fight the bot stands in is to be left for the crowd: for another spot of the task, or for a reroll. */
+    const crowdLeft = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
+    };
+    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled for that since. */
+    const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+    /** So it is, or other players hold it, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
-        !TURAEL_KINDS.includes(s.key) && v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+        !TURAEL_KINDS.includes(s.key) &&
+        (unreached(s, v) || crowdedOut(s, v) !== undefined || crowdedAhead(s, v) !== undefined);
+    /** The log line of a reroll made for the crowd; `[slayer-crowded]` is the tag to grep. */
+    const crowdNoteOf = (v: PlanView): string | undefined => {
+        const s = spotOf(v);
+        const c = s && crowdedOut(s, v);
+        const ahead = s && !c ? crowdedAhead(s, v) : undefined;
+        if (ahead)
+            return `[slayer-crowded] ${s!.key}: ${ahead.crowd.players.toFixed(1)} players at its ${s!.spawns!.count} spawns by the world feed (${Math.round(ahead.crowd.age / 1000)} s old), ${ahead.kills} kills in ${Math.round(ahead.ticks)} ticks against ${Math.round(ahead.alone)} alone: rerolled at Turael before the walk`;
+        if (!c) return undefined;
+        const paid = c.why === 'taken' ? 'every target taken, no XP' : `${c.measured.toFixed(1)} xp/tick`;
+        return `[slayer-crowded] ${s.key}: ${paid} over ${c.ticks} ticks (planned ${c.planned?.toFixed(1)}), others there ${Math.round(100 * c.others)}% of them, last seen so at ${new Date(c.at).toISOString()}: rerolled at Turael`;
+    };
     /**
      * A fight run at a spot with no respawn wait of its own (the default) that found no target and gained no XP: the targets are caged, behind a gate
      * the walker does not open or gone, which more runs will not change. Fails the plan, except one that ended
@@ -1033,6 +1261,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
             foodN(v) >= REROLL_FOOD &&
             ((s !== undefined && (parked(s, v) || lossParked(s, v))) || (rerollable(v) && !fightable(v)))
         );
+    };
+    /**
+     * The reroll answers a park, the losses or the slow-task skip, which `rerolled:<key>` is counted against (`parked`, `lossParked`,
+     * `skipVerdictOf`). One made for a crowd alone, or for want of coins or gear, says nothing of the kind and must not loosen those.
+     */
+    const rerollSettles = (v: PlanView): boolean => {
+        const s = spotOf(v);
+        return s !== undefined && (unreached(s, v) || lossParked(s, v) || slow(s, v));
     };
     const missingGear = (v: PlanView): Gear | undefined => {
         const s = spotOf(v);
@@ -1418,7 +1654,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         outside,
         recovering,
         shieldInWay,
-        roomFood,
+        packRoom,
         walkCasts,
         fledOnce,
         mustFlee,
@@ -1426,6 +1662,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         attackerNear,
         fightCounts,
         rerollKey,
+        rerollSettles,
+        crowdNoteOf,
+        crowdLeft,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,

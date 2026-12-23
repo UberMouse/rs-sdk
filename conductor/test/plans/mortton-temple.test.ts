@@ -11,6 +11,9 @@ import plan, {
     MORTTON_COINS,
     setsLeft,
     TRIP_SETS,
+    setCoins,
+    mayLogOut,
+    SHELF_WAITS,
     tripSets,
     XP_PER_SET,
 } from '../../plans/mortton-temple';
@@ -30,6 +33,8 @@ interface Setup {
     pack?: Record<string, number>;
     worn?: Record<string, number>;
     bank?: Record<string, number>;
+    /** Coins the route keeps for later legs. */
+    keep?: number;
     at?: readonly [number, number];
     npcs?: string[];
     locs?: { name: string; id?: number; options?: string[]; x?: number; z?: number }[];
@@ -38,6 +43,8 @@ interface Setup {
     runs?: Record<string, number>;
     last?: { phase: string; status: string };
     xp?: number;
+    /** What the builders' shelf last held of each line; not seen when absent. */
+    shelf?: number;
 }
 const TOWN = [3490, 3290] as const;
 const view = (s: Setup = {}): PlanView => {
@@ -51,6 +58,8 @@ const view = (s: Setup = {}): PlanView => {
         worn,
         bank: bank ? countOf(bank) : () => undefined,
         coins: pack.Coins ?? 0,
+        purse: { need: 0, keep: s.keep ?? 100_000 },
+        shelf: () => (s.shelf === undefined ? undefined : { count: s.shelf, ago: 5 }),
         quest: () => (done ? 'done' : 'started'),
         questStarted: () => !done,
         questDone: () => done,
@@ -110,6 +119,20 @@ const HAMMER = { Coins: 20_000, 'Flamtaer hammer': 1, Ashes: 1, Tinderbox: 1, Lo
 const STAND = [3503, 3316] as const;
 const kitOf = (s: Setup) =>
     (phaseOf('kit').params as (v: PlanView) => { depositAllExcept: string[]; withdraw: { item: string }[] })(view(s));
+
+const SPENT = { stocked: 1, 'pool-empty': 1 };
+const SHOP = { done: true, at: [3489, 3296] as const, npcs: ['Razmire Keelgan'] };
+const atShelf = (pack: Record<string, number>, counts = {}) => ({
+    ...SHOP,
+    pack: { 'Flamtaer hammer': 1, Coins: 20_000, ...pack },
+    last: { phase: 'supplies', status: 'done' },
+    runs: { restock: 1 },
+    counts: { ...SPENT, stocked: 0, ...counts },
+});
+const waitingOut = (s: Setup) => {
+    const v = { ...view(s), waitsOut: true } as PlanView;
+    return [mayLogOut(v), plan.phases.find(p => p.when?.(v) ?? true)?.name];
+};
 
 describe('mortton-temple: the kit', () => {
     test('is fetched from the bank when it did not come along, and not when it did', () => {
@@ -277,8 +300,6 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next({ ...ours, locs: [{ ...PYRE, id: 4094 }] })).toBe('lay-remains');
         expect(next({ ...ours, locs: [{ ...PYRE, id: 4095, options: ['Light'] }] })).toBe('light-pyre');
     });
-    const SHOP = { done: true, at: [3489, 3296] as const, npcs: ['Razmire Keelgan'] };
-    const SPENT = { stocked: 1, 'pool-empty': 1 };
     test('an emptied shelf is waited for: no set is counted that did not come', () => {
         const s = { ...SHOP, pack: { 'Flamtaer hammer': 1, Coins: 20_000, Plank: 3 }, counts: SPENT };
         expect(next(s)).toBe('supplies');
@@ -294,14 +315,43 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(counts({ 'Swamp paste': 4, 'Limestone brick': 3 })).toEqual([]);
         expect(counts({ 'Swamp paste': 5, 'Limestone brick': 3 })).toEqual(['stocked']);
         const params = phaseOf('supplies').params as (v: PlanView) => {
-            buy: { item: string; count: number; minCount: number; maxUnitPrice: number }[];
+            buy: { item: string; count: number; minCount: number }[];
         };
-        for (const b of params(view(s)).buy) {
-            expect(b.minCount).toBe(0); // the price paid is checked only with it
-            expect(b.maxUnitPrice).toBeGreaterThan(0);
-        }
+        // at any price with coins to spare: a set is worth what an empty shelf asks
+        for (const b of params(view({ ...s, bank: { Coins: 150_000 } })).buy)
+            expect(b).toEqual({ item: b.item, count: b.count, minCount: 0 });
         const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
         expect(full).toEqual(['Limestone brick', 'Swamp paste']);
+    });
+    test('the waits at the shelf are few: the plan then ends, for the route to wait logged out', () => {
+        const s = {
+            ...SHOP,
+            pack: { 'Flamtaer hammer': 1, Coins: 20_000 },
+            last: { phase: 'supplies', status: 'done' },
+        };
+        const waited = (restock: number, stocked: number) => ({
+            ...s,
+            runs: { restock },
+            counts: { ...SPENT, stocked, 'razmire-holy': 1 },
+        });
+        expect(next(waited(SHELF_WAITS - 1, 0))).toBe('restock');
+        expect(next(waited(SHELF_WAITS, 0))).toBe('shelf-end');
+        expect(next({ ...waited(SHELF_WAITS, 0), last: { phase: 'restock', status: 'done' } })).toBe('supplies');
+        expect(next({ ...waited(SHELF_WAITS, 0), last: { phase: 'shelf-end', status: 'done' } })).toBe('shelf-end');
+        expect(deadEnd(waited(SHELF_WAITS, 0))).toBe('shelves-empty');
+        expect(next(waited(SHELF_WAITS, 1))).toBe('restock');
+    });
+    test('one wait where the route may log out, which a cure of a plain dose does not outlast', () => {
+        expect(waitingOut(atShelf({ 'Serum 207 (1)': 1 }))).toEqual([true, 'shelf-end']);
+        // the tenth is the last where the bot has to stay in
+        const kept = (restock: number) => waitingOut({ ...atShelf({}), runs: { restock } });
+        expect([kept(1), kept(9), kept(10)]).toEqual([
+            [false, 'restock'],
+            [false, 'restock'],
+            [false, 'shelf-end'],
+        ]);
+        expect(waitingOut(atShelf({}, { 'razmire-holy': 1 }))).toEqual([true, 'shelf-end']);
+        expect(plan.mayLogOut).toBe(mayLogOut);
     });
     test('a hammer sold out is waited for', () => {
         const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };
@@ -461,6 +511,36 @@ describe('mortton-temple: the training', () => {
         expect(tripSets(view({ ...base, xp: MAX_XP - 2 * XP_PER_SET }))).toBe(2);
         expect(tripSets(view({ ...base, pack: { ...holy, Coins: 900 } }))).toBe(3);
         expect(setsLeft(view({ ...base, xp: MAX_XP }))).toBe(0);
+    });
+    test('at a shelf others emptied the coins are for what a set costs there', () => {
+        const base = { ...after, pack: holy, bank: { Coins: 150_000 } };
+        expect(setCoins(view(base))).toBe(300);
+        expect(setCoins(view({ ...base, shelf: 940 }))).toBeGreaterThan(300);
+        const dear = setCoins(view({ ...base, shelf: 0 }));
+        expect(dear).toBeGreaterThan(1_000);
+        expect(dear).toBeLessThan(1_100);
+        expect(tripSets(view({ ...base, shelf: 0, pack: { ...holy, Coins: 3 * dear } }))).toBe(3);
+    });
+    test('with only what the pickaxe and the Guild need left, a dear shelf is waited for at the prices of a full one', () => {
+        const supplies = phaseOf('supplies').params as (v: PlanView) => { buy: { maxUnitPrice?: number }[] };
+        const limits = (coins: number) =>
+            supplies(
+                view({ ...after, pack: { ...holy, Coins: 10_000 }, bank: { Coins: coins - 10_000 }, shelf: 0 }),
+            ).buy.map(b => b.maxUnitPrice);
+        expect(limits(101_040)).toEqual([undefined, undefined, undefined]);
+        expect(limits(101_039)).toEqual([10, 60, 100]);
+        const poor = { ...after, pack: holy, bank: { Coins: 80_000 }, shelf: 0 };
+        expect(setCoins(view(poor))).toBe(300);
+        expect(coinsWanted(view({ ...poor, pack: {}, xp: MAX_XP - 64 * XP_PER_SET }))).toBeLessThan(33_000);
+        // spare for three sets: no more are bought dear, and a shelf that has emptied since it was seen is not paid for
+        const three = { ...after, pack: { ...holy, Coins: 10_000 }, bank: { Coins: 93_200 } };
+        expect(tripSets(view({ ...three, shelf: 0 }))).toBe(3);
+        expect(tripSets(view(three))).toBe(TRIP_SETS);
+        expect(supplies(view(three)).buy.map(b => b.maxUnitPrice)).toEqual([10, 60, 100]);
+        // what is kept is the route's to say
+        expect(setCoins(view({ ...poor, keep: 80_000 }))).toBeGreaterThan(1_000);
+        // the bank not seen yet: nothing is known to be spare
+        expect(setCoins(view({ ...after, pack: holy, shelf: 0 }))).toBe(300);
     });
     test('is over at Crafting 99, however it was trained', () => {
         expect(plan.until?.(view({ ...after, xp: MAX_XP }))).toBe(true);

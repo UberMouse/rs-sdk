@@ -249,6 +249,7 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws                                                                                                                                                                  |
 | `v.combatLevel` / `v.coins`                       | the player's combat level; Coins in the pack                                                                                                                                                                                                                               |
 | `v.questStarted(id)`                              | the quest tab shows the quest yellow                                                                                                                                                                                                                                       |
+| `v.purse` | the coins the route asks the plan to mind: `{ need, keep }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`) |
 | `v.slayer`                                        | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
@@ -306,8 +307,8 @@ or ended by its `until`, with no XP and the plan's `progress` unmoved) is no str
 chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
 `LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
 `repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
-ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the last real gain
-or progress. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
+ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the plan's
+`progress` last changed, by whichever phase. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
 failure that does not name another player ("You need a key") lets the phases below go first when the phase `'continue'`s;
 with none that applies, it is tried again. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
 target that only shows as busy, every 4 ticks. What the server does at each such place:
@@ -626,6 +627,22 @@ check (`planParams` shows it as `computed`). `Phase.counts: (result, view) => st
 ends, whatever its status, and `v.count(name)` reads them: the plan's memory for what the runs of phases cannot say (a fight lost, a
 task parked), instead of a one-tick `wait` phase per latch. Counters only grow: read "since" as one count above another.
 
+**A spot other players hold.** `Phase.pace: view => PaceSpec` says what the phase's work at one spot should pay (the skill, the XP
+and ticks of one kill, the target, the area). While the phase runs there the plan measures it, waits included, and
+`v.outpaced(spec)` says when to leave: 600 ticks lost of the last 1,200 (what a reroll costs) with other players at the targets for
+half of them, or 100 ticks without XP and every target taken, 200 if one now and then stood free (`lib/pace.ts`, where the thresholds are). It names
+no monster and no server. What was measured is forgotten when the Slayer task changes, but that a spot was given up is kept for two
+hours (wall clock), so the next task there is judged at once instead of being walked to; both survive a restart
+(`runs/<bot>/pace.json`). The Slayer plans take another spot of the same task first (`bestSpot`; a slow one only if the kills left
+cost more than the way), then a reroll if that beats the kills left; the reroll's log line has the tag `[slayer-crowded]`.
+
+**Players at a spot far off.** `v.crowdAt(area)` says how many other players stood in an area over the last half hour, and how old the
+last count is. It is there only on a server elsewhere, for the areas `tools/world-feed.ts` counts (`SLAYER_CROWD_AREAS`), and only while
+the last count is under five minutes old (`lib/crowd-feed.ts`); otherwise it is undefined, and a plan must then decide as if it had not
+asked. The Slayer plans read it before the walk alone: another room of the same monster (`bestSpot`), or a reroll, where the players
+there cost `CROWD_MARGIN_TICKS` more than it (`sharedTaskTicks` in `slayer/yield.ts`: the spawns shared out evenly). Once a phase has
+worked at the spot (`v.workedAt(spec)`) only `v.outpaced` counts. Another leg asks the same way: add its areas to those the program counts.
+
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
@@ -796,6 +813,36 @@ checked against each of those plans. The plan viewer (`tools/plan-view/source.ts
 the builder call naming it and shows its `when` argument and its options' `until` and `onFail`. Phases built inside a
 plans/lib module (`waterfall.ts`) are not in the plan file run-task copies for the viewer, so its source panel
 shows only the thin plan: the accepted cost of sharing a whole plan body.
+
+### Purchases beside other players
+
+Others buy from the same shelves, so a line can be short, dear or empty at any visit.
+
+- **The `shop` task waits at the counter.** Once everything else of the visit is bought, a sold-out line short of its `minCount` (else of
+  its `count`) is waited for with the shop open and bought as it comes back, for `patience` ticks: 200 by default, at most 1,050, 0 for not
+  at all. It waits for no line that the shop's own rate, or the rate units came back at so far, cannot fill in what is left. A full shelf costs no tick.
+- **`minCount: 0` waits for nothing** and ends `done` with nothing bought. Give the least that is worth the walk.
+- **`SCARCE`** (`plans/lib/phases.ts`) is the patience for a tool that is back in 400 to 500 ticks.
+- **`supply(name, spec)`** (`plans/lib/supply.ts`) unfolds into one phase a shop, for something several shops have: all but the last are asked and left,
+  the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
+- **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
+  visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
+- **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;
+  after 60 ticks of attack the run fails as sold out, for the plan's `onFail`.
+- **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
+  restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
+  is bread from the Baker or, once he is out or was robbed, from the stall beside him.
+- **The wait logged out** (`lib/restock.ts`, routes run by `tools/supervise.ts`): a leg or prep that ends with its `until` unmet, done, out of work or by the
+  purchase that failed, while a shop line it wanted was empty or above its `maxUnitPrice`, ends the route `restock`. The supervisor logs the bot out for the time the shop takes
+  to put back what was short (5 to 15 minutes) and starts the route again at that leg. It is no failure in the ledger. The next process plays the leg that waited first, before those the route had passed in front of it.
+  The row (`conductor/runs/<bot>/restocks.json`) ends after the second wait in a row that brought nothing or the sixth in all, and begins anew once one brought a sixth of what was short;
+  24 is the most for a leg until it is done. Then the leg goes its own way: `deadEnds`, put off, and a later run of it only looks. None where `enough` holds, in the Wilderness, or with the leg's quest
+  under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks.
+  With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
+  bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
+  A leg passed at a dead end, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a process an hour later did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
+- `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
+  with what the route does without it.
 
 ## Goals: how the conductor and task-runners split the work
 

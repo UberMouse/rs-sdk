@@ -46,7 +46,6 @@ import {
     DUSTY_KEY,
     EAST_TRAPDOOR,
     FALADOR_VIA,
-    slayerLoot,
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
@@ -92,6 +91,7 @@ import {
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
+    EAT_BELOW,
     ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
@@ -104,8 +104,10 @@ import {
     SPARSE_FIGHT_PHASE,
     KEEP,
     missedKey,
+    missedNowKey,
     ZANARIS_EXIT,
     bankHasFood,
+    paceOf,
     packFoods,
     MASTER_BANK,
     MELEE,
@@ -278,15 +280,6 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
-/**
- * Bones worth their 6 to 7 ticks: 375 XP and up, against the 27 a tick of the Bone Yard. Plain Bones (112.5) lose 2 to 3
- * ticks each (c6fresh1's whole block, 2026-12-23: wiki/skills/prayer.md).
- */
-const WORTH_BURYING: ('Big bones' | 'Babydragon bones' | 'Dragon bones')[] = [
-    'Big bones',
-    'Babydragon bones',
-    'Dragon bones',
-];
 /** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
 const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
 
@@ -995,11 +988,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         until: (v: PlanView) =>
             finished(v) ||
             r.fightSpent(spotNow(v), v) ||
+            // Other players hold the spot: between two kills, for another spot of the task or a reroll. Not with an attacker on the
+            // bot: the end of the run would stand under its hits with no prayer up, and it is a kill besides.
+            (!isAttacked(v.state) && !ownFight(v.state) && r.crowdLeft(v)) ||
             (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
             // it at once would leave no phase to run.
             (!ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
+        pace: (v: PlanView) => paceOf(spotNow(v)),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
         // rerolled (`unreachable`); anything else (a respawn that took too long) is tried again.
@@ -1014,18 +1011,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             target: s.target,
             skill: trainSkill(v),
             thenSkills: [...MELEE],
-            ...slayerLoot(s, v.level('Herblore')),
-            // Food the kills left may take is not eaten for loot: that ended the fight with a bank trip at full Hitpoints.
-            roomFood: r.roomFood(s, v),
-            lootJunk: ['Vial'],
+            ...r.packRoom(s, v),
             allowMaxed: true,
             special: true,
             food: FOOD,
-            eatBelow: 0.5,
-            // A bury costs ticks for nothing once Prayer is 99.
-            buryBones: s.bones === true && v.level('Prayer') < 99,
-            bones: WORTH_BURYING,
-            boneSlot: true,
+            eatBelow: EAT_BELOW,
             // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
@@ -1117,7 +1107,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     );
     if (spec.reroll)
         phases.push(
-            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing.
+            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing or that other players hold.
             phase(
                 slayerMaster,
                 // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
@@ -1125,14 +1115,19 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     master: 'Turael' as const,
                     reroll: true,
                     spells: r.walkCasts(v),
-                    note: r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
+                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
                 }),
                 {
                     name: 'reroll',
                     when: r.rerollDue,
                     counts: (res, v) =>
                         v.slayer
-                            ? [r.rerollKey(v.slayer.key), ...(res.status === 'failed' ? [missedKey(v.slayer.key)] : [])]
+                            ? [
+                                  ...(r.rerollSettles(v) ? [r.rerollKey(v.slayer.key)] : []),
+                                  ...(res.status === 'failed'
+                                      ? [missedKey(v.slayer.key), missedNowKey(v.slayer.key, v)]
+                                      : []),
+                              ]
                             : [],
                     maxFails: 2,
                 },

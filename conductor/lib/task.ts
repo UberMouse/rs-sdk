@@ -79,6 +79,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
     bank?(item: string): number;
     /** What an op says of the moves it makes in the bank (ActionContext.noteBank). */
     noteBank?(note: BankNote): void;
+    /** ActionContext.robbed. */
+    robbed?(owner: string): boolean;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
     readonly carry?: HeldQueue;
     /**
@@ -207,8 +209,10 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      * it (combat's prayers). An op like a step's, under no guards and no stops; it should cost a few ticks and
      * must be a no-op when there is nothing to undo.
      * Never fails the run: a throw is logged.
+     * `fightTaken`: the run ended `done` in a fight that the plan's next phase goes on with at once; never at a stop or at
+     * the plan's end.
      */
-    onEnd?(ctx: TaskContext<z.infer<S>, M>): Op<void>;
+    onEnd?(ctx: TaskContext<z.infer<S>, M>, end: { fightTaken: boolean }): Op<void>;
     /**
      * Counts and warnings for the result (`TaskResult.diagnostics` / `warnings`), read once as the run ends: what
      * the run saw that its decisions did not use (targets in view outside the area, lib/area-watch.ts). Never
@@ -355,12 +359,13 @@ export interface TaskResult {
 
 /**
  * What of a run is known once it has ended, before its result is built: what a plan phase's `counts` reads.
- * `diagnostics` and `tickMs` are missing while the engine asks whether the fight it ended in is waited out.
+ * `diagnostics`, `tickMs` and `stepRuns` are missing while the engine asks whether the fight it ended in is waited out.
  */
 export type EndedRun = Pick<
     TaskResult,
     'status' | 'reason' | 'code' | 'endedBy' | 'xpGained' | 'inventoryDelta' | 'diagnostics' | 'tickMs'
->;
+> &
+    Partial<Pick<TaskResult, 'stepRuns'>>;
 
 /** The eat line a run fought by: a plan's last phase's, else its own `eatBelow` param. */
 export function eatLineOf(result: Pick<TaskResult, 'eatBelow' | 'params'>): number | undefined {

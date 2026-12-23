@@ -435,7 +435,9 @@ const session = await startSession({
     username: env.BOT_USERNAME!,
     password: env.PASSWORD!,
     profanityFilter: ['false', '0', 'off', 'no'].includes(profanityRaw) ? false : undefined,
-    quiet: true
+    quiet: true,
+    // conductor/tools/lib/client.ts tells by it whether a start that failed was a login
+    onLogin: () => console.log('[lite-runner] sending the login')
 }).catch((err: unknown) => {
     // A revision mismatch won't fix itself: exit 3 so a supervisor can stop restarting us
     if (err instanceof OutdatedClientError) {

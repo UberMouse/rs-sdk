@@ -64,9 +64,11 @@ function* spam(): Op<Outcome> {
     }
 }
 
+/** An item in the pack. */
+const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
+
 /** One 3-tick beat: the knife on the log, its menu, and the click. */
 function* oneBeat(): Op<Outcome> {
-    const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
     yield* beat({ knife: slot(0, 'Knife'), log: slot(1, 'Logs') }, () => act('fish'));
     return { done: 'beaten' };
 }
@@ -1237,6 +1239,24 @@ describe('a stop in a fight', () => {
         expect(handed.result.inCombat).toBe(true);
         const settled = await run(false);
         expect(settled.result.reason).toBe('reached 0.05 min; fight settled in 12 ticks');
+    });
+
+    test("onEnd is told whether the plan's next phase takes the fight: not where the run ends out of one", async () => {
+        const told: boolean[] = [];
+        const def = defineTask({
+            name: 'tells',
+            description: 'test',
+            params: z.object({}),
+            *onEnd(_, { fightTaken }) {
+                told.push(fightTaken);
+                yield* ticks(0);
+            },
+            steps: [step('fight', attackAndWait)],
+        });
+        await runDef(def, fighting(30, 20), { stops, handsOver: () => true });
+        await runDef(def, fighting(30, 20), { stops, handsOver: () => false });
+        await runDef(def, timeline(30), { stops, handsOver: () => true });
+        expect(told).toEqual([true, false, false]);
     });
 
     test('a stop with no attacker (stale inCombat, last hit long ago) ends on its tick', async () => {

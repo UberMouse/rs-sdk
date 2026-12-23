@@ -205,7 +205,9 @@ export default questSteps(ID, {
                     lone: true,
                 }),
                 talk('edmond-sewer', who('Edmond', [2535, 9719, 2]), [ropeTied, not(pipeOpen)]),
-                use('rope', 'Rope', 'Sewer pipe', [2530, 9704, 2], 'Rope', { expect: 'tie the end of the rope' }),
+                use('rope', 'Rope', 'Sewer pipe', [2530, 9704, 2], ['Rope', not(pipeOpen)], {
+                    expect: 'tie the end of the rope',
+                }),
             ),
             // --- the garden: buckets, then the spade ---
             stage(

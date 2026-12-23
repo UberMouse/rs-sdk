@@ -10,7 +10,7 @@ import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import { armourFor, inUse } from '@conductor/plans/lib/weapon';
-import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { at, buy, locOp, tile, upTo, walk, wear, SCARCE } from '@conductor/plans/lib/phases';
 import { px, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
@@ -64,7 +64,9 @@ export default definePlan({
             { x: 3252, z: 9572 },
             [{ item: DAGGER, count: 1, maxUnitPrice: PRICE }],
             v => pastDoor(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
-            { maxFails: 2, obtains: [DAGGER] },
+            // the way in costs a Diamond
+            { onFail: 'retry', maxFails: 3, obtains: [DAGGER] },
+            SCARCE,
         ),
         wear(
             'wear-staff',

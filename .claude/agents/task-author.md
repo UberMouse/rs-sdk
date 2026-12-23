@@ -67,10 +67,9 @@ you never commit, and you only touch the bot you were given.
 - **Machine load is not a reason to stop.** Heavy commands wait on
   `kx-build-slot --label <what> -- <command>`; run only the test files you touched or that cover
   what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
-  command that is blocked (retro #7: an author stopped PARTIAL on load after 100 min).
+  command that is blocked.
 - **Leave nothing running.** Before you report, stop every background command you have not seen finish. Wait on
-  your own task id, never on `pgrep` for a command other agents also run (retro #18: two such waits ran 7 and 8.5 h
-  after their reports). A scan or A/B script runs as `kx-build-slot --label <what> -- timeout <secs> <command>`, one
+  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as `kx-build-slot --label <what> -- timeout <secs> <command>`, one
   slot per heavy process: `--timeout` on the slot limits only the wait for it.
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
@@ -338,6 +337,9 @@ and about 5 GB: it is not yours to run (retro #16).
    - the success path (the right sends in order, `result.reason`, deltas);
    - each failure reason the task can return, asserting the exact `result.reason`;
    - each streak or limit (the Nth failure fails; a success in between resets it);
+   - each wait and retry where the thing never comes, and where it comes once and goes again (robustness R10);
+   - each start of a plan or route leg: after a restart, after a death, with a full pack, with each item it
+     asks about worn, banked and gone (R11). `bun conductor/tools/rehearse.ts <plan>` plays the restarts, `--die` the deaths;
    - each `preflight` refusal;
    - guard interplay: low HP mid-step (eat, then the step resumes), a dialog or modal mid-wait,
      being attacked (task guards), for every guard that matters to the task;
@@ -413,7 +415,7 @@ instead (`bun conductor/tools/client.ts <worker> --headless`), then
 Finish, in the foreground (timeout 600000; never end your turn while they run), with the test files that
 cover your change, `bunx oxfmt` on your files and `bun run lint`, and fix everything they report. Never run
 `bun test conductor` or `bun run verify:conductor`: the conductor's landing lane runs both once for each
-batch of reviewed commits, and a red commit comes back to you. Commits run the same format and lint checks on staged files and are refused until they
+batch of reviewed commits, and a red commit comes back to you. Nor repeat a check that has a result for the same hash. Commits run the same format and lint checks on staged files and are refused until they
 pass.
 
 ## Report
@@ -423,6 +425,7 @@ Files: <paths changed or created, including any new conductor/saves/<name>.sav +
 What changed: <3-6 lines>
 Tests: <unit test files and what they cover; integration smoke run, if any>
 Smoke tests: <the save each ran from (LOADED source and replay path), then each RESULT line, verbatim, newest last>
+New paths: <per new wait, guard or fallback, the log line or RESULT count of a run in which it ran, or "not played": unit tests pass also when the live path never calls it>
 Replay save: <load.ts's replay path the final smoke test ran from (not a tools/replay.ts recording); the review's fixes retest from it>
 Setup: <for a measured method or experiment: style and distance, prayer, gear per slot, food, stand tile; and what a strong player would do differently that you did not try, with why>
 Open questions: <anything the conductor should decide, or "none">

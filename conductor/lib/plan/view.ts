@@ -4,8 +4,12 @@ import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
+import type { CrowdFeed } from '../crowd-feed';
+import type { PaceMemory } from '../pace';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
+import type { ShelfMemory } from '../shelf-memory';
+import type { TheftMemory } from '../theft-memory';
 import { ableOf, type ItemSpec, pattern, stateless } from '../intents';
 import { chebyshev, countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import type { PhaseSummary, PlanDef, PlanView } from '../plan';
@@ -75,15 +79,29 @@ export interface PlanViewContext {
     last: PlanView['last'];
     /** The bank as last seen open; null before it has been. */
     bank: ReadonlyMap<string, number> | null;
+    /** The shelves as last seen; none when absent. */
+    shelves?: Pick<ShelfMemory, 'seen'>;
+    /** The owners robbed lately; none when absent. */
+    thefts?: Pick<TheftMemory, 'robbed'>;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
+    /** The crowds found at the spots (`PlanView.outpaced`); none when absent. */
+    pace?: Pick<PaceMemory, 'crowd' | 'seen'>;
+    /** The world feed (`PlanView.crowdAt`); none when absent. */
+    crowds?: CrowdFeed;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: boolean;
+    /** The route's word on the coins (`PlanView.purse`); none when absent. */
+    purse?: PlanView['purse'];
 }
+
+const NO_PURSE: PlanView['purse'] = { need: 0, keep: 0 };
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
 export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
-    const { def, summaries, last, bank: known, journal: journalSeen, slayer } = ctx;
+    const { def, summaries, last, bank: known, journal: journalSeen, slayer, pace } = ctx;
     const p = s.player;
     /** The previous run ended in one of `statuses` and, when `names` are given, was a run of one of them. */
     const lastWas = (statuses: TaskStatus[], names: string[]) => {
@@ -106,6 +124,8 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             for (const [name, count] of known) if (re.test(name)) n += count;
             return n;
         },
+        shelf: (shop, item) => ctx.shelves?.seen(shop, item, s.tick),
+        robbed: owner => ctx.thefts?.robbed(owner) ?? false,
         level: skill => {
             const k = findSkill(s, skill);
             if (!k) throw new Error(`unknown skill "${skill}"; skills: ${s.skills.map(x => x.name).join(', ')}`);
@@ -126,6 +146,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return summary.runs;
         },
         count: name => ctx.counted?.get(name) ?? 0,
+        ...(ctx.waitsOut && { waitsOut: true }),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -152,6 +173,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         lastFailed: (...names) => lastWas(['failed', 'stuck'], names),
         combatLevel: p?.combatLevel ?? 0,
         coins: countItems(s, COINS),
+        purse: ctx.purse ?? NO_PURSE,
         questStarted: id => {
             if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
             return questProgress(s, id) === 'started';
@@ -170,6 +192,9 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return journalSeen.age(id);
         },
         slayer,
+        outpaced: spec => pace?.crowd(spec.key),
+        workedAt: spec => pace?.seen(spec.key) !== undefined,
+        crowdAt: area => ctx.crowds?.at(area),
     };
 }
 
@@ -187,8 +212,14 @@ export const viewWith = (
         summaries: run.summaries,
         last: run.last,
         bank: run.bankSeen.counts(),
+        shelves: run.shelves,
+        thefts: run.thefts,
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
+        pace: run.pace,
+        crowds: run.opts.crowds,
         counted: run.counted,
+        waitsOut: run.opts.waitsOut === true,
+        ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,
     });

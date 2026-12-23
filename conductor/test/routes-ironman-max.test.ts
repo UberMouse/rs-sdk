@@ -3,7 +3,7 @@
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
-import type { PlanDef } from '../lib/plan';
+import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
@@ -292,12 +292,11 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('opening-coins', w, { 'Steel axe': 1 })).toBe(true);
         expect(met('opening-coins', at(world(), 'Firemaking', 30))).toBe(true);
     });
-    test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
-        const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
-        const w = afterPart5();
-        expect(gate(view(w, { Coins: 31_999 }))).toBe(false);
-        expect(gate(view(w, { Coins: 32_000 }))).toBe(true);
-        expect(gate(view(w, { 'Rune pickaxe': 1 }))).toBe(true);
+    test('a short bank earns the pickaxe before its coins are drawn, not at Nurmof', () => {
+        const names = legNamed('buy-pickaxe').prep!.map(p => p.name);
+        expect(names.indexOf('leg-coins')).toBeGreaterThan(names.indexOf('leave-danger'));
+        expect(names.indexOf('leg-coins')).toBeLessThan(names.indexOf('pickaxe-coins'));
+        expect(legNamed('buy-pickaxe').coins).toBe(32_000);
     });
     test('the herb legs once Herblore is 99', () => {
         const w = at(afterPart5(), 'Herblore', 99);
@@ -367,14 +366,17 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
-        const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-        expect(gate(view(afterPart5(), { 'Law rune': 59 }))).toBe(false);
-        expect(gate(view(afterPart5(), { 'Law rune': 60 }))).toBe(true);
-        // a stray rune in the pack is not the block's supply
-        expect(gate(view(afterPart5().inv('Law rune', 1, { id: 563 }), { 'Law rune': 40 }))).toBe(false);
-        // restocked, one teleport cast, no kill yet
-        const casting = afterPart5().inv('Law rune', 29, { id: 563 });
-        expect(gate(view(casting, { 'Law rune': 50 }))).toBe(true);
+        // a shelf others emptied: waited for up to 60 Law runes, begun with 20
+        const { enough, waitFor } = legNamed('slayer-supplies');
+        const laws = (n: number) => view(afterPart5(), { ...SUPPLIED, 'Law rune': n });
+        expect([19, 20, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
+            [false, false],
+            [true, false],
+            [true, false],
+            [true, true],
+        ]);
+        // asked before every phase, a gate on them would stop the block at its first casts
+        expect(legNamed('slayer-99').requires).toBeUndefined();
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);
@@ -442,7 +444,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('quest-food', afterPart5().quests({ troll: 'started' }))).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'done' }), { Tuna: 2 })).toBe(false);
         expect(met('quest-food', afterPart5().quests({ troll: 'done', eadgar: 'started' }))).toBe(true);
-        const draw = legNamed('troll-stronghold').prep![0]!;
+        const draw = legNamed('troll-stronghold').prep!.find(p => p.name === 'troll-food')!;
         expect(draw.until(view(w.inv('Lobster', 23, { id: 379 })))).toBe(true);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
@@ -459,15 +461,6 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('magic-to-66-blast', afterPart5())).toBe(true);
         expect(met('buy-pickaxe', afterPart5())).toBe(false);
     });
-});
-
-test('the Law rune gate waits for the bank: a plan run that has not opened it goes on', () => {
-    const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-    const unseen = routeView(afterPart5().build(), null);
-    expect(gate(unseen)).toBe(true);
-    // the route still opens the bank before it judges the leg
-    expect(predicateReadsBank(gate)).toBe(true);
-    expect(gate({ ...unseen, bank: () => 0 })).toBe(false);
 });
 
 test('the sword already held still has its pack banked before the Slayer block', () => {
@@ -513,7 +506,7 @@ test('after a food trip in the middle of the block the spear and the gem come ba
 });
 
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
-    const prep = legNamed('death-plateau').prep![0]!;
+    const prep = legNamed('death-plateau').prep!.find(p => p.name === 'clear-pack')!;
     const rich = afterPart5().inv('Coins', 57_000, { id: 995 });
     expect(prep.until(view(rich))).toBe(false);
     expect(prep.until(view(afterPart5()))).toBe(true);
@@ -567,11 +560,10 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        const stocked = { 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
-        expect(enough(view(w, stocked))).toBe(true);
-        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
+        const stocked = { 'Law rune': 40, 'Fire rune': 100 };
+        expect(enough(view(w, stocked))).toBe(true);
+        expect(enough(view(w, { ...stocked, 'Law rune': 39 }))).toBe(false);
         expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
     });
 });
@@ -605,11 +597,30 @@ describe('stock plans', () => {
     });
 });
 
+describe('guild-runes-ironman', () => {
+    test('buys the Law and Fire runes the route stops without before any Nature rune', () => {
+        const { params } = guildIronman.phases.find(p => p.name === 'buy')!;
+        const { buy } = (params as (v: PlanView) => { buy: { item: string }[] })(
+            view(afterPart5().inv('Coins', 47_600, { id: 995 }), {}),
+        );
+        const order = [...new Set(buy.map(b => b.item))];
+        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+    });
+});
+
 describe('death-plateau', () => {
-    test('takes the banked bread when all ten are there, else it goes to the baker', () => {
+    test('takes what bread is banked, and the baker is asked for the rest only', () => {
         const w = afterPart5();
         expect(picks(deathPlateau, w, { Bread: 10 })).toContain('banked-bread');
-        expect(picks(deathPlateau, w, { Bread: 9 })).not.toContain('banked-bread');
+        expect(picks(deathPlateau, w, { Bread: 3 })).toContain('banked-bread');
+        expect(picks(deathPlateau, w, {})).not.toContain('banked-bread');
+        const { params } = deathPlateau.phases.find(p => p.name === 'buy-bread')!;
+        expect((params as (v: PlanView) => unknown)(view(w.inv('Bread', 3)))).toMatchObject({
+            buy: [{ item: 'Bread', count: 7, minCount: 1 }],
+        });
+        const without = deathPlateau.phases.find(p => p.name === 'buy-bread')!;
+        expect(without.onFail).toBe('continue');
+        expect(without.counts!({ status: 'failed' } as never, view(w))).toEqual(['no-bread']);
     });
     test('the banked bread is taken before the walk north, from the bank the supplies came from', () => {
         const names = picks(deathPlateau, afterPart5(), { Bread: 10 });
@@ -640,8 +651,6 @@ describe('gathering plans', () => {
     test('plague-kit fetches first, then shops for what is short', () => {
         expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');
         const paid = afterPart5().inv('Coins', 500, { id: 995 });
-        expect(picks(plagueKit, paid)).toEqual(
-            expect.arrayContaining(['buckets-varrock', 'rope', 'snape', 'to-funch']),
-        );
+        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'rope', 'snape', 'to-funch']));
     });
 });

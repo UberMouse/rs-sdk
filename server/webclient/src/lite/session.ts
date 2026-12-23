@@ -58,6 +58,8 @@ export interface SessionOptions {
     publishAt?: PublishAt;
     /** Send a prayer flick's off and on in one message; see prayer-pair.ts. Default false. */
     pairPrayers?: boolean;
+    /** Called right before each login is sent. */
+    onLogin?(): void;
     /**
      * Called exactly once when the packet loop ends, whatever the cause. Fires
      * before `stopped` resolves, so a supervisor can re-login straight away.
@@ -132,7 +134,8 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
             secured,
             username: opts.username,
             password: opts.password,
-            checksums
+            checksums,
+            onLogin: opts.onLogin
         });
     };
 

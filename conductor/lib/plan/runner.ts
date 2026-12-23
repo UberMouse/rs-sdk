@@ -23,12 +23,15 @@ import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';
 import { tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
+import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
+import { atCounter } from './counter';
 import { emitPhaseEnd, runPhase } from './phase-run';
-import { dropOwnPrayers, noteOwnPrayers } from './own-prayers';
+import { dropHandedPrayers, dropOwnPrayers, noteOwnPrayers, noteHandedPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
-import { addRun, finish, killedResult } from './result';
+import { addRun, finish as finishPlan, killedResult } from './result';
+import { lacksIn } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
@@ -49,6 +52,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     const { nextTick, state } = opts;
     if (result.code === 'died' && nextTick && diedSince(state(), state().tick)) await nextTick().catch(() => null);
     return result;
+}
+
+/** Every end of a plan: no prayer handed to a phase that never came stays on. */
+async function finish(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
+    await dropHandedPrayers(run, true);
+    return finishPlan(run, end);
 }
 
 async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
@@ -80,6 +89,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     let roomFor: Selection | null = null;
     try {
         for (;;) {
+            await dropHandedPrayers(run);
             await dropOwnPrayers(run);
             const s = observe(run, opts.state());
             run.rateLog.note();
@@ -134,7 +144,12 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 run,
                 phase,
                 {
-                    params: () => run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
+                    params: () =>
+                        atCounter(
+                            run,
+                            phase,
+                            run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
+                        ),
                     state: s,
                     at: selectedAt,
                 },
@@ -154,6 +169,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             );
             const { result } = ended;
             noteOwnPrayers(run, result);
+            noteHandedPrayers(run, result);
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
@@ -187,6 +203,10 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             }
             if (!packFull) run.roomMade.delete(phase.name);
             run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
+            run.soldOut.set(phase.name, lacksIn(result.diagnostics));
+            if (phase.task.name === shop.name)
+                for (const [item, n] of Object.entries(result.inventoryDelta))
+                    if (n > 0) run.bought.set(item.toLowerCase(), (run.bought.get(item.toLowerCase()) ?? 0) + n);
             if (!observes) run.last = lastOf(phase, result);
             countNames(run, phase, result, v);
 
@@ -416,8 +436,15 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
         return { status: 'done', reason: PLAN_UNTIL };
     for (const [need, holds] of Object.entries(requires))
-        if (!ask(null, `requires "${need}"`, () => holds(v)))
-            return { status: 'failed', reason: `plan requires ${need}`, code: 'plan-requires' };
+        if (!ask(null, `requires "${need}"`, () => holds(v))) {
+            const deadEnd = deadEndOf(run, s);
+            return {
+                status: 'failed',
+                reason: `plan requires ${need}`,
+                code: 'plan-requires',
+                ...(deadEnd !== undefined && { deadEnd }),
+            };
+        }
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
     const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
     const banked = judged ? run.bankSeen.counts() : null;
