@@ -12,13 +12,16 @@ import { errMessage } from './util';
 /** What may be saved on one item in one visit to a shop, while the server's sum is known and while it is not. */
 const PER_VISIT = 25;
 const PER_VISIT_UNREAD = 5;
+/** Past this in its life the server ends the account's status (Ironman.ts). */
+export const LIFE = 1000;
 /** What may be saved in all: half of what a life allows. */
 const IN_ALL = 500;
 /**
- * What a send may put at risk with nothing left of IN_ALL, or every later order would go unit by unit: that limit is half
- * the server's.
+ * What a send may put at risk with nothing left of IN_ALL, or every later order would go unit by unit: at most this, and
+ * no more than a part of what is left of a life, so that it runs out before the life does.
  */
 const ALWAYS_AT_RISK = 100;
+const PART_AT_RISK = 5;
 /** Wall time (it outlives the process) without a purchase that saved anything, after which it is another visit. */
 const VISIT_MS = 10 * 60_000;
 
@@ -32,7 +35,7 @@ interface Account {
     visits: Record<string, Visit>;
     /** What may have been saved besides, for all that could be seen: held back until the server's next answer. */
     doubt: number;
-    /** What the packets under way may save at worst (`mayRisk`): in doubt for the next process, should this one end first. */
+    /** What the packets under way may save at worst besides: in doubt for the next process, should this one end first. */
     underWay: number;
 }
 /** By bot.env's SERVER: a worker moved to another stack is another account. Each is checked when it is used. */
@@ -42,6 +45,19 @@ const none = (): Account => ({ sum: 0, visits: {}, doubt: 0, underWay: 0 });
 let account = none();
 /** The last request for the server's sum was answered. */
 let known = false;
+/** One was, since the ledger was opened: until then the server may have counted more than is known here. */
+let answered = false;
+/** Why no more may be bought, once that has come up. */
+let stopped: string | null = null;
+/** Packets that nothing here waits for may still land: no answer of the server settles what is in doubt yet. */
+let strayLanding = false;
+/**
+ * What this process has counted, and what it ever had in doubt, of which `settled` is no more. By these an answer of the
+ * server is told from what came after its question, also when two questions are on their way.
+ */
+let counted = 0;
+let doubted = 0;
+let settled = 0;
 let disk: { path: string; server: string; warn(line: string): void } | null = null;
 
 export const shopLedgerPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'shop-advantage.json');
@@ -78,10 +94,14 @@ function writeFile(path: string, file: LedgerFile): void {
 /** Goes on with what earlier processes counted. From a ledger that cannot be read on, nothing may be saved. */
 export function openShopLedger(o: { path: string; server: string; warn(line: string): void }): void {
     disk = o;
-    known = false;
+    known = answered = strayLanding = false;
+    stopped = null;
     try {
         const kept = accountIn(readFile(o.path), o.server);
         account = { ...kept, doubt: kept.doubt + kept.underWay, underWay: 0 };
+        counted = settled = 0;
+        doubted = account.doubt;
+        strayLanding = account.doubt > 0;
     } catch (e) {
         account = { ...none(), sum: IN_ALL };
         o.warn(
@@ -108,7 +128,9 @@ export function dropShopLedger(path: string, server: string, warn: (line: string
 /** For tests: nothing counted, nothing on disk, the server not asked. */
 export function resetShopLedger(): void {
     account = none();
-    known = false;
+    counted = doubted = settled = 0;
+    known = answered = strayLanding = false;
+    stopped = null;
     disk = null;
 }
 
@@ -118,8 +140,22 @@ const goesOn = (v: Visit): boolean => Date.now() - v.at < VISIT_MS;
 
 /** The coins that may still be saved in all. */
 export const leftInAll = (): number => Math.max(0, IN_ALL - account.sum - account.doubt);
-/** The coins a send may save at worst, should the shelf be filled up before it lands. */
-export const mayRisk = (): number => Math.max(leftInAll(), ALWAYS_AT_RISK);
+/** The coins between the account and the end of its status, all that is in doubt or under way taken for saved. */
+export const leftInLife = (): number => Math.max(0, LIFE - account.sum - account.doubt - account.underWay);
+/** The coins a send may save, should a player fill the shelf up before it lands. */
+export function mayRisk(): number {
+    const floor = Math.min(ALWAYS_AT_RISK, leftInLife() / PART_AT_RISK);
+    // without a ledger open nothing is at stake (a replay)
+    return answered || !disk ? Math.max(leftInAll(), floor) : floor;
+}
+/** Whether an answer of the server, or a landing, may still leave more in a life than `leftInLife` has now. */
+export const inDoubt = (): boolean => account.doubt > 0 || account.underWay > 0;
+
+/** Buying ends here for this run: `why`. A route stops for it (lib/ironman-status.ts). */
+export function stopBuying(why: string): void {
+    stopped = why;
+}
+export const buyingStopped = (): string | null => stopped;
 
 /** Writes the account. Of what the file has, by another process, the larger count holds. */
 function keep(): void {
@@ -147,17 +183,34 @@ export function mayStillSave(title: string, id: number): number {
 
 /** Counts `coins` before the packet that saves them is sent. Throws when that cannot be kept: it must not go out then. */
 export function countSaved(title: string, id: number, coins: number): void {
+    let there = 0;
+    let unread: unknown = null;
+    try {
+        if (disk) there = accountIn(readFile(disk.path), disk.server).sum;
+    } catch (e) {
+        unread = e;
+    }
+    // here first: it holds for this process whatever becomes of the file
     const key = visitKey(title, id);
     const visits = Object.fromEntries(Object.entries(account.visits).filter(([, v]) => goesOn(v)));
     visits[key] = { coins: (visits[key]?.coins ?? 0) + coins, at: Date.now() };
-    const there = disk ? accountIn(readFile(disk.path), disk.server).sum : 0;
+    counted += coins;
     account = { ...account, sum: Math.max(account.sum, there) + coins, visits };
+    if (unread) throw unread;
     keep();
 }
 
-/** Purchases are about to go out, or (`false`) none is under way any more. */
-export function purchasesUnderWay(on: boolean): void {
-    account = { ...account, underWay: on ? mayRisk() : 0 };
+/** What the purchases under way may save at worst, besides what is counted of them: set before one goes out. */
+export function purchasesUnderWay(coins: number): void {
+    if (coins === account.underWay) return;
+    account = { ...account, underWay: coins };
+    keepOrWarn();
+}
+/** Nothing waits any longer for what is under way: it is in doubt. `stray`: it may still land, until `strayLanded`. */
+export function giveUpWaiting(stray: boolean): void {
+    if (stray && account.underWay > 0) strayLanding = true;
+    doubted += account.underWay;
+    account = { ...account, doubt: account.doubt + account.underWay, underWay: 0 };
     keepOrWarn();
 }
 
@@ -172,19 +225,27 @@ export function countLanded(title: string, id: number, coins: number): void {
 
 /** Holds back `coins` that may have been saved, until the server says. */
 export function countDoubt(coins: number): void {
+    doubted += coins;
     account = { ...account, doubt: account.doubt + coins };
     keepOrWarn();
+}
+
+/** Whether packets that nothing waits for may still land: an earlier process's, or sent before a new login. */
+export const strayMayLand = (): boolean => strayLanding;
+/** They have by now, or never will. */
+export function strayLanded(): void {
+    strayLanding = false;
 }
 
 /** What has been counted so far. */
 export const savedSoFar = (): number => account.sum;
 
-/** The count as the server is asked for its sum, for `serverSum`. */
+/** What had been counted here as the server was asked for its sum, for `serverSum`. */
 export interface Asked {
-    sum: number;
-    doubt: number;
+    counted: number;
+    doubted: number;
 }
-export const asked = (): Asked => ({ sum: account.sum, doubt: account.doubt });
+export const asked = (): Asked => ({ counted, doubted: strayLanding ? settled : doubted });
 
 /**
  * The server's sum as it answered, or null for no answer. `before`: `asked` when it was asked, with no purchase under way.
@@ -194,11 +255,14 @@ export const asked = (): Asked => ({ sum: account.sum, doubt: account.doubt });
 export function serverSum(coins: number | null, before = asked()): void {
     known = coins !== null;
     if (coins === null) return;
+    answered = true;
     const { sum, doubt } = account;
+    const cleared = Math.max(0, before.doubted - settled);
+    settled += cleared;
     account = {
         ...account,
-        sum: Math.max(sum, coins + sum - before.sum),
-        doubt: Math.max(0, doubt - before.doubt),
+        sum: Math.max(sum, coins + counted - before.counted),
+        doubt: Math.max(0, doubt - cleared),
     };
-    if (account.sum > sum || doubt > 0) keepOrWarn();
+    if (account.sum > sum || cleared > 0) keepOrWarn();
 }

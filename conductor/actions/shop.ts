@@ -17,8 +17,16 @@ import {
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { BATCH_PACKETS, log, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
-import { mayRisk } from '../lib/shop-ledger';
-import { type BuyRefusal, buyRefusal, defaultStock, orderAdvantage, surplusTicks } from '../lib/shop-stock';
+import { inDoubt, leftInLife, mayRisk, stopBuying } from '../lib/shop-ledger';
+import {
+    type BuyRefusal,
+    buyRefusal,
+    defaultStock,
+    isDear,
+    mostSaved,
+    orderAdvantage,
+    surplusTicks,
+} from '../lib/shop-stock';
 import { stateLag } from '../lib/state-lag';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
@@ -333,8 +341,9 @@ export function dumpAdvantage(
 
 /**
  * The next round's packets: what is missing of each order in turn, as 10s, 5s and 1s, up to `limit`. Together only as much
- * as may be saved in all (lib/shop-ledger.ts) should every shelf be filled up meanwhile; but one unit goes whatever it
- * costs, as no smaller send is any safer. What a send leaves out goes in a later one.
+ * as may be saved in all (lib/shop-ledger.ts) should a player fill the shelves up meanwhile, though one unit may always go;
+ * and never as much as would end the account's status, however many sell however much. Only an item that can do so by one
+ * unit is accepted, by itself. What a send leaves out goes in a later one.
  */
 export function buyPackets(
     s: BotWorldState,
@@ -345,27 +354,50 @@ export function buyPackets(
     // any packet may come in a tick late
     const late = 1 + stateLag(s);
     let budget = mayRisk();
+    let life = leftInLife();
     for (const b of buying) {
         const line = s.shop.shopItems.find(i => i.id === b.id);
         if (!line || b.refusal) continue;
+        if (isDear(s.shop, line)) {
+            if (out.length || boughtIn(s, b) >= b.requested) continue;
+            return [{ b, action: { type: 'shopBuy', slot: line.slot, amount: 1, reason: `buy ${b.name}` } }];
+        }
         const packets: { at: number; units: number }[] = [];
         const risk = (units: number) => dumpAdvantage(s.shop, line, [...packets, { at: out.length, units }], late);
         // a dear item goes in smaller steps, all of the size its first may have
         const largest = SHOP_STEPS.find(n => risk(n) <= budget) ?? (out.length === 0 ? 1 : 0);
         if (!largest) continue;
+        let units = 0;
         let placed = 0;
         for (let left = b.requested - boughtIn(s, b); left > 0 && out.length < limit;) {
-            const units = Math.min(largest, nextShopStep(left));
-            const more = risk(units);
+            let step = Math.min(largest, nextShopStep(left));
+            while (step && mostSaved(s.shop, line, units + step) > life) step = SHOP_STEPS.find(n => n < step) ?? 0;
+            if (!step) break;
+            const more = risk(step);
             if (packets.length && more > budget) break;
             placed = more;
-            packets.push({ at: out.length, units });
-            out.push({ b, action: { type: 'shopBuy', slot: line.slot, amount: units, reason: `buy ${b.name}` } });
-            left -= units;
+            packets.push({ at: out.length, units: step });
+            out.push({ b, action: { type: 'shopBuy', slot: line.slot, amount: step, reason: `buy ${b.name}` } });
+            left -= step;
+            units += step;
         }
         budget -= placed;
+        life -= mostSaved(s.shop, line, units);
     }
     return out;
+}
+
+/** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is asked. */
+const DOUBT_WAIT_TICKS = 25;
+/** Stops the orders of which not one unit may go out any more, and with them the route. */
+function stopAtRisk(s: BotWorldState, buying: readonly Buying[]): void {
+    for (const b of buying) {
+        const line = s.shop.shopItems.find(i => i.id === b.id);
+        if (!line || b.refusal || boughtIn(s, b) >= b.requested) continue;
+        const message = `not one ${b.name} bought at ${s.shop.title}: should others fill the shelf up first it could save ${mostSaved(s.shop, line, 1)} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
+        b.refusal = { reason: 'status-at-risk', message };
+        stopBuying(message);
+    }
 }
 
 /** Stops the orders whose shelf others have filled up since: what is missing would save too much. */
@@ -422,6 +454,8 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
     let closing = false;
     let empty = 0;
     let packets = 0;
+    /** What was in doubt has been waited for. */
+    let settled = false;
     while (!complete(s) && packets < MAX_SHOP_ACTION_PACKETS && s.tick < deadline) {
         if (!s.shop.isOpen) {
             if (!closing) break;
@@ -432,7 +466,17 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
         const limit = Math.min(BATCH_PACKETS, MAX_SHOP_ACTION_PACKETS - packets);
         stopOverstocked(s, buying);
         const round = buyPackets(s, buying, limit);
-        if (round.length === 0) break;
+        if (round.length === 0) {
+            if (inDoubt() && !settled) {
+                const left = leftInLife();
+                yield* log(`${left} coins may be saved until what is in doubt is settled: waiting for it`);
+                s = (yield* wait('what purchases saved', () => leftInLife() > left, DOUBT_WAIT_TICKS)).state;
+                settled = true;
+                continue;
+            }
+            stopAtRisk(s, buying);
+            break;
+        }
         packets += round.length;
         /** What each order holds once this send has landed. */
         const due = buying.map(b => {
@@ -481,7 +525,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
  * Buys `amount` of a shop item (a shop item, or the shortest-named match of a name or pattern): buyAll of one order.
  * Success needs the full amount: a short fill (out of stock, out of coins, a full inventory) is `partial-fill`, or
  * `timeout` when none arrived; a shop that closes before the full amount arrived is `shop-not-open`, with what had.
- * What would cost an Iron Man account its status is `unstocked` or `overstocked` (lib/shop-stock.ts),
+ * What would cost an Iron Man account its status is `unstocked`, `overstocked` or `status-at-risk` (lib/shop-stock.ts),
  * a line with no stock on the shelf `out-of-stock` and a full inventory with no stack of the item
  * `no-inventory-space`, all before any send.
  */

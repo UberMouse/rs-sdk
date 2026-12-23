@@ -66,8 +66,8 @@ describe('buyPackets', () => {
         expect(units(s, order('naturerune', 500))).toBeGreaterThan(units(s, order('lawrune', 500)));
     });
 
-    test('a shelf that our own first packets have emptied takes the full twenty', () => {
-        expect(units(guild({ lawrune: -250 }), order('lawrune', 450))).toBe(200);
+    test('however empty the shelf, never what could end the status should others fill it', () => {
+        expect(units(guild({ lawrune: -250 }), order('lawrune', 450))).toBe(27);
     });
 
     test('less goes out as less may be saved in all, but no order crawls', () => {
@@ -125,7 +125,7 @@ describe('buyAll while others sell', () => {
     test('an order larger than one send arrives in full', async () => {
         const { result, sends } = await run(0);
         expect(result[0]).toMatchObject({ ok: true, amountBought: 150 });
-        expect(sends.length).toBe(15);
+        expect(sends.length).toBe(20);
     });
 
     test('the state that shows a surplus stops the rest: overstocked, with what had arrived', async () => {

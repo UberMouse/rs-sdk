@@ -202,11 +202,11 @@ type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
 /** The outcomes a purchase that failed ends the run with. */
-type FailCode = 'pack-full' | 'unstocked' | 'overstocked';
+type FailCode = 'pack-full' | 'unstocked' | 'overstocked' | 'status-at-risk';
 const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
     r.reason === 'no-inventory-space'
         ? 'pack-full'
-        : r.reason === 'unstocked' || r.reason === 'overstocked'
+        : r.reason === 'unstocked' || r.reason === 'overstocked' || r.reason === 'status-at-risk'
           ? r.reason
           : undefined;
 /**
@@ -558,6 +558,8 @@ export default defineTask({
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
         overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,
+        'status-at-risk':
+            'What others may sell to the shelf before the purchase lands could end the status of an Iron Man account that has saved much already. A route stops for it.',
     },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,

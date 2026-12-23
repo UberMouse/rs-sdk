@@ -6,8 +6,17 @@
 // between two states, a sale in the same tick), the worst is held back at once and the server asked for its own sum.
 import type { BotWorldState, ShopItem } from '../../sdk/types';
 import type { IronmanStatus } from './ironman-status';
-import { asked, countDoubt, countLanded, purchasesUnderWay, serverSum } from './shop-ledger';
-import { defaultStock, orderCost, type Prices, shopAdvantage, shopPrices } from './shop-stock';
+import {
+    asked,
+    countDoubt,
+    countLanded,
+    giveUpWaiting,
+    purchasesUnderWay,
+    serverSum,
+    strayLanded,
+    strayMayLand,
+} from './shop-ledger';
+import { defaultStock, mostSaved, orderCost, type Prices, shopAdvantage, shopPrices } from './shop-stock';
 import { countItemId, errMessage } from './util';
 
 const COINS = 995;
@@ -43,7 +52,7 @@ function anyShelf(l: Landed, p: Prices): number[] {
 }
 
 /** The most each item saved over the choices of a shelf for each that cost `paid` in all; null when none does. */
-function mostSaved(landed: readonly Landed[], shelves: readonly number[][], paid: number, p: Prices): number[] | null {
+function bestFit(landed: readonly Landed[], shelves: readonly number[][], paid: number, p: Prices): number[] | null {
     const choices = landed.map((l, i) => {
         const real = shelves[i]!.filter(shelf => shelf >= l.units);
         return real.map(shelf => ({ cost: costAt(l, shelf, p), saved: savedAt(l, shelf, p) }));
@@ -70,10 +79,10 @@ function mostSaved(landed: readonly Landed[], shelves: readonly number[][], paid
  */
 function savedAtPrices(landed: readonly Landed[], paid: number, prices: Prices): number[] | null {
     const seen =
-        mostSaved(landed, landed.map(seenShelves), paid, prices) ??
-        mostSaved(landed, landed.map(nearShelves), paid, prices);
+        bestFit(landed, landed.map(seenShelves), paid, prices) ??
+        bestFit(landed, landed.map(nearShelves), paid, prices);
     if (seen || landed.length > 1) return seen;
-    return mostSaved(
+    return bestFit(
         landed,
         landed.map(l => anyShelf(l, prices)),
         paid,
@@ -111,6 +120,8 @@ export interface PurchaseSource {
     getState(): BotWorldState | null;
     onStateUpdate(listener: (s: BotWorldState) => void): () => void;
 }
+/** What was sent by `tick` has landed by `s`, or never will. A lower tick is a new client's. */
+const gone = (s: BotWorldState, tick: number): boolean => s.tick < tick || s.tick - tick > LANDS_WITHIN_TICKS;
 interface Audit {
     sent(s: BotWorldState, line: ShopItem, units: number, counted: number): void;
 }
@@ -131,8 +142,16 @@ export function auditPurchases(
     const sent = new Map<number, Sent>();
     let last = sdk.getState();
     let lastSend = 0;
-    /** Something was sold to a shelf meanwhile: the server's own sum is the better one. */
-    let doubtful = false;
+    /** The server's own sum is the better one: at the start, and once something was sold to a shelf meanwhile. */
+    let doubtful = true;
+    /** The first state's tick, or the first after a new login: what was sent before lands soon after, or not at all. */
+    let start: number | null = null;
+    /** What the units under way may save at worst, besides what was counted of them. */
+    const worst = () =>
+        [...sent.values()].reduce((n, b) => {
+            const ahead = Math.max(0, b.counted - b.saved);
+            return n + Math.max(0, mostSaved(b.shop, b.line, Math.max(0, b.units)) - ahead);
+        }, 0);
     const ask = () => {
         const before = asked();
         o.read()
@@ -169,14 +188,13 @@ export function auditPurchases(
         }
         if (saved) return;
         doubtful = true;
-        const worst = landed.reduce((n, l) => n + Math.max(0, ...prices.map(p => mostPossible(l, p))), 0);
+        const most = landed.reduce((n, l) => n + Math.max(0, ...prices.map(p => mostPossible(l, p))), 0);
         const what = arrived.map(({ b, l }) => `${l.units} ${b.line.name}`).join(', ');
-        o.warn(`Iron Man: ${what} for ${paid} coins: ${worst} coins held back until the server says what was saved`);
-        countDoubt(worst);
+        o.warn(`Iron Man: ${what} for ${paid} coins: ${most} coins held back until the server says what was saved`);
+        countDoubt(most);
     };
     audits.set(sdk, {
         sent(s, line, units, counted) {
-            if (!sent.size) purchasesUnderWay(true);
             lastSend = s.tick;
             const b = sent.get(line.id);
             if (b) {
@@ -186,19 +204,29 @@ export function auditPurchases(
                 const base = defaultStock(s.shop)?.get(line.id) ?? 0;
                 sent.set(line.id, { shop: s.shop, line, base, units, counted, saved: 0 });
             }
+            purchasesUnderWay(worst());
         },
     });
     sdk.onStateUpdate(s => {
         const was = last;
         last = s;
-        if (!sent.size || !was) return;
-        settle(was, s);
-        const over = s.tick < lastSend || s.tick - lastSend > LANDS_WITHIN_TICKS;
-        if (!over && [...sent.values()].some(b => b.units > 0)) return;
-        sent.clear();
-        purchasesUnderWay(false);
-        // the server's sum has them all only now
-        if (doubtful) ask();
+        start ??= s.tick;
+        if (sent.size && was) {
+            settle(was, s);
+            if ([...sent.values()].some(b => b.units > 0)) {
+                if (!gone(s, lastSend)) return purchasesUnderWay(worst());
+                // a new login: what was sent may have landed unseen, or do so yet
+                const again = s.tick < lastSend;
+                if (again) start = s.tick;
+                giveUpWaiting(again);
+                doubtful = true;
+            } else purchasesUnderWay(0);
+            sent.clear();
+        }
+        if (strayMayLand() && gone(s, start)) strayLanded();
+        // the server's sum has all of them only now
+        if (!doubtful || strayMayLand()) return;
         doubtful = false;
+        ask();
     });
 }

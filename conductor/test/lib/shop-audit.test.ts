@@ -9,7 +9,14 @@ import { interpret } from '../../core/interpret';
 import type { IronmanStatus } from '../../lib/ironman-status';
 import { configId } from '../../lib/packs';
 import { auditPurchases, savedByPaid } from '../../lib/shop-audit';
-import { leftInAll, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
+import {
+    buyingStopped,
+    leftInAll,
+    openShopLedger,
+    resetShopLedger,
+    savedSoFar,
+    serverSum,
+} from '../../lib/shop-ledger';
 import { shopLayouts } from '../../lib/shop-stock';
 import { world } from '../world';
 
@@ -40,11 +47,15 @@ class Guild {
     answers = true;
     /** The client shuts the shop on this tick, behind that tick's packets. */
     shutsAt = Infinity;
+    /** The client shows an empty state with the tick set back on this one: a new login. */
+    relogsAt = Infinity;
     private tick = 1;
     private coins = 1_000_000;
+    /** Ticks a packet takes longer than it should. */
+    late = 0;
     private readonly over = new Map<string, number>();
     private readonly held = new Map<string, number>();
-    private queue: { obj: string; units: number }[] = [];
+    private queue: { obj: string; units: number; from: number }[] = [];
     private readonly listeners = new Set<(s: BotWorldState) => void>();
     state = this.build();
     readonly sdk = {
@@ -53,7 +64,7 @@ class Guild {
         onStateUpdate: (l: (s: BotWorldState) => void) => (this.listeners.add(l), () => this.listeners.delete(l)),
         onConnectionStateChange: () => () => {},
         sendShopBuy: async (slot: number, units: number): Promise<ActionResult> => {
-            this.queue.push({ obj: objOf.get(GUILD.stock[slot]!.id)!, units });
+            this.queue.push({ obj: objOf.get(GUILD.stock[slot]!.id)!, units, from: this.tick + this.late });
             return { success: true, message: 'ok' };
         },
     };
@@ -85,7 +96,13 @@ class Guild {
         return { ...s, tickEnd: true, shop: s.shop.isOpen ? { ...s.shop, shopConfig } : s.shop };
     }
 
-    private fill(obj: string, units: number) {
+    /** The shelves as the shop has them again. */
+    rest() {
+        this.over.clear();
+        this.step();
+    }
+
+    fill(obj: string, units: number) {
         this.over.set(obj, (this.over.get(obj) ?? 0) + units);
     }
 
@@ -96,7 +113,8 @@ class Guild {
             this.queue.map(q => q.obj),
         );
         for (const o of theirs) if (!o.after) this.fill(o.obj, o.units);
-        for (const { obj, units } of this.queue.splice(0, 5))
+        const ready = this.queue.filter(q => q.from < this.tick).length;
+        for (const { obj, units } of this.queue.splice(0, Math.min(5, ready)))
             for (let i = 0; i < units; i++) {
                 const cost = COST[obj]!;
                 const paid = priceOf(cost, this.over.get(obj) ?? 0);
@@ -108,6 +126,7 @@ class Guild {
         for (const o of theirs) if (o.after) this.fill(o.obj, o.units);
         if (this.tick >= this.shutsAt) this.queue = [];
         this.state = this.build();
+        if (this.tick === this.relogsAt) this.state = { ...world().tick(0).build(), tickEnd: true };
         for (const l of this.listeners) l(this.state);
     }
 
@@ -164,7 +183,7 @@ describe('what a purchase really saved', () => {
     test('and nothing is counted for a normal order', async () => {
         const g = new Guild();
         expect((await g.buy(['naturerune', 250], ['lawrune', 60])).every(r => r.ok)).toBe(true);
-        expect([g.saved, savedSoFar(), leftInAll(), g.asks]).toEqual([0, 0, 500, 0]);
+        expect([g.saved, savedSoFar(), leftInAll(), g.asks]).toEqual([0, 0, 500, 1]);
     });
 
     test('a dump between two packets is counted at once and stops the rest, for the other item too', async () => {
@@ -181,13 +200,50 @@ describe('what a purchase really saved', () => {
         expect(g.saved).toBeLessThanOrEqual(500);
     });
 
-    test('a dump in each of many orders of one leg: 500 and the 100 always at risk, never the 1,000', async () => {
-        const g = new Guild((_, queued) => (queued.length ? [{ obj: queued[0]!, units: 50 }] : []));
-        for (const obj of ['lawrune', 'naturerune', 'airrune', 'waterrune', 'lawrune', 'naturerune'])
-            await g.buy([obj, 200]);
-        expect(g.saved).toBeGreaterThan(300);
-        expect(g.saved).toBeLessThanOrEqual(600);
-        expect(savedSoFar()).toBe(g.saved);
+    test('a seller at each of 36 orders in a row, on time and a tick late: never the 1,000', async () => {
+        for (const late of [0, 1]) {
+            resetShopLedger();
+            rmSync(join(dir, 'l.json'), { force: true });
+            start();
+            serverSum(0);
+            const g = new Guild((_, queued) => (queued.length ? [{ obj: queued[0]!, units: 50 }] : []));
+            g.late = late;
+            const objs = ['lawrune', 'naturerune', 'airrune', 'waterrune'];
+            for (let i = 0; i < 36; i++) {
+                await g.buy([objs[i % 4]!, 200]);
+                g.rest();
+            }
+            expect(g.saved).toBeGreaterThan(300);
+            expect(g.saved).toBeLessThanOrEqual(1000);
+            expect(savedSoFar()).toBeGreaterThanOrEqual(g.saved);
+        }
+    });
+
+    test('dumps on purpose, however large and from wherever the shelf was: one order never ends the status', async () => {
+        for (const units of [100, 500, 5000])
+            for (const below of [0, 600]) {
+                resetShopLedger();
+                rmSync(join(dir, 'l.json'), { force: true });
+                start();
+                serverSum(0);
+                const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units })));
+                for (const obj of Object.keys(COST)) g.fill(obj, -below);
+                g.step();
+                await g.buy(['lawrune', 150], ['waterrune', 200], ['airrune', 130]);
+                if (!below) expect(g.saved).toBeGreaterThan(400);
+                expect(g.saved).toBeLessThanOrEqual(1000);
+            }
+    });
+
+    test('too little of a life left for one unit: nothing goes out, and the route is told', async () => {
+        serverSum(970);
+        const g = new Guild();
+        g.saved = 970;
+        expect(await g.buy(['lawrune', 5])).toMatchObject([{ ok: false, reason: 'status-at-risk', amountBought: 0 }]);
+        expect(buyingStopped()).toContain('still an Iron Man');
+        // cheaper ones still fit
+        expect(await g.buy(['naturerune', 5])).toMatchObject([{ ok: true }]);
+        expect(g.saved).toBe(970);
     });
 
     test('a shop that shuts between packets: what had landed is counted', async () => {
@@ -206,14 +262,54 @@ describe('what a purchase really saved', () => {
         await driver.send({ type: 'shopBuy', slot, amount: 10, reason: 'test' });
         driver.close();
         start();
-        expect([savedSoFar(), leftInAll()]).toEqual([0, 0]);
+        // ten Laws at a tenth of 40 coins each
+        expect([savedSoFar(), leftInAll()]).toEqual([0, 140]);
         // once more before the answer: still held back
         start();
-        expect(leftInAll()).toBe(0);
-        serverSum(360);
-        expect([savedSoFar(), leftInAll()]).toEqual([360, 140]);
+        expect(leftInAll()).toBe(140);
+        // nor does an answer settle it that may come before the packets land
+        serverSum(0);
+        expect(leftInAll()).toBe(140);
+        // a new run asks by itself once they have
+        const next = new Guild();
+        next.saved = 260;
+        for (let i = 0; i < 9; i++) next.step();
+        await new Promise(r => setImmediate(r));
+        expect([next.asks, leftInAll()]).toEqual([0, 140]);
+        for (let i = 0; i < 4; i++) next.step();
+        await new Promise(r => setImmediate(r));
+        expect([next.asks, savedSoFar(), leftInAll()]).toEqual([1, 260, 240]);
         start();
-        expect([savedSoFar(), leftInAll()]).toEqual([360, 140]);
+        expect([savedSoFar(), leftInAll()]).toEqual([260, 240]);
+    });
+
+    test('a run asks at its start, whatever it runs, and once', async () => {
+        start();
+        const g = new Guild();
+        g.saved = 480;
+        for (let i = 0; i < 30; i++) g.step();
+        await new Promise(r => setImmediate(r));
+        expect([g.asks, savedSoFar(), leftInAll()]).toEqual([1, 480, 20]);
+    });
+
+    test('a new login with packets under way: held back, and the server asked once they have landed', async () => {
+        for (const answers of [true, false]) {
+            resetShopLedger();
+            start();
+            serverSum(0);
+            const g = new Guild((_, queued) => (queued.length ? [{ obj: queued[0]!, units: 50 }] : []));
+            g.step();
+            await new Promise(r => setImmediate(r));
+            const asks = g.asks;
+            g.answers = answers;
+            g.relogsAt = 3;
+            await g.buy(['naturerune', 200]);
+            expect(g.saved).toBeGreaterThan(0);
+            expect(500 - leftInAll()).toBeGreaterThanOrEqual(g.saved);
+            expect(g.asks).toBeGreaterThan(asks);
+            if (answers) expect(savedSoFar()).toBe(g.saved);
+            rmSync(join(dir, 'l.json'), { force: true });
+        }
     });
 
     test('two sellers between two states leave it open: the worst is held back, then the server says', async () => {

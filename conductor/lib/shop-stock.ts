@@ -7,7 +7,7 @@ import type { BotWorldState, ShopItem } from '../../sdk/types';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import { readScripts } from '../../wiki/world/sources/triggers';
 import { configId } from './packs';
-import { mayStillSave } from './shop-ledger';
+import { LIFE, mayStillSave } from './shop-ledger';
 
 /** What a shop charges, in thousandths of an item's cost: at its default count, and less for each unit over it. */
 export interface Prices {
@@ -156,8 +156,22 @@ export function orderAdvantage(shop: BotWorldState['shop'], line: ShopItem, amou
     return prices.length ? Math.max(...prices.map(p => shopAdvantage(line, base, amount, p))) : Infinity;
 }
 
+/** More on the shelf than this over the default, and no price falls any further (1‰ a unit is the smallest step). */
+const FULLEST = 1000;
+/**
+ * The most `amount` units of the open shop's own `line` can save, whatever anyone sells to the shelf first: a price never
+ * falls under a tenth. 0 for a line or a shop that is not known: a purchase there is refused as it is (`buyRefusal`).
+ */
+export function mostSaved(shop: BotWorldState['shop'], line: ShopItem, amount: number): number {
+    const base = defaultStock(shop)?.get(line.id);
+    if (!base || !shop.shopConfig) return 0;
+    return orderAdvantage(shop, { ...line, count: base + FULLEST + amount }, amount);
+}
+/** An item that can cost the status by one unit: accepted, as it can be bought no safer (learnings/ironman.md). */
+export const isDear = (shop: BotWorldState['shop'], line: ShopItem): boolean => mostSaved(shop, line, 1) > LIFE;
+
 export interface BuyRefusal {
-    reason: 'unstocked' | 'overstocked';
+    reason: 'unstocked' | 'overstocked' | 'status-at-risk';
     message: string;
 }
 

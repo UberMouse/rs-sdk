@@ -4,11 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
     asked,
+    countDoubt,
+    countLanded,
     countSaved,
     dropShopLedger,
     leftInAll,
+    leftInLife,
+    mayRisk,
     mayStillSave,
     openShopLedger,
+    purchasesUnderWay,
     resetShopLedger,
     savedSoFar,
     serverSum,
@@ -154,6 +159,52 @@ describe('on disk', () => {
         serverSum(480);
         start();
         expect([savedSoFar(), leftInAll()]).toEqual([480, 20]);
+    });
+
+    test('a file that breaks in the middle of a run: what landed is still counted here', () => {
+        start();
+        serverSum(0);
+        purchasesUnderWay(200);
+        writeFileSync(path, '');
+        countLanded(SHOP, LAW, 360);
+        expect([savedSoFar(), leftInAll()]).toEqual([360, 140]);
+        expect(warned.length).toBeGreaterThan(0);
+    });
+
+    test('two questions on their way: the sum is taken once, and neither answer settles what came after it', () => {
+        start();
+        countDoubt(200);
+        const [first, second] = [asked(), asked()];
+        serverSum(150, first);
+        countDoubt(300);
+        serverSum(150, second);
+        expect([savedSoFar(), leftInAll()]).toEqual([150, 50]);
+    });
+
+    test('until the server has answered once a send may risk the small part only', () => {
+        start();
+        expect(mayRisk()).toBe(100);
+        serverSum(null);
+        expect(mayRisk()).toBe(100);
+        serverSum(0);
+        expect(mayRisk()).toBe(500);
+        serverSum(null);
+        expect(mayRisk()).toBe(500);
+    });
+
+    test('what is always at risk shrinks with what is left of a life', () => {
+        start();
+        const seen = [450, 500, 600, 900, 1000].map(sum => {
+            serverSum(sum);
+            return [mayRisk(), leftInLife()];
+        });
+        expect(seen).toEqual([
+            [100, 550],
+            [100, 500],
+            [80, 400],
+            [20, 100],
+            [0, 0],
+        ]);
     });
 
     test('another process may have counted more: the larger holds', () => {
