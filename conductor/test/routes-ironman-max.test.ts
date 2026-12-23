@@ -386,8 +386,8 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
         // runes cast while Slayer is still 1 do not send it back to the Guild; most of them gone does
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 200 })).toBe(true);
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 187 })).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 255 })).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 254 })).toBe(false);
         // the amulet made has used the wool up
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);

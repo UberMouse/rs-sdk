@@ -118,11 +118,12 @@ function towerPhases(r: SlayerRules): Phase[] {
             onFail: 'continue',
             maxFails: 2,
         }),
-        phase(
-            interact,
-            { ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET, spells: true } },
-            { name: BARRIER_PHASE, when: v => enter(v) && !r.drezelDue(v), onFail: 'continue', maxFails: 3 },
-        ),
+        phase(interact, v => ({ ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET, spells: r.walkCasts(v) } }), {
+            name: BARRIER_PHASE,
+            when: v => enter(v) && !r.drezelDue(v),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         // Out by a teleport when the pack holds its runes: the trapdoor and the dungeon's ladder cost ~160 ticks.
         phase(teleport, v => ({ spell: r.castOut(v) ?? 'lumbridge' }), {
             name: CAST_OUT_PHASE,
@@ -233,7 +234,7 @@ function keyPhases(r: SlayerRules): Phase[] {
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
                 respawnWaitTicks: 40,
-                spells: true,
+                spells: r.walkCasts(v),
             }),
             {
                 name: 'key-jailer',
@@ -298,10 +299,10 @@ const SAIL_HOME_PHASE = 'sail-home';
 const LEAVE_ZANARIS_PHASE = 'leave-zanaris';
 const SAIL_IN_PHASE = 'sail-in';
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
-const sail = (leg: Leg) => ({
+const sail = (leg: Leg, spells: boolean) => ({
     npc: leg.sailor.npc,
     // A walk from the far side of the map casts its teleport.
-    at: { ...leg.sailor.at, spells: true },
+    at: { ...leg.sailor.at, spells },
     choices: leg.sailor.choices,
     travels: true,
 });
@@ -572,7 +573,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             // On an island with nothing to fight there (the task is done or not fought here, the fish are low, a fight was lost): the
             // boat back, since no walk leaves it and the bank is on the mainland. Out of combat only: the talk is refused in one.
-            phase(talk, v => sail(r.isleHere(v)!.out), {
+            phase(talk, v => sail(r.isleHere(v)!.out, r.walkCasts(v)), {
                 name: SAIL_HOME_PHASE,
                 when: v => {
                     const isle = r.isleHere(v);
@@ -594,7 +595,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
             // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.
-            phase(travel, v => ({ tolerance: 3, spells: true, flee: true, ...onward(v) }), {
+            phase(travel, v => ({ tolerance: 3, spells: r.walkCasts(v), flee: true, ...onward(v) }), {
                 name: LEAVE_ZANARIS_PHASE,
                 when: v => inZanaris(v) && !r.zanarisDue(v),
                 until: v => !inZanaris(v),
@@ -621,7 +622,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 // The Druids' Circle's is an "Altar of Guthix".
                 name: '^Altar( of Guthix)?$',
                 option: '^Pray-at$',
-                at: { ...r.altarOf(v).at({ tolerance: 2 }), spells: true },
+                at: { ...r.altarOf(v).at({ tolerance: 2 }), spells: r.walkCasts(v) },
             }),
             {
                 name: ALTAR_PHASE,
@@ -787,7 +788,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => ({
                     area: bankArea(r.masterBankNow(v)),
                     depositAllExcept: KEEP,
-                    spells: true,
+                    spells: r.walkCasts(v),
                     withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
                 }),
                 {
@@ -870,7 +871,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 return {
                     area: bankArea(r.bankNow(v)),
                     depositAllExcept: KEEP,
-                    spells: true,
+                    spells: r.walkCasts(v),
                     withdraw: inputs.map(item => ({ item, count, upTo: true })),
                 };
             },
@@ -912,7 +913,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // An island spot, stocked and ready on the mainland: the boat over (its fare is in the pack: `carryDue`).
         ...(r.isles.length
             ? [
-                  phase(talk, v => sail(r.spotOf(v)!.isle!.in), {
+                  phase(talk, v => sail(r.spotOf(v)!.isle!.in, r.walkCasts(v)), {
                       name: SAIL_IN_PHASE,
                       when: v => {
                           const s = r.spotOf(v);
@@ -949,7 +950,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     to: { x: via.x, z: via.z, ...(via.level !== undefined && { level: via.level }) },
                     tolerance: 6,
                     met: via.met ?? [],
-                    spells: true,
+                    spells: r.walkCasts(v),
                 };
             },
             {
@@ -1022,7 +1023,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             handOver: true,
             respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,
             // The first walk: from Turael to the Dwarves Falador's teleport saves 45 ticks. A walk back in a fight is too short for one.
-            spells: true,
+            spells: r.walkCasts(v),
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
             ...prayerParams(s.attack, v),
@@ -1104,6 +1105,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => ({
                     master: 'Turael' as const,
                     reroll: true,
+                    spells: r.walkCasts(v),
                     note: r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
                 }),
                 {
@@ -1124,7 +1126,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             v => ({
                 area: bankArea(r.masterBankNow(v)),
                 depositAllExcept: KEEP,
-                spells: true,
+                spells: r.walkCasts(v),
                 withdraw: [
                     { item: GEM_ITEM, count: 1, upTo: true, fillTo: { items: [GEM_ITEM], count: 1 } },
                     { item: COINS, count: GEM_MAX_PRICE, upTo: true, fillTo: { items: [COINS], count: GEM_MAX_PRICE } },
@@ -1162,7 +1164,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         ),
         phase(
             slayerMaster,
-            { master: spec.master },
+            v => ({ master: spec.master, spells: r.walkCasts(v) }),
             // An attacker still on the bot when the task ended refuses the master's talk: tried again once it is gone.
             { name: ASSIGN_PHASE, when: r.assignDue, onFail: 'retry', maxFails: 4 },
         ),

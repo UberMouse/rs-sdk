@@ -66,6 +66,10 @@ const Params = z.object({
         .describe(
             'The Slayer Master to ask (walked to in `assign` mode). Vannaka (Edgeville Dungeon) teaches anyone with no quest, Turael and Mazchna anyone; Chaeldar and Duradel refuse a low combat level and need quests to reach.',
         ),
+    spells: z
+        .boolean()
+        .default(true)
+        .describe('The walk to the master may cast a teleport the pack holds the runes for.'),
     bankBeside: z
         .boolean()
         .default(false)
@@ -265,10 +269,11 @@ export default defineTask({
             },
         },
         walkToSpotStep<SlayerParams, SlayerMasterMemory>(FAIL_LIMIT, {
-            at: masterAt,
+            at: ctx => {
+                const at = masterAt(ctx);
+                return at && { ...at, spells: ctx.params.spells };
+            },
             label: ctx => ctx.params.master,
-            // The slayer plans carry teleport runes for the way back to the master (lib/slayer/rules.ts TELEPORT_RUNES).
-            spells: true,
         }),
         {
             name: 'gem',

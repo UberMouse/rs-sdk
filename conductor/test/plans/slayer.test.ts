@@ -4097,6 +4097,17 @@ describe('the walk-in by Falador ends where the teleport lands', () => {
 const spellsAt = (name: string, o: Opts) =>
     (phaseOf(chaeldar, name).params as (v: PlanView) => { at: { spells?: boolean } })(view(o)).at.spells;
 
+const casts = (name: string, v: PlanView) =>
+    (phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: boolean })(v).spells;
+/** Runes enough of each kind but Air. */
+const airLow = (air: number): [string, number][] => [
+    ['Law rune', 9],
+    ['Air rune', air],
+    ['Water rune', 9],
+    ['Earth rune', 9],
+    ['Fire rune', 9],
+];
+
 describe('the legs that may cast a teleport say so', () => {
     const rich = { task: 'Fire Giants', combat: 100, bankFish: 40, bankCoins: 5000, fish: 12 };
     const at = (xz: [number, number]) => ({ ...rich, prayer: { points: 80, level: 88 }, at: xz });
@@ -4104,7 +4115,38 @@ describe('the legs that may cast a teleport say so', () => {
         expect(spellsAt('altar', at([2679, 3275]))).toBe(true);
         expect(spellsAt('sail-in', at([2679, 3275]))).toBe(true);
         expect(spellsAt('sail-home', at([2745, 3152]))).toBe(true);
-        expect(phaseOf(chaeldar, 'tower-barrier').params).toMatchObject({ at: { spells: true } });
+        expect(spellsAt('tower-barrier', rich)).toBe(true);
+    });
+
+    test('ordinary walks leave the Falador escape its runes, a restock that refills them casts', () => {
+        const pack = (law: number, air: number, water: number) => {
+            const runes: Record<string, number> = { 'Law rune': law, 'Air rune': air, 'Water rune': water };
+            const v = view({ ...rich, at: [2679, 3275], pack: Object.entries(runes) });
+            const inventory = Object.entries(runes).map(([name, count]) => ({ name, count }));
+            return { ...v, state: { ...v.state, inventory } } as PlanView;
+        };
+        // the dearest walk takes 2 Law, 5 Air and 2 Water
+        expect(casts('buy-room', pack(3, 8, 3))).toBe(true);
+        for (const short of [pack(2, 8, 3), pack(3, 7, 3), pack(3, 8, 2)]) expect(casts('buy-room', short)).toBe(false);
+        // no escape to keep: what is left is spent
+        expect(casts('buy-room', pack(5, 2, 9))).toBe(true);
+        expect(casts('buy-room', pack(5, 9, 0))).toBe(true);
+        // from behind the Taverley gate every walk out casts, the restock too
+        const deep = { ...pack(1, 3, 1), x: 2859, z: 9845 };
+        for (const name of ['buy-room', 'restock']) expect(casts(name, deep), name).toBe(true);
+        const stocked = view({ ...rich, at: [2679, 3275], bankItems: { 'Air rune': 100 } });
+        const low = pack(3, 7, 3);
+        expect(casts('restock', { ...low, bank: stocked.bank })).toBe(true);
+        expect(casts('restock', low)).toBe(false);
+    });
+
+    test('a pack low on runes is filled up on the way, while the bank has them', () => {
+        const low = { ...rich, at: [3094, 3492] as [number, number], fish: 24 };
+        const due = (air: number, banked: number) =>
+            chosen(chaeldar, view({ ...low, pack: airLow(air), bankItems: { 'Air rune': banked } }));
+        expect(due(7, 100)).toBe('restock');
+        expect(due(8, 100)).not.toBe('restock');
+        expect(due(7, 7)).not.toBe('restock');
     });
 
     test('the coin and room errands at the bank', () => {

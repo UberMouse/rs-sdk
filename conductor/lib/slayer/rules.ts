@@ -360,6 +360,26 @@ const RESERVED_SLOTS = 2;
 /** What leave-cast counts when an Ardougne cast failed (it also needs the Plague City scroll read, which `questDone` cannot show): not tried again. */
 export const ARDOUGNE_CAST_FAILED = 'ardougneFailed';
 /** The teleports a bot leaves a finished spot by, with the quest one needs. */
+/** The way out of a lost fight in the Taverley dungeon, and the runes it takes. */
+const ESCAPE = TELEPORTS.falador;
+/** Runes of each kind under which a walk no longer casts: what the dearest cast of LEAVE_TELEPORTS and the escape take together. */
+const walkRunes = () =>
+    ESCAPE.runes.map(({ name, count }) => ({
+        name,
+        need:
+            count +
+            Math.max(
+                ...LEAVE_TELEPORTS.flatMap(t => TELEPORTS[t.name].runes.filter(r => r.name === name).map(r => r.count)),
+            ),
+    }));
+/**
+ * A walk may cast a teleport: the pack's runes leave the escape its own, or are too few for it already. Out of a dungeon always:
+ * that cast is what they are kept for.
+ */
+const walkCasts = (v: PlanView) =>
+    surfaceZ(v.z) !== v.z || !castable(v, 'falador') || walkRunes().every(r => v.inv(r.name) >= r.need);
+/** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
+const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
     { name: 'lumbridge' },
     { name: 'falador' },
@@ -956,7 +976,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             area: bankArea(masterBankNow(v)),
             deposit: one === undefined ? [] : [{ item: one, count: 1 }],
             depositAllExcept: keep,
-            spells: true,
+            spells: walkCasts(v),
         };
     };
 
@@ -1064,7 +1084,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             missingRunes(v).length +
             (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0) +
             (antidoteWanted(v) && (antidoteBanked(v) || cureBrewable(v) > 0) ? 1 : 0);
-        if (missing === 0 || v.free < missing) return false;
+        if ((missing === 0 && !runesLow(v)) || v.free < missing) return false;
         const s = spotOf(v);
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1145,7 +1165,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
             area: bankArea(id),
             ...(spares.length > 0 && { deposit: spares }),
             depositAllExcept: potionsKept(v, potions) ? keep : keep.filter(i => !POTION_ITEMS.includes(i)),
-            spells: true,
+            // this visit fills the runes up again
+            spells: walkCasts(v) || runesLow(v),
             // The shortfall of the first kind the bank holds, then the next.
             // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.
             withdraw: [
@@ -1297,6 +1318,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         outside,
         recovering,
         shieldInWay,
+        walkCasts,
         fledOnce,
         mustFlee,
         finishable,

@@ -2783,6 +2783,10 @@
                 "type": "string",
                 "enum": ["Turael", "Mazchna", "Vannaka", "Chaeldar", "Duradel"]
             },
+            "spells": {
+                "default": true,
+                "type": "boolean"
+            },
             "bankBeside": {
                 "default": false,
                 "type": "boolean"

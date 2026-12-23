@@ -169,8 +169,12 @@ export const ARMOUR = armourFor('troll_champion');
 export const SLAYER_LAWS = 80;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
-/** The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). */
-export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
+/**
+ * The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). Air: c6fresh1 used
+ * 205 for 735,670 of the block's 998,458 XP, so about 280 for all of it. That is one run scaled up, hence 60 more: they cost
+ * about 300 coins, running short the walks on foot or slayer-air-runes (205 ticks). The Guild's own stock is 3,000.
+ */
+export const SLAYER_RUNES = { 'Air rune': 340, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
 export const amuletWool = (v: PlanView) =>
     v.level('Slayer') >= 2 || v.worn(AMULET) + owned(v, AMULET) > 0 || owned(v, 'Diamond amulet') > 0 ? 0 : 1;

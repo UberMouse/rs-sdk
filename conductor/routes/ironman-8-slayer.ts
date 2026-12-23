@@ -148,6 +148,7 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            // Nothing guards the walk past the Taverley dragons here yet (branch eatmiss-walk): land the two together.
             // A restart mid-task goes on where it stands: the plan needs no bank open to fight (500 ticks from the Tower).
             bankOnDemand: inTheField,
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
