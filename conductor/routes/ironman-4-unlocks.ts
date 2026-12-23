@@ -2,8 +2,7 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
-import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { TELEPORT_VISIT, teleportRunesCoins, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { teleportRunesCoins, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -108,7 +107,7 @@ export default defineRoute({
             name: 'guild-runes-teleport-late',
             plan: 'guild-runes-teleport',
             onlySaves: true,
-            coins: v => runesCostEmpty(v, TELEPORT_VISIT),
+            coins: teleportRunesCoins,
             until: teleportRunesDone,
             maxTicks: 3_000,
         },

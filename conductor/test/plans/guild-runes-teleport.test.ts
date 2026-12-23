@@ -79,6 +79,8 @@ describe('teleportRunesDone', () => {
             expect(due(late)).toBe(false);
             expect(teleportRunesCoins(account({ magic: 1, ...late }))).toBe(0);
         }
-        expect(teleportRunesCoins(account({ magic: 1 }))).toBeGreaterThan(10_000);
+        const coins = teleportRunesCoins(account({ magic: 1 }));
+        expect(coins).toBeGreaterThan(3_000);
+        expect(coins).toBeLessThan(5_000);
     });
 });

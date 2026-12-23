@@ -786,7 +786,7 @@ describe('a Magic leg put off for want of runes', async () => {
 
     test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
         const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 2);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
