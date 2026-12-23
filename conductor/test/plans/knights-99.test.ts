@@ -19,6 +19,7 @@ const market = world()
     .skill('Thieving', 70)
     .inv('Coins', 1000, { id: 995 });
 const cakes = (w: World, n: number) => w.inv('Cake', n, { id: 1891 });
+const paramsOf = (name: string) => plan.phases.find(p => p.name === name)!.params;
 /** Beside the knights with one loaf left. */
 const hurt = (hp: number) => view(market.inv('Bread', 1, { id: 2309 }).player({ hp, maxHp: 31 }));
 
@@ -63,6 +64,14 @@ describe('knights-99', () => {
             expect(pick(atStall)).toBe('refill');
             const refill = plan.phases.find(p => p.name === 'refill')!;
             expect([refill.until!(view(atStall)), refill.until!(view(full))]).toEqual([false, true]);
+        });
+
+        test('below half its Hitpoints with nothing to eat goes straight to the stall and does not stand there', () => {
+            const hungry = { hp: 15, maxHp: 31 };
+            expect(pick(market.player(hungry))).toBe('to-stall');
+            expect(pick(atStall.player(hungry))).toBe('steal');
+            expect(paramsOf('to-stall')).toMatchObject({ flee: true });
+            expect(paramsOf('steal')).toMatchObject({ escape: true });
         });
 
         test('steals nothing at low Hitpoints with nothing to eat', () => {
