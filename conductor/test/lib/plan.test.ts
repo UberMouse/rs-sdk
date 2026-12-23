@@ -19,7 +19,13 @@ import {
 } from '../../lib/plan';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../../lib/lost';
-import { DEFAULT_MAX_NO_PROGRESS_DONES, Rails } from '../../lib/plan/rails';
+import {
+    CROWDED_RETRIES,
+    CROWDED_TICKS,
+    DEFAULT_MAX_NO_PROGRESS_DONES,
+    Rails,
+    REAL_GAIN_XP_PER_LEVEL,
+} from '../../lib/plan/rails';
 import type { PhaseRun } from '../../lib/plan/run';
 import { runPlan } from '../../lib/plan/runner';
 import { PHASE_SETTLE_READS, PLAN_SETTLE_TICKS } from '../../lib/plan/settle';
@@ -1224,10 +1230,32 @@ describe('onFail', () => {
             [other, true],
         ] as const) {
             const rails = new Rails(plan([p]), {}, BASE.build());
-            expect(rails.waitsForOthers(p, crowded(), 'fail', 100)).toBe(true);
-            rails.waitsForOthers(p, between, 'fail', 500);
-            expect(rails.waitsForOthers(p, crowded(), 'fail', 100 + LOST_GIVE_UP_TICKS)).toBe(waits);
+            const at = (tick: number) => BASE.tick(tick).build();
+            expect(rails.waitsForOthers(p, crowded(), 'fail', at(100))).toBe(true);
+            rails.waitsForOthers(p, between, 'fail', at(500));
+            expect(rails.waitsForOthers(p, crowded(), 'fail', at(100 + LOST_GIVE_UP_TICKS))).toBe(waits);
         }
+    });
+
+    test('a wait for others with a little XP each time counts after its retries and its ticks, until a real gain', () => {
+        const p = phase(train, {});
+        const LEVEL = 20;
+        const real = REAL_GAIN_XP_PER_LEVEL * LEVEL;
+        const tries = (every: number, xp: number) => {
+            const rails = new Rails(plan([p]), {}, BASE.build());
+            const w = BASE.skill('Attack', LEVEL, 0);
+            return Array.from({ length: 40 }, (_, i) =>
+                rails.waitsForOthers(p, crowded({ Attack: xp }), 'retry', w.tick(i * every).build()),
+            );
+        };
+        // Whichever is later: the ticks for short runs, the retries for long ones; and it stays counted.
+        expect(tries(100, 1).indexOf(false)).toBe(CROWDED_TICKS / 100);
+        expect(tries(400, 1).indexOf(false)).toBe(CROWDED_RETRIES);
+        expect(tries(400, 1).slice(CROWDED_RETRIES)).not.toContain(true);
+        // A real gain in one run, or over several within the wait, starts it again.
+        expect(tries(400, real)).not.toContain(false);
+        expect(tries(400, real / 5)).not.toContain(false);
+        expect(tries(400, real / 20).indexOf(false)).toBe(CROWDED_RETRIES);
     });
 
     test('that wait leaves a phase that continues to its maxFails, and to the phase below', async () => {

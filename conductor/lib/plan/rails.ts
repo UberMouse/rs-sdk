@@ -1,6 +1,7 @@
 // The plan's rails: what ends a plan whose phases keep running but get nowhere. Each rail watches one way of going
 // nowhere, and says so as a PlanEnd; runPlan asks them after every phase run, in the order they are declared here.
 import type { BotWorldState } from '../../../sdk/types';
+import { XP_RATE } from '../../../wiki/world/model/server';
 import { PREFLIGHT_REASON } from '../engine';
 import { isAttacked } from '../interrupts';
 import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../lost';
@@ -24,6 +25,28 @@ export const DEFAULT_MAX_NO_PROGRESS_DONES = 8;
  * out of range) would repeat forever in a plan with no `--until`. Deliberately generous: a real wait ends within a few.
  */
 const DEFAULT_MAX_WAITS = 50;
+
+/**
+ * How long a phase is tried again uncounted for want of what other players had (waitsForOthers), whichever is later,
+ * since its last real gain: in a crowd nearly every failure looks like one, a fault of the bot's own too.
+ */
+export const CROWDED_RETRIES = 10;
+export const CROWDED_TICKS = 1500;
+/**
+ * The XP in one skill that is a real gain, for each level of it: the skill's level times 4 XP at the server's rate, a few
+ * kills or catches at any level (100 XP at level 1, 9,900 at 99). It may take several runs to come to it.
+ */
+export const REAL_GAIN_XP_PER_LEVEL = 4 * XP_RATE;
+
+/** A phase's failures in a row for want of what other players had. */
+interface Crowded {
+    /** The tick of the first with no XP since. */
+    quietSince: number;
+    /** Since the last real gain: the first one's tick, how often the phase was tried again, and the XP by skill. */
+    since: number;
+    retries: number;
+    xp: Record<string, number>;
+}
 
 /** An idle run's record, for the idle rail. */
 interface IdleRun {
@@ -60,8 +83,8 @@ export class Rails {
     skip: string | null = null;
     /** Consecutive failures per phase, cleared when it ends `done`. */
     private readonly fails = new Map<string, number>();
-    /** The tick of each phase's first failure in a row for want of something other players had, cleared by any other end. */
-    private readonly crowded = new Map<string, number>();
+    /** By phase, cleared by any other end. */
+    private readonly crowded = new Map<string, Crowded>();
     /** The reason of each phase's last preflight refusal, cleared by its next run of any other end. */
     private readonly refused = new Map<string, string>();
     /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
@@ -143,18 +166,34 @@ export class Rails {
 
     /**
      * A failure that would count towards the plan's end, for want of something other players had (OTHERS_THERE): the
-     * phase is tried again instead, uncounted, until LOST_GIVE_UP_TICKS have gone by since the first with no XP between.
+     * phase is tried again instead, uncounted, until LOST_GIVE_UP_TICKS have gone by since the first with no XP between,
+     * or CROWDED_RETRIES and CROWDED_TICKS both since the last real gain. Then they count, until there is another.
      * A phase that `continue`s has somewhere else to go.
      */
-    waitsForOthers({ name }: Phase, result: TaskResult, decision: OnFailDecision | undefined, tick: number): boolean {
+    waitsForOthers(
+        { name }: Phase,
+        result: TaskResult,
+        decision: OnFailDecision | undefined,
+        { tick, skills }: Pick<BotWorldState, 'tick' | 'skills'>,
+    ): boolean {
         if (result.status !== 'failed' || decision === 'continue' || !result.reason.endsWith(OTHERS_THERE)) {
             this.crowded.delete(name);
             return false;
         }
-        const gained = Object.values(result.xpGained).some(xp => xp > 0);
-        const since = (gained ? undefined : this.crowded.get(name)) ?? tick;
-        this.crowded.set(name, since);
-        return tick - since < LOST_GIVE_UP_TICKS;
+        const fresh = (): Crowded => ({ quietSince: tick, since: tick, retries: 0, xp: {} });
+        let c = this.crowded.get(name) ?? fresh();
+        for (const [skill, xp] of Object.entries(result.xpGained)) {
+            if (xp <= 0) continue;
+            c.quietSince = tick;
+            c.xp[skill] = (c.xp[skill] ?? 0) + xp;
+        }
+        const level = (skill: string) => skills.find(k => k.name === skill)?.baseLevel ?? 1;
+        if (Object.entries(c.xp).some(([skill, xp]) => xp >= REAL_GAIN_XP_PER_LEVEL * level(skill))) c = fresh();
+        this.crowded.set(name, c);
+        if (tick - c.quietSince >= LOST_GIVE_UP_TICKS) return false;
+        if (c.retries >= CROWDED_RETRIES && tick - c.since >= CROWDED_TICKS) return false;
+        c.retries++;
+        return true;
     }
 
     /** A failure ends the plan when `onFail` says so, or once the phase has failed `maxFails` times in a row. */

@@ -329,9 +329,18 @@ const attackFails = (ctx: Ctx) => (ctx.params.skill === 'Magic' ? CAST_FAILS : A
 
 /**
  * Counts an attack or cast that came to nothing: another player's fight or kill under the lost rule (lib/lost.ts), any
- * other, the bot's own `under-attack` among them, on the fail streak. The run's failure once either is at its end.
+ * other, the bot's own `under-attack` among them, on the fail streak. The run's failure once either is at its end. XP
+ * since the last one starts both again, whatever won it: a refusal uses up the noted attack (judgeAttack), so what
+ * auto-retaliate then kills is no noted attack's gain.
  */
 export function attackFailed(ctx: Ctx, others: boolean, message: string): { fail: string } | undefined {
+    const m = ctx.memory.refusals;
+    const xp = totalXp(ctx.state());
+    if (m.missXp !== null && xp > m.missXp) {
+        attackFails(ctx).clear(ctx);
+        gainedOne(ctx);
+    }
+    m.missXp = xp;
     return others ? lostOne(ctx, message) : attackFails(ctx).miss(ctx, message);
 }
 /** Another player's doing, by the op's own reason. */

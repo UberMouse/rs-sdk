@@ -193,7 +193,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             try {
                 // onFail is consulted only for a failed or stuck run the plan can go on from.
                 if (result.status !== 'done' && !planEnd) decision = onFailOf(run, phase, result, v);
-                waits = !planEnd && rails.waitsForOthers(phase, result, decision, now.state.tick);
+                waits = !planEnd && rails.waitsForOthers(phase, result, decision, now.state);
                 if (waits) decision = 'retry';
             } finally {
                 // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.

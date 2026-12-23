@@ -11,7 +11,7 @@ import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
 import combat, { AFTER_WALK_TICKS, KILL_LOOT_WINDOW_TICKS, startsInCombat } from '../../tasks/combat';
 import { DROP_LAG_TICKS, LOCKED_RETRY_TICKS } from '../../tasks/combat/params';
-import { settleKill } from '../../tasks/combat/fight';
+import { attackFailed, settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
 import {
     judgeAttack,
@@ -4225,6 +4225,25 @@ const clicked = (r: Simulation) =>
 const MINE = "I'm already under attack!";
 const THEIRS = 'Someone else is fighting that.';
 
+/** Whether 20 losses to other players, 100 ticks apart with `xpEach` between, end the run. */
+function losing(xpEach: number): boolean {
+    let s = coop.build();
+    const ctx = {
+        params: PARAMS,
+        memory: { refusals: noRefusals() },
+        state: () => s,
+        streak: () => ({ reset() {} }),
+        task: combat,
+    };
+    return Array.from({ length: 20 }, (_, i) => {
+        s = coop
+            .tick(100 * i)
+            .skill('Attack', 1, xpEach * i)
+            .build();
+        return attackFailed(ctx as unknown as Ctx, true, THEIRS);
+    }).some(f => f !== undefined);
+}
+
 describe("combat: single-way combat's refusals, which come while the bot faces the target", () => {
     const WOLF = 9;
     /** A stray that is no target of the run hits the bot, which loses a hitpoint now and then. */
@@ -4296,6 +4315,31 @@ describe("combat: single-way combat's refusals, which come while the bot faces t
             stops: xp(25),
         });
         expect(r.result.status).toBe('done');
+    });
+
+    test('refusals with XP between them, as auto-retaliate wins it from a stray, never add up', async () => {
+        let won = 0;
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.series(100),
+            // The XP lands before the next attack goes out, so it is no attack's own.
+            react: (a, st) => {
+                const no = refusing(MINE)!(a, st);
+                if (!no) return undefined;
+                const total = 200 * ++won;
+                return s => {
+                    const next = (no as (b: BotWorldState) => BotWorldState)(s);
+                    return s.tick >= st.tick + 2 ? world(next).skill('Attack', 1, total).build() : next;
+                };
+            },
+            stops: [{ kind: 'ticks', ticks: 80 }],
+        });
+        expect(r.result.reason).toContain('reached 80 ticks');
+        expect(clicked(r).length).toBeGreaterThan(12);
+    });
+
+    test('losses to other players with XP between them do not add up either', () => {
+        expect([losing(0), losing(200)]).toEqual([true, false]);
     });
 
     test("another player's fights end the run only after the lost rule's ticks", async () => {

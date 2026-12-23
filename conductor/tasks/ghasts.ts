@@ -575,10 +575,15 @@ function* revealStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
     );
     if (charges(w.state) >= had) {
         const why = refused(w.state) ?? 'the pouch did nothing';
+        ctx.memory.lastRefusal = why;
+        // Another player's fight: as in engageStep, no failure of the bot's.
+        if (OTHERS_FIGHT.test(why)) {
+            ctx.memory.taken[npc.index] = w.state.tick + SKIP_TICKS;
+            return;
+        }
         // "Under attack" clears by itself a few ticks after the last fight.
         if (/under attack/i.test(why)) yield* ticks(3);
         else ctx.memory.skip[npc.index] = w.state.tick + SKIP_TICKS;
-        ctx.memory.lastRefusal = why;
         return ENGAGE_FAILS.miss(ctx, why);
     }
     ctx.memory.reveals++;

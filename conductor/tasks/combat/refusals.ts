@@ -27,6 +27,8 @@ export interface Refusals {
      * server has not run yet; from the second on something else is hitting the bot (`lockedOut`).
      */
     underAttack: { times: number; tick: number };
+    /** Total XP at the last attack that came to nothing. XP since, auto-retaliate's too, starts the counts again. */
+    missXp: number | null;
     /** NPC index -> refusals in a row, and the tick it is passed over until. */
     targets: Map<number, { times: number; until: number }>;
 }
@@ -35,6 +37,7 @@ export const noRefusals = (): Refusals => ({
     sent: null,
     refusedFight: null,
     underAttack: { times: 0, tick: -Infinity },
+    missXp: null,
     targets: new Map(),
 });
 
