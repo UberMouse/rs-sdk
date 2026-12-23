@@ -449,7 +449,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oploc1,castlewars_zamorak_quit',
-        'minigames/game_castlewars/scripts/castlewars_locs.rs2:34',
+        'minigames/game_castlewars/scripts/castlewars_locs.rs2:35',
         'Castle Wars: leaves the waiting room, inside the minigame.',
         '5acb4298',
     ),
