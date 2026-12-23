@@ -308,7 +308,7 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
         'mud-pile': 230,
         'leave-falls': 130,
         'to-ladder': 130,
-        'past-ridge': 130,
+        'to-rocks': 130,
         'leave-trolls': 130,
     },
 };

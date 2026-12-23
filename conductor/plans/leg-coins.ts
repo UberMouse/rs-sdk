@@ -59,7 +59,7 @@ export default definePlan({
             'room',
             undefined,
             { keep: ['Coins', ...TELEPORT_KIT, ...FOODS, ...STALL_FOOD] },
-            v => short(v) && v.full && v.coins === 0 && v.runs('room') === 0,
+            v => short(v) && !onKaramja(v) && v.full && v.coins === 0 && v.runs('room') === 0,
         ),
         ...fareHome(v => short(v)),
         phase(thieving, v => ({ npc: 'Man', area: nearestMan(v), food: TUTORIAL_FOOD }), {

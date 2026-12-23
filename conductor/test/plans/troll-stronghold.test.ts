@@ -7,6 +7,8 @@ import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
 import { ended } from '../view';
+import { bankReact } from '../react';
+import { simulate } from '../simulate';
 import { type World, world } from '../world';
 
 interface Opts {
@@ -237,6 +239,33 @@ describe('troll-stronghold food floor', () => {
         const set = pack.inv('Law rune', 1, { id: 563 }).inv('Air rune', 3, { id: 556 });
         expect(first(set.inv('Water rune', 1, { id: 555 }), banked)).not.toBe('prep');
         expect(first(pack.quests({ troll: 'started' }), banked)).not.toBe('prep');
+    });
+
+    test('a pack full of fish gives up as many as the runes home take, and the Climbing boots stay in it', async () => {
+        const { task, params } = plan.phases.find(p => p.name === 'prep')!;
+        const pack = fresh
+            .player({ at: { x: 3185, z: 3436 }, hp: 90, maxHp: 90 })
+            .loc('Bank booth', 3185, 3433, { options: ['Bank', 'Collect'] })
+            .equipment(SWORD)
+            .inv('Coins', 50, { id: 995 })
+            .inv('Climbing boots', 1, { id: 3105 })
+            .inv('Shark', 26, { id: 385 });
+        const banked = [
+            { id: 563, name: 'Law rune', count: 9 },
+            { id: 556, name: 'Air rune', count: 90 },
+            { id: 555, name: 'Water rune', count: 90 },
+        ];
+        const r = await simulate(task, {
+            params: params as object,
+            timeline: [pack.build()],
+            react: bankReact(banked),
+        });
+        expect(r.result.status).toBe('done');
+        const held = Object.groupBy(r.driver.state().inventory, i => i.name);
+        const count = (name: string) => (held[name] ?? []).reduce((n, i) => n + i.count, 0);
+        expect(['Shark', 'Climbing boots', 'Coins', 'Law rune', 'Air rune', 'Water rune'].map(count)).toEqual([
+            22, 1, 50, 1, 3, 1,
+        ]);
     });
 
     test('a supplies visit that failed is made again: the bank still counts', () => {

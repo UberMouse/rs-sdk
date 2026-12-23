@@ -395,6 +395,18 @@ describe('the ways to Karamja and back', () => {
         expect(picked(karamjaHome, coins(quay, 29).build())).toMatchObject({ name: 'fare', params: { npc: 'Man' } });
         expect(picked(karamjaHome, coins(quay, 30).build()).name).toBe('ferry');
     });
+    test('a full pack without a coin gives up its least food for the first ones: no bank is on the island', () => {
+        const quay = world().player({ at: { x: 2954, z: 3147 } });
+        const fish = quay.inv('Shark', 20, { id: 385 }).inv('Trout', 8, { id: 333 });
+        for (const plan of [karamjaHome, legCoins])
+            expect(picked(plan, fish.build(), { need: 5_000 })).toMatchObject({
+                name: 'fare-room',
+                params: { drop: [{ item: '^Trout$', count: 1 }] },
+            });
+        expect(picked(karamjaHome, quay.inv('Shark', 27, { id: 385 }).build()).name).toBe('fare');
+        // nothing in it is food: the pick is tried all the same
+        expect(picked(karamjaHome, quay.inv('Iron ore', 28, { id: 440 }).build()).name).toBe('fare');
+    });
     test('jungle-potion sails with both fares and with nothing less', () => {
         const port = world()
             .player({ at: { x: 3028, z: 3218 } })

@@ -81,6 +81,8 @@ const wayDown = all(any('Prison key', unlocked), not(all(freedGodric, freedEadga
 const food = inv(FOOD_ITEM);
 /** Fish the quest is not started without. */
 const START_FISH = 20;
+/** Fish the pack has slots for beside the coins, the boots, the way home and a weapon not yet in hand. */
+const MOST_FISH = 22;
 /**
  * One Falador Teleport, for a leg that has to leave the trolls' side before the end (plans/way-out.ts). It takes three slots, so
  * three fish fewer are carried: finished runs ate 0 to 4.
@@ -236,8 +238,9 @@ export default questSteps(ID, {
             'prep',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...HOME, ...FOOD, WEAPON],
-                withdraw: HOME_KIT,
+                // all the fish in and as many out again as leave the runes, the boots and the weapon their slots
+                depositAllExcept: ['Coins', ...HOME, WEAPON, CLIMBING_BOOTS],
+                withdraw: [...HOME_KIT, { fill: foodOf(10), count: MOST_FISH }],
                 kit: [{ item: WEAPON, count: 1 }],
             },
             [did('prep').none, any(v => v.held(WEAPON) === 0, all(notStarted, homeShort))],

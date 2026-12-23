@@ -7,6 +7,7 @@ import wayOut from '../plans/way-out';
 import { outOfDungeon } from '../plans/lib/out-of-dungeon';
 import { onKaramja } from '../plans/lib/view';
 import { OWN, type Stranded, stranded, withWayOut } from '../plans/lib/way-out';
+import { PRAYERS, prayerIndex } from '../actions/prayer';
 import { TimelineDriver } from '../core/drivers/timeline';
 import { CONNECTORS, MAX_HOPS } from '../lib/connectors';
 import { chebyshev } from '../lib/util';
@@ -15,8 +16,8 @@ import { WORLD } from '../lib/world-index';
 import { anywhere, STOPS } from './anywhere';
 import { walking } from './react';
 import { viewOf } from './routes-chain';
-import { simulatePlan } from './simulate';
-import { world, type World } from './world';
+import { simulate, simulatePlan } from './simulate';
+import { attackedFrom, world, type World } from './world';
 import type { BotWorldState } from '../../sdk/types';
 import { getDoorAt } from '../../sdk/pathfinding';
 import { reachCollision } from '../../wiki/world/collision';
@@ -294,6 +295,163 @@ test('Falador Teleport comes first in every place without a way on foot, and wit
     // past the rocks it goes on out of their reach, and only there is it asked whether the Hitpoints do for the pass
     expect(outFrom(2912, 3685, hp(87))).toBe('to-rest');
     expect([49, 50].map(n => outFrom(2910, 3661, hp(n)))).toEqual(['rest', 'leave-trolls']);
+});
+
+interface Troll {
+    hp: number;
+    /** Prayer points left, at level 40; without them the level is 1. */
+    points?: number;
+    on?: boolean;
+    runes?: boolean;
+    /** The run before, `!` in front of one that failed. */
+    last?: string;
+    casts?: number;
+}
+const trollState = ({ hp: now, points, on, runes: held }: Troll, [x, z, level = 0]: At) => {
+    const w = world()
+        .player({ at: { x, z, level }, hp: now, maxHp: 87 })
+        .skill('Prayer', points === undefined ? 1 : 40)
+        .skill('Magic', 99);
+    const s = (held ? runes(w) : w).build();
+    const active = PRAYERS.map((_, i) => !!on && i === prayerIndex('Protect from Missiles'));
+    return { ...s, prayers: { activePrayers: active, prayerPoints: points ?? 0, prayerLevel: points ? 40 : 1 } };
+};
+const trollView = (t: Troll, at: At) => {
+    const was =
+        (failed: boolean) =>
+        (...names: string[]) =>
+            names.some(name => t.last === (failed ? `!${name}` : name));
+    return {
+        ...routeView(trollState(t, at), null),
+        runs: (name: string) => (name === 'teleport-out' ? (t.casts ?? 0) : 0),
+        timesDone: () => 0,
+        lastDone: was(false),
+        lastFailed: was(true),
+    } as unknown as PlanView;
+};
+/** What the way out plays there, and where a walk to rest goes. */
+const trollStep = (x: number, z: number, t: Troll) => {
+    const v = trollView(t, [x, z]);
+    const p = wayOut.phases.find(q => q.when!(v) && !q.until?.(v));
+    if (p?.name !== 'to-rest') return p?.name;
+    const { to } = (p.params as (v: PlanView) => { to: { x: number; z: number } })(v);
+    return `to-rest ${to.x},${to.z}`;
+};
+const LANE = 'to-rest 2910,3661';
+const prayedWalkEnds = (x: number, z: number, points: number) =>
+    wayOut.phases.find(p => p.name === 'to-rocks')!.until!(trollView({ hp: 60, points, on: true }, [x, z]));
+
+test('the three ticks after the rocks are waited out first, at any Hitpoints and whatever follows', async () => {
+    const landed: Troll = { hp: 16, last: 'over-rocks' };
+    expect(trollStep(2911, 3687, landed)).toBe('off-rocks');
+    expect(trollStep(2911, 3687, { ...landed, runes: true, casts: 1 })).toBe('off-rocks');
+    expect(trollStep(2911, 3687, { hp: 80, points: 20, on: true, last: 'over-rocks' })).toBe('off-rocks');
+    // moved on already, by auto-retaliate: the hold is over, and it goes at once
+    expect(trollStep(2909, 3693, landed)).toBe(LANE);
+    // hit all the while with nothing to eat, it ends as it should, not in the walk away from a fight
+    const { task, params } = wayOut.phases.find(p => p.name === 'off-rocks')!;
+    const hit = attackedFrom(world().player({ at: { x: 2911, z: 3687 }, hp: 16, maxHp: 87 }), 3).build();
+    const { result } = await simulate(task, { params: params as object, timeline: [hit] });
+    expect(result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
+});
+
+test('the prayer is asked for the points the crossing takes, and what it leaves is looked at past the rocks', () => {
+    // one point is no protection: hurt, it rests
+    expect(trollStep(2867, 3666, { hp: 10, points: 1 })).toBe('rest');
+    expect(trollStep(2867, 3666, { hp: 10, points: 1, on: true })).toBe('missiles-off');
+    expect(trollStep(2867, 3666, { hp: 60, points: 7 })).toBe('rest');
+    expect(trollStep(2867, 3666, { hp: 60, points: 8 })).toBe('missiles-on');
+    expect(trollStep(2867, 3666, { hp: 60, points: 7, on: true })).toBe('to-rocks');
+    // the walk under it ends at the climb, or where the points do, and the climb takes its fight over
+    expect(trollStep(2909, 3687, { hp: 60, points: 3, on: true })).toBe('over-rocks');
+    // pulled off the stand between the two by auto-retaliate, it climbs from there: the walk again would end the same
+    expect(trollStep(2902, 3694, { hp: 60, points: 3, on: true, last: 'to-rocks' })).toBe('over-rocks');
+    expect([prayedWalkEnds(2900, 3697, 3), prayedWalkEnds(2908, 3688, 3), prayedWalkEnds(2900, 3697, 0)]).toEqual([
+        false,
+        true,
+        true,
+    ]);
+    // among the throwers with none left it goes on, as a bare one does
+    expect(trollStep(2900, 3697, { hp: 30, points: 0, on: true })).toBe('over-rocks');
+    // down the lane, the prayer off, and the pass's Hitpoints asked for all the same
+    expect(trollStep(2911, 3687, { hp: 40, points: 30, on: true })).toBe(LANE);
+    expect(trollStep(2910, 3661, { hp: 40, points: 30, on: true })).toBe('missiles-off');
+    expect(trollStep(2910, 3661, { hp: 49, points: 30 })).toBe('rest');
+    expect(trollStep(2910, 3661, { hp: 50, points: 30 })).toBe('leave-trolls');
+});
+
+test('a refused teleport is cast again before a worse way is taken with the runes in the pack', () => {
+    const cave = (t: Partial<Troll>) => trollStep(2859, 9735, { hp: 80, runes: true, ...t });
+    expect(cave({ last: '!teleport-out', casts: 1 })).toBe('teleport-out');
+    expect(cave({ last: '!teleport-out', casts: 2 })).toBe('teleport-out');
+    expect(cave({ last: '!teleport-out', casts: 3 })).toBe('magic-door');
+    // a cast that took the runes leaves none
+    expect(cave({ last: '!teleport-out', casts: 1, runes: false })).toBe('magic-door');
+    // no standing still among the throwers for it: it is cast again past them
+    expect(trollStep(2900, 3697, { hp: 30, runes: true, last: '!teleport-out', casts: 1 })).toBe('over-rocks');
+    expect(trollStep(2911, 3687, { hp: 30, runes: true, last: 'off-rocks', casts: 1 })).toBe('teleport-out');
+    // the plan stands the failures it counts on
+    expect(wayOut.phases.find(p => p.name === 'teleport-out')!.maxFails).toBeGreaterThan(3);
+});
+
+test('a bot hurt in the pass goes back to the rest at the lane, and one past its trolls goes on', () => {
+    const pass: At[] = [
+        [2905, 3643],
+        [2910, 3650],
+        [2907, 10_020],
+        [2921, 10_031],
+    ];
+    expect(pass.map(([x, z]) => trollStep(x, z, { hp: 10 }))).toEqual(pass.map(() => LANE));
+    expect(pass.map(([x, z]) => trollStep(x, z, { hp: 10, points: 30 }))).toEqual(pass.map(() => LANE));
+    // what is left of the pass costs less than all of it
+    expect(pass.map(([x, z]) => trollStep(x, z, { hp: 30 }))).toEqual(pass.map(() => 'leave-trolls'));
+    // from Dad's arena on nothing hits, and back is past all eight trolls again
+    expect(trollStep(2912, 3605, { hp: 10 })).toBe('leave-trolls');
+    expect(trollStep(2870, 3623, { hp: 10 })).toBe('leave-trolls');
+});
+
+test('wherever a bot stands among the trolls something is played, whatever it has left', () => {
+    const tiles = (
+        [
+            [2867, 3666],
+            [2909, 3687],
+            [2910, 3661],
+            [2912, 3605],
+            [2907, 10_020],
+        ] as At[]
+    ).flatMap(at => room(at, ROOM));
+    const idle = new Set<string>();
+    for (const [x, z] of tiles)
+        for (const now of [5, 40, 87])
+            for (const [points, on] of [[0], [1, true], [6, true], [6], [30], [30, true]] as [number, boolean?][])
+                for (const last of [undefined, '!teleport-out', 'over-rocks']) {
+                    const t = { hp: now, points, on, runes: last === '!teleport-out', casts: 1, last };
+                    if (trollStep(x, z, t) === undefined) idle.add(`${x},${z} ${JSON.stringify(t)}`);
+                }
+    expect(tiles.length).toBeGreaterThan(2_000);
+    expect([...idle].slice(0, 5)).toEqual([]);
+}, 120_000);
+
+test("the band outside the ridge is past the rocks, and every tile of the lane is the ridge's", () => {
+    for (const [x, z] of [
+        [2905, 3698],
+        [2902, 3699],
+        [2900, 3701],
+        [2890, 3702],
+    ] as const)
+        expect([x, z, trollStep(x, z, { hp: 30 })]).toEqual([x, z, LANE]);
+    // the throwers' own side of the rocks beside it
+    for (const [x, z] of [
+        [2901, 3697],
+        [2904, 3694],
+        [2893, 3700],
+    ] as const)
+        expect([x, z, trollStep(x, z, { hp: 30 })]).toEqual([x, z, 'over-rocks']);
+    // no tile counted past them needs the climb: the walk to the lane's rest from it is on foot
+    const lane = new Set(room([2910, 3661], ROOM).map(String));
+    const near = room([2909, 3687], ROOM).filter(([x, z]) => trollStep(x, z, { hp: 30 }) === LANE);
+    expect(near.filter(at => !lane.has(String(at)))).toEqual([]);
+    expect([3654, 3656].map(z => trollStep(2907, z, { hp: 10 }))).toEqual([LANE, LANE]);
 });
 
 /** Heals a point every 100 ticks, as the server does. */
