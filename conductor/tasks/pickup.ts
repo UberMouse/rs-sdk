@@ -15,6 +15,7 @@ import {
 } from '../lib/prayer-flick';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
+import { mayTake, takeRefusal } from '../lib/ground-owner';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { foodCount, inFight, isAttacked, type TaskGuard } from '../lib/interrupts';
@@ -180,9 +181,10 @@ const lone = (ctx: Ctx, g: GroundItem) =>
 
 /**
  * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile;
- * else any.
+ * else any that is not, or may not be, another player's.
  */
 function takeable(ctx: Ctx, want: PickupParams['items'][number], g: GroundItem): boolean {
+    if (!mayTake(ctx.state(), g)) return false;
     if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
     return !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
 }
@@ -277,7 +279,9 @@ function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
         // Reasons stay in seconds, as plans and logs have always read them.
         // One lying in the area now is one `takeable` refused.
         const left = ctx.state().groundItems.find(g => exactName(want).test(g.name) && inArea(area, g));
-        const why = left ? ` (the one at (${left.x}, ${left.z}) is left: not a lone item on a spawn tile)` : '';
+        const why = left
+            ? ` (the one at (${left.x}, ${left.z}) is left: ${takeRefusal(ctx.state(), left) ?? 'not a lone item on a spawn tile'})`
+            : '';
         return { fail: `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}` };
     }
     const seen = (s: BotWorldState) => outsideSighting(s, area, s.groundItems, g => exactName(want).test(g.name));

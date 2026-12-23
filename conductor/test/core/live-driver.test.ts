@@ -46,6 +46,14 @@ class FakeSdk {
         this.calls.push(['sendWalk', ...args]);
         return OK;
     }
+    async sendPickup(...args: unknown[]) {
+        this.calls.push(['sendPickup', ...args]);
+        return OK;
+    }
+    async sendSpellOnGroundItem(...args: unknown[]) {
+        this.calls.push(['sendSpellOnGroundItem', ...args]);
+        return OK;
+    }
     async sendSpecialAttack(...args: unknown[]) {
         this.calls.push(['sendSpecialAttack', ...args]);
         return OK;
@@ -214,6 +222,25 @@ describe('LiveDriver', () => {
             ['sendSpecialAttack', false],
             ['sendSpellOnLoc', 3, 4, 5, 6],
         ]);
+        d.close();
+    });
+
+    test("send refuses to take or telegrab what may be another player's, and what the client says nothing of", async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const herb = { x: 3205, z: 3205 };
+        const take = (itemId: number) => d.send({ type: 'pickupItem', ...herb, itemId, reason: 'test' });
+        for (const origin of ['revealed', 'unseen', 'public', undefined] as const) {
+            fake.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin }).build();
+            expect(await take(207)).toMatchObject({ success: false });
+            expect(
+                await d.send({ type: 'spellOnGroundItem', ...herb, itemId: 207, spellComponent: 1, reason: 'test' }),
+            ).toMatchObject({ success: false });
+        }
+        expect(fake.calls).toEqual([]);
+        fake.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
+        expect(await take(207)).toEqual(OK);
+        expect(fake.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
         d.close();
     });
 });

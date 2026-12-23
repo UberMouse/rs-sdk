@@ -122,6 +122,8 @@ export interface EntityOptions {
     options?: string[];
     /** Default true. */
     reachable?: boolean;
+    /** Of a ground item; absent as from a client that does not say. */
+    origin?: GroundItem['origin'];
 }
 
 export interface NpcOptions extends EntityOptions {
@@ -313,6 +315,7 @@ export class World {
             z,
             distance: tiles(this.at, { x, z }),
             reachable: opts.reachable ?? true,
+            ...(opts.origin && { origin: opts.origin }),
         };
         return this.with({ groundItems: [...this.s.groundItems, item] });
     }

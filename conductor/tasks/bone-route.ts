@@ -6,6 +6,7 @@ import { pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
+import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { failStreak } from '../lib/streak';
@@ -141,7 +142,7 @@ function takeable(ctx: Ctx, spawn: P['route'][number]): GroundItem | undefined {
     if ((ctx.memory.notBefore.get(tileKey(spawn.x, spawn.z)) ?? 0) > s.tick) return;
     const there = s.groundItems.filter(g => g.x === spawn.x && g.z === spawn.z && g.name === spawn.item);
     // Two on a tile (or a stack): one is somebody's drop, so neither is touched.
-    return there.length === 1 && there[0]!.count === 1 ? there[0] : undefined;
+    return there.length === 1 && there[0]!.count === 1 && mayTake(s, there[0]!) ? there[0] : undefined;
 }
 
 /** Leaves a tile alone until `until`, keeping a longer hold. */

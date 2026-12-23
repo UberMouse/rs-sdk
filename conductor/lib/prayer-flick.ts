@@ -35,6 +35,7 @@ import { type Op, send, log, ticks, uninterruptible } from '../core/op';
 import { prayerActive, prayerIndex } from '../actions/prayer';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
+import { mayTake } from './ground-owner';
 import { ownFight, type TaskGuard } from './interrupts';
 
 /** The protection prayers: the ones worth flicking against a hit type. */
@@ -251,6 +252,8 @@ export function prayerFlickGuard(
             const item = taking.get(key);
             if (item) {
                 if (!s.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id)) return;
+                // another player's may have come to lie there since the take was sent
+                if (!mayTake(s, item)) return;
                 const r = yield* send({
                     type: 'pickupItem',
                     x: item.x,

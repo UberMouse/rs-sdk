@@ -87,6 +87,7 @@ const ENABLE_BOT_SDK = process.env.ENABLE_BOT_SDK === 'true';
 
 // Conditional Bot SDK import - will be tree-shaken in standard build
 import * as BotSDKModule from '#/bot/index.js';
+import { GroundOrigins } from '#/bot/GroundOrigins.js';
 const BotOverlay = ENABLE_BOT_SDK ? BotSDKModule.BotOverlay : null;
 
 const CLIENT_VERSION = 289;
@@ -486,6 +487,7 @@ export class Client extends GameShell {
     private playerOpPriority: boolean[] = new TypedArray1d(5, false);
 
     private groundObj: (LinkList<ClientObj> | null)[][][] = new TypedArray3d(BuildArea.LEVELS, BuildArea.SIZE, BuildArea.SIZE, null);
+    private groundOrigins = new GroundOrigins(); // rs-sdk
     private locChanges: LinkList<LocChange> = new LinkList();
     private projectiles: LinkList<ClientProj> = new LinkList();
     private spotanims: LinkList<MapSpotAnim> = new LinkList();
@@ -4409,6 +4411,7 @@ export class Client extends GameShell {
                     }
                 }
 
+                this.groundOrigins.clear();
                 this.locChanges = new LinkList();
                 this.friendServerStatus = 0;
                 this.friendCount = 0;
@@ -9111,6 +9114,7 @@ export class Client extends GameShell {
                 }
                 this.lastTickTime = now;
 
+                this.groundOrigins.nextTick();
                 this.getPlayerPos(this.in, this.psize);
                 this.awaitingPlayerInfo = false;
 
@@ -9832,6 +9836,7 @@ export class Client extends GameShell {
             if (this.ptype === ServerProt.UPDATE_ZONE_FULL_FOLLOWS) {
                 this.zoneUpdateX = this.in.g1();
                 this.zoneUpdateZ = this.in.g1();
+                this.groundOrigins.zoneReset(this.minusedlevel, this.mapBuildBaseX + this.zoneUpdateX, this.mapBuildBaseZ + this.zoneUpdateZ);
 
                 for (let x: number = this.zoneUpdateX; x < this.zoneUpdateX + 8; x++) {
                     for (let z: number = this.zoneUpdateZ; z < this.zoneUpdateZ + 8; z++) {
@@ -9858,7 +9863,7 @@ export class Client extends GameShell {
 
                 while (this.in.pos < this.psize) {
                     const opcode: number = this.in.g1();
-                    this.zonePacket(this.in, opcode);
+                    this.zonePacket(this.in, opcode, true);
                 }
 
                 this.ptype = -1;
@@ -9910,7 +9915,7 @@ export class Client extends GameShell {
         return true;
     }
 
-    private zonePacket(buf: Packet, opcode: number): void {
+    private zonePacket(buf: Packet, opcode: number, enclosed = false): void {
         const pos: number = buf.g1();
         let x: number = this.zoneUpdateX + ((pos >> 4) & 0x7);
         let z: number = this.zoneUpdateZ + (pos & 0x7);
@@ -9992,6 +9997,7 @@ export class Client extends GameShell {
                     this.groundObj[this.minusedlevel][x][z] = new LinkList();
                 }
 
+                this.groundOrigins.added(obj, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, enclosed, this.groundObj[this.minusedlevel][x][z]);
                 this.groundObj[this.minusedlevel][x][z]?.push(obj);
                 this.showObject(x, z);
             }
@@ -10011,6 +10017,7 @@ export class Client extends GameShell {
                     if (objs.head() === null) {
                         this.groundObj[this.minusedlevel][x][z] = null;
                     }
+                    this.groundOrigins.removed(type & 0x7fff, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, this.groundObj[this.minusedlevel][x][z]);
 
                     this.showObject(x, z);
                 }
@@ -10060,6 +10067,7 @@ export class Client extends GameShell {
                 }
 
                 const obj: ClientObj = new ClientObj(id, count);
+                this.groundOrigins.revealed(obj, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, this.groundObj[this.minusedlevel][x][z]);
                 this.groundObj[this.minusedlevel][x][z]?.push(obj);
                 this.showObject(x, z);
             }
@@ -10142,6 +10150,7 @@ export class Client extends GameShell {
                     for (let obj = objs.head(); obj !== null; obj = objs.next()) {
                         if (obj.id === (type & 0x7fff) && obj.count === ocount) {
                             obj.count = count;
+                            this.groundOrigins.counted(obj.id, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, count);
                             break;
                         }
                     }

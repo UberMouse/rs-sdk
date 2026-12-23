@@ -25,6 +25,7 @@ import { useEachOnLoc } from '../actions/use';
 import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, wait } from '../core/op';
 import { AreaSchema, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
+import { mayTake } from '../lib/ground-owner';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
 import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak, type PhraseStreak } from '../lib/streak';
@@ -320,7 +321,7 @@ function* pickSeaweed(ctx: Ctx): Op<Outcome> {
         return;
     }
     const lying = (s: BotWorldState, t: Spawn) =>
-        s.groundItems.find(g => g.id === SEAWEED_ID && g.x === t.x && g.z === t.z);
+        s.groundItems.find(g => g.id === SEAWEED_ID && g.x === t.x && g.z === t.z && mayTake(s, g));
     const spawn = SEAWEED_TOUR.find(t => lying(ctx.state(), t));
     if (!spawn) {
         if (have >= SHORT_LAP) {

@@ -1,3 +1,4 @@
+import type { GroundOrigin } from '#/bot/GroundOrigins.js';
 import ObjType from '#/config/ObjType.js';
 import type Model from '#/dash3d/Model.js';
 import ModelSource from '#/dash3d/ModelSource.js';
@@ -5,6 +6,8 @@ import ModelSource from '#/dash3d/ModelSource.js';
 export default class ClientObj extends ModelSource {
     readonly id: number;
     count: number;
+    /** rs-sdk: whose it is, as far as the server's messages tell (bot/GroundOrigins.ts). */
+    origin?: GroundOrigin;
 
     constructor(id: number, count: number) {
         super();

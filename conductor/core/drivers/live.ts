@@ -8,8 +8,20 @@ import type { Sinks } from '../../lib/task';
 import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
+import { takeRefusal } from '../../lib/ground-owner';
 import { poisonPin } from '../../lib/poison';
 import { settleCombatFlags } from '../../lib/combat-flag';
+
+/**
+ * The refusal of a take of what is, or may be, another player's, null when the item may be taken: the last look, on the
+ * newest state, behind every op that takes from the ground. A client that does not say whose an item is (one started
+ * before it could) takes nothing.
+ */
+function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
+    const s = sdk.getState();
+    const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
+    return why ? { success: false, message: why } : null;
+}
 
 /**
  * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory of
@@ -194,7 +206,7 @@ export class LiveDriver implements Driver {
             case 'dropItem':
                 return sdk.sendDropItem(a.slot);
             case 'pickupItem':
-                return sdk.sendPickup(a.x, a.z, a.itemId);
+                return othersItem(sdk, a) ?? sdk.sendPickup(a.x, a.z, a.itemId);
             case 'interactGroundItem':
                 return {
                     success: false,
@@ -230,7 +242,7 @@ export class LiveDriver implements Driver {
             case 'spellOnItem':
                 return sdk.sendSpellOnItem(a.slot, a.spellComponent);
             case 'spellOnGroundItem':
-                return sdk.sendSpellOnGroundItem(a.x, a.z, a.itemId, a.spellComponent);
+                return othersItem(sdk, a) ?? sdk.sendSpellOnGroundItem(a.x, a.z, a.itemId, a.spellComponent);
             case 'setTab':
                 return sdk.sendSetTab(a.tabIndex);
             case 'bankDeposit':

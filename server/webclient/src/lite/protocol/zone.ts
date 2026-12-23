@@ -13,12 +13,15 @@ import { ServerProt } from '#/io/ServerProt.js';
 
 import type { LiteClient } from '../LiteClient.js';
 
-export function zonePacket(c: LiteClient, buf: Packet, opcode: number): void {
+/** `enclosed`: inside UPDATE_ZONE_PARTIAL_ENCLOSED, which goes to everyone. */
+export function zonePacket(c: LiteClient, buf: Packet, opcode: number, enclosed = false): void {
     const pos = buf.g1();
     const x = c.zoneUpdateX + ((pos >> 4) & 0x7);
     const z = c.zoneUpdateZ + (pos & 0x7);
     const inArea = x >= 0 && z >= 0 && x < BuildArea.SIZE && z < BuildArea.SIZE;
     const level = c.minusedlevel;
+    const worldX = c.mapBuildBaseX + x;
+    const worldZ = c.mapBuildBaseZ + z;
 
     switch (opcode) {
         case ServerProt.LOC_ADD_CHANGE: {
@@ -45,7 +48,9 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number): void {
                 if (!c.groundObj[level][x][z]) {
                     c.groundObj[level][x][z] = new LinkList();
                 }
-                c.groundObj[level][x][z]?.push(new ClientObj(type, count));
+                const obj = new ClientObj(type, count);
+                c.groundOrigins.added(obj, level, worldX, worldZ, enclosed, c.groundObj[level][x][z]);
+                c.groundObj[level][x][z]?.push(obj);
             }
             return;
         }
@@ -64,6 +69,7 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number): void {
                     if (objs.head() === null) {
                         c.groundObj[level][x][z] = null;
                     }
+                    c.groundOrigins.removed(type & 0x7fff, level, worldX, worldZ, c.groundObj[level][x][z]);
                 }
             }
             return;
@@ -79,6 +85,7 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number): void {
                     for (let obj = objs.head(); obj !== null; obj = objs.next()) {
                         if (obj.id === (type & 0x7fff) && obj.count === oldCount) {
                             obj.count = count;
+                            c.groundOrigins.counted(obj.id, level, worldX, worldZ, count);
                             break;
                         }
                     }
@@ -97,7 +104,9 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number): void {
                 if (!c.groundObj[level][x][z]) {
                     c.groundObj[level][x][z] = new LinkList();
                 }
-                c.groundObj[level][x][z]?.push(new ClientObj(id, count));
+                const obj = new ClientObj(id, count);
+                c.groundOrigins.revealed(obj, level, worldX, worldZ, c.groundObj[level][x][z]);
+                c.groundObj[level][x][z]?.push(obj);
             }
             return;
         }

@@ -1,3 +1,4 @@
+import type { GroundOrigin } from './GroundOrigins.js';
 import type { GEState } from '../../../../sdk/ge-types.js';
 // types.ts - Bot SDK Type Definitions
 // All interfaces, constants, and type definitions for the Bot SDK
@@ -154,6 +155,8 @@ export interface GroundItem {
     distance: number;
     /** See NearbyNpc.reachable. Taking routes 0x0: you must stand on the pile. */
     reachable?: boolean;
+    /** Whose it is, as far as the server tells (GroundOrigins.ts). */
+    origin?: GroundOrigin;
 }
 
 export interface LocOption {
