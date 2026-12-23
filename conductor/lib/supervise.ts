@@ -281,6 +281,9 @@ export async function supervise(
                     trouble = null;
                     break;
                 }
+                // over meanwhile: a login's first state can come after the first look
+                trouble = await clientTrouble();
+                if (!trouble) continue;
                 d.ping(`${trouble}: starting both again`);
             }
             run.stop(d.stopped() ? STOP_GRACE_MS : TROUBLE_GRACE_MS);
