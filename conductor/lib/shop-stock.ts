@@ -12,8 +12,8 @@ interface Layout {
     name: string;
     /** The titles it is opened under. */
     titles: Set<string>;
-    /** Obj ids and default counts, in slot order. */
-    stock: { id: number; count: number }[];
+    /** In slot order: obj id, default count, and the ticks after which a unit over that count goes (0: it stays). */
+    stock: { id: number; count: number; rate: number }[];
 }
 
 let read: Layout[] | undefined;
@@ -40,8 +40,10 @@ export function shopLayouts(): readonly Layout[] {
     for (const [name, config] of readConfigs('inv')) {
         const stock: Layout['stock'] = [];
         for (let n = 1; config[`stock${n}`]; n++) {
-            const [obj = '', count] = config[`stock${n}`]![0]!.split(',').map(v => v.trim());
-            stock.push({ id: configId('obj', obj) ?? -1, count: Number(count) });
+            const [obj = '', count, rate] = config[`stock${n}`]![0]!.split(',').map(v => v.trim());
+            // World.ts moves nothing on a line without a rate, or in a shop that does not restock
+            const drains = config.restock?.[0] === 'yes' ? Number(rate ?? 0) : 0;
+            stock.push({ id: configId('obj', obj) ?? -1, count: Number(count), rate: drains });
         }
         const opened = titles.get(name);
         if (stock.length && opened) read.push({ name, titles: opened, stock });
@@ -49,24 +51,28 @@ export function shopLayouts(): readonly Layout[] {
     return read;
 }
 
-/**
- * The default stock of the open shop by item id, or null for a layout no shop has. Where more than one fits, it
- * is the one of that title; else the longest, and of equal ones (three herblore shops) an item's lowest count holds.
- */
-export function defaultStock({
-    title,
-    shopItems,
-}: Pick<BotWorldState['shop'], 'title' | 'shopItems'>): Map<number, number> | null {
+type OpenShop = Pick<BotWorldState['shop'], 'title' | 'shopItems'>;
+
+/** The layouts the open shop may have: of those that fit, the ones of its title, else all; and of them the longest. */
+function layoutsOf({ title, shopItems }: OpenShop): Layout[] {
     const at = new Map(shopItems.map(i => [i.slot, i.id]));
     const fits = shopLayouts().filter(l => l.stock.every((s, slot) => at.get(slot) === s.id));
-    if (!fits.length) return null;
     // The title first: what players sold to a shop can make up the rest of a longer one's layout.
     const named = fits.filter(f => f.titles.has(title));
     const likely = named.length ? named : fits;
     const longest = Math.max(...likely.map(l => l.stock.length));
+    return likely.filter(f => f.stock.length === longest);
+}
+
+/**
+ * The default stock of the open shop by item id, or null for a layout no shop has. Where more than one fits (three
+ * herblore shops), an item's lowest count holds.
+ */
+export function defaultStock(shop: OpenShop): Map<number, number> | null {
+    const layouts = layoutsOf(shop);
+    if (!layouts.length) return null;
     const out = new Map<number, number>();
-    for (const l of likely.filter(f => f.stock.length === longest))
-        for (const { id, count } of l.stock) out.set(id, Math.min(count, out.get(id) ?? count));
+    for (const l of layouts) for (const { id, count } of l.stock) out.set(id, Math.min(count, out.get(id) ?? count));
     return out;
 }
 
@@ -141,4 +147,17 @@ export function buyRefusal(
         reason: 'overstocked',
         message: `${shop.title} has ${line.count} ${line.name}, over its own ${base}: ${amount} would cost ${Number.isFinite(gain) ? `${gain} coins ` : ''}less than normal, which counts against an Iron Man`,
     };
+}
+
+/**
+ * The most ticks until `amount` of an overstocked `line` may be bought, if nobody sells more of it. Null when it is not
+ * overstocked, or its surplus stays.
+ */
+export function surplusTicks(shop: BotWorldState['shop'], line: ShopItem, amount: number): number | null {
+    if (buyRefusal(shop, line, amount)?.reason !== 'overstocked') return null;
+    const rates = layoutsOf(shop).map(l => l.stock.find(i => i.id === line.id)?.rate ?? 0);
+    if (!rates.length || rates.includes(0)) return null;
+    let gone = 1;
+    while (buyRefusal(shop, { ...line, count: line.count - gone }, amount)) gone++;
+    return gone * Math.max(...rates);
 }

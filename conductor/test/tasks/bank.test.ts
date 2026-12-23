@@ -1298,6 +1298,17 @@ describe('bank: the walk out', () => {
         expect(r.steps).toEqual(['operate', 'finish']);
     });
 
+    test('without a walk out the equip waits for the bank to shut, as an open one would refuse it', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], wear: ['Bronze axe'] },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE, WIELD]);
+        expect(r.steps).toEqual(['operate', 'wear', 'finish']);
+    });
+
     test('a withdrawn item is equipped after it arrives, while walking', async () => {
         const r = await simulate(bank, {
             params: { withdraw: [{ item: 'Bronze axe', count: 1 }], walkOut: OUT, wear: ['Bronze axe'] },
@@ -1382,7 +1393,7 @@ describe('bank: the walk out', () => {
             inventory: [...unstrung.inventory, { ...strung, slot: unstrung.inventory.length }],
         });
         const r = await simulate(bank, {
-            params: { deposit: [{ item: 'Logs' }], wear: ['Shortbow'] },
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT, wear: ['Shortbow'] },
             timeline: both.series(1),
             react: out,
         });

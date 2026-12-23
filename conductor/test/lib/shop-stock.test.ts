@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { ShopItem } from '../../../sdk/types';
-import { buyRefusal, defaultStock, shopAdvantage, shopLayouts, setShopAdvantage } from '../../lib/shop-stock';
+import {
+    buyRefusal,
+    defaultStock,
+    shopAdvantage,
+    shopLayouts,
+    setShopAdvantage,
+    surplusTicks,
+} from '../../lib/shop-stock';
 
 const VIAL = 229;
 const NEWT = 221;
@@ -122,5 +129,28 @@ describe('shopAdvantage', () => {
         // a 2-coin item rounds down to 1 at the first one over
         expect(at(150, 100, 2)).toBe(50);
         expect(at(150, 100, 1)).toBe(0);
+    });
+});
+
+const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) => surplusTicks(shop, lineOf(shop, id), amount);
+
+describe('surplusTicks', () => {
+    test("the units that have to go, at the item's own rate", () => {
+        // an Eye of newt goes every 20 ticks, a Vial every 100; from nine over one unit costs over nine tenths again
+        expect(wait(open('herbloreshop', { [NEWT]: 810 }), NEWT)).toBe(20);
+        expect(wait(open('herbloreshop', { [NEWT]: 819 }), NEWT)).toBe(200);
+        expect(wait(open('herbloreshop', { [VIAL]: 812 }), VIAL)).toBe(300);
+    });
+
+    test('nothing to wait for on a normal shelf, or for what a player sold', () => {
+        expect(wait(open('herbloreshop'), NEWT, 10)).toBeNull();
+        expect(wait(open('herbloreshop', {}, [{ id: HAMMER, count: 5 }]), HAMMER)).toBeNull();
+    });
+
+    test('every shop loses a surplus of its own lines, so a shelf that is not waited for is only too full', () => {
+        const stays = shopLayouts().flatMap(l =>
+            l.stock.filter(i => i.count > 0 && !(i.rate > 0)).map(i => [l.name, i.id]),
+        );
+        expect(stays).toEqual([]);
     });
 });

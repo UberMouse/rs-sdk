@@ -620,12 +620,12 @@ function behindBank(
 ): (s: BotWorldState) => BotAction[] {
     const moving = new Set(moves.map(m => ('deposit' in m ? m.deposit.id : m.withdraw.id)));
     return s => {
+        // A close shuts the bank only at the end of the tick, and the server refuses an equip under an open one:
+        // with no walk to shut it at once, the `wear` step equips.
+        if (!walkOut) return [];
         const swaps = s.equipment.some(e => moving.has(e.id));
         const equips = swaps ? [] : wearable(ctx, s, moving).map(w => w.action);
-        const walk: BotAction[] = walkOut
-            ? [{ type: 'walkTo', ...walkOut, running: true, reason: 'walk out of the bank' }]
-            : [];
-        return [...walk, ...equips];
+        return [{ type: 'walkTo', ...walkOut, running: true, reason: 'walk out of the bank' }, ...equips];
     };
 }
 
