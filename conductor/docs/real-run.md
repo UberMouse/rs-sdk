@@ -116,6 +116,6 @@ then change the code or make `conductor/runs/<name>/route-reload`; a supervisor 
   failed, and with it waited every leg that spends coins; the supervisor logged the bot out and looked again now and then.
 - **A click sent when a tick's state arrives is near the edge of the next tick.** The round trip is about 235 ms (the client
   socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
-  Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Sending beats half a tick after the state
-  (`Driver.midTick`) is [not run]: two wrappers of the driver left it out, so harpoon-99 began without it. About 2 states in 100 come more than 110 ms late, none of 12,225 more than 330 ms.
+  Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats now go
+  out half a tick after the state (`Driver.midTick`) [run]: 95 of 100 harpoon cycles then rolled, against 59 before. About 2 states in 100 come more than 110 ms late, none of 12,225 more than 330 ms.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
