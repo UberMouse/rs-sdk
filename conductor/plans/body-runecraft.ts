@@ -62,13 +62,6 @@ const onBodyTrip = (v: PlanView) =>
     v.inv(BODY) > 0 &&
     (v.inv(ESSENCE) > 0 || inEssenceMine(v.state) || inTempleSquare(v.state, LOOP_ALTARS.body.square));
 /**
- * A trip the loop goes on with where it stands. Reads no bank, and asks for levels only this plan trains, so that a visit to
- * Entrana before it is none.
- */
-export const midTrip = (v: PlanView) =>
-    (v.level('Runecraft') >= LOOP_ALTARS.body.level && onBodyTrip(v)) ||
-    (v.level('Runecraft') >= LOOP_ALTARS.law.level && onLawTrip(v));
-/**
  * Law trip essence held away from the ship's way, which only a restart that walked to a bank does, without the cast back to
  * it: the trip carries one Water rune, for the cast out of the mine.
  */

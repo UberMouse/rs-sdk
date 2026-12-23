@@ -15,7 +15,6 @@ import {
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
-import { midTrip as eadgarMidTrip } from '@conductor/plans/eadgars-ruse';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -36,8 +35,6 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
-            // begun, the plan takes from the bank only after a death, and opens it itself
-            bankOnDemand: v => begun(v, 'death'),
             prep: [
                 {
                     name: 'clear-pack',
@@ -120,7 +117,6 @@ export default defineRoute({
         {
             name: 'eadgars-ruse',
             plan: 'eadgars-ruse',
-            bankOnDemand: eadgarMidTrip,
             until: v => v.questDone('eadgar'),
             maxTicks: 22_000, // measured ~2,400 with the errand items banked, ~4,500 without
         },
@@ -128,9 +124,10 @@ export default defineRoute({
         {
             name: 'goutweed-food',
             plan: 'goutweed-food',
-            // once the block is under way, a resume fishes again only with less than a trip's fish
+            // once the block is under way, a resume fishes again only with less than a trip's fish, and never on a trip
             until: v =>
                 leftToSlayer(v) ||
+                midTrip(v) ||
                 (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
             maxTicks: 20_000,
         },
@@ -153,7 +150,6 @@ export default defineRoute({
         {
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
-            bankOnDemand: midTrip,
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,
         },

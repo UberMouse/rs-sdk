@@ -383,8 +383,8 @@ const kitted = (v: PlanView) =>
 const unsafe = (v: PlanView) => hpFrac(v) < LEAVE_HP || (food(v) === 0 && hpFrac(v) < TRIP_HP);
 const scaleDone = (v: PlanView) => v.inv(RAW_SCALE) >= SCALE_TRIP || v.full || unsafe(v);
 /**
- * A trip this plan goes on with where it stands, for the route's bankOnDemand: stealing in the storeroom, or among the Blue
- * dragons for scales with the runes home. Reads no bank. The Generals' room is not one: a restart there casts home.
+ * A trip this plan goes on with where it stands, so that a restart runs no prep: stealing in the storeroom, or among the
+ * Blue dragons for scales with the runes home. The Generals' room is not one: a restart there casts home.
  */
 export const midTrip = (v: PlanView) =>
     v.questDone('eadgar') &&

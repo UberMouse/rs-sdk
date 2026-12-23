@@ -1,7 +1,7 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, nextLeg, predicateReadsBank, routeReadsBank, routeView } from '../lib/route';
+import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
 import type { PlanDef } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
@@ -170,7 +170,7 @@ describe('a restart after Lost City drew its fish and the bar its coins', () => 
     });
 });
 
-test('a restart on a goutweed trip, the bank unread, starts at the leg the trip was for', () => {
+test('a restart on a goutweed trip goes on with the leg the trip was for, though it took the last fish', () => {
     const legs = def.legs.slice(def.legs.findIndex(l => l.name === 'eadgars-ruse'));
     const start = (slayer: number, herblore: number, x: number, z: number, held: Record<string, number>) => {
         const w = ['Runecraft', 'Mining', 'Smithing', 'Magic'].reduce((a, s) => at(a, s, 99), afterPart5());
@@ -182,60 +182,20 @@ test('a restart on a goutweed trip, the bank unread, starts at the leg the trip 
             (a, [n, k]) => a.inv(n, k, { id: 1 }),
             account.player({ at: { x, z } }),
         );
-        const v = routeView(there.build(), null);
-        return { leg: nextLeg(legs, v).pending[0]?.name, bank: routeReadsBank({ ...def, legs }, v) };
+        const v = view(there, { 'Pestle and mortar': 1, 'Dusty key': 1 });
+        const [leg] = nextLeg(legs, v).pending;
+        return [leg!.name, ...(leg!.prep ?? []).filter(p => !p.until(v)).map(p => p.name)];
     };
     const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3 };
     for (const [x, z, held] of [
         [2858, 10074, { 'Law rune': 1, 'Water rune': 1 }],
         [2906, 9803, scales],
     ] as const) {
-        expect(start(1, 70, x, z, held)).toEqual({ leg: 'herblore-to-slayer', bank: false });
-        expect(start(99, 90, x, z, held)).toEqual({ leg: 'herblore-99', bank: false });
+        expect(start(1, 70, x, z, held)).toEqual(['herblore-to-slayer']);
+        expect(start(99, 90, x, z, held)).toEqual(['herblore-99']);
     }
-    // at home the bank is read first
-    expect(start(1, 70, 2945, 3368, scales).bank).toBe(true);
-});
-
-test('a restart in Death Plateau, the bank unread, goes on with the quest, a death before it included', () => {
-    const legs = def.legs.slice(def.legs.findIndex(l => l.name === 'death-plateau'));
-    const start = (stage: 'started' | 'done' | undefined, x: number, z: number, coins: number) => {
-        const w = afterPart5().quests({ druidspirit: 'done', ...(stage && { death: stage }) });
-        const v = routeView(w.player({ at: { x, z } }).inv('Coins', coins).build(), null);
-        const { pending } = nextLeg(legs, v);
-        const due = (pending[0]!.prep ?? []).filter(p => !p.until(v)).map(p => p.name);
-        return { leg: pending[0]!.name, due, bank: routeReadsBank({ ...def, legs }, v) };
-    };
-    const goesOn = { leg: 'death-plateau', due: [], bank: false };
-    expect(start('started', 2893, 3562, 3_000)).toEqual(goesOn);
-    expect(start('started', 3222, 3218, 1)).toEqual(goesOn);
-    // not begun, its kit comes out of the bank
-    expect(start(undefined, 2945, 3368, 1)).toMatchObject({ leg: 'death-plateau', bank: true });
-    expect(start('done', 2893, 3562, 1).leg).not.toBe('death-plateau');
-});
-
-test("a restart in Eadgar's Ruse opens no bank up at the trolls, and does on the errands or after a death", () => {
-    const legs = def.legs.slice(def.legs.findIndex(l => l.name === 'troll-stronghold'));
-    const start = (stage: 'started' | undefined, level: number, x: number, z: number) => {
-        const w = afterPart5().quests({ druidspirit: 'done', troll: 'done', ...(stage && { eadgar: stage }) });
-        const v = routeView(w.player({ at: { x, z, level } }).build(), null);
-        return { leg: nextLeg(legs, v).pending[0]!.name, bank: routeReadsBank({ ...def, legs }, v) };
-    };
-    const goesOn = { leg: 'eadgars-ruse', bank: false };
-    for (const [level, x, z] of [
-        [2, 2837, 10073], // the Generals' room
-        [0, 2891, 3677], // the thistles
-        [0, 2868, 10074], // the storeroom
-        [2, 2890, 10086], // Eadgar's cave
-        [1, 2844, 10056], // the kitchen
-    ] as const)
-        expect(start('started', level, x, z)).toEqual(goesOn);
-    for (const [x, z] of [
-        [2648, 3347], // the wheat, which the bank may hold
-        [3222, 3218], // Lumbridge
-    ] as const)
-        expect(start('started', 0, x, z).bank).toBe(true);
-    expect(start(undefined, 0, 2891, 3677).bank).toBe(true);
+    // at home it fishes first
+    expect(start(1, 70, 2945, 3368, scales)).toEqual(['goutweed-food']);
 });
 
 /** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */

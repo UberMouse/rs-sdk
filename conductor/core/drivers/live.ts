@@ -4,6 +4,7 @@
 // observes through it (recording.ts), for replay.
 import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
+import type { BankNote } from '../../actions/context';
 import type { Sinks } from '../../lib/task';
 import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
@@ -75,7 +76,7 @@ export class LiveDriver implements Driver {
         private readonly stallMs: number,
         private readonly recorder?: Recorder,
         /** Driver.noteBank: the process keeps the bank for the next one (lib/bank-record.ts). */
-        readonly noteBank?: (counts: ReadonlyMap<string, number>) => void,
+        readonly noteBank?: (note: BankNote) => void,
     ) {
         this.pin = pinOf(sdk);
         const raw = sdk.getState();

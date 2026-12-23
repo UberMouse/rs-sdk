@@ -2,6 +2,7 @@
 // (lib/plan.ts, PlanView.bank and each phase's record) and the engine one per run, from that record on
 // (lib/engine.ts, TaskContext.bank), so a walk plans its bank detours on what the run has seen since.
 import type { BotWorldState } from '../../sdk/types';
+import type { BankNote } from '../actions/context';
 import type { Driver } from '../core/interpret';
 
 export interface BankMemory {
@@ -9,8 +10,8 @@ export interface BankMemory {
     observe(s: BotWorldState): BotWorldState;
     /** Item name -> count as last seen open; null before the bank has been seen open (or a record given). */
     counts(): ReadonlyMap<string, number> | null;
-    /** Takes `counts` as the bank's contents: an op that shut the bank behind its moves worked them out. */
-    note(counts: ReadonlyMap<string, number>): void;
+    /** Takes the bank's contents as an op worked them out: it may have shut the bank behind its moves. */
+    note(note: BankNote): void;
 }
 
 /** A bank memory, starting from `record` (the counts as last seen open before), or from nothing. */
@@ -47,8 +48,8 @@ export function bankMemory(record: ReadonlyMap<string, number> | null = null): B
         counts = next;
         return s;
     };
-    const note = (next: ReadonlyMap<string, number>) => {
-        counts = next;
+    const note = (n: BankNote) => {
+        if (n !== 'moving') counts = n.counts;
     };
     return { observe, counts: () => counts, note };
 }
@@ -61,9 +62,9 @@ export const watchBank = (d: Driver, memory: BankMemory): Driver => ({
     scan: radius => d.scan(radius),
     log: (msg, data) => d.log(msg, data),
     screenshot: label => d.screenshot(label),
-    noteBank: counts => {
-        memory.note(counts);
-        d.noteBank?.(counts);
+    noteBank: note => {
+        memory.note(note);
+        d.noteBank?.(note);
     },
     now: () => d.now(),
 });

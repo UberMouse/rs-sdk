@@ -88,7 +88,8 @@ import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
-import { bankRecordPath, recordBank } from './lib/bank-record';
+import { ticksFromBank } from './lib/bank-away';
+import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { clock } from './lib/run-watchdog';
@@ -555,6 +556,7 @@ function withEpilogue(
         TICK_STALL_MS,
     );
     epilogueDriver = driver;
+    bankUnnoted(sdk);
     // A logged-out lite client publishes nothing more: the gateway says it has left, and the driver is closed.
     let gone = false;
     let watch: ReturnType<typeof setInterval> | undefined;
@@ -796,11 +798,19 @@ const run = await runScript(
     async ({ sdk }) => {
         handleKillSignals(sdk);
         startTick = sdk.getState()?.tick ?? null;
-        const recorder = recordBank(sdk, { path: bankRecordPath(botName), server: env.server ?? '', warn });
+        const recorder = recordBank(sdk, {
+            path: bankRecordPath(botName),
+            server: env.server ?? '',
+            warn,
+            ticksFromBank,
+        });
         keptBank = recorder.kept;
         oldBank = recorder.old;
         // every end but SIGKILL, the signal paths' included
-        process.on('exit', () => recorder.save(resultLine.printed?.status === 'failed'));
+        process.on('exit', () => {
+            const end = resultLine.printed;
+            recorder.save(!!end && 'status' in end && mayBlameBank(end));
+        });
         try {
             await runJob(sdk);
         } finally {

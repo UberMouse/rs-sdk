@@ -17,7 +17,7 @@ export const SLAYER_HERB_XP = 110_000;
 const enough = (v: PlanView) => xpInHand(v) >= MAX_XP - SLAYER_HERB_XP;
 /** Nothing is left to do before the Slayer block, or it is under way: a resume does not go back for herbs. */
 export const leftToSlayer = (v: PlanView) =>
-    // on a trip the herbs are not counted: that would open the bank first
+    // a trip under way is finished first
     herbloreDone(v) || v.level('Slayer') >= 2 || (!midTrip(v) && enough(v));
 
 export default definePlan({
