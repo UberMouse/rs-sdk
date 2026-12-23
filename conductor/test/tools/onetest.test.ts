@@ -101,6 +101,21 @@ describe('inTurn', () => {
         expect(log()).toEqual(['holder']);
     }, 20_000);
 
+    test('killed while its run is on, it takes the run along and frees the queue', async () => {
+        const [bun, file] = tool() as [string, string];
+        writeFileSync(
+            file,
+            `${readFileSync(file, 'utf8')}\nawait Bun.sleep(4_000);\nrequire('node:fs').appendFileSync('${dir}/log', 'late\\n');`,
+        );
+        const run = start([bun, file]);
+        await until('the run is on', () => log().includes('tool'));
+        run.kill('SIGTERM');
+        await run.exited;
+        expect(await queue('next', `echo next >>${dir}/log`).exited).toBe(0);
+        await Bun.sleep(4_500);
+        expect(log()).toEqual(['tool', 'next']);
+    }, 20_000);
+
     test('in a build slot it goes on at once; else it runs in its turn', async () => {
         const held = await holder();
         expect(await start(tool(), { KX_BUILD_SLOT_HELD: '1' }).exited).toBe(0);
