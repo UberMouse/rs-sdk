@@ -8,6 +8,8 @@ function view({
     free = 20,
     bar = 0,
     banked = 320_000,
+    /** The bank was not opened yet. */
+    unseen = false,
     buys = 0,
     bread = 10,
     looks = 0,
@@ -16,20 +18,31 @@ function view({
     stored = {} as Record<string, number>,
     failed = '',
     robbed = false,
+    mining = 54,
 } = {}): PlanView {
     return {
         coins,
         free,
-        inv: (item: string) => held[item] ?? (item === 'Silver bar' ? bar : 0),
-        bank: (item: string) => ({ Coins: banked, Bread: bread, ...stored })[item] ?? 0,
+        inv: (item: unknown) =>
+            typeof item === 'string' ? (held[item] ?? (item === 'Silver bar' ? bar : 0)) : (held.pickaxe ?? 0),
+        level: () => mining,
+        held: (item: unknown) => (typeof item === 'string' ? 0 : (held.pickaxe ?? 0)),
+        bank: (item: unknown) =>
+            unseen
+                ? undefined
+                : ((typeof item === 'string' ? { Coins: banked, Bread: bread, ...stored }[item] : stored.pickaxe) ?? 0),
         questDone: () => death,
         worn: () => 0,
         robbed: () => robbed,
         lastFailed: (name: string) => name === failed,
         runs: (name: string) => ({ buy: buys, bread: looks })[name] ?? 0,
+        within: () => false,
     } as unknown as PlanView;
 }
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
+
+const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
+const looked = (more: Parameters<typeof view>[0] = {}) => view({ buys: 1, failed: 'buy', ...more });
 
 describe('silver-bar', () => {
     test('fetches coins when the route has banked them all, and with no pack room', () => {
@@ -37,14 +50,26 @@ describe('silver-bar', () => {
         expect(picked(view({ free: 0 }))).toBe('coins');
     });
 
-    test('waits at the counter for a bar that comes back in 1,000 ticks, and again if another player took it', () => {
+    test('looks at the shelf once, and mines the ore when others have had the bar', () => {
         expect(picked(view())).toBe('buy');
-        expect(picked(view({ buys: 1 }))).toBe('buy');
-        const buy = plan.phases.find(p => p.name === 'buy')!;
-        expect(buy.params).toMatchObject({ patience: 1_050 });
-        expect(buy.onFail).toBe('retry');
+        expect(phaseOf('buy').params).toMatchObject({ patience: 0 });
+        expect(phaseOf('buy').onFail).toBe('continue');
+        expect(picked(looked({ stored: { pickaxe: 1 } }))).toBe('pickaxe');
+        expect(picked(looked({ held: { pickaxe: 1 } }))).toBe('mine');
+        expect(phaseOf('mine').params).toMatchObject({ rock: 'silver', count: 1 });
+        expect(picked(looked({ held: { pickaxe: 1, 'Silver ore': 1 } }))).toBe('smelt');
         expect(plan.until?.(view({ bar: 1 }))).toBe(true);
         expect(plan.until?.(view())).toBe(false);
+    });
+
+    test('a bank not seen yet is looked in for the pickaxe', () => {
+        expect(picked(looked({ unseen: true }))).toBe('pickaxe');
+    });
+
+    test('only a bot that cannot mine waits for the shelf, and again if another player took the bar', () => {
+        for (const v of [looked(), looked({ held: { pickaxe: 1 }, mining: 19 })]) expect(picked(v)).toBe('wait-shelf');
+        expect(phaseOf('wait-shelf').params).toMatchObject({ patience: 1_050 });
+        expect(phaseOf('wait-shelf').onFail).toBe('retry');
     });
 
     test("Death Plateau's ten bread are bought first, in one look, for what is short", () => {
