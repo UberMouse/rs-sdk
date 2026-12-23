@@ -209,13 +209,15 @@ const laidBones: Cond = v => v.lastDone('lay-remains');
 
 // ---- what is due ----
 /**
- * Crafting XP a run must have worked for the sanctity the rite takes: the oil 10%, the serum 20%, the light 10% and what
- * drains meanwhile. 120 ticks gave 27%.
+ * Crafting XP this run must have worked for the sanctity the rite takes: the oil 10%, the serum 20%, the light 10% and what
+ * drains meanwhile. 120 ticks gave 27%. Summed over the trips: a trip of one set makes 9,500, and 100 ticks drain 1%.
  */
 const SANCTIFIED_XP = 15_000;
+const WORK_XP = 500;
+const sanctified: Cond = v => v.count('worked') * WORK_XP >= SANCTIFIED_XP;
 const worked = (r: { code?: string; xpGained: Record<string, number> }) => [
     ...(r.code === 'pool-empty' ? ['pool-empty'] : []),
-    ...((r.xpGained.Crafting ?? 0) >= SANCTIFIED_XP ? ['sanctified'] : []),
+    ...Array<string>(Math.floor((r.xpGained.Crafting ?? 0) / WORK_XP)).fill('worked'),
 ];
 /** The altar shows, and this run has not worked enough for it, or was refused for want of sanctity. */
 const sanctifyDue = all(
@@ -224,7 +226,7 @@ const sanctifyDue = all(
     hammer.some,
     not(all(onPyre, any(pyreLaid, pyreReady))), // it burns out in 49 ticks
     any(
-        v => v.count('sanctified') === 0,
+        not(sanctified),
         v => v.lastFailed('light-altar', 'dip-oil', 'dip-serum'),
         // the refusal is a box, which reads as an answer
         all(v => v.lastDone('dip-serum'), holySerum.none),
@@ -364,7 +366,11 @@ const riteDue = all(
 /** The quest is done and Razmire's shop open for good: only coins are needed any more. */
 const settled = all(finished(ID), any(razmireHoly, holySerum.some));
 
+/** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again, whatever else the bank holds. */
+const serumLost = all(serumDue, noTarromin);
+
 const kitDue = all(
+    not(serumLost),
     not(all(finished(ID), v => setsLeft(v) === 0)),
     any(
         coinsDue,
@@ -378,8 +384,6 @@ const kitDue = all(
     v => v.runs('kit') < 4,
 );
 
-/** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again. */
-const serumLost = all(serumDue, noTarromin);
 /**
  * Nothing is known of Razmire and the hammer is banked, which no leg does before this one has ended: a run that kept no counts
  * gave up here.
@@ -700,7 +704,7 @@ export default questSteps(ID, {
             // below its stage, or short of sanctity, the altar only answers with a box
             any(
                 cremating,
-                all(finished(ID), v => v.count('sanctified') > 0 && !v.lastDone('dip-serum')),
+                all(finished(ID), sanctified, v => !v.lastDone('dip-serum')),
             ),
         ]),
         op(
@@ -714,15 +718,7 @@ export default questSteps(ID, {
                 not(sanctifyDue),
                 any(
                     all(cremating, inv(/^Olive oil/i).some, sacredOil.lt(LOG_DOSES), '!Pyre logs'),
-                    all(
-                        any(
-                            oiled,
-                            all(finished(ID), v => v.count('sanctified') > 0),
-                        ),
-                        serum.some,
-                        holySerum.none,
-                        not(razmireHoly),
-                    ),
+                    all(any(oiled, all(finished(ID), sanctified)), serum.some, holySerum.none, not(razmireHoly)),
                 ),
             ],
             { expect: 'light the temple fire', skip: 6 },

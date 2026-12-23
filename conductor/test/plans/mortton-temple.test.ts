@@ -211,7 +211,7 @@ describe('mortton-temple: the quest', () => {
     });
     test('the rite, step by step, each from what is seen', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
-        const run = { counts: { sanctified: 1 }, at: STAND };
+        const run = { counts: { worked: 30 }, at: STAND };
         const can = { ...run, stage: 'mortton_can_light_altar', pack };
         expect(next({ ...can, locs: [{ name: 'Fire altar' }] })).toBe('light-altar');
         expect(next({ ...can, locs: [{ name: 'Flaming Fire altar' }] })).toBe('dip-oil');
@@ -233,16 +233,16 @@ describe('mortton-temple: the quest', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
         const s = { stage: 'mortton_can_light_altar', at: STAND, pack, locs: [{ name: 'Fire altar' }] };
         expect(next(s)).toBe('sanctify');
-        expect(next({ ...s, counts: { sanctified: 1 }, last: { phase: 'light-altar', status: 'failed' } })).toBe(
+        expect(next({ ...s, counts: { worked: 30 }, last: { phase: 'light-altar', status: 'failed' } })).toBe(
             'sanctify',
         );
         const flame = [{ name: 'Flaming Fire altar' }];
-        const oiled = { ...s, stage: 'mortton_created_sacred_oil', locs: flame, counts: { sanctified: 1 } };
+        const oiled = { ...s, stage: 'mortton_created_sacred_oil', locs: flame, counts: { worked: 30 } };
         expect(next({ ...oiled, last: { phase: 'dip-serum', status: 'done' } })).toBe('sanctify');
     });
     test('a wall that falls before the altar was used is repaired again', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
-        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, counts: { sanctified: 1 } };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, counts: { worked: 30 } };
         expect(next({ ...s, locs: [{ name: 'Broken fire altar' }] })).toBe('repair');
     });
     test('a death that left nothing goes back for the kit', () => {
@@ -280,7 +280,7 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next(s)).toBe('repair');
         const after = { ...s, done: true, pack: { 'Flamtaer hammer': 1, ...SETS, ...SERUM } };
         expect(next(after)).toBe('repair'); // a restart: no sanctity of its own yet
-        expect(next({ ...after, counts: { sanctified: 1 } })).toBe('dip-serum');
+        expect(next({ ...after, counts: { worked: 30 } })).toBe('dip-serum');
     });
     test('sanctity is worked with an empty pool only once sets are bought', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Loar remains': 1, ...SERUM };
@@ -289,7 +289,10 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(next(s)).toBe('to-razmire');
         expect(next({ ...s, pack: { ...pack, ...SETS } })).toBe('sanctify');
         const r = { code: 'pool-empty', xpGained: { Crafting: 20_000 } };
-        expect(phaseOf('sanctify').counts!(r as never, view(s))).toEqual(['pool-empty', 'sanctified']);
+        expect(phaseOf('sanctify').counts!(r as never, view(s))).toEqual([
+            'pool-empty',
+            ...Array<string>(40).fill('worked'),
+        ]);
     });
     test('a pyre others laid on our tile is waited for, and only our own logs take the remains', () => {
         const pack = { ...HAMMER, 'Pyre logs': 1, 'Loar remains': 1, 'Olive oil(3)': 1, ...SERUM };
@@ -555,7 +558,7 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
     const LATER = { 'Silver sickle(b)': 1, 'Druid pouch': 1, Diary: 1 };
     const EMPTY = { Coins: 57_167, Ashes: 58, Tinderbox: 1, Logs: 12 };
     const SPARE = { ...HAMMER, 'Loar remains': 1, 'Sacred oil(1)': 1 };
-    const lit = { stage: 'mortton_lit_pyre', at: [3503, 3277] as const, bank: EMPTY, counts: { sanctified: 1 } };
+    const lit = { stage: 'mortton_lit_pyre', at: [3503, 3277] as const, bank: EMPTY, counts: { worked: 30 } };
     const told = (doses: Record<string, number>, counts = {}) =>
         next({ ...lit, pack: { ...SPARE, ...doses }, counts: { ...lit.counts, ...counts } });
     test('one holy dose goes to Razmire, a second or an ordinary one to Ulsquire', () => {
@@ -565,7 +568,7 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         expect(told({ 'Serum 207(p) (1)': 1 }, { 'razmire-holy': 1 })).toBe('ulsquire-end-holy');
     });
     test('Razmire cured and nothing left for Ulsquire: the walls are worked on to 99, no dead end', () => {
-        const spent = { sanctified: 1, 'razmire-holy': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };
+        const spent = { worked: 30, 'razmire-holy': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };
         const s = { ...lit, counts: spent, pack: { ...SPARE, Vial: 1 }, at: [3488, 3296] as const };
         expect(deadEnd(s)).toBeUndefined();
         expect(next({ ...s, npcs: ['Razmire Keelgan'] })).toBe('supplies');
@@ -600,6 +603,23 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         expect(
             next({ ...s, pack: { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 1, Swordfish: 7 } }),
         ).toBe('supplies');
+    });
+    test('sanctity adds up over trips of one set: the altar is lit before the doses are gone', () => {
+        const r = { code: 'pool-empty', xpGained: { Crafting: 9_200 } };
+        const trip = phaseOf('sanctify').counts!(r as never, view()).filter(c => c === 'worked').length;
+        const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (2)': 1, 'Loar remains': 1 };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, locs: [{ name: 'Fire altar' }] };
+        const trips = (n: number) => next({ ...s, counts: { stocked: n, 'pool-empty': n, worked: n * trip } });
+        expect([trips(1), trips(2)]).toEqual(['to-razmire', 'light-altar']);
+    });
+    test('with no Tarromin anywhere no Ashes are fetched for one: it ends where it stands', () => {
+        const counts = { 'razmire-sick': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };
+        const pack = { Coins: 14_304, 'Flamtaer hammer': 1, Logs: 2, Tinderbox: 1 };
+        const at = [3488, 3296] as const;
+        expect(next({ done: true, at, pack, bank: EMPTY, counts })).toBe('stranded');
+        const rite = { stage: 'mortton_can_light_altar', at, pack: { ...pack, 'Olive oil(3)': 1, 'Loar remains': 1 } };
+        expect(next({ ...rite, bank: EMPTY, counts })).toBe('dead-end');
+        expect(deadEnd({ ...rite, bank: EMPTY, counts })).toBe('no-serum');
     });
     test('a table found empty is not searched twice', () => {
         const counts = phaseOf('table').counts!;
@@ -674,7 +694,7 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
     });
     test('after the quest a plain serum is made holy too: sanctity worked, it lights the altar itself', () => {
         const pack = { ...HAMMER, 'Serum 207 (2)': 1, Tarromin: 1 };
-        const s = { done: true, at: STAND, pack, locs: [{ name: 'Fire altar' }], counts: { ...SICK, sanctified: 1 } };
+        const s = { done: true, at: STAND, pack, locs: [{ name: 'Fire altar' }], counts: { ...SICK, worked: 30 } };
         expect(next(s)).toBe('light-altar');
         expect(next({ ...s, counts: { ...s.counts, 'razmire-holy': 1 } })).not.toBe('light-altar');
         expect(next({ ...s, counts: SICK })).not.toBe('light-altar');
