@@ -128,8 +128,6 @@ const WORLDS: Record<string, (c: Case, first: BotWorldState) => BotWorldState[]>
 /** Runs that end otherwise than by the task's own word, and why that is no harm. */
 const KNOWN: Record<string, string> = {
     'pickup: no-change': 'FAULT: a protection prayer that does not come on is clicked until the watchdog, 950 ticks',
-    'fishing: no-change':
-        'FAULT: casts that end at once without a catch are not counted, so the watchdog ends it, 950 ticks',
 };
 const met = new Set<string>();
 
