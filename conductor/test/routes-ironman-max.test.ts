@@ -369,11 +369,10 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
-        // a shelf others emptied: waited for up to 60 Law runes, begun with 20
+        // a shelf others emptied: waited for up to 60 Law runes, and then slayer-laws makes them
         const { enough, waitFor } = legNamed('slayer-supplies');
         const laws = (n: number) => view(afterPart5(), { ...SUPPLIED, 'Law rune': n });
-        expect([19, 20, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
-            [false, false],
+        expect([0, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
             [true, false],
             [true, false],
             [true, true],
@@ -563,11 +562,9 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        const stocked = { 'Law rune': 40, 'Fire rune': 100 };
-        expect(enough(view(w, stocked))).toBe(true);
-        expect(enough(view(w, { ...stocked, 'Law rune': 39 }))).toBe(false);
-        expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
+        // part 7's teleports: it makes the Law runes itself (own-laws), and nothing else buys the Fire runes
+        expect(enough(view(w, { 'Fire rune': 100 }))).toBe(true);
+        expect(enough(view(w, { 'Law rune': 150, 'Fire rune': 99 }))).toBe(false);
     });
 });
 
@@ -607,7 +604,7 @@ describe('guild-runes-ironman', () => {
             view(afterPart5().inv('Coins', 47_600, { id: 995 }), {}),
         );
         const order = [...new Set(buy.map(b => b.item))];
-        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Air rune', 'Nature rune']);
     });
 });
 

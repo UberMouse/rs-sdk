@@ -162,10 +162,11 @@ export default defineRoute({
             spends: v => runesCostEmpty(v, RC_VISIT),
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
-            // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
-            // elementals have no such source and the store holds 3,000 of each, so the whole loop's are asked for.
+            // A short shelf of Law runes is waited for, and then the loop starts on what there is, or on foot, as its Law altar
+            // trips make the rest. The elementals have no such source and the store holds 3,000 of each: all are asked for.
+            waitFor: v => owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS,
             enough: v =>
-                owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS &&
+                (owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS || owned(v, 'Law talisman') > 0) &&
                 // one a Law altar trip: without them the loop runs out of Law runes
                 owned(v, 'Fire rune') >= LAW_TRIPS &&
                 Object.entries(RC_VISIT).every(
@@ -220,10 +221,20 @@ export default defineRoute({
             maxTicks: 15_000,
         },
         {
+            name: 'magic-casts',
+            plan: 'magic-casts',
+            doesWithout: ['Staff of air'], // Air runes serve
+            spells: false,
+            // Magic only: the bars still missing are the furnace's
+            until: v => v.level('Magic') >= 99,
+            wants: ['no-laws'],
+            maxTicks: 6_000,
+        },
+        {
             name: 'smithing-furnace',
             plan: 'furnace-platebodies',
             coins: v => (late(v) && v.level('Smithing') < 99 ? hammerCoins(v) : 0),
-            // Magic is 99 by the loop's teleports: were it not, this must not pass for the end of the route
+            // Magic is 99 by the casts before: were it not, this must not pass for the end of the route
             until: magicSmithingDone,
             maxTicks: 45_000, // 28 a bar, and 911 bars with no Nature rune bought all route
         },

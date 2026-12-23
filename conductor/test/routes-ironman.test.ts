@@ -199,6 +199,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'guild-natures',
                         'magic-smithing-rest',
                         'smithing-furnace',
+                        // nor was its Law shelf bare
+                        'own-laws',
+                        'slayer-laws',
+                        'magic-casts',
                         // part 2's magic leg again, only when it was put off for want of runes
                         'magic-kit-late',
                         'magic-to-66',
@@ -782,6 +786,19 @@ describe('dk-prep', () => {
 const holding = (banked: Record<string, number>) =>
     routeView(world().skill('Magic', 40, xpForLevel(40)).build(), new Map(Object.entries(banked)));
 
+/** Whether a leg that makes Law runes has none to make, with this many banked and the Law talisman. */
+const lawsServe = ({ until }: Leg, laws: number, talismans = 1) => {
+    const w = ['Herblore', 'Slayer', 'Hitpoints', 'Defence'].reduce(
+        (x, skill) => x.skill(skill, skill === 'Slayer' ? 1 : skill === 'Herblore' ? 46 : 85),
+        world(),
+    );
+    const stock = new Map([
+        ['Law rune', laws],
+        ['Law talisman', talismans],
+    ]);
+    return until(routeView(w.build(), stock));
+};
+
 /** After the Buckets, at this Magic level. */
 const mage = (level: number, at: { x: number; z: number; level?: number }) =>
     world()
@@ -854,18 +871,26 @@ describe('the Magic legs', async () => {
         }
     });
 
-    test('part 7 begins on what the waits bring from a bare shelf of Law runes, once they are used up', () => {
+    test('part 7 begins with no Law rune at all, once the waits for a bare shelf are used up: it makes them', () => {
         const visit = leg('guild-runes');
-        const says = [39, 40, 129, 130].map(n => [
+        const says = [0, 129, 130].map(n => [
             visit.enough!(holding({ 'Law rune': n, 'Fire rune': 130 })),
             visit.waitFor!(holding({ 'Law rune': n, 'Fire rune': 130 })),
         ]);
         expect(says).toEqual([
-            [false, false],
             [true, false],
             [true, false],
             [true, true],
         ]);
+        expect(visit.enough!(holding({ 'Law rune': 150, 'Fire rune': 99 }))).toBe(false);
+    });
+
+    test('Laws are made before Herblore and Slayer only when the shelf gave too few', () => {
+        // what the Guild's full shelf and its waits leave: nothing is played
+        expect([lawsServe(leg('own-laws'), 130), lawsServe(leg('slayer-laws'), 60)]).toEqual([true, true]);
+        expect([lawsServe(leg('own-laws'), 20), lawsServe(leg('slayer-laws'), 59)]).toEqual([false, false]);
+        // no talisman: the legs go on with what there is
+        expect([lawsServe(leg('own-laws'), 0, 0), lawsServe(leg('slayer-laws'), 0, 0)]).toEqual([true, true]);
     });
 
     test('the Runecraft visit buys the Natures part 6 went without, not at the cost of a Herblore still to do', async () => {
@@ -924,7 +949,8 @@ describe('the Magic legs', async () => {
             'guild-runes-teleport-late',
         ]);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
-        expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
+        expect(names.indexOf('zaff-air')).toBe(names.indexOf('own-laws') - 1);
+        expect(names.indexOf('own-laws')).toBe(names.indexOf('herblore-to-slayer') - 1);
         const late = ['magic-kit-late', 'magic-to-66', 'magic-to-66-giants'].map(leg);
         const open = (v: PlanView) => nextLeg(late, v).pending.map(l => l.name);
         const away = mage(1, { x: 2660, z: 3300 }).skill('Agility', 99, xpForLevel(99));

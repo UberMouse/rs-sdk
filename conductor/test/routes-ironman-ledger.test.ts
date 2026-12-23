@@ -20,6 +20,7 @@ import {
     AXE_COAL,
     barsShort,
     GUILD_LAWS,
+    HERBLORE_HOME_LAWS,
     MELEE_WEAPON,
     EARLY_NATURES,
     naturesWanted,
@@ -109,17 +110,17 @@ const LAW_VISITS = [
     Math.max(0, RC_LAWS - (SLAYER_VISIT_LAWS - SLAYER_LAWS)),
 ];
 const NATURE_VISITS = [YEW_BOWS + EARLY_NATURES, GUILD_NATURES - EARLY_NATURES, 0, 0];
-/** Law runes cast after each visit and before the next: Slayer's by what was measured, not by what it is given. */
-const LAWS_CAST = [0, HERBLORE_LAWS, slayerUse(13), RC_LAWS];
+/** Law runes cast after each visit and before the next: Slayer's by what was measured, not by what it is given. Herblore after it cast 12. */
+const LAWS_CAST = [0, HERBLORE_LAWS, slayerUse(13) + HERBLORE_HOME_LAWS, RC_LAWS];
 /** What one visit's `buys` cost after the visits before it. */
 const visitCost = (rune: Rune, buys: number[], visit: number) =>
     price(rune, buys.slice(0, visit + 1), GAPS) - price(rune, buys.slice(0, visit), GAPS);
 const law = (visit: number) => visitCost('Law rune', LAW_VISITS, visit);
 const nature = (visit: number) => visitCost('Nature rune', NATURE_VISITS, visit);
-/** 300 Water and 130 Fire for the goutweed trips. */
-const GUILD_ELEMENTALS = 3_900;
-/** 250 Air, 40 Earth and 15 Water: c5time5 paid about 9 an Air rune. */
-const BLOCK_ELEMENTALS = 3_000;
+/** 300 Water and 130 Fire for the goutweed trips, 100 Air of the Slayer block's. */
+const GUILD_ELEMENTALS = 4_500;
+/** 150 Air, 40 Earth and 15 Water: c5time5 paid about 9 an Air rune for 250. */
+const BLOCK_ELEMENTALS = 2_100;
 /** 675 Water and 675 Air from a full store: about 22k, with margin. */
 const RC_ELEMENTALS = 27_000;
 
@@ -453,6 +454,7 @@ const GAINED: Record<string, string> = {
 /** Legs that leave fewer than five others to play when put off, by why: nearly each one after them is on the same thread. */
 const FEW_PLAY = new Set(
     Object.values({
+        'after it only the furnace, which waits for Magic 99, and Mining': 'magic-casts',
         'first coins, Prayer 43 and Attack 83 come before any fight or theft that pays':
             'skip-tutorial first-coins restless-ghost waterfall-rush fight-arena knights-99',
         'its fish are the food of the quests and fights after it':
@@ -486,13 +488,12 @@ describe('the Iron Man route ledger', () => {
         expect(IRONMAN_COINS + spent).toBeGreaterThanOrEqual(COIN_FLOOR);
     });
 
-    // rc-coins steals what rc-runes lacks, here some ten pockets
-    test('no stock runs out with all of Herblore put off to part 9 but 149 coins at rc-runes', () =>
-        expect(walk(route.legs, putOffLedger()).short).toEqual(['rc-runes: Coins -149']));
+    test('no stock runs out with all of Herblore put off to part 9', () =>
+        expect(walk(route.legs, putOffLedger()).short).toEqual([]));
 
-    // with the platebodies not alched: 71,494 coins at death-plateau from a bare shelf, 43,414 from a half-full one
+    // with the platebodies not alched: 70,894 coins at death-plateau from a bare shelf, 42,814 from a half-full one
     test('a short Guild shelf at part 6 leaves the coins of every leg up to rc-runes, which steals its own', () => {
-        expect([0, 500].map(shelf => coinsBefore('death-plateau', shelf))).toEqual([71_494, 43_414]);
+        expect([0, 500].map(shelf => coinsBefore('death-plateau', shelf))).toEqual([70_894, 42_814]);
         for (let shelf = 0; shelf <= 700; shelf += 50) {
             expect(coinsBefore('death-plateau', shelf)).toBeGreaterThan(5_000);
             expect(coinsBefore('slayer-supplies', shelf)).toBeGreaterThan(5_000);

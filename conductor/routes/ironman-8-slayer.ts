@@ -30,7 +30,6 @@ import {
     owned,
     ROPES,
     SLAYER_FOOD_HP,
-    SLAYER_LAWS_LEAST,
     SLAYER_LAWS_WAITED,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
@@ -39,6 +38,7 @@ import {
     GOUTWEED_EATEN,
 } from '@conductor/plans/lib/ironman';
 import { poisonWanted } from '@conductor/plans/poison-dagger';
+import { lawsForSlayer } from '@conductor/plans/own-laws';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 
@@ -73,6 +73,9 @@ const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.it
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
+
+/** Before the block only: once it is under way it walks where it has none to cast. */
+const lawsMade = (v: PlanView) => slayerDone(v) || slayerBegun(v) || lawsForSlayer(v);
 
 /** What the walks between the block's purchases and its start leave of them. */
 const LEFT = { keep: [forSlayer, forRunecraft] };
@@ -128,11 +131,30 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // a short shelf: the block starts with a few, and walks where it has none left to cast
+            // a short shelf: slayer-laws makes them once the waits are used up
             waitFor: v => owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
-            enough: v =>
-                owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
+            enough: v => owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1,
             maxTicks: 4_000,
+        },
+        // Only when the waits of the visit before left the Guild's Law shelf bare: the Laws are made at the Law altar, which Runecraft
+        // would come to in any case.
+        {
+            name: 'slayer-laws',
+            plan: 'own-laws',
+            trains: ['Runecraft', 'Mining'],
+            onlySaves: true, // put off, the legs after go on with what there is
+            spells: false, // the loop's own casts are its trips
+            prep: [
+                ...outOfDungeon(lawsMade),
+                {
+                    name: 'laws-talisman',
+                    plan: 'body-talisman',
+                    until: v => lawsMade(v) || owned(v, 'Body talisman') > 0,
+                    maxTicks: 6_000,
+                },
+            ],
+            until: lawsMade,
+            maxTicks: 20_000, // computed 7,500 from Runecraft 1 with no Law at all
         },
         {
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.

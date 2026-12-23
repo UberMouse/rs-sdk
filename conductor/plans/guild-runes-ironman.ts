@@ -1,15 +1,20 @@
 // The fresh Iron Man's Magic Guild visit after the yews: natures for superheating and high-alching, and the runes of the
-// goutweed loop and the potion trips (no Air: the worn staff stands in). Law is topped to GUILD_LAWS, which is also a
+// goutweed loop and the potion trips (which take no Air: the worn staff stands in). Law is topped to GUILD_LAWS, which is also a
 // share of what the Slayer block and Runecraft cast (plans/lib/ironman.ts). The Slayer block's other runes are bought by
 // slayer-supplies.
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { GUILD_LAWS, naturesWanted } from '@conductor/plans/lib/ironman';
+
+/** The law trips that make what Herblore and Slayer cast: about 9 of them, 6 Air each, and ten body trips of 3. */
+const EARLY_AIR = 100;
 
 /** Law and Fire first: part 7's teleports, which nothing else buys, while the loop goes on with fewer natures. */
 export const FIRST_VISIT = {
     'Law rune': () => GUILD_LAWS,
     'Fire rune': () => 130,
     'Water rune': () => 300,
+    // of the Slayer block's, whose visit buys these fewer: own-laws casts them before it
+    'Air rune': () => EARLY_AIR,
     'Nature rune': naturesWanted,
 };
 
