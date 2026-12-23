@@ -11,7 +11,7 @@ import { wantsToEat } from '../../lib/eat-step';
 import { lowForAttackers } from '../../lib/interrupts';
 import { findSkill } from '../../lib/util';
 import { type CombatParams, type Ctx, DROP_LAG_TICKS, KILL_LOOT_WINDOW_TICKS, kindOf } from './params';
-import { countBones, killDropItems, lootNames, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import { countBones, killDropItems, lootNames, roomOwed, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import { fighting, pickTarget, targetEnded, taskCompleted } from './targets';
 
 /** How far the next target may stand to be attacked before the drop shows: the walk fits the swing gap. */
@@ -70,11 +70,9 @@ function lastOfKills(ctx: Ctx, s: BotWorldState): boolean {
     return ctx.memory.kills + pending >= kills;
 }
 
-/**
- * An earlier drop is still to be taken, or its bones to be buried. One that a full pack gives a fish up for needs no word here: the
- * `make-room` step comes before the next fight.
- */
-const owes = (ctx: Ctx, s: BotWorldState) => wantedGroundItems(ctx, s).length > 0 || countBones(ctx.params, s) > 0;
+/** An earlier drop is still to be taken (with a full pack, one worth the item given up for it), or its bones to be buried. */
+const owes = (ctx: Ctx, s: BotWorldState) =>
+    wantedGroundItems(ctx, s).length > 0 || !!roomOwed(ctx, s) || countBones(ctx.params, s) > 0;
 
 /** An earlier drop is owed as this kill dies: the ticks until the new one shows go into that. */
 export const paysOwed = (ctx: Ctx, s: BotWorldState): boolean => inGaps(ctx.params) && owes(ctx, s);
@@ -107,13 +105,19 @@ export function gapLoot(ctx: Ctx, s: BotWorldState): GroundItem | undefined {
     return item && item.distance <= GAP_LOOT_TILES ? item : undefined;
 }
 
+/** The item to make room for now, between two swings: near enough for the gap after this one. */
+export function gapRoom(ctx: Ctx, s: BotWorldState): GroundItem | undefined {
+    const item = inGap(ctx, s) ? roomOwed(ctx, s) : undefined;
+    return item && item.distance <= GAP_LOOT_TILES ? item : undefined;
+}
+
 /** Bones are held and may be buried now: out of a fight at any time, in one only between two swings. */
 export const buryNow = (ctx: Ctx, s: BotWorldState): boolean =>
     countBones(ctx.params, s) > 0 && (!inGaps(ctx.params) || !fighting(s) || inGap(ctx, s));
 
-/** A take or a bury is due between two swings: what the fight's wait wakes on. */
+/** A take, a bury or room for one is due between two swings: what the fight's wait wakes on. */
 export const gapDue = (ctx: Ctx, s: BotWorldState): boolean =>
-    inGap(ctx, s) && (countBones(ctx.params, s) > 0 || !!gapLoot(ctx, s));
+    inGap(ctx, s) && (countBones(ctx.params, s) > 0 || !!gapLoot(ctx, s) || !!gapRoom(ctx, s));
 
 /**
  * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
@@ -130,7 +134,7 @@ export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
     return waitsForDrops(ctx.params) && age <= DROP_LAG_TICKS && stillListed(state, kill);
 }
 
-/** The NPC a take or a bury made now breaks the fight with, or undefined. */
+/** The NPC a take, a bury or a slot made now breaks the fight with, or undefined. */
 export function gapFoe(ctx: Ctx): NearbyNpc | undefined {
     const s = ctx.state();
     if (!inGaps(ctx.params) || !fighting(s)) return undefined;

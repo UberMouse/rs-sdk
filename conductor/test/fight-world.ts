@@ -15,6 +15,8 @@ export interface Foe extends Tile {
     hp: number;
     /** What it leaves on its tile. */
     drop?: string[];
+    /** Turns on the bot once no other monster it fought is alive, and stays on it. */
+    aggressive?: boolean;
     /** From this tick on another player fights it, and the server refuses the bot. */
     takenAt?: number;
 }
@@ -36,6 +38,8 @@ const RUN_TILES = 2;
 const DEATH_TICKS = 3;
 const FULL_HP = 10;
 const DRAIN_TICKS = 5;
+/** Ticks an eat puts the next swing off (consume.rs2). */
+const EAT_DELAY = 3;
 const PACKETS_PER_TICK = 5;
 const FOOD = 'Lobster';
 export const BONES = 'Big bones';
@@ -143,17 +147,23 @@ export class FightDriver extends TimelineDriver {
             const item = this.ground.find(g => g.x === a.x && g.z === a.z && IDS[g.name] === a.itemId);
             this.target = item ? { item } : null;
         }
-        if (a.type !== 'useInventoryItem') return;
+        if (a.type !== 'useInventoryItem' && a.type !== 'dropItem') return;
+        // Every op on a held item clears the interaction (OpHeldHandler.ts).
+        this.target = null;
         const used = this.shown.inventory.find(i => i.slot === a.slot)?.name.toLowerCase();
         const at = this.pack.findIndex(n => n.toLowerCase() === used);
         if (at < 0) return;
         this.pack.splice(at, 1);
+        if (a.type === 'dropItem') return;
         if (used === BONES.toLowerCase()) {
             this.buried.push(t);
             this.target = null;
             // `p_delay(0)` ends in the player's own turn of the next tick, after that tick's packets are read.
             this.heldUntil = t + 1;
-        } else this.eaten.push(t);
+        } else {
+            this.eaten.push(t);
+            this.ready = Math.max(this.ready, t) + EAT_DELAY;
+        }
     }
 
     private turnOf(f: FightDriver['foes'][number], t: number): void {
@@ -219,8 +229,16 @@ export class FightDriver extends TimelineDriver {
         }
         for (const f of this.foes) {
             if (f.deadAt !== null && t >= f.deadAt + DEATH_TICKS) continue;
-            const inCombat = f.takenAt !== undefined && t >= f.takenAt;
-            w = w.npc('Chicken', f.x, f.z, { index: f.index, options: ['Attack'], hp: f.hp, maxHp: 10, inCombat });
+            const attacking = f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null);
+            const inCombat = attacking || (f.takenAt !== undefined && t >= f.takenAt);
+            w = w.npc('Chicken', f.x, f.z, {
+                index: f.index,
+                options: ['Attack'],
+                hp: f.hp,
+                maxHp: 10,
+                inCombat,
+                attacking,
+            });
         }
         for (const g of this.ground) w = w.ground(g.name, g.x, g.z, 1, { id: IDS[g.name] });
         w = w.fighting(this.target && 'npc' in this.target ? this.target.npc : false);

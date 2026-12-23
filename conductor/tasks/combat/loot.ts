@@ -1,5 +1,7 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
-import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
+import { type BotWorldState, type GroundItem, type InventoryItem, type NearbyNpc } from '../../../sdk/types';
+import { configuredFood } from '../../lib/eat-step';
+import { leastBite } from '../../lib/food';
 import { mayTake } from '../../lib/ground-owner';
 import { heldCount } from '../../lib/items';
 import { stacks } from '../../lib/packs';
@@ -246,8 +248,7 @@ export const stillListed = (s: BotWorldState, e: { index: number; name: string }
  * Wanted items in reach that the pack cannot take (`fits`). The bones `buryBones` adds count only with `bones` (the pack-full
  * stop and the diagnostics) or `boneSlot`: making room for one is worth an item only when the slot then stays the bones'.
  */
-export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
-    const state = ctx.state();
+export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot, state: BotWorldState = ctx.state()) => {
     return lootItems(ctx, bones, state).filter(i => !fits(ctx, i, state));
 };
 
@@ -255,7 +256,31 @@ export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
 const paysForRoom = ({ params: p }: Ctx, i: GroundItem) =>
     !p.roomFor || isBones(p, i) || p.roomFor.some(n => exactName(n).test(i.name));
 /** Of the loot a full pack leaves (`unlootable`), what an item is given up for. */
-export const worthRoom = (ctx: Ctx) => unlootable(ctx).filter(i => paysForRoom(ctx, i));
+export const worthRoom = (ctx: Ctx, state?: BotWorldState) =>
+    unlootable(ctx, ctx.params.boneSlot, state).filter(i => paysForRoom(ctx, i));
+
+/** Food items the `eat` make-room mode must keep: `roomFood`, or the last one, or `minFood` of a Wilderness run. */
+export const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
+
+/** The held food items that `food` lists. */
+export const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
+
+/** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
+export function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
+    const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
+    if (junk) return { item: junk, how: 'drop' };
+    if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
+    const bite = leastBite(configuredFood(s, p));
+    return bite && { item: bite, how: 'eat' };
+}
+
+/** What a full pack gives something up for, the item worth most, while there is something to give. */
+export const roomOwed = (ctx: Ctx, s: BotWorldState): GroundItem | undefined =>
+    ctx.params.onFull === 'continue' &&
+    ['eat', 'drop-junk'].includes(ctx.params.lootMakeRoom) &&
+    roomGift(s, ctx.params)
+        ? worthRoom(ctx, s)[0]
+        : undefined;
 
 /**
  * The tag of every loot skip log line (`[loot-skip]`): a wanted item left on the ground, because the pack has no room

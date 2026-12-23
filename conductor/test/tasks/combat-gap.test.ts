@@ -130,6 +130,24 @@ describe('combat: lootInGap', () => {
         expect(driver.taken[0]!.tick).toBeLessThan(driver.swings.find(w => w.index === 7)!.tick);
     });
 
+    // The Fire giants' case (2026-12-23): the next one turns on the bot at once, so there is never a moment with nothing attacking.
+    for (const [gift, pack, params] of [
+        ['a fish', packed(5), FULL],
+        [
+            'an empty vial',
+            [...Array<string>(27).fill('Lobster'), 'Vial'],
+            { ...FULL, lootJunk: ['Vial'], roomFood: 27 },
+        ],
+    ] as const)
+        test(`a full pack among monsters that attack: ${gift} makes room for the herb in a gap`, async () => {
+            const foes = [first({ drop: ['Feather', 'Herb'] }), next(2, { aggressive: true })];
+            const { driver } = await run(foes, { pack: [...pack], params });
+            expect(driver.gapAfter(FIRST)).toBe(4);
+            expect(driver.taken.map(t => t.name)).toEqual(['Herb']);
+            expect(driver.eaten).toHaveLength(gift === 'a fish' ? 1 : 0);
+            expect(driver.taken[0]!.tick).toBeLessThan(driver.swings.at(-1)!.tick);
+        });
+
     test('a full pack with no fish to spare owes nothing: no fight waits for the herb', async () => {
         const foes = [first({ drop: ['Herb'] }), next(2, { hp: 3 }), { index: 7, x: SPOT.x + 4, z: SPOT.z, hp: 4 }];
         const { driver } = await run(foes, { pack: packed(1), params: FULL });

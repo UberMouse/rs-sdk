@@ -1,4 +1,4 @@
-import { PRAYER_LEVELS, type BotWorldState, type GroundItem, type InventoryItem } from '../../sdk/types';
+import { PRAYER_LEVELS, type BotWorldState, type GroundItem } from '../../sdk/types';
 import { APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
 import { CAST_RESEND_TICKS, cast } from '../actions/cast';
 import { setAutoRetaliate } from '../actions/retaliate';
@@ -36,8 +36,7 @@ import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
 import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
-import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
-import { leastBite } from '../lib/food';
+import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 import {
     ATTACK_RETRY_TICKS,
     BURY_FAILS,
@@ -93,11 +92,14 @@ import {
     observeGround,
     packBlocksLoot,
     skippedLootLines,
+    listedFood,
+    roomFoodReserve,
+    roomGift,
     unlootable,
     worthRoom,
     wantedGroundItems,
 } from './combat/loot';
-import { buryNow, dropDue, gapFoe, gapLoot, goesOn, noteSwing } from './combat/gap';
+import { buryNow, dropDue, gapFoe, gapLoot, gapRoom, goesOn, noteSwing } from './combat/gap';
 import { isProtection, prayerChoice, safeUnprotected } from './combat/choices';
 import {
     fighting,
@@ -166,21 +168,6 @@ function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
     settleKill(ctx);
     notePackFull(ctx);
     return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full' };
-}
-
-/** Food items the `eat` make-room mode must keep: `roomFood`, or the last one, or `minFood` of a Wilderness run. */
-const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
-
-/** The held food items that `food` lists. */
-const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
-
-/** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
-function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
-    const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
-    if (junk) return { item: junk, how: 'drop' };
-    if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
-    const bite = leastBite(configuredFood(s, p));
-    return bite && { item: bite, how: 'eat' };
 }
 
 /** With `roomFood`, loot is left lying rather than eaten for once nothing above it is left to give. */
@@ -772,7 +759,8 @@ export default defineTask({
         {
             name: 'make-room',
             // A wanted item in reach and no slot for it: give one item up (eat or drop junk) so `loot` can take it.
-            when: ctx => needsRoom(ctx, ['eat', 'drop-junk']),
+            // `lootInGap`: also between two swings, as an NPC that turns on the bot at once would keep it from ever being made.
+            when: ctx => needsRoom(ctx, ['eat', 'drop-junk']) || !!gapRoom(ctx, ctx.state()),
             *run(ctx) {
                 const item = worthRoom(ctx)[0]!;
                 const state = ctx.state();
@@ -787,13 +775,17 @@ export default defineTask({
                     return packFullFail(ctx, item.name, `${none}; pack ${packSummary(state)}`);
                 }
                 const { item: give, how } = gift;
+                const foe = gapFoe(ctx);
                 yield* log(packFullLine(item, `${mode === 'eat' ? how : mode} ${give.name} to make room`));
                 // A drop frees the whole slot: a stack of junk goes as a stack.
                 const r =
                     how === 'eat'
                         ? yield* eat(ctx, give, EAT_ATTEMPT_TICKS)
                         : yield* drop(ctx, exactName(give.name), 1);
-                if (r.ok) return MAKE_ROOM_FAILS.clear(ctx);
+                if (r.ok) {
+                    MAKE_ROOM_FAILS.clear(ctx);
+                    return yield* backToFight(ctx, foe);
+                }
                 const why = `${how} ${give.name} failed: ${r.message}`;
                 // An eat with no effect is sent again: the server drops one while the player is held.
                 const final = how !== 'eat' || MAKE_ROOM_FAILS.missWith(ctx, why);
