@@ -200,6 +200,8 @@ started again; `--die` has the bot die at each of those kills, too. `--route <ro
 more than it: run it first. A new quest needs its generated `wiki/quest-facts/<quest>.json`, a plan that ends once the
 quest is done, and only tasks the model plays; the tool's header has the details and what is not checked.
 
+`bun conductor/tools/leg-starts.ts [--leg <regex>]` starts every leg of the Iron Man route from every place another leg, a stop or a death can leave the bot, and prints what goes wrong there and not from Lumbridge (`conductor/test/anywhere.ts`; a part of it is a test).
+
 `bun conductor/tools/resume-check.ts <plan> --root <main checkout>` starts a plan again at each phase boundary of its
 recorded runs, with the client's dialog and message history and without, and prints where the first phase differs: a plan
 that tells its stage only from what was said is lost after a restart. `readJournal` and `written` (`plans/lib/quest-steps.ts`)

@@ -26,6 +26,7 @@ export const fareHome = (when: (v: PlanView) => boolean) => [
             until: v => v.coins >= FARE,
             onFail: 'retry',
             maxFails: 5,
+            obtains: ['Coins'],
         },
     ),
     talkTo(

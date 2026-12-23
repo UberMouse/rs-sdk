@@ -5,8 +5,13 @@ import type { Leg, LegSpec } from './route';
 
 /** The name of the prep that earns a leg's coins (lib/route.ts COINS_PREP). */
 export const COINS_PREP_NAME = 'leg-coins';
-/** A leg's specs but the one that only earns its coins: what says what the leg itself does and needs. */
-export const ownSpecs = (leg: Leg): LegSpec[] => [leg, ...(leg.prep ?? []).filter(p => p.name !== COINS_PREP_NAME)];
+/** The name of the prep that brings the bot off an island or the like before a leg (plans/lib/way-out.ts). */
+export const WAY_OUT_PREP_NAME = 'way-out';
+/** A leg's specs but the ones any leg may have, for its coins and the way out: what says what the leg itself does and needs. */
+export const ownSpecs = (leg: Leg): LegSpec[] => [
+    leg,
+    ...(leg.prep ?? []).filter(p => p.name !== COINS_PREP_NAME && p.name !== WAY_OUT_PREP_NAME),
+];
 
 /** Pack and bank together; a bank not yet seen counts as empty. */
 const coinsOwned = (v: PlanView): number => v.coins + (v.bank('Coins') ?? 0);

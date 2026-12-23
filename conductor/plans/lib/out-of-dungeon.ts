@@ -10,7 +10,7 @@ import travel from '@conductor/tasks/travel';
  */
 const canWalkOut = (v: PlanView) => v.z < 4000 && v.x < 3400 && !(v.x >= 2720 && v.x <= 2970 && v.z < 3250);
 /** The Falador Teleport's runes are in the pack, or the worn staff stands in for the Air runes (the Herblore trips'). */
-const canTeleport = (v: PlanView) =>
+export const canTeleport = (v: PlanView) =>
     v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && (v.inv('Air rune') >= 3 || v.worn('Staff of air') > 0);
 
 /** Falador Teleport, else a walk, unless `done` holds or a walk already starts from here. */

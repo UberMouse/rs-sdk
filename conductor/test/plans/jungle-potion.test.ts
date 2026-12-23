@@ -183,3 +183,13 @@ describe('jungle-potion: after a death on Karamja', () => {
         expect(picks(viewOf(dead.quests({ junglepotion: 'done' })))).toBeUndefined();
     });
 });
+
+const firstFrom = (x: number, z: number, level = 0) =>
+    picks(viewOf(world().player({ at: { x, z, level } }).inv('Coins', 500, { id: 995 })));
+
+test('from the west of the mainland, upstairs or in a dungeon there it goes to the ship, not to Trufitus', () => {
+    const lumbridge = firstFrom(3200, 3220);
+    expect(lumbridge).toBeDefined();
+    expect([firstFrom(2613, 3091), firstFrom(2595, 3088, 1), firstFrom(2995, 9846)]).toEqual(Array(3).fill(lumbridge));
+    expect(firstFrom(2809, 3086)).not.toBe(lumbridge);
+});

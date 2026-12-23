@@ -143,7 +143,7 @@ test('Zanaris is entered once: the bow and the bar before Lost City, the dagger 
         'ranged-prep',
         'ghast-arrows',
     ]);
-    const [ladder, leave] = legNamed('ranged-prep').prep!;
+    const [, ladder, leave] = legNamed('ranged-prep').prep!;
     const inZanaris = at(afterPart5(), 'Ranged', 1).player({ at: { x: 3222, z: 9588 } });
     expect(leave!.until(view(inZanaris))).toBe(false);
     // the dagger is bought behind the Sturdy door, which only a walk inside Zanaris opens
@@ -226,7 +226,7 @@ describe('the glass, last in part 5', () => {
         expect(met('entrana-glass', at(temple, 'Crafting', 98))).toBe(false);
     });
     test('its plan strips only west of the Salve', () => {
-        const [first] = legNamed('entrana-glass').prep!;
+        const [, first] = legNamed('entrana-glass').prep!;
         const from = (x: number, z: number) =>
             first!.until(view(at(afterPart5(), 'Crafting', 80).player({ at: { x, z } })));
         expect([from(3462, 3382), from(3425, 9890), from(3253, 3420), from(2807, 3383)]).toEqual([
@@ -467,7 +467,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
 });
 
 test('the sword already held still has its pack banked before the Slayer block', () => {
-    const prep = legNamed('slayer-99').prep!;
+    const [, ...prep] = legNamed('slayer-99').prep!;
     expect(prep.map(p => p.name)).toEqual([
         'bank-pack',
         'fetch-weapon',

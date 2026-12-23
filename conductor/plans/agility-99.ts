@@ -30,7 +30,8 @@ const inCompound = (v: PlanView) => {
 };
 /** At the course: the compound, or the door, ridge and wolf field south of it. */
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
-const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40);
+// not the waterfall's ledge, across the river
+const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
 /** The teleport runes wait in the bank over the Wilderness laps, where a player could take them; no cast is made there. */
 const runesBanked = (v: PlanView) => (v.bank('Law rune') ?? 0) > 0;

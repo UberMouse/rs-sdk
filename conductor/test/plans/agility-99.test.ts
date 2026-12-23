@@ -21,6 +21,8 @@ interface Opts {
 const view = ({ x, z, food, agility, banked = 0, laws = 0, worn = 0, free = 8, draynor = 1 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
+        x,
+        z,
         free,
         inv: () => food,
         level: () => agility,
@@ -96,4 +98,10 @@ describe('plan agility-99', () => {
         expect(plan.until!(view({ ...PLACES.edgeville, ...out }))).toBe(false);
         expect(plan.until!(view({ ...PLACES.edgeville, ...out, laws: 0 }))).toBe(true);
     });
+});
+
+test("the waterfall's ledge is not the gnome course across the river", () => {
+    const far = { food: 24, agility: 1 };
+    expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far }));
+    expect(chosen({ x: 2511, z: 3463, ...far })).not.toBe(chosen({ ...PLACES.gnome, ...far }));
 });

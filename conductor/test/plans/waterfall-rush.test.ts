@@ -196,3 +196,22 @@ describe('the runes at the tombstone, another player in view', () => {
         expect(runesParams(planOf(held(world().player({ at: DROP }))))).not.toHaveProperty('protect');
     });
 });
+
+/** The first phase from the rune shop in Yanille, on that floor. */
+const firstOn = (level: number) => {
+    const w = world().player({ at: { x: 2595, z: 3088, level } });
+    const v = planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => null, age: () => null } as never,
+        slayer: undefined,
+    });
+    return plan.phases.find(p => !p.when || p.when(v))?.name;
+};
+
+test('it starts from an upper floor as from the ground', () => {
+    expect(firstOn(0)).toBeDefined();
+    expect(firstOn(1)).toBe(firstOn(0));
+});
