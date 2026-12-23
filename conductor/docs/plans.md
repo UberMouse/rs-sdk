@@ -825,7 +825,8 @@ shows only the thin plan: the accepted cost of sharing a whole plan body.
 
 ### Purchases beside other players
 
-Others buy from the same shelves, so a line can be short, dear or empty at any visit.
+Others buy from the same shelves, so a line can be short, dear or empty at any visit. `bun conductor/tools/rehearse.ts --route <route> --saves <dir> --shelf empty`
+plays a route's buying legs at bare shelves.
 
 - **The `shop` task waits at the counter.** Once everything else of the visit is bought, a sold-out line short of its `minCount` (else of
   its `count`) is waited for with the shop open and bought as it comes back, for `patience` ticks: 200 by default, at most 1,050, 0 for not
