@@ -615,6 +615,10 @@ export default definePlan({
     until: v => v.level('Herblore') >= 99,
     deadEnds: { 'shelf-short': jatixShort, 'no-laws': noLaws },
     keptCounts: [POOR, POOR_LATE],
+    // Trips for grass pay no XP, and two that bring as many blades end alike: what they add shows in the bank and the counts.
+    progress: v => [xpInHand(v), v.bank(SECONDARY.snape) ?? '', v.count(POOR), v.count(POOR_LATE)].join('|'),
+    // A poor trip with the way to the Guild, where a phase failed: up to six phases that change none of it.
+    maxIdlePhases: 6,
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
@@ -895,7 +899,8 @@ export default definePlan({
             when: onGrass,
             obtains: [SECONDARY.snape],
             // with the apron along the trip is not over yet, unless it failed
-            counts: (r, v) => (r.status === 'done' && v.inv(APRON) > 0 && guildOpen(v) ? [] : countPoor(r, v)),
+            counts: (r, v) =>
+                r.status === 'done' && (apronOn(v) || v.inv(APRON) > 0) && guildOpen(v) ? [] : countPoor(r, v),
             onFail: 'continue',
             // over POOR_TRIPS, so the run does without before the plan's own limit ends it
             maxFails: POOR_TRIPS + 1,

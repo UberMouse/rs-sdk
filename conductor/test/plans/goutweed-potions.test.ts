@@ -935,6 +935,13 @@ describe('goutweed-potions: Snape grass others take', () => {
         expect(counts('grass', ended(5, 'slow'), v)).toEqual([]);
         expect(counts('grass', ended(2), v)).toEqual([]);
         expect(counts('grass', ended(0, undefined, 'failed'), v)).toEqual(['poor-grass-late']);
+        // with the apron along, in the pack or worn, the Guild comes first
+        const last = { phase: 'grass-kit' };
+        for (const o of [{ held: { [APRON]: 1 } }, { worn: [APRON] }]) {
+            expect(counts('grass', ended(1, 'slow'), view({ at: SNAPE_SPAWNS, bank: leaves, last, ...o }))).toEqual([]);
+            const shut = view({ at: SNAPE_SPAWNS, bank: leaves, last, crafting: 39, ...o });
+            expect(counts('grass', ended(1, 'slow'), shut)).toEqual(['poor-grass-late']);
+        }
         // what was got outside counts in the Guild
         const held = { 'Snape grass': 3 };
         const guild = view({ at: GUILD, held, worn: [APRON], bank: leaves, last: { phase: 'guild-wear' } });
