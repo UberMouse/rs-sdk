@@ -187,6 +187,40 @@ describe('woodcutting: tick3', () => {
         expect(r.sends.slice(0, 8)).toEqual([...BEAT, ...BEAT]);
     });
 
+    const OTHER = { x: TREE.x + 2, z: TREE.z + 2 };
+    test.each([1, 2])(
+        'a tree felled %i ticks after the beat: the next tree is clicked at once, with no knife',
+        async t => {
+            const both = willow.loc('Willow', OTHER.x, OTHER.z, { options: ['Chop down'] });
+            const one = stump.loc('Willow', OTHER.x, OTHER.z, { options: ['Chop down'] });
+            const r = await simulate(woodcutting, {
+                params,
+                timeline: both.series(20, (w, i) =>
+                    i >= t ? one.tick(i).skill('Woodcutting', 99, i >= 6 ? 67 : 0) : w,
+                ),
+                stops: xp(67),
+            });
+            expect(r.result.status).toBe('done');
+            expect(r.sends).toEqual([...BEAT, 'tick3: Chop down Willow', ...BEAT]);
+            const clicks = r.commands.flatMap(c =>
+                c.type === 'send' && c.action.type === 'interactLoc' ? [c.action] : [],
+            );
+            expect(clicks.map(({ x, z }) => ({ x, z }))).toEqual([TREE, OTHER, OTHER].map(({ x, z }) => ({ x, z })));
+        },
+    );
+
+    test('a pack filled by the last roll ends the run with the beat still out', async () => {
+        const r = await simulate(woodcutting, {
+            params: { ...params, onFull: 'stop' },
+            timeline: willow
+                .inv('Willow logs', 24, { id: 1519 })
+                .series(20, (w, i) => (i >= 4 ? w.inv('Willow logs', 25, { id: 1519 }) : w)),
+        });
+        expect(r.result).toMatchObject({ status: 'done', endedBy: 'stop-full' });
+        expect(r.sends).toEqual([...BEAT, ...BEAT]);
+        expect(r.driver.ticksElapsed).toBe(4);
+    });
+
     test('with the last Logs gone it chops the plain way', async () => {
         const r = await simulate(woodcutting, {
             params,

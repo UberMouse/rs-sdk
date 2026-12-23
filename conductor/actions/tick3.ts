@@ -8,8 +8,8 @@
 // loaded machine, a slow link) can still let a cut land, so carry spare logs. `beat` waits for no tick; `timedBeat`
 // waits out the beat and gives the beats up after a run of dry ones.
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
-import { log, type Op, sendAll, wait } from '../core/op';
-import { findSkill } from '../lib/util';
+import { log, type Op, send, sendAll, wait } from '../core/op';
+import { findSkill, INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
@@ -144,9 +144,13 @@ export function* beat(
 }
 
 /**
- * One beat of a task's tick3 step: beats and waits out the `period` ticks to the next one. Once the beats have
- * gone dry, or fall short of `plain` (the plain way's catches a tick), it gives them up for the run instead
- * (`beatWith` answers null), so the task goes on the normal way.
+ * One beat of a task's tick3 step: beats and waits out the `period` ticks to the next one. Once the beats have gone dry,
+ * or fall short of `plain` (the plain way's catches a tick), it gives them up for the run instead (`beatWith` answers
+ * null), so the task goes on the normal way.
+ *
+ * On a slow line a beat leaves before the last one's roll is seen. When that roll, or another player, felled the tree, the
+ * beat's click went to a stump: 56 of 1,040 willow beats and 120 of 1,753 yew beats on the public server, 2026-12-23.
+ * `lost` sees it in the wait, and the next tree is clicked at once: the skill clock runs whatever is clicked.
  */
 export function* timedBeat(
     ctx: ActionContext,
@@ -157,7 +161,10 @@ export function* timedBeat(
         what: string;
         period: number;
         items: { knife: InventoryItem; log: InventoryItem };
+        /** Chooses the target and clicks it; asked again when `lost` says the one it clicked is gone. */
         click: () => BotAction | null;
+        /** The target clicked last is gone, and there is another to click. */
+        lost?: (s: BotWorldState) => boolean;
         plain?: number;
     },
 ): Op<undefined> {
@@ -179,8 +186,19 @@ export function* timedBeat(
     }
     const cursor = messageCursor(before);
     let refused = yield* beat(opts.items, opts.click);
-    const end = yield* wait('tick3 beat', s => s.tick >= at + period, period * 2);
-    refused ??= messageSince(end.state, cursor, CANT_REACH);
+    // A full pack takes no more: the beat already out for it is not waited for.
+    const over = (s: BotWorldState) => s.tick >= at + period || s.inventory.length >= INVENTORY_SLOTS;
+    const gone = (s: BotWorldState) => opts.lost?.(s) ?? false;
+    let now = before;
+    while (!over(now)) {
+        const seen = yield* wait('tick3 beat', s => over(s) || gone(s), at + period * 2 - now.tick);
+        now = seen.state;
+        if (seen.kind === 'timeout' || over(now)) break;
+        const next = opts.click();
+        if (!next) break;
+        yield* send(next);
+    }
+    refused ??= messageSince(now, cursor, CANT_REACH);
     if (refused !== null && memory.beats) memory.beats.refused = refused;
 }
 
