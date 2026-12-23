@@ -57,7 +57,7 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
 import * as shelves from '@conductor/plans/lib/shelves';
-import { bareLines, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
+import { bareLines, filledUp, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
 import boneRoute from '@conductor/tasks/bone-route';
@@ -239,8 +239,13 @@ const UNF = 'Unfinished potion';
 const unfId = (p: Potion) => HERBS.find(h => h.key === p.herb)!.unf;
 
 const herbLevel = (v: PlanView) => v.level('Herblore');
-/** The game lets the bot make it: the level, and for a serum the diary. */
-const able = (v: PlanView, p: Potion) => herbLevel(v) >= p.level && (p.secondary !== 'ashes' || diaryRead(v));
+/**
+ * The game lets the bot make it: the level, and for a serum the diary. A serum cannot be poured out: with the shops bare
+ * none is made of the last Vials.
+ */
+const able = (v: PlanView, p: Potion) =>
+    herbLevel(v) >= p.level &&
+    (p.secondary !== 'ashes' || (diaryRead(v) && !(shopsBare(v) && vialPool(v) < VIALS_ENOUGH + BATCH)));
 const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && able(v, p));
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const have = (v: PlanView, item: string) => banked(v, item) + v.inv(item);
@@ -285,8 +290,16 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
-/** His Vials gone or too dear: the run buys no more there (his casts and the grocers still count). */
-const aemadBare = (v: PlanView) => isBare(v, shelves.AEMAD, 'Vial of water');
+/** Vials the account has, those of the potions that can be poured out included: they go round. */
+const vialPool = (v: PlanView) =>
+    vialsHad(v) + banked(v, 'Vial') + BREWED.reduce((n, potion) => n + banked(v, potion), 0);
+/**
+ * His Vials gone or too dear: the run buys no more there (his casts and the grocers still count). With under two batches of
+ * its own it asks again once the shelf may have filled up, for three Law runes: a round of two Vials takes some 200 ticks.
+ */
+const aemadBare = (v: PlanView) =>
+    isBare(v, shelves.AEMAD, 'Vial of water') &&
+    !(vialPool(v) < VIALS_ENOUGH && have(v, 'Law rune') >= TRADE_LAW && filledUp(v, shelves.AEMAD, 'Vial of water'));
 const canBuyVials = (v: PlanView) => canGoWest(v) && !aemadBare(v);
 /** A visit that bought nothing for another reason than a bare shelf gets NO_ARDOUGNE tries. */
 const aemadMiss = (r: EndedRun): string[] => {
@@ -442,12 +455,23 @@ const SLAYER_BOOSTS: Record<string, string | undefined> = {
     'Super strength': undefined,
     'Strength potion': 'Super strength',
 };
-/** Of a brewed potion, those that stay banked: a block's worth of each boost until Slayer is 99, a poison for the dagger. */
-const potionsKept = (v: PlanView, potion: string): number => {
+/** Of a brewed potion, those a later leg wants: a block's worth of each boost until Slayer is 99, a poison for the dagger. */
+const potionsWanted = (v: PlanView, potion: string): number => {
+    if (v.level('Slayer') >= 99) return 0;
     if (potion === 'Weapon poison') return 1;
-    if (!(potion in SLAYER_BOOSTS) || v.level('Slayer') >= 99) return 0;
+    if (!(potion in SLAYER_BOOSTS)) return 0;
     const better = SLAYER_BOOSTS[potion];
     return Math.max(0, POTIONS_PER_BLOCK - (better ? banked(v, potionName(better)) : 0));
+};
+/** Those that stay banked: with every shop bare a batch of Vials goes round first. */
+const potionsKept = (v: PlanView, potion: string): number => {
+    let spare = shopsBare(v) ? Math.max(0, vialPool(v) - BATCH) : Infinity;
+    for (const other of ['Weapon poison', ...Object.keys(SLAYER_BOOSTS)]) {
+        const kept = Math.min(spare, potionsWanted(v, other), banked(v, potionName(other)));
+        if (other === potion) return kept;
+        spare -= kept;
+    }
+    return 0;
 };
 /** Pouring that failed this often is left for the shelves. */
 const NO_POUR = 'no-pour';
@@ -470,9 +494,10 @@ const razmireOpen = (v: PlanView) =>
     have(v, 'Coins') >= MIN_COINS;
 const jatixVials = (v: PlanView) =>
     nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && have(v, 'Coins') >= MIN_COINS;
-/** No Vial left, and none to be had: only an unfinished potion can still be brewed. */
-const dry = (v: PlanView): boolean =>
-    vialsHad(v) === 0 && !canBuyVials(v) && ownVials(v) === 0 && !jatixVials(v) && !razmireOpen(v);
+/** No shop sells a Vial: those the account has go round. */
+const shopsBare = (v: PlanView): boolean => !canBuyVials(v) && !jatixVials(v) && !razmireOpen(v);
+/** No Vial left either: only an unfinished potion can still be brewed. */
+const dry = (v: PlanView): boolean => vialsHad(v) === 0 && ownVials(v) === 0 && shopsBare(v);
 /**
  * Where the next batch's Vials come from, by ticks a Vial banked: Aemad 2; the bot's own empty ones and potions, poured out
  * and filled at the Falador fountain, 2.8 at 28 a load and some 4 at a batch; Jatix's empties about 6; Razmire in Mort'ton 16 (390 for

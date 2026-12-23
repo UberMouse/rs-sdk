@@ -14,6 +14,8 @@ export interface Shelf {
     trade?: string;
     /** What it sells, and the most one costs there that is still paid: more off an emptied shelf. */
     sells: Readonly<Record<string, number>>;
+    /** The title the shop opens under and the ticks after which a bare line is worth another visit (`filledUp`). Absent: a new run asks. */
+    again?: { title: string; ticks: number };
     /** What the account needs before he trades. Absent: nothing. */
     serves?: Predicate;
 }
@@ -24,6 +26,7 @@ export const AEMAD: Shelf = {
     npc: 'Aemad',
     at: { x: 2614, z: 3293 },
     sells: { 'Vial of water': 15 },
+    again: { title: "Aemad's Adventuring Supplies.", ticks: 900 }, // one is back in 30: 30 of them, unless others buy on
     serves: v => v.questDone('elena'), // Ardougne Teleport: on foot no Vial is worth it
 };
 /**
@@ -41,6 +44,14 @@ export const RAZMIRE: Shelf = {
 const line = (npc: string, item: string) => `bare-${npc}-${item}`;
 /** A visit in this run found the shelf's `item` gone, or too dear. */
 export const isBare = (v: PlanView, shelf: Shelf, item: string): boolean => v.count(line(shelf.npc, item)) > 0;
+/** Bare visits after which a run asks no more: others stand there and buy what comes back. */
+const BARE_VISITS = 3;
+/** A bare shelf that has had the time to fill up since it was last seen: longer with each visit that found it bare. */
+export const filledUp = (v: PlanView, shelf: Shelf, item: string): boolean => {
+    const seen = shelf.again && v.shelf(shelf.again.title, item);
+    const visits = v.count(line(shelf.npc, item));
+    return !!seen && visits < BARE_VISITS && seen.ago >= shelf.again!.ticks * visits;
+};
 /** Fewer than this of what was asked for is a bare shelf: a visit for what comes back since, one in 20 to 100 ticks, costs more. */
 const WORTH_A_VISIT = 9;
 /** For a shop phase's `counts`: the lines the visit found gone, though it bought the last few. */
