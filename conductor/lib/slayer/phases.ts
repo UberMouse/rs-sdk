@@ -1117,7 +1117,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     );
     if (spec.reroll)
         phases.push(
-            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing or that other players hold.
+            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot where nothing was reached or gained or that other players hold.
             phase(
                 slayerMaster,
                 // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
