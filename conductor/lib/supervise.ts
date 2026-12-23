@@ -42,7 +42,10 @@ export interface SuperviseDeps {
     status(): Promise<BotStatus | null>;
     /** The client this machine started for the bot: running, not running, or none was ever started from here. */
     client(): 'running' | 'gone' | 'none';
-    /** Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect. */
+    /**
+     * Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect,
+     * LoginRefused when the server said no.
+     */
     startClient(): Promise<void>;
     startRun(): Run;
     /** Whether code a route loads has changed since `at`, or a reload was asked for. */
@@ -63,12 +66,18 @@ export interface SuperviseOptions {
 
 /** The waits between starts that got nowhere, the last one kept. */
 export const BACKOFF_MS = [0, 5_000, 15_000, 30_000, 60_000] as const;
+/** The longest wait between logins while the line is down: nothing answers to be hammered. */
+export const LINE_DOWN_WAIT_MS = 5_000;
+/** The server answered a login and refused it (SuperviseDeps.startClient): those keep the whole of BACKOFF_MS. */
+export class LoginRefused extends Error {}
 /** A run this long got somewhere, though no leg ended in it. */
 const PRODUCTIVE_MS = 5 * 60_000;
 /** A route with nothing left to play is started again after this long even with no code changed. */
 export const IDLE_RETRY_MS = 10 * 60_000;
 /** The starts in a row that end `put-off` with no leg done before the supervisor waits for changed code. */
 export const PUT_OFF_TRIES = 3;
+/** How often a client that still does not start is said again: it may stay down for hours. */
+export const SAY_AGAIN_MS = 10 * 60_000;
 const POLL_MS = 1_000;
 /** How long a route has to end by itself once its client is in trouble: one that logged out is printing its RESULT. */
 export const END_WAIT_MS = 3_000;
@@ -104,6 +113,9 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
     };
     const ensureClient = async () => {
         let said = false;
+        let saidAt: number | null = null;
+        /** Logins refused in a row. */
+        let refused = 0;
         for (let tries = 0; !d.stopped(); tries++) {
             const why = await clientTrouble();
             if (!why) return;
@@ -114,7 +126,7 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
                 await pause(5 * poll);
                 continue;
             }
-            await pause(backoff(tries));
+            await pause(refused > 0 ? backoff(refused) : Math.min(backoff(tries), LINE_DOWN_WAIT_MS));
             if (d.stopped()) return;
             d.log(`starting a client: ${why}`);
             try {
@@ -122,10 +134,12 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
                 d.log('client connected');
                 return;
             } catch (e) {
+                refused = e instanceof LoginRefused ? refused + 1 : 0;
                 const line = `the client does not start (try ${tries + 1}): ${e instanceof Error ? e.message : String(e)}`;
-                // said once, and again every tenth try: it may stay down for hours
-                if (tries % 10 === 0) d.ping(line);
-                else d.log(line);
+                if (saidAt === null || d.now() - saidAt >= SAY_AGAIN_MS) {
+                    saidAt = d.now();
+                    d.ping(line);
+                } else d.log(line);
             }
         }
     };

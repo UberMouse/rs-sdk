@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
+    LINE_DOWN_WAIT_MS,
+    LoginRefused,
     END_WAIT_MS,
     type BotStatus,
     IDLE_RETRY_MS,
@@ -92,6 +94,21 @@ async function run(s: Script) {
 
 const MIN = 60_000;
 
+/** When each login was tried, the line back or the server saying yes at `back`. */
+const triesUntil = async (back: number, error: () => Error) => {
+    const tries: number[] = [];
+    await run({
+        runs: [{ ms: 0, end: end('complete') }],
+        status: (_, w) => ({ ...FINE, inGame: w.clients > 0 }),
+        startClient: now => {
+            tries.push(now);
+            if (now < back) throw error();
+        },
+    });
+    return tries;
+};
+const gaps = (at: number[]) => at.slice(1).map((t, i) => t - at[i]!);
+
 describe('supervise', () => {
     test('a complete route ends it, as does its own --until', async () => {
         expect(await run({ runs: [{ ms: 5000, end: end('complete') }] })).toMatchObject({
@@ -157,7 +174,7 @@ describe('supervise', () => {
         expect(silent.clients).toEqual([]);
     });
 
-    test('a client that does not connect is tried again, said once in ten', async () => {
+    test('a client that does not connect is tried again, said once in SAY_AGAIN_MS', async () => {
         const back = 5 * MIN;
         const r = await run({
             runs: [{ ms: 0, end: end('complete') }],
@@ -169,6 +186,17 @@ describe('supervise', () => {
         expect(r.how).toBe('complete');
         expect(r.clients[0]! - back).toBeLessThanOrEqual(BACKOFF_MS.at(-1)!);
         expect(r.pings.filter(p => p.includes('does not start'))).toHaveLength(1);
+    });
+
+    test('while the line is down a login is tried at most LINE_DOWN_WAIT_MS apart', async () => {
+        const tries = await triesUntil(2 * MIN, () => new Error('connection refused'));
+        expect(Math.max(...gaps(tries))).toBe(LINE_DOWN_WAIT_MS);
+        expect(tries.at(-1)! - 2 * MIN).toBeLessThanOrEqual(LINE_DOWN_WAIT_MS);
+    });
+
+    test('a server that refuses the login is backed off from, to the longest wait', async () => {
+        const tries = await triesUntil(5 * MIN, () => new LoginRefused('already logged in'));
+        expect(gaps(tries).slice(0, 5)).toEqual([...BACKOFF_MS.slice(1), BACKOFF_MS.at(-1)!]);
     });
 
     test('another controller is waited for, never pushed off', async () => {
