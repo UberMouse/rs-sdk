@@ -21,6 +21,7 @@ import {
     deathGuard,
     findFood,
     guardLabel,
+    type GuardRun,
     GUARDS,
     inDanger,
     inFight,
@@ -30,6 +31,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
+import { PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
 import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
@@ -556,9 +558,16 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         });
         protection = settleProtection(
             driver.state(),
-            paramGuards.some(g => g.name === 'prayer-flick'),
+            paramGuards.some(g => g.name === PRAYER_FLICK),
         );
-        const active = [...settleGuards, ...protection.guards.map(wrap)];
+        const { left: ours } = protection;
+        // The run's own flick stands back for the protection's: two of them would click the same prayer.
+        const own = [...shared, ...paramGuards].map(g =>
+            g.name === PRAYER_FLICK
+                ? { ...g, when: (s: BotWorldState, run: GuardRun) => ours(s).length === 0 && g.when(s, run) }
+                : g,
+        );
+        const active = [...own, ...protection.guards].map(wrap);
         try {
             for (;;) {
                 const left = SETTLE_TICKS - (driver.state().tick - from);
@@ -789,8 +798,6 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         },
     });
     const guards = enabled.map(wrap);
-    /** The settle runs under the shared guards and the params' own (a prayer flick must go on in the fight it waits out), sharing their per-guard state by name. */
-    const settleGuards = [...shared, ...paramGuards].map(wrap);
 
     let signature = progressSignature(initial);
     let lastProgressAt = now();

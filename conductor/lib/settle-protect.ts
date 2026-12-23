@@ -40,16 +40,17 @@ export interface SettleProtection {
 }
 
 /**
- * The protection of one wait that starts in `start`. None when any prayer is on there or the run flicks its own
- * (`flicks`): those belong to the task or its plan, and a flick of ours beside another prayer would drain.
+ * The protection of one wait that starts in `start`. None when any prayer is on there: it belongs to the task or its
+ * plan, and a flick of ours beside another prayer would drain. A run that flicks its own (`flicks`) with none on (it ended
+ * on the way to its fight) is protected like any other; a click of its own may still be landing then.
  */
 export function settleProtection(start: BotWorldState, flicks: boolean): SettleProtection {
     const key = {};
     const ours = new Set<number>();
-    let sentAt = -Infinity;
+    let sentAt = flicks ? start.tick : -Infinity;
     let unseen = 0;
     const left = (s: BotWorldState) => [...ours].filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!);
-    if (flicks || prayersOn(start).length > 0) return { guards: [], *off() {}, left };
+    if (prayersOn(start).length > 0) return { guards: [], *off() {}, left };
 
     const due = (s: BotWorldState): number | null => {
         if (left(s).length > 0) unseen = 0;
