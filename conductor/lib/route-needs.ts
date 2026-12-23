@@ -379,11 +379,13 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     // no telling what is banked: the leg finds out
     if (!names.length || v.bank('Coins') === undefined) return null;
     const has = (item: ItemSpec) => v.held(item) + (v.bank(item) ?? 0) > 0;
+    // Asked as at the plan's start: a route's view knows no phase, and throws on `runs('fetch')` (ranged-prep).
+    const atStart = { ...v, runs: () => 0, lastDone: () => false, lastFailed: () => false };
     const before: { phases: PlanDef['phases']; until: string }[] = [];
     for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
         const def = from.plan(spec);
         const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
-        const needs = def.needsUnless?.(v) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
+        const needs = def.needsUnless?.(atStart) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
         for (const n of [...kit, ...needs]) {
             if (n.optional || has(n.item)) continue;
             const item = names.find(i => pattern(n.item).test(i));
