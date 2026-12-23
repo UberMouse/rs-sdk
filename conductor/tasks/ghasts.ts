@@ -32,7 +32,7 @@ import { type GroundWatch, newGroundWatch } from './combat/params';
 
 const SICKLE_ID = 2963; // silver_sickle_blessed
 const POUCH_EMPTY_ID = 2957;
-const POUCH_ID = 2958;
+export const POUCH_ID = 2958;
 const GHAST_INVISIBLE_ID = 1052;
 const GHAST_VISIBLE_ID = 1053;
 /** Items one Fill takes. */

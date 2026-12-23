@@ -66,6 +66,22 @@ describe('trips', () => {
         expect(spans([...bank(3000), ...run(3000, 3100), ...chat, ...cast])).toEqual([]);
     });
 
+    test('a teleport cast at a bank starts the trip there, not at the errand before', () => {
+        const cast = stay(3100, 3, { run: 's', task: 'teleport' });
+        const steps = [
+            ...bank(3000),
+            ...run(3000, 3100),
+            ...bank(3100),
+            ...cast,
+            ...run(3400, 3500, { run: 's' }),
+            ...bank(3500, { run: 's' }),
+        ];
+        expect(spans(steps, 40)).toEqual([
+            [3000, 3100, 50],
+            [3100, 3500, 50],
+        ]);
+    });
+
     test('work on the move is no trip', () => {
         expect(spans([...bank(3000), ...run(3000, 3200, { busy: true }), ...bank(3200)])).toEqual([]);
     });
