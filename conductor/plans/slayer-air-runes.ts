@@ -19,6 +19,7 @@ export default stockPlan(
             stock: AIR_STOCK,
             price: 30,
             stackable: true,
+            asCoinsReach: true,
         },
     ],
     place('bank:varrock-east-bank').area(3),

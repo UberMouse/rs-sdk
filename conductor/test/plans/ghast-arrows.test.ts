@@ -41,7 +41,9 @@ describe('ghast-arrows, from the account ranged-prep left', () => {
         expect(typeof buy.params === 'function' ? buy.params(v) : buy.params).toMatchObject({
             npc: 'Lowe',
             at: { x: 3232, z: 3423 },
-            buy: [{ item: IRON, count: SHORT, minCount: 0 }],
+            buy: [{ item: IRON, count: SHORT, minCount: 1 }],
+            // what is there will do: an empty shelf is not waited at
+            patience: 0,
         });
     });
 
