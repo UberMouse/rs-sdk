@@ -1,10 +1,17 @@
 // The goutweed-potions plan's choice of leg from what the bank, the pack and the position hold.
 import { describe, expect, test } from 'bun:test';
-import type { PlanView } from '../../lib/plan';
-import type { EndedRun, TaskResult } from '../../lib/task';
+import { z } from 'zod/v4';
+import type { ActionResult, BotAction, BotWorldState } from '../../../sdk/types';
+import { TimelineDriver } from '../../core/drivers/timeline';
+import { ticks } from '../../core/op';
+import type { Phase, PlanDef, PlanView } from '../../lib/plan';
+import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
+import { shopLayouts } from '../../lib/shop-stock';
 import { xpForLevel } from '../../lib/xp';
 import plan, { midTrip, xpInHand } from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
+import { simulatePlan } from '../simulate';
+import { type World, world } from '../world';
 
 const HOME = { x: 2945, z: 3368 };
 const DRAGON_ROOM = { x: 2906, z: 9803 };
@@ -957,5 +964,218 @@ describe('goutweed-potions: Snape grass others take', () => {
         expect(next(view({ at: GUILD, held, worn: [APRON], bank: leaves, last }))).toBe('apron-off');
         const on = view({ worn: [APRON], bank: { [body]: 1 } });
         expect(next(on)).toBe('rearm-kit');
+    });
+});
+
+/** The shop of that name in the game's configs, open with its whole stock, which tells how fast a line comes back. */
+function shelf(w: World, name: string, lines: Record<number, { name: string; count: number; buyPrice: number }>) {
+    const layout = shopLayouts().find(l => l.name === name)!;
+    const stock = layout.stock.map(({ id, count }) => ({ id, count, name: `obj ${id}`, buyPrice: 1, ...lines[id] }));
+    return w.shop(stock, {}, [...layout.titles.keys()][0]);
+}
+
+/** What Aemad's visit meets: a bare shelf, a quote over the plan's limit, or no Aemad in view. */
+type Visit = 'bare' | 'dear' | 'absent';
+
+/**
+ * The bank, the casts and the two shops of a Vial trip as a small world: the shop visits run the real shop task, the
+ * other phases are stand-ins that move the bot and its items. Jatix has nothing left.
+ */
+class VialWorld extends TimelineDriver {
+    private tick = 1;
+    private at = HOME;
+    private readonly pack: Record<string, number> = {};
+    private readonly stored: Record<string, number> = {
+        ...SUPPLIES,
+        Coins: 66_000,
+        'Ranarr weed': 9,
+        'Snape grass': 10,
+        'Pestle and mortar': 1,
+        'Dusty key': 1,
+        Swordfish: 300,
+    };
+    private bankOpen = false;
+    private trading: string | undefined;
+    private shown: BotWorldState | undefined;
+    /** A teleport pays XP, which the plan's rails take for progress. */
+    private magicXp = 0;
+    private readonly ids: string[] = [];
+    readonly ran: string[] = [];
+
+    constructor(private readonly aemad: Visit) {
+        super([world().build()]);
+    }
+
+    private idOf(name: string): number {
+        const at = this.ids.indexOf(name);
+        return 40_000 + (at < 0 ? this.ids.push(name) - 1 : at);
+    }
+
+    override state(): BotWorldState {
+        // the parent asks before this one's fields are there
+        if (!this.pack) return super.state();
+        if (this.shown?.tick === this.tick) return this.shown;
+        let w = world().tick(this.tick).player({ at: this.at }).quests({ elena: 'done' });
+        for (const skill of ['Slayer', 'Crafting', 'Defence', 'Hitpoints']) w = w.skill(skill, 99, 0);
+        w = w.skill('Magic', 99, this.magicXp);
+        w = w.skill('Prayer', 43, xpForLevel(43)).skill('Herblore', 70, xpForLevel(70));
+        for (const [name, count] of Object.entries(this.pack)) w = w.inv(name, count, { id: this.idOf(name) });
+        w = w.equipment({ name: 'Staff of air', id: this.idOf('Staff of air') });
+        for (const [index, npc] of ['Aemad', 'Jatix'].entries())
+            if (npc !== 'Aemad' || this.aemad !== 'absent')
+                w = w.npc(npc, this.at.x, this.at.z + 1, { index: index + 1, options: ['Talk-to', 'Trade'] });
+        const vials = this.aemad === 'dear' ? 500 : 0;
+        if (this.trading === 'Aemad')
+            w = shelf(w, 'adventurershop', { 227: { name: 'Vial of water', count: vials, buyPrice: 16 } });
+        if (this.trading === 'Jatix')
+            w = shelf(w, 'herbloreshop', {
+                221: { name: 'Eye of newt', count: 0, buyPrice: 3 },
+                229: { name: 'Vial', count: 0, buyPrice: 2 },
+            });
+        if (this.bankOpen)
+            w = w.bank(Object.entries(this.stored).map(([name, count]) => ({ name, count, id: this.idOf(name) })));
+        return (this.shown = w.build());
+    }
+
+    override async nextTick(): Promise<BotWorldState> {
+        this.tick++;
+        return this.state();
+    }
+
+    override async send(action: BotAction): Promise<ActionResult> {
+        if (action.type === 'interactNpc') this.trading = action.npcIndex === 1 ? 'Aemad' : 'Jatix';
+        else if (action.type === 'closeShop' || action.type === 'closeModal') this.trading = undefined;
+        this.shown = undefined;
+        return { success: true, message: 'ok' };
+    }
+
+    private move(item: string, n: number, from: Record<string, number>, to: Record<string, number>): void {
+        const moved = Math.min(n, from[item] ?? 0);
+        if (moved <= 0) return;
+        to[item] = (to[item] ?? 0) + moved;
+        from[item]! -= moved;
+        if (!from[item]) delete from[item];
+    }
+
+    private act(name: string, p: Record<string, unknown>): void {
+        if (name === 'to-ardougne' || name === 'from-west') {
+            const casts = name === 'to-ardougne' ? 2 : 1;
+            for (const rune of ['Law rune', 'Water rune']) this.move(rune, casts, this.pack, {});
+            this.magicXp += 1525;
+            this.at = name === 'to-ardougne' ? { x: 2614, z: 3293 } : HOME;
+            return;
+        }
+        const { depositAllExcept: kept = [], withdraw = [] } = p as {
+            depositAllExcept?: string[];
+            withdraw?: { item: string; count: number }[];
+        };
+        this.at = HOME;
+        for (const [item, n] of Object.entries(this.pack))
+            if (!kept.includes(item)) this.move(item, n, this.pack, this.stored);
+        for (const { item, count } of withdraw) this.move(item, count - (this.pack[item] ?? 0), this.stored, this.pack);
+        this.bankOpen = true;
+    }
+
+    /** A shop phase without its walk, any other with a stand-in for its task given the params the real one would get. */
+    standIn(p: Phase): Phase {
+        const params = (v: PlanView) => p.task.params.parse(typeof p.params === 'function' ? p.params(v) : p.params);
+        if (p.name === 'aemad' || p.name === 'buy') {
+            const real = p.params as (v: PlanView) => Record<string, unknown>;
+            return {
+                ...p,
+                params: (v: PlanView) => {
+                    this.ran.push(p.name);
+                    return { ...real(v), at: undefined };
+                },
+            } as Phase;
+        }
+        const task = defineTask({
+            name: p.task.name,
+            description: 'a stand-in',
+            params: z.any(),
+            steps: [
+                {
+                    name: 'act',
+                    when: () => true,
+                    run: function* (this: VialWorld, ctx: { params: unknown }) {
+                        yield* ticks(1);
+                        this.ran.push(p.name);
+                        this.act(p.name, ctx.params as Record<string, unknown>);
+                        yield* ticks(1);
+                        this.bankOpen = false;
+                        yield* ticks(1);
+                        return { done: p.name };
+                    }.bind(this),
+                },
+            ],
+        });
+        return { ...p, task, params, carry: undefined, obtains: undefined, keeps: undefined } as Phase;
+    }
+}
+
+/** The whole plan on a VialWorld, until it ends by itself. */
+async function playVials(aemad: Visit) {
+    const w = new VialWorld(aemad);
+    const def: PlanDef = { ...plan, requires: undefined, phases: plan.phases.map(p => w.standIn(p)) };
+    const { result } = await simulatePlan(def, { driver: w, waitsOut: true });
+    return { ran: w.ran, result };
+}
+const aemadVisits = (ran: string[]) => ran.filter(n => n === 'aemad').length;
+
+describe('goutweed-potions: a shelf of Aemad that sells no Vials', () => {
+    for (const [aemad, what] of [
+        ['bare', 'sold out'],
+        ['dear', 'dearer than the limit'],
+    ] as const)
+        test(`${what}: one visit, then Jatix, and the route hears of both shelves`, async () => {
+            const { ran, result } = await playVials(aemad);
+            expect(ran.slice(0, 7)).toEqual([
+                'stash',
+                'ardougne-kit',
+                'to-ardougne',
+                'aemad',
+                'from-west',
+                'vial-kit',
+                'buy',
+            ]);
+            expect(aemadVisits(ran)).toBe(1);
+            expect(result.soldOut?.map(l => `${l.item} at ${l.shop}`)).toEqual([
+                'Vial of water at Aemad',
+                'Eye of newt at Jatix',
+                'Vial at Jatix',
+            ]);
+        });
+
+    test('a visit that never reaches the counter keeps its three tries', async () => {
+        const { ran } = await playVials('absent');
+        expect(aemadVisits(ran)).toBe(3);
+        expect(ran).toContain('buy');
+    });
+
+    test('a visit that bought some counts nothing, however short the shelf', () => {
+        const aemadCounts = plan.phases.find(p => p.name === 'aemad')!.counts!;
+        const lack = { shop: 'Aemad', item: 'Vial of water', short: 9, each: 30 };
+        const after = (status: string, got: number, soldOut: object[]) =>
+            aemadCounts(
+                {
+                    status,
+                    inventoryDelta: got ? { 'Vial of water': got } : {},
+                    diagnostics: { soldOut },
+                } as unknown as TaskResult,
+                view(),
+            );
+        expect(after('done', 15, [lack])).toEqual([]);
+        expect(after('failed', 15, [lack])).toEqual([]);
+        expect(after('failed', 0, [lack])).toEqual(['aemad-bare']);
+        expect(after('failed', 0, [])).toEqual(['no-aemad']);
+    });
+
+    test('after one bare visit no walk back to him, and the gnome grocers are still gone to', () => {
+        const counted = { 'aemad-bare': 1 };
+        const west = { at: { x: 2662, z: 3305 }, held: { 'Law rune': 2, 'Water rune': 2, Coins: 5000 } };
+        const short = { Harralander: 25, 'Vial of water': 0, 'Pestle and mortar': 1 };
+        expect(next(view({ ...west, bank: short, counted, last: { phase: 'ardougne-bank' } }))).toBe('to-gnomes');
+        expect(next(view({ ...west, bank: short, counted, last: { phase: 'to-ardougne' } }))).not.toBe('aemad');
+        expect(next(view({ bank: short, counted }))).toBe('ardougne-kit');
     });
 });
