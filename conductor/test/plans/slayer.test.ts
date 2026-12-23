@@ -3941,6 +3941,36 @@ describe('a task over among monsters that respawn: the bot leaves, it does not f
         expect(chosen(chaeldar, island)).toBe('leave-cast');
     });
 
+    test('the block begun with 20 Law runes goes on when they reach 0: it walks, and neither stops nor tries a cast', () => {
+        const others = RUNES.filter(([item]) => item !== 'Law rune');
+        const banked = { bankRunes: true, bankItems: { 'Law rune': 0 }, bankFish: 40, bankCoins: 100_000 };
+        const laws = (n: number, o: Opts) =>
+            view({ ...banked, ...o, pack: ['Coins', ...others, ...(n ? [['Law rune', n] as [string, number]] : [])] });
+        const HELD = { task: 'Hellhounds', combat: 126, fish: 24, worn: ['Dramen staff'] };
+        const places: Opts[] = [
+            DOGS,
+            { ...DOGS, fighting: undefined },
+            { ...DOGS, fighting: 'Fire giant', fish: 1 },
+            { task: null, combat: 124, at: [2772, 3228] },
+            { task: null, combat: 124, at: [2861, 9775], fighting: 'Black Demon', last: DOGS.last },
+            { ...HELD, at: [3000, 3208] },
+            { ...HELD, at: [3094, 3492] },
+            { ...HELD, at: [2859, 9845] },
+            { ...HELD, task: null, at: [3000, 3208] },
+        ];
+        const casts = new Set(chaeldar.phases.filter(p => p.task.name === 'teleport').map(p => p.name));
+        for (const o of places) {
+            const v = laws(0, o);
+            const name = chosen(chaeldar, v);
+            expect([o.at, name]).toEqual([o.at, expect.any(String)]);
+            expect([o.at, casts.has(name!)]).toEqual([o.at, false]);
+            expect(Object.values(chaeldar.requires ?? {}).every(holds => holds(v))).toBe(true);
+            expect(Object.values(chaeldar.deadEnds ?? {}).some(holds => holds(v))).toBe(false);
+        }
+        expect(chosen(chaeldar, laws(20, DOGS))).toBe('leave-cast');
+        expect(chosen(chaeldar, laws(0, DOGS))).toBe('leave-ladder');
+    });
+
     test('on a surface spot the cast is taken only under attack (the walk casts for itself)', () => {
         const hill = {
             task: null,

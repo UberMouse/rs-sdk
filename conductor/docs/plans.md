@@ -840,7 +840,7 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
   under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks.
   With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
   bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
-  A leg passed at a dead end, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a whole process did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
+  A leg passed at a dead end, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a process an hour later did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.
 
