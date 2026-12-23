@@ -31,12 +31,12 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { deathsPath, dropDeaths } from '../lib/deaths';
+import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, routeOutput, type Run, supervise } from '../lib/supervise';
+import { type BotStatus, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
@@ -44,7 +44,10 @@ import { logOutBot } from './lib/logout';
 const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
 const { values: flags, positionals } = parseCli({ route: { type: 'string' }, hang: { type: 'string' } }, usage);
-const [bot, ...more] = positionals;
+const [bot, ...given] = positionals;
+const { more, ...first } = withoutLooked(given);
+/** `--looked`, until the first start has seen to it. */
+let { looked } = first;
 const hang = Number(flags.hang ?? 20);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
@@ -74,8 +77,12 @@ function startRun(): Run {
     if (existsSync(reloadFile(bot!))) {
         rmSync(reloadFile(bot!), { force: true });
         // whoever asked for it has seen to the gear
-        dropDeaths(deathsPath(bot!));
+        markLooked(deathsPath(bot!));
     }
+    // here, where the bot is free: a route that still ran would write its own deaths over it
+    if (looked) markLooked(deathsPath(bot!));
+    // for the first start alone: a route started again after a death has not been looked at
+    looked = false;
     const args = ['conductor/run-task.ts', bot!, '--route', flags.route!, '--go-on', ...more];
     // a session of its own: a Ctrl-C at the supervisor reaches the route through `stop` alone
     const child: ChildProcess = spawn(process.execPath, args, {
