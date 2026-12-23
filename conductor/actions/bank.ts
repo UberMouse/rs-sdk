@@ -286,7 +286,7 @@ export interface TransferOptions {
     /** Close the bank behind the last packet, in the same tick; the result is then confirmed with it shut. */
     close?: boolean;
     /**
-     * With `close`: actions that shut the bank themselves (a walk click, an equip of a held item), sent behind the
+     * With `close`: actions of which the first shuts the bank at once (a walk click, not a close), sent behind the
      * last packet in place of the close, so they land in the same tick. None, or every one refused by the client,
      * and the close is sent as usual. Asked again for each send that closes, with the state it goes on.
      */
