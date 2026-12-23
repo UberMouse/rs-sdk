@@ -196,6 +196,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // the Guild's shelf held every Nature rune
                         'guild-natures',
                         'magic-smithing-rest',
+                        'smithing-furnace',
                         // part 2's magic leg again, only when it was put off for want of runes
                         'magic-kit-late',
                         'magic-to-66',

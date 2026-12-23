@@ -18,6 +18,7 @@ import { OPENING_COINS } from '../plans/knight-coins-opening';
 import { STARTER_ARROWS } from '../plans/ranged-prep';
 import {
     AXE_COAL,
+    barsShort,
     GUILD_LAWS,
     MELEE_WEAPON,
     EARLY_NATURES,
@@ -244,6 +245,43 @@ function putOffLedger(): typeof LEDGER {
     };
 }
 
+/**
+ * A Guild shelf that holds only `shelf` Nature runes at part 6, its Law runes at every visit from then on as dear (300 of
+ * them come back between two at most: priced as if none did). The Natures go on ore first, the platebodies are alched with
+ * what is over, and part 9 buys the rest at an emptied shelf's price with what coins are left.
+ */
+function shortShelfLedger(shelf: number): typeof LEDGER {
+    const run = 'model: the store price curve';
+    const gone = 1_000 - shelf;
+    const dear = (rune: Rune, count: number) =>
+        Array.from({ length: count }, (_, n) => runePrice(BASE[rune], gone + n)).reduce((a, b) => a + b, 0);
+    const natures = Math.min(shelf, GUILD_NATURES - EARLY_NATURES);
+    const held = EARLY_NATURES + natures;
+    const bars = barsShort(atPart6);
+    const casts = Math.min(held, bars);
+    const alchs = Math.min(held - casts, bars / 5);
+    return {
+        ...LEDGER,
+        'guild-runes': {
+            flow: {
+                'Nature rune': natures,
+                'Law rune': LAW_VISITS[1]!,
+                Coins: -dear('Nature rune', natures) - dear('Law rune', LAW_VISITS[1]!) - GUILD_ELEMENTALS,
+            },
+            run,
+        },
+        'magic-smithing-99': { flow: { 'Nature rune': -casts - alchs, Coins: alchs * 336 }, run: 'model' },
+        'slayer-supplies': {
+            flow: { 'Law rune': LAW_VISITS[2]!, Coins: -dear('Law rune', LAW_VISITS[2]!) - BLOCK_ELEMENTALS - 600 },
+            run,
+        },
+        'rc-runes': {
+            ...LEDGER['rc-runes']!,
+            flow: { Coins: -dear('Law rune', LAW_VISITS[3]!) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
+        },
+    };
+}
+
 function walk(legs: readonly Leg[] = route.legs, ledger = LEDGER) {
     const held = Object.fromEntries(Object.keys(SURPLUS).map(k => [k, 0])) as Record<Stock, number>;
     const short: string[] = [];
@@ -324,6 +362,10 @@ function goOnOrder(blocked: Leg, coins?: number): Leg[] {
     }
 }
 
+/** The coins the route has at `leg` when part 6's shelf held `shelf` Natures. */
+const coinsBefore = (leg: string, shelf: number) =>
+    walk(route.legs.slice(0, route.legs.indexOf(at(leg))), shortShelfLedger(shelf)).held.Coins;
+
 const plenty = () => 1e6;
 /** The gates of `l` and its plan that fail for a level under 99 in a skill not in `trained`, all else being there. */
 function lacksLevels(l: Leg, trained: ReadonlySet<string>): string[] {
@@ -402,6 +444,7 @@ const GAINED: Record<string, string> = {
     'entrana-glass': 'Crafting',
     'ranged-dragons': 'Ranged',
     'magic-smithing-rest': 'Magic Smithing',
+    'smithing-furnace': 'Smithing Mining',
     'mining-99': 'Mining',
 };
 
@@ -422,7 +465,7 @@ const FEW_PLAY = new Set(
         'Slayer to 99 is one block, and what it wears, casts and carries comes before it':
             'slayer-air-runes slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
         'the end of the route: few are left':
-            'ranged-dragons bone-yard-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures',
+            'ranged-dragons bone-yard-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
     }).flatMap(names => names.split(' ')),
 );
 
@@ -444,6 +487,17 @@ describe('the Iron Man route ledger', () => {
     test('no stock runs out with all of Herblore put off to part 9', () =>
         expect(walk(route.legs, putOffLedger()).short).toEqual([]));
 
+    // with the platebodies not alched: 71,494 coins at death-plateau from a bare shelf, 43,414 from a half-full one
+    test('a short Guild shelf at part 6 leaves the coins of every leg up to rc-runes, which steals its own', () => {
+        expect([0, 500].map(shelf => coinsBefore('death-plateau', shelf))).toEqual([71_494, 43_414]);
+        for (let shelf = 0; shelf <= 700; shelf += 50) {
+            expect(coinsBefore('death-plateau', shelf)).toBeGreaterThan(5_000);
+            expect(coinsBefore('slayer-supplies', shelf)).toBeGreaterThan(5_000);
+            // Slayer buys with what there is, and rc-coins comes before the runes
+            const short = walk(route.legs, shortShelfLedger(shelf)).short.map(l => l.split(':')[0]!);
+            expect(short.filter(l => !['slayer-supplies', 'slayer-99', 'rc-runes'].includes(l))).toEqual([]);
+        }
+    });
     test('no stock runs out on any order --go-on plays with one leg put off', () => {
         const short = route.legs
             .filter(l => l.skip === undefined)

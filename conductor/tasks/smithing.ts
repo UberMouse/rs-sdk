@@ -22,6 +22,7 @@ import {
     barOnlyRefusal,
 } from '../actions/smith';
 import { drop } from '../actions/drop';
+import { useEachOnLoc } from '../actions/use';
 import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
 import { AreaSchema, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
@@ -183,6 +184,12 @@ const Params = z.object({
         .describe(
             '`smith` mode only: how many products one click of the anvil makes (its Make 1, 5 and 10 buttons). More saves the interface round trip of every product (about 10 ticks each alone, 5 in a batch); when the bars cover fewer than that, the largest button they cover is used and the rest go one at a time.',
         ),
+    feed: z
+        .enum(['menu', 'ore'])
+        .default('menu')
+        .describe(
+            '`smelt` mode only: how the furnace is fed. `menu` takes its Smelt menu for every bar. `ore` uses each ore on it, 4 ticks an ore and no menu; iron only, with no Coal held (2 Coal would make it steel).',
+        ),
     onDone: z
         .enum(['keep', 'drop'])
         .default('keep')
@@ -239,6 +246,18 @@ function lookupProduct(name: string): (Product & { name: SmithingProduct }) | un
 }
 
 const smithingLevel = (state: BotWorldState) => findSkill(state, 'Smithing')?.baseLevel ?? 0;
+
+/** Every ore held used on the furnace; ok once none is left, whether or not bars came out (iron fails half the time). */
+function* smeltEach(ctx: Ctx, furnace: NearbyLoc, recipe: { ore: string; bar: string }): Op<SmeltResult> {
+    const s = ctx.state();
+    const item = s.inventory.find(i => exactName(recipe.ore).test(i.name));
+    if (!item) return { ok: false, reason: 'no-ore', message: `No ${recipe.ore} in inventory` };
+    const before = findSkill(s, 'Smithing')?.experience ?? 0;
+    const r = yield* useEachOnLoc(ctx, item.id, furnace);
+    if (!r.ok) return r;
+    const xpGained = (findSkill(ctx.state(), 'Smithing')?.experience ?? 0) - before;
+    return { ok: true, xpGained, product: recipe.bar, message: `Used every ${recipe.ore}` };
+}
 
 /**
  * As sdk.findNearbyLoc: the shortest-named match, a reachable one first; with `reachableOnly`, none when
@@ -315,6 +334,8 @@ export default defineTask({
         if (mode === 'smelt') {
             if (ctx.params.onDone === 'drop') return `onDone 'drop' only applies to mode 'smith'`;
             const r = SMELT[bar];
+            if (ctx.params.feed === 'ore' && (bar !== 'iron' || countOf(s, 'Coal') > 0))
+                return `feed 'ore' smelts iron only, with no Coal held`;
             if (level < r.level) return `${r.bar} needs smithing ${r.level}, bot has ${level}`;
             if (smeltableBars(s, bar) < 1) {
                 const extra = r.extra ? ` and ${r.extra.count} ${r.extra.item}` : '';
@@ -389,7 +410,9 @@ export default defineTask({
                 // A failed walk counts as a failed smelt, as it did when bot.useItemOnLoc walked.
                 const r: SmeltResult = walkFailed
                     ? { ok: false, reason: 'cant-reach', message: `Cannot reach ${furnace.name}: ${walkFailed}` }
-                    : yield* smelt(ctx, furnace, recipe.menuLabel);
+                    : ctx.params.feed === 'ore'
+                      ? yield* smeltEach(ctx, furnace, recipe)
+                      : yield* smelt(ctx, furnace, recipe.menuLabel);
                 if (!r.ok) {
                     if (direct && from) ctx.memory.directFrom = { x: from.worldX, z: from.worldZ };
                     yield* log(`smelt failed: ${r.message}`);
