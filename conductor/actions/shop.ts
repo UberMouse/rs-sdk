@@ -124,7 +124,7 @@ export function* openShop(
             message: target === undefined ? 'No nearby NPC with a Trade option' : `Shopkeeper not found: ${target}`,
         };
     }
-    if (ctx.robbed?.(npc.name)) return { ok: false, reason: 'owner-robbed', message: robbedText(npc.name) };
+    if (ctx.robbed(npc.name)) return { ok: false, reason: 'owner-robbed', message: robbedText(npc.name) };
     const tradeOption = npc.optionsWithIndex.find(o => trade.test(o.text));
     if (!tradeOption) return { ok: false, reason: 'no-trade-option', message: 'No trade option on NPC' };
 

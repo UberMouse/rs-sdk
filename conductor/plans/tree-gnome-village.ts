@@ -71,12 +71,12 @@ export default questSteps(ID, {
     // Start-only: the six Logs go to Montai; a started quest has them or has used them.
     needs: [{ item: 'Logs', count: 6 }],
     needsUnless: begun(ID),
-    fails: { max: 3 },
+    fails: { retry: 3 },
     steps: [
         // Troopers and commanders in the stronghold and on the battlefield attack: whatever hits is fought first.
         defend('defend-commander', 'Khazard commander', /^khazard commander$/i, [2506, 3256, 14]),
         defend('defend-trooper', 'Khazard trooper', /^khazard trooper$/i, [2515, 3235, 40]),
-        down('ladder-down', [2503, 3253, 1, 1], [floor(1), orb.some], { max: 4 }),
+        down('ladder-down', [2503, 3253, 1, 1], [floor(1), orb.some], { retry: 4 }),
         // --- the finish: both orbs to Bolren ---
         talk('finish', BOLREN, [not(done), orbs.some]),
         stage(
@@ -85,7 +85,7 @@ export default questSteps(ID, {
             fight('warlord', 'Khazard warlord', [2457, 3302, 14], [orbs.none, orb.none, safeguard], {
                 p: { food: FOOD, maxLevelGap: 80, stopOnDialog: false },
                 until: orbs.some,
-                max: 4,
+                retryUnhurt: 4,
             }),
             // --- stage 6: the orb to Bolren ---
             talk('give-orb', BOLREN, orb.some, { ch: ['I will find the warlord'] }),
@@ -93,11 +93,11 @@ export default questSteps(ID, {
             stage(
                 [floor(1), orb.none],
                 open('open-chest', 'Closed chest', [2506, 3258, 1, 1], nearLoc(/^closed chest$/i), { skip: 4 }),
-                search('search-chest', 'Open chest', [2506, 3258, 1, 1], nearLoc(/^open chest$/i), { max: 4 }),
+                search('search-chest', 'Open chest', [2506, 3258, 1, 1], nearLoc(/^open chest$/i), { retry: 4 }),
             ),
             stage(
                 [floor(0), orb.none, rubble, not(safeguard)],
-                up('ladder-up', [2503, 3253], inKeep, { max: 4 }),
+                up('ladder-up', [2503, 3253], inKeep, { retry: 4 }),
                 op('wall', 'Crumbled wall', 'Climb-over', [2509, 3251], [not(inKeep), orbs.none], { skip: 4 }),
             ),
             // --- stage 4: the ballista ---

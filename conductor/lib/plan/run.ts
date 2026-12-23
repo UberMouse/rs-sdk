@@ -1,5 +1,6 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
+import { Ran } from '../ran';
 import type { Way } from '../way';
 import type { RunStart } from '../engine';
 import type { BotWorldState } from '../../../sdk/types';
@@ -41,6 +42,8 @@ export interface PhaseRun {
     sinks: Sinks;
     runId: string;
     logFile: string;
+    /** Where the run counts what acted, for a caller that reports it of a killed run too; default the plan's own. */
+    ran?: Ran;
     /** Called once the run has its result (closing its driver and recording). */
     close?(): void | Promise<void>;
 }
@@ -149,6 +152,8 @@ export interface InFlight {
     /** The game tick the phase run started at. */
     startTick: number;
     xpAtStart: Record<string, number>;
+    /** What of it acted so far (TaskResult.ran). */
+    ran: Ran;
     result: TaskResult | null;
 }
 
@@ -219,6 +224,15 @@ export class PlanRun {
      * which may have cast another teleport.
      */
     teleportsLeftOut = 0;
+    /** What acted (TaskResult.ran): the plan's own waits and fallbacks, and its finished phase runs'. */
+    readonly ran = new Ran();
+    private readonly tallied = new Map<string, number>();
+    /** `PlanView.tally`: predicates are read many times on the way to one selection, and count once. */
+    tally(name: string): void {
+        if (this.tallied.get(name) === this.loops) return;
+        this.tallied.set(name, this.loops);
+        this.ran.add(name);
+    }
     /** What the last run of each phase found sold out (PlanResult.soldOut). */
     readonly soldOut = new Map<string, ShelfLack[]>();
     /** What the shop phases bought (PlanResult.bought). */
@@ -257,6 +271,8 @@ export class PlanRun {
             this.emit({ type: 'journal', ...sight });
         });
         this.pace = paceMemory(opts.pace?.kept(), record => opts.pace?.write(record));
+        // those of every plan: one that buys for another reads what it counts by
+        for (const [name, n] of Object.entries(this.pace.keptCounts())) this.counted.set(name, n);
         this.slayerSeen = slayerMemory(change => {
             // The gem only repeats the task there is; anything else said starts or ends one.
             if (change.event !== 'gem') this.pace.clear();

@@ -208,7 +208,7 @@ export function walkBudget(
     opts: WalkOptions,
     what: string,
 ): { maxTicks: number; reserve: number; noTime?: WalkResult } {
-    const left = ctx.stepTicksLeft?.();
+    const left = ctx.stepTicksLeft();
     const reserve = opts.reserveTicks ?? WALK_RESERVE_TICKS;
     const maxTicks = Math.min(opts.maxTicks ?? WALK_MAX_TICKS, left === undefined ? Infinity : left - reserve);
     if (maxTicks > 0) return { maxTicks, reserve };

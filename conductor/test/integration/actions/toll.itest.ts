@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { TOLL_FEE } from '../../../actions/toll';
 import { walkTo } from '../../../actions/walk';
@@ -15,7 +16,12 @@ const BODY_MS = 5 * 60_000;
 
 /** The task engine's dialog guard (clears the guard's "continue" pages, leaves the choice), as an interpreter guard. */
 function dialogGuardOn(sdk: BotSDK): Guard {
-    const run: GuardRun = { state: () => sdk.getState()!, startTick: sdk.getState()!.tick, previousPos: null };
+    const run: GuardRun = {
+        ...OP_ALONE,
+        state: () => sdk.getState()!,
+        startTick: sdk.getState()!.tick,
+        previousPos: null,
+    };
     const episode = dialogGuard.episode();
     return {
         name: 'dialog',

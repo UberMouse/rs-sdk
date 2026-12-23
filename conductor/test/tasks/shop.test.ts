@@ -1417,7 +1417,7 @@ describe('shop: a sold-out line comes back', () => {
             constructor(private readonly unknown: number) {
                 super(bob.series(400), { react: restocking(() => 1) });
             }
-            robbed(owner: string) {
+            override robbed(owner: string) {
                 return owner === 'Bob' && ++this.asked > this.unknown;
             }
         }
@@ -1478,6 +1478,7 @@ describe('shop: a sold-out line comes back', () => {
     test('the run ends once the patience is over, and at once with none', async () => {
         const gone = await run(() => 0);
         expect(gone.result.reason).toContain('buy Bronze pickaxe x1 failed (out-of-stock, got 0)');
+        expect(gone.result.code).toBe('sold-out');
         expect(gone.driver.state().tick).toBeGreaterThan(195);
         expect(gone.driver.state().tick).toBeLessThan(215);
         const none = await run(() => 0, { patience: 0 });

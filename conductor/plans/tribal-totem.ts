@@ -52,7 +52,7 @@ export default questSteps(ID, {
     name: 'tribal-totem',
     description:
         'Tribal Totem: Kangai Mau, ship to Ardougne, RPDT crate label swapped, Cromperty teleport into Handelmort Mansion, KURT door, trapped stairs searched, chest, ship back, Kangai Mau.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab, the totem and its label, and the side of the sea or the mansion floor the bot is on.
     progress: v =>
         [
@@ -62,12 +62,12 @@ export default questSteps(ID, {
             inMansion(v) ? 'mansion' : upstairs(v) ? 'upstairs' : brimhaven(v) ? 'brimhaven' : 'ardougne',
         ].join('|'),
     steps: [
-        talk('finish', KANGAI, [totem, brimhaven, floor(0)], { max: 4 }),
+        talk('finish', KANGAI, [totem, brimhaven, floor(0)], { retry: 4 }),
         gangplank('disembark-brimhaven', 2774, 3234, [onDeck, brimhaven]),
         op('down', '^Stair', 'Climb-down', undefined, [totem, upstairs], { on: [2631, 3322, 1] }),
         go('leave', { x: 2679, z: 3275, level: 0 }, [totem, ...mansionX, posZ.ge(3315)], { tol: 3, p: noFood }),
         talk('sail-home', who('Captain Barnaby', [2679, 3275, 3]), [totem, ardougne, floor(0)], {
-            max: 4,
+            retry: 4,
             ch: ['Yes please'],
             p: { travels: true },
         }),
@@ -92,7 +92,7 @@ export default questSteps(ID, {
             ch: ['So what have you invented', 'Can I be teleported', 'Yes, that sounds good'],
         }),
         talk('employee', who('RPDT employee', [2645, 3274, 4]), [ran('mark').some, ran('employee').none], {
-            max: 4,
+            retry: 4,
             ch: ['when are you going to deliver'],
         }),
         use('mark', { id: LABEL }, 'Crate', undefined, [label, ran('mark').none], { on: [2650, 3271, 0] }),
@@ -108,7 +108,7 @@ export default questSteps(ID, {
         ),
         gangplank('disembark-ardougne', 2683, 3269, [onDeck, ardougne]),
         talk('sail-out', who('Customs officer', [2772, 3228, 3]), [started(ID), brimhaven, floor(0), not(totem)], {
-            max: 4,
+            retry: 4,
             ch: ['Can I journey', 'Search away', '^Ok'],
             p: { travels: true },
         }),

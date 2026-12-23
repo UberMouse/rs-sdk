@@ -988,6 +988,10 @@ export async function runEpilogue(
     }
     const ctx: ActionContext = {
         state: () => driver.state(),
+        // no engine here: its own budget bounds it
+        stepTicksLeft: () => undefined,
+        noteBank: note => driver.noteBank(note),
+        robbed: owner => driver.robbed(owner),
         ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
     };

@@ -132,5 +132,5 @@ test('viewOfSave reads the bank, the levels and the quest tab', () => {
 test("the split timer knows which leg does the rest of each leg's dead ends", () => {
     const inRoute = new Set(route.legs.map(l => l.name));
     expect(route.legs.filter(l => l.deadEnds?.length).map(l => l.name)).toEqual(Object.keys(TAKEN_OVER));
-    expect(Object.values(TAKEN_OVER).filter(l => !inRoute.has(l))).toEqual([]);
+    expect(Object.values(TAKEN_OVER).filter(l => l !== null && !inRoute.has(l))).toEqual([]);
 });

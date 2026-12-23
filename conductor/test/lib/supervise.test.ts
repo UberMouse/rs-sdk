@@ -639,6 +639,19 @@ describe('supervise', () => {
         expect(await waits(process(long, [shop, { leg: 'b', status: 'failed' }]))).toEqual(atOnce);
         expect(await waits(process(long, [shop, { leg: 'b' }]))).toEqual(atOnce);
     });
+    test('a leg looked at once an hour, refused between, makes no login loop', async () => {
+        const failed = [{ leg: 'gnome-errands', status: 'failed' }];
+        for (const look of [MIN, 9 * MIN]) {
+            // the look, then starts that find it refused until the hour is over
+            const hour = [process(look, failed), ...Array(9).fill(process(1000, []))];
+            const hours = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(() => hour);
+            const { clients } = await run({ runs: [...hours, { ms: 0, end: end('complete') }] });
+            const most = (ms: number) =>
+                Math.max(...clients.map(a => clients.filter(t => t >= a && t < a + ms).length));
+            // no more than the starts that wait for changed code make by themselves
+            expect([most(15 * MIN), most(60 * MIN)]).toEqual([2, 6]);
+        }
+    });
     test('reloads and crashes are no tries of a leg: they neither bring the pause closer nor put it off', async () => {
         const done = { ms: 0, end: end('complete') };
         const short = process(MIN, [shop]);

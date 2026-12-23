@@ -67,7 +67,7 @@ export default questSteps(ID, {
     requires: {
         'combat able to kill Alomone (level 13)': v => (v.state.player?.combatLevel ?? 0) >= 20,
     },
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the stages passed (Clivet refused, valves set, armour taken and handed in, cupboard opened).
     flags: {
         clivet: clivetDone,
@@ -114,6 +114,7 @@ export default questSteps(ID, {
                 loot: ['Carnillean armour'],
                 maxLevelGap: 60,
             },
+            retryUnhurt: 3,
             until: hasArmour,
         }),
         // --- the valves are set: the raft to the hideout ---

@@ -3,6 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -254,7 +255,7 @@ export interface Ctx {
 export type Step = (c: Ctx) => Phase[];
 type Steps = readonly (Step | readonly Step[])[];
 
-/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `max` = `{ maxFails: n }`), phase options. */
+/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `retry` = up to n tries, `max` = `{ maxFails: n }`, which the plan lint refuses: with no `onFail` the first failure ends the plan), phase options. */
 export interface O {
     if?: If;
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
@@ -262,6 +263,8 @@ export interface O {
     max?: number;
     /** A failure is tried again at once; the `retry`-th in a row fails the plan. */
     retry?: number;
+    /** As `retry`, but a try that ended low on Hitpoints ends the plan (lib/on-fail.ts): for a fight whose `when` reads no food. */
+    retryUnhurt?: number;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
     until?: Predicate;
@@ -277,26 +280,17 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
-/** The fail options a `skip`, `max`, `retry` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
-function failsOf(f: {
-    skip?: number | true;
-    max?: number;
-    retry?: number;
-    bare?: boolean;
-}): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
-    if ([f.skip, f.max, f.retry].filter(x => x !== undefined).length > 1) throw new Error('one of skip, max and retry');
-    if (f.bare && [f.skip, f.max, f.retry].some(x => x !== undefined))
-        throw new Error('a bare step sets no skip, max or retry');
+/** The fail options a `skip`, `max`, `retry`, `retryUnhurt` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
+function failsOf(
+    f: Pick<O, 'skip' | 'max' | 'retry' | 'retryUnhurt' | 'bare'>,
+): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
+    if ([f.skip, f.max, f.retry, f.retryUnhurt, f.bare || undefined].filter(x => x !== undefined).length > 1)
+        throw new Error('one of skip, max, retry, retryUnhurt and bare');
     if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
-    return f.bare
-        ? {}
-        : f.skip === true
-          ? { onFail: 'continue' }
-          : f.skip !== undefined
-            ? F(f.skip)
-            : f.max !== undefined
-              ? { maxFails: f.max }
-              : undefined;
+    if (f.retryUnhurt !== undefined) return { onFail: retryUnhurt, maxFails: f.retryUnhurt };
+    if (f.max !== undefined) return { maxFails: f.max };
+    if (f.skip !== undefined) return f.skip === true ? { onFail: 'continue' } : F(f.skip);
+    return f.bare ? {} : undefined;
 }
 
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
@@ -336,9 +330,9 @@ export const rep =
 /**
  * A ledger: a stack of `item` in the pack, one dropped per finished step, so the count is the stage and a restart
  * reads it back. `is(n)` is the stage condition, `at(n, ...steps)` a stage with `ask` and `tick` bound to the item.
- * The drop's own options (`tick`) default to `{ maxFails: 4 }`.
+ * The drop's own options (`tick`) default to `{ onFail: 'retry', maxFails: 4 }`.
  */
-export function ledger(item: string, tick: Opts = { maxFails: 4 }) {
+export function ledger(item: string, tick: Opts = { onFail: 'retry', maxFails: 4 }) {
     const count = inv(item);
     const stageAt =
         (n: number, more: Cond[], steps: Steps): Step =>
@@ -443,7 +437,7 @@ export const tick =
         const x = opt(w, o);
         if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
-        const own = x.skip !== undefined || x.max !== undefined;
+        const own = x.skip !== undefined || x.max !== undefined || x.retry !== undefined || x.retryUnhurt !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
         return [
             phase(
@@ -762,8 +756,8 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
-    /** `onFail`/`maxFails` of a step with none: `{ max: 4 }` or `{ skip: 6 }`. */
-    fails?: { skip?: number | true; max?: number };
+    /** `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`. */
+    fails?: { skip?: number | true; max?: number; retry?: number };
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */

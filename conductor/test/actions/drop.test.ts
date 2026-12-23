@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     DROP_ORES_PER_TICK,
@@ -53,7 +54,7 @@ describe('drop', () => {
 
     test("a tick's drops go as one batch", () => {
         const state = axe.inv('Logs', 27).build();
-        const first = drop({ state: () => state }, LOGS).next().value;
+        const first = drop({ ...OP_ALONE, state: () => state }, LOGS).next().value;
         expect(first).toMatchObject({ type: 'send-all' });
         expect(first).toHaveProperty('actions.length', DROPS_PER_TICK);
     });

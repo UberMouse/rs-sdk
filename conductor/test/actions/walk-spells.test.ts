@@ -1,6 +1,7 @@
 // walkTo with a spellbook teleport (actions/teleport.ts TELEPORTS) in the plan, over the world index: a far
 // destination beside Lumbridge's landing, so the cast saves ticks over the run there.
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     MAX_SILENT_CASTS,
@@ -44,7 +45,7 @@ const game = (refuse = false) =>
 
 async function walk(first: BotWorldState, react: ReturnType<typeof game>, opts?: WalkOptions) {
     const driver = new TimelineDriver([first], { react });
-    const ctx = { state: () => driver.state(), pathfinder: straightPaths() };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths() };
     const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: true, ...opts }), { driver });
     if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
     const casts = driver.commands.flatMap(c =>
@@ -65,6 +66,7 @@ async function leaveCasts(
     const start = fight ? first.player({ inCombat: true, lastDamageTick: first.build().tick }) : first;
     const driver = new TimelineDriver([start.build()], { react: game() });
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: straightPaths(),
         walkSpells: { keep },
@@ -129,7 +131,7 @@ describe('walkTo by spell teleport', () => {
 
     test("a plan's spells (ctx.walkSpells) casts for a walk that does not opt in", async () => {
         const driver = new TimelineDriver([equipped.build()], { react: game() });
-        const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkSpells: { keep: {} } };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkSpells: { keep: {} } };
         await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: false }), { driver });
         const casts = driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent');
         expect(casts).toHaveLength(1);
@@ -262,7 +264,7 @@ describe('a teleport that fails, over the walks of one run', () => {
         dest = DEST,
     ) {
         let state = equipped.inv('Law rune', 10).build();
-        const ctx = { state: () => state, pathfinder: straightPaths() };
+        const ctx = { ...OP_ALONE, state: () => state, pathfinder: straightPaths() };
         const casts: number[] = [];
         for (const [n, answer] of answers.entries()) {
             const start = world(state)

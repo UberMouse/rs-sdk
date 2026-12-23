@@ -48,6 +48,8 @@ const READERS: ReadonlySet<string> = new Set([
     'wiki/world/model/items.ts',
     'wiki/world/model/npcs.ts',
     'wiki/world/model/server.ts',
+    'wiki/world/quest-facts/build.ts',
+    'wiki/world/quest-facts/load.ts',
     'wiki/world/render.ts',
     'wiki/world/sources/configs.ts',
     'wiki/world/sources/constants.ts',

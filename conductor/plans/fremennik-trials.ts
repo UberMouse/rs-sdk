@@ -203,7 +203,7 @@ export default questSteps(ID, {
     name: 'fremennik-trials',
     description:
         'The Fremennik Trials: Brundt, then Manni/Olaf/Swensen starts, the maze, Thorvald and Koschei unarmed, Peer (bank, riddle, house), then the Seers kit for the drinking contest, lyre and trading chain.',
-    fails: { max: 4 },
+    fails: { retry: 4 },
     // The quest tab and the trials' milestones and key items; drinking, bucket and jug fiddling cycles do not count.
     flags: {
         maze: mazeDone,
@@ -229,7 +229,7 @@ export default questSteps(ID, {
             { on: [2627, 3675], skip: 8 },
         ),
         // ---- Sigli, then Brundt ----
-        B.when(4, begun(ID), talk('brundt-finish', brundt, { max: 6 })),
+        B.when(4, begun(ID), talk('brundt-finish', brundt, { retry: 6 })),
         B.at(
             5,
             // White wolves in the forest hunt: finish whatever has hold of the bot before the next talk.
@@ -288,7 +288,7 @@ export default questSteps(ID, {
                 { skip: 6 },
             ),
         ),
-        wear('equip-scimitar', ['Rune scimitar'], 'Rune scimitar', { max: 3 }),
+        wear('equip-scimitar', ['Rune scimitar'], 'Rune scimitar', { retry: 3 }),
         B.at(6, ask('sigli-start', sigli, /Take care of the talisman/i, { ch: ['Draugen', '^Yes$'], skip: 6 })),
         B.at(7, tick('tick-sigmund-done', said(/merchanting skills might even match my own/i))),
         // ---- Sigmund's chain, back ----
@@ -319,7 +319,7 @@ export default questSteps(ID, {
             ['Rune axe', 'Knife', 'Tinderbox'],
             [any(B.count.le(2), B.count.ge(19)), lyreAny.some, any('Rune axe', 'Knife', 'Tinderbox')],
             {
-                max: 3,
+                retry: 3,
             },
         ),
         // Second Seers visit: the wheel is upstairs next to the bank; the bank gives the Sigmund / Sigli ledger.
@@ -332,7 +332,7 @@ export default questSteps(ID, {
                 withdraw: [{ item: 'Bones', count: 21 }, ...one('Rune scimitar'), { item: 'Lobster', count: 2 }],
             },
             [B.is(1), any('Golden wool', 'Lyre', 'Enchanted lyre'), floor(0)],
-            { max: 3 },
+            { retry: 3 },
         ),
         use('olaf-altar', 'Raw shark', 'Strange altar', [2626, 3597, 2], ['Lyre', 'Raw shark']),
         mix('olaf-string', 'Golden wool', 'Unstrung lyre', 'Lyre', ['Golden wool', 'Unstrung lyre']),
@@ -375,10 +375,10 @@ export default questSteps(ID, {
             [{ item: 'Keg of beer', count: 1 }],
             [B.is(3), 'Low alcohol keg', '!Keg of beer', '!Strange object', '!Lit strange object', '!Beer'],
         ),
-        op('manni-pipe', 'Pipe', 'Put-inside', [2662, 3674], 'Lit strange object', { max: 3 }),
+        op('manni-pipe', 'Pipe', 'Put-inside', [2662, 3674], 'Lit strange object', { retry: 3 }),
         mix('manni-light', 'Tinderbox', 'Strange object', 'Lit strange object', ['Strange object', 'Tinderbox'], {
             at: [2662, 3674],
-            max: 3,
+            retry: 3,
         }),
         give('manni-workman', 'Council workman', 'Beer', [2655, 3592, 3], ['Beer', 'Low alcohol keg']),
         talk(
@@ -399,7 +399,7 @@ export default questSteps(ID, {
                 ],
             },
             [L.is(0), inv('Coins').none, B.is(0), not(house(0)), not(upstairs), any(peerDone, not(nearPeerDoor))],
-            { max: 3 },
+            { retry: 3 },
         ),
 
         // ---- phase 1b: Peer's riddle and house, empty-handed (the stage is told by what the pack holds) ----
@@ -490,7 +490,7 @@ export default questSteps(ID, {
         // The mural is in the wall between the rooms: only the east room (reached by the trapdoor) can use it.
         use('peer-mural', 'Red disk', 'Abstract mural', [2635, 3664], [east0, disk.some, lid.none], {
             on: [2634, 3663],
-            max: 6,
+            retry: 6,
         }),
         up('peer-east-up', [2636, 3664], [east0, lid.some, seerKey.none], { on: [2636, 3663] }),
         up('peer-up', [2631, 3664], [house(0), v => px(v) <= 2634, seerKey.none, B.is(0)], { on: [2631, 3663] }),

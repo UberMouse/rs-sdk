@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { collisionPaths, withDoorStops } from '../../actions/paths';
 import { DOOR_OPEN_TICKS, WEB_SLASH_ATTEMPTS, type WalkResult, walkTo } from '../../actions/walk';
@@ -67,7 +68,7 @@ function slashAnswers(...answers: Answer[]) {
 
 async function walk(react: (a: BotAction) => Effect | undefined) {
     const driver = new TimelineDriver(webWorld(), { react: walking((a, _s) => react(a), blocked) });
-    const ctx = { state: () => driver.state(), pathfinder: route };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: route };
     const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
     if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
     const result: WalkResult = run.value;
@@ -138,7 +139,7 @@ describe('walkTo: slashable webs', () => {
             [WEB],
         );
         const driver = new TimelineDriver(webWorld(), { react: walking(slashAnswers('blade'), blocked) });
-        const ctx = { state: () => driver.state(), pathfinder: partial };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: partial };
         const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
         if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
         expect(run.value.ok).toBe(false);
@@ -166,9 +167,12 @@ describe('walkTo: slashable webs', () => {
                 .series(1),
             { react: walking(slashAnswers('cut')) },
         );
-        const run = await interpret(walkTo({ state: () => driver.state(), pathfinder: wild }, to.x, to.z, 0), {
-            driver,
-        });
+        const run = await interpret(
+            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: wild }, to.x, to.z, 0),
+            {
+                driver,
+            },
+        );
         if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
         expect(run.value.ok).toBe(false);
         if (run.value.ok) return;
@@ -183,9 +187,12 @@ describe('walkTo: slashable webs', () => {
             world().player({ at: START }).loc('Slashed web', WEB.x, WEB.z, { id: SLASHED_ID, options: [] }).series(1),
             { react: walking(() => undefined, blocked) },
         );
-        const run = await interpret(walkTo({ state: () => driver.state(), pathfinder: route }, DEST.x, DEST.z, 0), {
-            driver,
-        });
+        const run = await interpret(
+            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: route }, DEST.x, DEST.z, 0),
+            {
+                driver,
+            },
+        );
         expect(run.kind === 'returned' && run.value.ok).toBe(true);
         expect(driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []))).not.toContain('Slash Web');
     });

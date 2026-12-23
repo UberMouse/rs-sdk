@@ -191,6 +191,34 @@ describe('pickup: an item on a blocked tile (a spawn on a Table)', () => {
         expect(walks[0]).toBe('walk to (3225, 3202)');
         expect(walks).not.toContain('walk to (3224, 3203)');
     });
+
+    test('the side that works is kept for the next one there, however many go to others', async () => {
+        let walked = 0;
+        const r = await simulate(pickup, {
+            params: PARAMS,
+            react: walking(),
+            pathfinder: fakePaths((from, to) => {
+                walked++;
+                return to.z >= TABLE.z && to.x >= TABLE.x
+                    ? { success: false, waypoints: [], error: 'table' }
+                    : { success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] };
+            }),
+            // on the table 10 ticks of every 40, and the bot's the fifth time
+            timeline: start
+                .player({ at: { x: TABLE.x, z: TABLE.z - 1 } })
+                .series(240, (w, i) =>
+                    i >= 205
+                        ? taken(w)
+                        : i % 40 < 10
+                          ? w.ground('Knife', TABLE.x, TABLE.z, 1, { reachable: false })
+                          : w,
+                ),
+        });
+        expect(r.result.reason).toBe('finish: holding every requested item');
+        expect(logged(r).filter(l => l.startsWith('walk beside'))).toHaveLength(2);
+        expect(r.sends.filter(m => m === TAKE).length).toBeGreaterThanOrEqual(4);
+        expect(walked).toBeLessThan(20);
+    });
 });
 
 describe('pickup: failed pickups', () => {
@@ -261,6 +289,41 @@ describe('pickup: company', () => {
         });
         expect(r.result.reason).toBe('finish: holding every requested item');
         expect(logged(r).filter(l => l.includes('taken by someone else'))).toHaveLength(5);
+    });
+});
+
+/** Another Knife shows every 12 ticks; the bot has the ones shown at `mine`, somebody else the rest. */
+const contested = (mine: number[]) =>
+    spawn.series(400, (_, i) => {
+        const got = mine.filter(m => i >= m + 3).length;
+        const w = inside.tick(i);
+        const mineNow = mine.some(m => i >= m && i < m + 3);
+        const shown = mineNow || i % 12 < 3 ? w.ground('Knife', KNIFE.x, KNIFE.z) : w;
+        return got > 0 ? shown.inv('Knife', got) : shown;
+    });
+
+describe('pickup: maxGapTicks', () => {
+    const params = { area: AREA, items: [{ item: 'Knife', count: 4 }], maxGapTicks: 60 };
+    test('leaves with nothing when nobody lets it have one', async () => {
+        const r = await simulate(pickup, { params, timeline: contested([]) });
+        expect(r.result).toMatchObject({ status: 'done', code: 'slow', inventoryDelta: {} });
+        expect(r.driver.state().tick).toBeGreaterThanOrEqual(60);
+        expect(r.driver.state().tick).toBeLessThan(80);
+    });
+
+    test('each one taken starts the count again, and it leaves with those it has', async () => {
+        const r = await simulate(pickup, { params, timeline: contested([48, 96]) });
+        expect(r.result).toMatchObject({ status: 'done', code: 'slow', inventoryDelta: { Knife: 2 } });
+        expect(r.driver.state().tick).toBeGreaterThanOrEqual(159);
+        expect(r.driver.state().tick).toBeLessThan(180);
+    });
+
+    test('a bare spawn counts like a contested one, and a full count ends as ever', async () => {
+        const bare = await simulate(pickup, { params, timeline: inside.series(200) });
+        expect(bare.result).toMatchObject({ status: 'done', code: 'slow' });
+        const all = await simulate(pickup, { params, timeline: contested([0, 12, 24, 36]) });
+        expect(all.result.reason).toBe('finish: holding every requested item');
+        expect(all.result.code).toBeUndefined();
     });
 });
 

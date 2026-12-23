@@ -102,7 +102,10 @@ describe('every gate row on an object has an outcome', () => {
     });
 
     test('walls are left as the scan placed them, but for the roll a skill check gives some', () => {
-        expect(walls(derived.gates).map(unrolled)).toEqual(walls(placed.gates));
+        // A roll written in gate-list.ts (the locked doors', from their dbrow) is in the placed row and stays as it is.
+        const written = walls(placed.gates).map(g => g.roll !== undefined);
+        expect(written).toContain(true);
+        expect(walls(derived.gates).map((g, i) => (written[i] ? g : unrolled(g)))).toEqual(walls(placed.gates));
     });
 
     test("the Underground Pass railing's lock pick is behind its thieving roll; a failure leaves the player there", () => {

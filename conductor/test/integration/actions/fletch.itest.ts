@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import { fletch } from '../../../actions/fletch';
@@ -25,7 +26,12 @@ const shafts = (sdk: BotSDK) => countItems(sdk.getState()!, SHAFTS);
 
 /** The shared dialog guard as the engine runs it, counting its runs. */
 function dialogGuardOn(sdk: BotSDK): { guard: Guard; runs: () => number } {
-    const run: GuardRun = { state: () => sdk.getState()!, startTick: sdk.getState()!.tick, previousPos: null };
+    const run: GuardRun = {
+        ...OP_ALONE,
+        state: () => sdk.getState()!,
+        startTick: sdk.getState()!.tick,
+        previousPos: null,
+    };
     const episode = dialogGuard.episode();
     let runs = 0;
     const guard: Guard = {

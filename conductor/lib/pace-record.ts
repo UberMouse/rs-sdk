@@ -49,6 +49,7 @@ export function paceStore(o: {
                 return {
                     spots: age >= 0 && age <= PACE_KEPT_MS ? (f.spots ?? {}) : {},
                     crowds: Object.fromEntries(crowds),
+                    ...(f.counts && { counts: f.counts }),
                 };
             } catch {
                 return NO_PACE;

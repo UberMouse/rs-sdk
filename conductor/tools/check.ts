@@ -1,0 +1,447 @@
+// One check of one state of the code, in one place of the test queue (tools/onetest.sh), and never twice.
+//
+//   bun conductor/tools/check.ts <commit>            the commit this worktree is on, nothing uncommitted
+//   bun conductor/tools/check.ts .                   the files as they are, uncommitted ones too
+//       [--full-routes]     the route tests whole, also where the change does not reach them
+//       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
+//                           or, with nothing uncommitted, what the last commit touched); no whole check
+//       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
+//       [--again]           run it although the answer is on record
+//       [--first]           to the front of the queue: only for a check that holds up a landing
+//   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
+//
+// The tests are those the change reaches (lib/test-graph.ts), and once any source changed the plan, engine and task
+// tests whole; then the type check, format and lint. The change is what differs from the nearest ancestor that had a
+// whole check, or else from where the branch left `next`; on `next` with no checked ancestor every test runs. Tests that
+// failed on that commit run again. Every step runs whatever failed before it. The answer is kept in .durable-state/checks/<state>.json of
+// the main checkout, the full output beside it (.log); a state is named by the files that matter, so a commit that
+// changes only learnings/ or docs/ has its answer already.
+//
+// A file passes only when bun counted tests in it and none failed. Tests that skip themselves are counted (`skipped: n`);
+// those that need a game server and find none leave the check NOT WHOLE until it is run with one (LITE_TEST_ORIGIN).
+//
+// Exit code: 0 passed, 1 failed or not whole, 2 not run (a wrong call, or files that are not the commit's).
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import {
+    batches,
+    type CheckRecord,
+    chooseBase,
+    type CodeStep,
+    emptyRecord,
+    failureLines,
+    hasFailed,
+    hidesTests,
+    isEmpty,
+    isGreen,
+    isTest,
+    judge,
+    merged,
+    missing,
+    type Plan,
+    planCheck,
+    planFiles,
+    type Ran,
+    readSuites,
+    readTestRun,
+    recordText,
+    stepLine,
+    type StepResult,
+    TEST_STEPS,
+    testsOf,
+    verdictOf,
+    wantsServer,
+    type TestStep,
+} from './lib/check';
+import {
+    checksDir,
+    commitOf,
+    type Git,
+    gitIn,
+    locked,
+    readRecord,
+    readRecords,
+    stamp,
+    type State,
+    stateOf,
+    treeOfFiles,
+    writeRecord,
+} from './lib/check-store';
+import { noteCheck } from './lib/next-note';
+import { TestGraph } from './lib/test-graph';
+
+/** A test process that says nothing for longer hangs, and the whole queue with it. */
+const PROCESS_LIMIT_MS = 10 * 60_000;
+
+/** Where the web client's tests take game files from: the shared local server, never the public one. */
+const ORIGIN = process.env.LITE_TEST_ORIGIN ?? 'http://localhost:8888';
+
+/** Whether ORIGIN answers with the checksums those tests start from. */
+const serverAnswers = (): boolean =>
+    Bun.spawnSync(['curl', '-fsS', '-m', '5', '-o', '/dev/null', `${ORIGIN}/crc`]).exitCode === 0;
+
+class Refusal extends Error {}
+
+/** It has packages of its own, which a new worktree lacks. */
+const WEB = 'server/webclient';
+
+const root = gitIn(process.cwd())('rev-parse', '--show-toplevel');
+const git: Git = gitIn(root);
+const lines = (text: string): string[] => text.split('\n').filter(Boolean);
+const say = (text: string): void => console.log(text);
+
+interface Subject {
+    /** The commit, or undefined when the files differ from HEAD's. */
+    commit: string | undefined;
+    state: State;
+    tree: string;
+}
+
+function filesNow(): { state: State; tree: string } {
+    const scratch = join(tmpdir(), `rs-check-index-${process.pid}`);
+    try {
+        const tree = treeOfFiles(root, scratch);
+        return { tree, state: stateOf(git, tree) };
+    } finally {
+        rmSync(scratch, { force: true });
+    }
+}
+
+function subjectOf(ref: string): Subject {
+    if (ref === '.') {
+        const now = filesNow();
+        const clean = now.tree === git('rev-parse', 'HEAD^{tree}');
+        return { ...now, commit: clean ? git('rev-parse', 'HEAD') : undefined };
+    }
+    const commit = commitOf(git, ref);
+    if (!commit) throw new Refusal(`${ref} is no commit here`);
+    return { commit, tree: git('rev-parse', `${commit}^{tree}`), state: stateOf(git, commit) };
+}
+
+/** The test run is on the files on disk: they must be the ones asked about. */
+function requireFiles(subject: Subject, ref: string): void {
+    const now = filesNow();
+    if (now.state.key === subject.state.key) return;
+    const head = git('rev-parse', '--short', 'HEAD');
+    throw new Refusal(
+        git('status', '--porcelain')
+            ? `the files here are not ${ref}'s: there are uncommitted changes. Commit them, or check them with '.'`
+            : `this worktree is on ${head}, not on ${ref}: check it out first, or run check.ts in its worktree`,
+    );
+}
+
+interface Base {
+    base: string;
+    /** The tests that failed there, and types or lint if they did. */
+    carried: string[];
+    carriedCode: CodeStep[];
+    /** It had a whole check itself. */
+    checked: boolean;
+    /** Nothing is known of what `next` held before: only every test will do. */
+    whole: boolean;
+    /** What it held is known, back to a run of every test. */
+    grounded: boolean;
+    /** A check against it says all there is to say; not so for a --base nearer than the one found here. */
+    counts: boolean;
+}
+
+const isAncestor = (older: string, newer: string): boolean => git('merge-base', older, newer) === older;
+
+/** The commit to compare with. */
+function baseOf(subject: Subject, given: string | undefined, records: readonly CheckRecord[]): Base {
+    const found = findBase(subject, records);
+    if (!given) return found;
+    const base = commitOf(git, given);
+    if (!base || !isAncestor(base, subject.commit ?? 'HEAD')) throw new Refusal(`--base ${given} is no ancestor`);
+    return { ...chooseBase([base], records, base), whole: false, counts: !found.whole && isAncestor(base, found.base) };
+}
+
+function findBase(subject: Subject, records: readonly CheckRecord[]): Base {
+    const from = subject.commit ?? git('rev-parse', 'HEAD');
+    const trunk = ['next', 'main'].find(b => commitOf(git, b));
+    const fork = trunk ? git('merge-base', trunk, from) : undefined;
+    const ancestors = lines(git('rev-list', '--first-parent', '-n', '100', from)).slice(subject.commit ? 1 : 0);
+    const onTrunk = !fork || fork === from;
+    const upTo = onTrunk || !ancestors.includes(fork) ? ancestors : ancestors.slice(0, ancestors.indexOf(fork) + 1);
+    const base = chooseBase(
+        upTo,
+        onTrunk ? records.filter(r => r.grounded) : records,
+        onTrunk ? (ancestors[0] ?? from) : fork,
+    );
+    return { ...base, whole: onTrunk && !base.checked, counts: true };
+}
+
+/** Whether `next` itself stood at `commit`. */
+const wasNext = (commit: string): boolean =>
+    commitOf(git, 'next') !== undefined &&
+    lines(git('rev-list', '--first-parent', '-n', '100', 'next')).includes(commit);
+
+const changedSince = (base: string, tree: string): string[] =>
+    lines(git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', base, tree));
+
+interface Outcome {
+    output: string;
+    code: number;
+    killed: string | undefined;
+    seconds: number;
+}
+
+function run(command: string[], cwd: string, limit?: number): Outcome {
+    const from = performance.now();
+    const child = Bun.spawnSync(command, {
+        cwd: join(root, cwd),
+        stdout: 'pipe',
+        stderr: 'pipe',
+        timeout: limit,
+        killSignal: 'SIGKILL',
+        env: {
+            ...process.env,
+            // Only failures are printed, whoever runs this.
+            CLAUDECODE: '1',
+            FORCE_COLOR: '0',
+            LITE_TEST_ORIGIN: ORIGIN,
+        },
+    });
+    return {
+        output: child.stdout.toString() + child.stderr.toString(),
+        code: child.exitCode,
+        killed: child.signalCode,
+        seconds: (performance.now() - from) / 1000,
+    };
+}
+
+function runTests(name: TestStep, tests: readonly string[], ran: Ran, log: string): StepResult {
+    const step: StepResult = { name, files: 0, pass: 0, fail: 0, skipped: 0, seconds: 0, failures: [] };
+    const having = (word: (source: string) => boolean) =>
+        new Set(tests.filter(t => word(readFileSync(join(root, t), 'utf8'))));
+    const hiding = having(hidesTests);
+    const server = having(wantsServer);
+    const serverless = server.size && !serverAnswers() ? server : new Set<string>();
+    const report = join(tmpdir(), `rs-check-junit-${process.pid}.xml`);
+    for (const { cwd, files } of batches(tests)) {
+        const paths = files.map(f => `./${relative(cwd, f)}`);
+        rmSync(report, { force: true });
+        const reporter = ['--reporter=junit', `--reporter-outfile=${report}`];
+        const done = run([process.execPath, 'test', ...reporter, ...paths], cwd, PROCESS_LIMIT_MS);
+        appendFileSync(log, `\n$ (${cwd || '.'}) bun test ${paths.join(' ')}\n${done.output}`);
+        const said = readTestRun(done.output, cwd);
+        step.pass += said.pass;
+        step.fail += said.fail;
+        step.seconds += done.seconds;
+        // The next check runs these files again.
+        if (!said.finished || done.killed) {
+            step.fail += Math.max(1, said.failures.length - said.fail);
+            for (const file of files) ran.tests[file] = said.failures.some(f => f.file === file) ? 'fail' : 'died';
+            step.failures.push(...said.failures, {
+                file: '',
+                name: `bun test ${paths.join(' ')}`,
+                error: done.killed
+                    ? `killed by ${done.killed} after ${Math.round(done.seconds)} s (low memory, or a test that hangs)`
+                    : `ended with code ${done.code} and no result: see the log`,
+            });
+            continue;
+        }
+        const suites = readSuites(existsSync(report) ? readFileSync(report, 'utf8') : '', cwd);
+        const { verdicts, failures, skipped } = judge({ files, code: done.code, said, suites, hiding, serverless });
+        step.files += files.length;
+        step.fail += failures.length - said.failures.length;
+        step.skipped += skipped;
+        step.failures.push(...failures);
+        Object.assign(ran.tests, verdicts);
+    }
+    rmSync(report, { force: true });
+    if (serverless.size) say(`     no server at ${ORIGIN}: ${[...serverless].join(', ')} looked at nothing`);
+    return step;
+}
+
+const CODE_COMMANDS: Record<CodeStep, string[][]> = {
+    types: [[process.execPath, 'conductor/tools/typecheck.ts']],
+    lint: [
+        [process.execPath, 'run', 'fmt:check'],
+        [process.execPath, 'run', 'lint'],
+    ],
+};
+
+function runCode(name: CodeStep, ran: Ran, log: string): StepResult {
+    const step: StepResult = { name, files: 0, pass: 0, fail: 0, skipped: 0, seconds: 0, failures: [] };
+    for (const command of CODE_COMMANDS[name]) {
+        const done = run(command, '');
+        appendFileSync(log, `\n$ ${command.slice(1).join(' ')}\n${done.output}`);
+        step.seconds += done.seconds;
+        if (done.code === 0 && !done.killed) continue;
+        step.fail++;
+        const errors = lines(done.output).filter(l => /error|warning|^\S+\.ts\b/i.test(l) && !l.startsWith('$'));
+        step.failures.push({
+            file: '',
+            name: command.slice(1).join(' '),
+            error: (errors.length ? errors : lines(done.output)).slice(0, 8).join('\n       ').slice(0, 1500),
+        });
+    }
+    ran.code[name] = { ok: step.fail === 0, errors: step.failures.map(f => f.error).join('\n') };
+    return step;
+}
+
+/** Runs what `todo` holds. */
+function runPlan(todo: Plan, log: string): Ran {
+    const ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
+    const add = (step: StepResult): void => {
+        ran.steps.push(step);
+        ran.seconds += step.seconds;
+        ran.failures.push(...step.failures.filter(f => f.file));
+        say([stepLine(step), ...failureLines(step.failures)].join('\n'));
+    };
+    for (const name of TEST_STEPS) if (todo.tests[name].length) add(runTests(name, todo.tests[name], ran, log));
+    for (const name of todo.code) add(runCode(name, ran, log));
+    return ran;
+}
+
+/** The deleted files are in it, with nothing in them. */
+const graphOf = (files: ReadonlySet<string>, changed: readonly string[]): TestGraph =>
+    new TestGraph({
+        files: new Set([...files, ...changed]),
+        read: f => (files.has(f) ? readFileSync(join(root, f), 'utf8') : ''),
+    });
+
+const addCommit = (record: CheckRecord, commit: string | undefined): CheckRecord =>
+    commit && !record.commits.includes(commit) ? { ...record, commits: [...record.commits, commit] } : record;
+
+/** Changes the record as it is on disk now, and writes it. */
+function keep(dir: string, key: string, change: (record: CheckRecord) => CheckRecord) {
+    return locked(dir, () => {
+        const record = change(readRecord(dir, key) ?? emptyRecord(key));
+        return { record, at: writeRecord(dir, record) };
+    });
+}
+
+/** The same command again, from inside the queue. */
+function throughQueue(what: string, first: boolean): never {
+    const label = `check-${what}`;
+    say('waiting for a place in the test queue');
+    const child = Bun.spawnSync(
+        [join(import.meta.dir, 'onetest.sh'), label, process.execPath, import.meta.path, ...process.argv.slice(2)],
+        {
+            cwd: process.cwd(),
+            stdout: 'inherit',
+            stderr: 'inherit',
+            env: { ...process.env, ...(first ? { ONETEST_FIRST: '1' } : {}) },
+        },
+    );
+    process.exit(child.exitCode ?? 1);
+}
+
+function main(): number {
+    const { values, positionals } = parseArgs({
+        allowPositionals: true,
+        options: {
+            show: { type: 'boolean' },
+            files: { type: 'boolean' },
+            'full-routes': { type: 'boolean' },
+            base: { type: 'string' },
+            again: { type: 'boolean' },
+            first: { type: 'boolean' },
+        },
+    });
+    const [ref, ...named] = positionals;
+    if (!ref || (named.length && !values.files))
+        throw new Refusal('usage: check.ts <commit|.> [--files [f ...]] [--full-routes] [--base <ref>] [--show]');
+    const subject = subjectOf(ref);
+    const dir = checksDir(git);
+    const { key, files } = subject.state;
+    const old = readRecord(dir, key);
+
+    if (values.show) {
+        if (!old) {
+            say(`${ref}: no check on record (state ${key})`);
+            return 2;
+        }
+        say(recordText(old));
+        return isGreen(old) ? 0 : 1;
+    }
+
+    let plan: Plan;
+    let base: string | undefined;
+    let grounded = false;
+    let notes: string[] = [];
+    if (values.files) {
+        requireFiles(subject, ref);
+        const touched = named.length
+            ? named.map(f => relative(root, resolve(f)))
+            : changedSince(subject.commit ? `${subject.commit}^` : 'HEAD', subject.tree);
+        plan = planFiles(files, touched, graphOf(files, []));
+        say(`only the tests of ${touched.length} files: ${testsOf(plan).length} test files, no whole check`);
+    } else {
+        const enough = old?.grounded || !wasNext(subject.commit ?? git('rev-parse', 'HEAD'));
+        const known = old?.base !== undefined && enough && !values.base && !values['full-routes'];
+        if (known && !values.again) {
+            if (subject.commit && !old.commits.includes(subject.commit))
+                keep(dir, key, record => addCommit(record, subject.commit));
+            say(`on record, nothing run: ${recordText(old)}`);
+            return isGreen(old) ? 0 : 1;
+        }
+        requireFiles(subject, ref);
+        const from = baseOf(subject, values.base, readRecords(dir));
+        if (from.counts) base = from.base;
+        grounded = from.whole || from.grounded;
+        const changed = changedSince(from.base, subject.tree);
+        plan = planCheck({
+            files,
+            changed,
+            graph: graphOf(files, changed),
+            carried: from.carried,
+            carriedCode: from.carriedCode,
+            whole: from.whole,
+            fullRoutes: values['full-routes'],
+        });
+        notes = plan.notes;
+        say(
+            `check of ${subject.commit?.slice(0, 9) ?? 'the files here'} against ${from.base.slice(0, 9)}${from.checked ? '' : ' (which had no whole check itself)'}${from.counts ? '' : ', which is no whole check'}: ` +
+                `${changed.length} files changed, ${testsOf(plan).length} of ${[...files].filter(isTest).length} test files`,
+        );
+        for (const note of notes) say(`note: ${note}`);
+    }
+
+    const todo = values.again ? plan : missing(plan, old);
+    if (testsOf(todo).some(t => t.startsWith(`${WEB}/`)) && !existsSync(join(root, WEB, 'node_modules')))
+        throw new Refusal(
+            `tests of ${WEB} are due and its packages are not installed: (cd ${join(root, WEB)} && bun install)`,
+        );
+    const heavy = todo.code.length > 0 || testsOf(todo).length > 2;
+    if (heavy && !process.env.RS_ONETEST_HELD)
+        throughQueue(subject.commit?.slice(0, 9) ?? 'files', values.first === true);
+
+    const log = join(dir, `${key}.log`);
+    let ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
+    if (!isEmpty(todo)) {
+        mkdirSync(dir, { recursive: true });
+        appendFileSync(log, `\n=== ${new Date().toISOString()} ${ref} in ${root}\n`);
+        ran = runPlan(todo, log);
+        if (filesNow().state.key !== key) {
+            say('the files changed while this ran: the result is not kept');
+            return 2;
+        }
+    }
+    const { record, at } = keep(dir, key, now => {
+        const sum = { ...addCommit(merged(old, now, ran, values.again === true), subject.commit), at: stamp() };
+        // What died or found no server is open: the state has no whole check until it is run to its end.
+        if (!isEmpty(missing(plan, sum))) {
+            delete sum.base;
+            delete sum.grounded;
+        } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
+        return sum;
+    });
+    noteCheck(git, subject.commit);
+    say(
+        `${verdictOf(record)}, ${Math.round(record.seconds)} s of running. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}`,
+    );
+    return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
+}
+
+try {
+    process.exitCode = main();
+} catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    console.error(`check: ${e.message}`);
+    process.exitCode = 2;
+}

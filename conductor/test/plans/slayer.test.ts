@@ -3993,7 +3993,9 @@ describe('a task over among monsters that respawn: the bot leaves, it does not f
     test('landed by the cast with its last hit still fresh, it waits that out and goes on to the master', () => {
         const last = { phase: 'leave-cast', status: 'done' as const };
         const landed = view({ ...DOGS, at: [3219, 3219], pack: RUNES, last });
-        expect(chosen(chaeldar, landed)).toBe('settle');
+        const tallied: string[] = [];
+        expect(chosen(chaeldar, { ...landed, tally: name => tallied.push(name) })).toBe('settle');
+        expect(tallied).toContain('leave-cast skipped');
         const at = (ticks: number) =>
             ({ ...landed, state: { ...landed.state, tick: landed.state.tick + ticks } }) as PlanView;
         const { until } = phaseOf(chaeldar, 'settle');

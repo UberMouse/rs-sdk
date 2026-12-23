@@ -4,12 +4,12 @@ import { approach, decideApproach, npcTarget } from '../../actions/approach';
 import { collisionPaths } from '../../actions/paths';
 import { attack, type AttackResult, fightRefusal } from '../../actions/attack';
 import type { ReasonOf } from '../../actions/context';
-import { withoutReattack } from '../../lib/prayer-flick';
+import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick, withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { orOthers, trackIdle } from '../../lib/area-watch';
 import { returnToAreaStep, walkToArea } from '../../lib/area';
-import { attackers, isLevelUp } from '../../lib/interrupts';
+import { attackers, isLevelUp, lowForAttackers } from '../../lib/interrupts';
 import { gainedOne, lostOne } from '../../lib/lost';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
@@ -37,15 +37,16 @@ import {
     NO_TARGET_LIMIT,
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
-    SLAYER_TASK_COMPLETE,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
     kindOf,
     sameNpc,
 } from './params';
-import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
+import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
+    busyInRange,
     busyTargets,
     cappedWithoutFood,
     cutOffTargets,
@@ -56,6 +57,7 @@ import {
     pickTarget,
     targetEnded,
     targetLabel,
+    taskCompleted,
 } from './targets';
 import { prayerChoice } from './choices';
 import {
@@ -198,12 +200,15 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     ctx.memory.fought = true;
     noteEngaged(ctx, state);
     observeGround(ctx, state);
+    noteSwing(ctx, state);
     const { stopOnDialog } = ctx.params;
     if (ctx.params.wilderness) yield* breakStall(ctx, state);
     const w = yield* wait(
         'kill',
         s =>
-            !fighting(observed(ctx, s)) ||
+            !fighting(looked(ctx, s)) ||
+            // `lootInGap`: the bot has just swung, and there is something to take or bury before the next one.
+            gapDue(ctx, s) ||
             // `takeDrop`: auto-retaliate may carry the fight on to another NPC the tick this one dies.
             dropDue(ctx, s) ||
             wantsToEat(s, ctx.params) ||
@@ -222,8 +227,14 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
     const dying = ended && w.state.nearbyNpcs.find(n => sameNpc(n, ended));
-    if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params)) {
-        const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
+    const waits = waitsForDrops(ctx.params) && !goesOn(ctx, w.state) && !paysOwed(ctx, w.state);
+    if (dying && npcDead(dying) && !fighting(w.state) && waits) {
+        // `lootInGap`: or until the kill's Slayer credit shows that it was not the task's last.
+        const gone = yield* wait(
+            'drop after the kill',
+            s => !stillListed(looked(ctx, s), ended) || goesOn(ctx, s),
+            DROP_LAG_TICKS,
+        );
         observeGround(ctx, gone.state);
     }
     // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack
@@ -256,10 +267,6 @@ const blockedOverFence = (ctx: Ctx, s: BotWorldState): boolean =>
 /** The Slayer task's last kill is in and the run may leave a fight: what it has just clicked is not worth a kill. */
 export const taskOver = (ctx: Ctx, s: BotWorldState): boolean =>
     ctx.params.stopOnTaskComplete && ctx.params.handOver && taskCompleted(s, ctx.startTick);
-
-/** The Slayer task completion message arrived since `tick`. */
-export const taskCompleted = (s: BotWorldState, tick: number) =>
-    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
 
 /** Gets to an NPC the client cannot route to, when a shut door stands in the way (actions/approach.ts). */
 function approachNpc(ctx: Ctx, npc: NearbyNpc) {
@@ -314,6 +321,41 @@ export function* walkAndAttack(
     return sent;
 }
 
+/** `observed`, with the bot's last swing and the last kill's credit brought up to date too. */
+function looked(ctx: Ctx, s: BotWorldState): BotWorldState {
+    noteSwing(ctx, observed(ctx, s));
+    return s;
+}
+
+/** The foe of a fight broken off for a take or a bury may be attacked again: it lives, nobody else has it, and nothing goes first. */
+function stillOurs(ctx: Ctx, foe: NearbyNpc): NearbyNpc | undefined {
+    const s = ctx.state();
+    if (wantsToEat(s, ctx.params) || lowForAttackers(s) || taskCompleted(s, ctx.startTick)) return undefined;
+    const npc = s.nearbyNpcs.find(n => sameNpc(n, foe));
+    if (!npc || npcDead(npc)) return undefined;
+    return !npc.inCombat || attackers(s).some(n => n.index === npc.index) ? npc : undefined;
+}
+
+/**
+ * Behind a take or a bury between two swings (`lootInGap`): attacks `foe` again. It may have died meanwhile of the swing before: its
+ * kill is noted here, so that its drop is waited for or owed as any other's. With no attack made the steps choose as ever.
+ */
+export function* backToFight(ctx: Ctx, foe: NearbyNpc | undefined): Op<Outcome> {
+    looked(ctx, ctx.state());
+    settleKill(ctx);
+    if (!foe || !stillOurs(ctx, foe)) return;
+    // A flick due now would drop the attack and, with no target on, send none: it goes first.
+    if (ticksSinceFlick(ctx.params, ctx.state().tick) >= FLICK_PERIOD_TICKS) yield* flickAhead(ctx.params, ctx.state());
+    const npc = stillOurs(ctx, foe);
+    if (!npc) return;
+    noteAttack(ctx.memory.refusals, ctx.state(), npc);
+    const sent = yield* attack(ctx, npc);
+    if (sent.ok) return;
+    yield* log(`attack ${npc.name} again failed: ${sent.message}`);
+    yield* judgeRefusals(ctx, sent.reason === 'cant-reach');
+    return attackFailed(ctx, othersDoing(sent.reason), sent.message);
+}
+
 /**
  * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends the fail
  * streaks, the losses to other players and the looks for a target; nothing else does, as an attack that has begun may yet
@@ -321,7 +363,10 @@ export function* walkAndAttack(
  */
 export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     const verdict = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
-    if (verdict?.passedOver) yield* log(passedOverLine(verdict.passedOver));
+    if (verdict?.passedOver) {
+        ctx.tally('passed over');
+        yield* log(passedOverLine(verdict.passedOver));
+    }
     if (verdict?.kind === 'gained') {
         attackFails(ctx).clear(ctx);
         gainedOne(ctx);
@@ -401,6 +446,7 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const picked = kept ? undefined : others?.target ? others : pickTarget(ctx.state(), params);
     const target = kept ?? (locked(ctx) ? attackerNow(ctx) : undefined) ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
+    if (!kept && busyInRange(ctx.state(), ctx.params).length) ctx.tally('busy skipped');
     if (target) {
         noTarget.reset();
         return { target };
@@ -423,6 +469,7 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const busy = all.length > 1 ? busyTargets(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params)[0] : all[0];
     if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
         ctx.memory.loneTriedAt = tick;
+        ctx.tally('busy tried');
         if (all.length === 1) noTarget.reset();
         return { target: busy };
     }

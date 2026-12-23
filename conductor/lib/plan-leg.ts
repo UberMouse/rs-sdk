@@ -197,6 +197,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
                 sinks: phase.sinks,
                 runId: phase.runId,
                 logFile: phase.logFile,
+                ran: phase.ran,
                 close: () => {
                     try {
                         phase.close();

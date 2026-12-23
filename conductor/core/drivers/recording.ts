@@ -45,6 +45,8 @@ export interface RunInputs {
     bot: string;
     runId: string;
     logFile: string;
+    /** The code that ran (lib/build.ts); absent in recordings before 2026-12-24. */
+    build?: string;
     params: unknown;
     stops: StopCondition[];
     progressEveryMs?: number;
@@ -97,8 +99,13 @@ export type Rec =
     | ({ k: 'e'; msg: string; stall?: boolean } & Timing)
     /** A wait for the middle of the tick (Driver.midTick) ended; absent when there was none, and in recordings before 2026-12-23. */
     | ({ k: 'm' } & Timing)
+    /**
+     * The answer to "has this owner been robbed" (Driver.robbed), in the order asked; recordings before 2026-12-24 have
+     * none. Untimed, as `stop` is.
+     */
+    | { k: 'robbed'; tick: number; owner: string; v: boolean | null; n?: never; w?: never }
     /** The run's result. */
-    | ({ k: 'end'; status: string; reason: string } & Timing)
+    | ({ k: 'end'; status: string; reason: string; ran?: Record<string, number> } & Timing)
     /**
      * An external stop (ExecuteOptions.externalStop) ended the run on its `check`th call, on the state
      * of `tick`. Untimed: it is no driver event, so the replay drops it from the stream and the records
@@ -256,6 +263,10 @@ export class Recorder {
         this.guard(() => this.write({ k: 'e', msg, ...(stall && { stall }) }));
     }
 
+    robbed(owner: string, v: boolean | null): void {
+        this.guard(() => this.line({ k: 'robbed', tick: this.tick, owner, v }));
+    }
+
     /** A wait for the middle of the tick is over: states may have come during it. */
     held(): void {
         this.guard(() => this.write({ k: 'm' }));
@@ -284,7 +295,14 @@ export class Recorder {
                 if (e.type === 'result') {
                     for (const id of pending) this.failed(id, new Error('unanswered when the run ended'));
                     pending.clear();
-                    this.guard(() => this.write({ k: 'end', status: String(e.status), reason: String(e.reason) }));
+                    this.guard(() =>
+                        this.write({
+                            k: 'end',
+                            status: String(e.status),
+                            reason: String(e.reason),
+                            ran: e.ran as Record<string, number>,
+                        }),
+                    );
                 }
                 sinks.event(e);
             },

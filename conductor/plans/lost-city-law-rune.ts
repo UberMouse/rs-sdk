@@ -51,7 +51,7 @@ export default definePlan({
             'flee',
             { x: 3009, z: 9551, level: 0 },
             v => inDungeon(v) && inCombat(v) && food(v) < 4,
-            { maxFails: 5 },
+            { onFail: 'retry', maxFails: 5 },
             { tolerance: 1 },
         ),
         // The engine starts no task but a flee in combat, and the warriors come in packs: run to the ladder (the bot outruns them)
@@ -60,17 +60,24 @@ export default definePlan({
             'run-out',
             { x: 3009, z: 9551, level: 0 },
             v => inDungeon(v) && law(v) > 0 && inCombat(v),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
             { tolerance: 1 },
         ),
-        ladderUp('exit', at(3009, 9550), v => inDungeon(v) && law(v) > 0 && !inCombat(v), { maxFails: 5 }),
+        ladderUp('exit', at(3009, 9550), v => inDungeon(v) && law(v) > 0 && !inCombat(v), {
+            onFail: 'retry',
+            maxFails: 5,
+        }),
         phase(combat, HUNT, {
             name: 'hunt',
             when: v => inDungeon(v) && food(v) >= 4,
             until: v => law(v) > 0,
+            onFail: 'retry',
             maxFails: 6,
         }),
-        ladderDown('enter', at(3009, 3150, 1, 0), v => !inDungeon(v) && law(v) === 0 && food(v) >= 12, { maxFails: 5 }),
+        ladderDown('enter', at(3009, 3150, 1, 0), v => !inDungeon(v) && law(v) === 0 && food(v) >= 12, {
+            onFail: 'retry',
+            maxFails: 5,
+        }),
         buy(
             'runes',
             'Aubury',
@@ -80,7 +87,7 @@ export default definePlan({
                 { item: 'Earth rune', count: EARTH + 1 },
             ],
             v => !inDungeon(v) && law(v) > 0 && needRunes(v),
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
         ),
         // Aubury's shop stands beside the Varrock bank, whose booth the bank task sees but cannot reach from inside the shop: the
         // kit for Lost City (knife, food) is taken here, so the next plan finds it held.
@@ -89,7 +96,7 @@ export default definePlan({
             { x: 3253, z: 3420, radius: 3 },
             { take: SUPPLIES },
             v => !inDungeon(v) && law(v) > 0 && !needRunes(v) && needKit(v),
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
         ),
         bankAt(
             'gear',

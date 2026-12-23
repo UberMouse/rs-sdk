@@ -433,7 +433,7 @@ export function* workQueue(ctx: ActionContext, queue: HeldQueue): Op<void> {
         } else if (s.tick - changedAt >= HELD_STALL_TICKS) {
             return yield* queue.stop(s, `the inventory did not change in ${HELD_STALL_TICKS} ticks`);
         }
-        if ((ctx.stepTicksLeft?.() ?? Infinity) <= HELD_BUDGET_RESERVE_TICKS) return;
+        if ((ctx.stepTicksLeft() ?? Infinity) <= HELD_BUDGET_RESERVE_TICKS) return;
         yield* queue.step(ctx);
         yield* wait('held items', () => false, 1);
     }

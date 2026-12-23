@@ -89,7 +89,7 @@ export default questSteps(ID, {
     description:
         'Dwarf Cannon: the Commander, six railings, the watchtower remains, Lollk in the goblin cave, the cannon repair in the shed, Nulodion at Ice Mountain, back to the Commander.',
     dialog: true,
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the story's key items and events; railing and nudge retries do not count.
     flags: {
         tower: toldTower,

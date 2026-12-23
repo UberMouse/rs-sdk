@@ -918,6 +918,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 botName,
                 runId: live.runId,
                 logFile: live.logFile,
+                ran: live.ran,
                 rawParams,
                 stops,
                 tickRate: rate,
@@ -1133,7 +1134,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
                     res.status !== 'done' || underAttack()
-                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status))
+                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res, !!args.goOn))
                         : Promise.resolve(res),
                 print,
                 warn,
@@ -1153,6 +1154,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     };
     try {
         r.result = await runRoute(r.def, {
+            keptCounts: () => new Map(Object.entries(paceKept(sdk).kept().counts ?? {})),
             bot: botName,
             get tickMs() {
                 return rate.get()?.tickMs;
@@ -1272,6 +1274,7 @@ async function openBankOnce(
                 botName,
                 runId: live.runId,
                 logFile: live.logFile,
+                ran: live.ran,
                 rawParams: params,
                 stops: runStops,
                 tickRate: rate,
