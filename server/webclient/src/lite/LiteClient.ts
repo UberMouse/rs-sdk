@@ -55,6 +55,7 @@ import { buildCollision } from './world/CollisionBuilder.js';
 import { handlePacket } from './protocol/incoming.js';
 import { findPathToTile, tryMoveTo } from './movement.js';
 import { PrayerPairHold } from './prayer-pair.js';
+import { WritePace } from './write-pace.js';
 import * as A from './actions.js';
 
 export const MAX_PLAYER_COUNT = 2048;
@@ -88,6 +89,8 @@ export interface LiteClientOptions {
     publishAt?: PublishAt;
     /** Send a prayer's off and the on that follows it in one message; see prayer-pair.ts. Default false. */
     pairPrayers?: boolean;
+    /** Answers on arrival (session.ts), under a ceiling on messages. Default true. */
+    onArrival?: boolean;
 }
 
 /**
@@ -232,6 +235,8 @@ export class LiteClient {
     onFlushDue: (() => void) | null = null;
     readonly publishAt: PublishAt;
     private readonly prayerPair: PrayerPairHold | null;
+    /** The ceiling on messages of a client that answers on arrival; null for one that keeps to the 20 ms frame. */
+    readonly pace: WritePace | null;
     /**
      * `tick-end`: packetsReceived at the PLAYER_INFO whose tick is not published yet, or -1. Infinity when that
      * PLAYER_INFO ended its message, so no message end closes its tick.
@@ -267,6 +272,7 @@ export class LiteClient {
         this.maxMessageLength = opts.maxMessageLength ?? 400;
         this.publishAt = opts.publishAt ?? 'player-info';
         this.prayerPair = opts.pairPrayers ? new PrayerPairHold() : null;
+        this.pace = opts.onArrival === false ? null : new WritePace();
         this.world = new SceneLite(opts.locIndex);
 
         for (let i = 0; i < 5000; i++) {
@@ -285,8 +291,10 @@ export class LiteClient {
      * Drain everything the socket has. Called once per client cycle; unlike the
      * browser shell there is no redraw to interleave with, so we just loop until
      * the socket is dry.
+     *
+     * `frame`: false between two frames, where a dry socket may only mean that the tick's next message is on its way.
      */
-    async pumpPackets(): Promise<void> {
+    async pumpPackets(frame = true): Promise<void> {
         let guard = 0;
         while (!this.loggedOut && (await handlePacket(this))) {
             // Several ticks can be queued after a stall: each is published at the end of its own message.
@@ -304,7 +312,7 @@ export class LiteClient {
                 break;
             }
         }
-        if (!this.loggedOut && this.ptype === -1 && this.conn.stream.available === 0) {
+        if (frame && !this.loggedOut && this.ptype === -1 && this.conn.stream.available === 0) {
             this.publishPending();
         }
         this.snapEntities();
@@ -750,7 +758,10 @@ export class LiteClient {
     }
 
     flush(): void {
-        if (this.prayerPair?.holding) {
+        if (this.prayerPair?.holding || this.conn.out.pos === 0) {
+            return;
+        }
+        if (this.pace && !this.pace.take()) {
             return;
         }
         this.conn.flush();

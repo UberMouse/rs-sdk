@@ -8,9 +8,9 @@ export class Wake {
         this.end?.();
     };
 
-    /** Waits until `deadline` (Date.now) or a wake, one since the last call included. Returns whether it was a wake. */
+    /** Waits until `deadline` (performance.now: a wall clock that steps back would hold the frames) or a wake, one since the last call included. Returns whether it was a wake. */
     async until(deadline: number): Promise<boolean> {
-        const left = deadline - Date.now();
+        const left = deadline - performance.now();
         if (!this.woken && left > 0) {
             await new Promise<void>(resolve => {
                 const timer = setTimeout(resolve, left);
@@ -21,7 +21,7 @@ export class Wake {
             });
             this.end = null;
         }
-        const woken = this.woken && Date.now() < deadline;
+        const woken = this.woken && performance.now() < deadline;
         this.woken = false;
         return woken;
     }

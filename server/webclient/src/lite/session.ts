@@ -58,6 +58,8 @@ export interface SessionOptions {
     publishAt?: PublishAt;
     /** Send a prayer flick's off and on in one message; see prayer-pair.ts. Default false. */
     pairPrayers?: boolean;
+    /** Read, run and write as things arrive, not only on the 20 ms frame. Default true. */
+    onArrival?: boolean;
     /** Called right before each login is sent. */
     onLogin?(): void;
     /**
@@ -170,12 +172,15 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         password: opts.password,
         maxMessageLength: opts.maxMessageLength,
         publishAt: opts.publishAt,
-        pairPrayers: opts.pairPrayers
+        pairPrayers: opts.pairPrayers,
+        onArrival: opts.onArrival
     });
 
     const wake = new Wake();
-    connection.stream.onData = wake.wake;
-    client.onFlushDue = wake.wake;
+    if (client.pace) {
+        connection.stream.onData = wake.wake;
+        client.onFlushDue = wake.wake;
+    }
 
     let running = true;
     let cycles = 0;
@@ -207,9 +212,9 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
                 }
                 client.flush();
                 client.tickCycle();
-                const nextFrame = Date.now() + LOOP_MS;
+                const nextFrame = performance.now() + LOOP_MS;
                 while ((await wake.until(nextFrame)) && running) {
-                    await client.pumpPackets();
+                    await client.pumpPackets(false);
                     client.flush();
                 }
             } catch (err) {
