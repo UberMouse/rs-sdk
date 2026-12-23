@@ -44,7 +44,8 @@ beat that straddles a server tick cuts one (below). [v 2026-12-23 c5tick local]
   each rolls on the tick the clock equals map_clock. A `closeModal` sent in the same tick drops the queued cut, so it
   works even when the next click is refused (a felled tree, a spot mid-hop).
 - Knife, make button (component 8889, `skill_multi3:make1_a`) and `closeModal` can be sent back to back without seeing
-  the menu; the server handles them in order in one tick. Its limit is 5 user packets a tick.
+  the menu; the server handles them in order in one tick. Its limit is 5 user packets a tick. `beat` sends them and the
+  click in one `sendAll`: awaited one by one they took 66 to 89 ms of the tick.
 - Woodcutting: one beat (knife, button, close, tree) every 3 ticks. A beat a tick late falls back to a plain chop for
   that roll, then recovers.
 - Harpoon and shark: the beat goes **every tick**. A harpoon click rolls only on the tick the clock is due and a late one
