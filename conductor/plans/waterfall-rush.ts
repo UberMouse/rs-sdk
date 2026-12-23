@@ -11,7 +11,6 @@ import {
     any,
     bank,
     begun,
-    buy,
     cont,
     dialogOpen,
     down,
@@ -93,14 +92,24 @@ const runes =
 const east = all(surface, posX.gt(2880));
 /** The falls' kit is not whole. */
 const short = any('!Rope', not(runes(6)));
-/** What the kit still costs: Ned's rope, and Betty's runes at 4 coins. The Air runes left over are in the bank. */
+/**
+ * A rune costs 4 coins from a full shelf and 24 from one under half full (shop.rs2 calc_shop_value: at most five times the
+ * cost on top), and on a world with other customers Betty's can be empty. A purchase that did not bring all says it is.
+ */
+const RUNE_PRICE = 4;
+const SCARCE_RUNE_PRICE = 24;
+const scarce: Cond = v => v.runs('buy-runes') + v.runs('again-runes') > 0;
+const missing = (v: PlanView, r: string) => Math.max(0, 6 - v.inv(r));
+/** What the kit still costs: Ned's rope, and Betty's runes. The Air runes left over are in the bank. */
 const kitCost = (v: PlanView) =>
     (v.inv('Rope') > 0 ? 0 : 15) +
     RUNES.filter(r => r !== 'Air rune' || v.runs('again-bank') > 0).reduce(
-        (n, r) => n + 4 * Math.max(0, 6 - v.inv(r)),
+        (n, r) => n + (scarce(v) ? SCARCE_RUNE_PRICE : RUNE_PRICE) * missing(v, r),
         0,
     );
-const poor: Cond = v => v.inv('Coins') < kitCost(v);
+/** At the counter with the rope the coins come from Port Sarim's Man (`runeCoins`), not from Lumbridge again. */
+const poor: Cond = v => v.inv('Coins') < kitCost(v) && !(scarce(v) && v.inv('Rope') > 0);
+const shortOfRunes: Cond = v => scarce(v) && v.inv('Coins') < kitCost(v);
 /** Two looks for the dropped runes and they are not there. */
 const runesGone = all(ran('take-runes').ge(2), not(runes(6)));
 /**
@@ -120,6 +129,24 @@ const readBook = any(
 );
 
 const TOMBSTONE = [2560, 3444] as const;
+const BETTY = { x: 3012, z: 3259 };
+/** Coins for a scarce shelf's prices from the Man 22 tiles south of Betty. */
+const runeCoins = (name: string, when: Cond) =>
+    task(
+        name,
+        thieving,
+        { npc: 'Man', area: { x: 3014, z: 3237, radius: 13 }, food: TUTORIAL_FOOD },
+        [when, 'Rope', shortOfRunes],
+        { until: not(shortOfRunes) },
+    );
+/** Whatever part of the missing runes the shelf has; an empty one gets a rune back every 10 ticks, so it is asked again. */
+const RUNES_AGAIN = { maxFails: 60, onFail: 'retry' } as const;
+const missingRunes = (v: PlanView) => ({
+    npc: 'Betty',
+    at: BETTY,
+    buy: RUNES.filter(r => missing(v, r) > 0).map(r => ({ item: r, count: missing(v, r), minCount: 1 })),
+});
+
 const drinkIn = (name: string, x: number, z: number, when: If) =>
     op(name, 'Altar', '^Pray', [x, z], when, { skip: 2, flick: PROTECT });
 
@@ -260,17 +287,8 @@ export default questSteps(ID, {
                 { optionalItems: ['Coins', 'Rope', ...RUNES] },
             ),
             talk('again-rope', who('Ned', [3100, 3258, 3, 0]), '!Rope', { ch: ['some rope', 'sell me some rope'] }),
-            raw(c =>
-                phase(
-                    shop,
-                    v => ({
-                        npc: 'Betty',
-                        at: { x: 3012, z: 3259 },
-                        buy: RUNES.filter(r => v.inv(r) < 6).map(r => ({ item: r, count: 6 - v.inv(r) })),
-                    }),
-                    { name: 'again-runes', when: staged(c, held('Rope')), maxFails: 3 },
-                ),
-            ),
+            runeCoins('again-rune-coins', not(runes(6))),
+            raw(c => phase(shop, missingRunes, { name: 'again-runes', when: staged(c, held('Rope')), ...RUNES_AGAIN })),
         ),
         // whole again: over the mountain with the prayer on
         go('again-foot', { x: 2874, z: 3430, level: 0 }, [begun(ID), not(finished(ID)), east, not(short)]),
@@ -421,7 +439,14 @@ export default questSteps(ID, {
             }),
             go('mountain-foot', { x: 2874, z: 3430, level: 0 }, runes(6)),
             // Ned's rope is 15 coins and on the way; Aemad's is 100 ticks round by Ardougne
-            buy('buy-runes', 'Betty', { x: 3012, z: 3259 }, [{ item: 'Earth rune', count: 2 }], [banked, 'Rope']),
+            runeCoins('rune-coins', banked),
+            raw(c =>
+                phase(shop, missingRunes, {
+                    name: 'buy-runes',
+                    when: staged(c, all(banked, held('Rope'), not(runes(6)))),
+                    ...RUNES_AGAIN,
+                }),
+            ),
             talk('rope', who('Ned', [3100, 3258, 3, 0]), [banked, '!Rope'], {
                 ch: ['some rope', 'sell me some rope'],
             }),
