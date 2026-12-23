@@ -62,7 +62,7 @@ describe('fishing: fishing', () => {
         expect(logged(r)).toEqual(['fish failed: timed out waiting for a fish at (3086,3228)']);
     });
 
-    test('a fishing that stops with the spot there is cast again, with no failure counted', async () => {
+    test('a fishing that stops with the spot there is cast again at once', async () => {
         const r = await simulate(fishing, {
             timeline: shore.series(40, (w, i) => caught(w, i >= 25 ? 2 : i >= 5 ? 1 : 0)),
             stops: xp(20),
@@ -70,6 +70,19 @@ describe('fishing: fishing', () => {
         expect(r.result.reason).toBe('reached +20 Fishing xp');
         expect(r.sends).toEqual([NET, NET]);
         expect(logged(r)).toEqual(['fishing stopped at (3086,3228)']);
+    });
+
+    test('casts that never begin end the run after six, a catch in between resets', async () => {
+        const idle = await simulate(fishing, { timeline: shore.series(1) });
+        expect(idle.result.reason).toBe('fish: 6 fish attempts in a row failed (last: fishing stopped at (3086,3228))');
+        expect(idle.sends).toHaveLength(6);
+        expect(idle.driver.ticksElapsed).toBeLessThan(100);
+        const slow = await simulate(fishing, {
+            timeline: shore.series(100, (w, i) => caught(w, i >= 95 ? 2 : i >= 50 ? 1 : 0)),
+            stops: xp(20),
+        });
+        expect(slow.result.reason).toBe('reached +20 Fishing xp');
+        expect(slow.sends.length).toBeGreaterThan(6);
     });
 
     test('only spots of the method count: a Lure/Bait spot is ignored for net, picked for lure', async () => {
@@ -615,7 +628,7 @@ describe('fishing: tick3', () => {
     });
 
     test('every-tick beats with no fish are given up for the plain way after 145 ticks', async () => {
-        const timeline = pier.series(340, (w, i) => w.skill('Fishing', 99, i >= 320 ? 100 : 0));
+        const timeline = pier.series(340, (w, i) => w.player({ animId: 618 }).skill('Fishing', 99, i >= 320 ? 100 : 0));
         const r = await simulate(fishing, { params, timeline, stops: xp(100) });
         expect(r.result.status).toBe('done');
         expect(logged(r)).toContain(

@@ -1,6 +1,6 @@
 // Ported from sdk/actions.ts activatePrayer / deactivatePrayer @ 4c2069cc0
 import { PRAYER_LEVELS, PRAYER_NAMES } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { log, type Op, send, ticks, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 
@@ -58,6 +58,32 @@ export function* setPrayer(ctx: ActionContext, name: string, on: boolean): Op<Pr
     const w = yield* wait(`${PRAYERS[index]} ${verb}`, st => prayerActive(st, index) === on, PRAYER_WAIT_TICKS);
     if (w.kind !== 'met') return { ok: false, reason: 'timeout', message: `${PRAYERS[index]} did not turn ${verb}` };
     return { ok: true, changed: true };
+}
+
+/** Failures in a row to switch a protection prayer on that end a run beside what it protects from. */
+export const PROTECT_TRIES = 2;
+
+/**
+ * Switches a protection prayer on for a task's guard, or ends the run `no-prayer`, for the task to leave the place. At 0
+ * points or below its level nothing is sent: the server only answers with a message, and it switches every prayer off as
+ * the points run out. A click is dropped without a word while the player is held (a teleport, a script), so one that did
+ * not show is sent once more; `misses` counts them over the run.
+ */
+export function* protectOrLeave(
+    ctx: ActionContext,
+    name: string,
+    misses: { prayer: number },
+): Op<{ fail: string; code: 'no-prayer' } | undefined> {
+    const r = yield* setPrayer(ctx, name, true);
+    if (r.ok) {
+        misses.prayer = 0;
+        return;
+    }
+    if (r.reason === 'level' || r.reason === 'no-points') return { fail: r.message, code: 'no-prayer' };
+    yield* log(`could not switch ${name} on: ${r.message}`);
+    if (++misses.prayer >= PROTECT_TRIES)
+        return { fail: `${name} did not come on in ${PROTECT_TRIES} tries (last: ${r.message})`, code: 'no-prayer' };
+    yield* ticks(1);
 }
 
 /** Prayers that switch each other off (prayer_deactivate in the server's prayers.dbrow), by tab index. */

@@ -639,6 +639,37 @@ const recorded = () => {
     return leaveFixture.map(f => decoder.decode(f.d, (f as { x?: string[] }).x));
 };
 
+// The server drops a click while the player is held; nothing on screen says so.
+test('a prayer that does not come on is clicked twice, then the run teleports out', async () => {
+    let clicks = 0;
+    const run = (takes: number) => {
+        clicks = 0;
+        return simulate(pickup, {
+            params: { ...PROTECT, ignoreAttackers: true, leaveAtOnce: true, leaveBy: 'falador' },
+            react: (action, state) => {
+                if (action.type !== 'togglePrayer') return undefined;
+                return ++clicks >= takes ? praying(action, state) : undefined;
+            },
+            timeline: tab(
+                inside
+                    .skill('Magic', 60)
+                    .inv('Law rune', 1)
+                    .inv('Water rune', 1)
+                    .inv('Air rune', 3)
+                    .series(60, (w, i) => (i >= 50 ? taken(w) : w)),
+            ),
+        });
+    };
+    const off = await run(Infinity);
+    expect(off.result).toMatchObject({ status: 'failed', code: 'no-prayer' });
+    expect(off.sends.slice(0, 2)).toEqual([ON, ON]);
+    expect(off.sends.slice(2).join()).toMatch(/falador/i);
+    expect(off.commands.findIndex(c => c.type === 'send' && /falador/i.test(c.action.reason))).toBeGreaterThan(0);
+    // one dropped click is no reason to leave
+    const late = await run(2);
+    expect(late.result.code).not.toBe('no-prayer');
+});
+
 describe('pickup: leaveBy', () => {
     const CAST = 'cast Falador Teleport';
     const FALADOR = { x: 2965, z: 3378 };
