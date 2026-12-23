@@ -255,8 +255,14 @@ const oilDue = all(
     not(pyreLaid),
     not(pyreReady),
 );
+/**
+ * What a new run would walk to Mort'ton to ask: kept only where it is certain. A plain talk can read wrong: a dose from just
+ * before a restart still works, or the talk failed for another reason.
+ */
+const KEPT = ['razmire-cured', 'razmire-ill', 'table-searched'];
 /** Razmire is cured for good: a holy dose was given, or he answered a plain talk. */
-const razmireHoly: Cond = v => v.count('razmire-holy') > 0;
+const razmireHoly: Cond = v => v.count('razmire-holy') + v.count('razmire-cured') > 0;
+const razmireSick: Cond = v => v.count('razmire-sick') + v.count('razmire-ill') > 0;
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
 /** No Tarromin held, banked or left in the table: no Serum 207 can be made. */
@@ -296,11 +302,7 @@ const serumDue = all(
         cremating,
         all(toTell, not(untold)),
         // after the quest he may be cured for good already: he is asked first
-        all(
-            shopDue,
-            not(razmireHoly),
-            any(not(finished(ID)), v => v.count('razmire-sick') > 0),
-        ),
+        all(shopDue, not(razmireHoly), any(not(finished(ID)), razmireSick)),
     ),
 );
 const hammerBanked: Cond = v => v.inv(HAMMER) === 0 && (v.bank(HAMMER) ?? 0) > 0;
@@ -388,7 +390,7 @@ const kitDue = all(
  * Nothing is known of Razmire and the hammer is banked, which no leg does before this one has ended: a run that kept no counts
  * gave up here.
  */
-const gaveUp: Cond = v => v.questDone(ID) && !razmireHoly(v) && v.count('razmire-sick') === 0;
+const gaveUp: Cond = v => v.questDone(ID) && !razmireHoly(v) && !razmireSick(v);
 /** Razmire was found sick for good, by this run or an earlier one, and all he sold is used up: no walk there helps. */
 const stranded = all(
     finished(ID),
@@ -399,7 +401,7 @@ const stranded = all(
     v => v.count('pool-empty') >= v.count('stocked'),
     v => setsLeft(v) > 0,
     any(
-        all(v => v.count('razmire-sick') > 0, noTarromin),
+        all(razmireSick, noTarromin),
         all(gaveUp, hammerBanked, tarromin.none, v => !banked(v, 'Tarromin') && !banked(v, GRIMY)),
     ),
 );
@@ -594,8 +596,7 @@ export default questSteps(ID, {
     until: done99,
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
-    // What a new run would walk to Mort'ton to ask.
-    keptCounts: ['razmire-holy', 'razmire-sick', 'table-searched'],
+    keptCounts: KEPT,
     fails: { skip: 4 },
     // A shelf others emptied is asked again every 100 ticks, ten times: a look and a wait each, and what ends it.
     maxIdlePhases: 24,
@@ -613,7 +614,7 @@ export default questSteps(ID, {
             v.inv(/oil\(/i),
             v.inv('Pyre logs'),
             // Asked once and found so: a failure that tells something. Taken for an idle one it hides the dead end behind it (lib/plan/rails.ts).
-            Math.min(1, v.count('razmire-sick')),
+            Number(razmireSick(v)),
             Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
@@ -656,7 +657,7 @@ export default questSteps(ID, {
                             : [
                                   'herbs-looked',
                                   ...(gaveUp(v) && (r.inventoryDelta[HAMMER] ?? 0) > 0
-                                      ? ['razmire-sick', 'table-searched']
+                                      ? ['razmire-ill', 'table-searched']
                                       : []),
                               ],
                     onFail: 'continue',
@@ -934,10 +935,11 @@ export default questSteps(ID, {
                 shopDue(v) &&
                 !razmireUp(v) &&
                 (razmireHoly(v) ||
-                    (holySerum(v) === 0 &&
-                        v.count('razmire-sick') === 0 &&
-                        (toTell(v) || oiled(v) || v.questDone(ID)))),
-            counts: r => [r.status === 'done' ? 'razmire-holy' : 'razmire-sick'],
+                    (holySerum(v) === 0 && !razmireSick(v) && (toTell(v) || oiled(v) || v.questDone(ID)))),
+            counts: r =>
+                r.status === 'done'
+                    ? ['razmire-holy']
+                    : ['razmire-sick', ...(/the dialog closed after 0 of/.test(r.reason) ? ['razmire-ill'] : [])],
         })),
         raw(c => ({
             ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {
@@ -946,7 +948,7 @@ export default questSteps(ID, {
             })(c)[0]!,
             when: v =>
                 !razmireHoly(v) && (shopDue(v) || (toTell(v) && lastHoly(v))) && !razmireUp(v) && holySerum(v) > 0,
-            counts: r => (r.status === 'done' ? ['razmire-holy'] : []),
+            counts: r => (r.status === 'done' ? ['razmire-cured'] : []),
         })),
         give(
             'razmire-cure',

@@ -129,6 +129,11 @@ const atShelf = (pack: Record<string, number>, counts = {}) => ({
     runs: { restock: 1 },
     counts: { ...SPENT, stocked: 0, ...counts },
 });
+/** What a run of the phase leaves behind for later runs. */
+const keptOf = (name: string, status: string, reason = '') =>
+    phaseOf(name).counts!({ status, reason, inventoryDelta: {} } as never, view()).filter(c =>
+        plan.keptCounts!.includes(c),
+    );
 const progressAt = (counts: Record<string, number>) => plan.progress!(view({ done: true, counts }));
 const waitingOut = (s: Setup) => {
     const v = { ...view(s), waitsOut: true } as PlanView;
@@ -663,7 +668,17 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
             expect(next(s)).toBe('stranded');
             expect(deadEnd(s)).toBe('no-serum');
         }
-        expect(plan.keptCounts).toEqual(['razmire-holy', 'razmire-sick', 'table-searched']);
+        expect(plan.keptCounts).toEqual(['razmire-cured', 'razmire-ill', 'table-searched']);
+    });
+    test('only what is certain outlives the run: his gibberish, a holy dose given', () => {
+        expect(keptOf('razmire-wake', 'failed', 'talk: the dialog closed after 0 of 1 choices (next: /x/i)')).toEqual([
+            'razmire-ill',
+        ]);
+        expect(keptOf('razmire-wake', 'failed', 'talk: no reachable npc in sight')).toEqual([]);
+        expect(keptOf('razmire-wake', 'done')).toEqual([]);
+        expect(keptOf('razmire-cure-holy', 'done')).toEqual(['razmire-cured']);
+        expect(deadEnd({ ...FIELD, bank: BANK, counts: { 'razmire-ill': 1, 'table-searched': 1 } })).toBe('no-serum');
+        expect(deadEnd({ ...FIELD, bank: BANK, counts: { 'razmire-ill': 1, 'razmire-cured': 1 } })).toBeUndefined();
     });
     test('one who was cured for good is gone back to', () => {
         const s = { ...FIELD, bank: BANK, counts: { 'razmire-holy': 1, ...SICK } };
@@ -694,7 +709,7 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
             { status: 'done', inventoryDelta: { 'Flamtaer hammer': 1 } } as never,
             view(s),
         );
-        expect(counts).toEqual(['herbs-looked', 'razmire-sick', 'table-searched']);
+        expect(counts).toEqual(['herbs-looked', 'razmire-ill', 'table-searched']);
         const looked = Object.fromEntries(counts.map(c => [c, 1]));
         const back = { ...s, pack: { ...FIELD.pack, ...HAMMER }, bank: { ...BANK, Herb: 9, 'Flamtaer hammer': 0 } };
         expect(deadEnd({ ...back, counts: looked })).toBe('no-serum');
