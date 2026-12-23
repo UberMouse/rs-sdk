@@ -786,18 +786,32 @@ describe('dk-prep', () => {
 const holding = (banked: Record<string, number>) =>
     routeView(world().skill('Magic', 40, xpForLevel(40)).build(), new Map(Object.entries(banked)));
 
-/** Whether a leg that makes Law runes has none to make, with this many banked and the Law talisman. */
-const lawsServe = ({ until }: Leg, laws: number, talismans = 1) => {
-    const w = ['Herblore', 'Slayer', 'Hitpoints', 'Defence'].reduce(
-        (x, skill) => x.skill(skill, skill === 'Slayer' ? 1 : skill === 'Herblore' ? 46 : 85),
-        world(),
-    );
-    const stock = new Map([
-        ['Law rune', laws],
-        ['Law talisman', talismans],
-    ]);
-    return until(routeView(w.build(), stock));
+/** The runes of the law trips, but for the Laws. */
+const LAW_RUNES = { 'Fire rune': 60, 'Water rune': 200, 'Air rune': 100 };
+const IDS: Record<string, number> = {
+    'Rune essence': 1436,
+    'Law talisman': 1458,
+    'Law rune': 563,
+    'Fire rune': 554,
+    'Water rune': 555,
+    'Air rune': 556,
 };
+/** At part 7 with Herblore and Slayer to do. */
+const lawless = (runecraft: number) =>
+    world()
+        .skill('Herblore', 46, xpForLevel(46))
+        .skill('Slayer', 1, 0)
+        .skill('Hitpoints', 85, xpForLevel(85))
+        .skill('Defence', 85, xpForLevel(85))
+        .skill('Runecraft', runecraft, xpForLevel(runecraft));
+/** Whether a leg that makes Law runes has none to make, with this many banked and the Law talisman. */
+const lawsServe = ({ until }: Leg, laws: number, talismans = 1, runes: Record<string, number> = {}, runecraft = 60) =>
+    until(
+        routeView(
+            lawless(runecraft).build(),
+            new Map(Object.entries({ ...LAW_RUNES, ...runes, 'Law rune': laws, 'Law talisman': talismans })),
+        ),
+    );
 
 /** After the Buckets, at this Magic level. */
 const mage = (level: number, at: { x: number; z: number; level?: number }) =>
@@ -891,6 +905,53 @@ describe('the Magic legs', async () => {
         expect([lawsServe(leg('own-laws'), 20), lawsServe(leg('slayer-laws'), 59)]).toEqual([false, false]);
         // no talisman: the legs go on with what there is
         expect([lawsServe(leg('own-laws'), 0, 0), lawsServe(leg('slayer-laws'), 0, 0)]).toEqual([true, true]);
+        // nor with a rune of the law trips gone
+        for (const rune of ['Fire rune', 'Water rune', 'Air rune'])
+            for (const name of ['own-laws', 'slayer-laws'])
+                expect([name, rune, lawsServe(leg(name), 20, 1, { [rune]: 0 })]).toEqual([name, rune, true]);
+        // from Runecraft 1 a few Laws short is cheaper walked than made
+        expect([39, 40].map(n => lawsServe(leg('slayer-laws'), n, 1, {}, 1))).toEqual([false, true]);
+    });
+
+    test('Laws are made only when the shelf was found bare, and not for a purchase short of coins', () => {
+        expect(leg('own-laws').ifBare).toEqual({ at: 'guild-runes', item: 'Law rune' });
+        expect(leg('slayer-laws').ifBare).toEqual({ at: 'slayer-supplies', item: 'Law rune' });
+    });
+
+    test('the armour a law trip took off is back on before the fight for the amulet, in no other route', () => {
+        const preps = leg('power-amulet').prep!.filter(p => p.name === 'amulet-armour' || p.name.startsWith('wear-'));
+        const armoured = new Map([['Mithril platebody', 1]]);
+        const due = (w: World) => preps.filter(p => !p.until(routeView(w.build(), armoured))).map(p => p.name);
+        const stripped = lawless(60).skill('Attack', 85, xpForLevel(85)).skill('Strength', 85, xpForLevel(85));
+        expect(due(stripped)).toEqual(['amulet-armour']);
+        expect(due(stripped.inv('Mithril platebody', 1, { id: 1121 }))).toEqual(['wear-body']);
+        expect(due(stripped.skill('Runecraft', 1, 0))).toEqual([]);
+    });
+
+    test('a law trip cut off by a kill is gone on with, however many Laws are held, and no prep leads away from it', () => {
+        const laden = { 'Rune essence': 25, 'Law talisman': 1, 'Fire rune': 1, 'Air rune': 3 };
+        const spots = {
+            entrana: [{ x: 2850, z: 3340 }, laden],
+            mine: [
+                { x: 2907, z: 4836 },
+                { 'Law rune': 1, 'Air rune': 6, 'Water rune': 1 },
+            ],
+            temple: [
+                { x: 2464, z: 4830 },
+                { 'Law rune': 25, 'Law talisman': 1 },
+            ],
+        } as const;
+        for (const name of ['own-laws', 'slayer-laws'])
+            for (const [spot, [at, pack]] of Object.entries(spots)) {
+                const w = Object.entries(pack).reduce(
+                    (x, [item, n]) => x.inv(item, n, { id: IDS[item]! }),
+                    lawless(60).player({ at }),
+                );
+                const v = routeView(w.build(), new Map(Object.entries({ ...LAW_RUNES, 'Law rune': 100 })));
+                const { until, prep = [] } = leg(name);
+                const ways = prep.filter(p => p.name === 'teleport-out' || p.name === 'walk-out');
+                expect([name, spot, until(v), ways.map(p => p.until(v))]).toEqual([name, spot, false, [true, true]]);
+            }
     });
 
     test('the Runecraft visit buys the Natures part 6 went without, not at the cost of a Herblore still to do', async () => {

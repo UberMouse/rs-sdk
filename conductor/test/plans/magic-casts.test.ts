@@ -33,9 +33,23 @@ describe('magic-casts', () => {
         expect(first(ready({ x: 2964, z: 3378 }))).toBe('to-camelot');
     });
 
-    test('with no Law left it ends as no-laws, not in a loop', () => {
-        const ends = plan.deadEnds!['no-laws'] as (v: ReturnType<typeof at>) => boolean;
-        expect(ends(at(mage(MAX_XP - 72_000)))).toBe(true);
-        expect(ends(at(mage(MAX_XP - 72_000), { 'Law rune': 3 }))).toBe(false);
+    test('the last cast to Camelot needs no Water rune', () => {
+        const w = mage(MAX_XP - 1_000)
+            .player({ at: { x: 2964, z: 3378 } })
+            .equipment({ name: 'Staff of air', id: 1381 });
+        expect(first(at(w.inv('Law rune', 1)))).toBe('to-camelot');
+    });
+
+    test('with no rune left for a cast it ends as no-runes', () => {
+        const ends = plan.deadEnds!['no-runes']!;
+        const all = { 'Law rune': 3, 'Water rune': 3, 'Air rune': 15 };
+        expect(ends(at(mage(MAX_XP - 72_000), all))).toBe(false);
+        // Camelot takes no Water: only from there is it the end
+        const water = { ...all, 'Water rune': 0 };
+        const there = mage(MAX_XP - 72_000).player({ at: CAMELOT });
+        expect([ends(at(mage(MAX_XP - 72_000), water)), ends(at(there, water))]).toEqual([false, true]);
+        for (const gone of ['Law rune', 'Air rune'])
+            expect([gone, ends(at(mage(MAX_XP - 72_000), { ...all, [gone]: 0 }))]).toEqual([gone, true]);
+        expect(ends(at(mage(MAX_XP - 72_000), { ...all, 'Air rune': 0, 'Staff of air': 1 }))).toBe(false);
     });
 });

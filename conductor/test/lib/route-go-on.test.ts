@@ -208,6 +208,8 @@ const waitBook = (left = 6, first: string | null = null) => {
         restocks: {
             wait: (row: string) => (waited.length < left ? waited.push(row) : null),
             done: (row: string) => void done.push(row),
+            looked: () => {},
+            isBare: () => false,
             left: () => waited.length < left,
             waiting: () => first,
             played: () => {},
@@ -600,6 +602,30 @@ describe('runRoute with goOn', () => {
             const v = { ...viewOf(world(there)), runs: () => 0, lastDone: () => false, lastFailed: () => false };
             expect(Object.values(wayOut.requires!).every(met => met(v))).toBe(true);
             expect(wayOut.phases.find(p => p.when!(v))?.name).toBe('to-rest');
+        });
+
+        test('a leg for want of a sold-out item is played only once the waits have found it bare', async () => {
+            const dear = leg('own-minds', 'Woodcutting', { ifBare: { at: 'agility', item: 'Mind rune' } });
+            const bought = leg('agility', 'Agility', { enough: () => true, waitFor: () => false });
+            const runs = async (end: Partial<PlanResult>) => {
+                const p = processes();
+                const ran: string[][] = [];
+                for (let i = 0; i < 4; i++)
+                    ran.push(
+                        (await p.start([bought, dear], { tries: { agility: ['fails', 'fails'] }, end, records: {} }))
+                            .ran,
+                    );
+                p.clean();
+                return ran;
+            };
+            const outOfWork = { ranOut: true } as Partial<PlanResult>;
+            expect((await runs({ ...atShelf, ...outOfWork })).slice(0, 3)).toEqual([
+                ['agility'],
+                ['agility'],
+                ['agility', 'own-minds'],
+            ]);
+            // too few coins at a full shelf: nothing was sold out
+            expect((await runs(outOfWork)).flat()).not.toContain('own-minds');
         });
 
         describe('once its waits are used up', () => {

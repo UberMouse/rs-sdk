@@ -24,6 +24,7 @@ import { SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
+    xpOf,
     forRunecraft,
     forSlayer,
     KEPT_AT_SLAYER_1,
@@ -38,6 +39,7 @@ import {
     GOUTWEED_EATEN,
 } from '@conductor/plans/lib/ironman';
 import { poisonWanted } from '@conductor/plans/poison-dagger';
+import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';
 import { lawsForSlayer } from '@conductor/plans/own-laws';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
@@ -76,6 +78,9 @@ const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ??
 
 /** Before the block only: once it is under way it walks where it has none to cast. */
 const lawsMade = (v: PlanView) => slayerDone(v) || slayerBegun(v) || lawsForSlayer(v);
+
+/** Its armour went to the bank before the block: only a leg that makes Law runes gives Runecraft XP this early. */
+const strippedForLaws = (v: PlanView) => xpOf(v, 'Runecraft') > 0 && !slayerBegun(v);
 
 /** What the walks between the block's purchases and its start leave of them. */
 const LEFT = { keep: [forSlayer, forRunecraft] };
@@ -141,11 +146,14 @@ export default defineRoute({
         {
             name: 'slayer-laws',
             plan: 'own-laws',
+            ifBare: { at: 'slayer-supplies', item: 'Law rune' },
+            deadEnds: [NO_LAW_TRIP],
             trains: ['Runecraft', 'Mining'],
             onlySaves: true, // put off, the legs after go on with what there is
             spells: false, // the loop's own casts are its trips
             prep: [
-                ...outOfDungeon(lawsMade),
+                // a trip a kill cut off is gone on with from where the bot stands
+                ...outOfDungeon(v => lawsMade(v) || tripUnderWay(v)),
                 {
                     name: 'laws-talisman',
                     plan: 'body-talisman',
@@ -184,7 +192,18 @@ export default defineRoute({
             plan: 'power-amulet',
             coins: 100,
             spells: LEFT,
-            prep: [runeKit],
+            prep: [
+                runeKit,
+                // slayer-laws took it off for the monk of Entrana, and the Otherworldly beings hit
+                {
+                    name: 'amulet-armour',
+                    task: bank,
+                    params: { kit: ARMOUR.map(item => ({ item, optional: true })) },
+                    until: v => !strippedForLaws(v) || ARMOUR.every(a => v.held(a) > 0 || !v.bank(a)),
+                    maxTicks: 800,
+                },
+                ...wearPreps(ARMOUR, () => v => !strippedForLaws(v)),
+            ],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average

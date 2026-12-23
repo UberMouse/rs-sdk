@@ -6,7 +6,7 @@
 // from nothing to the Law altar, and one law trip on foot, which brings the Laws the next ones cast (plans/own-laws.ts).
 // 3 Law, 3 Water and 3 Air runes a trip; Runecraft 1 to 99 is about 225 trips. A worn rune pickaxe mines an essence every
 // 3 ticks (adamant 4), and the pack holds only the talisman and the three rune stacks, so 24 essence.
-import { definePlan, levelAtLeast, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
+import { definePlan, levelAtLeast, phase, type Phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
 import { type Intent, toKeep, toWield } from '@conductor/lib/intents';
 import { exactName } from '@conductor/lib/items';
 import {
@@ -115,15 +115,38 @@ const lawLevel = (v: PlanView) => v.level('Runecraft') >= LOOP_ALTARS.law.level;
 const temple = (v: PlanView) => (['air', 'body'] as const).find(a => inTempleSquare(v.state, LOOP_ALTARS[a].square));
 /** Between two trips. */
 const between = (v: PlanView) => v.inv(ESSENCE) === 0 && !inEssenceMine(v.state) && !temple(v) && !onLawTrip(v);
+/**
+ * A restart found the bot in the middle of a trip, which this plan goes on with. For a route that asks it with the bot anywhere:
+ * Entrana counts only with the talisman its trips carry.
+ */
+export const tripUnderWay = (v: PlanView) =>
+    v.inv(ESSENCE) > 0 ||
+    inEssenceMine(v.state) ||
+    temple(v) !== undefined ||
+    inTempleSquare(v.state, LOOP_ALTARS.law.square) ||
+    (onEntrana({ x: v.x, z: v.z }) && v.inv(LOOP_ALTARS.law.talisman) > 0);
+/** One more law trip has its talisman and runes, on foot if need be. The air altar gives the Air runes on the way. */
+export const canMakeLaw = (v: PlanView) =>
+    !lacks(
+        v,
+        LAW_TRIP_AFOOT.filter(r => r.name !== 'Air rune' || !airNext(v)),
+    );
+/** The dead end of a plan that is only for the Laws: the talisman or a rune of a law trip is gone. */
+export const NO_LAW_TRIP = 'no-law-trip';
+/** What a law trip brings, less its casts. */
+const LAWS_A_TRIP = 23;
 
 /**
  * The plan with `lawsWanted` Law runes held in the end, which are made once Runecraft allows it: `lawNext` says when a law
- * trip is due. `until` ends it before Runecraft 99.
+ * trip is due. `until` ends it before Runecraft 99. `lawsOnly`: it is played for the
+ * Laws alone. Before the Law altar a body trip then goes on foot rather than cast the runes the law trips need, and it ends out of
+ * work once none of those can be made.
  */
 export function runecraftPlan({
     lawsWanted,
+    lawsOnly = false,
     ...def
-}: Pick<PlanDef, 'name' | 'description' | 'until'> & { lawsWanted: (v: PlanView) => number }) {
+}: Pick<PlanDef, 'name' | 'description' | 'until'> & { lawsWanted: (v: PlanView) => number; lawsOnly?: boolean }) {
     /** They are made to LAW_MARGIN over, which the held Body talisman then remembers. */
     const lawsShort = (v: PlanView) => owned(v, LAW) < lawsWanted(v) + (v.inv(BODY) > 0 ? 0 : LAW_MARGIN);
     const lawNext = (v: PlanView) =>
@@ -132,20 +155,34 @@ export function runecraftPlan({
     const bankUnseen = (v: PlanView) => lawLevel(v) && v.bank(LAW) === undefined && !onBodyTrip(v) && lawsShort(v);
     /** The law trip that is due starts without the Laws of its casts. */
     const lawAfoot = (v: PlanView) => lawLevel(v) && lawsShort(v) && !canMakeLaws(v) && !lacks(v, LAW_TRIP_AFOOT);
+    /** A body trip could cast, but only what the law trips need. */
+    function saving(v: PlanView): boolean {
+        if (!lawsOnly || lawLevel(v) || lacks(v, TRIP_RUNES)) return false;
+        const trips = Math.ceil(Math.max(0, lawsWanted(v) - owned(v, LAW)) / LAWS_A_TRIP);
+        return LOOP_ALTARS.law.runes.some(
+            r => r.name !== LAW && owned(v, r.name) < r.count * trips + (r.name === 'Fire rune' ? 0 : 3),
+        );
+    }
     /** The trip under way, or the next one, has no runes for its casts. */
     function afoot(v: PlanView): boolean {
         if (inEssenceMine(v.state)) return packLacks(v, v.inv(BODY) > 0 ? TRIP_RUNES : OUT_SPELL.runes);
         if (temple(v) || onBodyTrip(v)) return packLacks(v, BACK_SPELL.runes);
-        return between(v) && !lawNext(v) && (lacks(v, TRIP_RUNES) || lawAfoot(v));
+        return between(v) && !lawNext(v) && (lacks(v, TRIP_RUNES) || lawAfoot(v) || saving(v));
     }
     const footPack = (v: PlanView): Cast =>
         lawAfoot(v) ? LAW_TRIP_AFOOT : talismans(v).map(name => ({ name, count: 1 }));
-    /** Runes left of the casts stay in the pack: a bank stop costs more than their slots. */
+    /**
+     * Runes left of the casts stay in the pack: a bank stop costs more than their slots. But not the Law runes of a trip on foot
+     * by choice: with one it would cast out of the mine, and be short of Air runes for the cast home.
+     */
     const footKit = (v: PlanView) =>
         v.held(PICK) === 0 ||
         packLacks(v, footPack(v)) ||
         v.state.inventory.some(
-            i => !i.name.endsWith(' rune') && !footPack(v).some(r => r.name === i.name) && i.name !== toKeep(PICK, v),
+            i =>
+                (i.name === LAW ? saving(v) || lawAfoot(v) : !i.name.endsWith(' rune')) &&
+                !footPack(v).some(r => r.name === i.name) &&
+                i.name !== toKeep(PICK, v),
         );
     const pickInPack = (v: PlanView) => {
         const best = toWield(PICK, v);
@@ -166,8 +203,21 @@ export function runecraftPlan({
             // Anything else held costs an essence a trip, the weapon the pickaxe replaced above all.
             v.state.inventory.some(i => !kept.includes(i.name) && i.name !== toKeep(PICK, v)));
 
+    /** Nothing it does brings a Law rune any more. No bank is open: what is on its way from one is in neither count. */
+    const outOfLaws = (v: PlanView) =>
+        lawsOnly && between(v) && v.bank(LAW) !== undefined && !v.state.bank.isOpen && !canMakeLaw(v);
+    const working = (p: Phase): Phase =>
+        lawsOnly
+            ? {
+                  ...p,
+                  when: v => !outOfLaws(v) && (p.when?.(v) ?? true),
+                  until: v => outOfLaws(v) || (p.until?.(v) ?? false),
+              }
+            : p;
+
     const plan = definePlan({
         ...def,
+        ...(lawsOnly && { deadEnds: { [NO_LAW_TRIP]: outOfLaws } }),
         rateSkill: 'Runecraft',
         // Teleport trips bring the bot back to the same tiles: XP is what moves, or the watchdog reads a stall every 8 minutes.
         progress: v => v.state.skills.find(s => s.name === 'Runecraft')?.experience ?? 0,
@@ -287,8 +337,12 @@ export function runecraftPlan({
                 { name: 'drop-air-talisman', when: v => v.runs('air') > 0 && v.inv('Air talisman') > 0 },
             ),
             // Also until a bank not seen yet (a restart with a full kit) is due a look: only then can its Laws be judged short.
-            phase(runecraftLoop, { altar: 'body' }, { name: 'body', until: v => lawNext(v) || bankUnseen(v) }),
-        ],
+            phase(
+                runecraftLoop,
+                { altar: 'body' },
+                { name: 'body', until: v => lawNext(v) || bankUnseen(v) || (between(v) && saving(v)) },
+            ),
+        ].map(working),
     });
     return { plan, lawNext };
 }

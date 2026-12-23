@@ -6,7 +6,7 @@ import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/rou
 import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
-import { MAX_XP, xpForLevel } from '../lib/xp';
+import { levelForXp, MAX_XP, xpForLevel } from '../lib/xp';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import { RC_VISIT } from '../plans/guild-runes-rc';
@@ -381,13 +381,44 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(legNamed('slayer-99').requires).toBeUndefined();
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
-        const mid = afterPart5().skill('Runecraft', 40, 40_000);
+        // what the visit bought from Runecraft 1, `body` trips by casts and `law` trips on
+        const bought = runecraftRunes(view(afterPart5()));
+        const after = (body: number, law: number) => {
+            const xp = body * 4_500 + law * 5_937;
+            const w = afterPart5().skill('Runecraft', levelForXp(xp), xp);
+            const left = {
+                'Law rune': 40 - 3 * body + 23 * law,
+                'Water rune': bought - 3 * body - law,
+                'Air rune': bought + 3 * LAW_TRIPS - 3 * body - 6 * law,
+                'Fire rune': LAW_TRIPS + 6 - law,
+            };
+            return { w, left };
+        };
         for (const leg of ['rc-coins', 'rc-runes']) {
-            expect(met(leg, mid, { 'Law rune': 3, 'Water rune': 3, 'Air rune': 3 })).toBe(true);
+            for (const [body, law] of [
+                [1, 0],
+                [10, 0],
+                [10, 12],
+                [10, 24],
+                [100, 24],
+                [187, 24],
+            ] as const) {
+                const { w, left } = after(body, law);
+                expect([leg, body, law, met(leg, w, left)]).toEqual([leg, body, law, true]);
+            }
             // out of Water, as a loop that shared it with the potions ends: bought again
-            expect(met(leg, mid, { 'Law rune': 3, 'Air rune': 3 })).toBe(false);
-            expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
+            const { w, left } = after(100, 24);
+            expect(met(leg, w, { ...left, 'Water rune': 0 })).toBe(false);
         }
+    });
+    test('Runecraft XP from own-laws does not pass for the loop: its runes are still bought', () => {
+        // c6fresh2 before rc-runes, with the XP own-laws gave when played
+        const w = afterPart5().skill('Runecraft', 65, 100_325);
+        const held = { 'Law rune': 41, 'Law talisman': 1, 'Water rune': 222, 'Air rune': 181, 'Fire rune': 60 };
+        for (const leg of ['rc-coins', 'rc-runes']) expect([leg, met(leg, w, held)]).toEqual([leg, false]);
+        // but nobody goes shopping from the middle of a trip
+        const mine = w.player({ at: { x: 2907, z: 4836 } }).inv('Rune essence', 24, { id: 1436 });
+        expect(met('rc-runes', mine, held)).toBe(true);
     });
     test('a restart anywhere in the ore loop does not go back for natures', () => {
         const start = afterPart5();

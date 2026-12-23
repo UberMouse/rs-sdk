@@ -22,6 +22,7 @@ import { north } from '@conductor/plans/goutweed';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
+import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';
 import { lawsForHerblore } from '@conductor/plans/own-laws';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
@@ -184,11 +185,14 @@ export default defineRoute({
         {
             name: 'own-laws',
             plan: 'own-laws',
+            ifBare: { at: 'guild-runes', item: 'Law rune' },
+            deadEnds: [NO_LAW_TRIP],
             trains: ['Runecraft', 'Mining'],
             onlySaves: true, // put off, the legs after go on with what there is
             spells: false, // the loop's own casts are its trips
             prep: [
-                ...outOfDungeon(lawsMade),
+                // a trip a kill cut off is gone on with from where the bot stands
+                ...outOfDungeon(v => lawsMade(v) || tripUnderWay(v)),
                 {
                     name: 'laws-talisman',
                     plan: 'body-talisman',

@@ -25,9 +25,13 @@ export function castLaws(v: PlanView): number {
 
 /** Camelot Teleport's. */
 const AIR = 5;
-const canCast = (v: PlanView) =>
-    v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && (v.worn(STAFF) > 0 || v.inv('Air rune') >= AIR);
+const canCamelot = (v: PlanView) => v.inv('Law rune') >= 1 && (v.worn(STAFF) > 0 || v.inv('Air rune') >= AIR);
+/** The only one that takes a Water rune. */
+const canFalador = (v: PlanView) =>
+    v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && (v.worn(STAFF) > 0 || v.inv('Air rune') >= 3);
 const atCamelot = (v: PlanView) => v.within({ x: 2757, z: 3478, radius: 12 });
+/** The next cast, away from where the bot stands. */
+const canNext = (v: PlanView) => (atCamelot(v) ? canFalador(v) : canCamelot(v));
 
 export default definePlan({
     name: 'magic-casts',
@@ -36,7 +40,13 @@ export default definePlan({
     bankNeeds: [{ item: STAFF, optional: true }],
     until: v => v.level('Magic') >= 99,
     progress: v => xpOf(v, 'Magic'),
-    deadEnds: { 'no-laws': v => v.bank('Law rune') !== undefined && owned(v, 'Law rune') < 1 },
+    deadEnds: {
+        'no-runes': v =>
+            owned(v, 'Law rune') < 1 ||
+            (owned(v, STAFF) === 0 && owned(v, 'Air rune') < AIR) ||
+            // a cast to where the bot stands is none
+            (atCamelot(v) && owned(v, 'Water rune') < 1),
+    },
     phases: [
         phase(
             bank,
@@ -49,10 +59,10 @@ export default definePlan({
                     upTo('Air rune', AIR * (castsLeft(v) + 1)),
                 ],
             }),
-            { name: 'runes', when: v => !canCast(v) && v.runs('runes') === 0 },
+            { name: 'runes', when: v => !canNext(v) && v.runs('runes') === 0 },
         ),
         wear('staff', [STAFF], v => v.inv(STAFF) > 0 && v.worn(STAFF) === 0),
-        phase(teleport, { spell: 'falador' }, { name: 'to-falador', when: v => canCast(v) && atCamelot(v) }),
-        phase(teleport, { spell: 'camelot' }, { name: 'to-camelot', when: canCast }),
+        phase(teleport, { spell: 'falador' }, { name: 'to-falador', when: v => atCamelot(v) && canFalador(v) }),
+        phase(teleport, { spell: 'camelot' }, { name: 'to-camelot', when: v => !atCamelot(v) && canCamelot(v) }),
     ],
 });

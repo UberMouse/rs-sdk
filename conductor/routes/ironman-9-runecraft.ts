@@ -8,7 +8,7 @@ import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import type { PlanView } from '@conductor/lib/plan';
-import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
+import { tripUnderWay } from '@conductor/plans/body-runecraft';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import {
@@ -20,6 +20,7 @@ import {
     owned,
     runecraftDone as done,
     runecraftLaws,
+    runecraftRunes,
     SPARE_CASTS,
     xpOf,
 } from '@conductor/plans/lib/ironman';
@@ -32,11 +33,23 @@ import bank from '@conductor/tasks/bank';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
 
-// Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
-// estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
+/** Law runes a law trip is worth: 23 brought, and 4 its XP saves the body trips. */
+const LAWS_A_TRIP = 27;
+/** The loop has what its trips still cast, and the law trips left what they cast: a restart mid-loop holds no more than that. */
+const loopServed = (v: PlanView) => {
+    const each = runecraftRunes(v);
+    const lawTrips = LAW_TRIPS && Math.ceil(Math.max(0, each - owned(v, 'Law rune')) / LAWS_A_TRIP);
+    const needs = { 'Water rune': each, 'Air rune': each + 3 * lawTrips, 'Fire rune': lawTrips };
+    return (
+        Object.entries(needs).every(([rune, n]) => owned(v, rune) >= n - SPARE_CASTS) &&
+        (LAW_TRIPS > 0 || owned(v, 'Law rune') >= each - SPARE_CASTS)
+    );
+};
+// Runecraft XP alone does not say that the loop has begun: own-laws and slayer-laws give some and spend its runes.
 const lawBought = (v: PlanView) =>
+    tripUnderWay(v) ||
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
-    (xpOf(v, 'Runecraft') > 0 && TRIP_RUNES.every(r => owned(v, r.name) >= r.count));
+    (xpOf(v, 'Runecraft') > 0 && loopServed(v));
 const outOfDungeonForRunes = outOfDungeon(lawBought);
 /** The Law talisman is held or banked, or the route buys every Law rune (LAW_TRIPS 0). */
 const lawTalisman = (v: PlanView) => done(v) || LAW_TRIPS === 0 || owned(v, 'Law talisman') > 0;
@@ -227,7 +240,8 @@ export default defineRoute({
             spells: false,
             // Magic only: the bars still missing are the furnace's
             until: v => v.level('Magic') >= 99,
-            wants: ['no-laws'],
+            // the furnace after it does not wait for these runes: nothing later brings any
+            deadEnds: ['no-runes'],
             maxTicks: 6_000,
         },
         {

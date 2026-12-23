@@ -507,3 +507,36 @@ describe('the visit for the teleport runes counts once', () => {
         }
     });
 });
+
+describe('Slayer with 39 Laws and a Law talisman', () => {
+    const start = withRunes(
+        withRunes(withRunes(startOf('slayer-supplies'), 'Law rune', 39), 'Law talisman', 1),
+        'Coins',
+        399,
+    );
+    const stocked = ['Rope', 'Shantay pass'].reduce((a, item) => withRunes(a, item, 1), start);
+    const lack = { shop: 'Magic Store owner', item: 'Law rune', short: 1, each: 300 };
+    /** What ran, over the processes it takes. `end`: how slayer-supplies ends each time. */
+    const played = async (end: Partial<PlanResult>) => {
+        const r = route(named('slayer-supplies', 'slayer-laws'), stocked, (name, a) =>
+            name === 'slayer-laws' ? { account: withRunes(a, 'Law rune', 130) } : { account: a, ...end },
+        );
+        const ran: string[] = [];
+        for (let i = 0; i < 5; i++) {
+            const { ran: legs, result } = await r.process();
+            ran.push(...legs);
+            if (result.stop.kind === 'complete') return ran;
+        }
+        return [...ran, 'never complete'];
+    };
+
+    test('a full shelf and too few coins for one more Law: none are made', async () =>
+        expect(await played({})).toEqual(['slayer-supplies']));
+    test('a bare shelf: they are made once its waits are used up', async () =>
+        expect(await played({ soldOut: [lack], atCounter: true, bought: {} })).toEqual([
+            'slayer-supplies',
+            'slayer-supplies',
+            'slayer-supplies',
+            'slayer-laws',
+        ]));
+});
