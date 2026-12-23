@@ -14,7 +14,7 @@ import {
     SETTLE_TICKS,
 } from '../../lib/engine';
 import type { TaskGuard } from '../../lib/interrupts';
-import { defineTask, type Outcome, type Step } from '../../lib/task';
+import { defineTask, type Outcome, type Step, type TaskContext } from '../../lib/task';
 import { TICK_MS } from '../../lib/util';
 import { act } from '../core/fixtures';
 import { attackedFrom, type StateSpec, timeline, world, type World } from '../world';
@@ -66,6 +66,14 @@ function* spam(): Op<Outcome> {
 
 /** An item in the pack. */
 const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
+
+function* asks(ctx: TaskContext): Op<Outcome> {
+    ctx.robbed('Baker');
+    ctx.robbed('Silk merchant');
+    ctx.tally('own fallback');
+    yield* send(act('ping'));
+    return { done: 'asked' };
+}
 
 /** One 3-tick beat: the knife on the log, its menu, and the click. */
 function* oneBeat(): Op<Outcome> {
@@ -803,12 +811,26 @@ describe('onTick during a generator step', () => {
         class Holds extends TimelineDriver {
             override async midTick() {
                 sentAtHold.push(this.commands.length);
+                return true;
             }
         }
         const r = await runTask([step('beat', oneBeat)], [], { driver: new Holds(timeline(5)) });
         expect(r.result.reason).toBe('beat: beaten');
         expect(sentAtHold).toEqual([0]);
         expect(r.sends).toHaveLength(4);
+        expect(r.result.ran).toEqual({ held: 1 });
+    });
+
+    test('the result counts by name what acted, and what could not', async () => {
+        const refuses = new TimelineDriver(timeline(5), {
+            robbed: o => (o === 'Baker' ? true : null),
+            respond: () => ({ success: false, message: 'no', reason: 'not-ours' }),
+        });
+        const r = await runTask([step('beat', oneBeat)], timeline(5));
+        expect(r.result.ran).toEqual({ 'not held': 1 });
+        const told = await runTask([step('asks', asks)], [], { driver: refuses });
+        expect(told.result.ran).toEqual({ 'own fallback': 1, 'refused:not-ours': 1, robbed: 1, 'robbed not known': 1 });
+        expect((await runTask([step('nothing', () => ({ done: 'idle' }))], timeline(5))).result.ran).toEqual({});
     });
 
     test('a client that stops publishing ticks ends the run stuck', async () => {
@@ -1135,6 +1157,7 @@ describe('the result', () => {
             reason: 'chop: out of trees',
             endedBy: 'chop',
             params: {},
+            ran: {},
             durationMs: 3 * TICK_MS,
             loops: 1,
             stepRuns: { chop: 1 },

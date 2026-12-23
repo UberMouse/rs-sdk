@@ -78,9 +78,11 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
      */
     bank?(item: string): number;
     /** What an op says of the moves it makes in the bank (ActionContext.noteBank). */
-    noteBank?(note: BankNote): void;
+    noteBank(note: BankNote): void;
+    /** Counts that `name`, which can silently not run, did (TaskResult.ran). */
+    tally(name: string): void;
     /** ActionContext.robbed. */
-    robbed?(owner: string): boolean;
+    robbed(owner: string): boolean | null;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
     readonly carry?: HeldQueue;
     /**
@@ -327,6 +329,11 @@ export interface TaskResult {
     inCombat: boolean | null;
     screenshots: string[];
     logFile: string;
+    /**
+     * How often each guard, wait, refusal and fallback acted, by name (lib/ran.ts); a plan's sums its phases' and its
+     * own. Absent only where it is not known: a run that never got to its engine.
+     */
+    ran?: Record<string, number>;
     /**
      * Counts from the task's `diagnostics` hook (area tasks: idleTicks, seenOutsideAreaTicks, nearestOutsideArea) and the
      * engine's `teleportsLeftOut` (walks that left a better teleport out for want of runes; a plan's result sums its

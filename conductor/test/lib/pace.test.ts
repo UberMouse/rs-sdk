@@ -322,6 +322,17 @@ describe('over a restart', () => {
         expect(store({ file: 'broken.json' }).kept()).toEqual(NO_PACE);
     });
 
+    test('the counts a plan keeps are in it for good, whatever job ends or trip forgets the spots', () => {
+        const m = paceMemory(store({ file: 'counts.json' }).kept(), r => store({ file: 'counts.json' }).write(r));
+        expect(m.keptCounts()).toEqual({});
+        m.keepCount('poor', 2);
+        m.clear();
+        m.forget();
+        const later = store({ file: 'counts.json', now: 5_000_000 + 100 * CROWD_KEPT_MS });
+        expect(paceMemory(later.kept()).keptCounts()).toEqual({ poor: 2 });
+        expect(paceMemory(store({ file: 'counts.json', xp: 1 }).kept()).keptCounts()).toEqual({});
+    });
+
     test('a crowd found outlives its job and the process for two hours, by the time it was last seen', () => {
         let clock = 5_000_000;
         let written = NO_PACE;
@@ -438,4 +449,37 @@ describe('over a restart', () => {
         expect(await said("You've completed your task, return to a Slayer master.")).toEqual({ spots: {}, crowds });
         expect(await said("You're assigned to kill abyssal demons; only 12 more to go.")).toEqual(kept);
     });
+});
+
+test("a plan's kept counts go on from the last run's, the others start anew", async () => {
+    let record: PaceRecord = structuredClone(NO_PACE);
+    const pace = { kept: () => record, write: (r: PaceRecord) => void (record = structuredClone(r)) };
+    const seen: number[][] = [];
+    const def = definePlan({
+        name: 'counting',
+        description: 'counts one name for good and one for the run',
+        keptCounts: ['for-good'],
+        until: v => v.runs('look') === 1,
+        phases: [
+            phase(
+                waitTask,
+                { ticks: 1 },
+                {
+                    name: 'look',
+                    counts: (_, v) => {
+                        seen.push([v.count('for-good'), v.count('for-now')]);
+                        return ['for-good', 'for-now'];
+                    },
+                },
+            ),
+        ],
+    });
+    const run = () => simulatePlan(def, { timeline: world().series(30), pace });
+    await run();
+    await run();
+    expect(seen).toEqual([
+        [0, 0],
+        [1, 0],
+    ]);
+    expect(record.counts).toEqual({ 'for-good': 2 });
 });

@@ -1386,6 +1386,10 @@
                 "default": true,
                 "type": "boolean"
             },
+            "lootInGap": {
+                "default": false,
+                "type": "boolean"
+            },
             "maxLevelGap": {
                 "default": 5,
                 "type": "number",
@@ -3036,6 +3040,11 @@
                     },
                     "required": ["item"]
                 }
+            },
+            "maxGapTicks": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 225
             },
             "maxWaitTicks": {
                 "default": 225,

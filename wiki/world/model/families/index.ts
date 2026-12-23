@@ -2,6 +2,7 @@
 import type { Family } from '../family';
 import type { FamilyFactory, GameData } from './common';
 import { agility } from './agility';
+import { alchemy } from './alchemy';
 import { combat } from './combat';
 import { cooking } from './cooking';
 import { firemaking } from './firemaking';
@@ -22,6 +23,7 @@ export { readGameData, type GameData } from './common';
 
 export const FAMILIES: Readonly<Record<string, FamilyFactory>> = {
     agility,
+    alchemy,
     combat,
     cooking,
     firemaking,

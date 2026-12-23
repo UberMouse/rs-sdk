@@ -227,6 +227,17 @@ export const sinkSites = (sink: ResolvedMethod['sink']): Site[] =>
 const stopId = (s: Site | TileStop): string => (isTileStop(s) ? tileStopId(s.tile) : s.id);
 const standOf = (s: Site | TileStop): Tile => (isTileStop(s) ? s.tile : s.stand!);
 
+/** Which steps are done where the one before stands: `'here'`, or a stop named again, which the tour walks to once. */
+export function hereFlags(steps: readonly Stop[]): boolean[] {
+    let at: string | undefined;
+    return steps.map(s => {
+        if (s === 'here') return true;
+        const same = stopId(s) === at;
+        at = stopId(s);
+        return same;
+    });
+}
+
 /** A withdraw record's obj, or a ModelError. */
 function withdrawObj(def: MethodDef): string {
     const obj = (def.params as { obj?: unknown } | null)?.obj;
@@ -740,7 +751,7 @@ function rateAt(
     const legs = way.legs.map(l => l.runTicks);
     const sink: CycleSink =
         m.def.sink.mode === 'process' && m.sink.mode === 'process'
-            ? { mode: 'process', steps, end: m.def.sink.end, legs, here: m.sink.steps.map(s => s === 'here') }
+            ? { mode: 'process', steps, end: m.def.sink.end, legs, here: hereFlags(m.sink.steps) }
             : m.def.sink.mode === 'bank'
               ? { mode: 'bank', legs }
               : { mode: 'drop' };

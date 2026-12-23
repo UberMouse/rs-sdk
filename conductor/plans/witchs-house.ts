@@ -181,7 +181,7 @@ export default questSteps(ID, {
             ),
         ),
         item('wear', 'Leather gloves', 'Wear', ['Leather gloves', started(ID)]),
-        talk('finish', boy, [coming, posX.le(2901), posZ.le(3465)], { max: 4 }),
+        talk('finish', boy, [coming, posX.le(2901), posZ.le(3465)], { retry: 4 }),
         // back out: the corridor, then the strip z 3460 westward
         ZROW.map((g, k) => HOP(`zw${k}`, 3460, g.x1, g.x0, g.ok, coming)),
         step('leave-shed', 2933, 3460, all(coming, posX.ge(2933), posZ.ge(3461))),
@@ -222,7 +222,7 @@ export default questSteps(ID, {
         // --- the mouse: the magnet goes on it within its 50 ticks ---
         stage(
             [surface, 'Magnet'],
-            give('magnet', 'Mouse', 'Magnet', undefined, mouseNear, { max: 3 }),
+            give('magnet', 'Mouse', 'Magnet', undefined, mouseNear, { retry: 3 }),
             use('cheese', 'Cheese', 'Mouse hole', [2903, 3467], ['Cheese', not(mouseNear)], { skip: 4 }),
         ),
         down('down', [2906, 3475], [surface, floor(0), '!Magnet', 'Diary', ran('magnet').none, ran('down').none], {
@@ -258,6 +258,6 @@ export default questSteps(ID, {
         op('plant', 'Potted plant', 'Look-under', [2899, 3474, 2], [started(ID), '!Door key', ran('enter').none], {
             on: [2900, 3474],
         }),
-        talk('start', boy, not(begun(ID)), { max: 3, ch: ['What.s the matter', 'Ok, I.ll see'] }),
+        talk('start', boy, not(begun(ID)), { retry: 3, ch: ['What.s the matter', 'Ok, I.ll see'] }),
     ],
 });

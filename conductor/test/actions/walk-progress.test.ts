@@ -2,6 +2,7 @@
 // (the gnome maze railing / Ent bounce: every walk and hop ends differently, so nothing else stops it); a plane change,
 // a made move or a closer tile is progress.
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { NO_PROGRESS_TICKS, type WalkOptions, type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -33,7 +34,7 @@ const scripted = (route: { x: number; z: number }[]): React => {
 
 async function walkAll(first: BotWorldState, react: React, maxWalks: number, to = TARGET) {
     const driver = new TimelineDriver([first], { react });
-    const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     const results: WalkResult[] = [];
     for (let i = 0; i < maxWalks; i++) {
         const run = await interpret(walkTo(ctx, to.x, to.z, 1), { driver });
@@ -48,7 +49,7 @@ async function walkAll(first: BotWorldState, react: React, maxWalks: number, to 
 /** One bot to walk several times, with idle ticks between the walks. */
 function rig(react: React, first = start(A)) {
     const driver = new TimelineDriver([first], { react });
-    const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     return {
         driver,
         async walk(to = TARGET, opts: WalkOptions = {}): Promise<WalkResult> {

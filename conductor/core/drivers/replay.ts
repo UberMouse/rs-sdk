@@ -84,6 +84,8 @@ export class ReplayDriver implements Driver {
     exhausted = false;
 
     private readonly records: Rec[];
+    /** The recorded answers of `robbed` not asked for yet. */
+    private readonly thefts: Extract<Rec, { k: 'robbed' }>[];
     private pos = 0;
     /** Driver calls since the last record consumed (Rec.n). */
     private calls = 0;
@@ -91,7 +93,7 @@ export class ReplayDriver implements Driver {
     private lastTick = -1;
     private pendingTick: (Settle<BotWorldState> & { promise: Promise<BotWorldState> }) | null = null;
     /** Ends the wait for the middle of the tick the code is in. */
-    private pendingHold: (() => void) | null = null;
+    private pendingHold: ((held: boolean) => void) | null = null;
     private readonly pendingCommands = new Map<number, Settle<unknown>>();
     private readonly decoder = new StateDecoder();
     private clock: number;
@@ -107,8 +109,9 @@ export class ReplayDriver implements Driver {
     private scheduled = false;
 
     constructor(recording: Recording) {
-        // An external stop is no driver event; replayRun stops the run there itself.
-        this.records = recording.records.filter(r => r.k !== 'stop');
+        // An external stop is no driver event (replayRun stops the run there itself), nor is an answer about a theft.
+        this.records = recording.records.filter(r => r.k !== 'stop' && r.k !== 'robbed');
+        this.thefts = recording.records.filter(r => r.k === 'robbed');
         this.clock = recording.header.at;
     }
 
@@ -120,11 +123,20 @@ export class ReplayDriver implements Driver {
     }
 
     /** Waits as the recorded run did: to the end of its hold, when it recorded one before its next send. */
-    midTick(): Promise<void> {
+    midTick(): Promise<boolean> {
         this.progress++;
         this.schedule();
-        if (this.stopped || this.missing || !this.heldNext()) return Promise.resolve();
+        if (this.stopped || this.missing || !this.heldNext()) return Promise.resolve(false);
         return new Promise(resolve => (this.pendingHold = resolve));
+    }
+
+    /** The bank record was the recorded process's: the engine's own memory has taken the note already. */
+    noteBank(): void {}
+
+    /** As the recorded run was told, asked in the same order; null for a recording that does not say. */
+    robbed(owner: string): boolean | null {
+        const i = this.thefts.findIndex(r => r.owner === owner);
+        return i < 0 ? null : this.thefts.splice(i, 1)[0]!.v;
     }
 
     nextTick(): Promise<BotWorldState> {
@@ -203,10 +215,10 @@ export class ReplayDriver implements Driver {
         return false;
     }
 
-    private releaseHold(): void {
+    private releaseHold(held: boolean): void {
         const hold = this.pendingHold;
         this.pendingHold = null;
-        hold?.();
+        hold?.(held);
     }
 
     private head(): Rec | undefined {
@@ -259,7 +271,7 @@ export class ReplayDriver implements Driver {
                 return;
             }
             case 'm':
-                this.releaseHold();
+                this.releaseHold(true);
                 return;
             case 'e': {
                 const p = this.pendingTick;
@@ -350,7 +362,7 @@ export class ReplayDriver implements Driver {
         const p = this.pendingTick;
         this.pendingTick = null;
         p?.reject(stopped);
-        this.releaseHold();
+        this.releaseHold(false);
         for (const c of this.pendingCommands.values()) c.reject(stopped);
         this.pendingCommands.clear();
     }

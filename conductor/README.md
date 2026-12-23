@@ -36,6 +36,31 @@ A new task (or a new or rewritten step in one; contract T8 in
 scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun conductor/tools/capture-state.ts <bot> --name <fixture>` records a fixture from a
 (throwaway) bot's live state.
 
+**Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` in its worktree (`.` for uncommitted
+files). It takes one place in the machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
+tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
+reaches (`--full-routes`: all), then types, format and lint. At most 8 test files a process. Every step runs, whatever
+failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
+the files touched. The answer is kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
+nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
+It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
+change touches the server.
+
+A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
+server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as
+`skipped`. On `next`, uncommitted
+files there included, every test runs until one such whole run is on record; what a branch passed does not stand for it. `--base` nearer than the one it finds makes no whole check.
+
+Which tests a change reaches is worked out from the imports and from the paths a module names in its strings, programs
+it starts included (`tools/lib/test-graph.ts`); no list is kept. A path put together only at run time from parts no
+module writes down is missed: write it as one string or one `join()`. A new way of loading code wants a look with
+`strace -f -e trace=openat bun test <file>` against what the graph says.
+
+**Landing** (the conductor's): `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<text>"` merges into
+`next` in its worktree, writes the journal line and `.durable-state/next.json` (what `next` holds, and whether it is
+checked). It refuses a commit without a verdict or a passed check; `--unchecked "<why>"` is for a batch that is checked
+together right after, with `check.ts HEAD` in the worktree of `next`.
+
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The
 gateway enforces the same rule for every script: a second control connection is refused unless

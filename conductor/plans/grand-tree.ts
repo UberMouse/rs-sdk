@@ -164,7 +164,7 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
     const nearSquare = within(SQUARE.x, SQUARE.z, 2);
     return stage(
         want,
-        act(name, skip ? { if: here, skip } : { if: here, max: 3 }),
+        act(name, skip ? { if: here, skip } : { if: here, retry: 3 }),
         ...(tree
             ? [
                   // A walk inside the Stronghold's fence to a spot inside the Grand Tree leaves by the entrance gate and
@@ -172,7 +172,7 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
                   // the guard forbids at stage 90: open the Tree Door from the square in front of it instead.
                   op(`${name}-door`, 'Tree Door', 'Open', undefined, [not(here), onSquare, nearSquare], { skip: 6 }),
                   go(`${name}-square`, { ...SQUARE, level: 0 }, [not(here), onSquare, not(nearSquare)], {
-                      max: 3,
+                      retry: 3,
                       tol: 1,
                       p: { minFood: 0 },
                   }),
@@ -182,7 +182,7 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
             `${name}-go`,
             { ...spot, level: spot.level ?? 0 },
             [not(here), ...(tree ? [not(onSquare)] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
-            { max: 3, tol: 2, p: { minFood: 0, flee: spot === BRIMHAVEN } },
+            { retry: 3, tol: 2, p: { minFood: 0, flee: spot === BRIMHAVEN } },
         ),
     );
 };
@@ -271,7 +271,7 @@ export default questSteps(ID, {
         { item: 'Swordfish', count: MIN_FOOD },
         { item: 'Coins', count: 3000 },
     ],
-    fails: { max: 3 },
+    fails: { retry: 3 },
     until: all(done, not(inDungeon)),
     steps: [
         // Done below ground: the roots' ladder leads back up. It is not in the walker's connector index: put in, it would drag in three one-way ladder rows at (2492, 9864) on levels 1-3 and have no way back to list.
@@ -339,10 +339,12 @@ export default questSteps(ID, {
             stage(
                 [key.some, plans.none, ran('demon').none, not(inDungeon), not(geared), inStronghold],
                 ...GEAR.map((g, i) =>
-                    bank(`gear-bank-${slug(g)}`, BANK, { take: [{ item: g, count: 1 }] }, not(hasGear[i]!), { max: 1 }),
+                    bank(`gear-bank-${slug(g)}`, BANK, { take: [{ item: g, count: 1 }] }, not(hasGear[i]!), {
+                        retry: 1,
+                    }),
                 ),
                 bank('gear-bank-food', BANK, { take: [{ item: 'Swordfish', count: MIN_FOOD }] }, not(hasFood), {
-                    max: 1,
+                    retry: 1,
                 }),
             ),
         ),
@@ -410,7 +412,7 @@ export default questSteps(ID, {
             // Out of the shipyard peninsula: the walk crosses the river log (A wooden log, Cross) on its way west; jungle spiders
             // attack there, so the walk flees on.
             flee('cross-karamja', { x: 2850, z: 3050, level: 0 }, [order.some, onKaramja, posX.gt(2880)], {
-                max: 3,
+                retry: 3,
                 tol: 3,
                 p: { minFood: 0 },
             }),

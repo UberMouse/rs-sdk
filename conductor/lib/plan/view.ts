@@ -54,6 +54,7 @@ export function recordReads(v: PlanView, reads: Reads): PlanView {
                 note(key, value);
                 return value;
             }
+            if (key === 'tally') return value;
             return (...args: unknown[]) => {
                 const out: unknown = value.apply(target, args);
                 note(`${key}(${args.map(argText).join(', ')})`, out);
@@ -91,6 +92,8 @@ export interface PlanViewContext {
     crowds?: CrowdFeed;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** Where `PlanView.tally` counts; nowhere when absent. */
+    tally?: (name: string) => void;
     /** RunPlanOptions.waitsOut. */
     waitsOut?: boolean;
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
@@ -146,6 +149,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return summary.runs;
         },
         count: name => ctx.counted?.get(name) ?? 0,
+        tally: name => ctx.tally?.(name),
         ...(ctx.waitsOut && { waitsOut: true }),
         last,
         x: p?.worldX ?? 0,
@@ -219,6 +223,7 @@ export const viewWith = (
         pace: run.pace,
         crowds: run.opts.crowds,
         counted: run.counted,
+        tally: name => run.tally(name),
         waitsOut: run.opts.waitsOut === true,
         ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,

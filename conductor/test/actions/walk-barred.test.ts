@@ -1,6 +1,7 @@
 // walkTo and a door whose script turns the account away (lib/barred-doors.ts): King Lathas's training ground gate,
 // which a guard holds shut until Biohazard is done (combat_training_camp.rs2:39).
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotWorldState } from '../../../sdk/types';
 import { walkTo } from '../../actions/walk';
 import { TimelineDriver } from '../../core/drivers/timeline';
@@ -45,9 +46,12 @@ async function walk(quest: 'none' | 'done') {
         [GATE_DOOR],
     );
     const driver = new TimelineDriver([at(quest)], { react: walking() });
-    const run = await interpret(walkTo({ state: () => driver.state(), pathfinder: paths }, NORTH.x, NORTH.z, 0), {
-        driver,
-    });
+    const run = await interpret(
+        walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: paths }, NORTH.x, NORTH.z, 0),
+        {
+            driver,
+        },
+    );
     if (run.kind !== 'returned') throw new Error('walk did not return');
     const opens = driver.commands.filter(c => c.type === 'send' && c.action.type === 'interactLoc');
     return { result: run.value, opens: opens.length };

@@ -25,7 +25,7 @@ import { settleCombatFlags } from '../../lib/combat-flag';
 function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
     const s = sdk.getState();
     const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
-    return why ? { success: false, message: why } : null;
+    return why ? { success: false, message: why, reason: 'not-ours' } : null;
 }
 
 /**
@@ -82,10 +82,10 @@ export class LiveDriver implements Driver {
         private readonly sinks: Sinks,
         private readonly stallMs: number,
         private readonly recorder?: Recorder,
-        /** Driver.noteBank: the process keeps the bank for the next one (lib/bank-record.ts). */
-        readonly noteBank?: (note: BankNote) => void,
-        /** Driver.robbed: the thefts the process keeps (lib/theft-memory.ts). */
-        readonly robbed?: (owner: string) => boolean,
+        /** The process keeps the bank for the next one (lib/bank-record.ts); without it a note is dropped. */
+        private readonly bankKeeper?: (note: BankNote) => void,
+        /** The thefts the process keeps (lib/theft-memory.ts); null, or without it: not known. */
+        private readonly thefts?: (owner: string) => boolean | null,
     ) {
         this.pin = pinOf(sdk);
         const raw = sdk.getState();
@@ -132,13 +132,27 @@ export class LiveDriver implements Driver {
         return promise;
     }
 
-    async midTick(): Promise<void> {
-        if (this.gaps.length < GAPS_NEEDED) return;
+    /** For an op run on the driver itself (ActionContext): no engine, so no step whose ticks run out. */
+    stepTicksLeft(): undefined {}
+
+    noteBank(note: BankNote): void {
+        this.bankKeeper?.(note);
+    }
+
+    robbed(owner: string): boolean | null {
+        const known = this.thefts?.(owner) ?? null;
+        this.recorder?.robbed(owner, known);
+        return known;
+    }
+
+    async midTick(): Promise<boolean> {
+        if (this.gaps.length < GAPS_NEEDED) return false;
         const tickMs = this.gaps.toSorted((a, b) => a - b)[this.gaps.length >> 1]!;
         const left = this.lastTickAt + Math.min(tickMs / 2, HOLD_MOST_MS) - performance.now();
-        if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return;
+        if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return false;
         await new Promise(r => setTimeout(r, left));
         this.recorder?.held();
+        return true;
     }
 
     /** A tick request refused on the spot, recorded like one rejected while pending. */
@@ -211,17 +225,22 @@ export class LiveDriver implements Driver {
     private refusedBuy(a: { slot: number; amount: number }): ActionResult | null {
         const s = this.sdk.getState();
         const line = s?.shop.isOpen ? s.shop.shopItems.find(i => i.slot === a.slot) : undefined;
-        if (!s || !line) return { success: false, message: `no shop open with anything on slot ${a.slot}: not bought` };
+        if (!s || !line)
+            return {
+                success: false,
+                message: `no shop open with anything on slot ${a.slot}: not bought`,
+                reason: 'not-bought',
+            };
         if (this.asked.on !== s) this.asked = { on: s, units: new Map() };
         const asked = this.asked.units.get(a.slot) ?? 0;
         const left = { ...line, count: line.count - asked };
         const why = buyRefusal(s.shop, left, a.amount, true);
-        if (why) return { success: false, message: why.message };
+        if (why) return { success: false, message: why.message, reason: 'not-bought' };
         const most = mostSaved(s.shop, line, a.amount);
         const dearOne = a.amount === 1 && isDear(s.shop, line);
         if (dearOne ? !dearMayGo(most) : most > leftInLife()) {
             const message = `${a.amount} ${line.name} not bought: could save ${most} coins, and an Iron Man's status has ${leftInLife()} left`;
-            return { success: false, message };
+            return { success: false, message, reason: 'not-bought' };
         }
         const saves = orderAdvantage(s.shop, left, a.amount);
         if (saves > 0) {
@@ -229,7 +248,7 @@ export class LiveDriver implements Driver {
                 countSaved(s.shop.title, line.id, saves);
             } catch (e) {
                 const message = `${line.name} not bought: the ${saves} coins it saves cannot be kept (${errMessage(e)})`;
-                return { success: false, message };
+                return { success: false, message, reason: 'not-bought' };
             }
         }
         noteBuy(this.sdk, s, line, a.amount, saves);

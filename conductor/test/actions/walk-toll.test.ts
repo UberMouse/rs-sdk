@@ -1,5 +1,6 @@
 // walkTo through the Al Kharid toll gate (toll.ts): pays the 10 coins when it can, routes round when it cannot.
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { TOLL_FEE } from '../../actions/toll';
 import { walkTo } from '../../actions/walk';
@@ -78,7 +79,7 @@ async function walk(
         (f, t) => wall(f, t),
     );
     const driver = new TimelineDriver(setup(at, coins), { react: stroll });
-    const ctx = { state: () => driver.state(), pathfinder: pf };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: pf };
     const run = await interpret(walkTo(ctx, to.x, to.z, 0), { driver });
     if (run.kind !== 'returned') throw new Error(JSON.stringify(run));
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));

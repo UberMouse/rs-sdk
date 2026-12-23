@@ -252,10 +252,12 @@ export interface SplitsView {
 
 /**
  * The leg that does the rest of one left in a dead end (`Leg.deadEnds`). What it plays comes off what the forecast still
- * counts for that one, which is settled once it is done.
+ * counts for that one, which is settled once it is done. Null: no leg does, what needs it waits.
  */
-export const TAKEN_OVER: Readonly<Record<string, string>> = {
+export const TAKEN_OVER: Readonly<Record<string, string | null>> = {
     'magic-to-66-blast': 'magic-to-66',
+    'magic-to-66': 'magic-to-66-giants',
+    'magic-to-66-rest': null,
     'yew-kit': 'fm-wc-99',
     'mortton-temple': 'entrana-glass',
     'magic-smithing-99': 'magic-smithing-rest',
@@ -266,7 +268,7 @@ export const TAKEN_OVER: Readonly<Record<string, string>> = {
 
 /** Legs played beside the route, started by hand, that do the rest of one left in a dead end, as `TAKEN_OVER`'s do. */
 const BESIDE: Readonly<Record<string, string>> = { 'magic-to-66-blast': 'magic-paladins' };
-const restLegs = (leg: string): string[] => [TAKEN_OVER[leg], BESIDE[leg]].filter(l => l !== undefined);
+const restLegs = (leg: string): string[] => [TAKEN_OVER[leg], BESIDE[leg]].filter(l => l != null);
 
 /** Holds the legs a run played that the route does not have: dropped from it since, or played beside it. */
 export const OTHER_PART = 'outside the route';

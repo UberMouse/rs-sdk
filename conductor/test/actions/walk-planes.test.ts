@@ -1,5 +1,6 @@
 // walkTo to another plane (a floor above or below, an underground area): through lib/connectors.ts.
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { CLIMB_MAX_TICKS } from '../../actions/climb';
 import { LEVELS_WAIT_TICKS, type WalkOptions, type WalkResult, walkTo, timedOutAdvancing } from '../../actions/walk';
@@ -25,6 +26,7 @@ async function walk(first: BotWorldState, x: number, z: number, opts: Run = {}, 
     const startTick = driver.state().tick;
     const paths = straightPaths();
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: paths,
         // The index's connectors without its moves: the scripted worlds here have none of the stiles on the way.
@@ -349,7 +351,7 @@ async function walkAtLogin(arrive: number) {
             .series(20, (w, i) => (i < arrive ? w.skill('Fishing', 0) : w)),
         { react: walking(guildLadder) },
     );
-    const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     const run = await interpret(walkTo(ctx, 2614, 3395, 2, { level: 1 }), { driver });
     if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
     return { result: run.value, driver };
@@ -379,6 +381,7 @@ async function walks(
         react: walking((a, s) => (a.type === 'say' ? opts.between : castle()(a, s))),
     });
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: opts.pathfinder ?? straightPaths(),
         walkWorld: onlyConnectors(),
@@ -468,7 +471,7 @@ describe('the level of a destination given without one', () => {
             .skill('Magic', 99)
             .build();
         const driver = new TimelineDriver([first], { react: walking() });
-        const ctx = { state: () => driver.state() };
+        const ctx = { ...OP_ALONE, state: () => driver.state() };
         const run = await interpret(walkTo(ctx, 2947, 3367, 3), { driver });
         // The scripted world has no staircase to climb; the walk has gone to it.
         expect(run).toMatchObject({ kind: 'returned', value: { ok: false, reason: 'climb-failed' } });

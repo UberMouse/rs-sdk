@@ -2,14 +2,20 @@
 // visits it too when Slayer cast its Law runes, or when all of Herblore was put off until then.
 import type { PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
-import { xpInHand } from '@conductor/plans/goutweed-potions';
+import { noGrass, xpInHand } from '@conductor/plans/goutweed-potions';
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { barsShort, herbloreDone, LAW_TRIPS, runecraftLaws, runecraftRunes } from '@conductor/plans/lib/ironman';
 
 /** Herblore XP the banked leaves do not brew: goutweed still to steal. */
 export const toSteal = (v: PlanView) => (herbloreDone(v) ? 0 : Math.max(0, MAX_XP - xpInHand(v)));
 /** Law runes for the rest of Herblore: 108 went on 697,000 XP of goutweed (c5time5), and a few casts to brew what is banked. */
-export const herbloreLaws = (v: PlanView) => (herbloreDone(v) ? 0 : 6 + Math.ceil(toSteal(v) / 6_500));
+export const herbloreLaws = (v: PlanView) =>
+    herbloreDone(v) ? 0 : noGrass(v) ? grasslessLaws(v) : 6 + Math.ceil(toSteal(v) / 6_500);
+/**
+ * Without Snape grass a trip's herbs pay less (126 went on 504,000 XP: lonetree, 2026-12-24), and the banked Dwarf weed is
+ * needed, a cast a wine.
+ */
+const grasslessLaws = (v: PlanView) => 6 + Math.ceil(toSteal(v) / 4_000) + (v.bank('Dwarf weed') ?? 0);
 
 // Bought in this order, the Law runes last: coins that run short leave only Law runes unbought.
 export const RC_VISIT = {

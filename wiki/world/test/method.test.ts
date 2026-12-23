@@ -4,6 +4,7 @@ import { ModelError, type Family } from '../model/family';
 import { legFinder } from '../model/legs';
 import {
     fromWorldMethod,
+    hereFlags,
     measuredProfile,
     MethodError,
     methodModel,
@@ -419,6 +420,11 @@ const burnLure = (steps: ProcessStepDef[], end: 'bank' | 'keep' = 'keep', bank?:
     ...lure,
     id: 'lure-burn',
     sink: { mode: 'process', steps, end, ...(bank ? { bank } : {}) },
+});
+
+test('a step at the stop before it, named again by its tile, is done there: the tour walks to it once', () => {
+    const [a, b] = [3200, 3210].map(x => ({ tile: { level: 0, x, z: 3200 }, wildernessLevel: 0, multiway: false }));
+    expect(hereFlags(['here', a!, a!, 'here', a!, b!, a!])).toEqual([true, false, true, true, true, false, false]);
 });
 
 describe('process steps, withdrawals and walks', () => {

@@ -1,4 +1,5 @@
 // A plan run's PlanResult: the phase summaries (tally), the result built from the run so far, finish (settle, emit, log) and the result of a plan killed from outside.
+import { Ran } from '../ran';
 import { countsDelta, endWorld, gainsSince } from '../run-ledger';
 import { inDanger } from '../interrupts';
 import { rateForResult, tickRateFields } from '../tick-rate';
@@ -52,6 +53,7 @@ export function addRun(run: PlanRun, summary: PhaseSummary, { phaseRun, result, 
         phaseEndTick(run, startTick) - startTick,
     );
     run.inFlight = null;
+    run.ran.addAll(result.ran);
     run.screenshots.push(...result.screenshots);
     run.lastPhase = summary.phase;
     run.eatBelow = eatLineOf(result) ?? run.eatBelow;
@@ -87,6 +89,9 @@ function build(
     const warnings = [...run.warnings];
     const { teleportsLeftOut } = run;
     if (teleportsLeftOut) warnings.push(`${teleportsLeftOut} walks left a better teleport out for want of runes`);
+    const ran = new Ran();
+    ran.addAll(run.ran.report());
+    if (run.inFlight) ran.addAll(run.inFlight.ran.report());
     const stepRuns: Record<string, number> = {};
     for (const sum of runs.phases) if (sum.runs) stepRuns[sum.phase] = sum.runs;
     return {
@@ -111,6 +116,7 @@ function build(
         ...(warnings.length && { warnings }),
         screenshots: run.screenshots,
         logFile: run.opts.logFile,
+        ran: ran.report(),
         phases: runs.phases,
         recent: runs.recent,
         timeShare: timeShareOf(run, runs.phases),

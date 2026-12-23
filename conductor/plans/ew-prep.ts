@@ -2,6 +2,7 @@
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
 // The key to the workshop is cut with the wielded weapon in the quest plan, so no knife is bought.
+import { retryStocked, retryUnhurt } from '@conductor/lib/on-fail';
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
@@ -77,9 +78,10 @@ export default definePlan({
             undefined,
             { keep: [...PACK, ...TELEPORT_KIT, ...FOODS], take: TOOLS.map(t => upTo(t, 1)) },
             toolBanked,
-            { maxFails: 2, optionalItems: TOOLS },
+            { onFail: 'retry', maxFails: 2, optionalItems: TOOLS },
         ),
         buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {
+            onFail: retryStocked,
             maxFails: 3,
         }),
         buy(
@@ -88,7 +90,7 @@ export default definePlan({
             { x: 2946, z: 3205 },
             one('Needle', 'Thread'),
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
-            { maxFails: 3 },
+            { onFail: retryStocked, maxFails: 3 },
         ),
         // The food is deposited by name (the kit is otherwise kept) and drawn again, fewer.
         phase(
@@ -118,6 +120,7 @@ export default definePlan({
                 {
                     name: `drop-${item.toLowerCase()}`,
                     when: v => v.inv(item) > (item === SWORDFISH ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    onFail: 'retry',
                     maxFails: 3,
                 },
             ),
@@ -127,7 +130,7 @@ export default definePlan({
             'to-coal',
             { x: COAL.x, z: COAL.z, level: 0 },
             v => v.inv('Coal') < COAL_WANTED && !atCoal(v),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 3 },
             { tolerance: 6 },
         ),
         phase(
@@ -137,7 +140,9 @@ export default definePlan({
                 name: 'mine-coal',
                 when: v => v.inv('Coal') < COAL_WANTED,
                 until: v => v.inv('Coal') >= COAL_WANTED,
-                maxFails: 3,
+                // bare rocks are given up after 300 ticks
+                onFail: retryUnhurt,
+                maxFails: 2,
             },
         ),
     ],

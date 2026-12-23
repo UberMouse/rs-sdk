@@ -11,7 +11,9 @@ import type { PlanDef } from '../lib/plan';
 import { shortNeeds } from '../lib/plan/kit';
 import { runPlan } from '../lib/plan/runner';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';
+import { type Looks, shelfMemory } from '../lib/shelf-memory';
 import type { TaskDef } from '../lib/task';
+import { theftMemory, type Thefts } from '../lib/theft-memory';
 import { botRunDirs } from '../tools/lib/history';
 import { OPEN } from './rehearse';
 
@@ -23,6 +25,9 @@ export interface Boundary {
     state: BotWorldState;
     /** The quest journal open: in the phase run that starts here, else the last before, else the next after. */
     journal: BotWorldState | null;
+    /** What the run had seen by then of thefts and shelves, which a live process keeps for the next one. */
+    thefts: Thefts | undefined;
+    shelves: Looks;
 }
 
 /** A recording's records; none of one that a run has only just begun. */
@@ -43,13 +48,21 @@ export function boundariesOf(root: string, plan: string, only?: (run: string) =>
         for (const log of (existsSync(dir) ? readdirSync(dir) : []).filter(f => f.endsWith(`-plan-${plan}.ndjson`))) {
             const run = `${bot} ${log.slice(0, 19)}`;
             if (only && !only(run)) continue;
-            const phases: { phase: string; first: BotWorldState; journal: BotWorldState | null }[] = [];
+            const phases: (Pick<Boundary, 'journal' | 'thefts' | 'shelves'> & {
+                phase: string;
+                first: BotWorldState;
+            })[] = [];
+            let robbed: Thefts | undefined;
+            const thefts = theftMemory(undefined, kept => (robbed = kept));
+            const looks: Looks = new Map();
+            const shelves = shelfMemory(looks);
             for (const line of readFileSync(join(dir, log), 'utf8').split('\n')) {
                 if (!line.includes('"phase-start"')) continue;
                 const e = JSON.parse(line) as { type: string; runId: string; phase: string };
                 const file = recordingFile(join(dir, `${e.runId}.ndjson`));
                 if (e.type !== 'phase-start' || !existsSync(file)) continue;
                 const decoder = new StateDecoder();
+                const before = { thefts: robbed, shelves: structuredClone(looks) };
                 let first: BotWorldState | undefined;
                 let journal: BotWorldState | null = null;
                 for (const r of recordsOf(file)) {
@@ -57,9 +70,11 @@ export function boundariesOf(root: string, plan: string, only?: (run: string) =>
                     const s = decoder.decode(r.d, r.x);
                     if (!s.player) continue;
                     first ??= s;
+                    thefts.observe(s);
+                    shelves.observe(s);
                     if (s.interface.isOpen && s.interface.interfaceId === JOURNAL_INTERFACE) journal = s;
                 }
-                if (first) phases.push({ phase: e.phase, first, journal });
+                if (first) phases.push({ phase: e.phase, first, journal, ...before });
             }
             for (let i = 1; i < phases.length; i++)
                 out.push({
@@ -67,6 +82,8 @@ export function boundariesOf(root: string, plan: string, only?: (run: string) =>
                     before: phases[i - 1]!.phase,
                     next: phases[i]!.phase,
                     state: phases[i]!.first,
+                    thefts: phases[i]!.thefts,
+                    shelves: phases[i]!.shelves,
                     journal:
                         phases[i]!.journal ??
                         phases.slice(0, i).findLast(p => p.journal)?.journal ??
@@ -89,13 +106,16 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
         interface: { isOpen: false, interfaceId: -1, options: [] },
         modalOpen: false,
     };
+    const thefts = theftMemory(b.thefts);
     let shown = lost;
     let n = 1;
     const at = (s: BotWorldState): BotWorldState => ({ ...s, tick: b.state.tick + n });
     let pending: Promise<BotWorldState> | null = null;
     const driver: Driver = {
         state: () => at(shown),
-        midTick: async () => {},
+        midTick: async () => false,
+        noteBank() {},
+        robbed: owner => thefts.robbed(owner),
         nextTick: () =>
             (pending ??= Promise.resolve().then(() => {
                 pending = null;
@@ -147,6 +167,8 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
         sinks,
         stops: [{ kind: 'ticks', ticks: 200 }],
         pathfinder: OPEN,
+        thefts,
+        shelves: shelfMemory(structuredClone(b.shelves)),
         state: driver.state,
         nextTick: driver.nextTick,
         newPhaseRun: () => ({ driver, sinks, runId: 'phase', logFile: 'resume.ndjson' }),

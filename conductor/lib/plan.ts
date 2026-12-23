@@ -63,6 +63,8 @@ export interface PlanView {
      * the plan, never reset (a later count above an earlier one says "since").
      */
     count(name: string): number;
+    /** Counts, once a selection, that a fallback named `name` did what it is for (TaskResult.ran). */
+    tally(name: string): void;
     /**
      * The previous phase run, or null before the first has ended. `code` and `endedBy` are its result's
      * (TaskResult.code, TaskResult.endedBy), absent where the result has none: branch on `code`, not on `reason`.
@@ -334,6 +336,11 @@ export interface PlanDef {
      * holds ends it out of work with the name in `PlanResult.deadEnd`. A route's leg says which of them it goes on after.
      */
     deadEnds?: Record<string, Predicate>;
+    /**
+     * Names of `Phase.counts` that outlive the run: `PlanView.count` of every plan and of the route starts from where the
+     * account's last run left them (lib/pace-record.ts), so no two plans may mean different things by one.
+     */
+    keptCounts?: readonly string[];
     /** Whether the bot may be logged out for a sold-out shelf (lib/restock.ts), where a logout loses something. Absent, it may. */
     mayLogOut?: Predicate;
     /**

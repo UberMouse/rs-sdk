@@ -107,6 +107,105 @@ const isRawCombatFlag = (n: ts.Node) =>
     ts.isPropertyAccessExpression(n.expression) &&
     n.expression.name.text === 'combat';
 
+/**
+ * The plans that had `maxFails` with no `onFail` when the lint began to refuse it (2026-12-23), left as they are because
+ * a route plays them or a plan they share code with: retrying there is a change of the route, to be decided. A plan
+ * leaves the list when it is fixed; none joins it.
+ */
+export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
+    'buy-dragon-dagger',
+    'crafting80',
+    'elemental-workshop',
+    'fight-arena',
+    'ghast-prayer',
+    'ghast-ranged',
+    'gnome-errands',
+    'holy-grail',
+    'knight-coins',
+    'knight-coins-opening',
+    'knight-coins-rc',
+    'knights-sword',
+    'lost-city',
+    'merlins-crystal',
+    'mortton-temple',
+    'nature-spirit',
+    'observatory',
+    'plague-city',
+    'poison-dagger',
+    'power-amulet',
+    'priest-in-peril',
+    'recut-dramen',
+    'shantay-shopping',
+    'slayer-chaeldar',
+    'slayer-supplies',
+    'slayer-turael',
+    'slayer-vannaka',
+    'waterfall-armour',
+    'waterfall-quest',
+    'waterfall-rush',
+]);
+
+/**
+ * What the tries decided on for the plans a route plays cost at most, in ticks, by plan and phase, when the first failure
+ * is a real dead end: the tries after it, at the time the task takes to give up. About 300 is the limit; past it a phase
+ * gets fewer tries.
+ */
+export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    'dk-prep': { 'leave-market': 130, 'strip-staff': 40 },
+    'ew-prep': {
+        'fetch-tools': 30,
+        // an empty shelf is not tried again (lib/on-fail.ts retryStocked)
+        'shop-hammer': 175,
+        'shop-needle-thread': 175,
+        'drop-jug': 80,
+        'drop-pot': 80,
+        'drop-swordfish': 80,
+        'drop-bucket': 80,
+        'to-coal': 130,
+        'mine-coal': 300,
+    },
+    'hammer-prep': { 'shop-hammer': 175 },
+    'knife-prep': { 'shop-knife': 175 },
+    'ks-prep': { 'to-mine': 130 },
+};
+
+/** The plans whose tries became real with the same change and that no route plays: nobody has worked out what they cost. */
+export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
+    'baby-blues-prayer',
+    'big-chompy-bird-hunting',
+    'biohazard',
+    'clock-tower',
+    'demon-slayer',
+    'dragon-slayer',
+    'dwarf-cannon',
+    'fishing-contest',
+    'fremennik-trials',
+    'grand-tree',
+    'hazeel-cult',
+    'lost-city-law-rune',
+    'monks-friend',
+    'murder-mystery',
+    'scorpion-catcher',
+    'sea-slug',
+    'shilo-village',
+    'tourist-trap',
+    'tree-gnome-village',
+    'tribal-totem',
+    'vampire-slayer',
+    'waterfall-armour',
+    'witchs-house',
+]);
+
+/**
+ * The phases that ask for more than one failure in a row without saying what one means: `maxFails` counts under 'retry'
+ * and 'continue' only, so the first failure ends the plan (lib/plan/runner.ts onFailOf).
+ */
+export function untriedPhases(def: PlanDef): string[] {
+    if (def.defaults?.onFail !== undefined) return [];
+    const every = (def.defaults?.maxFails ?? 1) > 1;
+    return def.phases.filter(p => p.onFail === undefined && (p.maxFails ?? (every ? 2 : 1)) > 1).map(p => p.name);
+}
+
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
@@ -115,6 +214,11 @@ export function lintPlan(def: PlanDef, source: string): string[] {
     // definePlan refuses these at load; a draft that fails there never reaches the other checks
     if (dups.length)
         problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
+    const untried = TRIES_UNDECIDED.has(def.name) ? [] : untriedPhases(def);
+    if (untried.length)
+        problems.push(
+            `maxFails without onFail: the first failure of ${untried.join(', ')} ends the plan; say onFail: 'retry' or 'continue', or drop maxFails`,
+        );
     return [...problems, ...lintSource(def, source)];
 }
 

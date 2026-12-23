@@ -9,7 +9,7 @@ import { type ItemSpec, pattern } from '../intents';
 import { type Phase, phase, type PlanDef, type PlanNeed, type PlanView, staticParams } from '../plan';
 import type { TaskResult } from '../task';
 import { exactName } from '../util';
-import { emitPhaseEnd, runPhase } from './phase-run';
+import { endApart, runPhase } from './phase-run';
 import type { PlanRun } from './run';
 import type { Selection } from './select';
 
@@ -187,7 +187,5 @@ export async function freeSlot(run: PlanRun, { phase: { name } }: Selection, { i
                   { name: ROOM_PHASE },
               );
     const ended = await runPhase(run, give, { params: () => give.params, state: run.opts.state() }, { now: run.now });
-    run.inFlight = null;
-    run.screenshots.push(...ended.result.screenshots);
-    emitPhaseEnd(run, ROOM_PHASE, ended);
+    endApart(run, ROOM_PHASE, ended);
 }

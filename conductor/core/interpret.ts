@@ -20,18 +20,18 @@ export interface Driver {
     /**
      * Resolves half a tick after the newest state arrived; at once where time does not pass or ticks are short. What is
      * sent on arrival reaches a server 235 ms away about 45 ms before its next tick, so a state that comes 50 ms late
-     * costs a tick; half a tick later it lands in the middle of one. Not optional: a wrapper that forgot to pass it on
-     * would send every beat unheld without a word.
+     * costs a tick; half a tick later it lands in the middle of one. True when it waited. No method here is optional: a
+     * wrapper that forgot to pass one on would drop what it does without a word.
      */
-    midTick(): Promise<void>;
+    midTick(): Promise<boolean>;
     send(action: BotAction): Promise<ActionResult>;
     scan(radius?: number): Promise<NearbyLoc[]>;
     log(msg: string, data?: Record<string, unknown>): void;
     screenshot(label: string): Promise<string | null>;
-    /** What an op says of the moves it makes in the bank (ActionContext.noteBank); absent with no bank record. */
-    noteBank?(note: BankNote): void;
-    /** Whether this market owner still knows of a theft (ActionContext.robbed); absent where nothing keeps them. */
-    robbed?(owner: string): boolean;
+    /** What an op says of the moves it makes in the bank (ActionContext.noteBank). A driver with no bank record drops it. */
+    noteBank(note: BankNote): void;
+    /** Whether this market owner still knows of a theft (ActionContext.robbed); null: not known here, nothing keeps them. */
+    robbed(owner: string): boolean | null;
     /** Milliseconds, for the engine's watchdog and `minutes:` stops; ops use `state.tick`. */
     now(): number;
 }

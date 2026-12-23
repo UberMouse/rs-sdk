@@ -138,7 +138,7 @@ export default questSteps(ID, {
     name: 'big-chompy-bird-hunting',
     description:
         'Big Chompy Bird Hunting: Rantz, knife and chisel from Bugs, ogre arrows (achey logs, wolf bones, feathers), the chest bellows, bloated toads as bait, the ogre bow, a chompy shot and cooked with the family seasonings.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     dialog: true,
     // The quest tab and the stage items reached; hunting and bellows cycles repeat, so only these milestones count.
     flags: {
@@ -182,7 +182,7 @@ export default questSteps(ID, {
                     any(knows(wantBugs), just('bugs-flavour')),
                     any(haveAllVeg, sixVeg),
                 ],
-                { max: 4 },
+                { retry: 4 },
             ),
         ),
         // seasonings, only the three named

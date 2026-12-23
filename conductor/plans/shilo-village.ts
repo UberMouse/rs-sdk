@@ -150,13 +150,13 @@ export default questSteps(ID, {
             stage(
                 posX.ge(2795),
                 op('rocks-cross', 'Rocks', 'Climb', [2796, 2979], { on: [2794, 2979], skip: 10 }),
-                go('rocks-wait', [2797, 2979], { max: 4, tol: 2 }),
+                go('rocks-wait', [2797, 2979], { retry: 4, tol: 2 }),
             ),
             stage(
                 [not(onIsle), posX.lt(2795)],
                 go('to-isle', [2774, 2979], { skip: 8, tol: 1 }),
                 // a fall from the bridge lands on a river bank with no route to the isle: back east to the rocks
-                go('bank-back', [2797, 2979], { max: 6, tol: 2 }),
+                go('bank-back', [2797, 2979], { retry: 6, tol: 2 }),
             ),
         ),
         // --- the end: the corpse on the Bervirius dolmen ---
@@ -210,7 +210,7 @@ export default questSteps(ID, {
                 open('gate-in', 'Ancient metal gate', [2929, 9518], [posZ.gt(9516), wornBeads]),
             ),
             // fallback after a stale-position failure in the tomb: stand at the foot of the rocks
-            go('rash-wait', [2928, 9511], [posX.gt(2920), posZ.le(9516)], { max: 4, tol: 3 }),
+            go('rash-wait', [2928, 9511], [posX.gt(2920), posZ.le(9516)], { retry: 4, tol: 3 }),
         ),
         // --- the hidden doors on the surface ---
         stage(
@@ -294,28 +294,28 @@ export default questSteps(ID, {
                 MOUND,
                 ['!Lit candle', '!Rope', within(2921, 2999, 19), keyOrShard.none],
                 {
-                    max: 4,
+                    retry: 4,
                     ch: ['give it a go'],
                 },
             ),
-            use('rope', 'Rope', 'Fissure', MOUND, ['!Lit candle', 'Rope'], { max: 3 }),
+            use('rope', 'Rope', 'Fissure', MOUND, ['!Lit candle', 'Rope'], { retry: 3 }),
             use('light', 'Lit candle', 'Fissure', MOUND, ['Lit candle', any(fissure, just('dig'))], { skip: 6 }),
         ),
         // the fissure appears a few ticks after the dig starts: wait at the mound, then the light is tried again
-        go('dig-wait', [2921, 2997], ['Lit candle', just('light', 'dig-wait')], { max: 3, tol: 3 }),
+        go('dig-wait', [2921, 2997], ['Lit candle', just('light', 'dig-wait')], { retry: 3, tol: 3 }),
         use('dig', 'Spade', 'Mound of earth', MOUND, [surface, on, 'Lit candle', not(fissure), not(just('dig'))], {
-            max: 3,
+            retry: 3,
         }),
         // fallbacks so a `continue` failure of a retried crawl or climb is followed by a retry, not by "no phase applies"
-        go('isle-wait', [2763, 2988], [surface, onIsle], { max: 3, tol: 2 }),
-        go('berv-wait', [2765, 9374], berv, { max: 3, tol: 1 }),
+        go('isle-wait', [2763, 2988], [surface, onIsle], { retry: 3, tol: 2 }),
+        go('berv-wait', [2765, 9374], berv, { retry: 3, tol: 1 }),
         // Mosol Rei (the jungle camp) gives the belt: who he is, the Rashiliyia talk, the Shaman, "I'm sure".
         talk('belt', who('Mosol Rei', [2883, 2951, 3]), [not(begun(ID)), inv('Wampum belt').none], {
-            max: 3,
+            retry: 3,
             ch: ['Why do I need to run', 'Who is she', 'What can we do', 'go to see the Shaman', "Yes, I'm sure"],
         }),
         give('start', 'Trufitus', 'Wampum belt', [2809, 3086, 3], [not(begun(ID)), 'Wampum belt'], {
-            max: 3,
+            retry: 3,
             ch: ['legend', 'Why was it called', 'going to search', 'seriously'],
         }),
     ],

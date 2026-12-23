@@ -2,6 +2,7 @@ import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { BUILD, buildOf } from '../../lib/build';
 import type { BotSDK } from '../../../sdk/index';
 import { readRecording, recordingFile } from '../../core/drivers/recording';
 import { ReplayDriver } from '../../core/drivers/replay';
@@ -369,11 +370,13 @@ describe('a plan whose phases run on openLiveRun', () => {
         expect(runs).toHaveLength(2);
         for (const run of runs) {
             const logged = logEvents(run.logFile).find(e => e.type === 'result');
-            const { type: _type, t: _t, ...phaseResult } = logged!;
+            const { type: _type, t: _t, build, ...phaseResult } = logged!;
+            expect(build).toBe(BUILD);
             expect(phaseResult).toMatchObject({ status: 'done', reason: 'until met', partOf: 'plan-1' });
 
             const recording = readRecording(recordingFile(run.logFile));
-            expect(recording.header.run.partOf).toBe('plan-1');
+            expect(recording.header.run).toMatchObject({ partOf: 'plan-1', build: BUILD });
+            expect(recording.records.find(r => r.k === 'end')).toMatchObject({ ran: phaseResult.ran });
             const clockReads = spyOn(ReplayDriver.prototype, 'now');
             let report;
             try {
@@ -406,22 +409,23 @@ describe('a plan whose phases run on openLiveRun', () => {
 
         const killed = open();
         const r = killed.kill('killed by SIGTERM', 1234);
-        expect(r).toEqual(
-            errorResult(
+        expect(r).toEqual({
+            ...errorResult(
                 { task: 'chopper', bot: 'tester', params: { a: 1 }, partOf: 'plan-9', tickEnd: false },
                 'killed by SIGTERM',
                 1234,
                 killed,
             ),
-        );
+            ran: {},
+        });
         expect(logEvents(killed.logFile).filter(e => e.type === 'result')).toEqual([
-            { t: expect.any(Number), type: 'result', ...r },
+            { t: expect.any(Number), type: 'result', ...r, build: BUILD },
         ]);
         expect(readRecording(recordingFile(killed.logFile)).truncated).toBe(true);
         // The run's own result, ending after the kill, is not logged as a second run.
         killed.sinks.event({ type: 'result', status: 'done', reason: 'late' });
         expect(logEvents(killed.logFile).filter(e => e.type === 'result')).toEqual([
-            { t: expect.any(Number), type: 'result', ...r },
+            { t: expect.any(Number), type: 'result', ...r, build: BUILD },
         ]);
         killed.close();
 
@@ -512,6 +516,29 @@ describe('a plan whose phases run on openLiveRun', () => {
     });
 });
 
+test('a build is the commit checked out, dirty when a tracked file other than notes differs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-'));
+    const git = (...args: string[]) =>
+        Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir });
+    try {
+        expect(buildOf(dir)).toBe('unknown');
+        git('init', '-q');
+        writeFileSync(join(dir, 'a.ts'), '1');
+        writeFileSync(join(dir, 'notes.md'), '1');
+        git('add', '.');
+        git('commit', '-qm', 'one');
+        const clean = buildOf(dir);
+        expect(clean).toMatch(/^[0-9a-f]{9}$/);
+        writeFileSync(join(dir, 'notes.md'), '2');
+        writeFileSync(join(dir, 'untracked.ts'), '1');
+        expect(buildOf(dir)).toBe(clean);
+        writeFileSync(join(dir, 'a.ts'), '2');
+        expect(buildOf(dir)).toBe(`${clean} dirty`);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 describe('the one RESULT', () => {
     test('a log takes its first result and drops any later one', () => {
         const dir = mkdtempSync(join(tmpdir(), 'run-cli-log-'));
@@ -528,6 +555,7 @@ describe('the one RESULT', () => {
                 'result killed by SIGINT',
                 'after',
             ]);
+            expect(logEvents(log.logFile).map(e => e.build)).toEqual([BUILD, BUILD, undefined]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -543,7 +571,7 @@ describe('the one RESULT', () => {
         expect(line.print(errorResult(base, 'killed by SIGTERM', 6))).toBe(false);
         expect(line.print({ ...killed, status: 'done', reason: 'ran' })).toBe(false);
         expect(line.printed).toBe(killed);
-        expect(lines).toEqual([`RESULT ${JSON.stringify(killed)}`]);
+        expect(lines).toEqual([`RESULT ${JSON.stringify({ ...killed, build: BUILD })}`]);
     });
 });
 
