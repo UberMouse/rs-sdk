@@ -15,6 +15,7 @@ const view = (levels: Record<string, number>): PlanView =>
         hp: { current: 60, max: 99 },
         level: (s: string) => levels[s] ?? 99,
         inv: () => 10,
+        worn: () => 0,
     }) as unknown as PlanView;
 const paramsOf = (p: (typeof plan.phases)[number]) => {
     const v = {

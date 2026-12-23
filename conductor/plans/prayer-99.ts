@@ -5,7 +5,16 @@ import { FOODS, packFish, takeFish } from '@conductor/lib/food';
 import type { Intent } from '@conductor/lib/intents';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { flee, walk } from '@conductor/plans/lib/phases';
-import { DRAGON_WAYS, EAT_BELOW, eatUp, mustLeave, TRIP_MIN_FISH } from '@conductor/plans/lib/past-dragons';
+import {
+    DRAGON_WAYS,
+    EAT_BELOW,
+    eatUp,
+    LEAVE_FAILS,
+    mustLeave,
+    PRAYED_WAY,
+    prayerShort,
+    TRIP_MIN_FISH,
+} from '@conductor/plans/lib/past-dragons';
 import { inCombat, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
@@ -17,7 +26,8 @@ const TRIP_FISH = 26;
 const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
 const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
-const leaving = (v: PlanView) => below(v) && mustLeave(v);
+const tripOver = (v: PlanView) => mustLeave(v) || prayerShort(v);
+const leaving = (v: PlanView) => below(v) && tripOver(v);
 /** The hand beside the Elemental shield. */
 const ONE_HANDED = { ...STRONG, hands: 1 };
 const BABIES = against('babybluedragon', { where: ONE_HANDED });
@@ -59,6 +69,7 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
             ...(flick && { 'Prayer 43+ (Protect from Melee)': (v: PlanView) => v.level('Prayer') >= 43 }),
             'Attack 60+ (the weapon)': v => v.level('Attack') >= 60,
             'Dusty key': v => v.inv('Dusty key') > 0 || !below(v),
+            ...PRAYED_WAY,
         },
         phases: [
             phase(
@@ -101,12 +112,12 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
                     {
                         name: `fight-${skill.toLowerCase()}`,
                         until: v =>
-                            v.level('Prayer') >= 99 || (skill !== 'Defence' && v.level(skill) >= 99) || mustLeave(v),
+                            v.level('Prayer') >= 99 || (skill !== 'Defence' && v.level(skill) >= 99) || tripOver(v),
                         when: v =>
                             v.level('Prayer') < 99 &&
                             trained(v) === skill &&
                             below(v) &&
-                            !mustLeave(v) &&
+                            !tripOver(v) &&
                             v.inv('Dusty key') > 0,
                         onFail: 'retry',
                         maxFails: 6,
@@ -114,7 +125,7 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
                 ),
             ),
             eatUp(leaving),
-            flee('leave', { x: 2947, z: 3370 }, leaving, { maxFails: 4 }, { tolerance: 3 }),
+            flee('leave', { x: 2947, z: 3370 }, leaving, { onFail: 'retry', maxFails: LEAVE_FAILS }, { tolerance: 3 }),
             phase(
                 bank,
                 v => ({

@@ -13,6 +13,11 @@ export const DRAGON_WAYS = [BLUE_DRAGONS_WAY];
 export const EAT_BELOW = 0.5;
 /** Fish a trip starts with at least: more than any fight here is left at (7, with Trout and no prayer). */
 export const TRIP_MIN_FISH = 8;
+/** Prayer points a trip starts with: the way in and out at about 3 each, and as much again. */
+export const TRIP_POINTS = 12;
+export const PROTECT_FROM_MAGIC_LEVEL = 37;
+/** Failed walks out in a row before the plan gives up: it would end among the dragons, so far past any streak seen. */
+export const LEAVE_FAILS = 20;
 /** One bite for a hit that lands before the walk, or on it. */
 const SPARE_FISH = 1;
 
@@ -54,3 +59,13 @@ export const eatUp = (leaving: (v: PlanView) => boolean): Phase =>
             maxFails: 3,
         },
     );
+
+const shielded = (v: PlanView) => v.worn('Dragonfire shield') > 0;
+const points = (v: PlanView) => (v.level('Prayer') >= PROTECT_FROM_MAGIC_LEVEL ? v.state.prayers.prayerPoints : 0);
+/** For a plan that visits no altar: its `requires`, asked before the way in. One already in there is let out. */
+export const PRAYED_WAY = {
+    [`Prayer 37 and ${TRIP_POINTS} prayer points (or a Dragonfire shield worn): the way in and out passes the adult blue dragons, pray at an altar first`]:
+        (v: PlanView) => pz(v) > 9000 || shielded(v) || points(v) >= TRIP_POINTS,
+};
+/** The points left are only just enough to pray on the way out (or no longer are). */
+export const prayerShort = (v: PlanView): boolean => !shielded(v) && points(v) <= BLUE_DRAGONS_WAY.points;

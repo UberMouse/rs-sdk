@@ -26,6 +26,9 @@ interface Held {
     unstrung?: boolean;
     hp?: number;
     points?: number;
+    prayer?: number;
+    max?: number;
+    shield?: boolean;
 }
 const view = ({
     items = {},
@@ -38,10 +41,13 @@ const view = ({
     banked = {},
     hp = 60,
     points = 60,
+    prayer = 89,
+    max = 88,
+    shield = false,
 }: Held): PlanView => {
     const state = {
-        player: { worldX: 2898, worldZ: z, level: 0, hp, maxHp: 88, combat: { inCombat: false } },
-        prayers: { prayerPoints: points, prayerLevel: 89, activePrayers: [] },
+        player: { worldX: 2898, worldZ: z, level: 0, hp, maxHp: max, combat: { inCombat: false } },
+        prayers: { prayerPoints: points, prayerLevel: prayer, activePrayers: [] },
         equipment: [],
         inventory: Object.entries(items).map(([name, n], slot) => ({
             slot,
@@ -50,11 +56,12 @@ const view = ({
             optionsWithIndex: /bow$/i.test(name) && !unstrung ? [{ text: 'Wield', opIndex: 2 }] : [],
         })),
     };
-    const able = { level: () => ranged, questDone: () => true };
+    const able = { level: (skill: string) => (skill === 'Prayer' ? prayer : ranged), questDone: () => true };
     return {
         ...able,
         state,
-        hp: { current: hp, max: 88 },
+        hp: { current: hp, max },
+        worn: () => (shield ? 1 : 0),
         inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item, able)),
         held: (item: ItemSpec) => heldCount(state as unknown as BotWorldState, pattern(item, able)),
         bank: (item: ItemSpec) =>
@@ -198,8 +205,34 @@ describe('ranged-dragons: the way past the adult dragons', () => {
 
     test('every plan that trains on the babies prays past the adults', () => {
         for (const p of [plan, prayer99, babies]) {
+            // a failed walk out is tried again, not the plan's end among the adults
+            expect(p.phases.find(q => q.name === 'leave')).toMatchObject({ onFail: 'retry', maxFails: 20 });
             expect(p.ways).toEqual([BLUE_DRAGONS_WAY]);
             expect(p.phases.findIndex(q => q.name === 'eat-up')).toBe(p.phases.findIndex(q => q.name === 'leave') - 1);
+        }
+    });
+
+    test('a failed altar visit is tried again', () => {
+        expect(plan.phases.find(p => p.name === 'recharge')).toMatchObject({ onFail: 'retry', maxFails: 4 });
+    });
+
+    test('the plans without an altar visit do not go in short of points, and leave while the way out can be prayed', () => {
+        const items = { ...FOOD };
+        for (const p of [prayer99, babies]) {
+            const enters = Object.entries(p.requires!).find(([name]) => /prayer points/.test(name))![1];
+            const top = (more: Held) => enters(view({ items, z: 3370, ...more }));
+            expect(top({ points: 11 })).toBe(false);
+            expect(top({ points: 12 })).toBe(true);
+            expect(top({ points: 36, prayer: 36 })).toBe(false);
+            expect(top({ points: 0, shield: true })).toBe(true);
+            expect(enters(view({ items, points: 0 }))).toBe(true);
+            const names = (points: number) =>
+                p.phases.filter(q => q.when!(view({ items, points, prayer: 60 }))).map(q => q.name);
+            expect(names(6).some(n => n.startsWith('fight-'))).toBe(true);
+            expect(names(6)).not.toContain('leave');
+            // the last count lib/way.ts still prays at
+            expect(names(5)).toContain('leave');
+            expect(names(5).some(n => n.startsWith('fight-'))).toBe(false);
         }
     });
 });

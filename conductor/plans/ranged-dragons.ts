@@ -9,7 +9,16 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import { exact, arrowsFor, BOW, toKeep, toTake } from '@conductor/lib/intents';
-import { DRAGON_WAYS, EAT_BELOW, eatUp, mustLeave, TRIP_MIN_FISH } from '@conductor/plans/lib/past-dragons';
+import {
+    DRAGON_WAYS,
+    EAT_BELOW,
+    eatUp,
+    LEAVE_FAILS,
+    mustLeave,
+    PROTECT_FROM_MAGIC_LEVEL,
+    TRIP_MIN_FISH,
+    TRIP_POINTS,
+} from '@conductor/plans/lib/past-dragons';
 import { inCombat } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
@@ -26,9 +35,6 @@ const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.sta
 const OAK = exact('Oak shortbow', 'the best bow Lowe sells for so little');
 /** Fish a trip takes. */
 const TRIP_FISH = 15;
-/** Prayer points a trip starts with: the way in and out, and as much again. */
-const TRIP_POINTS = 12;
-const PROTECT_FROM_MAGIC_LEVEL = 37;
 const MIN_ARROWS = 50;
 /** Fights that fail in a row: one for each kind of arrow that runs out on a trip (the six metals), and four for trouble. */
 const MAX_FAILS = 10;
@@ -180,7 +186,7 @@ export default definePlan({
             {
                 name: 'leave',
                 when: leaving,
-                maxFails: 4,
+                maxFails: LEAVE_FAILS,
                 // "still in combat after fleeing there" clears on a second go
                 onFail: 'retry',
             },
@@ -199,9 +205,9 @@ export default definePlan({
                     setsOut(v) &&
                     v.level('Prayer') >= PROTECT_FROM_MAGIC_LEVEL &&
                     v.state.prayers.prayerPoints < Math.min(TRIP_POINTS, v.level('Prayer')),
-                // without it the trip is walked on more food
-                onFail: 'continue',
-                maxFails: 2,
+                // a count of failures clears only on a visit that worked, however good the trips between
+                onFail: 'retry',
+                maxFails: 4,
             },
         ),
         phase(
