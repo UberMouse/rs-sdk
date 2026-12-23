@@ -756,3 +756,21 @@ describe('dk-prep', () => {
         expect(dkReady(routeView(fedOnShark.build(), null))).toBe(true);
     });
 });
+
+describe('a Magic leg put off for want of runes', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const leg = (name: string) => def.legs.find(l => l.name === name)!;
+    const world40 = world().skill('Magic', 40, xpForLevel(40)).skill('Agility', 1, 0);
+    const short = routeView(world40.build(), new Map());
+
+    test('the route goes on past it, and past the Guild runes its door keeps back', () => {
+        expect(leg('magic-to-66-blast').deadEnds).toEqual(['runes-short']);
+        expect(leg('guild-runes-teleport').until(short)).toBe(true);
+    });
+
+    test('it is tried again before the yews, which need the level', () => {
+        const names = def.legs.map(l => l.name);
+        expect(names.indexOf('magic-to-66')).toBeLessThan(names.indexOf('yew-kit'));
+        expect(leg('magic-to-66').until(short)).toBe(false);
+    });
+});

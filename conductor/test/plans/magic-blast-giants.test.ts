@@ -96,6 +96,11 @@ describe('magic-blast-giants', () => {
         expect(first(view(pack, 1, { ...east, staff: null }))).toBe('wield-staff');
     });
 
+    test('underground a spell that wants the other staff is taken up at once: combat wields it', () => {
+        const pack = { 'Mind rune': 100, 'Air rune': 30, 'Staff of fire': 1, Salmon: 8 };
+        expect(first(view(pack, 13))).toBe('fire-strike');
+    });
+
     test('a combat phase ends when another spell is the best', () => {
         const pack = { 'Mind rune': 100, 'Fire rune': 300, Salmon: 8 };
         expect(phase('strike').until!(view(pack, 12))).toBe(false);

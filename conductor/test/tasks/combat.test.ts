@@ -1928,6 +1928,17 @@ describe('combat: Magic', () => {
         expect(await refusal(w, MAGIC_PARAMS)).toBe('preflight: Wind Strike needs 1 Air rune, the bot has 0');
     });
 
+    test('a carried staff named as `weapon` covers its rune: the run wields it before it casts', async () => {
+        const w = chickenAt(
+            base
+                .skill('Magic', 1, 0)
+                .inv('Staff of air', 1, { id: 1381, options: [{ text: 'Wield', opIndex: 2 }] })
+                .inv('Mind rune', 5),
+        );
+        // past preflight, at the wield this world does not answer
+        expect(await refusal(w, { ...MAGIC_PARAMS, weapon: 'Staff of air' })).not.toStartWith('preflight');
+    });
+
     test('the cast count restarts when the counted NPC is gone, so a respawn reusing its index is not accumulated', async () => {
         let magic = 0;
         const r = await simulate(combat, {

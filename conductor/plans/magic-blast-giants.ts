@@ -199,7 +199,7 @@ const protect = (v: PlanView) =>
     v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
         ? { prayers: [PROTECT], flick: PROTECT }
         : ({} as const);
-const canCast = (v: PlanView) => !trained(v) && !wantsStaff(v) && foodN(v) >= MIN_FOOD && below(v);
+const canCast = (v: PlanView) => !trained(v) && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
 /** The staff the next spell is cast with lies in the pack: wielded before the fight. */
 const wantsStaff = (v: PlanView) => {
