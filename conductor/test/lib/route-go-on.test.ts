@@ -9,6 +9,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
+import { legMayLogOut } from '../../lib/leaving';
 import { restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
 import {
@@ -229,6 +230,37 @@ const processes = () => {
     };
 };
 
+const lack = { shop: 'Aubury', item: 'Mind rune', short: 100, each: 10 };
+const soldOut = { soldOut: [lack] };
+const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [AGILITY, WOOD]) =>
+    play(legs, {
+        tries: { agility: ['fails'] },
+        end: soldOut,
+        ...more,
+        over: { goOn: b ? { restocks: b.restocks } : {} },
+    });
+
+/** The end of a run beside something that attacks on sight, as run-task.ts makes it. */
+const watched = (soldOutToo = true) => {
+    const out = legMayLogOut('failed', soldOutToo);
+    return {
+        ...soldOut,
+        ...(out && { epilogue: { ended: 'logged out', actions: [] } }),
+    } as unknown as Partial<PlanResult>;
+};
+/** The public run's gnome-errands, 2026-12-23: a new process, so a login, until the leg is off the route's hands. */
+const logins = async (end: Partial<PlanResult>, legs = [AGILITY, WOOD]) => {
+    const p = processes();
+    const records: Record<string, LegFailure> = {};
+    const runs: { ran: string[]; kind: string }[] = [];
+    while (runs.length < 6 && runs.at(-1)?.kind !== 'put-off') {
+        const { ran, result } = await p.start(legs, { tries: { agility: ['fails'] }, end, records });
+        runs.push({ ran, kind: result.stop.kind });
+    }
+    p.clean();
+    return { runs, records };
+};
+
 describe('runRoute with goOn', () => {
     test('a failed leg is put off, the legs that need nothing of it play on, and it is tried again after them', async () => {
         const { result, ran, putOff } = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails', 'done'] } });
@@ -239,16 +271,6 @@ describe('runRoute with goOn', () => {
     });
 
     describe('a leg short of what a shelf ran out of', () => {
-        const lack = { shop: 'Aubury', item: 'Mind rune', short: 100, each: 10 };
-        const soldOut = { soldOut: [lack] };
-        const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [AGILITY, WOOD]) =>
-            play(legs, {
-                tries: { agility: ['fails'] },
-                end: soldOut,
-                ...more,
-                over: { goOn: b ? { restocks: b.restocks } : {} },
-            });
-
         test('ends the route at once, for its time, with no failure recorded and no other leg played', async () => {
             const { result, ran, records } = await short(waitBook());
             expect(ran).toEqual(['agility']);
@@ -382,6 +404,47 @@ describe('runRoute with goOn', () => {
             ]);
             // what the supervisor makes of those lines: one leg got somewhere, the short one alone would not have
             expect([legsMet(result.legs), legsMet(result.legs.slice(0, 1))]).toEqual([1, 0]);
+        });
+
+        describe('once its waits are used up', () => {
+            const waited = { ran: ['agility'], kind: 'restock' };
+
+            test('it is put off at that failure and the next leg plays, with no login between', async () => {
+                const { runs } = await logins(watched());
+                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood', 'agility'], kind: 'put-off' }]);
+            });
+            test('a bot that cannot go on is logged in once more, for the next leg', async () => {
+                const { runs, records } = await logins(watched(false));
+                expect(runs.slice(0, 3)).toEqual([waited, waited, { ran: ['agility'], kind: 'repeat-failure' }]);
+                expect(runs[3]!.ran[0]).toBe('wood');
+                expect(records.agility!.waitsUsed).toBe(true);
+            });
+            test('with nothing else to play, the next process does not play it again', async () => {
+                const p = processes();
+                const records: Record<string, LegFailure> = {};
+                const setup: Setup = { tries: { agility: ['fails'] }, end: soldOut, records };
+                const all: string[][] = [];
+                for (let i = 0; i < 5; i++) all.push((await p.start([AGILITY], setup)).ran);
+                expect(all).toEqual([['agility'], ['agility'], ['agility'], [], []]);
+                // a fix to its plan is a fresh try
+                const over = { goOn: {}, fingerprintOf: () => 'fixed' };
+                expect((await play([AGILITY], { ...setup, over })).ran).toEqual(['agility']);
+                p.clean();
+            });
+            test("a prep out of work for the shelf is its leg's failure the same way", async () => {
+                const prep = [{ name: 'runes', plan: 'runes', until: level('Mining', 10) }];
+                const end = { ...soldOut, ranOut: true } as Partial<PlanResult>;
+                const { result, records } = await short(waitBook(0), { tries: { runes: ['fails'] }, end }, [
+                    leg('agility', 'Agility', { prep }),
+                ]);
+                expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'repeat-failure' }]);
+                expect(records['agility/runes']).toMatchObject({ count: 1, waitsUsed: true });
+            });
+            test('any other failure still takes two', async () => {
+                const { result, records } = await play([AGILITY], { tries: { agility: ['fails'] } });
+                expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'failed' }]);
+                expect(records.agility!.waitsUsed).toBeUndefined();
+            });
         });
 
         test('waits for a prep too, under its own name', async () => {

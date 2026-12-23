@@ -1133,7 +1133,15 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
                     res.status !== 'done' || underAttack()
-                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status))
+                        ? withEpilogue(
+                              sdk,
+                              res,
+                              safe,
+                              append,
+                              print,
+                              false,
+                              legMayLogOut(res.status, !!args.goOn && !!res.soldOut?.length),
+                          )
                         : Promise.resolve(res),
                 print,
                 warn,

@@ -18,6 +18,8 @@ describe('which endings may log out', () => {
     test('a route leg: only one that did not end done', () => {
         expect(legMayLogOut('done')).toBe(false);
         expect(['failed', 'stuck', 'error'].map(s => legMayLogOut(s as 'failed'))).toEqual([true, true, true]);
+        // one put off, or waited for, over a sold-out shelf
+        expect(legMayLogOut('failed', true)).toBe(false);
     });
 
     test("a route's end: always, but after a shadow's leg or while being stopped", () => {

@@ -7,8 +7,12 @@ import { isPoisoned } from './poison';
 import type { RouteStopKind } from './route';
 import type { TaskResult, TaskStatus } from './task';
 
-/** A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over. */
-export const legMayLogOut = (status: TaskStatus): boolean => status !== 'done';
+/**
+ * A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over. So it does
+ * in a `--go-on` route after one that failed for a sold-out shelf (`soldOut`): put off, or waited for, where the route's own end
+ * looks after the bot. Logged out here, the route would end, and a new login be spent on the leg that has just failed.
+ */
+export const legMayLogOut = (status: TaskStatus, soldOut = false): boolean => status !== 'done' && !soldOut;
 
 /**
  * Whether the route's end looks after the bot as one to be left. Not while the run is being stopped (the signal path
