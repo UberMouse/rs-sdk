@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { PRAYERS, PRAYER_WAIT_TICKS, prayerConflict, prayerIndex, setPrayer } from '../../actions/prayer';
+import {
+    noPrayerMisses,
+    type PrayerMisses,
+    PRAYERS,
+    PRAYER_WAIT_TICKS,
+    prayerConflict,
+    prayerIndex,
+    protectOrLeave,
+    setPrayer,
+} from '../../actions/prayer';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -105,5 +114,41 @@ describe('prayerConflict', () => {
         expect(prayerConflict(['Protect from Melee', 'Protect from Melee'])).toBeUndefined();
         expect(prayerConflict(['Thick Skin', 'Burst of Strength', 'Protect from Melee'])).toBeUndefined();
         expect(prayerConflict([])).toBeUndefined();
+    });
+});
+
+const MAGIC = 'Protect from Magic';
+const offFrom = (from: number) =>
+    world()
+        .tick(from)
+        .series(40)
+        .map(s => withPrayers(s));
+const drop = async (from: number, misses: PrayerMisses) =>
+    (await runOp(offFrom(from), ctx => protectOrLeave(ctx, MAGIC, misses))).result;
+const refused = async (from: number, misses: PrayerMisses) =>
+    (await runOp(offFrom(from), ctx => protectOrLeave(ctx, MAGIC, misses), { respond: refuse })).result;
+
+describe('protectOrLeave', () => {
+    test('ten refused clicks in a row leave, with the reason; a click that went out or 30 ticks start the count again', async () => {
+        const row = noPrayerMisses();
+        for (let i = 0; i < 9; i++) expect(await refused(100 + i, row)).toBeUndefined();
+        expect(await refused(109, row)).toEqual({
+            fail: `${MAGIC} could not be clicked in 10 tries (last: not connected)`,
+            code: 'no-prayer',
+        });
+        const broken = noPrayerMisses();
+        for (let i = 0; i < 9; i++) await refused(100 + i, broken);
+        expect(await drop(110, broken)).toBeUndefined();
+        for (let i = 0; i < 9; i++) expect(await refused(130 + i, broken)).toBeUndefined();
+        expect(await refused(200, broken)).toBeUndefined();
+    });
+
+    test('two dropped clicks in a row leave; one long ago does not count', async () => {
+        const row = noPrayerMisses();
+        expect(await drop(100, row)).toBeUndefined();
+        expect(await drop(115, row)).toMatchObject({ code: 'no-prayer' });
+        const apart = noPrayerMisses();
+        expect(await drop(100, apart)).toBeUndefined();
+        expect(await drop(200, apart)).toBeUndefined();
     });
 });
