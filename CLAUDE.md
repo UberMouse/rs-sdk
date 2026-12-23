@@ -169,6 +169,9 @@ Rules for every agent working in this repo:
   `tsc`, `bun run world` and `wiki/world/build.ts --check` in the machine-wide semaphore:
   `kx-build-slot --label <what> -- <command>` (it fails open where no controller runs). Many
   agents share this machine; unthrottled suites took it to load 40 on 16 cores (2026-12-21).
+  Tests of more than 2 files (at most 8 a process), typechecks and replays go through
+  `conductor/tools/onetest.sh <label> <command...>`, which queues them one at a time and takes the slot;
+  `replay.ts` does so itself.
 
 ## Session Workflow
 

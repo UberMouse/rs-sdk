@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { GNOME_GATE, passGate } from '../../../actions/gate';
 import type { Guard } from '../../../core/interpret';
@@ -12,7 +13,12 @@ const BODY_MS = 60_000;
 
 /** The task engine's dialog guard (clears Femi's "continue" pages, leaves his choice), as an interpreter guard. */
 function dialogGuardOn(sdk: BotSDK): Guard {
-    const run: GuardRun = { state: () => sdk.getState()!, startTick: sdk.getState()!.tick, previousPos: null };
+    const run: GuardRun = {
+        ...OP_ALONE,
+        state: () => sdk.getState()!,
+        startTick: sdk.getState()!.tick,
+        previousPos: null,
+    };
     const episode = dialogGuard.episode();
     return {
         name: 'dialog',

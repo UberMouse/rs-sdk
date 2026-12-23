@@ -205,6 +205,33 @@ the wait's start and end), and `areaWatchReport` turns that into `idleTicks`, `s
 `nearestOutsideArea` and a `seenOutsideArea` warning past 10% of the idle ticks. The same watch marks the failure of a
 wait with other players in view (`orOthers`), which a plan does act on (`docs/plans.md`, `onFail`).
 
+### What acted: `ran` and `build`
+
+A guard or wait that is wired up wrong does nothing and says nothing: the half-tick wait of 2026-12-23 was dropped by a
+wrapper, and every run looked as before. So no method of `Driver` or `ActionContext` that a wrapper forwards is optional (a
+driver that cannot answer says so: `robbed` gives `null`, a hold gives `false`), and each result counts by name what acted
+(`TaskResult.ran`, `lib/ran.ts`; also in the recording's `end` record and per leg in a route's rows). A plan's sums its phase
+runs' and its own. A missing name is a zero; no `ran` at all is a run from before it, or one that never got to its engine.
+
+| Name                                     | Counted when                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `held` / `not held`                      | a beat waited for the middle of the tick / went out at once (a short tick, or too few seen)     |
+| `robbed` / `robbed not known`            | an owner asked about knows of a theft / nothing keeps the thefts here                           |
+| `refused:<reason>`                       | a send came back refused; `not-ours` (another player's item) and `not-bought` are the driver's  |
+| `interrupt:<name>` / `… put off`         | a guard acted / held but waited (`Guard.waits`), once an episode                                |
+| `teleport left out`                      | a walk had a better teleport and not its runes                                                  |
+| `busy skipped` / `busy tried`            | combat's pick left a target in somebody's fight alone / tried it all the same (`lone`)          |
+| `passed over`                            | an NPC refused several attacks and is left alone for a while                                    |
+| `leave-cast skipped`                     | Slayer's way out left a teleport uncast because the bot stands where it lands                   |
+| `lone-wait` / `crowded`                  | a failed phase run was not counted: its one target, or the spot, was somebody else's            |
+| `combat-flag wait`                       | the plan waited out a leftover combat flag instead of ending                                    |
+| `slot freed` / `escape` / `way out`      | a pack slot was made for a phase / a phase was refused under attack / a done plan left a fight  |
+
+A task counts with `ctx.tally(name)`, a plan's predicate with `v.tally(name)` (once a selection, however often it is read).
+
+The `start` and `result` events, the RESULT line and a recording's header also say on which `build` it ran (`lib/build.ts`):
+the commit checked out as the process started, with ` dirty` when a tracked file other than an `.md` differs from it.
+
 ### Engine and `run-task.ts`
 
 - `executeTask(def, { driver, sinks, now })`: pure of I/O. NDJSON log, progress printing and

@@ -145,7 +145,7 @@ export default questSteps(ID, {
         { item: 'Hammer' },
     ],
     needsUnless: begun(ID),
-    fails: { max: 4 },
+    fails: { retry: 4 },
     steps: [
         // Elvarg is fought under Protect from Melee: an account that trained Slayer or Prayer elsewhere may arrive with its
         // points spent (the combat task refuses prayers with none). The Port Sarim altar (2991,3176) is some 40 tiles west
@@ -162,7 +162,7 @@ export default questSteps(ID, {
         // (2847,9636/7); Elvarg is out of sight until inside it, so walk first (a travel is not stopped by attacks).
         stage(
             [inLair, not(done)],
-            go('lair-walk', [2852, 9637], posX.lt(2850), { tol: 1 }),
+            go('lair-walk', [2852, 9637], posX.lt(2850), { tol: 1, retryUnhurt: 3 }),
             fight('elvarg', 'Elvarg', [2852, 9637, 30], elvargNear, {
                 skip: 8,
                 p: { ...MELEE, shield: SHIELD, eatBelow: 0.5, ...PROTECT, maxLevelGap: 20 },
@@ -197,7 +197,7 @@ export default questSteps(ID, {
                 },
             ),
         ),
-        wear('wear-shield', [SHIELD], SHIELD, { max: 3 }),
+        wear('wear-shield', [SHIELD], SHIELD, { retry: 3 }),
         // --- Ned: hire, then the map (hired = his "get me a ship" line is in the dialog history) ---
         stage(
             ['Crandor map', shieldHeld, not(given)],

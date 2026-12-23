@@ -14,6 +14,17 @@ const plan = (...names: string[]): PlanDef =>
 const flagged = (line: number, call: string) =>
     `line ${line}: ${call} matches a reason's text, which may be reworded: branch on \`last.code\``;
 
+/** The problems of a plan of one phase with these options. */
+const tries = (opts: object, defaults?: PlanDef['defaults']) =>
+    lintPlan(
+        definePlan({
+            name: 'lint-test',
+            ...(defaults && { defaults }),
+            phases: [phase(waitTask, { ticks: 1 }, { name: 'a', ...opts })],
+        }),
+        '',
+    );
+
 describe('lintPlan', () => {
     test("the client's combat flag read off the player is refused; an NPC's inCombat is not", () => {
         for (const read of ['v.state.player?.combat.inCombat', 'v.state.player?.combat?.inCombat'])
@@ -32,6 +43,16 @@ describe('lintPlan', () => {
                 phase(wait, { ticks: 1 }, { when: v => v.inv(/^(bronze|rune) axe$/i) > 0 && v.inv(/pickaxe$/i) > 0 }),
             ] });`;
         expect(lintPlan(plan('a', 'b', 'wait'), src)).toEqual([]);
+    });
+
+    test('maxFails without onFail is a problem: the first failure would end the plan', () => {
+        expect(tries({ maxFails: 3 })).toEqual([expect.stringContaining('the first failure of a ends the plan')]);
+        expect(tries({}, { maxFails: 3 })).toHaveLength(1);
+        // one failure is what it says; the rest say what a failure means
+        expect(tries({ maxFails: 1 })).toEqual([]);
+        expect(tries({ maxFails: 3, onFail: 'retry' })).toEqual([]);
+        expect(tries({ maxFails: 3 }, { onFail: 'continue' })).toEqual([]);
+        expect(tries({})).toEqual([]);
     });
 
     test('a phase name used twice is a problem (definePlan refuses it at load; the lint reports it on a plan built otherwise)', () => {

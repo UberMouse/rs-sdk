@@ -58,7 +58,7 @@ export default questSteps(ID, {
     name: 'demon-slayer',
     description:
         'Demon Slayer: the Gypsy, Sir Prysin, Traiborn (25 bones), Captain Rovin, the kitchen drain key in the sewers, Silverlight, Delrith.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the keys and sword gathered; underground trips and bone fetching do not count.
     flags: {
         key1: has(KEY1),
@@ -81,6 +81,7 @@ export default questSteps(ID, {
                 maxLevelGap: 30,
                 stopOnDialog: true,
             },
+            retryUnhurt: 3,
         }),
         wear('wield', ['^Silverlight$'], [has(SILVERLIGHT), not(armed)]),
         // The Silverlight arrives about 4 ticks after Sir Prysin's dialog closes (p_delay 2 twice): a talk with no dialog

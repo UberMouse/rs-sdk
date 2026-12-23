@@ -2,6 +2,7 @@
 // attempts its odds call for, with the odds the world index carries from locked_door.dbrow.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { OP_ALONE } from '../../actions/context';
 import { statRandomChance } from '../../../wiki/world/roll';
 import { cross, lockAttemptCap } from '../../actions/cross';
 import { walkTo } from '../../actions/walk';
@@ -60,7 +61,7 @@ async function pick(answers: ('fail' | 'manage' | 'trap' | 'unlocked')[], hp = 9
             },
         },
     );
-    const run = await interpret(cross({ state: () => driver.state() }, move), { driver });
+    const run = await interpret(cross({ ...OP_ALONE, state: () => driver.state() }, move), { driver });
     if (run.kind !== 'returned') throw new Error(`cross did not return: ${JSON.stringify(run)}`);
     return { result: run.value, picks };
 }
@@ -180,7 +181,7 @@ describe('walking out past a locked door', () => {
                 },
             },
         );
-        const run = await interpret(walkTo({ state: () => driver.state() }, STAND.x, 3290, 1), { driver });
+        const run = await interpret(walkTo({ ...OP_ALONE, state: () => driver.state() }, STAND.x, 3290, 1), { driver });
         expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
         expect(opened).toHaveLength(1);
     });

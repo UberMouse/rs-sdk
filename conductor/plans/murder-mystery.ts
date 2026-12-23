@@ -200,9 +200,9 @@ export default questSteps(ID, {
             place('bank:seers-village-bank').area(4),
             { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
             [v => v.free < 14, not(did('free-pack')), not(finished(ID))],
-            { max: 3 },
+            { retry: 3 },
         ),
-        talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { max: 4, ch: ['I know who did it'] }),
+        talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { retry: 4, ch: ['I know who did it'] }),
         SUSPECTS.flatMap(s => {
             const isMurderer: Cond = v => murderer(v) === s;
             return [
@@ -214,13 +214,13 @@ export default questSteps(ID, {
                     'Investigate',
                     [s.spot.x, s.spot.z, 3, s.spot.level],
                     [isMurderer, did(`ask-${s.key}`), not(did(`loc-${s.key}`))],
-                    { max: 4, on: [s.spot.x, s.spot.z, s.spot.level] },
+                    { retry: 4, on: [s.spot.x, s.spot.z, s.spot.level] },
                 ),
                 talk(
                     `ask-${s.key}`,
                     who(s.name, [s.at.x, s.at.z, 3, s.at.level]),
                     [isMurderer, did('salesman'), not(did(`ask-${s.key}`))],
-                    { max: 4, ch: ["Why'd you buy poison"] },
+                    { retry: 4, ch: ["Why'd you buy poison"] },
                 ),
             ];
         }),
@@ -235,7 +235,7 @@ export default questSteps(ID, {
                         if (s.slot === 'A') return !checkedA(v) && hasId(v, pairOf(v, 'B')?.print ?? -1);
                         return checkedA(v) && v.runs(`check-${s.key}`) === 0;
                     },
-                    { maxFails: 4 },
+                    { onFail: 'retry', maxFails: 4 },
                 ),
             ),
         ),
@@ -281,7 +281,7 @@ export default questSteps(ID, {
             'salesman',
             who('Poison Salesman', [2737, 3491, 4, 0]),
             [started(ID), not(did('salesman')), v => threadColour(v) !== undefined],
-            { max: 4, ch: ['Who did you sell Poison to'] },
+            { retry: 4, ch: ['Who did you sell Poison to'] },
         ),
         op(
             'thread',
@@ -290,6 +290,6 @@ export default questSteps(ID, {
             [2747, 3576, 2, 0],
             [started(ID), v => threadColour(v) === undefined],
         ),
-        talk('start', guard, not(begun(ID)), { max: 3, ch: ["Sure, I'll help"] }),
+        talk('start', guard, not(begun(ID)), { retry: 3, ch: ["Sure, I'll help"] }),
     ],
 });

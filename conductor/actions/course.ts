@@ -527,7 +527,7 @@ export function* leaveCourse(ctx: ActionContext, reserveTicks = 0): Op<LeaveCour
         if (!section) return { ok: true, crossed };
         const p = spotOf(s);
         const at = `(${p?.x},${p?.z}) level ${p?.level}`;
-        const left = ctx.stepTicksLeft?.();
+        const left = ctx.stepTicksLeft();
         if (left !== undefined && left < LEAVE_ATTEMPT_TICKS + reserveTicks)
             return {
                 ok: false,

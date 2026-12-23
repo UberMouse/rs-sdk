@@ -1,6 +1,7 @@
 // walkTo from where the ground pathfinder has no route out: a raised agility course section, and the
 // inside of the Gnome Stronghold's fence (the way in is the travel task's gnome-gate step).
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { LEAVE_ATTEMPT_TICKS } from '../../actions/course';
 import { GATE_OUT_TICKS, walkTo, type WalkResult } from '../../actions/walk';
@@ -64,6 +65,7 @@ async function walk(
     const startTick = driver.state().tick;
     const paths = fence(opts.blocked);
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: paths,
         stepTicksLeft: () =>

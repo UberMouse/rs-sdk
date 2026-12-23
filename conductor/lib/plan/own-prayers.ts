@@ -7,7 +7,7 @@ import { isAttacked } from '../interrupts';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
 import { wayPrayerAt } from '../way';
-import { emitPhaseEnd, runPhase } from './phase-run';
+import { endApart, runPhase } from './phase-run';
 import { type PlanRun, stateOrNull } from './run';
 
 /** The name its runs have in the plan's log; no summary, as an escape has none. */
@@ -48,9 +48,7 @@ async function switchOff(run: PlanRun, off: string[]): Promise<void> {
     const params = { off, handOver: true };
     const drop: Phase = phase(prayerTask, params, { name: PROTECTION_OFF_PHASE });
     const ended = await runPhase(run, drop, { params: () => params, state: run.opts.state() }, { now: run.now });
-    run.inFlight = null;
-    run.screenshots.push(...ended.result.screenshots);
-    emitPhaseEnd(run, PROTECTION_OFF_PHASE, ended);
+    endApart(run, PROTECTION_OFF_PHASE, ended);
 }
 
 /**

@@ -147,11 +147,38 @@ describe('replay of a recorded run', () => {
         expect(seen).toEqual([carry, undefined]);
     });
 
+    test('what the recorded run was told of a theft is what a replay is told, in the same order', async () => {
+        const told: (boolean | null)[] = [];
+        const asks = (): ReturnType<typeof chopper> => ({
+            ...chopper(),
+            preflight: (ctx: { robbed(owner: string): boolean | null }) => {
+                told.push(ctx.robbed('Baker'), ctx.robbed('Silk merchant'), ctx.robbed('Baker'));
+                return null;
+            },
+        });
+        const answers = [false, true];
+        const live = spyOn(LiveDriver.prototype, 'robbed').mockImplementation(function (this: LiveDriver, owner) {
+            const v = owner === 'Baker' ? answers.shift()! : null;
+            this['recorder']?.robbed(owner, v);
+            return v;
+        });
+        const { recording } = await recordRun(asks(), new FakeGame({}));
+        live.mockRestore();
+        if (!recording) throw new Error('nothing recorded');
+        expect(told.splice(0)).toEqual([false, null, true]);
+        expect((await replayRun(recording, asks())).divergence).toBeNull();
+        expect(told.splice(0)).toEqual([false, null, true]);
+        // a recording made before the answers were kept says so
+        await replayRun({ ...recording, records: recording.records.filter(r => r.k !== 'robbed') }, asks());
+        expect(told).toEqual([null, null, null]);
+    });
+
     test('a hold for the middle of the tick replays with the states that came during it', async () => {
         const holds = spyOn(LiveDriver.prototype, 'midTick').mockImplementation(async function (this: LiveDriver) {
             const from = this.state().tick;
             while (this.state().tick < from + 2) await new Promise(r => setTimeout(r, 1));
             this['recorder']?.held();
+            return true;
         });
         const { recording } = await recorded({}, { dropMidTick: true });
         expect(holds).toHaveBeenCalled();

@@ -105,7 +105,7 @@ export default questSteps(ID, {
     name: 'biohazard',
     description:
         'Biohazard: Elena, Jerico (bird feed, pigeons), the wall, the HQ stew and gown, the distillator, the vials via Rimmington to Varrock and Guidor, Elena, King Lathas.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the story's key items and events; the vial errands and walking cycles do not count.
     flags: {
         feed: 'Bird feed',

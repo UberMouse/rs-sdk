@@ -97,7 +97,7 @@ export default questSteps(ID, {
     name: 'scorpion-catcher',
     description:
         'Scorpion Catcher: Thormac, a Seer, the scorpions in the Outpost, Taverley Dungeon and the Monastery upstairs, Thormac again.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab, the three scorpions caged (each id set is one), the keys and the dialog and message events.
     flags: {
         hinted,

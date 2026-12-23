@@ -36,7 +36,7 @@ export default waterfallPlan({
             { x: 3076, z: 3429 },
             one('Adamant full helm'),
             v => prepOn(v) && !has(v, 'Adamant full helm'),
-            { obtains: ['Adamant full helm'], maxFails: 3 },
+            { obtains: ['Adamant full helm'], onFail: 'retry', maxFails: 3 },
         ),
         buy(
             'buy-body',
@@ -44,7 +44,7 @@ export default waterfallPlan({
             { x: 3229, z: 3438 },
             one('Mithril platebody'),
             v => prepOn(v) && !has(v, 'Mithril platebody'),
-            { obtains: ['Mithril platebody'], maxFails: 3 },
+            { obtains: ['Mithril platebody'], onFail: 'retry', maxFails: 3 },
         ),
         buy(
             'buy-legs',
@@ -52,7 +52,7 @@ export default waterfallPlan({
             { x: 3316, z: 3175 },
             one('Mithril platelegs'),
             v => prepOn(v) && !has(v, 'Mithril platelegs'),
-            { obtains: ['Mithril platelegs'], maxFails: 3 },
+            { obtains: ['Mithril platelegs'], onFail: 'retry', maxFails: 3 },
         ),
         buy(
             'buy-scimitar',
@@ -60,7 +60,7 @@ export default waterfallPlan({
             { x: 3288, z: 3190 },
             [{ item: 'Mithril scimitar', count: 1, maxUnitPrice: 1100 }],
             v => prepOn(v) && !scimitarHeld(v),
-            { obtains: ['Mithril scimitar'], maxFails: 3 },
+            { obtains: ['Mithril scimitar'], onFail: 'retry', maxFails: 3 },
         ),
     ],
     unequipExtra: v => !prepOn(v) || bought(v),

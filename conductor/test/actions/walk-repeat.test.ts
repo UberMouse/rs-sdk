@@ -1,6 +1,7 @@
 // A walk that repeats the same hops without arriving ends stuck, naming the hops (an essence-mine hop loop
 // otherwise runs until a timeout).
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { HOP_REPEAT_LIMIT, type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -36,7 +37,7 @@ const thrownBack = (): React => {
 
 async function walk(react: React, walks = 1) {
     const driver = new TimelineDriver([ground()], { react });
-    const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     const results: WalkResult[] = [];
     for (let i = 0; i < walks; i++) {
         const run = await interpret(walkTo(ctx, 3207, 3212, 1, { level: 1 }), { driver });

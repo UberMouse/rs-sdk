@@ -83,9 +83,10 @@ describe('bankMemory', () => {
 
 describe('watchBank', () => {
     test('hands on what the driver knows of robbed stall owners', () => {
-        const inner = Object.assign(new TimelineDriver([at(1, false)]), { robbed: (o: string) => o === 'Baker' });
-        expect(watchBank(inner, bankMemory()).robbed?.('Baker')).toBe(true);
-        expect(watchBank(new TimelineDriver([at(1, false)]), bankMemory()).robbed?.('Baker')).toBe(false);
+        const inner = new TimelineDriver([at(1, false)], { robbed: o => o === 'Baker' });
+        expect(watchBank(inner, bankMemory()).robbed('Baker')).toBe(true);
+        expect(watchBank(inner, bankMemory()).robbed('Silk merchant')).toBe(false);
+        expect(watchBank(new TimelineDriver([at(1, false)]), bankMemory()).robbed('Baker')).toBeNull();
     });
 
     test('notes the states the driver hands out, now and on each tick', async () => {
@@ -109,7 +110,7 @@ describe('watchBank', () => {
     test('a wait for the middle of the tick reaches the driver', async () => {
         const driver = new TimelineDriver([at(1, false)]);
         let held = 0;
-        driver.midTick = async () => void held++;
+        driver.midTick = async () => ++held > 0;
         await watchBank(driver, bankMemory()).midTick();
         expect(held).toBe(1);
     });

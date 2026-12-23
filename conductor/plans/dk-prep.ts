@@ -36,8 +36,14 @@ export default definePlan({
     progress: v => [staffWorn(v), packHp(v, DK_FOOD), v.inv('Dramen staff'), hasSword(v)].join('|'),
     phases: [
         // Inside the Zanaris market no bank is reachable: step out through the (free) door first.
-        walk('leave-market', { x: 3212, z: 9551 }, v => inZanaris(v) && v.x > 3238, { maxFails: 3 }, { tolerance: 3 }),
-        unequipAll('strip-staff', v => staffWorn(v), { maxFails: 2 }),
+        walk(
+            'leave-market',
+            { x: 3212, z: 9551 },
+            v => inZanaris(v) && v.x > 3238,
+            { onFail: 'retry', maxFails: 3 },
+            { tolerance: 3 },
+        ),
+        unequipAll('strip-staff', v => staffWorn(v), { onFail: 'retry', maxFails: 2 }),
         phase(
             bank,
             v => ({

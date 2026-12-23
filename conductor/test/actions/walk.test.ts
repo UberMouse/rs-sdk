@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
 import {
     clearLockedDoors,
@@ -64,6 +65,7 @@ async function walk(states: BotWorldState[], x: number, z: number, tolerance?: n
     const startTick = driver.state().tick;
     const { stepBudget } = opts;
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: paths,
         stepTicksLeft: () => (stepBudget === undefined ? undefined : startTick + stepBudget - driver.state().tick),
@@ -294,7 +296,7 @@ describe('walkTo: round the Wilderness', () => {
         };
         const driver = new TimelineDriver(standing(from), { react: walking(undefined, see, clientWay) });
         const run = await interpret(
-            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tolerance),
+            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tolerance),
             { driver },
         );
         expect(entered).toEqual([]);
@@ -321,7 +323,7 @@ describe('walkTo: round the Wilderness', () => {
         const client = trailingClient(from, how);
         const driver = new TimelineDriver(standing(from), { react: client.react });
         const run = await interpret(
-            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tol),
+            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tol),
             {
                 driver,
             },
@@ -333,7 +335,7 @@ describe('walkTo: round the Wilderness', () => {
     test('a walk started while the bot is still on its way to the last one checks its click from there too', async () => {
         const paths = straightPaths();
         const driver = new TimelineDriver(standing({ x: 3090, z: 3510 }), { react: walking() });
-        const ctx = { state: () => driver.state(), pathfinder: paths };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
         // Cut off by its budget 4 tiles or more short of its click.
         await interpret(walkTo(ctx, 3110, 3510, 0, { maxTicks: 3 }), { driver });
         const at = driver.state().player!.worldX;
@@ -628,7 +630,7 @@ describe('walkTo: doors', () => {
         const driver = new TimelineDriver(corridor(), {
             react: walking(doorAnswers('locked'), wall, turns),
         });
-        const mk = () => ({ state: () => driver.state(), pathfinder: routed });
+        const mk = () => ({ ...OP_ALONE, state: () => driver.state(), pathfinder: routed });
         const opens = () => driver.commands.filter(c => c.type === 'send' && c.action.reason === 'Open Door').length;
         const go = (x: number, z: number) => interpret(walkTo(mk(), x, z, 0), { driver });
         await go(north.x, north.z);
@@ -656,7 +658,7 @@ describe('walkTo: doors', () => {
         const driver = new TimelineDriver(corridor(), {
             react: walking(doorAnswers('locked', 'open'), wall),
         });
-        const mk = () => ({ state: () => driver.state(), pathfinder: paths });
+        const mk = () => ({ ...OP_ALONE, state: () => driver.state(), pathfinder: paths });
         const opens = () => driver.commands.filter(c => c.type === 'send' && c.action.reason === 'Open Door').length;
         const first = await interpret(walkTo(mk(), DEST.x, DEST.z, 0), { driver });
         expect(first.kind === 'returned' && first.value.ok).toBe(false);
@@ -687,12 +689,16 @@ describe('walkTo: doors', () => {
             return (coins ? w.inv('Coins', coins) : w).series(1);
         };
         const poor = new TimelineDriver(at(0), { react: walking() });
-        await interpret(walkTo({ state: () => poor.state(), pathfinder: paths }, east.x, east.z, 0), { driver: poor });
+        await interpret(walkTo({ ...OP_ALONE, state: () => poor.state(), pathfinder: paths }, east.x, east.z, 0), {
+            driver: poor,
+        });
         expect(poor.commands.some(c => c.type === 'log' && /Al Kharid toll gate/.test(c.msg))).toBe(true);
         // Later with the coins the first route does not avoid the gate.
         paths.queries.length = 0;
         const rich = new TimelineDriver(at(100), { react: walking() });
-        await interpret(walkTo({ state: () => rich.state(), pathfinder: paths }, east.x, east.z, 0), { driver: rich });
+        await interpret(walkTo({ ...OP_ALONE, state: () => rich.state(), pathfinder: paths }, east.x, east.z, 0), {
+            driver: rich,
+        });
         expect(paths.queries[0]?.avoid).toEqual([]);
     });
 

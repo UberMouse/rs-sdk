@@ -12,7 +12,7 @@ import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { chebyshev } from '../util';
-import { emitPhaseEnd, type FinishedRun, runPhase } from './phase-run';
+import { endApart, type FinishedRun, runPhase } from './phase-run';
 import { ownPrayersOn } from './own-prayers';
 import { type PlanEnd, type PlanRun, stateOrNull } from './run';
 
@@ -48,9 +48,7 @@ export function onlyWalkedShort(from: BotWorldState, now: BotWorldState): boolea
  */
 export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedRun): Promise<PlanEnd | null> {
     const { result } = ended;
-    run.inFlight = null;
-    run.screenshots.push(...result.screenshots);
-    emitPhaseEnd(run, name, ended);
+    endApart(run, name, ended);
     const escapes = run.escapes.get(name) ?? 0;
     const failed = (why: string): PlanEnd => ({
         status: 'failed',
@@ -117,9 +115,7 @@ async function disengage(run: PlanRun): Promise<TaskResult> {
         { params: () => params, state: run.seen ?? run.first },
         { now: run.now, ways: [] },
     );
-    run.inFlight = null;
-    run.screenshots.push(...fled.result.screenshots);
-    emitPhaseEnd(run, ESCAPE_PHASE, fled);
+    endApart(run, ESCAPE_PHASE, fled);
     // What it switched on and left on (the time ran out) is the next one's to switch off.
     const after = stateOrNull(run);
     for (const name of FLICK_PRAYERS) {

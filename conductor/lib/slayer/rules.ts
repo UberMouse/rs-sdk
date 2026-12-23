@@ -1611,14 +1611,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (v.lastFailed(LEAVE_CAST_PHASE)) return undefined;
         const to = nextPlace(v, over);
         const dist = (x: number, z: number) => Math.max(Math.abs(x - to.x), Math.abs(surfaceZ(z) - to.z));
-        const usable = LEAVE_TELEPORTS.filter(
-            ({ name, quest }) =>
-                castable(v, name) &&
-                // A last hit can land with the bot: it still reads as attacked where it has just arrived.
-                !atDestination(v.state, TELEPORTS[name]) &&
-                (quest === undefined || v.questDone(quest)) &&
-                !(name === 'ardougne' && v.count(ARDOUGNE_CAST_FAILED) > 0),
-        ).map(t => t.name);
+        const usable = LEAVE_TELEPORTS.filter(({ name, quest }) => {
+            if (
+                !castable(v, name) ||
+                (quest !== undefined && !v.questDone(quest)) ||
+                (name === 'ardougne' && v.count(ARDOUGNE_CAST_FAILED) > 0)
+            )
+                return false;
+            // A last hit can land with the bot: it still reads as attacked where it has just arrived.
+            if (!atDestination(v.state, TELEPORTS[name])) return true;
+            v.tally('leave-cast skipped');
+            return false;
+        }).map(t => t.name);
         const best = usable.sort(
             (a, b) => dist(TELEPORTS[a].dest.x, TELEPORTS[a].dest.z) - dist(TELEPORTS[b].dest.x, TELEPORTS[b].dest.z),
         )[0];

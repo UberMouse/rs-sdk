@@ -100,13 +100,17 @@ const wanted = (n: NearbyNpc, p: CombatParams) =>
 
 const wantedFree = (n: NearbyNpc, p: CombatParams) => wanted(n, p) && !n.inCombat;
 
-/** With `lone`: the in-limit targets in range that show as busy, which may only be facing a player (LONE_RETRY_TICKS). */
-export function busyTargets(state: BotWorldState, p: CombatParams): NearbyNpc[] {
-    if (!p.lone) return [];
+/** The targets the pick leaves alone only because they show as busy: in limit, in range, and in a fight. */
+export function busyInRange(state: BotWorldState, p: CombatParams): NearbyNpc[] {
     const limit = levelLimit(state, p);
     return state.nearbyNpcs.filter(
         n => n.inCombat && wanted(n, p) && n.reachable !== false && n.combatLevel <= limit && inRange(state, p, n),
     );
+}
+
+/** With `lone`: the in-limit targets in range that show as busy, which may only be facing a player (LONE_RETRY_TICKS). */
+export function busyTargets(state: BotWorldState, p: CombatParams): NearbyNpc[] {
+    return p.lone ? busyInRange(state, p) : [];
 }
 
 /** A matching NPC the bot may attack now, wherever it stands: free and reachable (or shot at over the fence). */

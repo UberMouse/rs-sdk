@@ -78,6 +78,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     /** Waits out a leftover combat flag instead of ending the plan with nothing to do; false when `end` stands. */
     const putOff = async (end: PlanEnd, s: BotWorldState | null): Promise<boolean> => {
         if (!opts.nextTick || !rails.waitsForFlag(end, s)) return false;
+        run.ran.add('combat-flag wait');
         await settleCombatFlag(run);
         return true;
     };
@@ -124,6 +125,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const { phase, summary } = chosen;
             const slot = needsSlot(phase, v) && !run.roomMade.has(phase.name) ? spareSlot(run, v) : null;
             if (slot) {
+                run.ran.add('slot freed');
                 await freeSlot(run, chosen, slot);
                 roomFor = chosen;
                 continue;
@@ -173,6 +175,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
+                run.ran.add('escape');
                 const cannot = await escapeRefusal(run, phase.name, ended);
                 running = null;
                 if (cannot) return finish(run, cannot);
@@ -195,6 +198,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const spare = packFull && !run.roomMade.has(phase.name) ? spareSlot(run, now) : null;
             if (spare) {
                 emitPhaseEnd(run, phase.name, ended);
+                run.ran.add('slot freed');
                 await freeSlot(run, chosen, spare);
                 roomFor = chosen;
                 rails.skip = skipped;
@@ -229,6 +233,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         progress: { before: startedAt, after: progressAt(run, now) },
                     });
                 waits = lone === true || (!planEnd && rails.waitsForOthers(phase, result, decision, now.state));
+                if (waits) run.ran.add(lone ? 'lone-wait' : 'crowded');
                 if (waits && decision) decision = 'retry';
             } finally {
                 // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.
@@ -315,6 +320,7 @@ async function endPlan(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
         run.say(`way out ${phase.name}: ${why}`);
         return finish(run, { ...end, reason: `${end.reason}; way out ${phase.name}: ${why}` });
     };
+    run.ran.add('way out');
     run.say(`${end.reason} in a fight: leaving by phase ${phase.name} first (at most ${WAY_OUT_TICKS} ticks)`);
     const from = s.tick;
     // As before any run: a dialog held by the last one is not held through this one.
