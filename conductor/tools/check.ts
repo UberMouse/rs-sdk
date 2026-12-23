@@ -24,7 +24,7 @@
 // those that need a game server and find none leave the check NOT WHOLE until it is run with one (LITE_TEST_ORIGIN).
 //
 // Exit code: 0 passed, 1 failed or not whole, 2 not run (a wrong call, or files that are not the commit's).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { freemem, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -208,6 +208,16 @@ interface Outcome {
     code: number;
     killed: string | undefined;
     seconds: number;
+}
+
+/** Short of memory, the machine kills this and all it starts before a bot (as lib/oom-scores.ts has it). */
+function goFirst(): void {
+    const file = '/proc/self/oom_score_adj';
+    try {
+        if (Number(readFileSync(file, 'utf8')) < 800) writeFileSync(file, '800');
+    } catch {
+        // no such file here
+    }
 }
 
 function run(command: string[], cwd: string, limit?: number): Outcome {
@@ -512,6 +522,7 @@ function main(): number {
     return ran ? finish(ran) : 2;
 }
 
+goFirst();
 try {
     process.exitCode = main();
 } catch (e) {

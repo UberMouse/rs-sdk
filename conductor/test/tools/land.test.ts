@@ -162,7 +162,8 @@ describe('check.ts', () => {
         const testFile = (name: string, body: string) =>
             write(`${dir}/${name}.test.ts`, `import { test } from 'bun:test'; test('${name}', () => { ${body} });`);
         testFile('kill', "process.kill(process.pid, 'SIGKILL');");
-        testFile('red', "throw new Error('red');");
+        const score = "require('node:fs').readFileSync('/proc/self/oom_score_adj', 'utf8')";
+        testFile('red', `throw new Error('red at ' + ${score});`);
         testFile('slow', 'return Bun.sleep(2000);');
         expect(tool('check.ts', '.', '--files', `${dir}/kill.test.ts`).code).toBe(1);
         expect(tool('check.ts', '--show', '.')).toMatchObject({ code: 1 });
@@ -176,6 +177,8 @@ describe('check.ts', () => {
         expect(tool('check.ts', '.', '--files', `${dir}/red.test.ts`).code).toBe(1);
         expect(await slow.exited).toBe(1);
         expect(tool('check.ts', '--show', '.').said).toContain('red.test.ts > red');
+        // what it starts goes before a bot when memory is short
+        expect(Number(/red at (\d+)/.exec(tool('check.ts', '--show', '.').said)?.[1])).toBeGreaterThanOrEqual(800);
         rmSync(join(home, 'conductor/test'), { recursive: true });
         git('checkout', '-q', 'main');
     }, 30_000);
