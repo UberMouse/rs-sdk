@@ -6,7 +6,7 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import { bankMemory, watchBank } from '../../lib/bank-memory';
 import { world } from '../world';
 
-type Banked = { name: string; count: number }[];
+type Banked = { name: string; count: number; id?: number }[];
 /** The state of `tick`, with the bank open holding `items`, or closed (`false`). */
 const at = (tick: number, items: Banked | false): BotWorldState => world().tick(tick).bank(items).build();
 /** The counts after `memory` observes `states` in order. */
@@ -29,6 +29,14 @@ describe('bankMemory', () => {
             { name: 'Coins', count: 100 },
         ];
         expect(seen([at(1, items), at(2, false)], record)).toEqual({ Logs: 5, Coins: 100 });
+    });
+
+    test('an unstrung bow is not counted as the bow', () => {
+        const items = [
+            { name: 'Yew shortbow', count: 3, id: 68 },
+            { name: 'Yew shortbow', count: 1, id: 857 },
+        ];
+        expect(seen([at(1, items), at(2, false)])).toEqual({ 'Yew shortbow (unstrung)': 3, 'Yew shortbow': 1 });
     });
 
     test('a withdraw lowers the count, and one that takes a stack leaves it out', () => {

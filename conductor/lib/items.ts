@@ -1,4 +1,5 @@
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
+import { configName } from './packs';
 
 const exact = new Map<string, RegExp>();
 
@@ -43,6 +44,11 @@ export const EQUIP_OPTION = /wield|wear|equip/i;
 export const canEquip = (i: InventoryItem): boolean => i.optionsWithIndex.some(o => EQUIP_OPTION.test(o.text));
 /** An item sharing its name with a wearable one but with no equip option: an unstrung bow. The only known name collision; add new ones here. */
 export const isUnwearableTwin = (i: InventoryItem): boolean => /bow$/i.test(i.name) && !canEquip(i);
+/** The same by obj id, for what the bank lists: it shows no options. */
+export const isUnstrung = (id: number): boolean => /^unstrung_.*bow$/.test(configName('obj', id) ?? '');
+/** The name a bank is counted by: an unstrung bow is not counted as the bow. */
+export const bankName = (i: { id: number; name: string }): string =>
+    isUnstrung(i.id) ? `${i.name} (unstrung)` : i.name;
 /** The item to use of several candidates (same name): one that can be worn, else the first (so the equip op names why it cannot). */
 export const preferEquippable = (items: InventoryItem[]): InventoryItem | undefined => items.find(canEquip) ?? items[0];
 /** The first inventory item named exactly `name` that can be put on, else the first of that name. */

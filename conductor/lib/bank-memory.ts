@@ -4,6 +4,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import type { BankNote } from '../actions/context';
 import type { Driver } from '../core/interpret';
+import { bankName } from './items';
 
 export interface BankMemory {
     /** Notes `s` if it shows the bank open, and returns it. */
@@ -44,7 +45,7 @@ export function bankMemory(record: ReadonlyMap<string, number> | null = null): B
             return s;
         }
         const next = new Map<string, number>();
-        for (const i of s.bank.items) next.set(i.name, (next.get(i.name) ?? 0) + i.count);
+        for (const i of s.bank.items) next.set(bankName(i), (next.get(bankName(i)) ?? 0) + i.count);
         counts = next;
         return s;
     };
