@@ -319,7 +319,7 @@ describe('splits', () => {
                 bot: 'mPfVqXgFu',
                 parts: [
                     { name: 'ironman-2-fishing', legs: ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99'] },
-                    { name: 'ironman-4-unlocks', legs: ['magic-to-66'] },
+                    { name: 'ironman-4-unlocks', legs: ['magic-to-66', 'guild-runes-teleport-late', 'yew-kit'] },
                 ],
                 references: [
                     {
@@ -355,11 +355,26 @@ describe('splits', () => {
         const under = magic({ ...played, 'magic-to-66': 600 }, [run('magic-to-66', 'open')]);
         expect(under.delta).toBe(0);
         const done = magic({ ...played, 'magic-to-66': 1000 }, [run('magic-to-66', 'done')]);
-        expect(done.delta).toBe(933 + 1000 - 1763 - 501);
+        expect(done.delta).toBe(933 + 1000 - 1763);
         expect(states(done).slice(0, 2)).toEqual([
             ['magic-to-66-blast', 'done', 0, false],
-            ['guild-runes-teleport', 'met', 0, false],
+            ['guild-runes-teleport', 'todo', 501, false],
         ]);
+
+        const late = 'guild-runes-teleport-late';
+        const early = 'guild-runes-teleport';
+        const afterMagic = { ...played, 'magic-to-66': 1000 };
+        const trained = run('magic-to-66', 'done');
+        const buying = magic({ ...afterMagic, [late]: 200 }, [trained, run(late, 'open')]);
+        expect(states(buying)[1]).toEqual([early, 'todo', 301, false]);
+        expect(buying.forecast).toBe(done.forecast);
+        const bought = magic({ ...afterMagic, [late]: 480 }, [trained, run(late, 'done')]);
+        expect(states(bought)[1]).toEqual([early, 'met', 0, false]);
+        expect(bought.forecast).toBe(done.forecast - 21);
+        const skipped = magic({ ...afterMagic, 'yew-kit': 1 }, [trained, run('yew-kit', 'open')]);
+        expect(states(skipped)[1]).toEqual([early, 'met', 0, false]);
+        const boughtEarly = magic({ ...played, [early]: 490 }, [run(early, 'done')]);
+        expect(states(boughtEarly)[1]).toEqual([early, 'done', 0, true]);
     });
 
     test('a leg the best run never had is all extra, and shows only once played', () => {

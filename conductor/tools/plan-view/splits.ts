@@ -320,6 +320,14 @@ export function splits(input: SplitsInput): SplitsView | null {
         if (state === 'todo') states.set(leg, 'met');
     }
 
+    // Below Magic 66 the route silently skips the Guild. Once Agility starts, only the late visit can buy the runes.
+    // Infer both states first so a skipped late visit settles the early one too.
+    const early = 'guild-runes-teleport';
+    const late = 'guild-runes-teleport-late';
+    const visit = states.get(late);
+    const deferred = known.has(early) && known.has(late) && count.legs[early] === undefined;
+    if (deferred) states.set(early, visit === 'done' || visit === 'met' ? 'met' : 'todo');
+
     const row = (leg: string): SplitRow | null => {
         const state = states.get(leg)!;
         const ticks = count.legs[leg] ?? 0;
@@ -328,7 +336,8 @@ export function splits(input: SplitsInput): SplitsView | null {
         const over = ticks - (b ?? 0);
         const settled = state === 'done' || state === 'met';
         const last = own.get(leg)?.at(-1);
-        const restPlayed = last?.status === 'passed' ? sum(restLegs(leg).map(l => count.legs[l] ?? 0)) : 0;
+        let restPlayed = last?.status === 'passed' ? sum(restLegs(leg).map(l => count.legs[l] ?? 0)) : 0;
+        if (deferred && leg === early) restPlayed = count.legs[late] ?? 0;
         return {
             leg,
             state,
