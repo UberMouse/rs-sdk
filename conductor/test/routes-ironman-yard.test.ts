@@ -120,8 +120,13 @@ describe('the fish of the hunt', () => {
     const food = legs[1]!.prep!.find(p => p.name === 'ghast-food')!;
     test('kebabs and small fish do not count, whether Herblore still wants its own or is done', () => {
         for (const herblore of [93, 99]) {
-            for (const bank of [{ Kebab: 200 }, { Kebab: 200, Tuna: 5 }, { Salmon: 100 }, { Trout: 100 }])
-                expect(food.until(seen({ Coins: 100, ...bank }, herblore))).toBe(false);
+            const small: Record<string, number>[] = [
+                { Kebab: 200 },
+                { Kebab: 200, Tuna: 5 },
+                { Salmon: 100 },
+                { Trout: 100 },
+            ];
+            for (const bank of small) expect(food.until(seen({ Coins: 100, ...bank }, herblore))).toBe(false);
             expect(food.until(seen({ Coins: 100, Tuna: 60 }, herblore))).toBe(true);
         }
     });

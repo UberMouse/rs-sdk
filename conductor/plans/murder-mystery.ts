@@ -20,6 +20,7 @@ import { combine } from '@conductor/plans/lib/phases';
 import {
     bank,
     begun,
+    did,
     type Cond,
     finished,
     mix,
@@ -159,12 +160,12 @@ const barrelNeeded = (v: PlanView, s: Suspect) =>
     !hasId(v, s.print) &&
     !hasId(v, KILLERS_PRINT) &&
     (s.slot === 'B' || !checkedA(v));
-const searched = (v: PlanView) => SUSPECTS.some(s => ran(v, `loc-${s.key}`));
+const searched = (v: PlanView) => SUSPECTS.some(s => v.timesDone(`loc-${s.key}`) > 0);
 const has =
     (id: number): Cond =>
     v =>
         hasId(v, id);
-const did =
+const tried =
     (name: string): Cond =>
     v =>
         ran(v, name);
@@ -189,7 +190,7 @@ export default questSteps(ID, {
             hasId(v, DAGGER) ? 'dagger' : '',
             hasId(v, KILLERS_PRINT) ? 'print' : '',
             murderer(v)?.key ?? '',
-            ran(v, 'salesman') ? 'salesman' : '',
+            v.timesDone('salesman') > 0 ? 'salesman' : '',
             searched(v) ? 'place' : '',
         ].join('|'),
     steps: [
@@ -199,7 +200,7 @@ export default questSteps(ID, {
             'free-pack',
             place('bank:seers-village-bank').area(4),
             { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
-            [v => v.free < 14, not(did('free-pack')), not(finished(ID))],
+            [v => v.free < 14, not(tried('free-pack')), not(finished(ID))],
             { retry: 3 },
         ),
         talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { retry: 4, ch: ['I know who did it'] }),
@@ -213,13 +214,13 @@ export default questSteps(ID, {
                     new RegExp(s.spot.name === 'crest' ? 'family crest' : s.spot.name),
                     'Investigate',
                     [s.spot.x, s.spot.z, 3, s.spot.level],
-                    [isMurderer, did(`ask-${s.key}`), not(did(`loc-${s.key}`))],
+                    [isMurderer, did(`ask-${s.key}`).some, did(`loc-${s.key}`).none],
                     { retry: 4, on: [s.spot.x, s.spot.z, s.spot.level] },
                 ),
                 talk(
                     `ask-${s.key}`,
                     who(s.name, [s.at.x, s.at.z, 3, s.at.level]),
-                    [isMurderer, did('salesman'), not(did(`ask-${s.key}`))],
+                    [isMurderer, did('salesman').some, did(`ask-${s.key}`).none],
                     { retry: 4, ch: ["Why'd you buy poison"] },
                 ),
             ];
@@ -280,7 +281,7 @@ export default questSteps(ID, {
         talk(
             'salesman',
             who('Poison Salesman', [2737, 3491, 4, 0]),
-            [started(ID), not(did('salesman')), v => threadColour(v) !== undefined],
+            [started(ID), did('salesman').none, v => threadColour(v) !== undefined],
             { retry: 4, ch: ['Who did you sell Poison to'] },
         ),
         op(

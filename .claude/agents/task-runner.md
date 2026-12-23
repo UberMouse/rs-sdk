@@ -248,7 +248,7 @@ export default definePlan({
 - The view `v`: `v.inv(item)` (pack; exact name, case-insensitive, or a RegExp), `v.held`/`v.worn`,
   `v.full`, `v.free`, `v.bank(item)` (as last seen open; `undefined` before),
   `v.level(skill)`, `v.hp` (`{ current, max }`), `v.combatLevel`, `v.coins`, `v.last`
-  (`{ phase, status, reason, code?, endedBy? }` or `null`; branch on `code`, never on `reason` text), `v.runs(phase)` and `v.lastDone`/`v.lastFailed(...names)`
+  (`{ phase, status, reason, code?, endedBy? }` or `null`; branch on `code`, never on `reason` text), `v.runs(phase)` (tries, failed ones too), `v.timesDone(phase)` (ended `done`) and `v.lastDone`/`v.lastFailed(...names)`
   (an unknown phase name throws), `v.x`/`v.z`/`v.floor`, `v.within(spot)` (a square: the larger of
   the x and z differences; `spot` is `{ x, z, radius?, tolerance?, level? }`, the exact tile with
   neither), `v.npcs`/`v.locs`/`v.ground(name, within?)` (counts, like `v.held`/`v.worn`;
@@ -256,7 +256,7 @@ export default definePlan({
   `v.questStarted(id)`, `v.state` (the rest). Predicates are pure: no I/O, clock or state.
   `requires` can spread `combatAtLeast(n)` and `levelAtLeast(skill, n)`.
 - A `when` that picks a processing phase tests that phase's own input, not a family of items.
-- One-shot: `when: v => v.runs('withdraw') === 0`, ended by the plan's `until` (`v.runs('burn') > 0`).
+- One-shot: `when: v => v.timesDone('withdraw') === 0`, ended by the plan's `until` (`v.timesDone('burn') > 0`). Ask "was it done" with `timesDone`, never with `runs`: a failed try counts in `runs`, and the plan would go on without the items.
 - A plan imports only `@conductor/lib/plan` and `@conductor/tasks/<task>`; a quest plan also `@conductor/plans/lib/quest-steps`.
 - **A new quest plan is written with `questSteps`** (an ordered table of steps under stage conditions; `conductor/docs/plans.md` "Quests", example `conductor/plans/gertrudes-cat.ts`), not as a hand-built plan. Gate each stage on what the game shows (held items, the floor, the position, the dialog history); a step gated only on dialog history or phase runs is judged afresh after a restart, so it must be harmless to repeat.
 - **Carry only what the plan uses.** Inventory slots are the plan's throughput: a leftover

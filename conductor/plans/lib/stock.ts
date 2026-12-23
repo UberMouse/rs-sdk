@@ -27,6 +27,9 @@ export interface Want {
 /** The teleport runes, bought or not, stay with the bot, whose next walk may cast them: in the pack they are where they belong. */
 const KEEP = ['Coins', ...TELEPORT_KIT];
 
+/** Ends of a failed purchase that say how the shelf is, which another visit would find the same. */
+const SHELF_CODES: ReadonlySet<string> = new Set(['sold-out', 'unstocked', 'overstocked']);
+
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 
 export function stockPlan(
@@ -39,9 +42,10 @@ export function stockPlan(
     const short = (v: PlanView, w: Want) => Math.max(0, w.count(v) - owned(v, w.item));
     const allOwned = (v: PlanView) => wants.every(w => short(v, w) === 0);
     const buyName = (w: Want) => `buy-${w.item.toLowerCase().replaceAll(' ', '-')}`;
-    // As many runs as a full shelf takes: past them a shop that sold short (others buy there too) is done with.
+    // As many visits to the shelf as a full one takes: past them a shop that sold short (others buy there too) is done with.
+    // A run that failed for another reason (no way there, no shopkeeper) was no visit: it is made again, three times at most.
     const spent = (v: PlanView, w: Want) =>
-        v.runs(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
+        v.count(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
     const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w));
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
     const holding = (v: PlanView) => wants.some(w => !KEEP.includes(w.item) && v.inv(w.item) > 0);
@@ -91,6 +95,7 @@ export function stockPlan(
                     {
                         name: buyName(w),
                         when: v => buys(v, w) && (!level || there(v)),
+                        counts: r => (r.status === 'done' || SHELF_CODES.has(r.code ?? '') ? [buyName(w)] : []),
                         onFail: 'retry',
                         maxFails: 3,
                     },
@@ -102,7 +107,7 @@ export function stockPlan(
                               `to-${w.npc.toLowerCase().replaceAll(' ', '-')}-${w.item.toLowerCase().replaceAll(' ', '-')}`,
                               { x, z, level },
                               v => buys(v, w) && !there(v),
-                              { maxFails: 3 },
+                              { onFail: 'retry', maxFails: 2 },
                               w.via && { waypoints: [w.via] },
                           ),
                           buy,

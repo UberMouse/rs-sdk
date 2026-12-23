@@ -43,7 +43,7 @@ export default definePlan({
             '^Climb-down$',
             at(3104, 3160, 3, 1),
             v => lvl(v) > 0 && px(v) > 3050 && px(v) < 3150,
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 3 },
         ),
         walk(
             'to-stronghold',

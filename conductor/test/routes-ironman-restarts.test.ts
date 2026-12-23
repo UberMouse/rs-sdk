@@ -421,7 +421,7 @@ function firstPhases(
     const ran: string[] = [];
     while (ran.length < 10) {
         const runs = (name: string) => ran.filter(r => r === name).length;
-        const v = { ...viewOf(a, purse), runs, lastDone: () => false, lastFailed: () => false };
+        const v = { ...viewOf(a, purse), runs, timesDone: runs, lastDone: () => false, lastFailed: () => false };
         if (plan.until?.(v)) return undefined;
         const phase = plan.phases.find(p => !p.when || p.when(v));
         if (!phase) return 'no phase applies';

@@ -138,6 +138,7 @@ export default questSteps(ID, {
             [3124, 3244, 10],
             [any(keliReady, jailReady), near(JAIL_AT, 30), guardsNear, ran('guards').lt(10)],
             {
+                skip: 4,
                 p: { skill: 'Attack', allowMaxed: true, weapon: 'Rune scimitar', food: ['Swordfish'], eatBelow: 0.5 },
                 until: not(guardsNear),
             },

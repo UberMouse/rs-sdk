@@ -119,8 +119,10 @@ export const tally = counter;
 export const inv = (item: ItemSpec) => counter(v => v.inv(item));
 /** The pack items whose name `re` matches, summed (`view.count`). */
 export const stack = (re: RegExp) => counter(v => view.count(v, re));
-/** How many runs of the phase `name` have finished (`v.runs`: throws on an unknown name). */
+/** How often the phase `name` was tried, failed runs too (`v.runs`: throws on an unknown name). Was it done: `did`. */
 export const ran = (name: string) => counter(v => v.runs(name));
+/** How often the phase `name` ended done (`v.timesDone`: throws on an unknown name). */
+export const did = (name: string) => counter(v => v.timesDone(name));
 /** The sum of counts. */
 export const total = (...cs: Count[]) => counter(v => cs.reduce((a, c) => a + c(v), 0));
 /** The pack's slots in use. */
@@ -255,18 +257,23 @@ export interface Ctx {
 export type Step = (c: Ctx) => Phase[];
 type Steps = readonly (Step | readonly Step[])[];
 
-/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `retry` = up to n tries, `max` = `{ maxFails: n }`, which the plan lint refuses: with no `onFail` the first failure ends the plan), phase options. */
-export interface O {
-    if?: If;
+/** What a failure of a step means: one of these. */
+interface Fails {
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
     skip?: number | true;
-    max?: number;
     /** A failure is tried again at once; the `retry`-th in a row fails the plan. */
     retry?: number;
+    /** The first failure ends the plan, whatever the plan's `fails` say: why is in ONE_TRY (tools/lib/plan-lint.ts). */
+    once?: true;
     /** As `retry`, but a try that ended low on Hitpoints ends the plan (lib/on-fail.ts): for a fight whose `when` reads no food. */
     retryUnhurt?: number;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
+}
+
+/** What every step takes: its own condition, its fails (`skip`, `retry`, `retryUnhurt`, `once` or `bare`), phase options. */
+export interface O extends Fails {
+    if?: If;
     until?: Predicate;
     settle?: boolean;
     /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
@@ -280,17 +287,26 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
-/** The fail options a `skip`, `max`, `retry`, `retryUnhurt` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
-function failsOf(
-    f: Pick<O, 'skip' | 'max' | 'retry' | 'retryUnhurt' | 'bare'>,
-): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
-    if ([f.skip, f.max, f.retry, f.retryUnhurt, f.bare || undefined].filter(x => x !== undefined).length > 1)
-        throw new Error('one of skip, max, retry, retryUnhurt and bare');
+/**
+ * The fail options a `skip`, `retry`, `retryUnhurt`, `once` or `bare` stands for; undefined when none is set. There is none for a number
+ * of tries alone: without an `onFail` the first failure ends the plan whatever `maxFails` says.
+ */
+function failsOf(f: Fails): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
+    if ([f.skip, f.retry, f.retryUnhurt, f.once, f.bare].filter(x => x !== undefined).length > 1)
+        throw new Error('one of skip, retry, retryUnhurt, once and bare');
     if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
     if (f.retryUnhurt !== undefined) return { onFail: retryUnhurt, maxFails: f.retryUnhurt };
-    if (f.max !== undefined) return { maxFails: f.max };
+    if (f.once) return { onFail: 'fail' };
     if (f.skip !== undefined) return f.skip === true ? { onFail: 'continue' } : F(f.skip);
     return f.bare ? {} : undefined;
+}
+
+/** A fight is never tried again unnoticed: under a plan's own `fails` it says its tries itself. */
+function fightSaysItsTries(c: Ctx, name: string, o?: O): void {
+    if (c.fails && !failsOf(o ?? {}))
+        throw new Error(
+            `fight ${name}: the plan's \`fails\` would try it again; say once, retryUnhurt, retry, skip or bare`,
+        );
 }
 
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
@@ -437,7 +453,8 @@ export const tick =
         const x = opt(w, o);
         if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
-        const own = x.skip !== undefined || x.max !== undefined || x.retry !== undefined || x.retryUnhurt !== undefined;
+        const own =
+            x.skip !== undefined || x.retry !== undefined || x.retryUnhurt !== undefined || x.once !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
         return [
             phase(
@@ -626,23 +643,27 @@ export const flee = (
 type CombatIn = z.input<typeof combat.params>;
 type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
-export const fight = (
-    name: string,
-    target: string,
-    area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
-    w?: If | FightO,
-    o?: FightO,
-): Step =>
-    st(w, o, (x, when, opts) => {
-        const a = Array.isArray(area)
-            ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
-            : area;
-        return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
-            ...opts,
-            name,
-            ...(when ? { when } : {}),
-        });
-    });
+export const fight =
+    (
+        name: string,
+        target: string,
+        area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
+        w?: If | FightO,
+        o?: FightO,
+    ): Step =>
+    c => {
+        fightSaysItsTries(c, name, opt(w, o));
+        return st(w, o, (x, when, opts) => {
+            const a = Array.isArray(area)
+                ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
+                : area;
+            return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
+                ...opts,
+                name,
+                ...(when ? { when } : {}),
+            });
+        })(c);
+    };
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>
     wanted.map(i => {
@@ -686,8 +707,8 @@ export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: Ban
 const REFIT = 'refit';
 /**
  * What a quest begun needs in the pack again, from the bank: a death keeps three items and leaves the bot in Lumbridge
- * with the quest where it was, and the leg's own preps are over by then. Once a run, each item up to its count, so a bank
- * short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
+ * with the quest where it was, and the leg's own preps are over by then. Done once a run (tried three times), each item up to its
+ * count, so a bank short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
  * itself used the items up.
  */
 export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string | Intent, number][], lost: If): Step =>
@@ -700,7 +721,7 @@ export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string
                 return count > 1 ? { fill: what, count } : what;
             }),
         },
-        all(ran(REFIT).none, lost),
+        all(did(REFIT).none, ran(REFIT).lt(3), lost),
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
@@ -714,6 +735,7 @@ export const task =
         o?: O,
     ): Step =>
     c => {
+        if (def.name === combat.name) fightSaysItsTries(c, name, opt(w, o));
         const r = resolve(c, opt(w, o));
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };
@@ -757,7 +779,7 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
     /** `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`. */
-    fails?: { skip?: number | true; max?: number; retry?: number };
+    fails?: Pick<Fails, 'skip' | 'retry'>;
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */

@@ -4,12 +4,13 @@ import { planView } from '../../lib/plan/view';
 import { toWield } from '../../lib/intents';
 import plan from '../../plans/nature-spirit';
 import { against } from '../../plans/lib/weapon';
+import { ended } from '../view';
 import { type World, world } from '../world';
 
 const viewOf = (w: World, ran: string[] = [], text?: string) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
         last: null,
         bank: null,
         journal: { text: () => text, age: () => (text === undefined ? undefined : 1) } as never,

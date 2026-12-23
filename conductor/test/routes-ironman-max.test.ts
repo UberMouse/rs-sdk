@@ -66,7 +66,9 @@ const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpF
 const view = (w: World, banked: Record<string, number> = {}) =>
     routeView(w.build(), new Map(Object.entries({ Coins: 0, ...banked })));
 const picks = (plan: PlanDef, w: World, banked: Record<string, number> = {}) =>
-    plan.phases.filter(p => !p.when || p.when({ ...view(w, banked), runs: () => 0 })).map(p => p.name);
+    plan.phases
+        .filter(p => !p.when || p.when({ ...view(w, banked), runs: () => 0, timesDone: () => 0 }))
+        .map(p => p.name);
 
 const { def } = await loadRoute('ironman', REPO_ROOT);
 const specs = new Map<string, LegSpec>(def.legs.map(l => [l.name, l]));
@@ -592,7 +594,7 @@ describe('stock plans', () => {
         const short = { ...BLOCK_RUNES, Rope: 7, 'Shantay pass': 20, 'Ball of wool': 1 };
         const w = view(afterPart5(), short);
         // 20 Ropes are two trips' worth of pack
-        const asked = { ...w, runs: (phase: string) => (phase === 'buy-rope' ? 2 : 0) };
+        const asked = { ...w, count: (name: string) => (name === 'buy-rope' ? 2 : 0) };
         expect(slayerSupplies.until!({ ...w, runs: () => 0 })).toBe(false);
         expect(slayerSupplies.until!(asked)).toBe(true);
     });

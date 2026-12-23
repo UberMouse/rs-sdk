@@ -39,7 +39,12 @@ const view = (tab: 'none' | 'started', phaseNames: ReadonlySet<string>): PlanVie
         inv: () => 0,
         held: () => 0,
         // as the real view: a phase the plan does not have is an error
+        count: () => 0,
         runs: (name: string) => {
+            if (!phaseNames.has(name)) throw new Error(`no phase "${name}"`);
+            return 0;
+        },
+        timesDone: (name: string) => {
             if (!phaseNames.has(name)) throw new Error(`no phase "${name}"`);
             return 0;
         },

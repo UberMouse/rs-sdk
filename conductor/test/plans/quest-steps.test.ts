@@ -87,6 +87,7 @@ import {
     talk,
     posX,
     posZ,
+    did,
     ran,
 } from '../../plans/lib/quest-steps';
 import * as lib from '../../plans/lib/view';
@@ -224,12 +225,15 @@ describe('a stage condition is declared once and shared', () => {
     });
     test('when goes right after the arguments, or the options do; an item name is held and !name is not held', () => {
         const spot = [1, 2] as const;
-        const hand = ladderUp('u', at(1, 2), v => lib.has(v, 'Knife') && !lib.has(v, 'Rune axe'), { maxFails: 4 });
-        same(build(up('u', spot, ['Knife', '!Rune axe'], { max: 4 })), hand);
-        same(build(up('u', spot, { if: ['Knife', '!Rune axe'], max: 4 })), hand);
+        const hand = ladderUp('u', at(1, 2), v => lib.has(v, 'Knife') && !lib.has(v, 'Rune axe'), {
+            onFail: 'retry',
+            maxFails: 4,
+        });
+        same(build(up('u', spot, ['Knife', '!Rune axe'], { retry: 4 })), hand);
+        same(build(up('u', spot, { if: ['Knife', '!Rune axe'], retry: 4 })), hand);
         same(
-            build(up('u', spot, held('Knife'), { max: 4 })),
-            ladderUp('u', at(1, 2), v => lib.has(v, 'Knife'), { maxFails: 4 }),
+            build(up('u', spot, held('Knife'), { retry: 4 })),
+            ladderUp('u', at(1, 2), v => lib.has(v, 'Knife'), { onFail: 'retry', maxFails: 4 }),
         );
     });
     test('a plain name with regex characters is escaped; a leading ^ is a pattern', () => {
@@ -241,12 +245,14 @@ describe('a stage condition is declared once and shared', () => {
         const v = mock({ inv: { 'Silver sickle(b)': 1 } });
         expect(toCond('Silver sickle(b)')(v)).toBe(true);
     });
-    test('a step with its options or its when given twice, or skip and max, throws', () => {
-        expect(() => build(up('u', [1, 2], { max: 4 }, { skip: 2 }))).toThrow(/options once/);
+    test('a step with its options or its when given twice, or skip and retry, throws', () => {
+        expect(() => build(up('u', [1, 2], { retry: 4 }, { skip: 2 }))).toThrow(/options once/);
         expect(() => build(up('u', [1, 2], 'Knife', { if: 'Rune axe' }))).toThrow(/twice/);
-        expect(() => build(up('u', [1, 2], { skip: 2, max: 3 }))).toThrow(/one of skip, max, retry/);
-        expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], fails: { skip: 1, max: 2 } })).toThrow(
-            /one of skip, max, retry/,
+        expect(() => build(up('u', [1, 2], { skip: 2, retry: 3 }))).toThrow(
+            /one of skip, retry, retryUnhurt, once and bare/,
+        );
+        expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], fails: { skip: 1, retry: 2 } })).toThrow(
+            /one of skip, retry, retryUnhurt, once and bare/,
         );
         expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], flags: {}, progress: () => 'x' })).toThrow(
             /not both/,
@@ -254,6 +260,11 @@ describe('a stage condition is declared once and shared', () => {
     });
     test('retry tries the phase again at once', () => {
         expect(build(up('u', [1, 2], { retry: 3 }))[0]).toMatchObject({ onFail: 'retry', maxFails: 3 });
+    });
+    test("once ends the plan at the first failure, whatever the plan's fails say", () => {
+        const p = build(up('u', [1, 2], { once: true }), { stage: [], fails: { onFail: 'retry', maxFails: 3 } })[0]!;
+        expect(p.onFail).toBe('fail');
+        expect(p.maxFails).toBeUndefined();
     });
     test('retryUnhurt is no second try for a fight that ended low on Hitpoints', () => {
         const { onFail, maxFails } = build(up('u', [1, 2], { retryUnhurt: 4 }))[0]!;
@@ -331,18 +342,18 @@ describe('conditions added for the plan migrations', () => {
             false,
         ]);
     });
-    test('fails.skip true is continue with no limit; bare drops the plan default; bare with skip or max throws', () => {
+    test('fails.skip true is continue with no limit; bare drops the plan default; bare with skip or retry throws', () => {
         const p = questSteps(ID, {
             name: 'qs',
             fails: { skip: true },
-            steps: [go('a', [1, 2]), go('b', [1, 2], { max: 3 })],
+            steps: [go('a', [1, 2]), go('b', [1, 2], { retry: 3 })],
         });
         same(p.phases[0] as Phase, walk('a', { x: 1, z: 2 }, undefined, { onFail: 'continue' }));
-        same(p.phases[1] as Phase, walk('b', { x: 1, z: 2 }, undefined, { maxFails: 3 }));
-        const q = build(go('g', [1, 2], { bare: true }), { stage: [], fails: { maxFails: 4 } });
+        same(p.phases[1] as Phase, walk('b', { x: 1, z: 2 }, undefined, { onFail: 'retry', maxFails: 3 }));
+        const q = build(go('g', [1, 2], { bare: true }), { stage: [], fails: { onFail: 'retry', maxFails: 4 } });
         same(q, walk('g', { x: 1, z: 2 }, undefined));
         expect(Object.keys(q[0] as Phase)).not.toContain('maxFails');
-        expect(() => build(go('g', [1, 2], { bare: true, max: 2 }))).toThrow();
+        expect(() => build(go('g', [1, 2], { bare: true, retry: 2 }))).toThrow();
         expect(() => ledger('Bones').at(1, tick('t', { bare: true }))({ stage: [] })).toThrow(/bare/);
     });
 });
@@ -359,8 +370,8 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('talk with max, extra params and no condition', () => {
         same(
-            build(talk('t', who1, { max: 4, p: { travels: true } })),
-            talkTo('t', who1, undefined, { maxFails: 4 }, { travels: true }),
+            build(talk('t', who1, { retry: 4, p: { travels: true } })),
+            talkTo('t', who1, undefined, { onFail: 'retry', maxFails: 4 }, { travels: true }),
         );
     });
     test('who anchors a plain name and keeps extras', () => {
@@ -401,21 +412,26 @@ describe('each step kind compiles to its builder call', () => {
         expect(() => build(tick('t'))).toThrow(/ledger/);
     });
     test('tick keeps the ledger drop options unless it sets its own', () => {
-        const L = ledger('Big bones', { maxFails: 3 });
+        const L = ledger('Big bones', { onFail: 'retry', maxFails: 3 });
         same(
             build(L.at(2, tick('t', { if: said(marker) }))),
             phase(
                 items,
                 { drop: [{ item: '^Big bones$', count: 1 }] },
-                { name: 't', when: v => v.inv('Big bones') === 2 && lib.heardPage(v, marker), maxFails: 3 },
+                {
+                    name: 't',
+                    when: v => v.inv('Big bones') === 2 && lib.heardPage(v, marker),
+                    onFail: 'retry',
+                    maxFails: 3,
+                },
             ),
         );
         same(
-            build(L.at(2, tick('t', { max: 9 })), { stage: [], fails: F(2) }),
+            build(L.at(2, tick('t', { retry: 9 })), { stage: [], fails: F(2) }),
             phase(
                 items,
                 { drop: [{ item: '^Big bones$', count: 1 }] },
-                { name: 't', when: v => v.inv('Big bones') === 2, maxFails: 9 },
+                { name: 't', when: v => v.inv('Big bones') === 2, onFail: 'retry', maxFails: 9 },
             ),
         );
     });
@@ -425,7 +441,7 @@ describe('each step kind compiles to its builder call', () => {
                 use('u', 'Frozen key', 'Cooking range', [2630, 3663, 1, 2], {
                     if: 'Frozen key',
                     on: [2629, 3663, 2],
-                    max: 4,
+                    retry: 4,
                 }),
             ),
             interactUse(
@@ -434,7 +450,7 @@ describe('each step kind compiles to its builder call', () => {
                 '^Cooking range$',
                 at(2630, 3663, 1, 2),
                 v => lib.has(v, 'Frozen key'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 4 },
                 { tile: tile(2629, 3663, 2) },
             ),
         );
@@ -448,14 +464,14 @@ describe('each step kind compiles to its builder call', () => {
             build(
                 mix('m', 'Golden wool', 'Unstrung lyre', 'Lyre', {
                     if: all(held('Golden wool'), held('Unstrung lyre')),
-                    max: 4,
+                    retry: 4,
                 }),
             ),
             combine(
                 'm',
                 { use: '^Golden wool$', on: '^Unstrung lyre$', product: '^Lyre$' },
                 v => lib.has(v, 'Golden wool') && lib.has(v, 'Unstrung lyre'),
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 4 },
             ),
         );
         same(
@@ -467,16 +483,16 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('op, up, down, open, search, stairs', () => {
         same(
-            build(op('o', 'Pipe', 'Put-inside', [2662, 3674], { max: 3 })),
-            locOp('o', '^Pipe$', '^Put-inside$', at(2662, 3674), undefined, { maxFails: 3 }),
+            build(op('o', 'Pipe', 'Put-inside', [2662, 3674], { retry: 3 })),
+            locOp('o', '^Pipe$', '^Put-inside$', at(2662, 3674), undefined, { onFail: 'retry', maxFails: 3 }),
         );
         same(
             build(op('o', 'Portal', 'Use', [2666, 10030, 2], { on: [2666, 10029] })),
             locOp('o', '^Portal$', '^Use$', at(2666, 10030, 2), undefined, undefined, { tile: tile(2666, 10029) }),
         );
         same(
-            build(up('u', [2631, 3664], { on: [2631, 3663], max: 4 })),
-            ladderUp('u', at(2631, 3664), undefined, { maxFails: 4 }, { tile: tile(2631, 3663) }),
+            build(up('u', [2631, 3664], { on: [2631, 3663], retry: 4 })),
+            ladderUp('u', at(2631, 3664), undefined, { onFail: 'retry', maxFails: 4 }, { tile: tile(2631, 3663) }),
         );
         same(
             build(down('d', [2667, 3694], { if: floor(0), skip: 6 })),
@@ -578,6 +594,10 @@ describe('each step kind compiles to its builder call', () => {
         ];
         expect([c(a), c(b), c(d)]).toEqual([true, true, false]);
     });
+    test('did counts the runs that ended done, ran the failed ones too', () => {
+        const v = { ...mock({}), runs: () => 3, timesDone: () => 1 } as unknown as PlanView;
+        expect([ran('x').ge(3)(v), did('x').is(1)(v), did('x').ge(2)(v)]).toEqual([true, true, false]);
+    });
     test('ran counts the finished runs of a phase', () => {
         expect([ran('x').none(runsOf(0)), ran('x').some(runsOf(2)), ran('x').lt(8)(runsOf(7))]).toEqual([
             true,
@@ -587,13 +607,13 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('item, eat, wear', () => {
         same(
-            build(item('p', 'Enchanted lyre', 'Play', { at: [2658, 3683], expect: 'completed it', max: 4 })),
+            build(item('p', 'Enchanted lyre', 'Play', { at: [2658, 3683], expect: 'completed it', retry: 4 })),
             itemOp(
                 'p',
                 '^Enchanted lyre$',
                 '^Play$',
                 undefined,
-                { maxFails: 4 },
+                { onFail: 'retry', maxFails: 4 },
                 { expect: 'completed it', at: at(2658, 3683) },
             ),
         );
@@ -605,14 +625,14 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('use and mix take an obj id', () => {
         same(
-            build(use('u', { id: 789 }, 'Pillar', [2486, 3466, 4, 2], { on: [2485, 3467, 2], max: 3 })),
+            build(use('u', { id: 789 }, 'Pillar', [2486, 3466, 4, 2], { on: [2485, 3467, 2], retry: 3 })),
             interactUse(
                 'u',
                 { id: 789 },
                 '^Pillar$',
                 at(2486, 3466, 4, 2),
                 undefined,
-                { maxFails: 3 },
+                { onFail: 'retry', maxFails: 3 },
                 { tile: tile(2485, 3467, 2) },
             ),
         );
@@ -633,14 +653,18 @@ describe('each step kind compiles to its builder call', () => {
             eatPhase('e', '^(Swordfish|Tuna)$', v => lib.lvl(v) === 0, F(3)),
         );
         same(
-            build(wear('w', ['Rune scimitar'], { max: 3 })),
-            wearPhase('w', ['Rune scimitar'], undefined, { maxFails: 3 }),
+            build(wear('w', ['Rune scimitar'], { retry: 3 })),
+            wearPhase('w', ['Rune scimitar'], undefined, { onFail: 'retry', maxFails: 3 }),
         );
     });
     test('drop', () => {
         same(
-            build(drop('d', ['Rune axe', 'Knife'], { max: 3 })),
-            phase(items, { drop: [{ item: '^Rune axe$' }, { item: '^Knife$' }] }, { name: 'd', maxFails: 3 }),
+            build(drop('d', ['Rune axe', 'Knife'], { retry: 3 })),
+            phase(
+                items,
+                { drop: [{ item: '^Rune axe$' }, { item: '^Knife$' }] },
+                { name: 'd', onFail: 'retry', maxFails: 3 },
+            ),
         );
         same(
             build(drop('d', [{ item: 'Bones', count: 2 }])),
@@ -694,11 +718,11 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('get', () => {
         same(
-            build(get('k', [2660, 3676, 3], ['Keg of beer'], { max: 4, wait: 600 })),
+            build(get('k', [2660, 3676, 3], ['Keg of beer'], { retry: 4, wait: 600 })),
             phase(
                 pickup,
                 { area: { x: 2660, z: 3676, radius: 3 }, items: [{ item: 'Keg of beer' }], maxWaitTicks: 600 },
-                { name: 'k', maxFails: 4 },
+                { name: 'k', onFail: 'retry', maxFails: 4 },
             ),
         );
         same(
@@ -708,21 +732,22 @@ describe('each step kind compiles to its builder call', () => {
     });
     test('buy and bank', () => {
         same(
-            build(buy('b', 'Poison Salesman', { x: 2695, z: 3495 }, [{ item: 'Keg', count: 1 }], { max: 4 })),
+            build(buy('b', 'Poison Salesman', { x: 2695, z: 3495 }, [{ item: 'Keg', count: 1 }], { retry: 4 })),
             buyPhase('b', 'Poison Salesman', { x: 2695, z: 3495 }, [{ item: 'Keg', count: 1 }], undefined, {
+                onFail: 'retry',
                 maxFails: 4,
             }),
         );
         const spec = { keep: [], take: [{ item: 'Bones', count: 3 }, ...one('Knife')] };
         same(
-            build(bank('b', { x: 2727, z: 3493, radius: 4 }, spec, { if: floor(0), max: 3 })),
-            bankAt('b', { x: 2727, z: 3493, radius: 4 }, spec, v => lib.lvl(v) === 0, { maxFails: 3 }),
+            build(bank('b', { x: 2727, z: 3493, radius: 4 }, spec, { if: floor(0), retry: 3 })),
+            bankAt('b', { x: 2727, z: 3493, radius: 4 }, spec, v => lib.lvl(v) === 0, { onFail: 'retry', maxFails: 3 }),
         );
     });
     test('task and raw are the escape hatches', () => {
         same(
-            build(task('r', combolock, {}, { max: 4, if: floor(0) })),
-            phase(combolock, {}, { name: 'r', when: v => lib.lvl(v) === 0, maxFails: 4 }),
+            build(task('r', combolock, {}, { retry: 4, if: floor(0) })),
+            phase(combolock, {}, { name: 'r', when: v => lib.lvl(v) === 0, onFail: 'retry', maxFails: 4 }),
         );
         const hand = phase(combolock, {}, { name: 'h', when: v => lib.lvl(v) === 2 });
         expect(build(raw(hand))).toEqual([hand]);
@@ -744,11 +769,11 @@ describe('each step kind compiles to its builder call', () => {
         const ps = build(rep('k', 3, n => down(n, [1, 2], { skip: 6 })));
         expect(ps.map(p => p.name)).toEqual(['k', 'k-b', 'k-c']);
         same(
-            build(go('g', [1, 2]), { stage: [], fails: { maxFails: 4 } }),
-            walk('g', { x: 1, z: 2 }, undefined, { maxFails: 4 }),
+            build(go('g', [1, 2]), { stage: [], fails: { onFail: 'retry', maxFails: 4 } }),
+            walk('g', { x: 1, z: 2 }, undefined, { onFail: 'retry', maxFails: 4 }),
         );
         same(
-            build(go('g', [1, 2], { skip: 2 }), { stage: [], fails: { maxFails: 4 } }),
+            build(go('g', [1, 2], { skip: 2 }), { stage: [], fails: { onFail: 'retry', maxFails: 4 } }),
             walk('g', { x: 1, z: 2 }, undefined, F(2)),
         );
     });
@@ -792,7 +817,7 @@ describe('fremennik-trials excerpt', () => {
     const brundt = { npc: '^Brundt the Chieftain$', at: at(2659, 3669, 3) };
     const sigli = { npc: '^Sigli the Huntsman$', at: at(2660, 3653, 3) };
     const hand: Phase[] = [
-        talkTo('brundt-finish', brundt, v => bonesN(v) === 4 && lib.begun(v, ID), { maxFails: 6 }),
+        talkTo('brundt-finish', brundt, v => bonesN(v) === 4 && lib.begun(v, ID), { onFail: 'retry', maxFails: 6 }),
         phase(
             items,
             { drop: [{ item: '^Bones$', count: 1 }] },
@@ -804,6 +829,7 @@ describe('fremennik-trials excerpt', () => {
             },
         ),
         talkTo('sigli-finish', sigli, v => bonesN(v) === 5 && !heard(v, /honoured to speak out for you/i), {
+            onFail: 'retry',
             maxFails: 4,
         }),
         ladderDown(
@@ -830,7 +856,7 @@ describe('fremennik-trials excerpt', () => {
             'olaf-string',
             { use: '^Golden wool$', on: '^Unstrung lyre$', product: '^Lyre$' },
             v => lib.has(v, 'Golden wool') && lib.has(v, 'Unstrung lyre'),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
         ),
         interactUse(
             'olaf-spin',
@@ -838,7 +864,7 @@ describe('fremennik-trials excerpt', () => {
             '^Spinning wheel$',
             at(2712, 3471, 1, 1),
             v => lib.has(v, 'Golden fleece'),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
         ),
         locOp(
             'olaf-branch',
@@ -846,7 +872,7 @@ describe('fremennik-trials excerpt', () => {
             '^Cut-branch$',
             at(2738, 3638, 3),
             v => bonesN(v) === 2 && !lib.has(v, 'Branch') && lib.has(v, 'Rune axe'),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
         ),
         talkTo(
             'manni-drink',
@@ -862,7 +888,7 @@ describe('fremennik-trials excerpt', () => {
     const L = ledger('Big bones');
     const koschei = /warrior'?s trial/i;
     const table = [
-        B.when(4, begun(ID), talk('brundt-finish', brundtW, { max: 6 })),
+        B.when(4, begun(ID), talk('brundt-finish', brundtW, { retry: 6 })),
         B.at(
             5,
             tick('tick-sigli-finish', said(/honoured to speak out for you/i)),
@@ -891,7 +917,7 @@ describe('fremennik-trials excerpt', () => {
         ),
     ];
     test('the table compiles to the hand-written phases', () => {
-        const got = table.flatMap(s => s({ stage: [], fails: { maxFails: 4 } }));
+        const got = table.flatMap(s => s({ stage: [], fails: { onFail: 'retry', maxFails: 4 } }));
         same(got, hand);
         // Each phase is live in at least one view, so the equality above is not two constant falses.
         got.forEach(p => expect(VIEWS.some(v => p.when?.(v))).toBe(true));

@@ -23,6 +23,7 @@ const view = (w: World): PlanView =>
         questDone: () => w.quest === 'done',
         inv: (item: string | RegExp) =>
             (w.held ?? []).filter(h => (typeof item === 'string' ? h === item : item.test(h))).length,
+        timesDone: (name: string) => w.runs?.[name] ?? 0,
         runs: (name: string) => {
             if (!names.has(name)) throw new Error(`no phase "${name}"`);
             return w.runs?.[name] ?? 0;

@@ -1,7 +1,7 @@
 // Whether a phase run that ended done in a fight need not wait it out: the phase the plan would choose next can take the
 // fight over, or leave it.
 import type { BotWorldState } from '../../../sdk/types';
-import type { Phase, PlanView } from '../plan';
+import type { Phase, PhaseSummary, PlanView } from '../plan';
 import type { EndedRun } from '../task';
 import { lowForAttackers, onlyOwnFight } from '../interrupts';
 import { keepKit } from './kit';
@@ -28,8 +28,10 @@ function castSpells(run: PlanRun, phase: Phase, s: BotWorldState, v: PlanView): 
 
 /** The view the selection after this run of `phase` will read, chosen on `v`: the run counted, and the plan's `last`. */
 function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): PlanView {
-    const summaries = new Map<string, { runs: number }>(run.summaries);
-    summaries.set(phase.name, { runs: (run.summaries.get(phase.name)?.runs ?? 0) + 1 });
+    const summaries = new Map<string, Pick<PhaseSummary, 'runs' | 'statuses'>>(run.summaries);
+    const { runs = 0, statuses = {} } = run.summaries.get(phase.name) ?? {};
+    const ofStatus = (statuses[ended.status] ?? 0) + 1;
+    summaries.set(phase.name, { runs: runs + 1, statuses: { ...statuses, [ended.status]: ofStatus } });
     const counted = new Map(run.counted);
     for (const name of phase.counts?.(ended, v) ?? []) counted.set(name, (counted.get(name) ?? 0) + 1);
     const { status, reason, code, endedBy } = ended;

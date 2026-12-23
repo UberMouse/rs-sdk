@@ -9,7 +9,9 @@ import { invalidParams, type PlanDef } from '../../lib/plan';
  * argument), and the phase builders of plans/lib/phases.ts (the first, the name of the phase built).
  */
 const PHASE_CALLS = new Map<string, 'each' | 'first'>([
-    ...['runs', 'ran', 'lastDone', 'lastFailed', 'lastWas', 'lastIs'].map(n => [n, 'each'] as const),
+    ...['runs', 'ran', 'timesDone', 'did', 'lastDone', 'lastFailed', 'lastWas', 'lastIs'].map(
+        n => [n, 'each'] as const,
+    ),
     ...[
         'talkTo',
         'dialog',
@@ -107,43 +109,117 @@ const isRawCombatFlag = (n: ts.Node) =>
     ts.isPropertyAccessExpression(n.expression) &&
     n.expression.name.text === 'combat';
 
+const FIGHT = 'fight, stops on the first failure: nothing looks at food, Hitpoints and gear again before a second try';
+
 /**
- * The plans that had `maxFails` with no `onFail` when the lint began to refuse it (2026-12-23), left as they are because
- * a route plays them or a plan they share code with: retrying there is a change of the route, to be decided. A plan
- * leaves the list when it is fixed; none joins it.
+ * Why a phase's first failure ends its plan, by plan and phase: each phase that says `onFail: 'fail'` itself (`once` in
+ * quest-steps) is here, and only those. The ticks are what a second try into the same dead end was measured to cost.
  */
-export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
-    'buy-dragon-dagger',
-    'crafting80',
-    'elemental-workshop',
-    'fight-arena',
-    'ghast-prayer',
-    'ghast-ranged',
-    'gnome-errands',
-    'holy-grail',
-    'knight-coins',
-    'knight-coins-opening',
-    'knight-coins-rc',
-    'knights-sword',
-    'lost-city',
-    'merlins-crystal',
-    'mortton-temple',
-    'nature-spirit',
-    'observatory',
-    'plague-city',
-    'poison-dagger',
-    'power-amulet',
-    'priest-in-peril',
-    'recut-dramen',
-    'shantay-shopping',
-    'slayer-chaeldar',
-    'slayer-supplies',
-    'slayer-turael',
-    'slayer-vannaka',
-    'waterfall-armour',
-    'waterfall-quest',
-    'waterfall-rush',
-]);
+export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'elemental-workshop': { fight: FIGHT },
+    'holy-grail': { 'titan-melee': FIGHT },
+    'lost-city': { spirit: FIGHT, 'get-axe': FIGHT },
+    'merlins-crystal': {
+        bats: FIGHT,
+        mordred: FIGHT,
+        'crate-in': 'a walk that finds no way to the crate gives up after some 330 ticks, and again after as many',
+    },
+    'plague-city': {
+        berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
+    },
+    'recut-dramen': { spirit: FIGHT, 'get-axe': FIGHT },
+};
+
+/** What is wrong between the phases of `def` that get one try by their own word and their reasons. */
+export function oneTryProblems(def: PlanDef, reasons = ONE_TRY[def.name] ?? {}): string[] {
+    const once = def.phases.filter(p => p.onFail === 'fail').map(p => p.name);
+    const unsaid = once.filter(n => !reasons[n]?.trim());
+    const stale = Object.keys(reasons).filter(n => !once.includes(n));
+    return [
+        ...(unsaid.length ? [`one try with no reason in ONE_TRY (tools/lib/plan-lint.ts): ${unsaid.join(', ')}`] : []),
+        ...(stale.length
+            ? [`ONE_TRY gives a reason for ${stale.join(', ')}, which no longer says onFail: 'fail'`]
+            : []),
+    ];
+}
+
+const CHECKED = 'its `when` asks for food above a floor';
+
+/**
+ * Why a fight is tried again though 'retry' itself looks at nothing, by plan and phase (`*`: each fight of the plan). A new one
+ * gets `retryUnhurt`, or a `when` that looks at food, Hitpoints and gear and its line here.
+ */
+export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'body-talisman': { guards: CHECKED },
+    'eadgars-ruse': {
+        druids: 'Chaos druids (level 13): no danger to an account that can start the quest',
+        chickens: 'Chickens (level 1)',
+    },
+    'holy-grail': {
+        titan: 'its `when` asks for prayer points and the sword: Protect from Melee sees it through without food',
+    },
+    'lost-city-law-rune': { hunt: CHECKED },
+    'magic-blast-giants': { '*': CHECKED },
+    'magic-paladins': { '*': CHECKED },
+    'power-amulet': { beings: 'waits for a respawn; played so on the route, and its `when` does not look at food' },
+    'prayer-99': { '*': `${CHECKED} and prayer points for the way out` },
+    'ranged-dragons': { fight: `${CHECKED}, the bow and arrows` },
+    'slayer-chaeldar': { finish: CHECKED },
+    'slayer-turael': { finish: CHECKED },
+    'slayer-vannaka': { finish: CHECKED },
+    'troll-stronghold': {
+        general:
+            'waits for a General that is busy or between respawns, under Protect from Melee; its `when` does not look at food',
+    },
+};
+
+/** What is wrong between the fights of `def` on plain 'retry' and their reasons in FOUGHT_AGAIN. */
+export function foughtAgainProblems(def: PlanDef, reasons = FOUGHT_AGAIN[def.name] ?? {}): string[] {
+    const again = def.phases
+        .filter(p => p.task.name === 'combat' && (p.onFail ?? def.defaults?.onFail) === 'retry')
+        .map(p => p.name);
+    const unsaid = again.filter(n => !(reasons[n] ?? reasons['*'])?.trim());
+    const stale = Object.keys(reasons).filter(n => (n === '*' ? !again.length : !again.includes(n)));
+    return [
+        ...(unsaid.length
+            ? [
+                  `a fight on plain 'retry' with no reason in FOUGHT_AGAIN (tools/lib/plan-lint.ts): ${unsaid.join(', ')}; use retryUnhurt, or say what its \`when\` looks at`,
+              ]
+            : []),
+        ...(stale.length ? [`FOUGHT_AGAIN gives a reason for ${stale.join(', ')}, no fight on plain 'retry'`] : []),
+    ];
+}
+
+/** The phases on 'retry' whose first try, also a failed one, is what the plan asks for (`runs`), and why. */
+export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'gnome-errands': { groceries: 'Funch was asked for Dwellberries once: Plague City picks its own when he has none' },
+    'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
+};
+
+/** Whether a failure of phase `name` is tried again: only there do its tries and its done runs answer differently. */
+const triedAgain = (def: PlanDef, name: string) => {
+    const onFail = def.phases.find(p => p.name === name)?.onFail ?? def.defaults?.onFail;
+    return onFail === 'retry' || typeof onFail === 'function';
+};
+
+/** The string `e` gives as argument `at`, when it is a call of `fn`. */
+function named(e: ts.Node, fn: string, at: number): string | undefined {
+    if (!ts.isCallExpression(e) || calleeName(e.expression) !== fn) return undefined;
+    const arg = e.arguments[at];
+    return arg && ts.isStringLiteral(arg) ? arg.text : undefined;
+}
+
+/** The phase a test asks "tried at all?" of: `v.runs('x') > 0` (`=== 0`, ...), `ran('x').some` (`.none`), `ran(v, 'x')`. */
+function triedAtAll(n: ts.Node): string | undefined {
+    if (ts.isPropertyAccessExpression(n) && (n.name.text === 'some' || n.name.text === 'none'))
+        return named(n.expression, 'ran', 0);
+    if (ts.isCallExpression(n) && n.arguments.length === 2) return named(n, 'ran', 1);
+    if (!ts.isBinaryExpression(n) || !ts.isNumericLiteral(n.right)) return undefined;
+    const op = ts.tokenToString(n.operatorToken.kind);
+    const zero = n.right.text === '0' && ['>', '===', '!=='].includes(op ?? '');
+    const one = n.right.text === '1' && ['>=', '<'].includes(op ?? '');
+    return zero || one ? named(n.left, 'runs', 0) : undefined;
+}
 
 /**
  * What the tries decided on for the plans a route plays cost at most, in ticks, by plan and phase, when the first failure
@@ -151,6 +227,32 @@ export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
  * gets fewer tries.
  */
 export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    // Of these the costliest phase stands for its plan.
+    'buy-dragon-dagger': { 'pay-door': 230 },
+    crafting80: { 'tower-down': 230 },
+    'elemental-workshop': { 'valve-right': 230 },
+    'fight-arena': { 'wear-helmet': 230 },
+    'ghast-ranged': { barrier: 230 },
+    'gnome-errands': { catch: 230 },
+    'holy-grail': { 'whistle-door': 230 },
+    'knight-coins-opening': { disembark: 230 },
+    'knight-coins-rc': { disembark: 230 },
+    'knight-coins': { disembark: 230 },
+    'knights-sword': { 'exit-dungeon': 230 },
+    'lost-city': { 'off-deck': 230 },
+    'merlins-crystal': { repellent: 260 },
+    'mortton-temple': { 'to-razmire': 130 },
+    'nature-spirit': { 'craft-sickle': 230 },
+    observatory: { telescope: 230 },
+    'plague-city': { 'stairs-up': 230 },
+    'poison-dagger': { unwield: 40 },
+    'power-amulet': { 'to-zanaris': 130 },
+    'priest-in-peril': { give: 180 },
+    'recut-dramen': { 'off-deck': 230 },
+    'slayer-chaeldar': { via: 130 },
+    'slayer-supplies': { 'to-magic-store-owner-water-rune': 130 },
+    'waterfall-rush': { 'rune-coins': 295 },
+    // A route's preps, each phase.
     'dk-prep': { 'leave-market': 130, 'strip-staff': 40 },
     'ew-prep': {
         'fetch-tools': 30,
@@ -192,7 +294,11 @@ export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
     'tree-gnome-village',
     'tribal-totem',
     'vampire-slayer',
+    'ghast-prayer',
+    'slayer-turael',
+    'slayer-vannaka',
     'waterfall-armour',
+    'waterfall-quest',
     'witchs-house',
 ]);
 
@@ -206,6 +312,12 @@ export function untriedPhases(def: PlanDef): string[] {
     return def.phases.filter(p => p.onFail === undefined && (p.maxFails ?? (every ? 2 : 1)) > 1).map(p => p.name);
 }
 
+/** The fights that get their tries from the plan's `defaults`, unsaid (quest-steps refuses its own as the plan loads). */
+export function unsaidFights(def: PlanDef): string[] {
+    if (!def.defaults?.onFail || def.defaults.onFail === 'fail') return [];
+    return def.phases.filter(p => p.task.name === 'combat' && p.onFail === undefined).map(p => p.name);
+}
+
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
@@ -214,12 +326,17 @@ export function lintPlan(def: PlanDef, source: string): string[] {
     // definePlan refuses these at load; a draft that fails there never reaches the other checks
     if (dups.length)
         problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
-    const untried = TRIES_UNDECIDED.has(def.name) ? [] : untriedPhases(def);
+    const untried = untriedPhases(def);
     if (untried.length)
         problems.push(
             `maxFails without onFail: the first failure of ${untried.join(', ')} ends the plan; say onFail: 'retry' or 'continue', or drop maxFails`,
         );
-    return [...problems, ...lintSource(def, source)];
+    const unsaid = unsaidFights(def);
+    if (unsaid.length)
+        problems.push(
+            `the plan's defaults would try the fight ${unsaid.join(', ')} again: say \`onFail\` on it ('fail', retryUnhurt, or 'retry' where its \`when\` looks at food, Hitpoints and gear)`,
+        );
+    return [...problems, ...oneTryProblems(def), ...foughtAgainProblems(def), ...lintSource(def, source)];
 }
 
 /**
@@ -252,6 +369,11 @@ export function lintSource(def: PlanDef, source: string): string[] {
     }
 
     const visit = (n: ts.Node): void => {
+        const asked = triedAtAll(n);
+        if (asked !== undefined && triedAgain(def, asked) && !TRIED_IS_MEANT[def.name]?.[asked])
+            problems.push(
+                `${where(n)}: ${n.getText(file)} counts failed runs of "${asked}", which is tried again after one: ask \`did\` or \`v.timesDone\` (tried at all is meant: TRIED_IS_MEANT in tools/lib/plan-lint.ts)`,
+            );
         if (ts.isCallExpression(n)) {
             const name = calleeName(n.expression);
             const builder = ts.isIdentifier(n.expression) ? builders.get(n.expression.text) : undefined;

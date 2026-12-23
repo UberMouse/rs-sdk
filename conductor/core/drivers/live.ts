@@ -10,10 +10,12 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
+import { dropWatch } from '../../lib/hidden-drops';
 import { noteBuy } from '../../lib/shop-audit';
 import { countSaved, dearMayGo, leftInLife } from '../../lib/shop-ledger';
 import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
 import { errMessage } from '../../lib/util';
+import { outageOf } from '../../lib/outage';
 import { poisonPin } from '../../lib/poison';
 import { settleCombatFlags } from '../../lib/combat-flag';
 
@@ -23,21 +25,26 @@ import { settleCombatFlags } from '../../lib/combat-flag';
  * before it could) takes nothing.
  */
 function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
-    const s = sdk.getState();
-    const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
+    const raw = sdk.getState();
+    if (!raw) return { success: false, message: 'no world state from client', reason: 'no-state' };
+    const why = takeRefusal(pinOf(sdk)(raw), { id: a.itemId, x: a.x, z: a.z }, true);
     return why ? { success: false, message: why, reason: 'not-ours' } : null;
 }
 
 /**
- * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory of
- * the poisoning per bot, shared by every driver on its SDK (a run's and its epilogue's).
+ * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory per bot
+ * of the poisoning and of other players' hidden drops, shared by every driver on its SDK (a run's and its epilogue's).
  */
 const pins = new WeakMap<BotSDK, (s: BotWorldState) => BotWorldState>();
 export const pinOf = (sdk: BotSDK) => {
     let pin = pins.get(sdk);
     if (!pin) {
         const poison = poisonPin();
-        pins.set(sdk, (pin = s => settleCombatFlags(poison(s))));
+        const drops = dropWatch();
+        pins.set(sdk, (pin = s => settleCombatFlags(poison(drops(s)))));
+        // Also between two runs, when no driver listens: a tick not seen counts against a take (lib/hidden-drops.ts).
+        sdk.onStateUpdate(pin);
+        outageOf(sdk);
     }
     return pin;
 };
@@ -209,13 +216,31 @@ export class LiveDriver implements Driver {
         const rec = this.recorder;
         const id = rec?.command({ type: 'send', action: a });
         try {
-            const result = await this.dispatch(a);
+            const result = outageOf(this.sdk).on ? await this.lost(a) : await this.dispatch(a);
             if (id !== undefined) rec?.settled(id, result);
             return result;
         } catch (e) {
             if (id !== undefined) rec?.failed(id, e);
             throw e;
         }
+    }
+
+    /**
+     * An action chosen on a state from before an outage is not sent, and nothing it would cost is counted. It settles once
+     * there is a newer state to choose on, so that a caller trying again does not spin; the interpreter then refuses what
+     * the same op had to follow it.
+     */
+    private async lost(a: BotAction): Promise<ActionResult> {
+        const outage = outageOf(this.sdk);
+        await outage.over(this.stallMs);
+        if (this.closed) throw this.closed;
+        if (!outage.on && this.sdk.getConnectionState() === 'disconnected') return this.dispatch(a);
+        return {
+            success: false,
+            message: `the connection was lost before ${a.type} was sent; it was not sent`,
+            reason: 'disconnected',
+            phase: 'dispatch',
+        };
     }
 
     /**

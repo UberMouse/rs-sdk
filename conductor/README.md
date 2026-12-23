@@ -39,12 +39,16 @@ scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun
 **Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` in its worktree (`.` for uncommitted
 files). It takes one place in the machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
 tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
-reaches (`--full-routes`: all), then types, format and lint. At most 8 test files a process. Every step runs, whatever
+reaches (`--full-routes`: all), then types, format and lint. At most 8 test files a process, the web client's one by one. Every step runs, whatever
 failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
 the files touched. The answer is kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
 change touches the server.
+
+Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
+`conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
+itself.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
 server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as

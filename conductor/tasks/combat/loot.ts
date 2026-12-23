@@ -70,7 +70,16 @@ const beside = (s: { x: number; z: number; radius: number }, i: { x: number; z: 
     chebyshev(s, i) <= s.radius;
 
 /**
- * The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it, and nothing the
+ * Every item of `i`'s kind on its tile is a single one the server sent to the bot alone: its own, whatever lay there before.
+ * Another player's drop comes as a reveal, which marks them all, and what a zone brings when it comes into range (after a
+ * reconnect too) is `own` only if the bot's drop was known there under 100 ticks ago, before anyone else could have had it.
+ * Not so a stack (`count` over 1): it is known again by its size for 300 ticks, and another player's may have the same.
+ */
+const surelyOwn = (state: BotWorldState, i: GroundItem) =>
+    state.groundItems.every(g => lootKey(g) !== lootKey(i) || (g.origin === 'own' && g.count === 1));
+
+/**
+ * The item is the bot's own: beside a fight or a recent kill and either `surelyOwn` or not in view before it, and nothing the
  * client knows to be another player's (his drop shows 100 ticks after he made it, beside a fight as anywhere). A pure read.
  */
 function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: string | null, state: BotWorldState) {
@@ -80,7 +89,7 @@ function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: strin
     if (owned !== undefined) return i.count <= owned.count;
     // Ranged ammo is ours only by `observeGround`'s strict rules, never by this fallback (a state newer than the last look).
     if (ammoName && exactName(ammoName).test(i.name)) return false;
-    return !w.seen.has(key) && sites.some(s => beside(s, i));
+    return (!w.seen.has(key) || surelyOwn(state, i)) && sites.some(s => beside(s, i));
 }
 
 /** Ground items within this many tiles of the player are certainly in the client's scan (radius 15): out of view means gone. */
@@ -100,8 +109,8 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
  * HP, follows the NPC now being fought, and files each item newly in view as owned or not. Call it at every look
  * (step starts and each tick of a fight's waits); `ownedItem` reads the result. An item out of view stops being
  * ours at once but stays "seen" for SEEN_GRACE_TICKS, so a pile that returns is never new; a stack that grows after
- * it became ours is no longer ours; a fight that breaks off with its NPC alive leaves a kill-window site, not a
- * standing one.
+ * it became ours is no longer ours; neither holds for single items that are `surelyOwn`; a fight that breaks off with
+ * its NPC alive leaves a kill-window site, not a standing one.
  *
  * Ranged ammo is owned strictly, because the server owns a stack by who dropped it and stacks merge: another
  * player's arrows joining ours make the pile shared, and picking it up ends an Iron Man account for good. A pile of
@@ -156,7 +165,9 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
         const owned = w.owned.get(key);
         const at = state.groundItems.find(i => lootKey(i) === key)!;
         const isAmmo = !!ammoName && exactName(ammoName).test(at.name);
-        if (first) {
+        if (!isAmmo && surelyOwn(state, at)) {
+            if (owned || sites.some(s => beside(s, at))) w.owned.set(key, now);
+        } else if (first) {
             if (!sites.some(s => beside(s, at))) continue;
             if (!isAmmo) w.owned.set(key, now);
             else if (!crowded && now.entries === 1 && landed(w, now.count)) w.owned.set(key, now);

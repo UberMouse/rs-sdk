@@ -896,7 +896,7 @@ describe('goutweed-potions: Snape grass others take', () => {
 
     test('a restart after any phase still comes to an end, the poor trips kept', () => {
         expect(plan.keptCounts).toEqual(['poor-grass', 'poor-grass-late']);
-        expect(beforeSlayer.keptCounts).toEqual(plan.keptCounts);
+        expect(beforeSlayer.keptCounts).toEqual(plan.keptCounts!);
         const counted = { 'poor-grass-late': 2 };
         expect(next(view({ bank: leaves, counted }))).toBe('restock');
         // among the spawns with some held it goes on, inside the Guild too, and home once it does without

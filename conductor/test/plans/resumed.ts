@@ -2,6 +2,7 @@
 // gone, and the quest journal read (`journal`) or not yet (undefined).
 import type { PlanDef } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
+import { ended } from '../view';
 import { world } from '../world';
 
 export interface Resumed {
@@ -26,6 +27,8 @@ export interface Resumed {
     levelUp?: boolean;
     /** The phase that ran last, and failed. */
     failed?: string;
+    /** The phases that ended done before. */
+    ran?: string[];
 }
 
 /** The first phase whose `when` holds, as the runner picks it. */
@@ -45,6 +48,7 @@ export function resumed(
         reads = 0,
         levelUp,
         failed,
+        ran = [],
     }: Resumed,
 ): string | undefined {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
@@ -66,7 +70,10 @@ export function resumed(
     const v = planView(state, {
         def: plan,
         summaries: new Map(
-            plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : p.name === failed ? 1 : 0 }]),
+            plan.phases.map(({ name }) => {
+                const did = name === 'journal-read' ? reads : ran.includes(name) ? 1 : 0;
+                return [name, ended(did, name === failed ? 1 : 0)];
+            }),
         ),
         last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
         bank: null,

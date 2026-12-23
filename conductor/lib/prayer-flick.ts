@@ -39,7 +39,8 @@ import { type Op, send, log, ticks, uninterruptible } from '../core/op';
 import { prayerActive, prayerIndex } from '../actions/prayer';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
-import { mayTake } from './ground-owner';
+import { takeRefusal } from './ground-owner';
+import { LATE_TICKS } from './hidden-drops';
 import { ownFight, type TaskGuard } from './interrupts';
 
 /** The protection prayers: the ones worth flicking against a hit type. */
@@ -117,6 +118,41 @@ export const ticksSinceFlick = (key: object, tick: number): number => tick - (la
 
 /** The tick each run's last flick click was sent on: later than `lastFired` when the clicks straddled a tick. */
 const lastClicked = new WeakMap<object, number>();
+
+/**
+ * A flick the connection was lost in: which of its clicks took effect is not known, so the prayers it held may be off, and
+ * none on starts no flick. `at` is the tick of the state it was cut on; once states of two newer ticks have come, what was
+ * sent before shows, and those of `held` that are off are switched on, by what the state says (`mend`).
+ */
+interface Cut {
+    held: readonly { name: string; index: number }[];
+    at: number;
+    /** The first newer tick. */
+    seen: number | null;
+    /** The tick they were last switched on. */
+    sent: number | null;
+    tries: number;
+}
+/** Each run's cut flick, keyed as `lastFired`. */
+const cuts = new WeakMap<object, Cut>();
+/** Clicks for one cut flick; after them the prayers are the task's to switch on, which says so when they do not come on. */
+const MEND_TRIES = 3;
+
+const offOf = (c: Cut, s: BotWorldState) => c.held.filter(f => !prayerActive(s, f.index));
+/** The tick of the state now, when it is another than `s`: a lost send is answered after the outage, on its first good state. */
+function* newer(s: BotWorldState): Op<number | null> {
+    const now = (yield* ticks(0)).tick;
+    return now === s.tick ? null : now;
+}
+/** `c` can be put right on `s`: nothing sent for it can still be landing. */
+function mendDue(c: Cut, s: BotWorldState): boolean {
+    if (c.sent !== null) {
+        const since = s.tick - c.sent;
+        return offOf(c, s).length === 0 ? since !== 0 : since < 0 || since > LATE_TICKS;
+    }
+    if (c.seen === null && s.tick !== c.at) c.seen = s.tick;
+    return c.seen !== null && s.tick !== c.seen;
+}
 
 /** The runs with a walk on (`withoutReattack`), keyed as `lastFired`. */
 const walking = new WeakSet<object>();
@@ -226,6 +262,7 @@ export function prayerFlickGuard(
     const anyOn = (s: BotWorldState) => flicked.some(f => prayerActive(s, f.index));
     /** Off then on for each of the set that is on in `s`: a toggle of one that is off would turn it on. */
     function* click(s: BotWorldState): Op<void> {
+        if (cuts.has(key)) return;
         const held = flicked.filter(f => prayerActive(s, f.index));
         if (held.length === 0) return;
         lastFired.set(key, s.tick);
@@ -237,12 +274,38 @@ export function prayerFlickGuard(
                     reason: `${f.name} flick ${verb}`,
                 });
                 if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
+                // The clicks are toggles, so the rest is wrong without this one.
+                if (r.reason === 'disconnected') {
+                    lastFired.set(key, -Infinity);
+                    cuts.set(key, { held, at: s.tick, seen: yield* newer(s), sent: null, tries: 0 });
+                    return;
+                }
             }
         }
         lastClicked.set(key, (yield* ticks(0)).tick);
     }
+    /** Switches on what `c` left off in `s`; with nothing off, or no points or tries left, `c` is over. */
+    function* mend(c: Cut, s: BotWorldState): Op<void> {
+        const off = offOf(c, s);
+        if (off.length === 0 || s.prayers.prayerPoints <= 0 || c.tries >= MEND_TRIES) {
+            cuts.delete(key);
+            return;
+        }
+        c.tries++;
+        c.sent = s.tick;
+        for (const f of off) {
+            const r = yield* send({ type: 'togglePrayer', prayerIndex: f.index, reason: `${f.name} on again` });
+            if (r.success) continue;
+            yield* log(`prayer flick: ${f.name} on again send failed: ${r.message}`);
+            if (r.reason === 'disconnected') {
+                Object.assign(c, { at: s.tick, seen: yield* newer(s), sent: null });
+                return;
+            }
+        }
+    }
     lastFired.set(key, -Infinity);
     lastClicked.delete(key);
+    cuts.delete(key);
     flickers.set(key, click);
     return {
         name: PRAYER_FLICK,
@@ -262,6 +325,9 @@ export function prayerFlickGuard(
                     ? FLICK_SETTLE_TICKS
                     : SWING_FLICK_TICKS;
             const due = specialDelays(s) ? since === 1 : since >= period;
+            // Not held back by a pending op, which the clicks may drop: without its protection the bot may die.
+            const cut = cuts.get(key);
+            if (cut) return mendDue(cut, s) && clear(s);
             return due && !pending.has(key) && anyOn(s) && clear(s);
         },
         *run(): Op<void> {
@@ -271,13 +337,21 @@ export function prayerFlickGuard(
             const s = yield* ticks(0);
             if (!clear(s)) return;
             // As flickAhead's: the low-HP guard fires inside this one, and must not cut an off from its on.
-            yield* uninterruptible(click(s));
+            const cut = cuts.get(key);
+            if (cut && !mendDue(cut, s)) return;
+            yield* uninterruptible(cut ? mend(cut, s) : click(s));
+            // Nothing was off: the flick itself fires next.
+            if (cut && !cuts.has(key)) return;
             // The clicks cleared a pending take or the combat target: set it again in this tick, after them.
             const item = taking.get(key);
             if (item) {
                 if (!s.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id)) return;
                 // another player's may have come to lie there since the take was sent
-                if (!mayTake(s, item)) return;
+                const why = takeRefusal(s, item);
+                if (why) {
+                    yield* log(`prayer flick: the take is not sent again: ${why}`);
+                    return;
+                }
                 const r = yield* send({
                     type: 'pickupItem',
                     x: item.x,
@@ -301,7 +375,8 @@ export function prayerFlickGuard(
  * Whether a state at `tick` may show a run's flicked prayer off only because the flick's on is still in flight: a
  * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would
  * toggle it off (a toggle is not an idempotent send), so it waits this window out; a prayer off with no flick fired is
- * turned on at once.
+ * turned on at once. One that a cut flick left off is the flick's to switch on again (`Cut`), so that it is not done twice.
  */
 export const flickInFlight = (key: object, tick: number): boolean =>
+    cuts.has(key) ||
     tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;

@@ -205,7 +205,7 @@ export default questSteps(ID, {
             { skip: 2 },
         ),
         // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
-        open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { max: 4, on: [2585, 3141] }),
+        open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { retry: 3, on: [2585, 3141] }),
         talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
         // --- the way back after a death ---
         stage(
@@ -231,9 +231,9 @@ export default questSteps(ID, {
         stage(
             backToRing,
             go('again-door', { x: 2582, z: 3141, level: 0 }, not(atWestDoor), { tol: 1 }),
-            open('again-in', 'Door', [2584, 3141], undefined, { max: 4, on: [2585, 3141] }),
+            open('again-in', 'Door', [2584, 3141], undefined, { retry: 3, on: [2585, 3141] }),
         ),
-        open('again-ring', 'Door', [2607, 3151], throughBlock, { max: 4, on: [2606, 3152] }),
+        open('again-ring', 'Door', [2607, 3151], throughBlock, { retry: 3, on: [2606, 3152] }),
         task(
             'again-road-off',
             prayer,
@@ -257,14 +257,14 @@ export default questSteps(ID, {
                 handOver: true,
             },
             [inArena, any(all(bouncerDown, not(generalDue)), all(midFight, near('General Khazard'), not(beastNear)))],
-            { max: 4 },
+            { retry: 3 },
         ),
         beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), bouncerOut]),
         beast('scorpion', 'Khazard Scorpion', [inArena, any(jailed, midFight), not(scorpionDown), scorpionOut]),
         stage(
             [jailed, not(scorpionDown)],
             // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
-            task('cell-in', wait, { ticks: 20 }, [inJail, not(guardSpoke)], { until: dialogOpen, max: 3 }),
+            task('cell-in', wait, { ticks: 20 }, [inJail, not(guardSpoke)], { until: dialogOpen, retry: 3 }),
             task(
                 'cell-prayers',
                 prayer,
@@ -304,7 +304,7 @@ export default questSteps(ID, {
             [2615, 3167, 2],
             [keys.some, not(inArena), not(inJail), not(ogreDown)],
             {
-                max: 4,
+                retry: 3,
                 on: [2617, 3167],
                 // gone for 100 ticks once another player has let him out
                 lone: true,
@@ -319,7 +319,7 @@ export default questSteps(ID, {
                 [2584, 3141],
                 [armourWorn, not(inBlock), not(inArena), any(brew.some, not(sawDrunk), stoleKeys)],
                 {
-                    max: 4,
+                    retry: 3,
                     on: [2585, 3141],
                 },
             ),
@@ -339,8 +339,8 @@ export default questSteps(ID, {
             talk('drunk-guard', guard, [armourWorn, any(all(not(sawDrunk), brew.none), all(stoleKeys, not(wentIn)))]),
         ),
         // --- the armour ---
-        item('wear-armour', 'Khazard armour', 'Wear', 'Khazard armour', { max: 3 }),
-        item('wear-helmet', 'Khazard helmet', 'Wear', 'Khazard helmet', { max: 3 }),
+        item('wear-armour', 'Khazard armour', 'Wear', 'Khazard armour', { retry: 3 }),
+        item('wear-helmet', 'Khazard helmet', 'Wear', 'Khazard helmet', { retry: 3 }),
         stage(
             [started(ID), not(armourWorn), inv('Khazard armour').none],
             // the chest's loc swap reaches the view a few ticks after the Open message: a Search that finds only "Open" is

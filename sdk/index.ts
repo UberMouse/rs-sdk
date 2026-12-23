@@ -1173,8 +1173,15 @@ export class BotSDK {
 
     private async sendAction(action: BotAction): Promise<ActionResult> {
         if (this.connectionState === 'reconnecting') {
-            console.log(`[BotSDK] Waiting for reconnection before sending action: ${action.type}`);
+            console.log(`[BotSDK] Waiting for reconnection; action dropped: ${action.type}`);
             await this.waitForConnection();
+            // Chosen before the drop, up to a minute ago: the caller looks at the world again instead.
+            return {
+                success: false,
+                message: `Connection was lost before ${action.type} was sent; it was not sent`,
+                reason: 'disconnected',
+                phase: 'dispatch'
+            };
         }
 
         if (!this.isConnected()) {

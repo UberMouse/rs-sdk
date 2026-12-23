@@ -18,6 +18,7 @@ const view = (inv: Record<string, number>, level = 42): PlanView =>
                 .reduce((a, [, c]) => a + c, 0),
         level: () => level,
         runs: () => 0,
+        timesDone: () => 0,
         bank: () => 0,
         hp: { current: 50, max: 50 },
         state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
