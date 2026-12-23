@@ -1573,6 +1573,94 @@ describe('shop: a sold-out line comes back', () => {
             expect(lacksToWaitFor(r.result)).toMatchObject([{ item: `Line ${c}` }]);
         });
 
+        /** Betty's counter, asked for one `A`, 900 Air runes and one `C`: `shelf` says what lies there of A and C, `buys` what a send of a line does. */
+        const [A, AIR, C] = ['eye_of_newt', 'airrune', 'mindrune'].map(o => configId('obj', o)!) as [
+            number,
+            number,
+            number,
+        ];
+        const nameOf = (id: number) => (id === AIR ? 'Air rune' : `Line ${id}`);
+        const atBettys = async (
+            shelf: (id: number, tick: number, held: ReadonlyMap<number, number>) => number,
+            buys: (id: number, tick: number) => 'sold' | 'shut',
+            hurt: (tick: number, held: ReadonlyMap<number, number>) => boolean = () => false,
+        ) => {
+            const layout = shopLayouts().find(l => l.name === 'magicshop')!;
+            const [title] = layout.titles.keys();
+            const held = new Map<number, number>();
+            let open = false;
+            const now = (st: BotWorldState): BotWorldState => {
+                const lines = layout.stock.map(l => ({
+                    ...l,
+                    name: nameOf(l.id),
+                    count: l.id === A || l.id === C ? shelf(l.id, st.tick, held) : l.count,
+                    buyPrice: 1,
+                }));
+                let w = world(st).player({ hp: hurt(st.tick, held) ? 3 : 10 });
+                for (const [id, n] of held) w = w.inv(nameOf(id), n, { id });
+                return (open ? w.shop(lines, {}, title) : w.shop(false)).build();
+            };
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', buy: [A, AIR, C].map(id => ({ item: nameOf(id), count: id === AIR ? 900 : 1 })) },
+                timeline: bob.inv('Shrimps', 5).inv('Coins', 100_000).series(1),
+                stops: [{ kind: 'ticks', ticks: 600 }],
+                react: (action, { tick }) => {
+                    if (action.type === 'interactNpc') open = true;
+                    if (action.type === 'closeShop') open = false;
+                    if (action.type === 'shopBuy' && open) {
+                        const { id } = layout.stock[action.slot]!;
+                        if (buys(id, tick) === 'shut') open = false;
+                        else held.set(id, (held.get(id) ?? 0) + action.amount);
+                    }
+                    return now;
+                },
+            });
+            return { ...r, held };
+        };
+
+        test('a refused line bought in a later visit does not answer for the one the shop shuts on each time', async () => {
+            // the runes shut it every time; A is overstocked in the first visit and sold in the last
+            for (const from of [2, 3]) {
+                let visits = 0;
+                let last = -1;
+                const r = await atBettys(
+                    id => (id === C ? 1 : visits + 1 < from ? 5_000 : 300),
+                    (id, tick) => {
+                        if (id !== AIR) return 'sold';
+                        if (tick !== last) visits++;
+                        last = tick;
+                        return 'shut';
+                    },
+                );
+                expect(visits).toBe(3);
+                expect(r.held.get(A)).toBe(1);
+                expect(r.result.status).toBe('failed');
+                expect(r.result.code).toBeUndefined();
+                expect(r.result.reason).toContain('cut off 3 times');
+            }
+        });
+
+        test('nor does one whose last unit lands as a guard cuts its purchase at the counter', async () => {
+            let shut = false;
+            let landed = Infinity;
+            const r = await atBettys(
+                (id, tick, held) => (id === C ? 0 : !shut ? 5_000 : tick < 90 || held.has(A) ? 0 : 1),
+                (id, tick) => {
+                    if (id === AIR && !shut) {
+                        shut = true;
+                        return 'shut';
+                    }
+                    if (id === A) landed = tick;
+                    return 'sold';
+                },
+                tick => tick > landed && tick < landed + 3,
+            );
+            expect(r.sends.some(x => /eat/i.test(x))).toBe(true);
+            expect(r.held.get(A)).toBe(1);
+            expect(r.result).toMatchObject({ status: 'failed', code: 'sold-out' });
+            expect(lacksToWaitFor(r.result)).toMatchObject([{ item: nameOf(C) }]);
+        });
+
         test('a refusal at the counter stands though the shop will not close', async () => {
             const open = restocking(t => (t >= 40 ? 5_000 : 0));
             const r = await simulate(shop, {
@@ -1675,6 +1763,20 @@ describe('shop: a sold-out line comes back', () => {
         expect(r.driver.state().tick).toBeLessThan(135);
     });
 
+    test('a guard that cuts the last tick of the patience ends the wait', async () => {
+        for (let cut = 196; cut <= 206; cut++) {
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }] },
+                timeline: bob
+                    .inv('Shrimps', 1)
+                    .series(400, (w, i) => w.player({ hp: i >= cut && i < cut + 3 ? 3 : 10 })),
+                react: restocking(() => 0),
+                stops: [{ kind: 'ticks', ticks: 300 }],
+            });
+            expect({ cut, code: r.result.code }).toEqual({ cut, code: 'sold-out' });
+        }
+    });
+
     test('an owner the account stole from is not spoken to, by the task or by the open itself', async () => {
         class Thief extends TimelineDriver {
             asked = 0;
@@ -1731,6 +1833,29 @@ describe('shop: a sold-out line comes back', () => {
             expect(r.result.status).toBe('failed');
             expect(r.driver.state().tick).toBeLessThan(125);
         });
+    });
+
+    test('the time spent waiting for an attacker to leave counts though a guard cuts it', async () => {
+        const ends: number[] = [];
+        for (const cut of [true, false]) {
+            const open = restocking(() => 0);
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }], patience: 150 },
+                timeline: bob.inv('Shrimps', 5).series(400, (w, i) => {
+                    const under = i < 40 || i > 85 ? w : w.player({ inCombat: true, lastDamageTick: i });
+                    return under.player({ hp: cut && i >= 80 && i < 83 ? 3 : 10 });
+                }),
+                react: (action, state) => {
+                    const effect = open!(action, state);
+                    if (action.type !== 'interactNpc' || state.tick >= 40) return effect;
+                    return s => (s.tick < 40 && typeof effect === 'function' ? effect(s) : s);
+                },
+            });
+            expect(r.result.code).toBe('sold-out');
+            ends.push(r.driver.state().tick);
+        }
+        // forty ticks had passed under attack before the cut
+        expect(ends[0]! - ends[1]!).toBeLessThan(20);
     });
 
     test('a wait longer than a step goes on in the next one', async () => {
