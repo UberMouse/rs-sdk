@@ -1,9 +1,25 @@
 import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
 import { join } from 'node:path';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
-import { attackers, type GuardRun, isAttacked, lowHpGuard } from '../../lib/interrupts';
+import {
+    attackers,
+    type GuardRun,
+    isAttacked,
+    lowForAttackers,
+    lowHpGuard,
+    RECENT_HIT_TICKS,
+} from '../../lib/interrupts';
 import { poisonOnly } from '../../lib/poison';
-import { facingPlayer, hpBelow, isLowHp, LOW_HP_FRACTION, LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
+import {
+    facingPlayer,
+    hpBelow,
+    isLowHp,
+    LOW_HP_FRACTION,
+    LOW_HP_MAX_FRACTION,
+    lowHpFraction,
+    PLAYER_TARGET_OFFSET,
+} from '../../lib/threat';
 import { world } from '../world';
 
 const at = (hp: number) => world().player({ maxHp: 49, hp }).build();
@@ -61,6 +77,64 @@ describe('lowHpGuard line', () => {
 
     test('eats at 60% with three attackers on the bot', () => {
         expect(lowHpGuard.when(crowd(true), {} as GuardRun)).toBe(true);
+    });
+});
+
+type Hit = BotWorldState['combatEvents'][number];
+/** A hit on the bot at `tick`, laid to NPC `sourceIndex` (-1: to none). */
+const hitBy = (sourceIndex: number, tick = 0): Hit => ({
+    tick,
+    type: 'damage_taken',
+    damage: 3,
+    sourceType: 'npc',
+    sourceIndex,
+    targetType: 'player',
+    targetIndex: -1,
+});
+const indices = (s: BotWorldState) => attackers(s).map(n => n.index);
+
+describe('beside NPCs that fight another player', () => {
+    const RIVAL = 5;
+    const onRival = PLAYER_TARGET_OFFSET + RIVAL;
+    const BOT = PLAYER_TARGET_OFFSET + 1;
+    /** One hit at tick 0; knights 20, 21, ... face `targets`, the rival stands two tiles off. */
+    const beside = (targets: number[], { hits = [hitBy(-1)], tick = 0, listed = true } = {}): BotWorldState => {
+        let w = world().player({ maxHp: 60, hp: 37, inCombat: true, lastDamageTick: 0 });
+        if (listed) w = w.otherPlayer('Rival', RIVAL);
+        targets.forEach((_, i) => (w = w.npcBeside('Knight', { index: 20 + i, attacking: true })));
+        const s = w.build();
+        const nearbyNpcs = s.nearbyNpcs.map(n => ({ ...n, targetIndex: targets[n.index - 20]! }));
+        return { ...s, tick, combatEvents: hits, nearbyNpcs };
+    };
+    test('they are not its attackers, and do not raise its eat line', () => {
+        const s = beside([onRival, onRival, onRival]);
+        expect(indices(s)).toEqual([]);
+        expect(lowForAttackers(s)).toBe(false);
+        // the hit alone keeps it attacked, whoever dealt it
+        expect(isAttacked(s)).toBe(true);
+        expect(isAttacked({ ...s, tick: RECENT_HIT_TICKS + 1 })).toBe(false);
+    });
+
+    test('its own attacker among them counts, and alone', () => {
+        expect(indices(beside([onRival, BOT, onRival]))).toEqual([21]);
+    });
+
+    test('one that turns from the other player to the bot counts at once', () => {
+        expect(indices(beside([onRival], { tick: 50 }))).toEqual([]);
+        expect(indices(beside([BOT], { tick: 50 }))).toEqual([20]);
+    });
+
+    test('one whose player has left the list may be on the bot: all of them count', () => {
+        const s = beside([onRival, onRival, onRival], { listed: false });
+        expect(indices(s)).toEqual([20, 21, 22]);
+        expect(lowForAttackers(s)).toBe(true);
+    });
+
+    test('one that a recent hit is laid to counts, whoever it faces, until the hit is old', () => {
+        const hits = [hitBy(21)];
+        expect(indices(beside([onRival, onRival], { hits }))).toEqual([21]);
+        expect(indices(beside([onRival, onRival], { hits, tick: RECENT_HIT_TICKS }))).toEqual([21]);
+        expect(indices(beside([onRival, onRival], { hits, tick: RECENT_HIT_TICKS + 1 }))).toEqual([]);
     });
 });
 

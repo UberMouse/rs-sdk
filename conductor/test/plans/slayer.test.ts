@@ -191,6 +191,7 @@ function view(o: Opts = {}): PlanView {
                     ? undefined
                     : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
+            nearbyPlayers: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             tick: 1,
             player: {

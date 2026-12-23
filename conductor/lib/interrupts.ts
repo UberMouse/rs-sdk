@@ -11,7 +11,15 @@ import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
 import { nextBite } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
-import { attackable, facingPlayer, hpMissing, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
+import {
+    attackable,
+    facesListedPlayer,
+    facingPlayer,
+    hpMissing,
+    isLowHp,
+    PLAYER_TARGET_OFFSET,
+    UNATTACKABLE_HITTERS,
+} from './threat';
 import { isInWilderness, standsInWilderness } from './wilderness';
 
 type InventoryItem = BotWorldState['inventory'][number];
@@ -507,11 +515,21 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
 ];
 
 /**
+ * The NPCs in view that the hits of the last RECENT_HIT_TICKS are laid to, the latest first. A hit does not name its
+ * dealer: the client lays it to the NPC the bot faces, and to none when it faces none (every stun of a pickpocket).
+ */
+export const recentHitters = (s: BotWorldState): BotWorldState['nearbyNpcs'] =>
+    s.combatEvents
+        .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
+        .sort((a, b) => b.tick - a.tick)
+        .flatMap(hit => s.nearbyNpcs.filter(n => n.index === hit.sourceIndex));
+
+/**
  * The NPCs that may be fighting the bot: within melee-ish reach and facing a player (the client packs
  * a player target as index + 32768). An NPC the bot only faces, such as a fishing spot or a pickpocket
- * victim, is never in this list. The bot's own index is not published and an NPC's `inCombat` is true
- * whenever it has any face target, so an NPC within reach facing another player (one fighting someone
- * else) cannot be told from the real attacker: it is treated as the attacker.
+ * victim, is never in this list. Nor is one that faces another player in the client's list, unless a recent hit is laid
+ * to it. The bot's own index is not published, so one facing a player who is not listed (gone from view, or the bot)
+ * counts. A hit laid to no NPC lets none back in: isAttacked holds on the hit itself.
  *
  * An NPC with no Attack option (one just talked to faces the bot: Velrak in the Taverley cell) counts only
  * while hits are landing: content does let some hit (the Ghast, an ignored Drunken Dwarf). A poisoned bot's hits
@@ -523,6 +541,7 @@ export function attackers(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return facingPlayer(s).filter(
         n =>
             n.distance <= ATTACKER_REACH &&
+            (!facesListedPlayer(s, n) || recentHitters(s).includes(n)) &&
             (attackable(n) || (hit && (!poisoned || UNATTACKABLE_HITTERS.test(n.name)))),
     );
 }

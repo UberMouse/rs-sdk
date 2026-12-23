@@ -34,6 +34,7 @@ const view = ({
             recentDialogs: [{ text: said }],
             gameMessages: [],
             nearbyNpcs: [],
+            nearbyPlayers: [],
         },
         inv: (item: ItemSpec) => inv.filter(h => pattern(item).test(h)).length,
         runs: () => 0,
