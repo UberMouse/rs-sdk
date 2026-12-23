@@ -19,6 +19,7 @@ import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackId
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { foodInInventory, wantsToEat } from '../lib/eat-step';
 import { refuseSkillLevel } from '../lib/preflight';
+import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { LOW_HP_FRACTION } from '../lib/threat';
@@ -412,6 +413,7 @@ export default defineTask({
                 if (r.ok) {
                     PICK_FAILS.clear(ctx);
                     BLOCKED.clear(ctx);
+                    gainedOne(ctx);
                     if (r.outcome === 'caught') {
                         stunFrom(ctx);
                     }
@@ -423,7 +425,7 @@ export default defineTask({
                     stunFrom(ctx);
                     return BLOCKED.missWith(ctx, `${BLOCKED_LIMIT} pickpockets in a row refused (last: ${r.message})`);
                 }
-                const failed = PICK_FAILS.miss(ctx, r.message);
+                const failed = r.reason === 'target-gone' ? lostOne(ctx, r.message) : PICK_FAILS.miss(ctx, r.message);
                 if (failed) return failed;
                 yield* ticks(PICK_RETRY_TICKS);
             },

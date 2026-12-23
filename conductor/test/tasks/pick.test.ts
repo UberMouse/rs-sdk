@@ -46,8 +46,11 @@ describe('pick: picking', () => {
             ),
         });
         expect(r.result.reason).toBe('finish: picked 1 Flax');
-        // The first pick finds the plant gone (picked by someone else): no failure is logged, the bot waits for the respawn.
-        expect(logged(r)).toEqual(['no Flax available, waiting for a respawn']);
+        // The first pick finds the plant gone (picked by someone else): the bot waits for the respawn.
+        expect(logged(r)).toEqual([
+            'pick failed: Flax at (2740,3440) was gone before it was picked',
+            'no Flax available, waiting for a respawn',
+        ]);
         expect(r.sends).toEqual([PICK, PICK]);
     });
 
