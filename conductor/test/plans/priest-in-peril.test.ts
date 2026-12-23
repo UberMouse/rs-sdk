@@ -110,6 +110,20 @@ describe('priest-in-peril: the leftover essence', () => {
     });
 });
 
+/** The talk with Drezel at the barrier as the last run. */
+const talked = (status: 'done' | 'failed') => ({ phase: 'drezel-61', status, reason: 'talk' });
+
+describe('priest-in-peril: the way out, after a restart', () => {
+    test('Drezel says another line to one he has warned: after one talk the barrier is tried', () => {
+        const w = world()
+            .player({ at: { x: 3439, z: 9894 } })
+            .quests({ priestperil: 'done' });
+        expect(picks(viewOf(w))).toBe('drezel-61');
+        expect(picks(viewOf(w, talked('done')))).toBe('pass-try');
+        expect(picks(viewOf(w, talked('failed')))).toBe('drezel-61');
+    });
+});
+
 describe('priest-in-peril: the essence trips', () => {
     const late = world().player({ at: DOOR }).quests({ priestperil: 'started' }).inv('Coins', 298);
     const fish = (n: number) => late.inv('Swordfish', n, { id: 373 });
@@ -188,6 +202,37 @@ describe('priest-in-peril: after a death, the pack gone', () => {
         const coins = dead.inv('Coins', 300);
         expect(picks(viewOf(coins, null, ESSENCE, ['refit']))).toBe('pickaxe-again');
         expect(picks(viewOf(coins.inv('Bronze pickaxe'), null, ESSENCE))).toBe('enter-mine');
+    });
+
+    test('in the essence era no Pot is fetched: one held says the quest is at its start', () => {
+        const i = plan.phases.indexOf(phase('refit'));
+        expect(JSON.stringify(planParams(plan).phases[i]?.params)).not.toMatch(/Pot/);
+    });
+
+    const OPEN =
+        'I returned to the temple and found the real Drezel locked in a makeshift cell upstairs, guarded by a vampire. I used a key from the monument to open the cell door';
+    const VAMPIRE = says(`${OPEN} but I still have to do something about that vampire`);
+    const TRAPPED = says(
+        `${OPEN} and used Holy Water to trap the vampire in his coffin. I should speak to Drezel again`,
+    );
+    const again = dead.inv('Pot').inv('Bucket', 1, { id: 1925 });
+    const top = { x: 3412, z: 3488, level: 2 };
+
+    test('with the cell open the water is fetched and poured, and no key', () => {
+        expect(picks(viewOf(again, null, VAMPIRE))).toBe('fill');
+        const murky = dead.inv('Pot').inv('Bucket', 1, { id: 2953 });
+        expect(picks(viewOf(murky, null, VAMPIRE))).toBe('enter-temple');
+        expect(picks(viewOf(murky.player({ at: top }), null, VAMPIRE))).toBe('bless');
+        // a key the death left is no reason to go to the door or the monument
+        const keyed = murky.inv('Iron key', 1, { id: 2945 }).player({ at: top });
+        expect(picks(viewOf(keyed, null, VAMPIRE))).toBe('bless');
+        // the journal read at the start still says so after the water is poured
+        expect(picks(viewOf(again.player({ at: top }), null, VAMPIRE, ['pour']))).toBe('cell-7');
+    });
+
+    test('with the vampire trapped only Drezel is left to talk to, upstairs', () => {
+        expect(picks(viewOf(again, null, TRAPPED))).toBe('enter-temple');
+        expect(picks(viewOf(again.player({ at: top }), null, TRAPPED))).toBe('cell-7');
     });
 
     test('the Pot dropped by the plan itself after an early journal is no death', () => {

@@ -311,7 +311,8 @@ export default questSteps(ID, {
                 phase(travel, v => ({ to: standFor(v) ?? RING_SPOT, tolerance: 0 }), {
                     name: 'near-maiden',
                     when: staged(c, bell.some, not(ringSeen), toKing, walkToMaiden),
-                    onFail: 'continue',
+                    // nothing else applies until the bot has moved: stepping aside would end the plan
+                    onFail: 'retry',
                     maxFails: 4,
                     follows: true,
                 }),

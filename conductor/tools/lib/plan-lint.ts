@@ -125,6 +125,7 @@ export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>>
     'plague-city': {
         berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
     },
+    'priest-in-peril': { dog: FIGHT, monks: FIGHT },
     'recut-dramen': { spirit: FIGHT, 'get-axe': FIGHT },
 };
 
@@ -167,7 +168,7 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
     'plague-city': { 'stairs-up': 230 },
     'poison-dagger': { unwield: 40 },
     'power-amulet': { 'to-zanaris': 130 },
-    'priest-in-peril': { give: 180 },
+    'priest-in-peril': { mine: 300, 'enter-mine': 240, 'cell-door': 226 },
     'recut-dramen': { 'off-deck': 230 },
     'slayer-chaeldar': { via: 130 },
     'slayer-supplies': { 'to-magic-store-owner-water-rune': 130 },
