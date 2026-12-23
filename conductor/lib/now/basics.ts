@@ -121,14 +121,14 @@ export function basicsNow(input: NowInput): Now {
         const own = input.seenOf === phase.runId;
         if (row?.made && own) {
             const n = seen.rises.filter(r => r.skill === row.made!.skill).length;
-            facts.push({ label: 'This load', value: `${count(n)} ${row.made.unit}` });
+            facts.push({ label: 'In this step', value: `${count(n)} ${row.made.unit}` });
         }
         const left = materialsLeft(phase, seen.pack);
         if (left) facts.push({ label: 'Materials left', value: left });
-        if (row?.fills && phase.params.onFull !== 'drop') {
-            facts.push({ label: 'Free slots', value: `${seen.free} of ${INVENTORY_SLOTS}` });
-            next = `Banks when the pack is full, ${plural(seen.free, 'slot')} to go`;
-        } else if (left) next = 'Banks when the materials run out';
+        if (row?.fills) facts.push({ label: 'Free slots', value: `${seen.free} of ${INVENTORY_SLOTS}` });
+        // Only what the task itself is told: where the bot goes then is the plan's next choice.
+        if (row?.fills && phase.params.onFull === 'stop' && phase.params.count === undefined)
+            next = `Stops when the pack is full, ${plural(seen.free, 'slot')} to go`;
     }
     for (const g of levelsLeft(input).slice(1, 3))
         facts.push({ label: g.name, value: `${seen?.levels[g.name] ?? '?'} of ${g.at}` });

@@ -111,17 +111,19 @@ describe('the other kinds of work', () => {
             kind: 'Training',
             doing: 'Fishing with a harpoon in Catherby',
             count: { unit: 'Fishing level', done: 87, total: 99, leftText: 'about 246 fish to go' },
-            next: 'Banks when the pack is full, 7 slots to go',
+            next: 'Stops when the pack is full, 7 slots to go',
             ends: 'Ends at Fishing 99 and Cooking 99',
         });
-        expect(fact(now, 'This load')).toBe('15 fish caught');
+        expect(fact(now, 'In this step')).toBe('15 fish caught');
     });
 
     test('making: what was made and the materials left', async () => {
         const { now } = await nowOf('glass');
         expect(now.doing).toBe('Making glass from seaweed and sand');
-        expect(fact(now, 'This load')).toBe('48 pieces made');
+        expect(fact(now, 'In this step')).toBe('48 pieces made');
         expect(fact(now, 'Materials left')).toBe('8 Seaweed');
+        // it gathers more itself: no word of a bank
+        expect(now.next).toBeNull();
     });
 
     test('a quest: which step of how many', async () => {

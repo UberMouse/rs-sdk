@@ -194,6 +194,12 @@
     .now-verdict {
         font-size: 14px;
     }
+    .now-count.none {
+        display: none;
+    }
+    .now-count.none + .now-pace {
+        grid-column: 1 / -1;
+    }
     /* The pace box stands beside the counter, whose bar it has no like of. */
     .now-bar {
         height: 8px;

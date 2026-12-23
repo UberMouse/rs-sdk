@@ -41,6 +41,8 @@ export interface NowPace {
     basis?: string;
     /** Too slow, by the rule of whoever works it out: shown as an alarm. */
     slow: boolean;
+    /** More to hold it against: "14.3 over all tasks". */
+    note?: string;
     /** Under the plan, but not so far that it is an alarm. */
     behind: boolean;
     /** Too early to say how it goes. */

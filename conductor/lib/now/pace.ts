@@ -46,6 +46,8 @@ export function slayerPace(p: SlayerPaceInput): NowPace | null {
         real: p.xp / p.ticks,
         expected,
         basis: row ? 'planned for this monster' : turael ? 'usual for a Turael task' : 'planned over all tasks',
+        // A poor kind can be on its own plan and still cost the run.
+        ...(row && { note: `${average.toFixed(1)} over all tasks` }),
         slow: !early && p.xp < SLOW_SHARE * due,
         behind: !early && p.xp < BEHIND_SHARE * due,
         early,
