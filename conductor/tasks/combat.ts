@@ -403,9 +403,10 @@ export default defineTask({
      * drain while one is on. Not with `stopOnDialog`'s quest dialog open: every prayer click starts with
      * `if_close`, which would close the dialog left for the next phase (the prayers are named in its reason).
      * Without `stopOnDialog` no dialog is the run's to keep, so the click may close whatever is open.
-     * `keepPrayersOn` leaves them on whatever ended the run (the plan's explicit choice).
+     * `keepPrayersOn` leaves them on whatever ended the run (the plan's explicit choice), `'next-fight'` only when the
+     * plan's next phase takes the fight: a run then finds them on, and they are its own to switch off all the same.
      */
-    *onEnd(ctx) {
+    *onEnd(ctx, { fightTaken }) {
         yield* restoreRetaliate(ctx);
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
         // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
@@ -413,11 +414,12 @@ export default defineTask({
         // of the set found on again is turned off again.
         const flick = ctx.params.flick !== undefined;
         const passes = flick ? FLICK_END_PASSES : 1;
+        const own = ctx.params.keepPrayersOn === 'next-fight' ? ctx.params.prayers : ctx.memory.prayersTurnedOn;
         let s = flick ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
         for (let pass = 0; pass < passes; pass++) {
-            const on = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+            const on = own.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
             if (on.length === 0) return;
-            if (ctx.params.keepPrayersOn) {
+            if (ctx.params.keepPrayersOn === true || (ctx.params.keepPrayersOn === 'next-fight' && fightTaken)) {
                 yield* log(`keepPrayersOn: ${on.join(', ')} stays on, ${s.prayers.prayerPoints} points`);
                 return;
             }
@@ -434,7 +436,7 @@ export default defineTask({
             if (flick) s = yield* ticks(1);
         }
         if (flick) {
-            const left = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+            const left = own.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
             if (left.length > 0) yield* log(`prayers still on after the run: ${left.join(', ')}`);
         }
     },

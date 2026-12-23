@@ -8,6 +8,7 @@ import type { WalkSpells } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
 import { safeSpotTracker } from '../epilogue';
+import type { ShelfLack } from '../restock';
 import { type ShelfMemory, shelfMemory } from '../shelf-memory';
 import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
@@ -80,6 +81,8 @@ export interface RunPlanOptions {
      * is of a task whose rewards come late.
      */
     handover?: Predicate;
+    /** A route's leg that may still wait logged out for a sold-out shelf: a shop phase waits COUNTER_TICKS at most, once. */
+    waitsOut?: true;
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**
@@ -180,6 +183,11 @@ export class PlanRun {
     readonly escapes = new Map<string, number>();
     /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
     readonly ownPrayers = new Set<number>();
+    /**
+     * Prayers (indices) a run with `keepPrayersOn: 'next-fight'` left on for the phase after it (own-prayers.ts), and whether
+     * that phase is still to come.
+     */
+    readonly handedPrayers = new Map<number, boolean>();
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;
@@ -208,6 +216,10 @@ export class PlanRun {
      * which may have cast another teleport.
      */
     teleportsLeftOut = 0;
+    /** What the last run of each phase found sold out (PlanResult.soldOut). */
+    readonly soldOut = new Map<string, ShelfLack[]>();
+    /** What the shop phases bought (PlanResult.bought). */
+    readonly bought = new Map<string, number>();
     /** What phases' `counts` have named, and how often (`PlanView.count`). */
     readonly counted = new Map<string, number>();
     count(name: string): number {

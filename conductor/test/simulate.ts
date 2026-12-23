@@ -40,6 +40,7 @@ export interface SimulateOptions {
     events?: Record<string, unknown>[];
     /** Passed to executeTask as they are (ExecuteOptions). */
     externalStop?: ExecuteOptions['externalStop'];
+    handsOver?: ExecuteOptions['handsOver'];
     partOf?: string;
     runStart?: ExecuteOptions['runStart'];
     /** The tick rate the run is given (ExecuteOptions.tickRate). */
@@ -84,6 +85,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.bank && { bank: opts.bank }),
         ...(opts.carry && { carry: opts.carry }),
         ...(opts.externalStop && { externalStop: opts.externalStop }),
+        ...(opts.handsOver && { handsOver: opts.handsOver }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
         ...(opts.runStart && { runStart: opts.runStart }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
@@ -111,6 +113,8 @@ export interface SimulatePlanOptions {
     driver?: TimelineDriver;
     /** The plan's `--until`. */
     stops?: StopCondition[];
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: true;
     maxIdlePhases?: number;
     maxNoProgressDones?: number;
     maxWaits?: number;
@@ -178,6 +182,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
             const run: PhaseRun = { driver, sinks: sinksInto(log), runId, logFile: `/logs/${runId}.ndjson` };
             return opts.phaseRun ? opts.phaseRun(run, inputs) : run;
         },
+        ...(opts.waitsOut && { waitsOut: opts.waitsOut }),
         ...(opts.maxIdlePhases !== undefined && { maxIdlePhases: opts.maxIdlePhases }),
         ...(opts.maxNoProgressDones !== undefined && { maxNoProgressDones: opts.maxNoProgressDones }),
         ...(opts.maxWaits !== undefined && { maxWaits: opts.maxWaits }),

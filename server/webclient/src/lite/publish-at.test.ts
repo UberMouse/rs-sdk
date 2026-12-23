@@ -14,7 +14,7 @@ import { ServerProt } from '#/io/ServerProt.js';
 import { loadCache } from './cache.js';
 import { LiteClient, type PublishAt } from './LiteClient.js';
 
-const ORIGIN = process.env.LITE_TEST_ORIGIN ?? 'https://rs-sdk.maxbittker.com';
+const ORIGIN = process.env.LITE_TEST_ORIGIN ?? 'http://localhost:8888';
 const CACHE_DIR = process.env.LITE_TEST_CACHE ?? '/tmp/rs-sdk-lite-test-cache';
 
 let available = false;

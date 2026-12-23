@@ -205,7 +205,7 @@ describe('magic-paladins: the steps', () => {
     test('every cast is flicked, and with no points left the altar comes first, out of the fight before that', () => {
         const w = chaos(fed(inHall(account)), 140);
         for (const c of ['wind-strike-staff-air', 'fire-bolt-staff-fire'])
-            expect(paramsOf(c, w)).toMatchObject({ flick: 'Protect from Melee', keepPrayersOn: true });
+            expect(paramsOf(c, w)).toMatchObject({ flick: 'Protect from Melee', keepPrayersOn: 'next-fight' });
         expect(pick(points(w, 5))).toBe('wind-strike-staff-air');
         expect(pick(points(w, 4))).toBe('pray');
         expect(pick(points(fed(account), 0), 'pack', ['pack'])).toBe('pray');
@@ -249,16 +249,9 @@ describe('magic-paladins: in company', () => {
     });
 
     test('crowded out of the hall and the north room, it walks to the giants with the prayer off and points left', async () => {
-        const kept = (at: { x: number; z: number; level?: number }) =>
-            paramsOf(CAST, ready.player({ at })) as { keepPrayersOn: boolean };
-        expect([HALL, NORTH, GIANTS].map(at => kept(at).keepPrayersOn)).toEqual([true, false, false]);
-
-        // the hall's is still on at the door of the north room: off before the cast, which leaves it as it found it
         const armed = beside(ready.inv(AIR, 0).equipment({ name: AIR, id: 1381 }), NORTH);
-        expect(pick(on(armed), 'to-north')).toBe('prayer-off');
-        expect(pick(on(armed.player({ at: HALL })), CAST)).toBe(CAST);
-        expect(pick(armed, 'prayer-off')).toBe(CAST);
-        expect(pick(chaos(armed, 9), 'prayer-off')).toBe(CAST);
+        // the hall's is still on at the door of the north room: the run there takes it over
+        expect(pick(on(armed), 'to-north')).toBe(CAST);
 
         // free as it comes in, then in a rival's fight
         const s = armed.build();
@@ -266,11 +259,11 @@ describe('magic-paladins: in company', () => {
             armed.npcBeside('Paladin', { inCombat, combatLevel: 62, options: ['Attack', 'Pickpocket'] }).build();
         const index = PRAYERS.indexOf(PROTECT);
         const r = await simulate(combat, {
-            params: kept(NORTH),
+            params: paramsOf(CAST, armed),
             timeline: Array.from({ length: 11 }, (_, i) => ({
                 ...paladin(i > 1),
                 tick: s.tick + i,
-                prayers: { ...s.prayers, prayerLevel: 47 },
+                prayers: { ...on(armed).build().prayers, prayerLevel: 47 },
             })),
             react: a =>
                 a.type === 'togglePrayer'
@@ -281,7 +274,6 @@ describe('magic-paladins: in company', () => {
                     : undefined,
             stops: [{ kind: 'ticks', ticks: 1_000 }],
         });
-        expect(r.sends).toContain('Protect from Melee on');
         expect(r.result.status).toBe('failed');
         const after = r.driver.state();
         expect(after.prayers.activePrayers.some(Boolean)).toBe(false);

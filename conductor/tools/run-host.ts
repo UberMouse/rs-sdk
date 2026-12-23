@@ -277,13 +277,18 @@ async function start(): Promise<void> {
         if (isActive(SCOPE)) fail(`${bot} already runs in ${SCOPE}: stop it first`, 2);
         if (supervisorPid()) fail(`${bot} already has a supervisor (pid ${supervisorPid()}): stop it first`, 2);
     };
-    if (old && isActive(SCOPE) && supervisorPid() && !isActive(`${CHECK}.timer`) && !existsSync(file('host.stop'))) {
-        startTimer(old!);
-        return console.log(`${bot} already runs and nothing watched it: its check is started again, and nothing else`);
-    }
+    /** A run that is up and has no check gets its check back; one whose supervisor is gone too is then for the check. */
+    const watchAgain = (): boolean => {
+        if (!old || !isActive(SCOPE) || isActive(`${CHECK}.timer`) || existsSync(file('host.stop'))) return false;
+        startTimer(old);
+        console.log(`${bot} already runs and nothing watched it: its check is started again, and nothing else`);
+        return true;
+    };
+    if (watchAgain()) return;
     refuseRunning();
     stopCheck();
     // the check may have started the unit in the meantime
+    if (watchAgain()) return;
     refuseRunning();
     if (!env.raw.GATEWAY_URL) fail(`bots/${bot}/bot.env has no GATEWAY_URL: docs/real-run.md`, 2);
     const crowd = crowded();

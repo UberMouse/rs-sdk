@@ -156,13 +156,14 @@ describe('RsWorldProxy', () => {
 const handshake = (status: number) => async () => new Response(null, { status });
 
 describe('FeedProbe', () => {
-    const origin = 'http://engine.test:8888';
+    const origin = 'http://localhost:8888';
 
     test('a feed that says hello is on; a refused handshake says why', async () => {
         const on = new FeedProbe(async () => true, handshake(500));
         expect(await on.info({ webOrigin: origin, username: 'Bot1' })).toEqual({
             follow: 'Bot1',
-            feed: 'ws://engine.test:8888/worldfeed',
+            feed: 'ws://localhost:8888/worldfeed',
+            remote: false,
             status: 'on',
             message: null,
         });
@@ -179,6 +180,32 @@ describe('FeedProbe', () => {
             },
         );
         expect((await down.info({ webOrigin: origin, username: 'b' })).message).toContain('refused');
+    });
+
+    test("never sends a request to a server that isn't ours", async () => {
+        const asked: string[] = [];
+        const probe = new FeedProbe(
+            async url => {
+                asked.push(url);
+                return true;
+            },
+            async url => {
+                asked.push(url);
+                return new Response(null, { status: 404 });
+            },
+        );
+        const status = async (webOrigin: string) => {
+            const w = await probe.info({ webOrigin, username: 'b' });
+            return { remote: w.remote, status: w.status };
+        };
+        // The public server's feed was allowed by the person: the page connects, the viewer doesn't ask.
+        expect(await status('https://rs-sdk.maxbittker.com')).toEqual({ remote: true, status: 'on' });
+        expect(await status('https://rs.example')).toEqual({ remote: true, status: 'remote' });
+        expect(await status('https://localhost.evil.example')).toEqual({ remote: true, status: 'remote' });
+        expect(await status('https://127.0.0.1.evil.example')).toEqual({ remote: true, status: 'remote' });
+        expect(asked).toEqual([]);
+        expect(await status('http://127.0.0.1:8888')).toEqual({ remote: false, status: 'on' });
+        expect(asked).toEqual(['ws://127.0.0.1:8888/worldfeed']);
     });
 
     test('asks an engine once per ten seconds', async () => {

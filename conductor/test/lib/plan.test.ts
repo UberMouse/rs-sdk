@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { ShelfLack } from '../../lib/restock';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -329,6 +330,36 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
             };
         },
     };
+};
+
+/** The patience each run of a purchase at a bare shelf was given, by a plan that asks for 1,050 ticks and tries it three times. */
+const patiences = async (more: Partial<PlanDef>, waitsOut?: true) => {
+    const seen: unknown[] = [];
+    const line = { shop: 'Bob', item: 'Hammer', short: 1, each: 500 };
+    const counter = defineTask({
+        name: 'shop',
+        description: 'plan test shop',
+        params: z.object({ patience: z.number().default(100) }),
+        diagnostics: () => ({ diagnostics: { soldOut: [line] } }),
+        steps: [{ name: 'buy', when: () => true, run: ctx => (seen.push(ctx.params.patience), { fail: 'out' }) }],
+    });
+    const def = definePlan({
+        name: 'test-plan',
+        phases: [phase(counter, { patience: 1_050 }, { onFail: 'retry', maxFails: 3 })],
+        ...more,
+    });
+    await sim(def, waitsOut && { waitsOut });
+    return seen;
+};
+
+/** What a plan that ends on `task`, or on what comes `after`, says was sold out. */
+const soldOutAfter = async (
+    task: Phase['task'],
+    more: PhaseOptions,
+    after: Phase[] = [],
+): Promise<Pick<PlanResult, 'soldOut' | 'atCounter'>> => {
+    const { result } = await sim(plan([phase(task, {}, { name: 'shop', ...more }), ...after], NEVER));
+    return { soldOut: result.soldOut, atCounter: result.atCounter };
 };
 
 describe('phase and definePlan', () => {
@@ -1840,6 +1871,57 @@ describe('rails', () => {
             reason: `${NOTHING}: a, b done (try: nothing to do); plan until not met`,
         });
         expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-idle');
+    });
+
+    test('a purchase that went short waits at the counter once a plan run, whatever its retries', async () => {
+        expect(await patiences({})).toEqual([1_050, 0, 0]);
+        expect(await patiences({}, true)).toEqual([100, 0, 0]);
+        expect(await patiences({ mayLogOut: () => false }, true)).toEqual([1_050, 1_050, 1_050]);
+    });
+
+    test('what a shelf was out of is told where the plan ended for want of it, and gone once it came', async () => {
+        const line = { shop: 'Bob', item: 'Hammer', short: 1, each: 500 };
+        /** Fails, the shelf empty but on its runs from `from` on. */
+        const shopping = (from = Infinity, more: Partial<ShelfLack> = {}) => {
+            let runs = 0;
+            return defineTask({
+                name: 'shopping',
+                description: 'plan test shop',
+                params: z.object({}),
+                diagnostics: () => (runs < from ? { diagnostics: { soldOut: [{ ...line, ...more }] } } : {}),
+                steps: [
+                    {
+                        name: 'shop',
+                        when: () => true,
+                        run: () => (++runs < from ? { fail: 'sold out' } : { done: 'bought' }),
+                    },
+                ],
+            });
+        };
+        const once: PhaseOptions = { when: v => v.runs('shop') < 2 };
+        expect(await soldOutAfter(shopping(), {})).toEqual({ soldOut: [line], atCounter: true });
+        expect(
+            await soldOutAfter(shopping(), { ...once, onFail: 'continue' }, [phase(noop, {}, { name: 'n' })]),
+        ).toMatchObject({ soldOut: [line] });
+        expect(await soldOutAfter(shopping(2), { ...once, onFail: 'retry' })).toEqual({});
+        // a line that could be done without is what a plan ends for under a dead end's name, or at that counter alone
+        const spare = shopping(Infinity, { optional: true });
+        const later: [PhaseOptions, Phase[]] = [
+            { when: v => v.runs('shop') < 1, onFail: 'continue' },
+            [phase(noop, {}, { name: 'n' })],
+        ];
+        expect(await soldOutAfter(spare, ...later)).toEqual({});
+        expect((await soldOutAfter(shopping(), ...later)).soldOut).toHaveLength(1);
+        expect((await soldOutAfter(spare, {})).soldOut).toHaveLength(1);
+        const named = { ...plan([phase(spare, {}, { name: 'shop', ...later[0] }), ...later[1]], NEVER) };
+        const dead = await sim({ ...named, deadEnds: { short: () => true } });
+        expect(dead.result.soldOut).toHaveLength(1);
+        // nor is a bot logged out where that loses something
+        const kept = await sim({ ...plan([phase(shopping(), {}, { name: 'shop' })], NEVER), mayLogOut: () => false });
+        expect(kept.result.soldOut).toBeUndefined();
+        // another phase's failure is not for want of it
+        const other = phase(failing('x'), {}, { name: 'x' });
+        expect(await soldOutAfter(shopping(), { ...once, onFail: 'continue' }, [other])).toEqual({});
     });
 
     test('a dead end names the end, also when an idle run failed; the until goes before it', async () => {

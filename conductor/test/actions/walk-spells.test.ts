@@ -3,14 +3,17 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
+    MAX_SILENT_CASTS,
     SPELL_CAST_TICKS,
     SPELL_MIN_SAVING_TICKS,
     type WalkOptions,
     type WalkResult,
     walkTo,
 } from '../../actions/walk';
+import { CAST_CLICKS } from '../../actions/teleport';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
+import { configId } from '../../lib/packs';
 import { straightPaths } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
@@ -225,5 +228,115 @@ describe('walkTo by spell teleport', () => {
             expect(await leaveCasts(1, {}, { fight: true })).toBe(0);
             expect(await leaveCasts(1, {}, { fight: true, own: true })).toBe(1);
         });
+    });
+});
+
+/** The server answers a cast with a message only. */
+const say =
+    (text: string): Effect =>
+    s =>
+        world(s).message(text).build();
+/** The cast works: a Law rune gone, the bot at the landing. */
+const lawGone: Effect = s => world(s).player({ at: LANDING }).inv('Law rune', 9).build();
+
+const SCROLL_ID = configId('obj', 'ardougnescroll')!;
+/** The Ardougne cast works. */
+const landsArdougne: Effect = s =>
+    world(s)
+        .player({ at: { x: 2661, z: 3301 } })
+        .inv('Law rune', 8)
+        .build();
+
+/** A Law rune goes and the bot stays. */
+const lost: Effect = s => world(s).inv('Law rune', 9).build();
+
+describe('a teleport that fails, over the walks of one run', () => {
+    type Answer = Effect | undefined;
+    /**
+     * One walk per answer from FAR, all on one ctx: `answers` is what every cast of that walk gets (undefined: nothing).
+     * `between` changes the world before walk n. Returns the casts of each walk.
+     */
+    async function walks(
+        answers: Answer[],
+        between?: (w: ReturnType<typeof world>, n: number) => ReturnType<typeof world>,
+        dest = DEST,
+    ) {
+        let state = equipped.inv('Law rune', 10).build();
+        const ctx = { state: () => state, pathfinder: straightPaths() };
+        const casts: number[] = [];
+        for (const [n, answer] of answers.entries()) {
+            const start = world(state)
+                .player({ at: FAR })
+                .inv('Law rune', 10)
+                .tick(state.tick + 100);
+            const driver = new TimelineDriver([(between?.(start, n) ?? start).build()], {
+                react: walking(a => (a.type === 'clickComponent' ? answer : undefined)),
+            });
+            ctx.state = () => driver.state();
+            const run = await interpret(walkTo(ctx, dest.x, dest.z, 0, { spells: true }), { driver });
+            expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+            casts.push(driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent').length);
+            state = driver.state();
+        }
+        return casts;
+    }
+
+    test('nothing, without a word: passed up for that walk, and for the run after three walks in a row', async () => {
+        expect(MAX_SILENT_CASTS).toBe(3);
+        expect(await walks([undefined, undefined, undefined, undefined])).toEqual([
+            CAST_CLICKS,
+            CAST_CLICKS,
+            CAST_CLICKS,
+            0,
+        ]);
+    });
+
+    test('a cast that works in between starts the count again', async () => {
+        const n = CAST_CLICKS;
+        expect(await walks([undefined, undefined, lawGone, undefined, lawGone])).toEqual([n, n, 1, n, 1]);
+    }, 20_000);
+
+    test('the Wilderness: that walk only', async () => {
+        expect(await walks([say('A mysterious force blocks your teleport spell!'), lawGone])).toEqual([1, 1]);
+    });
+
+    test('no runes: until the runes are others', async () => {
+        const none = say('You do not have enough Law Runes to cast this spell.');
+        expect(await walks([none, lawGone, lawGone], (w, n) => (n === 2 ? w.inv('Law rune', 11) : w))).toEqual([
+            1, 0, 1,
+        ]);
+    });
+
+    test('a refusal of the place (a random event, the duel arena): until the bot is elsewhere', async () => {
+        const here = say("Coward! You can't teleport from a duel.");
+        const away = { x: FAR.x, z: FAR.z + 64 };
+        const casts = await walks([here, lawGone, lawGone], (w, n) => (n === 2 ? w.player({ at: away }) : w));
+        expect(casts).toEqual([1, 0, 1]);
+    });
+
+    test('the runes gone and the bot not: the run', async () => {
+        expect(await walks([lost, lawGone])).toEqual([1, 0]);
+    });
+
+    test('a Magic level too low: the run, until the level is another', async () => {
+        const low = say('Your Magic level is not high enough for this spell.');
+        expect(await walks([low, lawGone, lawGone], (w, n) => (n === 2 ? w.skill('Magic', 46, 0) : w))).toEqual([
+            1, 0, 1,
+        ]);
+    });
+
+    test('a quest scroll not read yet: the run, until the scroll is', async () => {
+        const unread = say("You haven't learnt how to cast this spell yet.");
+        const casts = await walks(
+            [unread, landsArdougne, landsArdougne],
+            (w, n) => {
+                const ready = w.skill('Magic', 51, 0).inv('Air rune', 0).inv('Water rune', 2).quests({ elena: 'done' });
+                return n === 2
+                    ? ready.inv('A magic scroll', 0, { id: SCROLL_ID })
+                    : ready.inv('A magic scroll', 1, { id: SCROLL_ID });
+            },
+            { x: 2663, z: 3303 },
+        );
+        expect(casts).toEqual([1, 0, 1]);
     });
 });
