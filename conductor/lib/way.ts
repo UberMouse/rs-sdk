@@ -46,6 +46,8 @@ export interface Way {
     approach: readonly Box[];
     /** The last tiles before the zone, on the way in. */
     gate: Box;
+    /** What lies behind it, for a way on the surface: a bot there has it behind it, or before its way out. */
+    behind?: Box;
     hp: WayHp;
     /** The same without the prayer. */
     bare: WayHp;
@@ -73,8 +75,30 @@ export const BLUE_DRAGONS_WAY: Way = {
     bare: { to: 95, least: 85, keep: 10 },
 };
 
+/**
+ * The six Thrower Trolls of Death Plateau's south-east (spawns x 2851-2870, z 3598-3600), on the only way to the Mountain Trolls'
+ * pocket (learnings/hazards.md). The zone is their reach north of the pocket: the fight goes on up to z 3591. A pass is about 20 ticks.
+ */
+export const THROWER_TROLLS_WAY: Way = {
+    key: 'thrower-trolls',
+    name: 'the Thrower Trolls',
+    hazard: 'Thrower Troll (67, hunts within 8 tiles): about 30 HP a pass and 72 at most, none under the prayer',
+    prayer: 'Protect from Missiles',
+    points: 5,
+    zone: { minX: 2843, maxX: 2878, minZ: 3592, maxZ: 3608 },
+    approach: [
+        { minX: 2836, maxX: 2863, minZ: 3566, maxZ: 3589 },
+        { minX: 2836, maxX: 2842, minZ: 3590, maxZ: 3600 },
+        { minX: 2864, maxX: 2892, minZ: 3541, maxZ: 3566 },
+    ],
+    gate: { minX: 2838, maxX: 2842, minZ: 3594, maxZ: 3600 },
+    behind: { minX: 2864, maxX: 2884, minZ: 3568, maxZ: 3591 },
+    hp: { to: 70, least: 60, keep: 10 },
+    bare: { to: 95, least: 90, keep: 10 },
+};
+
 /** Every stretch, for what prays without a plan's `ways` at hand (`wayPrayerAt`). */
-const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY];
+const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY];
 
 /** Ticks before a click or a bite that has not shown is sent again. */
 const RESEND_TICKS = 3;
@@ -122,11 +146,16 @@ const keepOf = (s: BotWorldState, way: Way): number =>
 /** The Hitpoints the bot eats up to before `way`. */
 export const wayHp = (s: BotWorldState, way: Way): number => cap(hpOf(s, way).to, s.player?.maxHp ?? 0);
 
+/** The least Hitpoints the bot sets out across `way` with. */
+export const wayLeast = (s: BotWorldState, way: Way): number => cap(hpOf(s, way).least, s.player?.maxHp ?? 0);
+
 /** The Hitpoints still to be eaten before the bot may go in; 0 where the way is not ahead of it (on the surface, the approach or the gate). */
 export const wayShort = (s: BotWorldState, way: Way): number => {
     const p = s.player;
-    if (!p || !(p.worldZ < UNDERGROUND_Z || inBox(s, way.gate) || way.approach.some(b => inBox(s, b)))) return 0;
-    return Math.max(0, cap(hpOf(s, way).least, p.maxHp) - p.hp);
+    const past = inBox(s, way.zone) || (way.behind !== undefined && inBox(s, way.behind));
+    if (!p || past || !(p.worldZ < UNDERGROUND_Z || inBox(s, way.gate) || way.approach.some(b => inBox(s, b))))
+        return 0;
+    return Math.max(0, wayLeast(s, way) - p.hp);
 };
 
 const foodHeld = (s: BotWorldState) => s.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
@@ -150,14 +179,15 @@ export interface WayWatch {
     landing(s: BotWorldState): boolean;
 }
 
-/** The guards of one run over `ways`. */
-export function wayGuards(ways: readonly Way[]): WayWatch {
+/** The guards of one run over `ways`. `kept` are the prayers the run's task switches on and off itself, for its fight. */
+export function wayGuards(ways: readonly Way[], kept: readonly string[] = []): WayWatch {
     const each = ways.map(way => {
         const index = prayerIndex(way.prayer);
         if (index === undefined) throw new Error(`way ${way.name}: no prayer called ${way.prayer}`);
         const group = FLICK_PRAYERS.map(n => prayerIndex(n)!);
         /** The prayer is this way's: clicked here, or found on inside by a run that starts there. */
         let ours = false;
+        const shared = kept.some(name => prayerIndex(name) === index);
         let sentAt = -Infinity;
         /** What the last click made of it. */
         let sentOn = false;
@@ -172,10 +202,12 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
             if (inside) {
                 through = true;
                 if (on) {
-                    ours = true;
+                    // The task's own fight can come in here: what it has on is left to it.
+                    ours ||= !shared;
                     unseen = 0;
                 }
-            } else if (!on && s.tick - sentAt >= RESEND_TICKS) ours = false;
+                // Seen off, the next click of a prayer the task shares is the task's.
+            } else if (!on && (shared || s.tick - sentAt >= RESEND_TICKS)) ours = false;
             if (s.tick - sentAt < RESEND_TICKS || unseen >= MAX_UNSEEN_CLICKS || boxOpen(s)) return null;
             if (!inside) return ours && on ? 'off' : null;
             // Another protection is the fight's or the epilogue's choice: they would switch each other off in turns.
@@ -227,10 +259,7 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
             },
         };
         const short = (s: BotWorldState) =>
-            !through &&
-            inBox(s, way.gate) &&
-            (s.player?.hp ?? 0) < cap(hpOf(s, way).least, s.player?.maxHp ?? 0) &&
-            !!findFood(s);
+            !through && inBox(s, way.gate) && (s.player?.hp ?? 0) < wayLeast(s, way) && !!findFood(s);
         const hold: TaskGuard<{ bites: number }> = {
             name: `way-gate:${way.key}`,
             policy: 'abort',

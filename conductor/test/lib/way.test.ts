@@ -4,16 +4,26 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
-import { ticks } from '../../core/op';
+import { send as sendOp, ticks } from '../../core/op';
 import { executeTask } from '../../lib/engine';
 import { defineTask } from '../../lib/task';
-import { BLUE_DRAGONS_WAY as WAY, topUpFood, wayHp, wayProtected } from '../../lib/way';
+import {
+    BLUE_DRAGONS_WAY as WAY,
+    THROWER_TROLLS_WAY,
+    topUpFood,
+    type Way,
+    wayHp,
+    wayPrayerAt,
+    wayProtected,
+    wayShort,
+} from '../../lib/way';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { consume, type React } from '../react';
 import { world } from '../world';
 
 const MAGIC = prayerIndex('Protect from Magic')!;
 const MELEE = prayerIndex('Protect from Melee')!;
+const MISSILES = prayerIndex('Protect from Missiles')!;
 const EAT = [{ text: 'Eat', opIndex: 1 }];
 /** In by the approach (x 2950 to 2930), the gate and the zone, and out of it to the south. */
 const IN = [
@@ -23,7 +33,18 @@ const IN = [
     ...Array.from({ length: 12 }, (_, i) => ({ x: 2922 - 2 * i, z: 9803 })),
     ...Array.from({ length: 10 }, (_, i) => ({ x: 2893, z: 9788 - 2 * i })),
 ];
+/** Past the Thrower Trolls into the pocket, and on there: in the zone from tick 3 to 21. */
+const TO_POCKET = [
+    ...Array.from({ length: 3 }, (_, i) => ({ x: 2838 + 2 * i, z: 3597 })),
+    ...Array.from({ length: 16 }, (_, i) => ({ x: 2844 + 2 * i, z: 3604 })),
+    ...Array.from({ length: 3 }, (_, i) => ({ x: 2874, z: 3600 - 3 * i })),
+    ...Array.from({ length: 20 }, () => ({ x: 2873, z: 3586 })),
+];
 interface Trip {
+    way?: Way;
+    /** The prayers the walk's task keeps for its fight, and the ticks it clicks the first of them on. */
+    keeps?: string[];
+    clicksAt?: number[];
     hp?: number;
     points?: number;
     on?: number[];
@@ -90,14 +111,19 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
     const walk = defineTask({
         name: 'walk',
         description: 'test',
-        params: z.object({}),
+        params: z.object({ prayers: z.array(z.string()).optional() }),
         steps: [
             {
                 name: 'walk',
                 when: () => true,
                 *run(ctx) {
                     steps.push(ctx.state().tick);
-                    yield* ticks(length);
+                    for (const at of t.clicksAt ?? []) {
+                        yield* ticks(at - ctx.state().tick);
+                        const index = prayerIndex(t.keeps![0]!)!;
+                        yield* sendOp({ type: 'togglePrayer', prayerIndex: index, reason: 'task' });
+                    }
+                    yield* ticks(length - ctx.state().tick);
                     return { done: 'there' };
                 },
             },
@@ -122,9 +148,9 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         botName: 'test',
         runId: 'test',
         logFile: '',
-        rawParams: {},
+        rawParams: t.keeps ? { prayers: t.keeps } : {},
         stops: [],
-        ways: [WAY],
+        ways: [t.way ?? WAY],
     });
     return { sent, result, steps, prayers: driver.state().prayers.activePrayers };
 };
@@ -241,5 +267,47 @@ describe('the food of a way', () => {
     test('a kebab tops up, but a fish is eaten at low Hitpoints', () => {
         expect(topUpFood(pack(70))?.name).toBe('Kebab');
         expect(topUpFood(pack(40))?.name).toBe('Swordfish');
+    });
+});
+
+const trollShort = (at: { x: number; z: number }, points: number) =>
+    wayShort(trip({ hp: 50, points, path: [at] })[0]!, THROWER_TROLLS_WAY);
+
+describe('a way on the surface, past the Thrower Trolls', () => {
+    const trolls = { way: THROWER_TROLLS_WAY, path: TO_POCKET, points: 40 };
+
+    test('is prayed through both ways, and nothing more is clicked in the pocket', async () => {
+        const inside = await go(trolls);
+        expect(clicks(inside).map(c => [c.what, c.tick])).toEqual([
+            ['Protect from Missiles on', 3],
+            ['Protect from Missiles off', 22],
+        ]);
+        const out = await go({ ...trolls, path: TO_POCKET.toReversed() });
+        expect(clicks(out).map(c => c.what)).toEqual(['Protect from Missiles on', 'Protect from Missiles off']);
+        expect(out.steps).toEqual([0]);
+    });
+
+    test("a fight's own click of the same prayer behind it is left alone, and one it has on when it comes in too", async () => {
+        const fight = { ...trolls, keeps: ['Protect from Missiles'] };
+        const r = await go({ ...fight, clicksAt: [24] });
+        expect(r.sent.map(s => s.what)).toEqual(['Protect from Missiles on', 'Protect from Missiles off', 'task']);
+        expect(r.prayers[MISSILES]).toBe(true);
+        const chase = [...TO_POCKET.slice(-4), ...TO_POCKET.slice(19, 22), ...TO_POCKET.slice(-10)];
+        const back = await go({ ...fight, path: chase, on: [MISSILES] });
+        expect(back.sent).toEqual([]);
+        expect(back.prayers[MISSILES]).toBe(true);
+    });
+
+    test('whoever protects the bot on it, a settle or an escape, prays against the rocks', () => {
+        const [onIt] = trip({ points: 40, path: [{ x: 2860, z: 3604 }] });
+        expect(wayPrayerAt(onIt!)).toBe(MISSILES);
+        expect(wayPrayerAt(trip({ points: 40, path: [{ x: 2872, z: 3584 }] })[0]!)).toBeNull();
+    });
+
+    test('Hitpoints are asked for before it, not on it nor in the pocket', () => {
+        expect(trollShort({ x: 2809, z: 3441 }, 40)).toBe(10);
+        expect(trollShort({ x: 2809, z: 3441 }, 0)).toBe(40);
+        expect(trollShort({ x: 2860, z: 3604 }, 0)).toBe(0);
+        expect(trollShort({ x: 2872, z: 3584 }, 0)).toBe(0);
     });
 });
