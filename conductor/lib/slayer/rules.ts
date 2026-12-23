@@ -1,7 +1,8 @@
 // The Slayer plans' rules: what the plan view says about the task, the supplies and the spot, as plain functions of one
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
-// `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
+// `rested`, `parked:<key>`, `rerolled:<key>`, `skipped:<key>`, `others-fought:<..>`, `forgiven:<key>`, `finished:<..>` and
+// `ardougneFailed`, bumped by the phases that end in them.
 import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
@@ -523,7 +524,23 @@ const losingFight = (v: PlanView) =>
 const fledOnce = (v: PlanView) => v.count('fled') >= v.count('lost');
 const lostKey = (key: string) => `lost:${key}`;
 const parkKey = (key: string) => `parked:${key}`;
+/** Rerolls of the kind that answered a park or the losses. */
 const rerollKey = (key: string) => `rerolled:${key}`;
+/** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since the last reroll made for that or for a park. */
+const lossParked = (s: SlayerSpot, v: PlanView) =>
+    !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
+/** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled for that since. */
+const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+/** Rerolls of the kind made because its task is a slow one. */
+const skippedKey = (key: string) => `skipped:${key}`;
+/** Skips of the kind that no longer count against its next one: a task of another kind was done since (`assignCounts`). */
+const forgivenKey = (key: string) => `forgiven:${key}`;
+/** The skips of a kind that still count against its next one. */
+const skipsMade = (key: string, v: PlanView) => v.count(skippedKey(key)) - v.count(forgivenKey(key));
+/** Slow-task skips a kind gets before it is fought, unless a task of another kind is done in between. */
+const MAX_SKIPS = 2;
+/** A task of another kind than `key` was fought since the last reroll: it is done once a master gives the next one. */
+const othersFoughtKey = (key: string, v: PlanView) => `others-fought:${key}@${v.runs('reroll')}`;
 /**
  * A skip reroll of this kind ended `failed` (not a stop or an interrupt: those leave the reroll to be tried again): the slow-task
  * skip is not tried again for it and the fight goes on instead. Permanent for the run's kind, deliberately: no retry loop.
@@ -1057,20 +1074,30 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const movesOn = (s: SlayerSpot, v: PlanView) =>
         !v.within(s.area) &&
         spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && heldBy(o, v) !== undefined);
+    const skippedKinds = (v: PlanView) =>
+        spec.reroll ? [...new Set(spec.spots.map(s => s.key))].filter(key => skipsMade(key, v) > 0) : [];
+    /**
+     * A master gives a task only when the last one is done. Was that one of another kind, the skips of a kind start again from none: each
+     * task of it Chaeldar draws may be skipped. The kind handed back in place of itself has no other between, and ends in a fight.
+     */
+    const assignCounts = (r: EndedRun, v: PlanView): string[] =>
+        r.status === 'done'
+            ? skippedKinds(v)
+                  .filter(key => v.count(othersFoughtKey(key, v)) > 0)
+                  .flatMap(key => Array<string>(skipsMade(key, v)).fill(forgivenKey(key)))
+            : [];
     const fightCounts = (r: EndedRun, v: PlanView): string[] => {
         const seen = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
         const s = spotOf(v);
         if (key === undefined || !s) return seen;
+        seen.push(...skippedKinds(v).flatMap(k => (k === key ? [] : [othersFoughtKey(k, v)])));
         const bitten = LOW_HP_STEPS.some(step => (r.stepRuns?.[step] ?? 0) > 0);
         if (bitten && FLICKED_COST[s.kind ?? s.key]?.quick?.lost && flickReady(s.attack, v)) seen.push(ATE_LOW);
         if (r.code === 'losing-fight') return [...seen, 'lost', lostKey(key)];
         // Every target of one spot taken, with another spot of the task to go to (`bestSpot` has it already): that one is tried first.
         return r.code === NOTHING_REACHED && rerolls(s) && !movesOn(s, v) ? [...seen, parkKey(key)] : seen;
     };
-    /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
-    const lossParked = (s: SlayerSpot, v: PlanView) =>
-        !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
     /**
      * Other players hold the spot (lib/pace.ts) and a reroll pays better than the kills left at the rate it makes there. Not once a
      * reroll of this assignment has failed: the fight goes on instead, as for a slow task.
@@ -1100,9 +1127,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
-    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled for that since. */
-    const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
-    /** So it is, or other players hold it, seen there or counted from afar. */
+    /** The spot reached nothing, or other players hold it, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) &&
         (unreached(s, v) || crowdedOut(s, v) !== undefined || crowdedAhead(s, v) !== undefined);
@@ -1170,14 +1195,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /**
      * The kind's task is a slow one to fight (lib/slayer/yield.ts), the plan skips them, no reroll of it has failed, and fewer than
-     * two skip rerolls of it were made (one that ends done but hands back the same kind cannot repeat more than a couple of times).
+     * `MAX_SKIPS` were made since a task of another kind was done (one that hands back the same kind cannot repeat for ever).
      */
     const skipVerdictOf = (s: SlayerSpot, v: PlanView) =>
         spec.skipSlow === true &&
         rerolls(s) &&
         v.slayer?.key === s.key &&
         v.count(missedKey(s.key)) === 0 &&
-        v.count(rerollKey(s.key)) < 2 &&
+        skipsMade(s.key, v) < MAX_SKIPS &&
         v.slayer.left > 0
             ? skipVerdict(s.kind ?? s.key, v.slayer.left, {
                   atSpot: v.within(s.area),
@@ -1265,12 +1290,17 @@ export function slayerRules(spec: SlayerPlanSpec) {
         );
     };
     /**
-     * The reroll answers a park, the losses or the slow-task skip, which `rerolled:<key>` is counted against (`parked`, `lossParked`,
-     * `skipVerdictOf`). One made for a crowd alone, or for want of coins or gear, says nothing of the kind and must not loosen those.
+     * What the reroll of the current task answers: a park or the losses (`unreached` and `lossParked` count against `rerolled:<key>`), the
+     * slow-task skip (`skipVerdictOf`, against `skipped:<key>`), or both. Kept apart: skips have no limit over a run, and must not raise
+     * the number of fights that may be lost. One made for a crowd alone, or for want of coins or gear, says nothing of the kind.
      */
-    const rerollSettles = (v: PlanView): boolean => {
+    const rerollCounts = (v: PlanView): string[] => {
         const s = spotOf(v);
-        return s !== undefined && (unreached(s, v) || lossParked(s, v) || slow(s, v));
+        if (!s) return [];
+        return [
+            ...(unreached(s, v) || lossParked(s, v) ? [rerollKey(s.key)] : []),
+            ...(slow(s, v) ? [skippedKey(s.key)] : []),
+        ];
     };
     const missingGear = (v: PlanView): Gear | undefined => {
         const s = spotOf(v);
@@ -1667,8 +1697,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         finishable,
         attackerNear,
         fightCounts,
-        rerollKey,
-        rerollSettles,
+        assignCounts,
+        rerollCounts,
         crowdNoteOf,
         crowdLeft,
         skipNoteOf,

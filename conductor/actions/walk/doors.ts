@@ -5,6 +5,7 @@
 import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { log, type Op, send, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
+import { isAttacked } from '../../lib/interrupts';
 import { TICK_MS } from '../../lib/util';
 import { isInWilderness } from '../../lib/wilderness';
 import type { ActionContext } from '../context';
@@ -35,6 +36,8 @@ const LEG_SLACK = 1.5;
 /** A leg has stopped when the bot has not moved for this many ticks. */
 const STOPPED_TICKS = 2;
 const MIN_LEG_TICKS = 3;
+/** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
+const LANDING_REPEATS = 4;
 
 // The door ops the walker sends: Open, or Unlock (a door whose script lets a bot through unkeyed, or fails "You need a key.").
 const OPEN = /^(open|unlock)$/i;
@@ -79,6 +82,8 @@ export interface Walk {
     tame?: boolean;
     /** The tile the bot was seen on before the one it is on now. */
     before?: Point;
+    /** Where a move of the way has just put the bot, until its first step from there (`offLanding`). */
+    landing?: { at: Point; refused: boolean; repeats: number };
 }
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
@@ -375,6 +380,8 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
     if (!p) return false;
     const at = posOf(p);
     if (adjacent(at, door)) return true;
+    // A leg ended for a new plan would read as this side out of reach.
+    w.landing = undefined;
     const manhattan = (c: Point) => Math.abs(c.x - at.x) + Math.abs(c.z - at.z);
     const sides = [
         { x: door.x, z: door.z - 1 },
@@ -407,13 +414,36 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
 }
 
 /**
+ * What the state after a click says of a bot that a move has put on `w.landing`. The move's script may go on holding it
+ * there (rocks climbed: 3 ticks), and the server drops each click in that time, which only a refusal tells: `again`, up
+ * to LANDING_REPEATS times. A bot with no way of its own is then walked back to whoever hits it (auto-retaliate), and its
+ * first step does not tell whose it is: `moved`, for a new plan from there. Under attack also with no refusal seen: the
+ * client shows none on a tick the bot moves, so a hold of one tick can end in a step back that hides its dropped click.
+ */
+function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'moved' | undefined {
+    const l = w.landing;
+    if (!l || !s.player) return undefined;
+    const refused = (s.opFeedback?.opRejectedCount ?? 0) > rejected;
+    if (chebyshev(posOf(s.player), l.at) > 0) {
+        w.landing = undefined;
+        return l.refused || isAttacked(s) ? 'moved' : undefined;
+    }
+    if (!refused) return undefined;
+    l.refused = true;
+    if (l.repeats >= LANDING_REPEATS || s.dialog.isOpen || s.interface.isOpen) return undefined;
+    l.repeats++;
+    return 'again';
+}
+
+/**
  * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS,
  * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
  * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
  * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
- * A standstill while a carried cast holds the bot is not a stop.
+ * A standstill while a carried cast holds the bot is not a stop, nor one in which a move's script does (offLanding): the
+ * click is sent again, and the leg counts from there. `replan`: the leg ended on the first step off such a landing.
  */
 export function* awaitLeg(
     w: Walk,
@@ -421,8 +451,8 @@ export function* awaitLeg(
     tolerance: number,
     /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
     cut?: (s: BotWorldState) => boolean,
-): Op<{ arrived: boolean; state: BotWorldState }> {
-    const start = w.ctx.state();
+): Op<{ arrived: boolean; state: BotWorldState; replan?: boolean }> {
+    let start = w.ctx.state();
     if (!start.player) return { arrived: false, state: start };
     let last = posOf(start.player);
     const legTicks = Math.max(
@@ -458,9 +488,19 @@ export function* awaitLeg(
             lastMoveTick = s.tick;
             heldTicks++;
         }
+        const landing = offLanding(w, start.opFeedback?.opRejectedCount ?? 0, s);
         // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile:
         // the leg ends the few tiles of `tolerance` later at most.
         if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
+        if (landing === 'moved') return { arrived: false, state: s, replan: true };
+        if (landing === 'again' && !cut?.(s) && !outOfTime(w, s)) {
+            yield* sendWalk(to);
+            w.ctx.carry?.walked();
+            start = s;
+            lastMoveTick = s.tick;
+            heldTicks = 0;
+            continue;
+        }
         const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }

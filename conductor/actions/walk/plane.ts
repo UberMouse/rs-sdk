@@ -162,6 +162,8 @@ export interface WalkOptions {
      * after each door opened and each leg. For a walk whose goal is not a tile (actions/approach.ts).
      */
     done?: (s: BotWorldState) => boolean;
+    /** The walk starts where a move of its way has just put the bot, whose script may still hold it (`Walk.landing`). */
+    landed?: boolean;
     /**
      * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
      * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
@@ -274,6 +276,7 @@ export function* walkOnPlane(
         doorFails: new Map(),
         doorRetries: 0,
         ...(opts.done && { done: opts.done }),
+        ...(opts.landed && { landing: { at: pos, refused: false, repeats: 0 } }),
     };
     const timedOut = (): WalkResult => {
         const p = ctx.state().player;
@@ -306,7 +309,7 @@ export function* walkOnPlane(
     /** The click the bot may still be walking to: a leg is passed short of it. */
     let heading = stillHeading(start);
 
-    for (let i = 0; i < MAX_ROUTES; i++) {
+    routes: for (let i = 0; i < MAX_ROUTES; i++) {
         if (outOfTime(w)) return timedOut();
         if (done()) return { ok: true, message: 'Arrived' };
         let path = route(w, destinationTame, tolerance);
@@ -462,6 +465,11 @@ export function* walkOnPlane(
             // Also after a leg that read as stuck: a state that trails may not show the bot moving yet.
             heading = chebyshev(pos, click) > 0 ? click : undefined;
             if (chebyshev(pos, target) <= tolerance || done()) return { ok: true, message: 'Arrived' };
+            if (leg.status === 'replan') {
+                // The route was not walked to its end.
+                lastPartialEnd = null;
+                continue routes;
+            }
             if (leg.status === 'stuck') {
                 if (++stuckInARow >= STUCK_WAYPOINTS) {
                     yield* tryOpenDoor(w);
@@ -761,7 +769,7 @@ function legStatus(
 }
 
 /**
- * One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), else `progress`.
+ * One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), `replan` (awaitLeg), else `progress`.
  * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES).
  */
 function* walkLeg(
@@ -769,7 +777,7 @@ function* walkLeg(
     wp: Point,
     tolerance: number,
     from: Point,
-): Op<{ status: 'arrived' | 'progress' | 'stuck'; pos: Point }> {
+): Op<{ status: 'arrived' | 'progress' | 'stuck' | 'replan'; pos: Point }> {
     let start = from;
     let noHopTile = false;
     for (;;) {
@@ -785,6 +793,7 @@ function* walkLeg(
         const q = hop.state.player;
         if (!q) return { status: 'stuck', pos: start };
         const at = posOf(q);
+        if (hop.replan) return { status: 'replan', pos: at };
         // Closing on the waypoint is the progress; a hop that got nowhere is the leg stuck.
         // Stuck is measured from where the whole leg began (`from`): a hop that went nowhere ends it.
         if (w.done?.(hop.state) || chebyshev(at, wp) >= chebyshev(start, wp) - 1 || outOfTime(w, hop.state))
@@ -795,6 +804,7 @@ function* walkLeg(
     const moved = yield* awaitLeg(w, wp, tolerance, w.done);
     const p = moved.state.player;
     if (!p) return { status: 'stuck', pos: start };
+    if (moved.replan) return { status: 'replan', pos: posOf(p) };
     // Every leg that did not arrive has stopped (or run out of ticks), so little movement is stuck.
     // Measured from `start`, the tail of the hops: the final send is judged on its own movement.
     return legStatus(posOf(p), wp, tolerance, start);
