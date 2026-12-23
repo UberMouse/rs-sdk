@@ -315,6 +315,7 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
                         onTick(kill!);
                         return s;
                     },
+                    midTick: () => d.midTick(),
                     send: a => d.send(a),
                     scan: r => d.scan(r),
                     log: (m, x) => d.log(m, x),

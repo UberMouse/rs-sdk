@@ -18,11 +18,12 @@ export interface Driver {
      */
     nextTick(): Promise<BotWorldState>;
     /**
-     * Resolves half a tick after the newest state arrived; absent or at once where time does not pass or ticks are
-     * short. What is sent on arrival reaches a server 235 ms away about 45 ms before its next tick, so a state that
-     * comes 50 ms late costs a tick; half a tick later it lands in the middle of one.
+     * Resolves half a tick after the newest state arrived; at once where time does not pass or ticks are short. What is
+     * sent on arrival reaches a server 235 ms away about 45 ms before its next tick, so a state that comes 50 ms late
+     * costs a tick; half a tick later it lands in the middle of one. Not optional: a wrapper that forgot to pass it on
+     * would send every beat unheld without a word.
      */
-    midTick?(): Promise<void>;
+    midTick(): Promise<void>;
     send(action: BotAction): Promise<ActionResult>;
     scan(radius?: number): Promise<NearbyLoc[]>;
     log(msg: string, data?: Record<string, unknown>): void;
@@ -184,7 +185,7 @@ export function interpret<T>(op: Op<T>, opts: InterpretOptions): Promise<Interpr
             case 'send':
                 return driver.send(cmd.action);
             case 'send-all':
-                if (cmd.midTick) await driver.midTick?.();
+                if (cmd.midTick) await driver.midTick();
                 // Each send is issued before any is awaited: they reach the client in this order.
                 return Promise.all(cmd.actions.map(a => driver.send(a)));
             case 'scan':
