@@ -101,7 +101,55 @@ sends a beat as one batch (3c30023e6) and, for fm-wc-99, has the walk fix below 
   (XP 384.8, 331.0).
 - **Not fixable by the bot**: a send 286 ms into the tick has 114 ms to spare, less than such a hold. Over a real line
   the figure to watch is the ping: a beat is on time while the round trip stays under about 330 ms.
-- **Not done**: holding a beat so that it arrives mid-tick. It has no room to gain anything at 215 ms.
+- **Since then** a beat is held so that it arrives mid-tick: next section.
+
+## The public server's line
+
+Measured 2026-12-23. The public server is further away in the tick than the relay above: 235 ms there and back, 75 ms
+from the start of its tick to the last of its output, 70 ms in our own client (three 20 ms polls: read, action queue,
+write). A click sent on arrival of the state gets there about 380 ms into a 400 ms tick, and the ticks' own lateness
+(p95 72 ms) puts many of them in the next one.
+
+- **One late beat costs a cycle or more, not a tick.** Nothing is read on the tick it was due, so the click on the spot
+  from the beat before carries on by itself, starts an ordinary cast, and sets the skill clock 4 or 5 ticks ahead.
+- **The cure is `Driver.midTick`**: a beat goes out half a tick after its state (at most 250 ms) and arrives in the
+  middle of a tick. 8f3030b1b had it, but the engine's own view of the driver dropped the method, so it took effect only
+  with f2a3f3029.
+
+harpoon-99 from one mid-leg save, 600 ticks an arm, one run each, through `conductor/local/line-relay.ts`:
+
+| line | client | half-tick wait | cycles in which the harpoon shows | engine ticks that read two beats |
+| --- | --- | --- | --- | --- |
+| yes | polls | no | 70 of 126 | 69 |
+| yes | answers on arrival (e7bee5496) | no | 106 of 131 | 22 |
+| yes | polls | yes | 120 of 125 | 0 |
+| yes | answers on arrival | yes | 125 of 135 (5 of the 10 missing: the spot moved) | 0 |
+| no | polls | yes | all, about 128 | not measured |
+
+- **The wait is fixed, not measured from the line, and on a shorter line it does harm.** With 125 ms there and back and
+  5 ms of server work a click on arrival lands about 200 ms into the tick; the wait moves it to the edge: the harpoon
+  shows in 89 of 134 cycles with it and 120 of 123 without. It fits the two lines in use, a local engine and this public
+  server. From a machine or to a server with another round trip, measure first; a wait is right when the click on arrival
+  lands in the first or the last quarter of the tick.
+
+Fights and the other methods on the same line, one run an arm, without line / with line:
+
+| what | without | with |
+| --- | --- | --- |
+| prayer flicks, Hill Giants, 900 ticks: hits, damage, prayer points | 101, 0, 0 | 102, 0, 0 |
+| prayer flicks, the three Fight Arena fights: hits, damage, prayer points | 48, 0, 3 | 43, 0, 3 |
+| eats that landed a tick late, Blue dragons | 0 of 12 | 5 of 13; client that answers on arrival 1 of 23 |
+| fight-arena plan, ticks | 758 | 777 |
+| restless-ghost plan (no fight in it), ticks | 638 | 700 |
+| fm-wc-99, chop beats 3 ticks apart | 144 of 144 | 129 of 138 |
+| yew-alch, casts that landed a tick late | 0 of 30 | 6 of 15 |
+| knights, pickpockets paid on the first tick they can be | 80 of 89 | 105 of 171; client that answers on arrival 123 of 138 |
+
+- **Flicks need no wait.** Most of their clicks come a tick late, but off and on leave in one message, so a late flick
+  leaves the prayer on.
+- **What waits for nothing is where the client that answers on arrival helps**: eats and pickpockets. Knights XP a tick is
+  not compared: one run an arm, and the stuns decide it.
+- **A late eat is one more tick under attack.** Nobody died; the lowest Hitpoints of 99 were 72 to 75 with the line, 57 without.
 
 ## A dropped connection
 

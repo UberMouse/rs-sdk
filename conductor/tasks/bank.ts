@@ -4,6 +4,7 @@ import type { BankItem, BotAction, BotWorldState, InventoryItem } from '../../sd
 import { workQueue } from '../actions/held-queue';
 import {
     bankInView,
+    bankShutOff,
     combineDeposits,
     BANK_TRANSFER_WAIT_TICKS,
     deposit,
@@ -775,7 +776,7 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
     return null;
 }
 
-/** The bank to walk to without an `area`: the one already chosen (until a walk to it fails), else the nearest to the bot; undefined (no walk) with a bank in view or no player. Off the surface it is the nearest by the world index's graph, which climbs out by the nearest known stairs, ladder or exit. */
+/** The bank to walk to without an `area`: the one already chosen (until a walk to it fails), else the nearest to the bot; undefined (no walk) with a bank in view and in reach, or no player. Off the surface it is the nearest by the world index's graph, which climbs out by the nearest known stairs, ladder or exit. */
 function chosenSiteOf(ctx: Ctx): BankSite | undefined {
     if (ctx.memory.chosen) return ctx.memory.chosen;
     if (bankInView(ctx.state())) return undefined;
@@ -783,12 +784,18 @@ function chosenSiteOf(ctx: Ctx): BankSite | undefined {
     return p ? nearestBank({ level: p.level, x: p.worldX, z: p.worldZ }, accountOf(ctx.state())) : undefined;
 }
 
-/** Where to bank: the `area` param, else the nearest bank (see `chosenSiteOf`). */
+/**
+ * Where to bank: the `area` param, else the nearest bank (see `chosenSiteOf`). Beside it but shut off from it, by its
+ * wall or a closed door, only the stand tile itself will do.
+ */
 function bankAreaOf(ctx: Ctx): Area | undefined {
     const { area } = ctx.params;
     if (area) return area;
     const site = chosenSiteOf(ctx);
-    return site && bankArea(site);
+    if (!site) return undefined;
+    const near = bankArea(site);
+    const beside = ctx.distanceTo(near.x, near.z) <= near.radius && bankShutOff(ctx.state());
+    return beside ? { ...near, radius: 1 } : near;
 }
 
 export default defineTask({
