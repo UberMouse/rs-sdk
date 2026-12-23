@@ -4,6 +4,7 @@
 import { blown } from '@conductor/plans/entrana-glass-ironman';
 import { bankHp, FOODS, KEBAB, packFish } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
+import type { PlanView } from '@conductor/lib/plan';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
@@ -19,6 +20,7 @@ import { TROUT } from '@conductor/plans/lib/named';
 const CROSSING_FISH = 6;
 /** Not the Trout, which Death Plateau takes. */
 const CROSSING_KINDS = FOODS.filter(f => f !== TROUT && f !== KEBAB);
+const holdsStaff = (v: PlanView) => v.held('Staff of air') > 0 || v.held('Staff of fire') > 0;
 const CROSSING_KEPT: string[] = ['Coins', ...TELEPORT_KIT, ...FOODS];
 /** East of this the mountain has begun: a restart goes on over it. */
 const MOUNTAIN_WEST = 2820;
@@ -53,8 +55,7 @@ export default defineRoute({
                 {
                     name: 'magic-coins',
                     plan: 'knight-coins-magic',
-                    until: v =>
-                        v.level('Magic') >= 66 || v.held('Staff of air') > 0 || owned(v, 'Coins') >= MAGIC_COINS,
+                    until: v => v.level('Magic') >= 66 || holdsStaff(v) || owned(v, 'Coins') >= MAGIC_COINS,
                     maxTicks: 5_000,
                 },
                 {
@@ -71,7 +72,7 @@ export default defineRoute({
                     },
                     until: v =>
                         v.level('Magic') >= 66 ||
-                        v.held('Staff of air') > 0 ||
+                        holdsStaff(v) ||
                         v.x > MOUNTAIN_WEST ||
                         // only once nothing else is held: met halfway through a deposit, it would stop the bank run there
                         (v.state.inventory.every(i => CROSSING_KEPT.includes(i.name)) &&
@@ -83,22 +84,25 @@ export default defineRoute({
                     name: 'to-varrock-east',
                     task: travel,
                     params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
-                    until: v =>
-                        v.level('Magic') >= 66 ||
-                        v.held('Staff of air') > 0 ||
-                        v.within({ x: 3254, z: 3420, radius: 20 }),
+                    until: v => v.level('Magic') >= 66 || holdsStaff(v) || v.within({ x: 3254, z: 3420, radius: 20 }),
                     maxTicks: 1_500,
                 },
             ],
+            // The rare runes and Zaff's shelf are what other players leave; with none to be had the leg is put off to
+            // `magic-to-66` in part 4, before the yews need Magic 66.
+            deadEnds: ['runes-short'],
             // Not from among the giants; a distance, as later legs are underground too.
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
-            maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
+            // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
+            until: v =>
+                (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
+            maxTicks: 10_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
         },
         {
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
-            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1,
+            // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
+            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1 || v.level('Magic') < 66,
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

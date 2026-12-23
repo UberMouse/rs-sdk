@@ -1036,6 +1036,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ...wield(s),
             finisher: s.finisher === true,
             area: s.area,
+            ...(s.prefer && { prefer: s.prefer }),
             maxLevelGap: s.gap ?? 60,
             fightBack: s.fightBack === true || s.ladder?.fightBack === true,
             // A task that ends among respawning monsters is left, not waited out: the phases above that leave all act under attack.

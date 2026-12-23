@@ -168,7 +168,8 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
 }
 
 /**
- * The in-limit target: first the one already attacking the bot (`attackingTarget`), else the nearest free one, or else
+ * The in-limit target: first the one already attacking the bot (`attackingTarget`), else the nearest free one (one in
+ * `prefer` before any other), or else
  * a free matching NPC that is too strong.
  */
 export function pickTarget(state: BotWorldState, p: CombatParams) {
@@ -176,7 +177,10 @@ export function pickTarget(state: BotWorldState, p: CombatParams) {
     const attacker = attackingTarget(state, p);
     if (attacker) return { target: attacker, tooStrong: undefined, limit };
     const candidates = p.onlyAttackers ? [] : state.nearbyNpcs.filter(n => freeTarget(n, p) && inRange(state, p, n));
-    const target = candidates.filter(n => n.combatLevel <= limit).sort((a, b) => a.distance - b.distance)[0];
+    const other = (n: NearbyNpc) => Number(!!p.prefer && !inArea(p.prefer, n));
+    const target = candidates
+        .filter(n => n.combatLevel <= limit)
+        .sort((a, b) => other(a) - other(b) || a.distance - b.distance)[0];
     return { target, tooStrong: candidates.find(n => n.combatLevel > limit), limit };
 }
 

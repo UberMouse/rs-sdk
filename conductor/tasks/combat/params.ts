@@ -14,7 +14,7 @@ import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
 import { WILDERNESS_MAX_WORK_LEVEL, WILDERNESS_MIN_FOOD } from '../../lib/wilderness';
-import { AreaSchema, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
+import { AreaSchema, inArea, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
 import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { COMBAT_SPELL_NAMES } from '../../lib/spells';
@@ -327,6 +327,11 @@ export const Params = z
         area: AreaSchema.describe(
             'Where to fight: the bot never wanders beyond `radius` of this centre, and walks back to it when away.',
         ),
+        prefer: AreaSchema.optional().describe(
+            'A part of `area` whose free targets come before any other, however near (Fire giants away from the wild dogs): ' +
+                'the walk to the area ends there. With no free target in view (other players have them) the bot walks to the ' +
+                'centre of `area` and takes one of the others, so that centre must have all of `area` in view.',
+        ),
         wilderness: z
             .boolean()
             .default(false)
@@ -585,9 +590,9 @@ export const Params = z
                 'A protection prayer (also named in `prayers`) to keep up at no prayer-point cost, with every other prayer of `prayers` ' +
                     `(Ultimate Strength, Incredible Reflexes, ...): all those on are switched off and on again in the same tick every ${FLICK_PERIOD_TICKS} ticks ` +
                     'while the fight and the walking in its area go on, so the drain timer never fires and they are up at every hit. A prayer ' +
-                    'on that is not in `prayers` keeps the timer running. Name at most 2: the protection and Ultimate Strength. The server takes ' +
-                    `5 prayer clicks a tick, so a third prayer comes back a tick late (off one tick in ${FLICK_PERIOD_TICKS}), its clicks push the re-attack a tick late too, and it measured no better; ` +
-                    'name the protection first. Each flick ends by attacking the NPC being fought again in the same tick (a prayer click drops the combat target; not for Magic or with an eat due), or a pending loot take by sending it again. ' +
+                    'on that is not in `prayers` keeps the timer running. The server takes 5 prayer clicks a tick, so a third prayer and ' +
+                    'the re-attack come a tick late: with three on, the flick goes out behind each swing of the bot, between two of them. ' +
+                    'Name the protection first. Each flick ends by attacking the NPC being fought again in the same tick (a prayer click drops the combat target; not for Magic or with an eat due), or a pending loot take by sending it again. ' +
                     'Left alone while a dialog or interface is open.',
             ),
         special: z
@@ -660,6 +665,10 @@ export const Params = z
     .refine(p => p.minLevel === undefined || p.maxLevel === undefined || p.minLevel <= p.maxLevel, {
         message: 'minLevel is above maxLevel',
         path: ['minLevel'],
+    })
+    .refine(p => !p.prefer || inArea(p.area, p.prefer), {
+        message: '`prefer` must have its centre inside `area`',
+        path: ['prefer'],
     })
     .refine(p => p.flick === undefined || p.prayers.some(n => prayerIndex(n) === prayerIndex(p.flick!)), {
         message: '`flick` must also be named in `prayers`',

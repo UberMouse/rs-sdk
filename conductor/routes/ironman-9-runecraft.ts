@@ -2,6 +2,8 @@
 // talisman, then the teleport loop (its Ardougne Teleport is part 4's Plague City) to Runecraft 99 (plans/body-runecraft.ts), whose
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
+import { dkReady } from '@conductor/plans/dk-prep';
+import { inCell } from '@conductor/plans/dusty-key';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import type { PlanView } from '@conductor/lib/plan';
 import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
@@ -71,6 +73,19 @@ export default defineRoute({
                     plan: 'guild-runes-rc',
                     until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
                     maxTicks: 3_000,
+                },
+                // the way to the herbs: a death in Slayer's last tasks takes it, and part 7's leg for it is past
+                {
+                    name: 'herblore-key-kit',
+                    plan: 'dk-prep',
+                    until: v => atWork(v) || owned(v, 'Dusty key') > 0 || dkReady(v),
+                    maxTicks: 1_000,
+                },
+                {
+                    name: 'herblore-key',
+                    plan: 'dusty-key',
+                    until: v => atWork(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
+                    maxTicks: 3_500,
                 },
                 {
                     // the plan asks for a trip's fish, which the block may have eaten

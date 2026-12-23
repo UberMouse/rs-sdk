@@ -102,8 +102,11 @@ const ARDOUGNE_BANK = { x: 2655, z: 3283, radius: 3 };
 const AEMAD = { x: 2614, z: 3293 };
 const HUDO = { x: 2446, z: 3509, level: 1 };
 const FUNCH = { x: 2491, z: 3488, level: 1 };
-/** Herblore XP a Vial of water is brewed into, on average over the herb table: how many the rest of the way takes. */
-const XP_PER_VIAL = 1700;
+/**
+ * Herblore XP a Vial of water is brewed into, on average over the herb table: how many the rest of the way takes. c6fresh1
+ * took 337 for 642,646 XP. A visit for chocolate buys what is short.
+ */
+const XP_PER_VIAL = 1900;
 const VIAL_STOCK = 500;
 const ARDOUGNE_COINS = 5000;
 /** Coins under which no Vials are bought (Aemad's price stops at 15, a Jatix visit costs more). */
