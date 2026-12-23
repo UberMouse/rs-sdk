@@ -367,8 +367,8 @@ const riteDue = all(
         ),
     ),
 );
-/** The quest is done and Razmire's shop open for good: only coins are needed any more. */
-const settled = all(finished(ID), any(razmireHoly, holySerum.some));
+/** Razmire's shop is open for good and the quest done, or given up at its last word: only coins are needed any more. */
+const settled = any(untold, all(finished(ID), any(razmireHoly, holySerum.some)));
 
 /** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again, whatever else the bank holds. */
 const serumLost = all(serumDue, noTarromin);
@@ -388,11 +388,6 @@ const kitDue = all(
     v => v.runs('kit') < 4,
 );
 
-/**
- * Nothing is known of Razmire and the hammer is banked, which no leg does before this one has ended: a run that kept no counts
- * gave up here.
- */
-const gaveUp: Cond = v => v.questDone(ID) && !razmireHoly(v) && !razmireSick(v);
 /** Razmire was found sick for good, by this run or an earlier one, and all he sold is used up: no walk there helps. */
 const stranded = all(
     finished(ID),
@@ -402,10 +397,17 @@ const stranded = all(
     sets.none,
     v => v.count('pool-empty') >= v.count('stocked'),
     v => setsLeft(v) > 0,
-    any(
-        all(razmireSick, noTarromin),
-        all(gaveUp, hammerBanked, tarromin.none, v => !banked(v, 'Tarromin') && !banked(v, GRIMY)),
-    ),
+    razmireSick,
+    noTarromin,
+);
+/** Read as cured for good, he answered no more, and no dose is held to try. */
+const unanswered = all(
+    shopDue,
+    razmireHoly,
+    v => v.lastFailed('razmire-wake'),
+    not(razmireUp),
+    serum.none,
+    holySerum.none,
 );
 const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
@@ -449,7 +451,7 @@ const shelvesEmpty = any(
 );
 /** The ends for a real cause, after which the glass leg finishes Crafting. */
 export const MORTTON_DEAD_ENDS = {
-    'no-serum': any(serumLost, ashesLost, stranded),
+    'no-serum': any(serumLost, ashesLost, stranded, unanswered),
     'no-coins': broke,
     'shelves-empty': shelvesEmpty,
 };
@@ -622,7 +624,7 @@ export default questSteps(ID, {
     steps: [
         // Reads what he answered the talk before it: `counts` sees the state a phase starts from.
         task('stranded', wait, { ticks: 1 }, stranded, {
-            counts: (_, v) => (v.said(RAZMIRE_ILL, 50) ? ['razmire-ill'] : []),
+            counts: (_, v) => (v.said(RAZMIRE_ILL) ? ['razmire-ill'] : []),
         }),
         // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
         task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
@@ -656,15 +658,7 @@ export default questSteps(ID, {
                     obtains: ['Coins', 'Tinderbox'],
                     when: v => c.stage.every(x => x(v)) && kitDue(v),
                     optionalItems: ['Coins', 'Ashes', 'Tarromin', GRIMY, 'Tinderbox', 'Logs'],
-                    counts: (r, v) =>
-                        r.status !== 'done'
-                            ? []
-                            : [
-                                  'herbs-looked',
-                                  ...(gaveUp(v) && (r.inventoryDelta[HAMMER] ?? 0) > 0
-                                      ? ['razmire-ill', 'table-searched']
-                                      : []),
-                              ],
+                    counts: r => (r.status === 'done' ? ['herbs-looked'] : []),
                     onFail: 'continue',
                     maxFails: 4,
                 },
@@ -949,7 +943,11 @@ export default questSteps(ID, {
                 skip: 4,
             })(c)[0]!,
             when: v =>
-                !razmireHoly(v) && (shopDue(v) || (toTell(v) && lastHoly(v))) && !razmireUp(v) && holySerum(v) > 0,
+                // read as cured, and sick after all when asked again: the count was wrong, the dose is his
+                (!razmireHoly(v) || v.lastFailed('razmire-wake')) &&
+                (shopDue(v) || (toTell(v) && lastHoly(v))) &&
+                !razmireUp(v) &&
+                holySerum(v) > 0,
             counts: r => (r.status === 'done' ? ['razmire-cured'] : []),
         })),
         give(
