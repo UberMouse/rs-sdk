@@ -3504,12 +3504,13 @@ describe('the climbing boots are worn on free feet', () => {
     });
 });
 
-describe('the amulet of power is worn on a free neck or over an Amulet of accuracy', () => {
+describe('the amulet of power is worn on a free neck or over a lesser amulet', () => {
     const at = { task: 'Goblins', combat: 120, fish: 10, at: [3000, 3208] as [number, number] };
     const worn = (o: Opts) => paramsOf(chaeldar, view({ ...at, ...o })).wear;
     test('held: worn by the fight, not over a better amulet; kept in the pack by the restock', () => {
         expect(worn({ pack: [AMULET] })).toContain(AMULET);
         expect(worn({ pack: [AMULET], worn: ['Amulet of accuracy'] })).toContain(AMULET);
+        expect(worn({ pack: [AMULET], worn: ['Ghostspeak amulet'] })).toContain(AMULET);
         expect(worn({ pack: [AMULET], worn: ['Amulet of glory'] })).not.toContain(AMULET);
         expect(worn({})).not.toContain(AMULET);
         expect(KEEP).toContain(AMULET);
@@ -3517,6 +3518,7 @@ describe('the amulet of power is worn on a free neck or over an Amulet of accura
     test('banked: the restock takes it out while the neck wants it', () => {
         const bankItems = { [AMULET]: 1 };
         expect(restockItems({ bankItems })).toContain(AMULET);
+        expect(restockItems({ bankItems, worn: ['Ghostspeak amulet'] })).toContain(AMULET);
         expect(restockItems({ bankItems, worn: ['Amulet of glory'] })).not.toContain(AMULET);
     });
 });
