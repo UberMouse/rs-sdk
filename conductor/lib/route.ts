@@ -2003,6 +2003,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             (barred(leg) === null && waitingFor(leg, besides) === null);
         /** The leg took process after process down: tried again when no other can be played, so it holds none up. */
         const last = (leg: Leg) => deps.from === undefined && !!goOn.restocks?.isLast(leg.name, asItIs(leg));
+        const crashes = (leg: Leg) => goOn.restocks?.crashes(leg.name) ?? 0;
         /** Whether the leg can be played but for those it stands in for, which will not come. */
         const instead = (leg: Leg) =>
             playable(leg, new Set(open.filter(l => l.standIn === leg.name || l.name === leg.insteadOf)));
@@ -2019,7 +2020,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // death it takes its turn again, behind those that get back what was lost.
         if (deps.from === undefined && !asAfterDeath(readState())) resume.push(goOn.restocks?.cutOff());
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk. Then only a leg
-        // is left that stands in for one put off, and then one that goes down with its process.
+        // is left that stands in for one put off, and then those that go down with their process, in turns: the fewest times first.
         const next = (): Leg | undefined => {
             if (undo) reopen();
             const back = resume
@@ -2031,7 +2032,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 open.find(leg => !off.has(leg) && playable(leg) && !last(leg)) ??
                 open.find(leg => retryable(leg) && playable(leg)) ??
                 open.find(leg => !off.has(leg) && instead(leg) && !last(leg)) ??
-                open.find(leg => !off.has(leg) && playable(leg))
+                open.filter(leg => !off.has(leg) && instead(leg)).sort((a, b) => crashes(a) - crashes(b))[0]
             );
         };
         const putOff = (leg: Leg, stop: RouteResult['stop'], ran: boolean) => {
