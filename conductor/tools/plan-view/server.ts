@@ -18,8 +18,18 @@ import {
 } from './model';
 import { errMessage } from '../../lib/util';
 import { Observers } from './observer';
+import { SplitsLogs } from './splits-logs';
 import { BOT_NAME, isTestBot, RUN_ID, RunsStore, type SessionOwner, Tail } from './store';
-import { botWorld, FeedProbe, ISOLATION_HEADERS, RS_WORLD_PATH, RsWorldProxy, type WorldInfo } from './world';
+import {
+    botWorld,
+    FeedProbe,
+    ISOLATION_HEADERS,
+    isOwnEngine,
+    LOCAL_ENGINE,
+    RS_WORLD_PATH,
+    RsWorldProxy,
+    type WorldInfo,
+} from './world';
 
 /** How often a live stream reads its logs, and re-lists the bot's runs. */
 const TAIL_MS = 500;
@@ -64,6 +74,8 @@ export interface ServerOptions {
     roots: string[];
     port?: number;
     hostname?: string;
+    /** Host names answered besides loopback ones, for a proxy in front (see hostAllowed). Default none. */
+    allowHosts?: string[];
     /** Connect observers for the bot panel. Default true; tests turn it off. */
     observe?: boolean;
     /** Serves the world panel's rs-world build; the default proxies the published one. */
@@ -97,24 +109,26 @@ export const isLoopback = (host: string) => LOOPBACK.has(host);
 /**
  * Whether a request may be answered: bound to loopback, only when it names a loopback host, so a
  * page that rebinds its own name to 127.0.0.1 can't read the logs through the viewer's browser.
+ * `allowed` names the hosts a proxy in front of it is reached by; each matches exactly, on any port.
  */
-export function hostAllowed(req: Request, boundHost: string): boolean {
+export function hostAllowed(req: Request, boundHost: string, allowed: readonly string[] = []): boolean {
     if (!isLoopback(boundHost)) return true;
-    const host = req.headers.get('host') ?? '';
-    return isLoopback(host.replace(/:\d+$/, ''));
+    const host = (req.headers.get('host') ?? '').replace(/:\d+$/, '');
+    return isLoopback(host) || allowed.includes(host);
 }
 
 export function startServer(opts: ServerOptions): { server: Server; url: string; close(): Promise<void> } {
     const store = new RunsStore(opts.roots);
     const hostname = opts.hostname ?? '127.0.0.1';
-    /** Wraps a route so it answers only requests naming a loopback host (see hostAllowed). */
+    /** Wraps a route so it answers only requests naming a loopback or allowed host (see hostAllowed). */
     const loopback =
         (handler: (req: Request) => Response | Promise<Response>) =>
         (req: Request): Response | Promise<Response> =>
-            hostAllowed(req, hostname) ? handler(req) : json({ error: 'forbidden host' }, 403);
+            hostAllowed(req, hostname, opts.allowHosts) ? handler(req) : json({ error: 'forbidden host' }, 403);
     const observers = opts.observe === false ? null : new Observers(bot => store.botRoot(bot));
     const rsWorld = opts.rsWorld ?? new RsWorldProxy();
     const feeds = opts.feeds ?? new FeedProbe();
+    const splitsLogs = new SplitsLogs();
     let page: Promise<Map<string, Blob>> | null = null;
 
     const bots = (): BotInfo[] => {
@@ -303,7 +317,8 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
 
     /**
      * An item icon, as the bot's engine renders it (`/sprite/item`), served from the page's own
-     * origin: the page is cross-origin isolated, so it can't show the engine's images directly.
+     * origin: the page is cross-origin isolated, so it can't show the engine's images directly. A bot
+     * on a server that isn't ours gets them from the shared local engine.
      */
     const icons = new Map<string, Promise<{ body: ArrayBuffer; type: string } | null>>();
     const fetchIcon = opts.fetchIcon ?? ((url: string) => fetch(url));
@@ -318,6 +333,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
         let origin: string;
         try {
             origin = botWorld(bot, root).webOrigin;
+            if (!isOwnEngine(origin)) origin = LOCAL_ENGINE;
         } catch (e) {
             return json({ error: errMessage(e) }, 404);
         }
@@ -376,6 +392,12 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
             '/api/live': loopback(req => {
                 const bot = botParam(new URL(req.url));
                 return bot ? live(req, bot) : bad('need bot');
+            }),
+            '/api/splits': loopback(async req => {
+                const bot = botParam(new URL(req.url));
+                if (!bot) return bad('need bot');
+                const dir = store.routeDir(bot);
+                return json(dir && (await splitsLogs.read(bot, dir)));
             }),
             '/api/world': loopback(req => {
                 const bot = botParam(new URL(req.url));

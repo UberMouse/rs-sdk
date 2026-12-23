@@ -1112,6 +1112,10 @@ describe('shop: purchases sent together', () => {
         expect((await emptyFirst(0)).result.status).toBe('done');
     });
 
+    test('a line nobody restocks is no shelf to wait for', async () => {
+        expect((await emptyFirst(0)).result.diagnostics).toBeUndefined();
+    });
+
     test('a line that fails for its price still ends the visit', async () => {
         const r = await simulate(shop, {
             params: {
@@ -1374,6 +1378,25 @@ describe('shop: a sold-out line comes back', () => {
         expect(r.result.status).toBe('done');
         expect(r.driver.state().tick).toBeLessThan(100);
         expect(r.driver.state().shop.isOpen).toBe(false);
+    });
+
+    test('what stayed sold out is told with the shop and the time one takes, and nothing once it came', async () => {
+        const soldOut = [{ shop: 'Bob', item: PICK.name, short: 1, each: expect.any(Number) }];
+        const count = async (minCount?: number) => {
+            const r = await simulate(shop, {
+                params: {
+                    npc: 'Bob',
+                    buy: [{ item: PICK.name, count: 1, ...(minCount !== undefined && { minCount }) }],
+                    patience: 0,
+                },
+                timeline: bob.series(100),
+                react: restocking(() => 0),
+            });
+            return r.result;
+        };
+        expect(await count()).toMatchObject({ status: 'failed', diagnostics: { soldOut } });
+        expect(await count(0)).toMatchObject({ status: 'done', diagnostics: { soldOut } });
+        expect((await run(t => (t >= 90 ? 1 : 0))).result.diagnostics).toBeUndefined();
     });
 
     test('a guard that cuts the wait leaves it on, with what is left of the patience', async () => {

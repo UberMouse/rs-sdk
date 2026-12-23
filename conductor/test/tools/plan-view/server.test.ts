@@ -212,6 +212,18 @@ describe('Tail', () => {
     });
 });
 
+const answers = (host: string, allowed: string[]) =>
+    hostAllowed(new Request('http://127.0.0.1/', { headers: { host } }), '127.0.0.1', allowed);
+
+test('hostAllowed answers a proxy by the host names it was given, exactly, and by none unless given', () => {
+    const allowed = ['box.tail.example'];
+    for (const host of ['box.tail.example', 'box.tail.example:8443', 'localhost:7790'])
+        expect(answers(host, allowed)).toBe(true);
+    for (const host of ['evil.example', 'tail.example', 'a.box.tail.example', 'box.tail.example.evil.example', ''])
+        expect(answers(host, allowed)).toBe(false);
+    expect(answers('box.tail.example', [])).toBe(false);
+});
+
 describe('server', () => {
     let srv: ReturnType<typeof startServer>;
     const iconFetches: string[] = [];
@@ -291,6 +303,9 @@ describe('server', () => {
         expect(w.message).toContain('WORLD_FEED=true');
         await get('/api/world?bot=nobody', 404);
         await get('/api/world', 400);
+        // it has played no leg of the route
+        expect(await get<unknown>('/api/splits?bot=conductor2')).toBeNull();
+        await get('/api/splits', 400);
         const rw = await fetch(new URL('/rs-world/', srv.url));
         expect(await rw.text()).toBe('<html>rs-world</html>');
         expect(rw.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
@@ -316,6 +331,14 @@ describe('server', () => {
         await get('/api/item-icon?bot=conductor2&id=-1', 400);
         await get('/api/item-icon?bot=conductor2&id=1&count=0', 400);
         await get('/api/item-icon?bot=nobody&id=1', 404);
+        // A bot on a server that isn't ours: the icon is the local engine's, that server is not asked.
+        writeFileSync(
+            join(root, 'bots/conductor2/bot.env'),
+            'BOT_USERNAME=conductor2\nPASSWORD=pw\nSERVER=rs.example\n',
+        );
+        await fetch(new URL('/api/item-icon?bot=conductor2&id=1351', srv.url));
+        expect(iconFetches.at(-1)).toBe('http://localhost:8888/sprite/item/1351.png');
+        expect(iconFetches.some(u => u.includes('rs.example'))).toBe(false);
     });
 
     test('the live stream follows the newest plan, then its events and its open phase', async () => {
