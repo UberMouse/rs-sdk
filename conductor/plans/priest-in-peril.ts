@@ -8,7 +8,7 @@
 //     the dog is fought only once the knock has said stage 2. It counts as dead on any of: the fight's kill, only while
 //     that fight was the last phase run; its refusal ("helpless dog") in the messages, or the knock's stage 3 page,
 //     whatever ran since. A rerun knocks again, so none of this needs to outlive the client.
-//     The shop is a waypoint that tells Roald's second talk (stage 3 -> 4) apart from the first at the same palace.
+//   * Roald's second talk (stage 3 -> 4) is known by the talk done in this run, or by the journal.
 //   * Golden key + plain Bucket on level 2 = the cell door talk is done (stage 5); on level 0 it is not yet.
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
@@ -27,6 +27,7 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     down,
     drop,
     fight,
@@ -145,6 +146,18 @@ const stage3 = all(started(ID), pot.some, plain.some, noKeys, not(cellOpen), noW
 // On the top floor with the Pot and the Bucket, no key or water yet.
 const cellFloor = all(pot.some, plain.some, floor(2), noKeys, noWater);
 
+// Roald has heard of the dog: only from then on is the temple open, where the monks are.
+const told = any(did('roald-dog').some, says(/When I told Roald/));
+/** Drezel, freed, is on his way down: only from then on does the dungeon's second gate open. */
+const freed = any(did('cell-7').some, says(/head downstairs to the monument/));
+/** A fight is next and a lost one ate the food, without which the fight is refused. */
+const unfed = all(
+    any(all(early, agreed, not(dogDead)), all(stage3, told)),
+    v => FOOD.every(f => v.inv(f) === 0),
+    did('refit').none,
+    ran('refit').lt(3),
+);
+
 const roald = who(/King Roald/, [3222, 3476, 2]);
 const drezelDungeon = who('Drezel', { ...at(3438, 9895, 3), met: MET8 });
 const drezelCell = who('Drezel', { ...at(3417, 3490, 1, 2), met: MET6 });
@@ -179,8 +192,10 @@ export default questSteps(ID, {
                 ['Coins', 300],
                 [PLAIN_FOOD, 10],
             ],
-            [surface0, any(packLost, all(late, noPickaxe))],
+            any(all(surface0, any(packLost, all(late, noPickaxe))), all(unfed, not(insideTemple))),
         ),
+        // the bank task takes no walk tokens: out of the temple with a travel that has them
+        go('leave-temple', { x: 3405, z: 3489 }, [unfed, insideTemple], { tol: 2, p: { met: MET } }),
         buy('pot-again', 'Shop keeper', { x: 3218, z: 3413 }, one('Pot'), [packLost, surface0]),
         buy(
             'pickaxe-again',
@@ -262,8 +277,9 @@ export default questSteps(ID, {
         go('enter-temple', { x: 3413, z: 3488 }, [needTop, floor(0), not(insideTemple)], { tol: 2, p: { met: MET5 } }),
         stage(
             cellFloor,
-            drop('drop-marker', ['Pot', 'Bucket'], posX.ge(3416)),
-            talk('cell-7', drezelCell, posX.le(3415)),
+            // not on the place: a failed talk ends in the cell too, and without the Pot the plan goes down to a locked gate
+            drop('drop-marker', ['Pot', 'Bucket'], freed),
+            talk('cell-7', drezelCell, not(freed)),
         ),
         useEach('pour', [{ id: BLESSED }], 'Coffin', { ...at(3414, 3487, 1, 2), met: MET6 }, blessed.some),
         talk('bless', drezelCell, [murky.some, noKeys]),
@@ -290,7 +306,7 @@ export default questSteps(ID, {
         stage(
             stage3,
             // --- stage 4: the level 30 monk drops the Golden key ---
-            fight('monks', 'Monk of Zamorak', [3413, 3488, 6], any(posZ.ge(3459), posX.ge(3400)), {
+            fight('monks', 'Monk of Zamorak', [3413, 3488, 6], told, {
                 p: {
                     level: 30,
                     skill: 'Strength',
@@ -303,12 +319,12 @@ export default questSteps(ID, {
                 once: true,
             }),
             // --- stages 3-4: Roald again, from the shop (the bucket is bought first) ---
-            talk('roald-dog', roald, [posZ.ge(3446), posZ.le(3458), posX.lt(3400)]),
             // The walk north from the shop sticks in Varrock's western square; go round by the east side.
             go('to-palace', { x: 3216, z: 3452 }, [posZ.lt(3446), posX.lt(3400)], {
                 tol: 2,
                 p: { waypoints: [{ x: 3236, z: 3437 }] },
             }),
+            talk('roald-dog', roald),
         ),
         stage(
             early,
