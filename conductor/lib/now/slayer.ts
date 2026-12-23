@@ -56,13 +56,8 @@ export function taskNow(input: NowInput): TaskNow {
         } else if (e.type === 'select') {
             selectAt = i;
             if (!task) return;
-            for (const read of Object.values(obj(e.reads) ?? {})) {
-                const seenTask = taskOf(obj(read)?.slayer);
-                if (!seenTask || seenTask.key !== task.key || seenTask.xp !== task.xp) continue;
-                // every rise up to this choice
-                gains = seenTask.gains ?? [];
-                break;
-            }
+            // every rise up to this choice
+            gains = gainsRead(e, task) ?? gains;
         } else if (e.type === 'phase-end') {
             const said = ASSIGNED.exec(str(e.reason) ?? '');
             if (said && task) by = said[1]!;
@@ -108,14 +103,16 @@ export interface TaskTrips {
     other: number;
     /** Walks to the bank after the first fight. */
     foodTrips: number;
+    /** The event that ended the last of them, an index into the plan log; -1 before the first. */
+    lastTrip: number;
 }
 
 export function tripsOf({ events, walked }: Pick<NowInput, 'events' | 'walked'>, saidAt: number): TaskTrips {
-    const out: TaskTrips = { fighting: 0, other: 0, foodTrips: 0 };
+    const out: TaskTrips = { fighting: 0, other: 0, foodTrips: 0, lastTrip: -1 };
     // The task is said within a phase, whose ticks before that are not its.
     let since = num(events[saidAt]?.tick);
-    for (const e of events.slice(saidAt + 1)) {
-        if (e.type !== 'phase-end') continue;
+    for (const [i, e] of events.entries()) {
+        if (i <= saidAt || e.type !== 'phase-end') continue;
         const all = num(e.ticks) ?? 0;
         const ticks = since === null ? all : Math.min(all, Math.max(0, (num(e.tick) ?? since) - since));
         since = null;
@@ -124,9 +121,29 @@ export function tripsOf({ events, walked }: Pick<NowInput, 'events' | 'walked'>,
         const walk = FIGHTS.has(phase) ? Math.min(ticks, walked[String(e.runId)] ?? 0) : ticks;
         out.fighting += ticks - walk;
         out.other += walk;
-        if (phase === 'restock' && out.fighting > 0) out.foodTrips++;
+        if (phase === 'restock' && out.fighting > 0) {
+            out.foodTrips++;
+            out.lastTrip = i;
+        }
     }
     return out;
+}
+/** The rises a choice of the plan read for the task; null where it did not read it. */
+function gainsRead(select: NowEvent, task: SlayerTask): number[] | null {
+    for (const read of Object.values(obj(select.reads) ?? {})) {
+        const seen = taskOf(obj(read)?.slayer);
+        if (seen && seen.key === task.key && seen.xp === task.xp) return seen.gains ?? [];
+    }
+    return null;
+}
+/** The kills of the loads eaten up: those before the last food trip was over. The load it fights on now is not. */
+function killsByTrip(events: readonly NowEvent[], task: SlayerTask, lastTrip: number): number | null {
+    if (lastTrip < 0) return null;
+    for (const e of events.slice(0, lastTrip).toReversed()) {
+        const gains = e.type === 'select' ? gainsRead(e, task) : null;
+        if (gains) return killsSince({ ...task, gains }, killXp(task.key) ?? Infinity);
+    }
+    return null;
 }
 /** A task that spends less of its time in fights is held up by its trips. */
 const FIGHTING_SHARE = 0.5;
@@ -206,20 +223,32 @@ function spotOf(input: NowInput, key: string): SlayerSpotAbout | null {
     return spots.find(s => s.x === area?.x && s.z === area?.z) ?? (spots.length === 1 ? spots[0]! : null);
 }
 
+/** The kinds the plan keeps more food at below a combat level (rules.ts `baseFood`), which no log says. */
+const BY_COMBAT_LEVEL = new Set(['hill giants']);
+/**
+ * The food a fight is left at, as rules.ts `leaveFood` works it out; null where it hangs on something the page can't know. It hangs on
+ * the prayer flicked, which only a running fight tells, and for a hurt bot on a dangerous way still to walk. (A poisoned bot keeps up
+ * to 4; no log says so.)
+ */
+function foodFloor({ phase }: NowInput, seen: Seen, spot: SlayerSpotAbout): number | null {
+    if (BY_COMBAT_LEVEL.has(spot.key)) return null;
+    const there = Math.max(Math.abs(seen.x - spot.x), Math.abs(seen.z - spot.z)) <= spot.radius;
+    const fighting = there && phase !== null && FIGHTS.has(phase.name);
+    if (!fighting) return spot.reserve && !spot.way ? spot.food : null;
+    const flicked = typeof phase.params.flick === 'string';
+    const spared = flicked && !spot.reserve && !spot.ladder && seen.hp >= HALE_HP_SHARE * seen.maxHp;
+    const least = fightFood(spot.food, { reserve: spot.reserve, flicked });
+    if (spared) return Math.min(least, HALE_FOOD);
+    return spot.way === 'ahead' ? null : least;
+}
+
 function foodFacts(input: NowInput, spot: SlayerSpotAbout | null): { facts: NowFact[]; next: string | null } {
-    const { seen, phase } = input;
+    const { seen } = input;
     if (!seen || !input.foods.length) return { facts: [], next: null };
     const left = input.foods.reduce((n, name) => n + (seen.pack[name] ?? 0), 0);
     const facts: NowFact[] = [{ label: 'Food left', value: count(left) }];
-    // The floor hangs on the prayer flicked, which only a running fight tells, and on the way there a dangerous one adds to it
-    // (rules.ts `minFood`): known at the spot, and where the whole reserve is kept. (A poisoned bot keeps up to 4; no log says so.)
-    const there = spot !== null && Math.max(Math.abs(seen.x - spot.x), Math.abs(seen.z - spot.z)) <= spot.radius;
-    const known = spot && (spot.reserve || (there && phase && FIGHTS.has(phase.name)));
-    if (!known) return { facts: [...facts, { label: 'Goes for more', value: '—' }], next: null };
-    const flicked = typeof phase?.params.flick === 'string';
-    const hale = seen.hp >= HALE_HP_SHARE * seen.maxHp;
-    const least = fightFood(spot.food, { reserve: spot.reserve, flicked });
-    const floor = flicked && !spot.reserve && !spot.ladder && hale ? Math.min(least, HALE_FOOD) : least;
+    const floor = spot && foodFloor(input, seen, spot);
+    if (floor === null) return { facts: [...facts, { label: 'Goes for more', value: '—' }], next: null };
     facts.push({ label: 'Goes for more', value: `under ${floor}` });
     return { facts, next: `Goes for food with fewer than ${floor} left` };
 }
@@ -260,12 +289,13 @@ export function slayerNow(input: NowInput, basics: Now): Now {
         value: share === null ? '—' : `${Math.round(100 * share)}%`,
         ...(idle && { tone: 'bad' as const }),
     });
+    const byTrip = t.kills === null ? null : killsByTrip(input.events, task, trips.lastTrip);
     // Always both tiles, so the ones after them keep their place.
     facts.push(
         { label: 'Food trips', value: String(trips.foodTrips) },
         {
             label: 'Kills a trip',
-            value: trips.foodTrips > 0 && t.kills !== null ? rate(t.kills / trips.foodTrips) : '—',
+            value: byTrip === null ? '—' : rate(byTrip / trips.foodTrips),
         },
     );
     if (level !== undefined) facts.push({ label: 'Slayer level', value: `${level} of 99` });

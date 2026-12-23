@@ -324,7 +324,7 @@ function render() {
     const follower = $<HTMLButtonElement>('follow');
     follower.setAttribute('aria-pressed', String(follow));
     $('conn').textContent = connected ? '' : 'reconnecting…';
-    renderNow(viewing !== null && viewing === live);
+    renderNow(viewing !== null && viewing === live ? viewing.run.runId : null, connected);
     renderSessions();
     renderMain();
     renderBot();

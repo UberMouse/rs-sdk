@@ -1,6 +1,6 @@
 // The "right now" panel's side of the disk: gathers what a run has written (its plan log, the phase's log and recording, the leg's
 // goal, the supervisor's waits) into what lib/now describes. Read-only.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { FOODS } from '../../lib/food';
@@ -19,6 +19,7 @@ import {
 } from '../../lib/now/now';
 import { PLAN_LOG } from '../../lib/run-logs';
 import { BASE_TICK_MS } from '../../lib/tick-rate';
+import { errMessage } from '../../lib/util';
 import { AREAS } from '../../../wiki/world/areas';
 import { areaResolver } from '../../../wiki/world/area-resolve';
 import { openRun, type Run } from './model';
@@ -28,13 +29,19 @@ import type { SplitsLogs } from './splits-logs';
 import { Tail } from './store';
 
 export interface NowReply {
+    /** Seconds since the run was last heard of, where that is too long for "right now"; else null. */
+    quiet: number | null;
     /** playing: by the logs. waiting: logged out until `now.nextAt`. stopped: nothing plays it. */
-    state: 'playing' | 'waiting' | 'stopped';
+    state: 'playing' | 'waiting' | 'stopped' | 'unread';
     now: Now;
 }
 
 /** How often the leg's ticks are counted: that reads every plan log. */
 const LEG_TICKS_MS = 5000;
+/** How long what could not be read is left alone: each try is a process of its own. */
+const RETRY_MS = 60_000;
+/** A run that plays and has written nothing for so long is not shown as what happens now. */
+const QUIET_MS = 15_000;
 /** The plan logs before this one that are looked through for the Slayer task's size. */
 const LOOK_BACK = 40;
 
@@ -49,14 +56,19 @@ export function placeAt(x: number, z: number): string | null {
 const recordOf = (x: unknown): Record<string, number> | null => obj(x) as Record<string, number> | null;
 
 /** Reads what a leg says of itself, in a process of its own (plan-about.ts). */
-export type ReadAbout = (root: string, leg: string, file: string, reads: unknown) => Promise<PlanAbout | null>;
+export type ReadAbout = (root: string, leg: string, file: string, reads: unknown) => Promise<PlanAbout>;
 export const readAbout: ReadAbout = async (root, leg, file, reads) => {
     const proc = Bun.spawn(
         ['bun', join(import.meta.dir, 'plan-about.ts'), root, leg, file, JSON.stringify(reads ?? {})],
-        { cwd: root, stdout: 'pipe', stderr: 'ignore', timeout: 60_000 },
+        { cwd: root, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 },
     );
-    const out = await new Response(proc.stdout).text();
-    return (await proc.exited) === 0 ? (JSON.parse(out) as PlanAbout) : null;
+    const [out, err, code] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+    ]);
+    if (code !== 0) throw new Error(err.trim().split('\n').at(-1) || `plan-about.ts ended with ${code}`);
+    return JSON.parse(out) as PlanAbout;
 };
 
 interface Following {
@@ -64,6 +76,8 @@ interface Following {
     tail: Tail;
     events: NowEvent[];
     phase: { runId: string; tail: Tail; events: NowEvent[]; recording: Recording } | null;
+    /** The phase's before that: its end is written as it closes, and it stands until the new one has a state. */
+    before: { runId: string; recording: Recording } | null;
     taskBefore: TaskBefore | null;
     /** NowInput.walked: of the finished fights, each worked out once. */
     walked: Record<string, number>;
@@ -96,6 +110,24 @@ export function shelfWait(text: string): { till: number; leg: string; what: stri
     return { till: Date.parse(m[1]!) + Number(m[2]) * 60_000, leg: m[3]!, what: m[4]!, tries: m[5] ?? '' };
 }
 
+/** What the panel says of a run that could not be read even once. */
+const UNREAD: NowReply = {
+    state: 'unread',
+    quiet: null,
+    now: {
+        title: 'No word of the bot',
+        kind: '',
+        doing: "The page can't read this run just now. It keeps trying.",
+        count: null,
+        pace: null,
+        facts: [],
+        next: null,
+        nextAt: null,
+        ends: null,
+        alarms: [],
+    },
+};
+
 /** What the panel shows while the bot is logged out for a shelf. */
 export function waitingNow(w: NonNullable<ReturnType<typeof shelfWait>>): Now {
     return {
@@ -120,7 +152,11 @@ export function waitingNow(w: NonNullable<ReturnType<typeof shelfWait>>): Now {
 export class NowReader {
     private following: Following | null = null;
     private seen: { of: string; seen: Seen } | null = null;
-    private abouts = new Map<string, PlanAbout | null>();
+    /** Of the run read last; `failedAt` when it could not be read. */
+    private aboutRead: { key: string; about: PlanAbout | null; failedAt: number | null } | null = null;
+    /** The last reply that could be worked out, and the newest writing of the run it is of. */
+    private last: { runId: string; reply: NowReply; heardAt: number } | null = null;
+    private lastError = '';
     private legTicks: { at: number; leg: string; value: NowInput['legTicks'] } | null = null;
 
     constructor(
@@ -129,13 +165,42 @@ export class NowReader {
         private readonly questSteps: Readonly<Record<string, readonly string[]>> = QUEST_STEPS,
     ) {}
 
+    /** Never rejects: a run that can't be read just now is shown as last seen, and says since when. */
     async read(run: Run, dir: string, now = Date.now()): Promise<NowReply> {
+        try {
+            const reply = await this.reply(run, dir, now);
+            this.lastError = '';
+            const heardAt = this.heardAt(run, dir);
+            this.last = { runId: run.runId, reply, heardAt };
+            const quiet = reply.state === 'playing' && now - heardAt >= QUIET_MS;
+            return quiet ? { ...reply, quiet: Math.floor((now - heardAt) / 1000) } : reply;
+        } catch (e) {
+            const msg = errMessage(e);
+            if (msg !== this.lastError) console.error(`plan-view: right now, ${run.runId}: ${msg}`);
+            this.lastError = msg;
+            if (this.last?.runId !== run.runId) return UNREAD;
+            return { ...this.last.reply, quiet: Math.max(0, Math.floor((now - this.last.heardAt) / 1000)) };
+        }
+    }
+
+    private async reply(run: Run, dir: string, now: number): Promise<NowReply> {
         const wait = run.state === 'running' ? null : await this.wait(dir);
-        if (wait && wait.till > now - 60_000) return { state: 'waiting', now: waitingNow(wait) };
+        if (wait && wait.till > now - 60_000) return { state: 'waiting', quiet: null, now: waitingNow(wait) };
         const input = await this.input(run, dir, now);
         const said = describeNow(input);
-        if (run.state === 'running') return { state: 'playing', now: said };
-        return { state: 'stopped', now: { ...said, doing: 'Nothing plays the bot now', next: null, nextAt: null } };
+        if (run.state === 'running') return { state: 'playing', quiet: null, now: said };
+        const stopped = { ...said, doing: 'Nothing plays the bot now', next: null, nextAt: null };
+        return { state: 'stopped', quiet: null, now: stopped };
+    }
+
+    /** The newest writing of the run: a recording grows every few seconds while the bot is in the world. */
+    private heardAt(run: Run, dir: string): number {
+        const ids = [this.following?.phase?.runId, this.following?.before?.runId].filter(id => id !== undefined);
+        const files = [`${run.runId}.ndjson`, ...ids.map(id => `${id}.ticks.ndjson.gz`)];
+        return Math.max(
+            run.startedAt,
+            ...files.map(f => statSync(join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0),
+        );
     }
 
     private async wait(dir: string): Promise<ReturnType<typeof shelfWait>> {
@@ -150,6 +215,7 @@ export class NowReader {
                 tail: new Tail(join(dir, `${run.runId}.ndjson`)),
                 events: [],
                 phase: null,
+                before: null,
                 taskBefore: run.kind === 'plan' ? taskBefore(dir, run.runId) : null,
                 walked: {},
                 open: null,
@@ -158,17 +224,25 @@ export class NowReader {
         f.events.push(...f.tail.read());
         // Of a plan the open phase, or the last one until the next has its log; a task run is its own.
         const runId = run.kind === 'task' ? run.runId : ((openRun(run) ?? run.runs.at(-1))?.runId ?? null);
-        if (runId && f.phase?.runId !== runId)
+        if (runId && f.phase?.runId !== runId) {
+            f.before = f.phase;
             f.phase = {
                 runId,
                 tail: new Tail(join(dir, `${runId}.ndjson`)),
                 events: [],
                 recording: new Recording(join(dir, `${runId}.ticks.ndjson.gz`)),
             };
+        }
         if (f.phase) {
             f.phase.events.push(...f.phase.tail.read());
             const seen = f.phase.recording.read();
-            if (seen) this.seen = { of: f.phase.runId, seen };
+            if (seen) {
+                this.seen = { of: f.phase.runId, seen };
+                f.before = null;
+            } else if (f.before) {
+                const last = f.before.recording.read();
+                if (last) this.seen = { of: f.before.runId, seen: last };
+            }
         }
         return f;
     }
@@ -205,7 +279,9 @@ export class NowReader {
             seenOf: this.seen?.of ?? null,
             bank: recordOf(f.events.findLast(e => e.type === 'select' && obj(e.bank))?.bank),
             foods: FOODS,
-            about: selected ? this.aboutOf(dir, leg ?? '', str(source?.file) ?? '', selected.planReads) : null,
+            about: selected
+                ? this.aboutOf(run.runId, dir, leg ?? '', str(source?.file) ?? '', selected.planReads, now)
+                : null,
             taskBefore: f.taskBefore,
             legTicks: leg ? await this.ticksOf(run.bot, dir, leg.split('/')[0]!, now) : null,
             questSteps: this.questSteps[run.name] ?? null,
@@ -229,19 +305,35 @@ export class NowReader {
         f.walked[open.runId] = walkedTicks(open.events, tickMs, now);
     }
 
-    /** What the leg says of itself; null until the process that reads it has answered. */
-    private aboutOf(dir: string, leg: string, file: string, reads: unknown): PlanAbout | null {
-        const key = `${leg} ${file}`;
-        const hit = this.abouts.get(key);
-        if (hit !== undefined) return hit;
-        this.abouts.set(key, null);
+    /**
+     * What the leg says of itself; null until the process that reads it has answered. Read again for every run, as a restarted bot may
+     * play changed code, and a while after it could not be read.
+     */
+    private aboutOf(
+        runId: string,
+        dir: string,
+        leg: string,
+        file: string,
+        reads: unknown,
+        now: number,
+    ): PlanAbout | null {
+        const key = `${runId} ${leg} ${file}`;
+        const hit = this.aboutRead;
+        if (hit?.key === key && (hit.failedAt === null || now - hit.failedAt < RETRY_MS)) return hit.about;
+        const entry: NonNullable<typeof hit> = { key, about: null, failedAt: null };
+        this.aboutRead = entry;
         const own = /\/conductor\/runs\/[^/]+$/.test(dir) ? join(dir, '../../..') : REPO_ROOT;
         // a copy of a run kept elsewhere is of no checkout, or its checkout is gone: this one's plan of that name
         const root = existsSync(join(own, 'conductor/routes/ironman.ts')) ? own : REPO_ROOT;
         const plan = !file || file.startsWith(join(root, '/')) ? file : join(root, 'conductor/plans', basename(file));
         this.about(root, leg, plan, reads).then(
-            about => this.abouts.set(key, about),
-            (e: unknown) => console.error(`plan-view: what ${leg || basename(file)} is for: ${String(e)}`),
+            about => {
+                entry.about = about;
+            },
+            (e: unknown) => {
+                entry.failedAt = now;
+                console.error(`plan-view: what ${leg || basename(file)} is for: ${errMessage(e)}`);
+            },
         );
         return null;
     }
@@ -249,10 +341,18 @@ export class NowReader {
     private async ticksOf(bot: string, dir: string, leg: string, now: number): Promise<NowInput['legTicks']> {
         const hit = this.legTicks;
         if (hit && hit.leg === leg && now - hit.at < LEG_TICKS_MS) return hit.value;
-        const reply = await this.splitsLogs.read(bot, dir, now);
-        const row = (reply && splits(reply))?.parts.flatMap(p => p.rows).find(r => r.leg === leg);
-        const value = row ? { ticks: row.ticks, best: row.best } : null;
-        this.legTicks = { at: now, leg, value };
+        let value: NowInput['legTicks'] = null;
+        let at = now;
+        try {
+            const reply = await this.splitsLogs.read(bot, dir, now);
+            const row = (reply && splits(reply))?.parts.flatMap(p => p.rows).find(r => r.leg === leg);
+            if (row) value = { ticks: row.ticks, best: row.best };
+        } catch (e) {
+            // The panel does without them until they are asked for again.
+            at = now + RETRY_MS - LEG_TICKS_MS;
+            console.error(`plan-view: the ticks of ${leg}: ${errMessage(e)}`);
+        }
+        this.legTicks = { at, leg, value };
         return value;
     }
 }

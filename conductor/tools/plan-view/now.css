@@ -45,7 +45,9 @@
     color: var(--run);
 }
 .now-state.waiting,
-.now-state.stopped {
+.now-state.stopped,
+.now-state.unread,
+.now-state.quiet {
     color: var(--bad);
 }
 .now-title {

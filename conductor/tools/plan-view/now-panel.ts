@@ -80,14 +80,13 @@ function paceBox(p: NowPace | null): HTMLElement {
     );
 }
 
-function draw(now: Now, state: LiveEvents['now']['state'], at: number): HTMLElement[] {
+function draw(now: Now, [style, label]: [string, string], at: number): HTMLElement[] {
     const next = now.next && (now.nextAt === null ? now.next : `${now.next} ${countdown(now.nextAt - at)}`);
-    const label = { playing: 'Right now', waiting: 'Waiting', stopped: 'Stopped' }[state];
     return [
         el(
             'div',
             'now-what',
-            el('div', 'now-kind', el('span', `now-state ${state}`, label), el('span', '', now.kind)),
+            el('div', 'now-kind', el('span', `now-state ${style}`, label), el('span', '', now.kind)),
             el('div', 'now-title', now.title),
             el('div', 'now-doing', now.doing),
         ),
@@ -103,13 +102,34 @@ function draw(now: Now, state: LiveEvents['now']['state'], at: number): HTMLElem
     ];
 }
 
-/** Draws the panel again if anything it says has changed; `live`: the page shows the run it is about. */
-export function renderNow(live: boolean): void {
+type State = LiveEvents['now']['state'];
+const LABELS: Readonly<Record<State, string>> = {
+    playing: 'Right now',
+    waiting: 'Waiting',
+    stopped: 'Stopped',
+    unread: 'Unknown',
+};
+/** The word over the title and its style: "Right now" only for what is. */
+export function labelOf(
+    reply: Pick<LiveEvents['now'], 'state' | 'quiet'>,
+    connected: boolean,
+): [style: string, words: string] {
+    if (!connected) return ['quiet', 'Connection lost'];
+    if (reply.quiet === null) return [reply.state, LABELS[reply.state]];
+    const ago = reply.quiet < 100 ? `${reply.quiet} s` : `${Math.round(reply.quiet / 60)} min`;
+    return ['quiet', `Last seen ${ago} ago`];
+}
+/** Whether what was said is of the live run the page shows; `runId` is null while it shows a past one. */
+export const isOf = (reply: Pick<LiveEvents['now'], 'runId'> | null, runId: string | null): boolean =>
+    runId !== null && reply?.runId === runId;
+
+/** Draws the panel again if anything it says has changed. */
+export function renderNow(runId: string | null, connected: boolean): void {
     const panel = document.getElementById('now')!;
-    panel.hidden = !live || !said;
+    panel.hidden = !isOf(said, runId);
     if (panel.hidden || !said) return;
     const at = Date.now();
-    const parts = draw(said.now, said.state, at);
+    const parts = draw(said.now, labelOf(said, connected), at);
     const html = parts.map(p => p.outerHTML).join('');
     if (html === drawn && panel.childElementCount) return;
     drawn = html;

@@ -27,6 +27,10 @@ const plan =
     file && existsSync(file) ? ((await import(file)) as { default: PlanDef; spec?: { spots?: SlayerSpot[] } }) : null;
 const goals = (until: Predicate | undefined) => (until ? goalsOf(until, reads) : []);
 const own = goals(plan?.default.until);
+const wayOf = ({ area: { x, z, radius: r }, way }: SlayerSpot) =>
+    [way?.zone, way?.behind].some(b => b && x - r >= b.minX && x + r <= b.maxX && z - r >= b.minZ && z + r <= b.maxZ)
+        ? 'past'
+        : 'ahead';
 const about: PlanAbout = {
     goals: own.length ? own : goals(spec?.until),
     spots: (plan?.spec?.spots ?? []).map(s => ({
@@ -40,6 +44,7 @@ const about: PlanAbout = {
         // The way out is made on the food kept, so a flicked fight keeps all of it too (rules.ts, `baseFood`).
         reserve: s.quest !== undefined || s.toll !== undefined,
         ladder: s.ladder !== undefined,
+        ...(s.way && { way: wayOf(s) }),
     })),
     quests: {},
 };

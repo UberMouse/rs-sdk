@@ -34,6 +34,11 @@ export interface SlayerSpotAbout {
     /** That food is for the way out: no protection prayer lowers it. */
     reserve: boolean;
     ladder: boolean;
+    /**
+     * A dangerous way (lib/way.ts) belongs to the spot: `past`, the whole spot lies behind it; `ahead`, it may still be to walk, and a hurt
+     * bot keeps more food by an amount only the plan can say. Absent: none.
+     */
+    way?: 'past' | 'ahead';
 }
 
 const HAVE = ['inv', 'bank', 'held', 'worn'];

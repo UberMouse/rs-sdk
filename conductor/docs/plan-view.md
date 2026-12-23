@@ -92,6 +92,9 @@ row of `KIND_YIELD` over the whole task; a kind without one is measured against 
 "Poor task", an alarm too, is a kind whose own plan is under 60% of the average over all tasks (over Turael's for one of his): the bot
 may keep that plan and still lose the run time. Green is only for a pace kept on a kind that is not poor.
 
+A run that plays but has written nothing for 15 s, or that can't be read, is headed "Last seen 40 s ago" and no longer "Right now". What
+a leg says of itself is read again for each run, and a minute after it could not be read.
+
 ## Path to max
 
 The panel on the left of the World shows, for a bot that has played a leg of the Iron Man route, how far it is and how it

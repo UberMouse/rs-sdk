@@ -1,13 +1,30 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+    appendFileSync,
+    cpSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { PlanAbout } from '../../../lib/now/goals';
 import type { Now } from '../../../lib/now/now';
 import { KIND_YIELD } from '../../../lib/slayer/yield';
-import { NowReader, placeAt, shelfWait, taskBefore, waitingNow, walkedTicks } from '../../../tools/plan-view/now-logs';
-import { verdictOf } from '../../../tools/plan-view/now-panel';
+import {
+    NowReader,
+    type NowReply,
+    placeAt,
+    shelfWait,
+    taskBefore,
+    waitingNow,
+    walkedTicks,
+} from '../../../tools/plan-view/now-logs';
+import { isOf, labelOf, verdictOf } from '../../../tools/plan-view/now-panel';
 import { Recording } from '../../../tools/plan-view/recording';
 import { SplitsLogs } from '../../../tools/plan-view/splits-logs';
 import { RunsStore } from '../../../tools/plan-view/store';
@@ -21,18 +38,38 @@ const RUNS = join(import.meta.dir, 'now-runs');
 const root = mkdtempSync(join(tmpdir(), 'now-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-async function nowOf(name: string, about = true): Promise<{ state: string; now: Now }> {
-    const dir = join(root, 'conductor/runs', name);
-    cpSync(join(RUNS, name), dir, { recursive: true });
-    // A log written to a moment ago is a run still going.
-    for (const f of readdirSync(dir)) utimesSync(join(dir, f), new Date(), new Date());
+type About = ConstructorParameters<typeof NowReader>[1];
+const noTicks = () => new SplitsLogs(() => Promise.resolve([]));
+const running = (name: string) => {
     const store = new RunsStore([root]);
-    const { run } = store.run(name, store.runs(name)[0]!.runId)!;
-    const said = JSON.parse(readFileSync(join(dir, 'about.json'), 'utf8')) as PlanAbout;
-    const reader = new NowReader(new SplitsLogs(() => Promise.resolve([])), () => Promise.resolve(about ? said : null));
-    await reader.read(run, dir);
-    return reader.read(run, dir);
+    return store.run(name, store.runs(name)[0]!.runId)!.run;
+};
+/** A copy of a recorded run to change, written to a moment ago: a run still going. */
+function runOf(name: string, as = name): { dir: string; said: PlanAbout } {
+    const dir = join(root, 'conductor/runs', as);
+    rmSync(dir, { recursive: true, force: true });
+    cpSync(join(RUNS, name), dir, { recursive: true });
+    for (const f of readdirSync(dir)) utimesSync(join(dir, f), new Date(), new Date());
+    return { dir, said: JSON.parse(readFileSync(join(dir, 'about.json'), 'utf8')) as PlanAbout };
 }
+/** Read twice: the first asks what the leg is for, the second has the answer. */
+async function twice(name: string, dir: string, about: About): Promise<NowReply> {
+    const reader = new NowReader(noTicks(), about);
+    await reader.read(running(name), dir);
+    return reader.read(running(name), dir);
+}
+async function nowOf(name: string, about = true): Promise<NowReply> {
+    const { dir, said } = runOf(name);
+    return twice(name, dir, () => (about ? Promise.resolve(said) : Promise.reject(new Error('no plan'))));
+}
+const newestPlan = (dir: string) =>
+    join(
+        dir,
+        readdirSync(dir)
+            .filter(f => /-plan-.*\.ndjson$/.test(f))
+            .sort()
+            .at(-1)!,
+    );
 const fact = (now: Now, label: string) => now.facts.find(f => f.label === label)?.value;
 
 describe('a Slayer task', () => {
@@ -51,7 +88,8 @@ describe('a Slayer task', () => {
         expect(now.pace!.expected).toBeCloseTo((80 * row.xp) / (row.overhead + 80 * row.ticks), 6);
         expect(fact(now, 'Food left')).toBe('17');
         expect(fact(now, 'Food trips')).toBe('7');
-        expect(fact(now, 'Kills a trip')).toBe('2.7');
+        // 17 when the seventh trip began: the two since are of a load not eaten up yet
+        expect(fact(now, 'Kills a trip')).toBe('2.4');
         expect(now.pace).toMatchObject({ slow: false, early: false, poor: { average: 14.3 } });
         expect(verdictOf(now.pace!)).toEqual(['bad', 'Poor task']);
         expect(now.alarms).toEqual([
@@ -88,23 +126,135 @@ describe('a Slayer task', () => {
     });
 
     test('no count when the rises do not add up to the XP gained', async () => {
-        await nowOf('specters');
-        const dir = join(root, 'conductor/runs/specters');
-        const plan = join(
-            dir,
-            readdirSync(dir)
-                .sort()
-                .findLast(f => f.includes('-plan-') && f.endsWith('.ndjson'))!,
-        );
+        const { dir, said } = runOf('specters');
+        const plan = newestPlan(dir);
         // one kill the logs do not have
         writeFileSync(plan, readFileSync(plan, 'utf8').replace(/"gains":\[\d+,/g, '"gains":['));
-        const store = new RunsStore([root]);
-        const { run } = store.run('specters', store.runs('specters')[0]!.runId)!;
-        const { now } = await new NowReader(new SplitsLogs(() => Promise.resolve([])), () =>
-            Promise.resolve(null),
-        ).read(run, dir);
+        const { now } = await twice('specters', dir, () => Promise.resolve(said));
         expect(now.title).toBe('Aberrant Specters');
         expect(now.count).toBeNull();
+    });
+
+    test('the count stands at a change of phase: the kill written as the old recording closed is in it', async () => {
+        const { dir, said } = runOf('specters');
+        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        await reader.read(running('specters'), dir);
+        const plan = newestPlan(dir);
+        const events = readFileSync(plan, 'utf8')
+            .trim()
+            .split('\n')
+            .map(l => JSON.parse(l) as Record<string, unknown>);
+        const open = events.findLast(e => e.type === 'phase-start')!;
+        const read = events.findLast(e => e.type === 'select')!;
+        const task = Object.values(read.reads as Record<string, { slayer: { xp: number; gains: number[] } }>)[0]!
+            .slayer;
+        const file = join(dir, `${String(open.runId)}.ticks.ndjson.gz`);
+        const { rises, tick, xp } = new Recording(file).read()!;
+        const kill = { name: 'Slayer', baseLevel: 77, experience: xp.Slayer! + 900 };
+        appendFileSync(file, gzipSync(`${JSON.stringify({ k: 'p', at: 0, d: { tick: tick + 5, skills: [kill] } })}\n`));
+        const gains = [...task.gains, ...rises.filter(r => r.skill === 'Slayer').map(r => r.xp), 900];
+        const t = Number(open.t) + 200_000;
+        const added = [
+            { t, type: 'phase-end', phase: 'fight', runId: open.runId, status: 'done', ticks: 300, tick: tick + 5 },
+            { ...read, t, phase: 'finish', reads: { finish: { slayer: { ...task, gains } } } },
+            { t, type: 'phase-start', phase: 'finish', runId: '2026-12-23T22-50-00-000Z-combat', tick: tick + 5 },
+        ];
+        appendFileSync(plan, added.map(e => `${JSON.stringify(e)}\n`).join(''));
+        const { now } = await reader.read(running('specters'), dir);
+        expect(now.count).toMatchObject({ done: 20, total: 80 });
+    });
+
+    test('no food floor where the page cannot know it', async () => {
+        const { dir, said } = runOf('swapped');
+        const floor = async (about: PlanAbout) =>
+            fact((await twice('swapped', dir, () => Promise.resolve(about))).now, 'Goes for more');
+        const withWay = (way: 'past' | 'ahead') => ({ ...said, spots: said.spots.map(s => ({ ...s, way })) });
+        expect(await floor(said)).toBe('under 4');
+        // a dangerous way still to walk
+        expect(await floor(withWay('ahead'))).toBe('—');
+        expect(await floor(withWay('past'))).toBe('under 4');
+        // more food below a combat level no log says
+        for (const f of readdirSync(dir).filter(name => name.endsWith('.ndjson')))
+            writeFileSync(join(dir, f), readFileSync(join(dir, f), 'utf8').replaceAll('dwarves', 'hill giants'));
+        const giants = JSON.parse(JSON.stringify(said).replaceAll('dwarves', 'hill giants')) as PlanAbout;
+        expect(await floor(giants)).toBe('—');
+    });
+});
+
+describe('what cannot be read', () => {
+    test('a run that plays and writes nothing is last seen, not right now', async () => {
+        const { dir, said } = runOf('fishing');
+        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        const at = Date.now();
+        expect((await reader.read(running('fishing'), dir, at + 5000)).quiet).toBeNull();
+        const later = await reader.read(running('fishing'), dir, at + 40_000);
+        expect(later.quiet).toBeGreaterThanOrEqual(38);
+        expect(labelOf(later, true)[1]).toMatch(/^Last seen \d\d s ago$/);
+        expect(later.now.title).toBe('Fishing to 99');
+    });
+
+    test('a read that fails: the last word with its age, or that there is none', async () => {
+        const { dir, said } = runOf('fishing');
+        const run = running('fishing');
+        const broken = {
+            ...run,
+            get phases(): never {
+                throw new Error('half written');
+            },
+        };
+        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        expect(await reader.read(broken, dir)).toMatchObject({ state: 'unread', now: { title: 'No word of the bot' } });
+        await reader.read(run, dir);
+        await reader.read(run, dir);
+        const failed = await reader.read(broken, dir, Date.now() + 200_000);
+        expect(failed).toMatchObject({ state: 'playing', now: { title: 'Fishing to 99' } });
+        expect(labelOf(failed, true)[1]).toBe('Last seen 3 min ago');
+    });
+
+    test('best times that cannot be read cost only the pace, and are not asked for every second', async () => {
+        const { dir, said } = runOf('fishing');
+        let asked = 0;
+        const logs = new SplitsLogs(() => {
+            asked++;
+            return Promise.reject(new Error('the routes are half merged'));
+        });
+        const reader = new NowReader(logs, () => Promise.resolve(said));
+        const at = Date.now();
+        expect((await reader.read(running('fishing'), dir, at)).now).toMatchObject({ kind: 'Errand', pace: null });
+        expect((await reader.read(running('fishing'), dir, at + 6000)).now.title).toBe('Fishing to 99');
+        expect(asked).toBe(1);
+        await reader.read(running('fishing'), dir, at + 61_000);
+        expect(asked).toBe(2);
+    });
+
+    test('what the leg is for: asked again after a failure, and for each run', async () => {
+        const { dir, said } = runOf('fishing');
+        let asked = 0;
+        const reader = new NowReader(noTicks(), () => {
+            asked++;
+            return asked === 1 ? Promise.reject(new Error('timed out')) : Promise.resolve(said);
+        });
+        const at = Date.now();
+        await reader.read(running('fishing'), dir, at);
+        expect((await reader.read(running('fishing'), dir, at + 1000)).now.kind).toBe('Errand');
+        expect(asked).toBe(1);
+        await reader.read(running('fishing'), dir, at + 61_000);
+        expect((await reader.read(running('fishing'), dir, at + 62_000)).now.kind).toBe('Training');
+        expect(asked).toBe(2);
+        // the bot restarted on the same plan file, perhaps changed
+        const id = newestPlan(dir).split('/').at(-1)!;
+        cpSync(join(dir, id), join(dir, id.replace('T07-30', 'T07-50')));
+        await reader.read(running('fishing'), dir, at + 63_000);
+        expect(asked).toBe(3);
+    });
+
+    test('a word on another run is not shown, and a lost connection says so', () => {
+        expect(isOf({ runId: 'a' }, 'a')).toBe(true);
+        expect(isOf({ runId: 'a' }, 'b')).toBe(false);
+        expect(isOf({ runId: 'a' }, null)).toBe(false);
+        expect(isOf(null, 'a')).toBe(false);
+        expect(labelOf({ state: 'playing', quiet: null }, true)).toEqual(['playing', 'Right now']);
+        expect(labelOf({ state: 'playing', quiet: null }, false)).toEqual(['quiet', 'Connection lost']);
     });
 });
 
