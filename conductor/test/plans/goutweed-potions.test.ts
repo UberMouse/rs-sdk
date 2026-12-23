@@ -104,6 +104,9 @@ const slayer = (v: PlanView, level: number): PlanView => ({
 });
 const stops = (v: PlanView) => beforeSlayer.until!(v);
 const next = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+/** What the visit to Jatix asks for. */
+const order = (v: PlanView) =>
+    (plan.phases.find(p => p.name === 'buy')!.params as (v: PlanView) => { buy: object[] })(v).buy;
 const STOCK = { 'Law rune': 30, 'Water rune': 30, 'Fire rune': 30, Swordfish: 6 };
 
 describe('goutweed-potions: choosing a leg at the bank', () => {
@@ -366,6 +369,42 @@ describe('goutweed-potions: trips', () => {
     test('buys vials after the vial kit and fills them', () => {
         expect(next(view({ last: { phase: 'vial-kit' }, held: { Coins: 400 } }))).toBe('buy');
         expect(next(view({ held: { Vial: 12, Coins: 300 } }))).toBe('fill');
+    });
+
+    describe('a shelf others emptied', () => {
+        const COUNTER = { x: 2899, z: 3427 };
+        const guam = { 'Guam leaf': 9, 'Vial of water': 9, 'Pestle and mortar': 1 };
+
+        test('a visit has to bring what the next batch lacks, no less', () => {
+            expect(order(view({ bank: guam, held: { Coins: 500 } }))).toMatchObject([
+                { item: 'Eye of newt', minCount: 9 },
+            ]);
+            // the last coins buy what they can
+            expect(order(view({ bank: guam, held: { Coins: 60 } }))).toMatchObject([{ minCount: 3 }]);
+            const some = view({ bank: { ...guam, 'Eye of newt': 4 }, held: { 'Eye of newt': 2, Coins: 500 } });
+            expect(order(some)).toMatchObject([{ item: 'Eye of newt', minCount: 3 }]);
+        });
+
+        test('short of it the plan ends by name, and only for want of stock', () => {
+            const { counts } = plan.phases.find(p => p.name === 'buy')!;
+            const ended = (status: string, soldOut: object[]) =>
+                counts!({ status, diagnostics: { soldOut } } as unknown as TaskResult, view());
+            const lack = { shop: 'Jatix', item: 'Eye of newt', short: 9, each: 20 };
+            expect(ended('failed', [lack])).toEqual(['jatix-short']);
+            expect(ended('failed', [])).toEqual([]);
+            expect(ended('done', [lack])).toEqual([]);
+            const short = view({ at: COUNTER, bank: guam, held: { Coins: 400 }, counted: { 'jatix-short': 1 } });
+            expect(next(short)).toBe('shelf-short');
+            expect(plan.deadEnds!['shelf-short']!(short)).toBe(true);
+            expect(beforeSlayer.deadEnds).toEqual(plan.deadEnds!);
+        });
+
+        test('back at his counter it asks before it goes to the bank', () => {
+            const back = { at: COUNTER, bank: guam, held: { Coins: 400, 'Eye of newt': 2 } };
+            expect(next(view(back))).toBe('buy');
+            expect(next(view({ ...back, held: { 'Eye of newt': 2 } }))).toBe('stash');
+            expect(next(view({ ...back, last: { phase: 'exchange' } }))).toBe('stash');
+        });
     });
 
     test('pays up to 12 for a Vial, whose price rises as the stock runs down', () => {

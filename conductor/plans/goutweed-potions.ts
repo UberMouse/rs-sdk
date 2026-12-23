@@ -45,6 +45,7 @@ import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food
 import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
 import { place } from '@conductor/lib/places';
 import { STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
+import { lacksIn } from '@conductor/lib/restock';
 import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -66,6 +67,7 @@ import shop from '@conductor/tasks/shop';
 import { TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
+import wait from '@conductor/tasks/wait';
 
 const PRAYER = 'Protect from Magic' as const;
 const BANK = { x: 2945, z: 3368, radius: 6 };
@@ -363,6 +365,19 @@ const chocolateDue = (v: PlanView) =>
 const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
 /** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached. */
 const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canGoWest(v));
+const JATIX = { x: 2899, z: 3427 };
+/** Jatix sold too few for the next batch: the run ends there, for the route to wait logged out (lib/restock.ts). */
+const JATIX_SHORT = 'jatix-short';
+const jatixShort = (v: PlanView) => v.count(JATIX_SHORT) > 0;
+const atJatix = (v: PlanView) => home(v) && v.within({ ...JATIX, radius: 6 });
+/** Coins for one Eye of newt or Vial off a shelf others emptied, at the most. */
+const DEAR_PRICE = 18;
+/**
+ * A visit that brings fewer than this of an item is no use: the next batch would send the bot straight back. With coins
+ * for fewer it takes those.
+ */
+const batchLacks = (v: PlanView, item: string) =>
+    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - have(v, item), Math.floor(v.inv('Coins') / DEAR_PRICE)));
 /** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
 const newtsToBuy = (v: PlanView, slots: number) =>
     canGoWest(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
@@ -483,6 +498,7 @@ export default definePlan({
     description:
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
+    deadEnds: { 'shelf-short': jatixShort },
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
@@ -704,22 +720,54 @@ export default definePlan({
             shop,
             (v: PlanView) => {
                 const pestle = noPestle(v) && herbLevel(v) >= 26 ? 1 : 0;
-                const newts = newtsToBuy(v, BUY_SLOTS - pestle);
-                const empties = BUY_SLOTS - pestle - newts;
+                // a restart at the counter holds what the last visit brought
+                const room = Math.min(BUY_SLOTS, v.free) - pestle;
+                const newts = Math.min(room, newtsToBuy(v, room));
+                const empties = room - newts;
                 return {
                     npc: 'Jatix',
-                    at: { x: 2899, z: 3427 },
+                    at: JATIX,
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
-                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, minCount: 1 }] : []),
-                        ...(empties > 0 ? [{ item: 'Vial', count: empties, minCount: 1, maxUnitPrice: 12 }] : []),
+                        ...(newts > 0
+                            ? [
+                                  {
+                                      item: 'Eye of newt',
+                                      count: newts,
+                                      minCount: Math.min(newts, newtsLack(v) ? batchLacks(v, 'Eye of newt') : 0),
+                                  },
+                              ]
+                            : []),
+                        ...(empties > 0
+                            ? [
+                                  {
+                                      item: 'Vial',
+                                      count: empties,
+                                      minCount: Math.min(empties, vialsLack(v) ? batchLacks(v, 'Vial of water') : 0),
+                                      maxUnitPrice: 12,
+                                  },
+                              ]
+                            : []),
                     ],
                 };
             },
             {
                 name: 'buy',
-                when: v => home(v) && v.lastDone('vial-kit'),
+                // a restart at the counter asks again before anything else
+                when: v =>
+                    home(v) &&
+                    v.count(JATIX_SHORT) === 0 &&
+                    (v.lastDone('vial-kit') ||
+                        (atJatix(v) &&
+                            v.last === null &&
+                            v.bank('Coins') !== undefined &&
+                            jatixDue(v) &&
+                            v.inv('Coins') >= MIN_COINS &&
+                            v.free > 1)),
                 obtains: ['Pestle and mortar', 'Eye of newt', 'Vial'],
+                counts: r => (r.status !== 'done' && lacksIn(r.diagnostics).length > 0 ? [JATIX_SHORT] : []),
+                onFail: 'continue',
+                maxFails: 3,
             },
         ),
         phase(fill, { container: 'Vial', area: FOUNTAIN }, { name: 'fill', when: v => home(v) && v.inv('Vial') > 0 }),
@@ -802,6 +850,8 @@ export default definePlan({
                 counts: r => (r.status === 'done' ? [] : ['no-trade']),
             },
         ),
+        // The dead end is asked once the plan stands still.
+        phase(wait, { ticks: 1 }, { name: 'shelf-short', when: jatixShort }),
         // Everything gathered, bought, exchanged or brewed goes in, cleaning and grinding on the walk.
         phase(
             bank,

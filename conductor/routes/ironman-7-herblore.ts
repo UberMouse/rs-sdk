@@ -180,6 +180,8 @@ export default defineRoute({
             // the vials and what its own start asks
             coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
             spells: false, // it counts its casts itself
+            // Jatix's shelf still short after the waits logged out: part 9's herblore-99 brews the rest
+            deadEnds: ['shelf-short'],
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,
         },
