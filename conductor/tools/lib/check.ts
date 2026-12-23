@@ -207,9 +207,11 @@ export function readTestRun(output: string, cwd = ''): TestRun {
         }
         const result = /^\((pass|fail|skip|todo)\) (.*?)(?: \[[\d.]+m?s\])?$/.exec(line);
         if (result) {
+            // bun says this one after the name, and prints no error for it
+            const late = /this test timed out after \d+ms/.exec(lines[i + 1] ?? '')?.[0];
             if (result[1] === 'fail')
-                run.failures.push({ file, name: result[2]!, error: firstError(lines.slice(since, i)) });
-            since = i + 1;
+                run.failures.push({ file, name: result[2]!, error: late ?? firstError(lines.slice(since, i)) });
+            since = late ? i + 2 : i + 1;
         }
         if (line === '# Unhandled error between tests')
             run.failures.push({ file, name: '(outside a test)', error: outsideError(lines, i) });
