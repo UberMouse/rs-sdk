@@ -576,9 +576,9 @@ export const Params = z
                 'A protection prayer (also named in `prayers`) to keep up at no prayer-point cost, with every other prayer of `prayers` ' +
                     `(Ultimate Strength, Incredible Reflexes, ...): all those on are switched off and on again in the same tick every ${FLICK_PERIOD_TICKS} ticks ` +
                     'while the fight and the walking in its area go on, so the drain timer never fires and they are up at every hit. A prayer ' +
-                    'on that is not in `prayers` keeps the timer running. Name at most 2: the protection and Ultimate Strength. The server takes ' +
-                    `5 prayer clicks a tick, so a third prayer comes back a tick late (off one tick in ${FLICK_PERIOD_TICKS}), its clicks push the re-attack a tick late too, and it measured no better; ` +
-                    'name the protection first. Each flick ends by attacking the NPC being fought again in the same tick (a prayer click drops the combat target; not for Magic or with an eat due), or a pending loot take by sending it again. ' +
+                    'on that is not in `prayers` keeps the timer running. The server takes 5 prayer clicks a tick, so a third prayer and ' +
+                    'the re-attack come a tick late: with three on, the flick goes out behind each swing of the bot, between two of them. ' +
+                    'Name the protection first. Each flick ends by attacking the NPC being fought again in the same tick (a prayer click drops the combat target; not for Magic or with an eat due), or a pending loot take by sending it again. ' +
                     'Left alone while a dialog or interface is open.',
             ),
         special: z

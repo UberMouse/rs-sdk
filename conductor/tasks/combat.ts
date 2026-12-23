@@ -314,7 +314,7 @@ export default defineTask({
             );
         if (ctx.params.flick !== undefined && ctx.params.prayers.length >= 3)
             warnings.push(
-                `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third comes back a tick late and the re-attack that follows the clicks (7 packets) lands a tick late too, which loses the swing it saves (name at most 2: the protection plus Ultimate Strength)`,
+                `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third and the re-attack land a tick late: only behind a swing the bot sees is that before the next one`,
             );
         const { skippedLoot } = ctx.memory;
         if (ctx.params.onFull === 'continue' && skippedLoot.size > 0) {

@@ -280,12 +280,16 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
+/** Incredible Reflexes as a third, flicked behind the swing: a test, not part of the plan. */
+const THIRD_PRAYER = false;
+const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The combat params of the prayers a fight runs on: the one place that names them. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return {};
-    const offensive =
-        PRAYER_SET_FLICK && v.level('Prayer') >= ULTIMATE_STRENGTH.level ? [ULTIMATE_STRENGTH.prayer] : [];
+    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(THIRD_PRAYER ? [INCREDIBLE_REFLEXES] : [])]
+        .filter(p => v.level('Prayer') >= p.level)
+        .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
 

@@ -2471,7 +2471,7 @@ describe('combat: prayer flick', () => {
             react: flickReact(),
             stops: xp(25),
         });
-        expect(r.result.warnings?.some(w => w.includes('third comes back a tick late'))).toBe(true);
+        expect(r.result.warnings?.some(w => w.includes('the third and the re-attack land a tick late'))).toBe(true);
         const pair = await simulate(combat, {
             params: { ...params, prayers: ['Protect from Melee', 'Ultimate Strength'] },
             timeline: tab(kill(coop, 40, 24)),
