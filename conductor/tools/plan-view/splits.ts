@@ -196,8 +196,6 @@ export interface SplitsInput {
     count: RunCount;
     /** Every plan run of a leg, in order. */
     runs: LegRunEnd[];
-    /** Legs the route last found met, so it leaves them out. */
-    met: string[];
     /** The route has ended with nothing left to do. */
     complete: boolean;
 }
@@ -252,6 +250,16 @@ export interface SplitsView {
     legsLeft: number;
 }
 
+/**
+ * The leg that does the rest of one left in a dead end (`Leg.deadEnds`). What it plays comes off what the forecast still
+ * counts for that one, which is settled once it is done.
+ */
+export const TAKEN_OVER: Readonly<Record<string, string>> = {
+    'magic-to-66-blast': 'magic-to-66',
+    'mortton-temple': 'entrana-glass',
+    'magic-smithing-99': 'magic-smithing-rest',
+};
+
 /** Holds the legs a run played that the route no longer has. */
 export const OTHER_PART = 'no longer in the route';
 
@@ -270,7 +278,6 @@ export function splits(input: SplitsInput): SplitsView | null {
     const fastest = new Map<string, number>();
     for (const [leg, ticks] of references.flatMap(r => r.legs))
         fastest.set(leg, Math.min(ticks, fastest.get(leg) ?? Infinity));
-    const met = new Set(input.met);
 
     const known = new Set(input.parts.flatMap(p => p.legs));
     const other = Object.keys(count.legs).filter(leg => !known.has(leg));
@@ -288,12 +295,13 @@ export function splits(input: SplitsInput): SplitsView | null {
         if (last?.status === 'done' && !again) return 'done';
         if (input.complete) return played ? 'done' : 'met';
         if (leg === count.current && (last?.status !== 'passed' || again)) return count.ticking ? 'playing' : 'stopped';
-        if (met.has(leg)) return played ? 'done' : 'met';
         if (!played) return 'todo';
         // Stopped from outside, and the route went on to a later leg: a route starts at its first leg not met, so this was.
         const cutOff = last?.status === 'open' ? runs.lastIndexOf(last) : runs.length;
         if (runs.slice(cutOff + 1).some(r => order.indexOf(r.leg) > order.indexOf(leg))) return 'done';
-        return last?.status === 'passed' ? 'passed' : 'put-off';
+        if (last?.status !== 'passed') return 'put-off';
+        const rest = own.get(TAKEN_OVER[leg] ?? '')?.at(-1);
+        return rest?.status === 'done' ? 'done' : 'passed';
     };
     const states = new Map(order.map(leg => [leg, stateOf(leg)]));
     // The route takes its legs in order and leaves out those it finds met without a word. So a leg never played before
@@ -312,16 +320,18 @@ export function splits(input: SplitsInput): SplitsView | null {
         if (b === null && (state === 'todo' || state === 'met')) return null;
         const over = ticks - (b ?? 0);
         const settled = state === 'done' || state === 'met';
+        const last = own.get(leg)?.at(-1);
+        const restPlayed = last?.status === 'passed' ? (count.legs[TAKEN_OVER[leg] ?? ''] ?? 0) : 0;
         return {
             leg,
             state,
             ticks,
             best: b,
             delta: settled || (state !== 'todo' && over > 0) ? over : null,
-            left: settled ? 0 : Math.max(0, -over),
-            gold: state === 'done' && ticks < (fastest.get(leg) ?? 0),
+            left: settled ? 0 : Math.max(0, -over - restPlayed),
+            gold: state === 'done' && last?.status !== 'passed' && ticks < (fastest.get(leg) ?? 0),
             tries: own.get(leg)?.length ?? 0,
-            reason: own.get(leg)?.at(-1)?.reason ?? null,
+            reason: last?.reason ?? null,
         };
     };
 

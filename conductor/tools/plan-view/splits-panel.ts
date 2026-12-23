@@ -242,7 +242,6 @@ function draw() {
         reply.bot,
         reply.runs.length,
         reply.runs.at(-1),
-        reply.met,
         reply.maxed,
         reply.complete,
         still,
