@@ -137,6 +137,16 @@ describe('the prayer of a way', () => {
         expect(r.result.prayersLeftOn).toBeUndefined();
     });
 
+    test('on the way out it stays on while the bot stands inside the gate', async () => {
+        const inside = Array.from({ length: 5 }, () => ({ x: 2923, z: 9803 }));
+        const out = [{ x: 2890, z: 9786 }, { x: 2892, z: 9789 }, { x: 2910, z: 9797 }, ...inside, { x: 2924, z: 9803 }];
+        const path = [...out, { x: 2926, z: 9803 }, { x: 2928, z: 9803 }];
+        expect(clicks(await go({ path }))).toEqual([
+            { tick: 1, what: 'Protect from Magic on' },
+            { tick: 8, what: 'Protect from Magic off' },
+        ]);
+    });
+
     test('is not clicked with the shield worn, nor beside another protection', async () => {
         expect(clicks(await go({ worn: 'Dragonfire shield' }))).toEqual([]);
         expect(clicks(await go({ on: [MELEE] }))).toEqual([]);

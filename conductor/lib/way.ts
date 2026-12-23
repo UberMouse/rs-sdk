@@ -62,7 +62,8 @@ export const BLUE_DRAGONS_WAY: Way = {
     prayer: 'Protect from Magic',
     points: 5,
     worn: ['Dragonfire shield'],
-    zone: { minX: 2892, maxX: 2922, minZ: 9789, maxZ: 9812 },
+    // To the gate itself: on the way out the bot stands inside it for some ticks until the key has opened it.
+    zone: { minX: 2892, maxX: 2923, minZ: 9789, maxZ: 9812 },
     approach: [
         { minX: 2912, maxX: 2960, minZ: 9750, maxZ: 9795 },
         { minX: 2930, maxX: 2960, minZ: 9796, maxZ: 9812 },
