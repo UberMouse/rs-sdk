@@ -400,11 +400,15 @@ const stranded = all(
     razmireSick,
     noTarromin,
 );
-/** Read as cured for good, he answered no more, and no dose is held to try. */
+/**
+ * Read as cured for good, he did not answer when asked twice, and no dose is held to try. Only right after such a talk, so
+ * that an earlier visit's does not speak for the next one.
+ */
 const unanswered = all(
     shopDue,
     razmireHoly,
-    v => v.lastFailed('razmire-wake'),
+    v => v.count('razmire-silent') >= 2,
+    v => v.lastFailed('razmire-wake') || v.lastDone('dead-end'),
     not(razmireUp),
     serum.none,
     holySerum.none,
@@ -619,12 +623,13 @@ export default questSteps(ID, {
             v.inv('Pyre logs'),
             // Asked once and found so: a failure that tells something. Taken for an idle one it hides the dead end behind it (lib/plan/rails.ts).
             Number(razmireSick(v)),
+            v.count('razmire-silent'),
             Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
         // Reads what he answered the talk before it: `counts` sees the state a phase starts from.
         task('stranded', wait, { ticks: 1 }, stranded, {
-            counts: (_, v) => (v.said(RAZMIRE_ILL) ? ['razmire-ill'] : []),
+            counts: (_, v) => (v.said(RAZMIRE_ILL, 500) ? ['razmire-ill'] : []),
         }),
         // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
         task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
@@ -933,9 +938,13 @@ export default questSteps(ID, {
             when: v =>
                 shopDue(v) &&
                 !razmireUp(v) &&
+                !unanswered(v) &&
                 (razmireHoly(v) ||
                     (holySerum(v) === 0 && !razmireSick(v) && (toTell(v) || oiled(v) || v.questDone(ID)))),
-            counts: r => [r.status === 'done' ? 'razmire-holy' : 'razmire-sick'],
+            counts: (r, v) =>
+                r.status === 'done'
+                    ? ['razmire-holy']
+                    : ['razmire-sick', ...(razmireHoly(v) ? ['razmire-silent'] : [])],
         })),
         raw(c => ({
             ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {
@@ -989,8 +998,13 @@ export default questSteps(ID, {
         ),
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
-        task('dead-end', wait, { ticks: 1 }, any(MORTTON_DEAD_ENDS['no-serum'], broke)),
+        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not; and Razmire be asked a second time.
+        task(
+            'dead-end',
+            wait,
+            { ticks: 1 },
+            any(MORTTON_DEAD_ENDS['no-serum'], broke, v => v.lastFailed('razmire-wake')),
+        ),
     ],
 });
 

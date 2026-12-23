@@ -17,7 +17,10 @@ import plan, {
     tripSets,
     XP_PER_SET,
 } from '../../plans/mortton-temple';
+import type { BotWorldState } from '../../../sdk/types';
+import { simulatePlan } from '../simulate';
 import { countOf } from '../stock';
+import { world } from '../world';
 
 const FACTS = JSON.parse(
     readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/mortton.json'), 'utf8'),
@@ -133,6 +136,67 @@ const atShelf = (pack: Record<string, number>, counts = {}) => ({
 const keptOf = (name: string, status: string, page = '') => {
     const v = { ...view(), said: (re: RegExp) => re.test(page) } as PlanView;
     return phaseOf(name).counts!({ status, inventoryDelta: {} } as never, v).filter(c => plan.keptCounts!.includes(c));
+};
+const BABBLE = "~ This person doesn't make any sense at all. ~";
+const TRIES_A_TALK = 3;
+/** Played on the runner beside a Razmire counted as cured for good, whose first `fails` talks fail with `answer`. */
+const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number) => {
+    const start = world()
+        .player({ at: { x: 3488, z: 3296 }, hp: 60, maxHp: 67 })
+        .skill('Crafting', 90)
+        .skill('Herblore', 60)
+        .inv('Coins', 20_000)
+        .inv('Flamtaer hammer', 1, { id: 3678 })
+        .quests({ mortton: 'done' })
+        .npc('Afflicted(Razmire)', 3488, 3297, { options: ['Talk-to'] })
+        .build();
+    let asked = 0;
+    let page: 'gibberish' | 'cured' | null = null;
+    let up = false;
+    const shown = (s: BotWorldState): BotWorldState => ({
+        ...s,
+        nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, name: up ? 'Razmire Keelgan' : 'Afflicted(Razmire)' })),
+        dialog: {
+            isOpen: page !== null,
+            isWaiting: false,
+            text: page === 'gibberish' ? `Afflicted(Razmire) ${BABBLE}` : '',
+            options:
+                page === null
+                    ? []
+                    : page === 'gibberish'
+                      ? [{ index: 0, text: 'Click here to continue' }]
+                      : [
+                            { index: 1, text: 'Can I see the building store please?' },
+                            { index: 2, text: 'Ok, thanks.' },
+                        ],
+        } as BotWorldState['dialog'],
+    });
+    let installed = false;
+    return simulatePlan(plan, {
+        timeline: [start],
+        react: action => {
+            if (action.type === 'interactNpc') {
+                asked++;
+                // a talk that opens nothing is tried three times by one run of the task
+                up = asked > fails * (answer === 'no dialog' ? TRIES_A_TALK : 1);
+                page = up ? 'cured' : answer === 'gibberish' ? 'gibberish' : null;
+            }
+            if (action.type === 'clickDialogOption' || action.type === 'closeModal') page = null;
+            if (installed) return undefined;
+            installed = true;
+            return shown;
+        },
+        bank: new Map([['Coins', 90_000]]),
+        stops: [{ kind: 'ticks', ticks: 400 }] as never,
+        pace: {
+            kept: () => ({
+                spots: {},
+                crowds: {},
+                counts: { 'table-searched': 1, stocked: 2, 'pool-empty': 2, 'razmire-holy': 1 },
+            }),
+            write: () => undefined,
+        } as never,
+    });
 };
 const progressAt = (counts: Record<string, number>) => plan.progress!(view({ done: true, counts }));
 const waitingOut = (s: Setup) => {
@@ -691,9 +755,8 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         expect(next({ ...asked, counts: SICK })).toBe('stranded');
     });
     test('only what is certain outlives the run: his gibberish, a holy dose given', () => {
-        const babble = "~ This person doesn't make any sense at all. ~";
-        expect(keptOf('stranded', 'done', `Afflicted(Razmire) ${babble}`)).toEqual(['razmire-ill']);
-        expect(keptOf('stranded', 'done', `Afflicted(Ulsquire) ${babble}`)).toEqual([]);
+        expect(keptOf('stranded', 'done', `Afflicted(Razmire) ${BABBLE}`)).toEqual(['razmire-ill']);
+        expect(keptOf('stranded', 'done', `Afflicted(Ulsquire) ${BABBLE}`)).toEqual([]);
         expect(keptOf('stranded', 'done')).toEqual([]);
         expect(keptOf('razmire-wake', 'failed')).toEqual([]);
         expect(keptOf('razmire-wake', 'done')).toEqual([]);
@@ -712,10 +775,25 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         expect(cure(view({ ...holy, last: failed }))).toBe(true);
         expect(deadEnd({ ...holy, last: failed })).toBeUndefined();
         expect(cure(view(holy))).toBe(false);
-        // with no dose left the end has a name, which the route goes on from
-        expect(deadEnd({ ...s, pack, last: failed })).toBe('no-serum');
-        expect(deadEnd({ ...s, pack: { ...pack, 'Serum 207 (1)': 1 }, last: failed })).toBeUndefined();
-        expect(deadEnd({ ...s, pack })).toBeUndefined();
+        // asked twice and no dose left; an earlier failure of a long run does not speak for the next visit
+        const twice = { ...s, pack, counts: { ...wrong, 'razmire-silent': 2 }, last: failed };
+        expect(deadEnd({ ...s, pack, last: failed })).toBeUndefined();
+        expect(deadEnd(twice)).toBe('no-serum');
+        expect(deadEnd({ ...twice, pack: { ...pack, 'Serum 207 (1)': 1 } })).toBeUndefined();
+        expect(next({ ...twice, last: { phase: 'to-razmire', status: 'done' } })).toBe('razmire-wake');
+    });
+    // On the real runner: which phase comes between two asks decides whether the end gets its name.
+    for (const answer of ['gibberish', 'no dialog'] as const)
+        test(`read as cured for good, ${answer} twice: the plan ends by its dead end`, async () => {
+            const r = await askRazmire(answer, Infinity);
+            expect(r.result).toMatchObject({ status: 'failed', code: 'plan-idle', deadEnd: 'no-serum' });
+            expect(r.runs.filter(x => x.phase === 'razmire-wake')).toHaveLength(2);
+        });
+    test('cured for good, and one talk that failed: he is asked again', async () => {
+        const r = await askRazmire('no dialog', 1);
+        const wakes = r.runs.filter(x => x.phase === 'razmire-wake').map(x => x.result.status);
+        expect(wakes).toEqual(['failed', 'done']);
+        expect(r.result.deadEnd).toBeUndefined();
     });
     test('one who was cured for good is gone back to', () => {
         const s = { ...FIELD, bank: BANK, counts: { 'razmire-holy': 1, ...SICK } };
