@@ -6,19 +6,47 @@ copies of conductor4's save) and a method-skeptic's challenge of the first draft
 
 ## Answer
 
-**About 94k XP a game hour on main now, and about 100k with super potions. Nothing here shows 115.5k or 125k.** These are a model checked against the recordings,
-not a whole-plan run on the new code:
+**About 133k XP a game hour over the whole of 1 to 99, or about 67.5k ticks (M, two fresh Iron Man runs, 2026-12-23).** Both 100k and 125k are passed.
 
-| Plan                        | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, less the 2.6% the model reads high |
-| --------------------------- | ---------------------: | -----------: | ---------------------------------------: |
-| Old flick                   |                 101.0k |          89k |                                      87k |
-| New flick (on main)         |                  92.8k |          97k |                                      94k |
-| New flick and super potions |                  87.4k |         103k |                                     100k |
+| Run                                                      | Ticks, 1 to 99 | Slayer XP | XP/h |
+| -------------------------------------------------------- | -------------: | --------: | ---: |
+| c6fresh2                                                 |         67,820 |   999,830 | 133k |
+| c6fresh3, less one troll fight that never ended          |         67,441 | 1,000,760 | 134k |
+| c6fresh3 as played (that fight: 38,224 ticks for 900 XP) |        105,665 | 1,001,660 |  85k |
 
-The check (M): conductor4 made **86.6k an hour over 86,680 in-phase ticks**, Slayer 71 to 97 (833,760 XP, failed phases and rerolls in, gaps between runs out),
-nearly all of it on the old flick, where the model reads 88.9k for the same levels. The 75-77k quoted before is the first 51,729 of those ticks,
-which drew rockslugs and five Turael rerolls. **Task luck is worth more than most fixes:** single runs of 2,700 to 25,500 ticks made 50k to 129k, and one of 25,538 ticks
-made 111k. A short run proves no rate. Below Slayer 71 nothing is recorded. The "saves" below overlap: do not add them up.
+Leg `slayer-99` of the `ironman` route, from Attack 94, Strength 89, Defence 86 and Slayer 1: every tick of its `slayer-chaeldar` runs, so assignments, rerolls, travel,
+restocks and failed phases are in, and the preps before it (`slayer-supplies`, the weapon, the amulet, brewing the potions) are not. No deaths. Both runs drank Super attack
+and Super strength between kills throughout. By level: 1 to 71 at 127k and 149k, 71 to 85 at 122k and 122k, 85 to 99 at 141k and 135k.
+
+Local servers without other players: what the public server's line costs is in `tick-transfer.md`, and a crowded spot costs more. The troll fight was a Thrower Troll standing
+just outside the area, gone out to and walked back from without end; its fix is commit 230f0c97c (troll-trap).
+
+XP a tick of fighting, by task (M, whole fight phases):
+
+| Task           | c6fresh2 | c6fresh3 | Recordings the model was made from |
+| -------------- | -------: | -------: | ---------------------------------: |
+| Lesser demons  |     20.4 |     20.4 |                               16.5 |
+| Fire giants    |     18.0 |     21.0 |                               11.8 |
+| Hellhounds     |     17.7 |     17.5 |                               14.9 |
+| Basilisks      |        - |     17.6 |                               15.6 |
+| Turoth         |     15.4 |     17.1 |                                  - |
+| Greater demons |     15.3 |        - |                               10.6 |
+| Blue dragons   |     14.1 |     14.4 |                        10.2 (baby) |
+| Trolls         |        - |     11.7 |                                  - |
+
+**The model below read about 25% low and is superseded:** it gave 94k on main and 100k with super potions, and said nothing here showed 115.5k or 125k. Likely reasons, not
+measured apart: it was fitted to fast-clock runs whose swings came late ("Swing timing" below), and the dagger with its special, the amulet, potions on every task and the
+food rule came after it. Its order of fixes still rests on ticks saved one against another; do not take a rate from it.
+
+| Plan (superseded model)     | Ticks, 1 to 99 | XP/h | XP/h, less the 2.6% it read high on conductor4 |
+| --------------------------- | -------------: | ---: | ---------------------------------------------: |
+| Old flick                   |         101.0k |  89k |                                            87k |
+| New flick                   |          92.8k |  97k |                                            94k |
+| New flick and super potions |          87.4k | 103k |                                           100k |
+
+It was checked against conductor4 (M): **86.6k an hour over 86,680 in-phase ticks**, Slayer 71 to 97 (833,760 XP, failed phases and rerolls in, gaps between runs out),
+nearly all of it on the old flick. The 75-77k quoted before is the first 51,729 of those ticks, which drew rockslugs and five Turael rerolls. **Task luck is worth more than
+most fixes:** single runs of 2,700 to 25,500 ticks made 50k to 129k. A short run proves no rate. The "saves" below overlap: do not add them up.
 
 ## Evidence
 
