@@ -612,6 +612,13 @@ check (`planParams` shows it as `computed`). `Phase.counts: (result, view) => st
 ends, whatever its status, and `v.count(name)` reads them: the plan's memory for what the runs of phases cannot say (a fight lost, a
 task parked), instead of a one-tick `wait` phase per latch. Counters only grow: read "since" as one count above another.
 
+**A spot other players hold.** `Phase.pace: view => PaceSpec` says what the phase's work at one spot should pay (the skill, the XP
+and ticks of one kill, the target, the area). While the phase runs there the plan measures it, waits included, and
+`v.outpaced(spec)` says when to leave: 600 ticks lost of the last 1,200 with other players at the targets for half of them, or 100
+ticks without XP and every target taken (`lib/pace.ts`, where the thresholds are). It names no monster and no server, survives a
+restart (`runs/<bot>/pace.json`) and is forgotten when the Slayer task changes. The Slayer plans take another spot of the same task
+first (`bestSpot`), then a reroll if that beats the kills left; the reroll's log line has the tag `[slayer-crowded]`.
+
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
