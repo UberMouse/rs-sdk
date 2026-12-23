@@ -5,7 +5,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
-import { at, bankAt, combine, interactUse, talkTo, upTo, walk } from '@conductor/plans/lib/phases';
+import { at, bankAt, combine, interactUse, talkTo, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
 import shop from '@conductor/tasks/shop';
 import { DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
@@ -65,7 +65,7 @@ export default definePlan({
         bankAt(
             'kit',
             undefined,
-            { keep: ['Coins', ...TELEPORT_KIT, ...FETCHED], take: [upTo('Coins', 300), upTo('Knife', 1)] },
+            { keep: ['Coins', ...TELEPORT_KIT, ...FETCHED], take: [topUp('Coins', 300), upTo('Knife', 1)] },
             v => v.runs('kit') === 0,
             { optionalItems: ['Knife'] },
         ),
