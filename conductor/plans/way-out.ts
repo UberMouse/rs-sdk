@@ -1,7 +1,7 @@
 // From a place no walk leaves (plans/lib/way-out.ts) to where walks start: Edgeville, Port Sarim, Ardougne or Zanaris' ladder. The
 // `way-out` prep of every Iron Man leg, whose `until` ends it: a leg that goes on from an island is not brought off it.
 import { definePlan, phase } from '@conductor/lib/plan';
-import { fareHome } from '@conductor/plans/lib/karamja';
+import { FARE_DEAD_END, fareHome } from '@conductor/plans/lib/karamja';
 import { at, itemOp, locOp, talkTo, tile, walk } from '@conductor/plans/lib/phases';
 import { box, near, onKaramja } from '@conductor/plans/lib/view';
 import { DEAD_ENDS, DECKS, onDeck, stranded, type Stranded } from '@conductor/plans/lib/way-out';
@@ -39,12 +39,13 @@ const ridge = (v: PlanView) => trolls(v) && (v.z > 10_040 || (v.z > 3653 && v.z 
 const points = (v: PlanView) => v.state.prayers?.prayerPoints ?? 0;
 /**
  * Prayer points for the ridge: the flicked walk over it took 2 in each of 10 crossings, and the clicks, the climb and the wait
- * after it, which flick nothing, may take as many again. Once it is on, what the walk to the throwers takes is not asked again.
+ * after it, which flick nothing, may take as many again. Once it is on, what the walk to the throwers takes is not asked again. Among
+ * them any point is worth it: a login leaves the prayer off, and there is no safer place to wait for more.
  */
 const RIDGE_POINTS = 8;
 const RIDGE_POINTS_ON = 5;
 const canPray = (v: PlanView) =>
-    v.level('Prayer') >= 40 && points(v) >= (missilesOn(v) ? RIDGE_POINTS_ON : RIDGE_POINTS);
+    v.level('Prayer') >= 40 && points(v) >= (amongThrowers(v) ? 1 : missilesOn(v) ? RIDGE_POINTS_ON : RIDGE_POINTS);
 /** Hitpoints for the ridge without the prayer, the pack's food among them: 16 crossings to the lane's rest cost 44 to 72. */
 const BARE_HP = 95;
 const CROSSING = 77;
@@ -85,8 +86,12 @@ const pastRocks = (v: PlanView) =>
     box(v, 2902, 2907, 3699, 3699, 0) ||
     box(v, 2899, 2907, 3700, 3700, 0) ||
     box(v, 2884, 2907, 3701, 3712, 0);
-/** The cave and the pass below the lane, with their eight Mountain Trolls. South of them, from Dad's arena on, nothing hits. */
-const inPass = (v: PlanView) => box(v, 2895, 2925, 3636, 3653, 0) || box(v, 2895, 2935, 10_000, 10_040);
+/**
+ * The cave and the pass below the lane, with their eight Mountain Trolls, less its south-east end: the arena is nearer from there.
+ * South of them, from Dad's arena on, nothing hits.
+ */
+const inPass = (v: PlanView) =>
+    (box(v, 2895, 2925, 3636, 3653, 0) && !(v.x >= 2912 && v.z <= 3641)) || box(v, 2895, 2935, 10_000, 10_040);
 const bare = (v: PlanView) => amongThrowers(v) || (heals(v) >= Math.min(BARE_HP, v.hp.max) && heals(v) > CROSSING);
 /** Under the prayer over the ridge: with the points for all of it, or on among the throwers with any left. */
 const covered = (v: PlanView) => canPray(v) || (missilesOn(v) && points(v) > 0 && amongThrowers(v));
@@ -115,15 +120,22 @@ const crosses = (v: PlanView) => ridge(v) && !pastRocks(v) && !byTeleport(v);
 const inLane = (v: PlanView) => ridge(v) && pastRocks(v);
 const restsPast = (v: PlanView) =>
     trolls(v) && !byTeleport(v) && ((inLane(v) && under(PASS_HP)(v)) || (inPass(v) && under(HALF_PASS_HP)(v)));
-const rests = (v: PlanView) => restsBefore(v) || restsPast(v);
+/** The walker takes no climb whose slip could kill, and one on the way home may cost 5. */
+const CLIMB_HP = 6;
+const pastPass = (v: PlanView) => trolls(v) && !ridge(v) && !inPass(v);
+const restsForClimb = (v: PlanView) => pastPass(v) && !byTeleport(v) && v.hp.current < Math.min(CLIMB_HP, v.hp.max);
+const rests = (v: PlanView) => restsBefore(v) || restsPast(v) || restsForClimb(v);
 /** Past the rocks and still in the throwers' reach, whose last hits decide on the rest: it is asked for at the lane's end. */
 const underThrowers = (v: PlanView) => inLane(v) && !byTeleport(v) && v.z > 3668;
-const restAt = (v: PlanView) => (inLane(v) || inPass(v) ? LANE_REST : REST);
+/** Dad's arena, out of the reach of the trolls at its front. */
+const ARENA_REST = { x: 2912, z: 3610, level: 0 };
+/** Where to wait; past the pass's trolls it is where the bot stands. */
+const restAt = (v: PlanView) =>
+    inLane(v) || inPass(v) ? LANE_REST : ridge(v) ? REST : v.z > 3628 ? ARENA_REST : { x: v.x, z: v.z, level: v.floor };
+/** On the band outside the ridge: the lane is a walk away, still past the throwers. */
+const onBand = (v: PlanView) => underThrowers(v) && box(v, 2884, 2910, 3691, 3712, 0);
 /** Nothing it keeps off comes there, and a wait would drain it. */
 const prayerIdle = (v: PlanView) => !ridge(v) || (inLane(v) && v.z <= 3668) || restsBefore(v);
-/** Where the climb over them starts. */
-const ROCKS = { x: 2909, z: 3687, level: 0 };
-const atRocks = (v: PlanView) => near(v, ROCKS.x, ROCKS.z, 1, 0);
 const DOWN = { x: 2946, z: 3368, level: 0 };
 const TROLL_WALK = { tolerance: 4, flee: true, met: ['quest:troll>=10', 'quest:troll>=20'] };
 
@@ -140,26 +152,14 @@ export default definePlan({
     },
     deadEnds: {
         ...Object.fromEntries(DEAD_ENDS.map(place => [place, (v: PlanView) => from(place)(v) && !byTeleport(v)])),
+        ...FARE_DEAD_END,
         'trolls-hp': v => ridge(v) && !pastTrolls(v) && !rests(v),
     },
     phases: [
-        // The rocks' script holds the bot for 3 ticks after it stands on the other side and drops every click, a cast's too. A walk
-        // made of both stood there until the next hit, which auto-retaliate answered by going back to the throwers: 2 of 4 bots died.
-        // Once it stands elsewhere the hold is over, and a wait would only take it nearer to them.
-        phase(
-            wait,
-            { ticks: 3, inFight: true, escape: true },
-            {
-                name: 'off-rocks',
-                when: v => inLane(v) && v.lastDone('over-rocks') && near(v, 2911, 3687, 0, 0),
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
         // 6 ticks, and the server refuses it in none of them
         phase(
             teleport,
-            { spell: 'falador' },
+            { spell: 'falador', escape: true },
             {
                 name: 'teleport-out',
                 when: v => closed(v) && byTeleport(v),
@@ -288,6 +288,17 @@ export default definePlan({
             tolerance: 3,
         }),
         // --- the trolls: by the teleport, else past their ridge under the prayer, else on what the Hitpoints and food last ---
+        // On the band before the walk to the lane, elsewhere on the ridge once the Hitpoints do.
+        phase(
+            prayer,
+            { on: [MISSILES], handOver: true, escape: true },
+            {
+                name: 'missiles-on',
+                when: v => ((crosses(v) && !rests(v)) || onBand(v)) && !missilesOn(v) && canPray(v),
+                onFail: 'retry',
+                maxFails: 3,
+            },
+        ),
         // Waited for in the game: a login starts the server's 100 ticks to the next point again.
         phase(
             travel,
@@ -301,7 +312,7 @@ export default definePlan({
         ),
         phase(
             prayer,
-            { off: [MISSILES], handOver: true },
+            { off: [MISSILES], handOver: true, escape: true },
             {
                 name: 'missiles-off',
                 when: v => trolls(v) && missilesOn(v) && prayerIdle(v),
@@ -310,34 +321,18 @@ export default definePlan({
             },
         ),
         phase(wait, { ticks: 1_000 }, { name: 'rest', when: rests, until: not(rests), onFail: 'retry', maxFails: 3 }),
-        // By themselves, for `off-rocks`, and under the prayer too: a walk ended on the other side waits its fight out there, and
-        // auto-retaliate goes for the throwers.
-        locOp(
-            'over-rocks',
-            '^Rocks$',
-            '^Climb$',
-            at(ROCKS.x, ROCKS.z, 0),
-            v => crosses(v) && (covered(v) ? missilesOn(v) && (atRocks(v) || v.lastDone('to-rocks')) : bare(v)),
-            { onFail: 'retry', maxFails: 3 },
-            { tile: tile(2910, 3687), escape: true, handOver: true },
-        ),
+        // One walk from the throwers' first hit to out of their reach, the climb in it: at every end of a phase among them the bot
+        // stood idle, auto-retaliate took it back towards them and the prayer drained unflicked. Split at the rocks, 5 points were
+        // gone at the landing and one of two bots died there.
         phase(
-            prayer,
-            { on: [MISSILES], handOver: true },
+            travel,
+            v => ({ ...TROLL_WALK, to: LANE_REST, tolerance: 1, ...(missilesOn(v) && { flick: MISSILES }) }),
             {
-                name: 'missiles-on',
-                when: v => crosses(v) && !missilesOn(v) && canPray(v),
+                name: 'over-ridge',
+                when: v => crosses(v) && (covered(v) ? missilesOn(v) : bare(v)),
                 onFail: 'retry',
                 maxFails: 3,
             },
-        ),
-        // As far as the rocks, or as the points last.
-        walk(
-            'to-rocks',
-            ROCKS,
-            v => crosses(v) && missilesOn(v) && covered(v),
-            { onFail: 'retry', maxFails: 3, until: v => !crosses(v) || atRocks(v) || points(v) === 0 },
-            { ...TROLL_WALK, tolerance: 1, flick: MISSILES },
         ),
         walk('leave-trolls', DOWN, v => trolls(v) && (!ridge(v) || inLane(v)), leaving('trolls'), TROLL_WALK),
     ],

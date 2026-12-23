@@ -30,7 +30,6 @@ describe('wait', () => {
             orFail: false,
             handOver: false,
             inFight: false,
-            escape: false,
         });
     });
 
@@ -64,13 +63,6 @@ describe('wait', () => {
         const run = (inFight: boolean) => simulate(wait, { params: { ticks: 3, inFight }, timeline: hit });
         expect((await run(true)).result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
         expect((await run(false)).result).toMatchObject({ status: 'failed', code: 'under-attack' });
-    });
-
-    test('with `escape` it is waited out at low HP with no food, without it not', async () => {
-        const hit = [attackedFrom(still.player({ hp: 2, maxHp: 87 }), 3).build()];
-        const run = (escape: boolean) => simulate(wait, { params: { ticks: 3, inFight: true, escape }, timeline: hit });
-        expect((await run(true)).result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
-        expect((await run(false)).result).toMatchObject({ status: 'failed', code: 'low-hp' });
     });
 
     test('the death guard still ends a wait', async () => {

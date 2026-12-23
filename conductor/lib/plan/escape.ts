@@ -8,7 +8,7 @@ import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { findFood, guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import { countsDelta, inventoryCounts } from '../run-ledger';
 import disengageTask from '../../tasks/disengage';
-import { type Phase, phase } from '../plan';
+import { type Phase, phase as newPhase } from '../plan';
 import type { TaskResult } from '../task';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { chebyshev } from '../util';
@@ -77,10 +77,13 @@ export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedR
 }
 
 /**
- * After a run of `name` that did not end `done`: a bot it leaves under attack and below the eat line disengages, eating
+ * After a run of `phase` that did not end `done`, unless its task leaves that to the plan (`failsToPlan`): a bot it leaves under attack and below the eat line disengages, eating
  * until it is above the line or out of food. The plan's end when the disengage died or broke; else null.
  */
-export async function escapeAfterFailure(run: PlanRun, name: string, result: TaskResult): Promise<PlanEnd | null> {
+export async function escapeAfterFailure(run: PlanRun, phase: Phase, result: TaskResult): Promise<PlanEnd | null> {
+    const { name, task } = phase;
+    const parsed = task.params.safeParse(result.params);
+    if (parsed.success && task.failsToPlan?.(parsed.data)) return null;
     const s = stateOrNull(run);
     if (result.status === 'done' || !s || !isAttacked(s) || !lowForAttackers(s)) return null;
     run.say(`phase ${name} left the bot under attack at hp ${s.player?.hp}/${s.player?.maxHp}: disengaging`);
@@ -107,7 +110,7 @@ async function disengage(run: PlanRun): Promise<TaskResult> {
         ...(typeof poisonedAt === 'number' && { poisonedAt }),
         ...(prayed.length > 0 && { prayed }),
     };
-    const escape: Phase = phase(disengageTask, params, { name: ESCAPE_PHASE });
+    const escape: Phase = newPhase(disengageTask, params, { name: ESCAPE_PHASE });
     // Without the plan's ways: it prays and eats by itself, and two clickers would switch one prayer on and off again.
     const fled = await runPhase(
         run,

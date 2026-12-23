@@ -47,6 +47,12 @@ const Params = z
             .describe(
                 'Prayers to switch off, by whole name, case-insensitive, not a regex; one that is already off is left alone.',
             ),
+        escape: z
+            .boolean()
+            .default(false)
+            .describe(
+                'The switch is a step of the way out of a fight: at low HP with no food it is made all the same, as `interact` does with its `escape`.',
+            ),
     })
     .refine(p => p.on.length + p.off.length > 0, { message: 'name a prayer in `on` or `off`' })
     .refine(p => !p.on.some(n => p.off.some(o => prayerIndex(o) === prayerIndex(n))), {
@@ -84,6 +90,7 @@ export default defineTask({
     params: Params,
     // Protection prayers are switched while under attack.
     startInCombat: () => true,
+    keepGoingWithoutFood: params => params.escape,
     handsOver: ctx => ctx.params.handOver,
     silent: [SET_FAILS, DEFAULT_WINDOW_TICKS],
 

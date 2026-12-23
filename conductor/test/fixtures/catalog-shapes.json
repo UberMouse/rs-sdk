@@ -3119,6 +3119,10 @@
                 "items": {
                     "type": "string"
                 }
+            },
+            "escape": {
+                "default": false,
+                "type": "boolean"
             }
         }
     },
@@ -3601,6 +3605,10 @@
             "spell": {
                 "type": "string",
                 "enum": ["varrock", "lumbridge", "falador", "camelot", "ardougne", "watchtower", "trollheim"]
+            },
+            "escape": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["spell"]
@@ -3791,10 +3799,6 @@
                 "type": "boolean"
             },
             "inFight": {
-                "default": false,
-                "type": "boolean"
-            },
-            "escape": {
                 "default": false,
                 "type": "boolean"
             }

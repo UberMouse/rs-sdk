@@ -29,12 +29,6 @@ const Params = z.object({
         .describe(
             "A short wait in the middle of a fight that is not the bot's to win: it starts under attack (the run is refused there otherwise) and ends there, as `handOver` does.",
         ),
-    escape: z
-        .boolean()
-        .default(false)
-        .describe(
-            'The wait is a step of the way out of a fight: at low HP with no food it is waited out all the same, as `interact` does with its `escape`.',
-        ),
 });
 
 export default defineTask({
@@ -48,7 +42,6 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     waits: true,
     startInCombat: params => params.inFight,
-    keepGoingWithoutFood: params => params.escape,
     handsOver: ctx => ctx.params.handOver || ctx.params.inFight,
     steps: [
         {
