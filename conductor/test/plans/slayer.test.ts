@@ -3641,61 +3641,83 @@ const playScript = async ({ task, kind, fights, swaps = [], swapTicks = 2, walk 
 
 const otherThan = (kind: string) => (v: PlanView) => !!v.slayer && v.slayer.key !== kind;
 
+/** Each plays 3,000 ticks and more: 4 s here, which a busy computer takes past the 5 s a test has by itself. */
+const PLAYED_MS = 30_000;
 describe('a fight that gains nothing (lib/gain-watch.ts)', () => {
     const TROLLS = { task: 'Trolls', kind: 'trolls', until: otherThan('trolls') };
     const [fought, swapped] = ['fight-sparse', 'reroll'];
 
-    test('trolls: the task is swapped at Turael after the first one, not fought at the same spot again', async () => {
-        const r = await playScript({ ...TROLLS, fights: ['no-gain'], swaps: ['Bats'] });
-        expect(r.ran).toEqual([fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
-    });
+    test(
+        'trolls: the task is swapped at Turael after the first one, not fought at the same spot again',
+        async () => {
+            const r = await playScript({ ...TROLLS, fights: ['no-gain'], swaps: ['Bats'] });
+            expect(r.ran).toEqual([fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+            expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
+        },
+        PLAYED_MS,
+    );
 
-    test("one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time", async () => {
-        const r = await playScript({
-            task: 'Skeletons',
-            kind: 'skeletons',
-            fights: ['no-gain'],
-            until: otherThan('skeletons'),
-        });
-        expect(r.ran).toEqual(['fight', 'fight']);
-        expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
-        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
-    });
+    test(
+        "one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time",
+        async () => {
+            const r = await playScript({
+                task: 'Skeletons',
+                kind: 'skeletons',
+                fights: ['no-gain'],
+                until: otherThan('skeletons'),
+            });
+            expect(r.ran).toEqual(['fight', 'fight']);
+            expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
+            expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
+        },
+        PLAYED_MS,
+    );
 
-    test('a swap for two lost fights answers the losses alone: the first one without a gain after it is swapped too', async () => {
-        const r = await playScript({
-            ...TROLLS,
-            fights: ['losing-fight', 'losing-fight', 'no-gain'],
-            swaps: ['Trolls', 'Bats'],
-        });
-        expect(r.ran).toEqual([fought, fought, swapped, fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-    });
+    test(
+        'a swap for two lost fights answers the losses alone: the first one without a gain after it is swapped too',
+        async () => {
+            const r = await playScript({
+                ...TROLLS,
+                fights: ['losing-fight', 'losing-fight', 'no-gain'],
+                swaps: ['Trolls', 'Bats'],
+            });
+            expect(r.ran).toEqual([fought, fought, swapped, fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        },
+        PLAYED_MS,
+    );
 
-    test('a swap for a fight without a gain answers that alone: two lost fights after it are enough, not four', async () => {
-        const r = await playScript({ ...TROLLS, fights: ['no-gain', 'losing-fight'], swaps: ['Trolls', 'Bats'] });
-        expect(r.ran).toEqual([fought, swapped, fought, fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-    });
+    test(
+        'a swap for a fight without a gain answers that alone: two lost fights after it are enough, not four',
+        async () => {
+            const r = await playScript({ ...TROLLS, fights: ['no-gain', 'losing-fight'], swaps: ['Trolls', 'Bats'] });
+            expect(r.ran).toEqual([fought, swapped, fought, fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        },
+        PLAYED_MS,
+    );
 
     test.each([
         [1000, { status: 'done', reason: 'plan until met' }],
         [NO_GAIN_AGAIN_TICKS + 100, { status: 'stuck', code: NO_GAIN_CODE }],
-    ])('the swap and the way to the new spot take %i ticks without a gain', async (ticks, end) => {
-        const r = await playScript({
-            ...TROLLS,
-            fights: ['no-gain', 'xp'],
-            swaps: ['Skeletons'],
-            swapTicks: 300,
-            walk: ticks - 300,
-            until: v => v.timesDone('fight') > 0,
-        });
-        expect(r.ran).toEqual([fought, swapped, 'fight']);
-        expect(r.result).toMatchObject(end);
-        expect(r.ticks).toBeGreaterThan(NO_GAIN_TICKS + Math.min(ticks, NO_GAIN_AGAIN_TICKS));
-    });
+    ])(
+        'the swap and the way to the new spot take %i ticks without a gain',
+        async (ticks, end) => {
+            const r = await playScript({
+                ...TROLLS,
+                fights: ['no-gain', 'xp'],
+                swaps: ['Skeletons'],
+                swapTicks: 300,
+                walk: ticks - 300,
+                until: v => v.timesDone('fight') > 0,
+            });
+            expect(r.ran).toEqual([fought, swapped, 'fight']);
+            expect(r.result).toMatchObject(end);
+            expect(r.ticks).toBeGreaterThan(NO_GAIN_TICKS + Math.min(ticks, NO_GAIN_AGAIN_TICKS));
+        },
+        PLAYED_MS,
+    );
 });
 
 /** Chaeldar's own reroll, fights and assignment, as waits, with the masters' lines at the ticks `said` gives. */
