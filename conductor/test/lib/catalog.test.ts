@@ -162,7 +162,7 @@ describe('listCatalog', () => {
         expect(lines).toContain(
             'wait: ' +
                 (await loadTask('wait')).description.split('. ')[0] +
-                '. (params: ticks, orFail, handOver, inFight)',
+                '. (params: ticks, orFail, handOver, inFight, escape)',
         );
         expect(lines.at(-1)).toContain('--list <task> [<task>...]');
         expect(lines.at(-1)).toContain('--list --all');

@@ -3041,16 +3041,16 @@
                     "required": ["item"]
                 }
             },
-            "maxGapTicks": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 225
-            },
             "maxWaitTicks": {
                 "default": 225,
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 750
+            },
+            "maxGapTicks": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 225
             },
             "ignoreAttackers": {
                 "default": false,
@@ -3791,6 +3791,10 @@
                 "type": "boolean"
             },
             "inFight": {
+                "default": false,
+                "type": "boolean"
+            },
+            "escape": {
                 "default": false,
                 "type": "boolean"
             }
