@@ -6,11 +6,13 @@ import { planView } from '../../lib/plan/view';
 import { xpForLevel } from '../../lib/xp';
 import plan, { boltsCertain, chaosNeeded, nextCast } from '../../plans/magic-paladins';
 import thieving, { PICKPOCKET_NPCS } from '../../tasks/thieving';
-import { simulatePlan } from '../simulate';
+import combat from '../../tasks/combat';
+import { simulate, simulatePlan } from '../simulate';
 import { type World, world } from '../world';
 
 const AIR = 'Staff of air' as const;
 const FIRE = 'Staff of fire' as const;
+const PROTECT = 'Protect from Melee';
 type Held = Parameters<typeof nextCast>[0];
 const held = (h: Partial<Held>): Held => ({ mind: 0, chaos: 0, air: 0, fire: 0, staves: [AIR], ...h });
 
@@ -220,6 +222,47 @@ describe('magic-paladins: in company', () => {
         expect(stuck(beside(ready, HALL))).toBe('to-north');
         expect(stuck(beside(ready, NORTH))).toBe('to-giants');
         expect(stuck(beside(ready, GIANTS))).toBe('to-hall');
+    });
+
+    test('crowded out of the hall and the north room, it walks to the giants with the prayer off and points left', async () => {
+        const kept = (at: { x: number; z: number; level?: number }) =>
+            paramsOf(CAST, ready.player({ at })) as { keepPrayersOn: boolean };
+        expect([HALL, NORTH, GIANTS].map(at => kept(at).keepPrayersOn)).toEqual([true, false, false]);
+
+        // the hall's is still on at the door of the north room: off before the cast, which leaves it as it found it
+        const armed = beside(ready.inv(AIR, 0).equipment({ name: AIR, id: 1381 }), NORTH);
+        expect(pick(on(armed), 'to-north')).toBe('prayer-off');
+        expect(pick(on(armed.player({ at: HALL })), CAST)).toBe(CAST);
+        expect(pick(armed, 'prayer-off')).toBe(CAST);
+        expect(pick(chaos(armed, 9), 'prayer-off')).toBe(CAST);
+
+        // free as it comes in, then in a rival's fight
+        const s = armed.build();
+        const paladin = (inCombat: boolean) =>
+            armed.npcBeside('Paladin', { inCombat, combatLevel: 62, options: ['Attack', 'Pickpocket'] }).build();
+        const index = PRAYERS.indexOf(PROTECT);
+        const r = await simulate(combat, {
+            params: kept(NORTH),
+            timeline: Array.from({ length: 11 }, (_, i) => ({
+                ...paladin(i > 1),
+                tick: s.tick + i,
+                prayers: { ...s.prayers, prayerLevel: 47 },
+            })),
+            react: a =>
+                a.type === 'togglePrayer'
+                    ? now => {
+                          const activePrayers = now.prayers.activePrayers.map((was, i) => was !== (i === index));
+                          return { ...now, prayers: { ...now.prayers, activePrayers } };
+                      }
+                    : undefined,
+            stops: [{ kind: 'ticks', ticks: 1_000 }],
+        });
+        expect(r.sends).toContain('Protect from Melee on');
+        expect(r.result.status).toBe('failed');
+        const after = r.driver.state();
+        expect(after.prayers.activePrayers.some(Boolean)).toBe(false);
+        expect(after.prayers.prayerPoints).toBeGreaterThan(5);
+        expect(stuck(world(after))).toBe('to-giants');
     });
 
     test('a cast that failed with nobody about, or ended done, is cast again where it stands', () => {

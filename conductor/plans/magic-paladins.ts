@@ -198,6 +198,7 @@ const casting = (v: PlanView) =>
     short(v) <= 0 ||
     !certain(v) ||
     attacked(v) ||
+    inNorth(v) ||
     atGiants(v) ||
     [...CAST_NAMES, ...MOVES].includes(v.last?.phase ?? '');
 /** The last cast phase failed with other players about: every target was in their fights. The runes go to the next place. */
@@ -215,10 +216,12 @@ const move = (
 const MIN_POINTS = 5;
 const drained = (v: PlanView) => v.state.prayers.prayerPoints < MIN_POINTS;
 /**
- * The Paladins hit in melee alone, up to 8: flicked, the prayer turns every blow. It stays up from one cast phase to the next, which would each leave it off for 4 or 5 ticks with the
- * Paladin still hitting; `prayer-off` ends it.
+ * The Paladins hit in melee alone, up to 8: flicked, the prayer turns every blow. In the hall it stays up from one cast phase
+ * to the next, which would each leave it off for 4 or 5 ticks with the Paladin still hitting; `prayer-off` ends it. Not in
+ * the north room or among the giants: a run there may end in a walk of 250 ticks, longer than 47 points last unflicked.
+ * `combat` switches off only what it switched on, so `prayer-off` ends the hall's before the first cast elsewhere.
  */
-const protect = { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: true };
+const protect = (v: PlanView) => ({ prayers: [PROTECT], flick: PROTECT, keepPrayersOn: atHall(v) });
 
 const praying = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 /** The next phase casts where the bot stands. */
@@ -266,7 +269,11 @@ export default definePlan({
             { onFail: 'retry', maxFails: FAILS },
             { tolerance: 3 },
         ),
-        phase(prayer, { off: [PROTECT] }, { name: 'prayer-off', when: v => praying(v) && !attacked(v) && !castsOn(v) }),
+        phase(
+            prayer,
+            { off: [PROTECT] },
+            { name: 'prayer-off', when: v => praying(v) && !attacked(v) && !(atHall(v) && castsOn(v)) },
+        ),
         bankAt('end-bank', northBank.area(4), { keep: [] }, v => trained(v) && west(v)),
         bankAt('end-bank-east', EDGEVILLE, { keep: [] }, trained),
         // Every Paladin or giant in another player's fight: on to the next place, and round again.
@@ -312,7 +319,7 @@ export default definePlan({
                     eatBelow: 0.6,
                     spell: c.spell,
                     ...(c.staff && { weapon: c.staff }),
-                    ...protect,
+                    ...protect(v),
                 }),
                 {
                     name: nameOf(c),
