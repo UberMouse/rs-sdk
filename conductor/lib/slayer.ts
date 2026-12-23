@@ -26,9 +26,19 @@ export interface SlayerTask {
     count: number;
     /** Kills left as last said: the assignment's count, or the gem's "only N more to go". Not counted down by kills. */
     left: number;
-    /** The Slayer XP when `left` was said: what was gained since tells the kills made since. */
+    /** The Slayer XP when `left` was said. */
     xp?: number;
+    /** Each rise of the Slayer XP since, oldest first (absent: none yet): `killsSince` counts the kills by it. */
+    gains?: number[];
 }
+
+/**
+ * The kills made since the task's `left` was said, `kill` the Slayer XP of a whole one. Every rise is a kill at least: one shared with
+ * another player on the task pays half and still takes a whole kill off it (slayer_task.rs2 check_progress_task), 8 of 48 Abyssal
+ * demons among rivals (2026-12-23). A rise of more is as many kills in one tick.
+ */
+export const killsSince = (task: SlayerTask, kill: number): number =>
+    (task.gains ?? []).reduce((n, gain) => n + Math.max(1, Math.round(gain / kill)), 0);
 
 /** What one line of game text says about the task. */
 export type SlayerEvent =
@@ -120,6 +130,8 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
     let task: SlayerTask | null | undefined;
     let startTick: number | null = null;
     let seen: BotWorldState | null = null;
+    /** The most Slayer XP seen since the task was said: a state without skills in between (a login) is no kill. */
+    let most: number | undefined;
     /**
      * Lines already applied. A recorded page or message is told by its tick and text and never applied twice; the open
      * dialog has no tick of its own, so it counts again once it has left view.
@@ -154,13 +166,19 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
             if (s === seen) return s;
             seen = s;
             startTick ??= s.tick;
+            const xp = findSkill(s, 'Slayer')?.experience;
+            if (task && xp !== undefined) {
+                if (most !== undefined && xp > most) task = { ...task, gains: [...(task.gains ?? []), xp - most] };
+                most = Math.max(most ?? xp, xp);
+            }
             const open = new Set<string>();
             for (const said of slayerSaid(s)) {
                 const key = `${said.from === 'dialog' ? 'dialog' : said.tick}|${said.text}`;
                 if (said.from === 'dialog') open.add(key);
                 if (applied.has(key) || said.tick < startTick) continue;
                 applied.add(key);
-                apply(said, findSkill(s, 'Slayer')?.experience);
+                apply(said, xp);
+                most = xp;
             }
             for (const k of applied) if (k.startsWith('dialog|') && !open.has(k)) applied.delete(k);
             return s;

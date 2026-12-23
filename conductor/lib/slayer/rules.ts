@@ -27,7 +27,7 @@ import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
-import type { SlayerMaster } from '../slayer';
+import { killsSince, type SlayerMaster } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
@@ -844,12 +844,14 @@ export const paceOf = (s: SlayerSpot): PaceSpec => ({
     target: s.target,
     area: s.area,
 });
-/** The Slayer XP the kills left still pay, undefined for a kind whose kill has no figure. The master's count goes down by the XP gained since. */
+/** The Slayer XP the kills left still pay, undefined for a kind whose kill has no figure. The master's count goes down by the kills since. */
 const xpLeft = (s: SlayerSpot, v: PlanView): number | undefined => {
     const kill = killXp(s.kind ?? s.key);
     if (kill === undefined || !v.slayer) return undefined;
     const since = v.slayer.xp === undefined ? 0 : (findSkill(v.state, 'Slayer')?.experience ?? 0) - v.slayer.xp;
-    return Math.max(kill, v.slayer.left * kill - Math.max(0, since));
+    // By the XP alone where the memory did not see the states between: a shared kill then counts half.
+    const kills = Math.max(killsSince(v.slayer, kill), since / kill);
+    return Math.max(kill, (v.slayer.left - kills) * kill);
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
 const flickedCost = (s: SlayerSpot, v: PlanView) =>
