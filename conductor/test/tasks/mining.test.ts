@@ -6,7 +6,7 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate, logged } from '../simulate';
-import { attackedFrom, type World, world } from '../world';
+import { attackedFrom, LUMBRIDGE, type World, world } from '../world';
 import { xpStop, refusalReason } from '../stops';
 
 const ROCK = { x: 3224, z: 3220 };
@@ -127,6 +127,17 @@ describe('mining: mining', () => {
         });
         expect(r.result.reason).toBe('reached +25 Mining xp');
         expect(logged(r).filter(l => l.includes('someone else')).length).toBeGreaterThan(8);
+    });
+
+    test('the only rock, lost to a player on the same tile, is left to him for a while and then tried again', async () => {
+        const shared = quarry.otherPlayer('Rival', 2, LUMBRIDGE);
+        const r = await simulate(mining, {
+            params: PARAMS,
+            timeline: shared.series(40, (w, i) => (i >= 4 && i < 6 ? mined.tick(i) : ore(w, i >= 25 ? 1 : 0))),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Mining xp');
+        expect(r.sends).toEqual([MINE, MINE]);
     });
 
     test('with every rock lost for 500 ticks the run fails, saying so', async () => {
