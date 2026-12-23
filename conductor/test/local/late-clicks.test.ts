@@ -22,15 +22,15 @@ function laneOf(late: Late, ticks = 5) {
     };
     return { lane, out, tick, send };
 }
-/** How often a click 40 ms after the first of its tick is late. */
+/** How often a click 50 ms after the first of its tick is late. */
 const shares = (mode: Late['mode']) => {
     const { lane, tick, send } = laneOf({ mode, share: 0.19, seed: 3 });
     let second = 0;
     for (let i = 0; i < 4000; i++) {
         tick();
-        send(20);
+        send(50);
         const before = lane.held;
-        send(60);
+        send(100);
         second += lane.held - before;
     }
     return second / 4000;
@@ -89,7 +89,7 @@ describe('late clicks', () => {
         expect(heldOf(2)).not.toEqual(one);
     });
 
-    test('line: a second click of the tick, 40 ms on, is late far more often; share: as often as the first', () => {
+    test('line: a second click of the tick, 50 ms on, is late far more often; share: as often as the first', () => {
         expect(shares('line')).toBeGreaterThan(0.6);
         expect(shares('share')).toBeLessThan(0.25);
     });
