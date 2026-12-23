@@ -472,7 +472,7 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
     },
     // Waterfall Quest: the Door (2566, 9901) between the pillar room and the corridor. The dungeon key used on it,
     // once the amulet is on the statue (%waterfall_quest >= ^waterfall_placed_amulet), moves the player to the raised
-    // room's door (2604, 9901) in the chalice room (quest_waterfall.rs2:400-402), from either side [2026-10-24
+    // room's door (2604, 9901) in the chalice room (quest_waterfall.rs2:401-403), from either side [2026-10-24
     // conductor3w2 local: used from the pillar room side at stage 8, landed on (2604, 9901)]. The script tests the
     // door by `loc_coord = 0_40_154_6_46`, a tile north of where the map places it (0_40_154_6_45), and the move
     // happened all the same, so the entry names the placed tile. The way back is the derived Open of the Door
@@ -484,12 +484,12 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         where: {
             placed: {
                 tiles: ['0_40_154_6_45'],
-                at: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:400',
+                at: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:401',
             },
         },
         to: ['0_40_154_44_45'],
         requires: [['item:baxtorian_key_waterfall_quest:held', 'quest:waterfall>=8']],
-        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:402',
+        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:403',
     },
     // Entrana's dungeon ladder: Climb-down starts the cave monk's warning (entrana_dungeon.rs2:2, cave_monk.rs2:3) and
     // choosing to go climbs down and drains Prayer (cave_monk.rs2:11-14). One way: "this ladder only goes one way", the

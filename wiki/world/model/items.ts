@@ -24,8 +24,8 @@ export interface Item {
     wearable: boolean;
     /**
      * The slots it takes worn: its `wearpos`, `wearpos2` and `wearpos3` (a two-handed sword's `wearpos2=lefthand`, the
-     * shield's). Equipping it takes off every worn obj sharing one (~wearpos_conflicts, player/scripts/equip.rs2:417,
-     * 475-488). Absent in a test's item that has none.
+     * shield's). Equipping it takes off every worn obj sharing one (~wearpos_conflicts, player/scripts/equip.rs2:420,
+     * 478-491). Absent in a test's item that has none.
      */
     wearpos?: readonly string[];
     /** Config `category`, which a script trigger can name (`_<category>`, the food triggers of consume.rs2). */
@@ -112,7 +112,7 @@ export function readInventorySize(text: string): number {
 /** 28 slots, read from the content when the module loads. */
 export const INVENTORY_SLOTS = readInventorySize(readFileSync(join(SCRIPTS, INVENTORY_SOURCE), 'utf8'));
 
-/** The worn-bonus params `~equip_get_bonuses` sums over the worn inventory (player/scripts/equip.rs2:244-285). */
+/** The worn-bonus params `~equip_get_bonuses` sums over the worn inventory (player/scripts/equip.rs2:247-288). */
 export const BONUSES = [
     'stabattack',
     'slashattack',
@@ -135,7 +135,7 @@ export interface Equipment {
     obj: string;
     /**
      * Config `wearpos`, then `wearpos2` and `wearpos3` when set: the slot it goes in first. `~wearpos_conflicts`
-     * (equip.rs2:474-488) counts any slot two objs share in these as a clash (a two-handed sword's `lefthand`).
+     * (equip.rs2:477-491) counts any slot two objs share in these as a clash (a two-handed sword's `lefthand`).
      */
     wearpos: string[];
     /** Each bonus param, its `.param` default (0) when the obj sets none. */

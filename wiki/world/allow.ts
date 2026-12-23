@@ -854,7 +854,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc viking_seers_mural',
         'loc viking_small_table_frozen',
     ]),
-    configs(QUEST, 'quests/quest_waterfall/scripts/quest_waterfall.rs2:461', [
+    configs(QUEST, 'quests/quest_waterfall/scripts/quest_waterfall.rs2:462', [
         'loc baxtorian_chalice_waterfall_quest',
         'loc statue_queen_waterfall_quest',
         'loc stonepillar_small_waterfall_quest',
