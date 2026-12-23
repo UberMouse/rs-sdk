@@ -56,11 +56,12 @@ function counter(c: NowCount | null): HTMLElement {
 }
 
 /** What the pace says, and its colour. A leg's best time is for all of it: inside it is no more than that. */
-function verdictOf(p: NowPace): [tone: string, words: string] {
+export function verdictOf(p: NowPace): [tone: string, words: string] {
     if (p.expected === null) return ['', ''];
-    if (p.early) return ['', 'Too early to say'];
     if (p.slow) return ['bad', 'Slow'];
     if (p.behind) return ['behind', p.lessIsBetter ? 'Over the best time' : 'Behind the plan'];
+    if (p.poor) return ['bad', 'Poor task'];
+    if (p.early) return ['', 'Too early to say'];
     return p.lessIsBetter ? ['', 'Within the best time'] : ['good', 'On pace'];
 }
 
@@ -97,7 +98,7 @@ function draw(now: Now, state: LiveEvents['now']['state'], at: number): HTMLElem
             'now-facts',
             ...now.facts.map(f => el('div', f.tone ?? '', el('dt', '', f.label), el('dd', '', f.value))),
         ),
-        el('div', `now-alarm${now.alarms.length ? ' on' : ''}`, ...now.alarms.slice(0, 2).map(a => el('span', '', a))),
+        el('div', `now-alarm${now.alarms.length ? ' on' : ''}`, ...now.alarms.slice(0, 3).map(a => el('span', '', a))),
         el('div', 'now-next', el('span', '', next ?? ''), el('span', '', now.ends ?? '')),
     ];
 }

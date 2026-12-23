@@ -7,6 +7,7 @@ import type { PlanAbout } from '../../../lib/now/goals';
 import type { Now } from '../../../lib/now/now';
 import { KIND_YIELD } from '../../../lib/slayer/yield';
 import { NowReader, placeAt, shelfWait, taskBefore, waitingNow, walkedTicks } from '../../../tools/plan-view/now-logs';
+import { verdictOf } from '../../../tools/plan-view/now-panel';
 import { Recording } from '../../../tools/plan-view/recording';
 import { SplitsLogs } from '../../../tools/plan-view/splits-logs';
 import { RunsStore } from '../../../tools/plan-view/store';
@@ -51,8 +52,12 @@ describe('a Slayer task', () => {
         expect(fact(now, 'Food left')).toBe('17');
         expect(fact(now, 'Food trips')).toBe('7');
         expect(fact(now, 'Kills a trip')).toBe('2.7');
-        expect(now.pace).toMatchObject({ slow: false, early: false });
-        expect(now.alarms).toEqual(['Only 32% of the time goes on fighting: 7 food trips so far']);
+        expect(now.pace).toMatchObject({ slow: false, early: false, poor: { average: 14.3 } });
+        expect(verdictOf(now.pace!)).toEqual(['bad', 'Poor task']);
+        expect(now.alarms).toEqual([
+            'Only 32% of the time goes on fighting: 7 food trips so far',
+            'This monster is planned at 3.9 Slayer XP a tick, all tasks together at 14.3',
+        ]);
     });
 
     test('after a restart: the gem says 57 left, the run before that 80 were asked for and by whom', async () => {

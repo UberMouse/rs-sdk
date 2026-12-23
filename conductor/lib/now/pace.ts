@@ -27,6 +27,7 @@ export interface SlayerPaceInput {
  * Null before a tick has passed. The planned figure is the kind's own row of KIND_YIELD over the whole task, its trips in it (the
  * Prayer and loot it also brings are left out, as they are of the real figure); for a kind without a row the average of the whole
  * plan, or of a Turael task. It is slow when it has brought under SLOW_SHARE of what it should have by now, the way there allowed for.
+ * It is `poor` when the plan for the kind is itself under SLOW_SHARE of that average, however well the bot keeps to it.
  */
 export function slayerPace(p: SlayerPaceInput): NowPace | null {
     if (p.xp === null || p.ticks <= 0) return null;
@@ -46,8 +47,9 @@ export function slayerPace(p: SlayerPaceInput): NowPace | null {
         real: p.xp / p.ticks,
         expected,
         basis: row ? 'planned for this monster' : turael ? 'usual for a Turael task' : 'planned over all tasks',
-        // A poor kind can be on its own plan and still cost the run.
-        ...(row && { note: `${average.toFixed(1)} over all tasks` }),
+        ...(row && { note: `${average.toFixed(1)} ${turael ? "over Turael's tasks" : 'over all tasks'}` }),
+        // Known from the first tick: it is the plan that is judged, not the bot.
+        ...(expected < SLOW_SHARE * average && { poor: { average } }),
         slow: !early && p.xp < SLOW_SHARE * due,
         behind: !early && p.xp < BEHIND_SHARE * due,
         early,

@@ -67,14 +67,14 @@ One shape for all work (`Now` in `lib/now/now.ts`): a title and kind, one line o
 what was planned, a few labelled facts, what comes next (with a countdown where a wait has an end), what ends it, and alarms. A
 fact that is not known is left out or shown as a dash.
 
-| What | From | Where |
-| --- | --- | --- |
-| Any leg: its goal, level progress, "about 246 fish to go", ticks against the best run's | the plan's own `until` (else the leg's), asked with `tools/plan-view/plan-about.ts` | `basics.ts`, `goals.ts` |
-| What the phase does, the materials left, what is still to buy, a sold-out shelf | the task's params, log and pack; one row a task | `tasks.ts` |
-| A quest's step | `quest-steps.json`, the phases of the best run in order (`tools/plan-view/quest-steps.ts` makes it) | `basics.ts` |
-| Slayer: kills left, master, Slayer XP a tick with trips, food and the food it leaves at, time fighting, food trips | below | `slayer.ts` |
-| Logged out for a shelf | the end of `supervise.log` | `now-logs.ts` |
-| Alarms | a pace too slow (`pace.ts`), under half the time in fights, a sold-out item, the run watchdog's findings | `describe.ts` |
+| What                                                                                                               | From                                                                                                     | Where                   |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Any leg: its goal, level progress, "about 246 fish to go", ticks against the best run's                            | the plan's own `until` (else the leg's), asked with `tools/plan-view/plan-about.ts`                      | `basics.ts`, `goals.ts` |
+| What the phase does, the materials left, what is still to buy, a sold-out shelf                                    | the task's params, log and pack; one row a task                                                          | `tasks.ts`              |
+| A quest's step                                                                                                     | `quest-steps.json`, the phases of the best run in order (`tools/plan-view/quest-steps.ts` makes it)      | `basics.ts`             |
+| Slayer: kills left, master, Slayer XP a tick with trips, food and the food it leaves at, time fighting, food trips | below                                                                                                    | `slayer.ts`             |
+| Logged out for a shelf                                                                                             | the end of `supervise.log`                                                                               | `now-logs.ts`           |
+| Alarms                                                                                                             | a pace too slow (`pace.ts`), under half the time in fights, a sold-out item, the run watchdog's findings | `describe.ts`           |
 
 A task gets its line and count by a row in `tasks.ts` (a test asks one of every catalog task); a plan with facts of its own gets a
 pure function beside `slayer.ts` and a line in `describe.ts`.
@@ -89,6 +89,8 @@ show no kills.
 **Slayer pace** is the Slayer XP since the task was given over all ticks since, trips and ways in, across logins. Planned is the kind's
 row of `KIND_YIELD` over the whole task; a kind without one is measured against the average of the plan, and the panel says which.
 "Behind the plan" is under 90% of what it should have brought by now, the way there allowed for; "Slow", an alarm, under 60%.
+"Poor task", an alarm too, is a kind whose own plan is under 60% of the average over all tasks (over Turael's for one of his): the bot
+may keep that plan and still lose the run time. Green is only for a pace kept on a kind that is not poor.
 
 ## Path to max
 

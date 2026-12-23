@@ -43,6 +43,8 @@ export interface NowPace {
     slow: boolean;
     /** More to hold it against: "14.3 over all tasks". */
     note?: string;
+    /** The plan itself is poor: keeping to it still costs the run. What it is held against, in the same unit. */
+    poor?: { average: number };
     /** Under the plan, but not so far that it is an alarm. */
     behind: boolean;
     /** Too early to say how it goes. */

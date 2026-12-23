@@ -278,6 +278,11 @@ export function slayerNow(input: NowInput, basics: Now): Now {
             `Only ${Math.round(100 * share)}% of the time goes on fighting` +
                 (trips.foodTrips > 1 ? `: ${plural(trips.foodTrips, 'food trip')} so far` : ''),
         );
+    if (pace?.poor && pace.expected !== null)
+        alarms.push(
+            `This monster is planned at ${rate(pace.expected)} Slayer XP a tick, ` +
+                `${t.by === 'Turael' ? "Turael's tasks" : 'all tasks together'} at ${rate(pace.poor.average)}`,
+        );
     const done = t.total !== null && t.left !== null ? t.total - t.left : t.kills;
     return {
         ...basics,
