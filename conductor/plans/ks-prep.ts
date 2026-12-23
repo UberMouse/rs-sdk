@@ -1,6 +1,7 @@
 // Knight's Sword prep: 2 Iron bars + a Redberry pie. Smithing 1 -> 15 on 18 bronze bars (Rimmington tin + copper, Falador furnace),
 // then Rimmington iron/clay/containers, Port Sarim flour + redberries (Wydin), iron bars at the Falador furnace,
 // a pie dish at the Barbarian Village wheel, dough, pie shell, uncooked pie, cooked on a Falador range.
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -21,7 +22,7 @@ const WHEEL = place('pottery-wheel:barbarian-village').area(6);
 const RANGE = place('range:asgarnia', { near: { x: 3039, z: 3366 } }).at({ tolerance: 3 });
 const atMine = (v: PlanView) => nearSpot(v, MINE, MINE.radius + 30, 0);
 // Ores per metal, mined and smelted in rounds: two rounds of 9 bars (2,790 XP) pass Smithing 15 (2,411 XP), and the pack
-// also holds the kit's pickaxe, coins and 8 sharks or swordfish (9 + 9 + 10 = 28 slots).
+// also holds the kit's pickaxe, coins and 8 food (9 + 9 + 10 = 28 slots).
 const ORES = 9;
 const L15 = (v: PlanView) => v.level('Smithing') >= 15;
 const water = (v: PlanView) => v.inv(/^(bucket|jug) of water$/i);
@@ -44,11 +45,7 @@ export default definePlan({
     until: v => v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2,
     // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the food is for
     // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves).
-    kit: [
-        { item: PICKAXE },
-        { item: 'Coins', count: 100 },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 },
-    ],
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 100 }, { item: PLAIN_FOOD, count: 8 }],
     phases: [
         interactUse(
             'cook-pie',

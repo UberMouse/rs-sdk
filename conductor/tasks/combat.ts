@@ -36,7 +36,8 @@ import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
 import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
-import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { leastBite } from '../lib/food';
 import {
     ATTACK_FAILS,
     ATTACK_RETRY_TICKS,
@@ -756,10 +757,9 @@ export default defineTask({
                 let none: string;
                 if (mode === 'eat') {
                     const reserve = roomFoodReserve(p);
-                    const have = state.inventory
-                        .filter(i => p.food.some(f => exactName(f).test(i.name)))
-                        .reduce((n, i) => n + i.count, 0);
-                    give = have > reserve ? foodInInventory(state, p) : undefined;
+                    const fare = configuredFood(state, p);
+                    const have = fare.reduce((n, i) => n + i.count, 0);
+                    give = have > reserve ? leastBite(fare) : undefined;
                     none = `no spare food (reserve ${reserve}, ${have} held; food ${JSON.stringify(p.food)})`;
                 } else {
                     give = state.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));

@@ -11,6 +11,7 @@
 //     apart. Gawain and Lancelot offer what the plan asks only once, so those talks cannot be repeated; asking the Candle
 //     maker and the Lady of the Lake again can.
 // Needs: melee gear (combat ~50), lobsters (the Wilderness altar phases need 3, via minFood), a Bread, a Tinderbox, a Bucket, a crush weapon.
+import { fishHealing } from '@conductor/lib/food';
 import { at, locOp } from '@conductor/plans/lib/phases';
 import {
     all,
@@ -50,7 +51,7 @@ import { lvl } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 
 const ID = 'arthur';
-const FOOD = ['Swordfish', 'Lobster'];
+const FOOD = fishHealing(12);
 
 const started = begun(ID);
 const repel = inv('Insect repellent');

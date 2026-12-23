@@ -1,14 +1,13 @@
-// The one food list: what a bite heals (from the server's own content) and the food every stock check counts and every
-// eater eats. A stock is counted in HP, not in one kind. Which to take: where pack slots limit the trip (fights, Slayer,
-// goutweed) the strongest first, elsewhere (pickpocketing) the weakest, which leaves the strong ones for the fights.
-// Bought kebabs close the list: their heal is rolled, so they count in HP at its average and never where a trip asks
-// for a bite that is sure (`minHeal`).
+// Food, read from the server's own content: what a bite heals and what a pack slot of it holds, the food every stock check
+// counts, which bite to take when hurt and which to give up for a slot. A stock is counted in HP, not in one kind. Which to
+// take is an intent (lib/intents.ts): `foodOf`, the strongest first, where pack slots limit the trip (fights, Slayer,
+// goutweed); `leastFood`, the weakest that will do, elsewhere, which leaves the strong ones for the fights.
 import { readConfigs } from '../../wiki/world/sources/configs';
 import { readDbrows } from '../../wiki/world/sources/dbrows';
 import { readFoods } from '../../wiki/world/model/items';
+import type { Intent } from './intents';
 import type { PlanView } from './plan';
-
-let heals: Map<string, number> | undefined;
+import { exactName } from './util';
 
 /** Bought at Al Kharid for a coin (plans/kebab-stock.ts). */
 export const KEBAB = 'Kebab';
@@ -18,76 +17,119 @@ export const KEBAB = 'Kebab';
  */
 export const KEBAB_HEAL = 10.8;
 
-/**
- * The hitpoints one of the food of that display name heals (consume_normal.dbrow; a kebab's average), 0 for an item
- * with no such row.
- */
-export function foodHeal(name: string): number {
-    if (name.toLowerCase() === KEBAB.toLowerCase()) return KEBAB_HEAL;
-    if (!heals) {
-        const byObj = readFoods(readDbrows());
-        heals = new Map();
-        for (const [obj, c] of readConfigs('obj')) {
-            const heal = byObj.get(obj);
-            const shown = c.name?.[0]?.toLowerCase();
-            if (heal !== undefined && shown && !heals.has(shown)) heals.set(shown, heal);
-        }
-    }
-    return heals.get(name.toLowerCase()) ?? 0;
+export interface FoodData {
+    name: string;
+    /** Hitpoints a bite heals, on average. */
+    heals: number;
+    /** Hitpoints a bite cannot fall short of: a kebab's is rolled, so none. */
+    sure: number;
+    /** Hitpoints a pack slot of it is sure to hold, all its bites together (a cake has three). */
+    fills: number;
 }
+let foods: ReadonlyMap<string, FoodData> | undefined;
+/** Everything with an Eat option that heals, by lower-case display name; of two items of one name the worse one counts. */
+export function gameFoods(): ReadonlyMap<string, FoodData> {
+    if (foods) return foods;
+    const heals = readFoods(readDbrows());
+    const objs = readConfigs('obj');
+    const out = new Map<string, FoodData>([
+        [KEBAB.toLowerCase(), { name: KEBAB, heals: KEBAB_HEAL, sure: 0, fills: 0 }],
+    ]);
+    const slot = (obj: string | undefined): number => {
+        const next = objs.get(obj ?? '')?.param?.find(p => p.startsWith(`${NEXT_BITE},`));
+        return obj && heals.has(obj) ? heals.get(obj)! + slot(next?.slice(NEXT_BITE.length + 1)) : 0;
+    };
+    for (const [obj, sure] of heals) {
+        const c = objs.get(obj);
+        const name = c?.name?.[0];
+        if (
+            !name ||
+            !sure ||
+            !/^eat$/i.test(c.iop1?.[0] ?? '') ||
+            (out.get(name.toLowerCase())?.sure ?? Infinity) <= sure
+        )
+            continue;
+        out.set(name.toLowerCase(), { name, heals: sure, sure, fills: slot(obj) });
+    }
+    return (foods = out);
+}
+/** The obj param that names what is left of an item after a bite. */
+const NEXT_BITE = 'next_obj_stage';
+const dataOf = (name: string) => gameFoods().get(name.toLowerCase());
 
+/** The hitpoints one bite of the food of that display name heals (a kebab's average), 0 for what is no food. */
+export const foodHeal = (name: string): number => dataOf(name)?.heals ?? 0;
+/** The hitpoints a bite cannot fall short of. */
+export const sureHeal = (name: string): number => dataOf(name)?.sure ?? 0;
+
+/**
+ * The least a bite of what is packed, topped up with or eaten for room heals. Under it is food a quest asks for (Bread,
+ * the pies, cake) and scraps: eaten only when Hitpoints are low and nothing else is held.
+ */
+const LEAST_HEAL = 7;
+/** Food whose bite is sure to heal `minHeal`, the pack slot that holds the most first (a kebab, last, only at 0). */
+export const foodOf = (minHeal = 0): Intent => ({
+    best: 'food',
+    where: { heals: { min: LEAST_HEAL }, ...(minHeal > 0 && { sure: { min: minHeal } }) },
+});
+/** The same, the least of it first: for where a strong one would be wasted. */
+export const leastFood = (minHeal = 0): Intent => ({ ...foodOf(minHeal), by: { low: 'fills' } });
+/** What an ordinary leg packs: a Swordfish's bite at the least, and Sharks only when nothing less will do. */
+export const PLAIN_FOOD = leastFood(14);
+/** The names `foodOf(minHeal)` means, in its order. */
+export const fishHealing = (minHeal = 0): string[] =>
+    [...gameFoods().values()]
+        .filter(f => f.heals >= LEAST_HEAL && f.sure >= minHeal)
+        .toSorted((a, b) => b.fills - a.fills)
+        .map(f => f.name);
+/** Every food counted and packed, and the food fights eat. */
+export const FOODS: readonly string[] = fishHealing();
 /** The fish the account catches and keeps, strongest bite first (food.test.ts checks the order against `foodHeal`). */
 export const FISH = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout'] as const;
 export type Fish = (typeof FISH)[number];
-
-/**
- * Every food counted and eaten: the fish, then the kebab, so a strongest-first take gets the banked fish before it (a
- * weakest-first one, knight-coins, takes kebabs first, which is fine). `sureFirst` picks what is eaten.
- */
-export const FOODS = [...FISH, KEBAB] as const;
-export type Food = (typeof FOODS)[number];
-
-/** The hitpoints a bite cannot fall short of: a kebab's is rolled, so none. */
-export const sureHeal = (name: string): number => (name.toLowerCase() === KEBAB.toLowerCase() ? 0 : foodHeal(name));
-/** The food to eat of that held: the first that is not a kebab, whose bite may heal nothing, else the first. */
-export const sureFirst = <T extends { name: string }>(held: readonly T[]): T | undefined =>
-    held.find(i => i.name.toLowerCase() !== KEBAB.toLowerCase()) ?? held[0];
-/** The food sure to heal at least `minHeal` a bite, in `FOODS` order (all of it at 0). */
-export const fishHealing = (minHeal: number): Food[] => FOODS.filter(f => sureHeal(f) >= minHeal);
 /** Matches the food of `kinds` by whole name. */
-export const fishPattern = (kinds: readonly Food[] = FOODS): RegExp => new RegExp(`^(${kinds.join('|')})$`, 'i');
+export const fishPattern = (kinds: readonly string[] = FOODS): RegExp =>
+    new RegExp(`^(${kinds.map(f => exactName(f).source.slice(1, -1)).join('|')})$`, 'i');
+
+/** What is left for last when hurt: a kebab, whose bite may heal nothing, and after it food a quest may ask for. */
+const lateness = (name: string) => (foodHeal(name) < LEAST_HEAL ? 2 : sureHeal(name) === 0 ? 1 : 0);
+/** The food to eat of that held with `missing` Hitpoints gone: the bite that mends the most of them, the smallest that does. */
+export function nextBite<T extends { name: string }>(held: readonly T[], missing: number): T | undefined {
+    const mends = (i: T) => Math.min(sureHeal(i.name), missing);
+    return held.toSorted(
+        (a, b) => lateness(a.name) - lateness(b.name) || mends(b) - mends(a) || sureHeal(a.name) - sureHeal(b.name),
+    )[0];
+}
+/** The food to give up for its pack slot: a kebab first, the best last. */
+export const leastBite = <T extends { name: string }>(held: readonly T[]): T | undefined =>
+    held.toSorted((a, b) => sureHeal(a.name) - sureHeal(b.name))[0];
 
 /** The cooked Trout Death Plateau's Tenzing takes: not for eating until the quest is done (nothing later catches Trout). */
 export const DEATH_TROUT = 10;
 export const reservedFood = (v: PlanView, f: string) => (f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0);
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
-export const bankedFish = (v: PlanView, f: Food) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));
-const hp = (kinds: readonly Food[], n: (f: Food) => number) => kinds.reduce((sum, f) => sum + n(f) * foodHeal(f), 0);
+export const bankedFish = (v: PlanView, f: string) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));
+const hp = (kinds: readonly string[], n: (f: string) => number) =>
+    kinds.reduce((sum, f) => sum + n(f) * foodHeal(f), 0);
 /** Fish of `kinds` in the pack. */
-export const packFish = (v: PlanView, kinds: readonly Food[] = FOODS) => kinds.reduce((n, f) => n + v.inv(f), 0);
-export const packHp = (v: PlanView, kinds: readonly Food[] = FOODS) => hp(kinds, f => v.inv(f));
-export const bankHp = (v: PlanView, kinds: readonly Food[] = FOODS) => hp(kinds, f => bankedFish(v, f));
-export const ownedHp = (v: PlanView, kinds: readonly Food[] = FOODS) => packHp(v, kinds) + bankHp(v, kinds);
+export const packFish = (v: PlanView, kinds: readonly string[] = FOODS) => kinds.reduce((n, f) => n + v.inv(f), 0);
+export const packHp = (v: PlanView, kinds: readonly string[] = FOODS) => hp(kinds, f => v.inv(f));
+export const bankHp = (v: PlanView, kinds: readonly string[] = FOODS) => hp(kinds, f => bankedFish(v, f));
+export const ownedHp = (v: PlanView, kinds: readonly string[] = FOODS) => packHp(v, kinds) + bankHp(v, kinds);
 
 export interface TakeOptions {
     /** Which end of the list to take first. */
     first?: 'strong' | 'weak';
-    /** Only fish healing at least this. */
+    /** Only food sure to heal at least this. */
     minHeal?: number;
 }
 
-/**
- * Withdraw entries for a bank phase that bring the pack up to `count` fish (those held of any kind included), whatever
- * mix the bank holds, never taking the reserved Trout. Trout are left alone while reserved and the bank is unseen.
- */
+/** Withdraw entries of a bank phase that bring the pack up to `count` food, never taking the reserved Trout. */
 export function takeFish(v: PlanView, count: number, { first = 'strong', minHeal = 0 }: TakeOptions = {}) {
-    const strong = fishHealing(minHeal);
-    const kinds = first === 'strong' ? strong : strong.toReversed();
-    return kinds.flatMap(f => {
-        const most = reservedFood(v, f) > 0 ? Math.min(count, bankedFish(v, f)) : count;
-        return most > 0 ? [{ item: f, count: most, upTo: true, fillTo: { items: [...FOODS], count } }] : [];
-    });
+    const trout = reservedFood(v, 'Trout');
+    const fill = first === 'strong' ? foodOf(minHeal) : leastFood(minHeal);
+    return [{ fill, count, ...(trout > 0 && { leave: [{ item: 'Trout', count: trout }] }) }];
 }
 
 /**

@@ -113,6 +113,12 @@ test('a bank visit takes and keeps the best of a kind, as the task does', () => 
     expect(visit({ depositAllExcept: [best] }, {}).held).toEqual(['bronze_axe']);
 });
 
+test('a kit entry the bank has none of makes no room, and a stack takes one slot', () => {
+    const kit = { kit: [{ item: 'Coins', count: 3000, optional: true }] };
+    expect(visit(kit, {})).toMatchObject({ why: null, held: ['bronze_axe', 'knife'] });
+    expect(visit(kit, { coins: 5000 })).toMatchObject({ why: null, held: ['bronze_axe', 'knife', 'coins'] });
+});
+
 test('failures of one kind differ in their numbers, not in their stage', () => {
     expect(stuck(3200, 2)).toBe(stuck(3201, 2));
     expect(stuck(3200, 2)).not.toBe(stuck(3200, 3));

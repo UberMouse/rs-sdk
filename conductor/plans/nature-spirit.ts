@@ -16,6 +16,7 @@
 //     Nature Spirit again for the reward.
 // Stages are read from held items, position, nearby locs/NPCs and dialog/message history (the quest tab shows only
 // none/started/done). Walk tokens: priestperil >= 4/5/6/8 for the temple, druidspirit >= 1 for the Mort Myre gate.
+import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import {
     all,
     any,
@@ -73,7 +74,8 @@ const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=
 const SWAMP = ['quest:druidspirit>=1'];
 const MET = [...PP, ...SWAMP];
 const WEAPON = against('ghast_vis');
-const FOOD = ['Swordfish', 'Meat pie', 'Apple pie'];
+/** Drezel's pies too: nothing asks for them. */
+const FOOD = [...FOODS, 'Meat pie', 'Apple pie'];
 
 const dungeon = posZ.gt(9800); // Drezel's mausoleum dungeon
 const inGrotto = inBox(3425, 3460, 9728, 9765);
@@ -197,7 +199,7 @@ export default questSteps(ID, {
                 ['Coins', 400],
                 ['Silver bar', 1],
                 ['Silver sickle', 1],
-                ['Swordfish', 10],
+                [PLAIN_FOOD, 10],
             ],
             [begun(ID), west, sickleLost],
         ),

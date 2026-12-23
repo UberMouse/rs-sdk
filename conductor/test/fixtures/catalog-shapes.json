@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -98,6 +98,8 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
@@ -170,6 +172,8 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
@@ -200,6 +204,8 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
@@ -258,7 +264,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -273,6 +279,8 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
@@ -345,6 +353,8 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
@@ -375,6 +385,8 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
@@ -419,74 +431,12 @@
                         {
                             "type": "object",
                             "properties": {
-                                "item": {
-                                    "type": "string",
-                                    "minLength": 1
-                                },
-                                "count": {
-                                    "type": "integer",
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
-                                },
-                                "ids": {
-                                    "minItems": 1,
-                                    "type": "array",
-                                    "items": {
-                                        "type": "integer",
-                                        "minimum": -9007199254740991,
-                                        "maximum": 9007199254740991
-                                    }
-                                },
-                                "upTo": {
-                                    "default": false,
-                                    "type": "boolean"
-                                },
-                                "fillTo": {
-                                    "type": "object",
-                                    "properties": {
-                                        "items": {
-                                            "minItems": 1,
-                                            "type": "array",
-                                            "items": {
-                                                "type": "string",
-                                                "minLength": 1
-                                            }
-                                        },
-                                        "count": {
-                                            "type": "integer",
-                                            "exclusiveMinimum": 0,
-                                            "maximum": 9007199254740991
-                                        }
-                                    },
-                                    "required": ["items", "count"]
-                                }
-                            },
-                            "required": ["item", "count"]
-                        }
-                    ]
-                }
-            },
-            "asNotes": {
-                "default": false,
-                "type": "boolean"
-            },
-            "kit": {
-                "default": [],
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "item": {
-                            "anyOf": [
-                                {
-                                    "type": "string"
-                                },
-                                {
+                                "fill": {
                                     "type": "object",
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -501,6 +451,8 @@
                                                             "level",
                                                             "value",
                                                             "heals",
+                                                            "sure",
+                                                            "fills",
                                                             "chop",
                                                             "mineDelay",
                                                             "guard",
@@ -573,6 +525,8 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
@@ -603,6 +557,269 @@
                                                                 "level",
                                                                 "value",
                                                                 "heals",
+                                                                "sure",
+                                                                "fills",
+                                                                "chop",
+                                                                "mineDelay",
+                                                                "guard",
+                                                                "stab",
+                                                                "slash",
+                                                                "crush",
+                                                                "magic",
+                                                                "range",
+                                                                "strength",
+                                                                "rangeStrength",
+                                                                "prayer",
+                                                                "stabDef",
+                                                                "slashDef",
+                                                                "crushDef",
+                                                                "magicDef",
+                                                                "rangeDef"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": ["low"],
+                                                    "additionalProperties": false
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "against": {
+                                                            "type": "string"
+                                                        },
+                                                        "rested": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": ["against"],
+                                                    "additionalProperties": false
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": ["best"],
+                                    "additionalProperties": false
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                },
+                                "leave": {
+                                    "default": [],
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "item": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            },
+                                            "count": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                            }
+                                        },
+                                        "required": ["item", "count"]
+                                    }
+                                }
+                            },
+                            "required": ["fill", "count"]
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "item": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                },
+                                "ids": {
+                                    "minItems": 1,
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                    }
+                                },
+                                "upTo": {
+                                    "default": false,
+                                    "type": "boolean"
+                                },
+                                "fillTo": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "minItems": 1,
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            }
+                                        },
+                                        "count": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 9007199254740991
+                                        }
+                                    },
+                                    "required": ["items", "count"]
+                                }
+                            },
+                            "required": ["item", "count"]
+                        }
+                    ]
+                }
+            },
+            "asNotes": {
+                "default": false,
+                "type": "boolean"
+            },
+            "kit": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "best": {
+                                            "type": "string",
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                        },
+                                        "where": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "hands",
+                                                            "speed",
+                                                            "tier",
+                                                            "level",
+                                                            "value",
+                                                            "heals",
+                                                            "sure",
+                                                            "fills",
+                                                            "chop",
+                                                            "mineDelay",
+                                                            "guard",
+                                                            "stab",
+                                                            "slash",
+                                                            "crush",
+                                                            "magic",
+                                                            "range",
+                                                            "strength",
+                                                            "rangeStrength",
+                                                            "prayer",
+                                                            "stabDef",
+                                                            "slashDef",
+                                                            "crushDef",
+                                                            "magicDef",
+                                                            "rangeDef",
+                                                            "slot",
+                                                            "category",
+                                                            "styles",
+                                                            "tool",
+                                                            "members",
+                                                            "tradeable",
+                                                            "stackable",
+                                                            "poisoned",
+                                                            "special",
+                                                            "melee",
+                                                            "slashes",
+                                                            "armour"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "not": {}
+                                                    }
+                                                ]
+                                            },
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "boolean"
+                                                    },
+                                                    {
+                                                        "type": "number"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "min": {
+                                                                "type": "number"
+                                                            },
+                                                            "max": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "by": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "sure",
+                                                        "fills",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "guard",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "low": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "hands",
+                                                                "speed",
+                                                                "tier",
+                                                                "level",
+                                                                "value",
+                                                                "heals",
+                                                                "sure",
+                                                                "fills",
                                                                 "chop",
                                                                 "mineDelay",
                                                                 "guard",
@@ -836,7 +1053,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
                             },
                             "where": {
                                 "type": "object",
@@ -851,6 +1068,8 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
@@ -923,6 +1142,8 @@
                                             "level",
                                             "value",
                                             "heals",
+                                            "sure",
+                                            "fills",
                                             "chop",
                                             "mineDelay",
                                             "guard",
@@ -953,6 +1174,8 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
@@ -2027,7 +2250,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -2042,6 +2265,8 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
@@ -2114,6 +2339,8 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
@@ -2144,6 +2371,8 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",

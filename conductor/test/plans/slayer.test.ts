@@ -1,6 +1,7 @@
 // The Slayer plans (plans/slayer-*.ts, lib/slayer-plan.ts): which phase each state picks and with which computed params, the
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
+import { FOODS } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -679,8 +680,8 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
         expect(withdraw.slice(0, RUNES.length)).toEqual(
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
-        // No potion is known to be banked: the fish are next.
-        expect(withdraw[RUNES.length]?.item).toBe('Shark');
+        // No potion is known to be banked: the food is next.
+        expect(withdraw[RUNES.length]?.item).toBe(FOODS[0]!);
     });
 
     test('the restock walk to its bank may cast a teleport', () => {

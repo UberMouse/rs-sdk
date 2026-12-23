@@ -27,7 +27,10 @@ const withdrawn = (plan: PlanDef): string[] =>
     plan.phases.flatMap(({ params }) => {
         const take = (params as { withdraw?: unknown } | null)?.withdraw;
         return Array.isArray(take)
-            ? take.flatMap(w => (isIntent(w) ? tiers(w) : String((w as { item: unknown }).item)))
+            ? take.flatMap(w => {
+                  const asked: unknown = isIntent(w) ? w : (w as { fill?: unknown }).fill;
+                  return isIntent(asked) ? tiers(asked) : String((w as { item: unknown }).item);
+              })
             : [];
     });
 

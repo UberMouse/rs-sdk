@@ -1,4 +1,5 @@
 // The teleport runes stay in the pack through the quest legs' bank phases, and do not count as arms or junk.
+import { type ItemSpec, pattern } from '../../lib/intents';
 import { describe, expect, test } from 'bun:test';
 import { planParams, type PlanDef, type PlanView } from '../../lib/plan';
 import { TELEPORTS } from '../../actions/teleport';
@@ -30,6 +31,8 @@ const coalPack = (free: number, inventory = ['Pot']) =>
         inv: (item: string) => (item === 'Coal' ? 5 : 1),
         state: { inventory: inventory.map(name => ({ name })) },
     }) as unknown as PlanView;
+
+const nineSharks = (item: ItemSpec) => (pattern(item).test('Shark') ? 9 : 0);
 
 describe('teleport kit', () => {
     test('the plans that keep the kit leave it to the route whether their walks cast', () => {
@@ -94,9 +97,9 @@ describe('teleport kit', () => {
     test('a crowded pack fed with sharks is slimmed too', () => {
         const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
         const params = makeRoom.params as (v: PlanView) => { deposit: { item: string }[] };
-        const sharks = { free: 0, inv: (item: string) => (item === 'Swordfish' ? 0 : 1) } as unknown as PlanView;
+        const sharks = { free: 0, inv: nineSharks } as unknown as PlanView;
         expect(params(sharks).deposit).toEqual([{ item: 'Shark' }]);
-        expect(makeRoom.when!({ ...coalPack(0), inv: (item: string) => (item === 'Swordfish' ? 0 : 1) })).toBe(true);
+        expect(makeRoom.when!({ ...coalPack(0), inv: item => nineSharks(item) || coalPack(0).inv(item) })).toBe(true);
     });
 
     test('none of the kit goes into the Wilderness', () => {

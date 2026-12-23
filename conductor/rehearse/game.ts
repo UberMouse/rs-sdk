@@ -19,6 +19,7 @@ import {
     type Stock,
     tiers,
     toKeep,
+    toFill,
     toTake,
     toWield,
 } from '../lib/intents';
@@ -1246,6 +1247,10 @@ export class Game {
                 fetchBest(w);
                 continue;
             }
+            if (w.fill) {
+                for (const { item, count: n } of toFill(w, this.stock())) fetch(name => same(name, item), n);
+                continue;
+            }
             const short = w.fillTo
                 ? w.fillTo.count - count(n => w.fillTo.items.some((i: string) => same(i, n)))
                 : Infinity;
@@ -1257,7 +1262,33 @@ export class Game {
             ...(p.kit ?? []).map((k: { item: string | Intent }) => (isIntent(k.item) ? pattern(k.item) : re(k.item))),
             ...(p.keep ?? []).map(re),
         ];
+        // Room is made one item at a time, never of what the kit itself or a phase keeps.
+        const roomFor = (slots: number): boolean => {
+            while (this.free() < slots) {
+                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
+                if (!spare) return false;
+                deposit(spare, 1);
+            }
+            return true;
+        };
+        /** The slots `n` more of a banked item take: none when the bank holds none, or a stack of it is held. */
+        const slotsFor = (is: (name: string) => boolean, n: number): number => {
+            const obj = [...this.bank].find(([b, has]) => has > 0 && is(objName(b)))?.[0];
+            if (!obj) return 0;
+            return !objInfo(obj)?.stackable ? n : this.held.has(obj) ? 0 : 1;
+        };
         for (const k of p.kit ?? []) {
+            if (isIntent(k.item) && k.count > 1) {
+                const takes = toFill({ fill: k.item, count: k.count }, this.stock());
+                for (const { item, count: n } of takes) {
+                    const named = (name: string) => same(name, item);
+                    if (!roomFor(slotsFor(named, n))) return `kit: no room for ${item} x${n} and nothing to deposit`;
+                    fetch(named, n);
+                }
+                if (count(n => pattern(k.item).test(n)) < k.count && !(k.optional && !takes.length))
+                    return `kit: bank holds too few ${describe(k.item)}`;
+                continue;
+            }
             const best = isIntent(k.item) ? toTake(k.item, this.stock()) : undefined;
             if (isIntent(k.item) && best === undefined) {
                 if (toKeep(k.item, this.stock()) || k.optional) continue;
@@ -1266,15 +1297,7 @@ export class Game {
             const is = (n: string) => (best === undefined ? re(k.item).test(n) : same(n, best));
             const short = (k.count ?? 1) - count(is) - this.worn.filter(o => is(objName(o))).length;
             if (short <= 0) continue;
-            const stack = [...this.bank].find(([b, n]) => n > 0 && is(objName(b)) && objInfo(b)?.stackable)?.[0];
-            const slots = !stack ? short : this.held.has(stack) ? 0 : 1;
-            // Room is made one item at a time, never of what the kit itself or a phase keeps.
-            while (this.free() < slots) {
-                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
-                if (!spare) break;
-                deposit(spare, 1);
-            }
-            if (slots > 0 && this.free() < 1) return `kit: no free inventory slot for ${k.item} and nothing to deposit`;
+            if (!roomFor(slotsFor(is, short))) return `kit: no room for ${k.item} x${short} and nothing to deposit`;
             if (fetch(is, short) < short && !k.optional) return `kit: bank holds too few ${k.item}`;
         }
         return null;

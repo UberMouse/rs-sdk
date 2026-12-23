@@ -2,14 +2,13 @@
 // talisman, Plague City for the Ardougne Teleport, then the teleport loop to Runecraft 99 (plans/body-runecraft.ts), whose
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
+import { stealHp } from '@conductor/plans/goutweed-food';
 import type { PlanView } from '@conductor/lib/plan';
 import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import {
     GOUTWEED_EATEN,
-    goutweedHp,
-    goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
     magicSmithingDone,
@@ -22,7 +21,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
-import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
+import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
@@ -45,12 +44,6 @@ const lawTalisman = (v: PlanView) => done(v) || LAW_TRIPS === 0 || owned(v, 'Law
 const DUNSTAN = { x: 2919, z: 3573 };
 /** What the talisman's trip keeps: the rest is banked, as Dunstan gives nothing to a full pack. */
 const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
-
-/**
- * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Never
- * over goutweedHp, where the food plan stops; the potions plan itself cannot fish, and ends the route short of it.
- */
-const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 300));
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atWork = (v: PlanView) => north(v) || midTrip(v);
@@ -87,7 +80,7 @@ export default defineRoute({
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
-                    until: v => atWork(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
+                    until: v => atWork(v) || ownedHp(v, GOUTWEED_EATEN) >= stealHp(v),
                     maxTicks: 20_000,
                 },
             ],

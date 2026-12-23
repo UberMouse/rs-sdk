@@ -6,6 +6,7 @@
 // the Squire's report) are told apart by place (nearLadder = arrived from the dungeon, not yet in the hut) and by the
 // iron bars: they are banked until the portrait is in hand, so "blurite, bars held, no portrait" means the portrait was
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
+import { fishPattern, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import {
     all,
@@ -45,7 +46,7 @@ const squire = who('Squire', [2977, 3342, 3, 0]);
 const reldo = who('Reldo', [3210, 3494, 3]);
 const thurgo = who('Thurgo', [3001, 3144, 2, 0]);
 const FALADOR_BANK = { x: 3013, z: 3355, radius: 4 };
-const FOOD = /^(Shark|Lobster|Swordfish|Salmon)$/;
+const FOOD = fishPattern();
 
 // posX/posZ read 0 with no player, so no player is not in the dungeon.
 const inDungeon = all(posZ.gt(9000), posX.ge(2980), posX.le(3090));
@@ -86,8 +87,8 @@ export default questSteps(ID, {
     name: 'knights-sword',
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
-    // The pickaxe mines the blurite ore; the sharks or swordfish are the dungeon's food (the Ice dungeon hits through HP 50).
-    kit: [{ item: PICKAXE }, { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 }],
+    // The pickaxe mines the blurite ore; the food is the dungeon's food (the Ice dungeon hits through HP 50).
+    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: 10 }],
     // Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent.
     bankNeeds: [{ item: 'Iron bar', count: 2 }],
     needsUnless: any(finished(ID), 'Blurite sword'),

@@ -4,7 +4,7 @@
 import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import interactTask from '../../tasks/interact';
 import itemsTask from '../../tasks/items';
-import { foodHeal, FOODS, reservedFood } from '../food';
+import { foodHeal, FOODS, leastBite, reservedFood } from '../food';
 import { type ItemSpec, pattern } from '../intents';
 import { type Phase, phase, type PlanDef, type PlanNeed, type PlanView, staticParams } from '../plan';
 import type { TaskResult } from '../task';
@@ -106,7 +106,7 @@ function spokenOf({ def }: PlanRun, v: PlanView, item: string): boolean {
 const offers = (i: InventoryItem, option: string) => i.optionsWithIndex.some(o => o.text === option);
 
 /**
- * What a full pack gives up first: a bite of food (the weakest, never the last one), bones, an empty vial or jug, then
+ * What a full pack gives up first: a bite of food (`leastBite`, never the last one), bones, an empty vial or jug, then
  * what the plan calls `expendable`. A bite is of the account's stock (`FOODS`) or of food a phase eats, never another
  * eatable (a pie or a loaf may be a quest's): what a plan needs is not always read off its predicates, which stop at the
  * first that fails. A stack is never dropped (noted vials are one slot). Bones, vials and jugs the plan speaks of are
@@ -120,10 +120,9 @@ export function spareSlot(run: PlanRun, v: PlanView): Spare | null {
     const food = pack.filter(
         i => offers(i, 'Eat') && (isEaten(i) || FOODS.some(f => exactName(f).test(i.name))) && foodHeal(i.name) > 0,
     );
-    const bites = food
-        .filter(i => v.inv(i.name) > reservedFood(v, i.name))
-        .toSorted((a, b) => foodHeal(a.name) - foodHeal(b.name));
-    const bite = food.length > 1 && bites.find(i => isEaten(i) || !kept(i));
+    const bite =
+        food.length > 1 &&
+        leastBite(food.filter(i => v.inv(i.name) > reservedFood(v, i.name) && (isEaten(i) || !kept(i))));
     if (bite) return { item: bite.name, how: 'eat' };
     const bones = pack.find(i => /bones$/i.test(i.name) && offers(i, 'Bury') && !kept(i));
     if (bones) return { item: bones.name, how: 'bury' };

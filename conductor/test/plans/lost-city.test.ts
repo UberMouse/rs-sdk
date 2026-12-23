@@ -1,5 +1,6 @@
 // lost-city on the route's start: the kit comes from the bank, and the boat leg banks the axe and every worn item (the Entrana
 // monk refuses them) before it boards; lost-city-law-rune ends only with a Law rune and the air and earth runes.
+import { fishHealing } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { type ItemSpec, pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
@@ -92,7 +93,7 @@ describe('lost-city boat leg', () => {
 
     test('the stash bank keeps the kit, nothing else', () => {
         expect(phase(lostCity, 'stash').params).toMatchObject({
-            depositAllExcept: ['Knife', 'Shark', 'Swordfish'],
+            depositAllExcept: ['Knife', ...fishHealing(14)],
         });
     });
 

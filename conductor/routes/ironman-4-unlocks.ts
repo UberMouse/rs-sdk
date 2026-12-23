@@ -15,7 +15,7 @@ import { mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
-import { bankHp, FOODS } from '@conductor/lib/food';
+import { bankHp, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
@@ -35,7 +35,7 @@ const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
     'Coins',
-    'Swordfish',
+    ...tiers(PLAIN_FOOD),
     ...tiers(PICKAXE),
     'Tin ore',
     'Copper ore',
@@ -144,10 +144,7 @@ export default defineRoute({
                     until: v =>
                         v.questDone('arthur') ||
                         v.held('Excalibur') > 0 ||
-                        (v.inv('Bread') > 0 &&
-                            v.inv('Tinderbox') > 0 &&
-                            v.inv('Bucket') > 0 &&
-                            v.inv('Swordfish') >= 8),
+                        (v.inv('Bread') > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv(PLAIN_FOOD) >= 8),
                     maxTicks: 1500,
                 },
             ],

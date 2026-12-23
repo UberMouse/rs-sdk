@@ -1,5 +1,6 @@
 // The Elemental Workshop plan reads the puzzle (a varp the server never sends) from game messages and probes when a
 // resumed run has none; its start needs name the tools.
+import { type ItemSpec, pattern } from '../../lib/intents';
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { needLabel } from '../../lib/plan/kit';
@@ -23,9 +24,9 @@ interface Opts {
 const view = (o: Opts = {}): PlanView => {
     const inv = { 'Elemental ore': 1, 'A stone bowl': 1, ...o.inv };
     const [worldX, worldZ] = o.at ?? [2716, 9886];
-    const count = (n: string | RegExp) =>
+    const count = (n: ItemSpec) =>
         Object.entries(inv)
-            .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
+            .filter(([k]) => pattern(n).test(k))
             .reduce((a, [, c]) => a + c, 0);
     return {
         state: {
@@ -178,7 +179,7 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
 
 describe('elemental-workshop: kit', () => {
     test('fetches a pickaxe and sharks from the bank', () => {
-        expect((plan.kit ?? []).map(needLabel)).toEqual(['pickaxe', 'Shark or Swordfish']);
+        expect((plan.kit ?? []).map(needLabel)).toEqual(['pickaxe', 'food (heals 7 or more, sure 14 or more)']);
     });
 });
 

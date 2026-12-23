@@ -10,8 +10,9 @@
 //     comes back one in 10 ticks: 8 sets a trip cost some 300 coins each, 12 some 360, for the ticks of a visit less.
 // The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on. A death
 // goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
+import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { mayTake } from '@conductor/lib/ground-owner';
-import { AXE, type ItemSpec } from '@conductor/lib/intents';
+import { AXE, type ItemSpec, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inFight } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
@@ -291,13 +292,13 @@ const ashesDue = all(
     v => !banked(v, 'Ashes'),
 );
 
-const FOOD = ['Swordfish', 'Shark'];
+const FOOD = [...FOODS];
 const remainsDue = any(
     all(hunted, remains.lt(5)),
     all(any(toUlsquire, askTemple, building, cremating), remains.none, not(pyreReady)),
 );
 /** The fights want food in the pack (tasks/combat): some fetched once the last is eaten. */
-const foodDue = all(any(hunting, remainsDue), v => FOOD.every(f => v.inv(f) === 0) && banked(v, FOOD[0]!));
+const foodDue = all(any(hunting, remainsDue), v => v.inv(PLAIN_FOOD) === 0 && banked(v, PLAIN_FOOD));
 
 /** The table is spent: only a banked Tarromin makes another serum. */
 const tarrominDue = all(
@@ -386,6 +387,7 @@ const SPENT = [
     REMAINS,
     'Olive oil(3)',
     ...[3, 2, 1].map(n => `Sacred oil(${n})`),
+    // dropped, so never the Sharks
     'Swordfish',
 ];
 const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
@@ -404,7 +406,7 @@ const LEFTOVERS = [
 ];
 /** Fish the shade fights keep when the pack is short of room. */
 const FISH_KEPT = 2;
-/** Swordfish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
+/** Fish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
 const surplusFish = (v: PlanView) => {
     const wanted = noSerumYet(v) && tarromin.none(v) ? 4 : hunting(v) ? 5 - remains(v) : 0;
     return Math.min(wanted - v.free, v.inv('Swordfish') - FISH_KEPT);
@@ -419,7 +421,7 @@ const QUEST_KIT = [
     topUp('Tinderbox', 1),
     topUp('Logs', FIRE_LOGS),
     AXE,
-    topUp('Swordfish', 4),
+    { fill: PLAIN_FOOD, count: 4 },
 ];
 const CANIFIS = place('bank:canifis-bank').area(3);
 const KEEP = [
@@ -428,8 +430,7 @@ const KEEP = [
     'Logs',
     'Tinderbox',
     AXE,
-    'Swordfish',
-    'Shark',
+    ...tiers(PLAIN_FOOD),
     'Vial',
     'Vial of water',
     HERB,
@@ -538,7 +539,7 @@ export default questSteps(ID, {
                     // for the lint, which does not read withdrawals made at run time
                     obtains: ['Coins', 'Tinderbox'],
                     when: v => c.stage.every(x => x(v)) && kitDue(v),
-                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', 'Swordfish'],
+                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs'],
                     onFail: 'continue',
                     maxFails: 4,
                 },
