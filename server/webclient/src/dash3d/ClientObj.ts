@@ -8,6 +8,8 @@ export default class ClientObj extends ModelSource {
     count: number;
     /** rs-sdk: whose it is, as far as the server's messages tell (bot/GroundOrigins.ts). */
     origin?: GroundOrigin;
+    /** rs-sdk: the bot's own drop, open to everyone by now. */
+    open?: boolean;
 
     constructor(id: number, count: number) {
         super();

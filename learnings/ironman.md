@@ -12,11 +12,11 @@ Every new account starts as an Iron Man and loses it silently and for good: one 
 
 | Reason | When | Guard |
 |---|---|---|
-| `ground_pickup` | taking (or telegrabbing, or lighting) an item another player dropped, killed for, or lost by dying to a monster | `GroundItem.origin` and `conductor/lib/ground-owner.ts`: refused in the pickup action, the loot of a fight, the live driver and `bot.pickupItem` |
+| `ground_pickup` | taking (or telegrabbing, or lighting) an item another player dropped, killed for, or lost by dying to a monster | `GroundItem.origin` and `conductor/lib/ground-owner.ts`: refused in the pickup action, the loot of a fight and the live driver; `bot.pickupItem` refuses only a revealed drop |
 | `pvp_loot` | taking what a killed player carried | the same; and the bot kills none |
 | `party_room` | taking a party room drop | the same |
 | `shop_unstocked` | buying one unit of what the shop's default stock lacks **or lists as 0** (Hickton's mithril arrows; anything sold to a general store) | `conductor/lib/shop-stock.ts`: outcome `unstocked` |
-| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save more than 5 coins |
+| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save more than 5 coins, or anything once the server's total is at 500 |
 | `pvp_xp` | over 10,000 XP from fighting players in all | auto-retaliate off while a player who may attack is in view (`playerFightGuard`, `conductor/lib/interrupts.ts`); no task attacks a player |
 | `trade`, `duel_stake`, `grand_exchange` | completing a trade or a staked duel, placing an offer | no task does |
 | `legacy` | a save older than the status | not for a new account |
@@ -32,10 +32,15 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 - PvP is possible only in the Wilderness, between players whose combat levels differ by no more than the lower Wilderness level of the two. The XP is the server's 25x: one swing at a player counted 712 XP, one fight of about 300 ticks 23,220, so **a single fight ends the status**. A cast counts even when it splashes. [v 2026-12-23 conductor4w1 local]
 - The server retaliates against a player only while the bot is not busy with something else: a bot in the middle of a monster fight got none. [v 2026-12-23 conductor4w1 local]
 
+## Refused though the server would allow it
+
+- The bot's own pile after a death: it lies open to all, so on return it cannot be told from another player's, and conductor tasks leave it. What a death took is bought or made again.
+
 ## What no guard covers
 
 - Another player's item on the map spawn tile of the same item and count, lying there alone when the area loads or while the spawn is taken: it looks exactly like the spawn.
 - The tick between the server's change (a reveal, a sale to the shop) and the client seeing it.
 - A bot in the Wilderness that nothing drives, with auto-retaliate on: the guards run inside a task or its epilogue. It hit back once in the ticks before a run began. [v 2026-12-23 conductor4w1 local]
+- Ad-hoc scripts: `bot.pickupItem` takes an item it cannot place (a dead player's pile), and `bot.buyFromShop` and the raw `sdk.send*` calls check nothing.
 - A client started before `GroundItem.origin` existed: conductor tasks take nothing from the ground until it is restarted.
 - Workers can still harm the main account: none trains, drops or sells where the Iron Man loots or shops.

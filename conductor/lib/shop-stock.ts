@@ -50,8 +50,8 @@ export function shopLayouts(): readonly Layout[] {
 }
 
 /**
- * The default stock of the open shop by item id, or null for a layout no shop has. Where more than one fits, the
- * longest is the shop; of equal ones (three herblore shops) the one of that title, else an item's lowest count holds.
+ * The default stock of the open shop by item id, or null for a layout no shop has. Where more than one fits, it
+ * is the one of that title; else the longest, and of equal ones (three herblore shops) an item's lowest count holds.
  */
 export function defaultStock({
     title,
@@ -60,11 +60,12 @@ export function defaultStock({
     const at = new Map(shopItems.map(i => [i.slot, i.id]));
     const fits = shopLayouts().filter(l => l.stock.every((s, slot) => at.get(slot) === s.id));
     if (!fits.length) return null;
-    const longest = Math.max(...fits.map(l => l.stock.length));
-    const equal = fits.filter(f => f.stock.length === longest);
-    const named = equal.filter(f => f.titles.has(title));
+    // The title first: what players sold to a shop can make up the rest of a longer one's layout.
+    const named = fits.filter(f => f.titles.has(title));
+    const likely = named.length ? named : fits;
+    const longest = Math.max(...likely.map(l => l.stock.length));
     const out = new Map<number, number>();
-    for (const l of named.length ? named : equal)
+    for (const l of likely.filter(f => f.stock.length === longest))
         for (const { id, count } of l.stock) out.set(id, Math.min(count, out.get(id) ?? count));
     return out;
 }
@@ -96,6 +97,11 @@ export function shopAdvantage(
 
 /** What one order may gain on the normal prices: 1,000 coins over the account's life end its status. */
 const ADVANTAGE_PER_ORDER = 5;
+/** From this much gained in all, no order may gain anything. */
+const ADVANTAGE_SPENT = 500;
+let gained = 0;
+/** What the server says the account has gained so far (`shopAdvantageGp`). */
+export const setShopAdvantage = (coins: number): void => void (gained = coins);
 
 export interface BuyRefusal {
     reason: 'unstocked' | 'overstocked';
@@ -130,7 +136,7 @@ export function buyRefusal(
     if (line.count <= base) return null;
     // no prices to work it out from: taken for too much
     const gain = shop.shopConfig ? shopAdvantage(line, base, amount, shop.shopConfig) : Infinity;
-    if (gain <= ADVANTAGE_PER_ORDER) return null;
+    if (gain <= (gained >= ADVANTAGE_SPENT ? 0 : ADVANTAGE_PER_ORDER)) return null;
     return {
         reason: 'overstocked',
         message: `${shop.title} has ${line.count} ${line.name}, over its own ${base}: ${amount} would cost ${Number.isFinite(gain) ? `${gain} coins ` : ''}less than normal, which counts against an Iron Man`,

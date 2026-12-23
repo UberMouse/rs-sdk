@@ -245,11 +245,13 @@ describe('GroundItem.origin', () => {
             expect(origins(c)).toEqual(['revealed']);
         });
 
-        test('a fresh drop on the tile does not hide that the older one is open', () => {
+        test('a later drop of the bot\'s on the tile is private again and may grow; the open one may not', () => {
             const c = started();
             add(c, 5, COINS);
             open(c, 5);
             add(c, 3, COINS);
+            grow(c, 3, 4);
+            expect(origins(c)).toEqual(['own', 'own']);
             grow(c, 5, 9);
             expect(origins(c)).toEqual(['revealed', 'revealed']);
         });

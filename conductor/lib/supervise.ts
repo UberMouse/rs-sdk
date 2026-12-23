@@ -281,7 +281,7 @@ export async function supervise(
         // nothing brings it back: starting again would only spend the server's time on an account that no longer counts
         if (kind === 'ironman-lost') {
             d.ping(`stopped for good (${reason})`);
-            return 'ironman-lost';
+            return over('ironman-lost');
         }
         // with --go-on a cap is the route's own --until: a leg's is put off
         if (kind === 'cap' && !trouble) {

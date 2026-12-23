@@ -108,7 +108,7 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number, enclosed 
                 c.groundOrigins.revealed(obj, level, worldX, worldZ, c.groundObj[level][x][z]);
                 c.groundObj[level][x][z]?.push(obj);
             } else if (inArea) {
-                c.groundOrigins.opened(id, level, worldX, worldZ);
+                c.groundOrigins.opened(id, count, c.groundObj[level][x][z]);
             }
             return;
         }

@@ -1,5 +1,6 @@
 // The account's Iron Man status as the server has it (`/api/ironman`): it is lost silently and for good, so a route asks
 // at its start and after each leg. Best effort: a server that gives no answer costs a log line, never the route.
+import { setShopAdvantage } from './shop-stock';
 import { errMessage } from './util';
 
 export interface IronmanStatus {
@@ -65,6 +66,7 @@ export function ironmanWatch(d: {
         if (s.pvpXp > seen.pvpXp) d.warn(`Iron Man: ${s.pvpXp} of ${s.pvpXpLimit} XP from fighting players`);
         if (s.shopAdvantageGp > seen.shopAdvantageGp)
             d.warn(`Iron Man: ${s.shopAdvantageGp} of ${s.shopAdvantageGpLimit} coins saved at overstocked shops`);
+        setShopAdvantage(s.shopAdvantageGp);
         seen.pvpXp = s.pvpXp;
         seen.shopAdvantageGp = s.shopAdvantageGp;
     };

@@ -10071,7 +10071,7 @@ export class Client extends GameShell {
                 this.groundObj[this.minusedlevel][x][z]?.push(obj);
                 this.showObject(x, z);
             } else if (x >= 0 && z >= 0 && x < BuildArea.SIZE && z < BuildArea.SIZE) {
-                this.groundOrigins.opened(id, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z);
+                this.groundOrigins.opened(id, count, this.groundObj[this.minusedlevel][x][z]);
             }
         } else if (opcode === ServerProt.P_LOCMERGE) {
             const info: number = buf.g1();

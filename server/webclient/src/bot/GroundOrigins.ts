@@ -35,8 +35,6 @@ interface Known {
     count: number;
     /** The tick it was added or revealed. */
     since: number;
-    /** The bot's own, open to everyone by now. */
-    open?: true;
 }
 
 export class GroundOrigins {
@@ -79,13 +77,11 @@ export class GroundOrigins {
             obj.origin = from?.origin ?? 'unseen';
             if (from) {
                 // still the old item, with its old age; its reveal may have gone by unseen
-                if (this.tick - from.since >= PRIVATE_TICKS) from.open = true;
+                if (this.tick - from.since >= PRIVATE_TICKS) obj.open = true;
                 return;
             }
         }
-        // an older one of the bot's on the tile stays open
-        const open = same.length > 0 && this.known.get(key)?.open;
-        this.known.set(key, { origin: obj.origin, count: obj.count, since: this.tick, ...(open && { open }) });
+        this.known.set(key, { origin: obj.origin, count: obj.count, since: this.tick });
     }
 
     /** OBJ_REVEAL of another player's `obj`, before it joins `stack`. */
@@ -94,16 +90,19 @@ export class GroundOrigins {
         this.known.set(itemKey(obj.id, level, x, z), { origin: 'revealed', count: obj.count, since: this.tick });
     }
 
-    /** OBJ_REVEAL of the bot's own drop of `id`: it lies there for everyone now. */
-    opened(id: number, level: number, x: number, z: number): void {
-        const k = this.known.get(itemKey(id, level, x, z));
-        if (k?.origin === 'own') k.open = true;
+    /**
+     * OBJ_REVEAL of the bot's own drop of `id` and `count`: it lies there for everyone now. A later drop of the bot's on
+     * the tile is a stack of its own, private again.
+     */
+    opened(id: number, count: number, stack: LinkList<ClientObj> | null): void {
+        const own = sameId(stack, id).find(o => o.origin === 'own' && !o.open && o.count === count);
+        if (own) own.open = true;
     }
 
     /** OBJ_COUNT: the stack grew where it lies. */
     counted(obj: ClientObj, level: number, x: number, z: number, stack: LinkList<ClientObj> | null): void {
         const k = this.known.get(itemKey(obj.id, level, x, z));
-        if (k?.open) this.revealed(obj, level, x, z, stack);
+        if (obj.open) this.revealed(obj, level, x, z, stack);
         else if (k) k.count = obj.count;
     }
 

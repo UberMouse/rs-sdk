@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ShopItem } from '../../../sdk/types';
-import { buyRefusal, defaultStock, shopAdvantage, shopLayouts } from '../../lib/shop-stock';
+import { buyRefusal, defaultStock, shopAdvantage, shopLayouts, setShopAdvantage } from '../../lib/shop-stock';
 
 const VIAL = 229;
 const NEWT = 221;
@@ -45,6 +45,22 @@ describe('defaultStock', () => {
     });
 });
 
+test('what players sold to a shop does not make it the longer one of the same start: the title says which it is', () => {
+    const [short, long] = shopLayouts()
+        .flatMap(a => shopLayouts().map(b => [a, b] as const))
+        .find(
+            ([a, b]) =>
+                b.stock.length > a.stock.length &&
+                a.stock.every((s, i) => b.stock[i]!.id === s.id) &&
+                b.stock.at(-1)!.count > 0 &&
+                ![...a.titles].some(t => b.titles.has(t)),
+        )!;
+    const extra = long.stock.slice(short.stock.length);
+    const sold = open(short.name, {}, extra);
+    expect(defaultStock(sold)!.has(extra.at(-1)!.id)).toBe(false);
+    expect(refuse(sold, extra.at(-1)!.id)).toBe('unstocked');
+});
+
 describe('buyRefusal', () => {
     test("the shop's own stock is bought, down to the last", () => {
         const shop = open('herbloreshop');
@@ -63,6 +79,18 @@ describe('buyRefusal', () => {
         // 10 a thousand less for each one over: ten over is the first at nine tenths
         expect(refuse(open('herbloreshop', { [NEWT]: 809 }), NEWT, 10)).toBeNull();
         expect(refuse(open('herbloreshop', { [NEWT]: 810 }), NEWT, 1)).toBe('overstocked');
+    });
+
+    test('an order may gain a few coins, until half of what a life allows is gone', () => {
+        const shop = open('herbloreshop', { [VIAL]: 801 });
+        const twoCoins = { ...shop.shopItems.find(i => i.id === VIAL)!, baseCost: 2 };
+        expect(buyRefusal(shop, twoCoins, 1)).toBeNull();
+        setShopAdvantage(500);
+        try {
+            expect(buyRefusal(shop, twoCoins, 1)?.reason).toBe('overstocked');
+        } finally {
+            setShopAdvantage(0);
+        }
     });
 
     test('without prices to work it out from, any shelf over its stock is refused', () => {
