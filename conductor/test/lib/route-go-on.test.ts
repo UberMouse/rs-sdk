@@ -680,6 +680,7 @@ describe('a blocked leg holds back what is not there', () => {
         waitsFor(mine, shop, minePlan(more), {
             view: routeView(world().inv('Vial', vials, { id: 229 }).build(), new Map([['Bronze axe', 1]])),
             coins: true,
+            spares: true,
         });
 
     test('an item is there once the blocked leg has no more of it to give', () => {
@@ -695,16 +696,16 @@ describe('a blocked leg holds back what is not there', () => {
     });
     test('with the bank unseen it waits, whatever the pack holds', () => {
         const unseen = routeView(world().inv('Vial', 9, { id: 229 }).build(), null);
-        expect(waitsFor(mine, shop, minePlan({}), { view: unseen, coins: true })).toBe('item Vial');
+        expect(waitsFor(mine, shop, minePlan({}), { view: unseen, coins: true, spares: true })).toBe('item Vial');
     });
-    test('coins: one that states no amount holds back whoever shops, one that does earns it before it starts', () => {
+    test('coins: one that states no amount holds back whoever shops, one that does whoever would take it', () => {
         const shops = { plan: (s: LegSpec) => planOf(s.plan!, { phases: [phase({ ...work, name: 'shop' }, {})] }) };
         const view = viewOf(world());
         const why = (coins: number | undefined, there: boolean) =>
-            waitsFor(mine, { ...shop, coins }, shops, { view, coins: there });
+            waitsFor(mine, { ...shop, coins }, shops, { view, coins: false, spares: there });
         expect(why(undefined, true)).toBe('Coins to spend');
         expect(why(50, true)).toBeNull();
-        expect(why(50, false)).toBeNull();
+        expect(why(50, false)).toBe('Coins to spend');
     });
     test('its coins are there beside those of the legs before it still to be done', () => {
         const legs = [{ ...WOOD, coins: 30 }, shop, { ...mine, coins: 20 }];
@@ -721,7 +722,7 @@ describe('a blocked leg holds back what is not there', () => {
             { ...world().inv('Vial', 9, { id: 229 }).build(), player: null },
             new Map([['Rope', 1]]),
         );
-        expect(waitsFor(mine, odd, minePlan({}), { view, coins: true })).not.toBeNull();
+        expect(waitsFor(mine, odd, minePlan({}), { view, coins: true, spares: true })).not.toBeNull();
     });
 
     test('the route reads it anew each time: a leg played on the way may have brought the item', async () => {
@@ -752,6 +753,9 @@ describe('a blocked leg holds back what is not there', () => {
 });
 
 const baited = (v: PlanView) => v.level('Fishing') >= 20 || v.inv('Rope') > 0;
+const runner = (v: PlanView) => v.inv('Rope') > 0 || v.level('Agility') >= 99;
+const errand = (name: string): Leg => ({ name, plan: name, until: v => v.inv('Rope') > 0 });
+const bow = (re: RegExp): Leg => ({ name: 'bow', plan: 'bow', until: v => v.bank(re)! > 0 });
 const errandTo = (until: Leg['until']): Leg => ({ name: 'errand', plan: 'errand', until });
 
 describe('waitsFor', () => {
@@ -771,13 +775,12 @@ describe('waitsFor', () => {
         expect(why(quest('dragon'), quest('druid'))).toBe('what quest dragon asks for is not known');
     });
 
-    test('combat levels hold up the legs that fight, and Magic all but those that train in peace', () => {
+    test('combat levels hold up the legs that fight', () => {
         const melee = leg('melee', 'Attack');
         expect(why(WOOD, melee)).toBeNull();
         expect(why(leg('slayer', 'Slayer'), melee)).toBe('Attack levels');
         const kit: Leg = { name: 'kit', plan: 'kit', until: v => v.inv('Rope') > 0 };
         expect(why(kit, melee)).toBeNull();
-        expect(why(kit, leg('spells', 'Magic'))).toBe('Magic levels');
         const fights = {
             plan: (spec: LegSpec) => planOf(spec.plan!, { phases: [phase({ ...work, name: 'combat' }, {})] }),
         };
@@ -785,14 +788,14 @@ describe('waitsFor', () => {
     });
 
     test('a level is given by a leg that trains it: by the goal and tasks of its plan, or as it states', () => {
-        const errand: Leg = { name: 'errand', plan: 'errand', until: baited };
+        const fetch: Leg = { name: 'errand', plan: 'errand', until: baited };
         const angler = leg('angler', 'Fishing');
         const goal = { until: (v: PlanView) => v.level('Fishing') >= 20 };
         const fishes = { phases: [phase({ ...work, name: 'fishing' }, {})] };
         const shops = { phases: [phase({ ...work, name: 'shop' }, {})] };
         const given = (plan: Partial<PlanDef>, more: Partial<Leg> = {}) => {
             plans['errand'] = plan;
-            return why(angler, { ...errand, ...more });
+            return why(angler, { ...fetch, ...more });
         };
         expect(given({ ...goal, ...fishes })).toBe('Fishing levels');
         // the leg's until alone, the goal of a plan that only shops, a task that only gets the bait
@@ -826,12 +829,61 @@ describe('waitsFor', () => {
         expect(why(after, { ...waits, task: work })).toBeNull();
     });
 
+    test('Magic is asked for by a gate on it or a step that is a cast, not by a name with the word in it', () => {
+        const spells = leg('spells', 'Magic');
+        const kit = (plan: Partial<PlanDef>) => {
+            plans['kit'] = plan;
+            return why({ name: 'kit', plan: 'kit', until: v => v.inv('Rope') > 0 }, spells);
+        };
+        text['kit'] = "npc: 'Magic Store owner'";
+        expect(kit({})).toBeNull();
+        expect(kit({ phases: [phase({ ...work, name: 'teleport' }, {})] })).toBe('Magic levels');
+        expect(kit({ requires: { 'Magic 55': level('Magic', 55) } })).toBe('Magic levels');
+        delete text['kit'];
+        delete plans['kit'];
+    });
+
+    test('a fight waits for the levels a leg trains, not for what a quest adds nor when it only flees', () => {
+        plans['fight'] = { phases: [phase({ ...work, name: 'combat' }, {})] };
+        plans['walk'] = { phases: [phase({ ...work, name: 'travel' }, { flee: true } as never)] };
+        expect(why(errand('fight'), leg('melee', 'Attack'))).toBe('Attack levels');
+        expect(why(errand('walk'), leg('melee', 'Attack'))).toBeNull();
+        expect(why(errand('fight'), quest('priestperil'))).toBeNull();
+        // the food it eats on the way still counts
+        expect(why(errand('walk'), leg('fish', 'Fishing'))).toBe('food');
+        delete plans['fight'];
+        delete plans['walk'];
+    });
+
+    test('a level in the goal of the waiting leg counts only if it trains it', () => {
+        const later: Leg = { name: 'later', plan: 'later', until: runner };
+        expect(why(later, AGILITY)).toBeNull();
+        expect(why({ ...later, trains: ['Agility'] }, AGILITY)).toBe('Agility levels');
+    });
+
+    test('what a leg does without, and one whose goods only save ticks, hold nothing back', () => {
+        plans['wood'] = { needs: [{ item: 'Rope' }], requires: { agile: level('Agility', 5) } };
+        const rope: Leg = { name: 'rope', plan: 'rope', until: v => v.bank('Rope')! > 0 };
+        expect(why(WOOD, rope)).toBe('item Rope');
+        expect(why({ ...WOOD, doesWithout: ['Rope'] }, rope)).toBeNull();
+        expect(why({ ...WOOD, doesWithout: ['Agility'] }, AGILITY)).toBeNull();
+        expect(why(WOOD, { ...rope, onlySaves: true })).toBeNull();
+        delete plans['wood'];
+    });
+
+    test('a pattern that is one whole name is compared as that name', () => {
+        plans['wood'] = { needs: [{ item: /^(Trout|Salmon)$/ }] };
+        expect(why(WOOD, bow(/^magic shortbow$/i))).toBeNull();
+        expect(why(WOOD, bow(/bow/i))).not.toBeNull();
+        delete plans['wood'];
+    });
+
     test('what training leaves behind counts: the food of the fishing, the ore of the mining', () => {
         const fish = leg('fish', 'Fishing');
         expect(why(quest('waterfall'), fish)).toBe('food');
         expect(why(WOOD, fish)).toBeNull();
         plans['smith'] = { bankNeeds: [{ item: 'Iron ore', count: 5 }] };
-        expect(why(leg('smith', 'Smithing'), leg('mine', 'Mining'))).toBe('item / ore$/i');
+        expect(why(leg('smith', 'Smithing'), leg('mine', 'Mining'))).toBe('item Iron ore');
     });
 
     test('a name in the plan counts wherever it stands, but not in a comment', () => {

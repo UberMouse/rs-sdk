@@ -75,6 +75,12 @@ export interface Leg extends LegSpec {
      */
     coins?: number | ((v: PlanView) => number);
     /**
+     * Coins the leg may take at most beside `coins`, at an emptied shelf, and goes on with fewer: nothing is earned for
+     * these, but `--go-on` lets no leg take them out of what a put-off one states as its `coins`. Every leg that shops
+     * states one or both.
+     */
+    spends?: number | ((v: PlanView) => number);
+    /**
      * The leg earns coins: what the legs after it need is not kept back before it, and it takes no COINS_PREP, as its
      * own plan earns.
      */
@@ -84,6 +90,10 @@ export interface Leg extends LegSpec {
      * rewards, or a plan without a goal. `--go-on` holds later legs back for these.
      */
     trains?: readonly string[];
+    /** Items and skills its plan uses when it has them and goes on without: `--go-on` holds the leg back for none. */
+    doesWithout?: readonly string[];
+    /** What the leg brings only saves the later ones ticks (runes for walks): put off, it holds none of them back. */
+    onlySaves?: true;
     /**
      * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
      * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
@@ -238,8 +248,8 @@ export function routeView(
 }
 
 /** What `leg` states it needs on this view. */
-const statedCoins = (leg: Leg, view: PlanView): number =>
-    Math.max(0, typeof leg.coins === 'function' ? leg.coins(view) : (leg.coins ?? 0));
+const statedCoins = (coins: Leg['coins'], view: PlanView): number =>
+    Math.max(0, typeof coins === 'function' ? coins(view) : (coins ?? 0));
 
 /**
  * `PlanView.purse` for a run of `leg` on this view: what it states, and the sum of what the other legs still to be done
@@ -249,27 +259,48 @@ const statedCoins = (leg: Leg, view: PlanView): number =>
 export function pursePlanned(legs: readonly Leg[], leg: Leg, view: PlanView): PlanView['purse'] {
     const at = legs.indexOf(leg);
     const open = (l: Leg) => l.skip === undefined && known(l.until, view) !== true;
-    const need = leg.refills ? 0 : statedCoins(leg, view);
+    const need = leg.refills ? 0 : statedCoins(leg.coins, view);
     const earner = legs.slice(0, at).findLastIndex(l => l.refills);
     if (earner >= 0 && open(legs[earner]!)) return { need, keep: 0 };
     let keep = 0;
     for (const other of [...legs.slice(earner + 1, at), ...legs.slice(at + 1)]) {
         if ((other.coins === undefined && !other.refills) || !open(other)) continue;
         if (other.refills) break;
-        keep += statedCoins(other, view);
+        keep += statedCoins(other.coins, view);
     }
     return { need, keep };
 }
 
+/** What a leg takes at most, at emptied shelves. */
+const takes = (leg: Leg, view: PlanView): number =>
+    leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
+
+/** Whether a leg has the coins it takes and spares the legs before it theirs: then it waits for none of them to earn. */
+export const hasItsCoins = (legs: readonly Leg[], leg: Leg, view: PlanView): boolean =>
+    takes(leg, view) <= view.coins + (view.bank('Coins') ?? 0) && sparesCoins(legs, leg, view);
+
 /**
- * Whether pack and bank hold what a leg states it pays (0 when it states nothing) beside what the legs before it still
- * to be done state: then it takes no coins a put-off one is counted on to have (lib/route-needs.ts waitsFor).
+ * Whether a leg leaves the legs before it still to be done the coins they cannot do without: those, in order, that pack
+ * and bank reach to now. A leg they do not reach to has to earn in any case.
  */
-export function hasItsCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boolean {
-    const before = legs.slice(0, legs.indexOf(leg)).filter(l => l.skip === undefined && known(l.until, view) !== true);
-    const asked = [...before, leg].reduce((sum, l) => sum + statedCoins(l, view), 0);
-    return asked <= view.coins + (view.bank('Coins') ?? 0);
+export function sparesCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boolean {
+    const held = view.coins + (view.bank('Coins') ?? 0);
+    let kept = 0;
+    for (const l of legs.slice(0, legs.indexOf(leg))) {
+        if (l.skip !== undefined || l.refills || known(l.until, view) === true) continue;
+        const need = statedCoins(l.coins, view);
+        if (kept + need > held) break;
+        kept += need;
+    }
+    return kept === 0 || kept + takes(leg, view) <= held;
 }
+
+/** The account as `--go-on` asks of it for `leg` (lib/route-needs.ts waitsFor); `legs` are those still to be done, in order. */
+export const holdings = (legs: readonly Leg[], leg: Leg, view: PlanView): Holdings => ({
+    view,
+    coins: hasItsCoins(legs, leg, view),
+    spares: sparesCoins(legs, leg, view),
+});
 
 /** A leg left out of a run, and why. */
 export interface SkippedLeg {
@@ -1097,7 +1128,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             }
             // what is needed at all is read once; whether it is there by now, each time
             if (why !== null) {
-                now ??= { view: readView(), coins: hasItsCoins(open, leg, readView()) };
+                now ??= holdings(open, leg, readView());
                 why = waitsFor(leg, earlier, legSources, now);
             }
             if (why !== null) return { for: earlier.name, why };

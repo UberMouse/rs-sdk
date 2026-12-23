@@ -64,6 +64,7 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
+            spends: 28_000,
             spells: false, // it counts its casts itself
             prep: [
                 ...outOfDungeon(atWork),
@@ -136,6 +137,7 @@ export default defineRoute({
         {
             name: 'rc-runes',
             plan: 'guild-runes-rc',
+            spends: v => runesCostEmpty(v, RC_VISIT),
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
             // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
@@ -170,6 +172,7 @@ export default defineRoute({
         {
             name: 'guild-natures',
             plan: 'guild-natures',
+            spends: 72_000,
             until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
             enough: v => owned(v, 'Nature rune') > 0,
             maxTicks: 3_000,
@@ -177,6 +180,7 @@ export default defineRoute({
         {
             name: 'magic-smithing-rest',
             plan: 'khazard-platebodies',
+            spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
             maxTicks: 15_000,

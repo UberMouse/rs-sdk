@@ -211,6 +211,7 @@ export default defineRoute({
         {
             name: 'yew-kit',
             plan: 'yew-kit',
+            spends: 76_000,
             // the axe's: a death since the shopping took the only one
             prep: [
                 {
@@ -230,13 +231,21 @@ export default defineRoute({
         {
             name: 'fm-wc-99',
             plan: 'fm-wc-99',
+            doesWithout: ['Herblore'],
+            spends: 260,
             // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
             until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,
         },
         // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
         // (part 5), and willows make up what a short shop or purse leaves
-        { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        {
+            name: 'fletch-arrows',
+            plan: 'fletch-arrows',
+            spends: 45_000,
+            until: v => v.level('Fletching') >= 70,
+            maxTicks: 6_000,
+        },
         // Only when Zaff's shelf was bare, or the coins short, at the Magic leg. The air one waits for part 7.
         {
             name: 'zaff-fire',
@@ -256,6 +265,7 @@ export default defineRoute({
         {
             name: 'ranged-bow',
             plan: 'ranged-bow',
+            spends: 40, // the Knife
             // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
             prep: [
                 {
@@ -298,6 +308,8 @@ export default defineRoute({
         {
             name: 'knight-coins',
             plan: 'knight-coins',
+            // alchs in the stuns, when it has both
+            doesWithout: ['Staff of fire', 'Nature rune'],
             refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
@@ -354,6 +366,7 @@ export default defineRoute({
         {
             name: 'food-stock',
             plan: 'food-stock',
+            spends: 30, // the Harpoon
             // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
             until: v =>
                 cutOffByQuest(v) ||
@@ -365,6 +378,7 @@ export default defineRoute({
         {
             name: 'lost-city',
             plan: 'lost-city',
+            spends: 700,
             prep: [
                 {
                     name: 'knife-prep',

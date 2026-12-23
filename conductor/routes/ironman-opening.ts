@@ -25,6 +25,7 @@ export default defineRoute({
         {
             name: 'waterfall-rush',
             plan: 'waterfall-rush',
+            spends: 210,
             trains: ['Attack', 'Strength'],
             // the reward comes at the chalice, with the walk out still to make: not met underground, unless a later
             // leg's XP shows the bot got out

@@ -72,6 +72,7 @@ export default defineRoute({
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
+            spends: 46_000,
             // not once the quest has begun: the stock plan banks the pack, the quest's items with it
             until: v => natureBegun(v) || ghastArrowsOwned(v),
             // Lowe sold short: the hunt goes on with what there is
@@ -133,6 +134,7 @@ export default defineRoute({
         {
             name: 'mortton-temple',
             plan: 'mortton-temple',
+            spends: 80_000,
             until: v => v.level('Crafting') >= 99,
             // entrana-glass finishes Crafting then
             deadEnds: Object.keys(MORTTON_DEAD_ENDS),
@@ -155,6 +157,7 @@ export default defineRoute({
         {
             name: 'entrana-glass',
             plan: 'entrana-glass-ironman',
+            spends: 100, // the buckets
             prep: [
                 {
                     // the plan starts by taking everything off: not among the ghasts

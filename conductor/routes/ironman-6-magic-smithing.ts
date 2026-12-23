@@ -99,6 +99,7 @@ export default defineRoute({
             // the platebodies are alched on the run back to the rocks
             name: 'magic-smithing-99',
             plan: 'khazard-platebodies',
+            spends: 2_010, // a staff and a Hammer, when gone
             spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
             deadEnds: ['no-natures'],

@@ -72,6 +72,7 @@ export default defineRoute({
         {
             name: 'quest-food',
             plan: 'goutweed-food',
+            spends: 30, // the Harpoon
             spells: LEFT,
             // Not mid-quest: the fishing plan would bank what the quest holds. Eadgar's Ruse takes 3 fish.
             until: v =>
@@ -137,6 +138,7 @@ export default defineRoute({
         {
             name: 'goutweed-food',
             plan: 'goutweed-food',
+            spends: 30, // the Harpoon
             spells: LEFT,
             // once the block is under way, a resume fishes again only with less than a trip's fish, and never on a trip
             until: v =>

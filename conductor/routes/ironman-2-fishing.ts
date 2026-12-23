@@ -102,6 +102,7 @@ export default defineRoute({
         {
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
+            onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
             // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot

@@ -11,6 +11,7 @@ import {
     COINS_PREP,
     defineRoute,
     hasItsCoins,
+    sparesCoins,
     type Leg,
     type LegRun,
     pursePlanned,
@@ -31,6 +32,7 @@ const level = (skill: string, n: number) => (v: PlanView) => v.level(skill) >= n
 const leg = (name: string, skill: string, more: Partial<Leg> = {}): Leg => ({
     name,
     plan: name,
+    trains: [skill],
     until: level(skill, 10),
     ...more,
 });
@@ -124,13 +126,22 @@ describe('a leg that has its coins goes ahead of a blocked one', () => {
     const earner = leg('knights', 'Thieving', { refills: true });
     const buys = leg('buy', 'Fishing', { coins: 100, until: v => v.level('Fishing') >= 10 || v.inv('Coins') < 0 });
     const w = BASE.skill('Thieving', 1).skill('Fishing', 1);
-    const there = { view: on(w), coins: true };
+    const there = { view: on(w), coins: true, spares: true };
 
     test('the amount counts pack and bank, beside what the legs before it state', () => {
         const legs = [earner, leg('sail', 'Mining', { coins: 60 }), buys];
         expect(hasItsCoins(legs, buys, on(coins(w, 100), 59))).toBe(false);
         expect(hasItsCoins(legs, buys, on(coins(w, 100), 60))).toBe(true);
         expect(hasItsCoins(legs, buys, on(coins(w.skill('Mining', 10), 100)))).toBe(true);
+    });
+    test('it spares what the legs before it cannot do without, unless that is not there', () => {
+        const sail = leg('sail', 'Mining', { coins: 60, spends: 1_000 });
+        const more = { ...buys, spends: 40 };
+        const spares = (held: number, l: Leg = more) => sparesCoins([earner, sail, l], l, on(coins(w, held)));
+        expect([59, 60, 199, 200].map(n => spares(n))).toEqual([true, false, false, true]);
+        expect(spares(60, { ...buys, coins: 0 })).toBe(true);
+        expect(hasItsCoins([sail, more], more, on(coins(w, 199)))).toBe(false);
+        expect(hasItsCoins([sail, more], more, on(coins(w, 200)))).toBe(true);
     });
     test('without them it waits for the leg that earns, with them for its levels alone', () => {
         expect(waitsFor(buys, earner, from)).toBe('item Coins');
@@ -142,9 +153,11 @@ describe('a leg that has its coins goes ahead of a blocked one', () => {
         const silent = leg('silent', 'Mining');
         expect(waitsFor(buys, silent, { plan: shops }, there)).toBe('Coins to spend');
         expect(waitsFor(buys, { ...silent, coins: 60 }, { plan: shops }, there)).toBeNull();
-        // short of them it earns them itself, the blocked leg's too
-        expect(waitsFor(buys, { ...silent, coins: 60 }, { plan: shops })).toBeNull();
-        expect(waitsFor(leg('mute', 'Fishing'), { ...silent, coins: 60 }, { plan: shops })).toBeNull();
+        expect(waitsFor(buys, { ...silent, coins: 60 }, { plan: shops }, { ...there, spares: false })).toBe(
+            'Coins to spend',
+        );
+        // one that earns takes nobody's
+        expect(waitsFor(earner, { ...silent, coins: 60 }, { plan: shops })).toBeNull();
     });
 });
 

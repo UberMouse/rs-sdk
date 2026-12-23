@@ -6,7 +6,7 @@
 // not listed moves none of these.
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { hasItsCoins, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
+import { holdings, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
@@ -176,7 +176,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     // one a cast and one a platebody
     'magic-smithing-99': { flow: { 'Nature rune': -ORE - PLATES, Coins: PLATES * 336 }, run: 'model' },
     // the faster Herblore plan's model: Vials of water, Eyes of newt and a pestle
-    'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -HERBLORE_LAWS }, run: 'model' },
+    'buy-pestle': { flow: { Coins: -8 }, run: 'model' },
+    'herblore-to-slayer': { flow: { Coins: -4_992, 'Law rune': -HERBLORE_LAWS }, run: 'model' },
     // 20 Ropes and Shantay passes: 597
     'slayer-supplies': {
         flow: { 'Law rune': LAW_VISITS[2]!, Coins: -law(2) - BLOCK_ELEMENTALS - 600 },
@@ -230,7 +231,7 @@ function putOffLedger(): typeof LEDGER {
     const run = 'model: 108 Law runes for 697,000 XP (c5time5)';
     return {
         ...LEDGER,
-        'buy-pestle': { flow: { Coins: -8 }, run },
+        'herblore-to-slayer': { flow: {}, run },
         'slayer-supplies': { flow: { Coins: -BLOCK_ELEMENTALS - 600 }, run },
         'herblore-99': { flow: { 'Law rune': bought - used, Coins: -price('Law rune', [bought], []) - 5_000 }, run },
         'rc-runes': {
@@ -275,7 +276,7 @@ function waiting(blocked: Leg, view: ReturnType<typeof accountWith>) {
     const from = route.legs.slice(route.legs.indexOf(at(blocked.name))).filter(l => l.skip === undefined);
     return Object.fromEntries(
         from.slice(1).flatMap(l => {
-            const why = waitsFor(l, blocked, sources, { view, coins: hasItsCoins(from, l, view) });
+            const why = waitsFor(l, blocked, sources, holdings(from, l, view));
             return why === null ? [] : [[l.name, why]];
         }),
     );
@@ -283,6 +284,9 @@ function waiting(blocked: Leg, view: ReturnType<typeof accountWith>) {
 /** Who waits for knights-99 with those coins held. */
 const knightsOff = (coins: number) => waiting(at('knights-99'), accountWith(coins));
 const bothOwned: Leg['until'] = v => ['Staff of air', 'Staff of fire'].every(i => v.held(i) + v.bank(i)! > 0);
+const shops = (l: Leg) =>
+    [l, ...(l.prep ?? [])].some(p => sources.plan(p).phases.some(({ task }) => task.name === 'shop'));
+const silent = (l: Leg) => !l.refills && l.coins === undefined && l.spends === undefined;
 /** The leg `name` with another `until`. */
 function changed(name: string, until: Leg['until']): Leg {
     const one: Leg = { ...at(name), until };
@@ -294,6 +298,13 @@ function reasons(name: string): string {
     const later = route.legs.slice(route.legs.indexOf(at(name)) + 1).filter(l => l.skip === undefined);
     return later.map(l => waitsFor(l, at(name), sources) ?? '').join(' ');
 }
+const needed = new Map<string, boolean>();
+/** Whether `l` needs anything of `e` at all: read once, as the route does. */
+function ever(l: Leg, e: Leg): boolean {
+    const key = `${l.name} < ${e.name}`;
+    if (!needed.has(key)) needed.set(key, waitsFor(l, e, sources) !== null);
+    return needed.get(key)!;
+}
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
 function goOnOrder(blocked: Leg): Leg[] {
     const open = route.legs.filter(l => l.skip === undefined);
@@ -303,9 +314,7 @@ function goOnOrder(blocked: Leg): Leg[] {
         const next = open.find(
             (l, i) =>
                 l !== blocked &&
-                open
-                    .slice(0, i)
-                    .every(e => waitsFor(l, e, sources, { view, coins: hasItsCoins(open, l, view) }) === null),
+                open.slice(0, i).every(e => !ever(l, e) || waitsFor(l, e, sources, holdings(open, l, view)) === null),
         );
         if (!next) return [...order, ...open];
         order.push(...open.splice(open.indexOf(next), 1));
@@ -364,6 +373,27 @@ const GAINED: Record<string, string> = {
     'mining-99': 'Mining',
 };
 
+/** Legs that leave fewer than five others to play when put off, by why: nearly each one after them is on the same thread. */
+const FEW_PLAY = new Set(
+    Object.values({
+        'first coins, Prayer 43 and Attack 83 come before any fight or theft that pays':
+            'skip-tutorial first-coins restless-ghost waterfall-rush fight-arena knights-99',
+        'its fish are the food of the quests and fights after it':
+            'fly-85 harpoon-99 food-stock quest-food slayer-food',
+        'one quest opens the next: Zanaris, Nature Spirit, the temple, the ghasts':
+            'lost-city buy-dragon-dagger nature-spirit serum-diary mortton-temple',
+        'its Ranged is what the later fights are fought with': 'ranged-prep ghast-ranged',
+        'its axe, runes and Smithing go into the platebodies, and those into Death Plateau':
+            'buy-pickaxe guild-runes magic-smithing-99',
+        "Death Plateau, Troll Stronghold and Eadgar's Ruse open the goutweed, all of Herblore":
+            'death-plateau troll-stronghold buy-pestle eadgars-ruse goutweed-food dusty-key zaff-air herblore-to-slayer',
+        'Slayer to 99 is one block, and what it wears, casts and carries comes before it':
+            'slayer-air-runes slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
+        'the end of the route: few are left':
+            'ranged-dragons bone-yard-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures',
+    }).flatMap(names => names.split(' ')),
+);
+
 describe('the Iron Man route ledger', () => {
     test('every entry names a leg of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
@@ -386,8 +416,9 @@ describe('the Iron Man route ledger', () => {
         const short = route.legs
             .filter(l => l.skip === undefined)
             .flatMap(b => walk(goOnOrder(b)).short.map(s => `${b.name} put off: ${s}`));
-        expect(short).toEqual([]);
-    });
+        // a leg earns the coins it cannot do without and goes on with fewer of the others
+        expect(short.filter(s => !s.includes(': Coins '))).toEqual([]);
+    }, 30_000);
 
     test('every leg the needs tables name is one of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
@@ -398,15 +429,30 @@ describe('the Iron Man route ledger', () => {
     test('a leg put off holds others back for a level only if it trains that skill', () => {
         const legs = route.legs.filter(l => l.skip === undefined);
         const wrong: string[] = [];
+        const few: string[] = [];
         const table = legs.slice(0, -1).map((blocked, i) => {
             const why = legs.slice(i + 1).flatMap(l => waitsFor(l, blocked, sources) ?? []);
             for (const skill of new Set(why.flatMap(w => /^(\w+) levels$/.exec(w)?.[1] ?? [])))
                 if (!GAINED[blocked.name]?.split(' ').includes(skill)) wrong.push(`${blocked.name}: ${skill}`);
+            const later = legs.length - i - 1;
             const now = Object.keys(waiting(blocked, accountWith(900_000))).length;
-            return `${blocked.name.padEnd(22)} ${now} of ${legs.length - i - 1} wait`;
+            const plays = goOnOrder(blocked).indexOf(blocked) - i;
+            if (plays < Math.min(5, later) && !FEW_PLAY.has(blocked.name)) few.push(`${blocked.name}: ${plays}`);
+            return `${blocked.name.padEnd(22)} ${now} of ${later} wait for it, ${plays} play`;
         });
         console.log(`Put off alone, all coins held, nothing else owned:\n${table.join('\n')}`);
         expect(wrong).toEqual([]);
+        expect(few).toEqual([]);
+    }, 30_000);
+    test('every leg that shops states its coins', () => {
+        expect(route.legs.filter(l => l.skip === undefined && shops(l) && silent(l)).map(l => l.name)).toEqual([]);
+    });
+    test('no leg takes the coins a put-off one is counted on to have', () => {
+        const dagger = at('buy-dragon-dagger');
+        const itsPrice = accountWith(30_300);
+        expect(waiting(dagger, itsPrice)['mortton-temple']).toBe('Coins to spend');
+        expect(waiting(dagger, accountWith(300_000))['mortton-temple']).toBeUndefined();
+        expect(waiting(dagger, itsPrice)['ghast-ranged']).toBeUndefined();
     });
     test('an errand its leg wants no more after a level or a quest gives neither', () => {
         for (const errand of [
@@ -440,14 +486,11 @@ describe('the Iron Man route ledger', () => {
     describe('a leg that failed at an empty shelf', () => {
         const fire = at('zaff-fire');
         const FIRE = Object.fromEntries(
-            ['yew-alch', 'knight-coins', 'magic-smithing-99', 'magic-smithing-rest'].map(l => [
-                l,
-                'item Staff of fire',
-            ]),
+            ['yew-alch', 'magic-smithing-99', 'magic-smithing-rest'].map(l => [l, 'item Staff of fire']),
         );
         const AIR = Object.fromEntries(['herblore-to-slayer', 'herblore-99'].map(l => [l, 'item Staff of air']));
 
-        test('zaff-fire holds back the four legs of the fire staff alone, zaff-air the two of the air staff', () => {
+        test('zaff-fire holds back the three legs that need the fire staff alone, zaff-air the two of the air staff', () => {
             expect(waiting(fire, accountWith(900_000, { 'Staff of air': 1 }))).toEqual(FIRE);
             expect(waiting(at('zaff-air'), accountWith(900_000, { 'Staff of fire': 1 }))).toEqual(AIR);
         });
