@@ -7,18 +7,18 @@ Min is the level the whole method needs, every skill of it at that level togethe
 
 | Method | Where | Min | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 99 | gp/hr | Binding | Measured |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `iron-khazard-superheat-platebody-drop` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.25M at 43 | - | - | - | - | 1.3M | 1.35M | 1.36M | 1.36M | 1.36M | 1.36M | 0 | player | 771k at 55 (61%) |
+| `iron-khazard-superheat-platebody-drop` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.3M at 43 | - | - | - | - | 1.35M | 1.4M | 1.42M | 1.42M | 1.42M | 1.42M | 0 | player | 771k at 55 (61%) |
 | `iron-se-varrock-superheat-platebody-bank` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 1.09M at 43 | - | - | - | - | 1.12M | 1.16M | 1.17M | 1.17M | 1.17M | 1.17M | 98.8k | travel | 596k at 55 (53%) |
 | `superheat-iron-varrock-east-platebody` | [Varrock East bank (Varrock)](../places/varrock-east-bank.md) `bank:varrock-east-bank:0` | 2.53M at 43 | - | - | - | - | 2.53M | 2.53M | 2.53M | 2.53M | 2.53M | 2.53M | 214k | player | 1.59M at 55 (63%) |
 | `superheat-iron-varrock-west-platebody` | [Varrock West bank (Varrock)](../places/varrock-west-bank.md) `bank:varrock-west-bank:0` | 2.76M at 43 | - | - | - | - | 2.76M | 2.76M | 2.76M | 2.76M | 2.76M | 2.76M | 233k | player | 1.99M at 66 (72%) |
-| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.67M at 55 | - | - | - | - | - | 1.7M | 1.71M | 1.71M | 1.71M | 1.71M | 69.8k | player | 1.4M at 90 (84%) |
+| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.67M at 55 | - | - | - | - | - | 1.71M | 1.72M | 1.72M | 1.72M | 1.72M | 70.2k | player | 1.4M at 90 (81%) |
 | `superheat-mithril-varrock-east-platebody` | [Varrock East bank (Varrock)](../places/varrock-east-bank.md) `bank:varrock-east-bank:0` | 1.45M at 68 | - | - | - | - | 1.45M | 1.45M | 1.45M | 1.45M | 1.45M | 1.45M | 1.14M | travel | - |
 | `yew-catherby-longbow-alch` | [Kandarin](../places/kandarin.md) `tree:kandarin:79` | 390k at 70 | - | - | - | - | - | 363k | 390k | 415k | 440k | 472k | 223k | player | - |
 
 - `iron-khazard-superheat-platebody-drop`: Iron at Port Khazard, superheated at the rocks, smithed into platebodies and dropped. Plans: khazard-superheat. The plan carries the pickaxe and the nature runes and mines until full; the floor wields the pickaxe. Neither carries coal: iron with coal superheats to steel from Smithing 30.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Port Khazard (Kandarin)](../places/port-khazard.md) `anvil:port-khazard:0`, then drop; legs 34 + 33 run ticks.
-  - **Supplies/hr** at 99: 1.03k Nature rune, 4.11k Fire rune; 37k gp.
+  - **Supplies/hr** at 99: 1.07k Nature rune, 4.28k Fire rune; 38.5k gp.
   - **Measured**: 771k at 55 by conductor2w2 on 2026-10-16, with the Adamant pickaxe, wearing Staff of fire.
 - `iron-se-varrock-superheat-platebody-bank`: Iron at the south-east Varrock mine, superheated there, smithed into platebodies, banked at Varrock East. Plans: superheat-mine. The plan carries the pickaxe and walks to the anvil by a waypoint; the floor wields the pickaxe and runs the shortest way.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
@@ -38,7 +38,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 - `iron-khazard-superheat-platebody-alch`: Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back. Plans: khazard-platebodies. The plan superheats on the run to the anvil and alchs the platebodies on the run back (336 coins each), as the floor does. What drops is the odd gem. The floor keeps the coins in a slot; the plan banks them for a spare bar.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 55, Smithing 33, each with the other skills at 99; every skill at once: 55. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Yanille (Kandarin)](../places/yanille.md) `anvil:yanille:0`, then alchemy here, then drop; legs 31 + 32 run ticks.
-  - **Supplies/hr** at 99: 1.25k Nature rune, 5.2k Fire rune; 45.7k gp.
+  - **Supplies/hr** at 99: 1.25k Nature rune, 5.23k Fire rune; 46k gp.
   - **Measured**: 1.4M at 90 by conductor4w5 on 2026-12-22, with the Rune pickaxe, wearing Staff of fire.
 - `superheat-mithril-varrock-east-platebody`: Banked mithril ore and coal superheated at Varrock East, smithed into platebodies at the south-east anvil. Mirrors superheat-iron-varrock-east-platebody. A cast takes one ore, 4 coal and a nature rune; the coal is a supply carried by slot, so a trip holds few bars. Magic 43, Smithing 50 for the bar and 68 for the platebody. Assumes the ore and coal are banked. No promoted plan; unmeasured.
   - **Requires**: Reach: none. Levels: Magic 43, Smithing 68, each with the other skills at 99; every skill at once: 68. Tools: Hammer.

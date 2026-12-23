@@ -13,9 +13,9 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `iron-se-varrock-bank` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 529k at 15 | - | 565k | 729k | 925k | 1.17M | 1.23M | 1.25M | 1.25M | 1.25M | 1.25M | 24.4k | travel | 544k at 99 (50%) |
 | `iron-se-varrock-drop` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 679k at 15 | - | 741k | 1.05M | 1.3M | 1.4M | 1.43M | 1.43M | 1.43M | 1.43M | 1.43M | 0 | resource | 1.17M at 99 (85%) |
 | `iron-se-varrock-smelt-lumbridge-kiteshield` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 339k at 27 | - | 303k | 345k | 383k | 419k | 427k | 429k | 429k | 429k | 429k | 19.5k | travel | - |
-| `iron-khazard-superheat-platebody-drop` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 828k at 43 | - | 481k | 594k | 718k | 857k | 890k | 899k | 899k | 899k | 899k | 0 | player | 525k at 99 (63%) |
+| `iron-khazard-superheat-platebody-drop` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 860k at 43 | - | 491k | 610k | 742k | 891k | 927k | 936k | 936k | 936k | 936k | 0 | player | 525k at 99 (63%) |
 | `iron-se-varrock-superheat-platebody-bank` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 718k at 43 | - | 442k | 535k | 634k | 740k | 765k | 771k | 771k | 771k | 771k | 98.8k | travel | 394k at 99 (53%) |
-| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 883k at 55 | - | 484k | 598k | 725k | 866k | 900k | 909k | 909k | 909k | 909k | 69.8k | player | 740k at 54 (84%) |
+| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 888k at 55 | - | 485k | 600k | 728k | 871k | 906k | 914k | 914k | 914k | 914k | 70.2k | player | 740k at 54 (81%) |
 | `coal-mining-guild-bank` | [Mining Guild (Dwarven Mine)](../places/mining-guild.md) `rock:mining-guild:0` | 773k at 60 | - | - | - | - | - | 773k | 844k | 920k | 985k | 1.05M | 38.1k | player | - |
 | `coal-mining-guild-drop` | [Mining Guild (Dwarven Mine)](../places/mining-guild.md) `rock:mining-guild:0` | 899k at 60 | - | - | - | - | - | 899k | 997k | 1.11M | 1.2M | 1.3M | 0 | player | - |
 | `mithril-mining-guild-bank` | [Mining Guild (Dwarven Mine)](../places/mining-guild.md) `rock:mining-guild:0` | 212k at 60 | - | - | - | - | - | 212k | 214k | 215k | 216k | 217k | 17.6k | resource | - |
@@ -32,7 +32,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: none. Levels: Mining 15. Tools: best pickaxe usable (wielded).
   - **Sink**: drop.
   - **Supplies/hr** at 99: none.
-- `iron-ardougne-furnace-platebody`: Iron south of East Ardougne, smelted at its furnace, the bars banked (for platebodies at Yanille). Plans: furnace-platebodies. No Nature rune and no Ring of forging: half the ore is lost. The plan banks the bars until there are enough for 99, then forges 25 a trip from the Yanille bank. The record is the mining loop alone; the measured hours hold the forging too, which made 299,072 Smithing XP an hour of the whole run.
+- `iron-ardougne-furnace-platebody`: Iron south of East Ardougne, smelted at its furnace, the bars banked (for platebodies at Yanille). Plans: furnace-platebodies. No Nature rune and no Ring of forging: half the ore is lost. The plan banks the bars until there are enough for 99, then forges 25 a trip from the Yanille bank. The record is the mining loop alone; the measured hours hold the forging too, which made 299,072 Smithing XP an hour of the whole run: paste only the Mining figure of a run.
   - **Requires**: Reach: none. Levels: Mining 15, Smithing 15, each with the other skills at 99; every skill at once: 15. Tools: best pickaxe usable (wielded).
   - **Sink**: smelting at [East Ardougne (Kandarin)](../places/east-ardougne.md) `furnace:east-ardougne:0`, then bank at [Ardougne South bank (East Ardougne)](../places/ardougne-south-bank.md) `bank:ardougne-south-bank:0`; legs 39 + 31 + 36 run ticks.
   - **Supplies/hr** at 99: none.
@@ -54,7 +54,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 - `iron-khazard-superheat-platebody-drop`: Iron at Port Khazard, superheated at the rocks, smithed into platebodies and dropped. Plans: khazard-superheat. The plan carries the pickaxe and the nature runes and mines until full; the floor wields the pickaxe. Neither carries coal: iron with coal superheats to steel from Smithing 30.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Port Khazard (Kandarin)](../places/port-khazard.md) `anvil:port-khazard:0`, then drop; legs 34 + 33 run ticks.
-  - **Supplies/hr** at 99: 1.03k Nature rune, 4.11k Fire rune; 37k gp.
+  - **Supplies/hr** at 99: 1.07k Nature rune, 4.28k Fire rune; 38.5k gp.
   - **Measured**: 525k at 99 by conductor2w2 on 2026-10-16, with the Adamant pickaxe, wearing Staff of fire.
 - `iron-se-varrock-superheat-platebody-bank`: Iron at the south-east Varrock mine, superheated there, smithed into platebodies, banked at Varrock East. Plans: superheat-mine. The plan carries the pickaxe and walks to the anvil by a waypoint; the floor wields the pickaxe and runs the shortest way.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
@@ -64,7 +64,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 - `iron-khazard-superheat-platebody-alch`: Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back. Plans: khazard-platebodies. The plan superheats on the run to the anvil and alchs the platebodies on the run back (336 coins each), as the floor does. What drops is the odd gem. The floor keeps the coins in a slot; the plan banks them for a spare bar.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 55, Smithing 33, each with the other skills at 99; every skill at once: 55. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Yanille (Kandarin)](../places/yanille.md) `anvil:yanille:0`, then alchemy here, then drop; legs 31 + 32 run ticks.
-  - **Supplies/hr** at 99: 1.25k Nature rune, 5.2k Fire rune; 45.7k gp.
+  - **Supplies/hr** at 99: 1.25k Nature rune, 5.23k Fire rune; 46k gp.
   - **Measured**: 740k at 54 by conductor4w5 on 2026-12-22, with the Rune pickaxe, wearing Staff of fire.
 - `coal-mining-guild-bank`: Coal at the Mining Guild, banked at Falador East. As coal-mining-guild-drop, banked at the nearest bank (Falador East, 29 run ticks each way). Banked coal supplies the mithril and adamant smelting and superheat records. No promoted plan; unmeasured.
   - **Requires**: Reach: 60 Mining. Levels: Mining 60. Tools: best pickaxe usable (wielded).
