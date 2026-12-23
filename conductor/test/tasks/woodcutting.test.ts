@@ -235,30 +235,30 @@ describe('woodcutting: tick3', () => {
         const r = await simulate(woodcutting, {
             params,
             timeline: willow
-                .autoRetaliate(false)
+                .autoRetaliate(true)
                 .series(10, (w, i) =>
                     i >= 1
                         ? w
+                              .autoRetaliate(false)
                               .player({ inCombat: true })
                               .npc('Goblin', 3222, 3219, { attacking: true, inCombat: true, combatLevel: 2 })
                         : w,
                 ),
         });
         expect(r.result.reason).toStartWith('interrupt:under-attack:');
-        expect(r.sends).toEqual([...BEAT, 'auto retaliate on', 'auto retaliate on']);
+        expect(r.sends).toEqual([...BEAT, ...Array<string>(4).fill('auto retaliate on')]);
     });
 
     test('attacked with auto-retaliate off, it turns it on, waits the fight out and chops again', async () => {
         const r = await simulate(woodcutting, {
-            timeline: forest
-                .autoRetaliate(false)
-                .series(30, (w, i) =>
-                    i >= 1 && i < 8
-                        ? w
-                              .player({ inCombat: true })
-                              .npc('Goblin', 3222, 3219, { attacking: true, inCombat: true, combatLevel: 2 })
-                        : chopped(w, i >= 20 ? 1 : 0),
-                ),
+            timeline: forest.series(30, (at, i) => {
+                const w = at.autoRetaliate(i < 1);
+                return i >= 1 && i < 8
+                    ? w
+                          .player({ inCombat: true })
+                          .npc('Goblin', 3222, 3219, { attacking: true, inCombat: true, combatLevel: 2 })
+                    : chopped(w, i >= 20 ? 1 : 0);
+            }),
             react: a =>
                 a.type === 'clickComponent' && a.componentId === 150
                     ? s => (s.autoRetaliateEnabled ? s : { ...s, autoRetaliateEnabled: true })
