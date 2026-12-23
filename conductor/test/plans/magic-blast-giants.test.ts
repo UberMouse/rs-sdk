@@ -1,102 +1,129 @@
-// The magic-blast-giants phase choice: Wind Strike below Magic 41, Wind Blast from there, each with its own runes.
+// The magic-blast-giants phase choice: what to cast with the runes held, what to buy, when to wait and when to give up.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { leastFood } from '../../lib/food';
 import { countItems } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
+import type { EndedRun } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
-import plan from '../../plans/magic-blast-giants';
+import plan, { AWAIT_LIMIT, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
 import { simulate } from '../simulate';
 import { world } from '../world';
 
-// 9834 is the dungeon, 3434 the surface by Zaff.
+// 9834 is the dungeon, 3434 the surface by Zaff, 3402 Aubury's counter.
 const view = (
     items: Record<string, number>,
     magic: number,
-    { ran = ['bank-east'], z = 9834, staff = true, combat = 47 } = {},
+    {
+        ran = { 'bank-east': 1 } as Record<string, number>,
+        at = { x: 3107, z: 9834 },
+        staff = 'Staff of air' as string | null,
+        counted = [] as string[],
+        combat = 47,
+        coins = 10_000,
+    } = {},
 ): PlanView => {
     const state = {
-        player: { combatLevel: combat, worldX: 3107, worldZ: z, level: 0 },
-        equipment: staff ? [{ name: 'Staff of air' }] : [],
+        player: { combatLevel: combat, worldX: at.x, worldZ: at.z, level: 0 },
+        equipment: staff ? [{ name: staff }] : [],
         inventory: Object.entries(items).map(([name, n], slot) => ({ slot, name, count: n, optionsWithIndex: [] })),
+        skills: [{ name: 'Magic', experience: xpForLevel(magic), baseLevel: magic, level: magic }],
     };
     return {
         state,
         combatLevel: combat,
+        coins,
         inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item)),
         level: () => magic,
         free: 10,
-        runs: (phase: string) => (ran.includes(phase) ? 1 : 0),
+        runs: (phase: string) => ran[phase] ?? 0,
+        count: (name: string) => counted.filter(c => c === name).length,
+        within: (s: { x: number; z: number; radius?: number }) =>
+            Math.max(Math.abs(at.x - s.x), Math.abs(at.z - s.z)) <= (s.radius ?? 0),
     } as unknown as PlanView;
 };
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const phase = (name: string) => plan.phases.find(p => p.name === name)!;
-const surface = { z: 3434 };
+const east = { at: { x: 3200, z: 3434 } };
+const counter = { at: { x: 3253, z: 3402 } };
+const visited = { ran: { 'bank-east': 1, 'to-giants': 1 } };
+const params = (name: string, v: PlanView) =>
+    (phase(name).params as (v: PlanView) => Record<string, unknown>)(
+        Object.assign(v, { state: { ...v.state, prayers: { prayerPoints: 0 } } }),
+    );
 
 const admits = (combat: number) => Object.values(plan.requires!).every(r => r(view({}, 1, { combat })));
 
+const spellWith = (items: Record<string, number>, magic: number, staff?: string) =>
+    spellFor(view(items, magic, { staff: staff ?? null }));
+
+const protectAt = (prayer: number, points = prayer) =>
+    (phase('cast').params as (v: PlanView) => object)(
+        Object.assign(view({ 'Death rune': 9 }, 41), {
+            level: () => prayer,
+            state: { ...view({}, 41).state, prayers: { prayerPoints: points } },
+        }),
+    );
+
 describe('magic-blast-giants', () => {
-    test('the staff is wielded as soon as it is held, above ground too', () => {
-        expect(first(view({ 'Staff of air': 1, 'Mind rune': 100, Salmon: 8 }, 1, { ...surface, staff: false }))).toBe(
-            'wield-staff',
-        );
+    test('the spell is the strongest the runes and level allow, Mind to fall back on', () => {
+        const all = { 'Mind rune': 100, 'Chaos rune': 50, 'Death rune': 50, 'Fire rune': 300, 'Air rune': 300 };
+        expect(spellWith(all, 1)).toBe('Wind Strike');
+        expect(spellWith(all, 13)).toBe('Fire Strike');
+        expect(spellWith(all, 35)).toBe('Fire Bolt');
+        expect(spellWith(all, 41)).toBe('Wind Blast');
+        expect(spellWith({ 'Mind rune': 100, 'Fire rune': 300, 'Air rune': 200 }, 60)).toBe('Fire Strike');
+        expect(spellWith({ 'Mind rune': 100, 'Fire rune': 300 }, 60, 'Staff of air')).toBe('Fire Strike');
+        expect(spellWith({ 'Mind rune': 100, 'Air rune': 200 }, 60, 'Staff of fire')).toBe('Fire Strike');
+        expect(spellWith({ 'Mind rune': 100 }, 60, 'Staff of air')).toBe('Wind Strike');
+        expect(spellWith({ 'Chaos rune': 100 }, 20, 'Staff of air')).toBe('Wind Bolt');
+        expect(spellWith({ 'Death rune': 100 }, 40, 'Staff of air')).toBeNull();
     });
 
-    test('below Magic 41 it strikes, from 41 it blasts', () => {
-        const pack = { 'Mind rune': 100, 'Death rune': 120, Salmon: 8 };
-        expect(first(view(pack, 1))).toBe('strike');
-        expect(first(view(pack, 41))).toBe('cast');
+    test('each spell has its phase, cast with the held staff that suits it', () => {
+        const pack = { 'Mind rune': 100, 'Fire rune': 300, Salmon: 8 };
+        expect(first(view(pack, 13))).toBe('fire-strike');
+        expect(first(view({ 'Death rune': 90, Salmon: 8 }, 41))).toBe('cast');
+        expect(first(view({ 'Mind rune': 100, Salmon: 8 }, 1))).toBe('strike');
+        expect(params('cast', view({ 'Death rune': 90 }, 41))).toMatchObject({ weapon: 'Staff of air' });
+        const both = view({ 'Mind rune': 9, 'Air rune': 30, 'Staff of fire': 1 }, 13);
+        expect(params('fire-strike', both)).toMatchObject({ spell: 'Fire Strike', weapon: 'Staff of fire' });
     });
 
-    test('the strike phase ends at 41, so the blast phase takes over', () => {
-        expect(phase('strike').until!(view({ Salmon: 8 }, 40))).toBe(false);
-        expect(phase('strike').until!(view({ Salmon: 8 }, 41))).toBe(true);
+    test('a staff the next spell wants is wielded above ground', () => {
+        const pack = { 'Staff of air': 1, 'Mind rune': 100, Salmon: 8 };
+        expect(first(view(pack, 1, { ...east, staff: null }))).toBe('wield-staff');
     });
 
-    test('low on food underground it leaves the giants, striking or blasting', () => {
-        const pack = { 'Mind rune': 100, 'Death rune': 120, Salmon: 2 };
-        expect(first(view(pack, 1))).toBe('leave-giants');
-        expect(first(view(pack, 41))).toBe('leave-giants');
+    test('underground a spell that wants the other staff is taken up at once: combat wields it', () => {
+        const pack = { 'Mind rune': 100, 'Air rune': 30, 'Staff of fire': 1, Salmon: 8 };
+        expect(first(view(pack, 13))).toBe('fire-strike');
+    });
+
+    test('a combat phase ends when another spell is the best', () => {
+        const pack = { 'Mind rune': 100, 'Fire rune': 300, Salmon: 8 };
+        expect(phase('strike').until!(view(pack, 12))).toBe(false);
+        expect(phase('strike').until!(view(pack, 13))).toBe(true);
+    });
+
+    test('low on food or out of runes underground it leaves the giants', () => {
+        expect(first(view({ 'Mind rune': 100, Salmon: 2 }, 1))).toBe('leave-giants');
+        expect(first(view({ Salmon: 8 }, 41))).toBe('leave-giants');
         expect(phase('leave-giants').params).toMatchObject({ flee: true, to: { level: 0 } });
     });
 
-    test('out of runes underground it leaves before going to the shop', () => {
-        expect(first(view({ Salmon: 8 }, 41))).toBe('leave-giants');
-        expect(first(view({ 'Death rune': 120, Salmon: 8 }, 20))).toBe('leave-giants');
+    test('once out with runes, low on food it restocks and then goes back', () => {
+        const at = { ...visited, at: { x: 3100, z: 3490 } };
+        expect(first(view({ 'Death rune': 120 }, 41, at))).toBe('restock');
+        expect(first(view({ 'Death rune': 120, Salmon: 8 }, 41, at))).toBe('to-giants');
     });
 
-    test('once out, low on food it restocks and then goes back', () => {
-        const pack = { 'Mind rune': 100, 'Death rune': 120 };
-        for (const magic of [1, 41]) {
-            const ran = { ...surface, ran: ['bank-east', 'aubury-death'] };
-            expect(first(view(pack, magic, ran))).toBe('restock');
-            expect(first(view({ ...pack, Salmon: 8 }, magic, ran))).toBe('to-giants');
-        }
-    });
-
-    test('the combat phases end on low food, with some left for the walk out', () => {
-        for (const [name, magic] of [
-            ['strike', 1],
-            ['cast', 41],
-        ] as const) {
-            expect(phase(name).until!(view({ Salmon: 1 }, magic))).toBe(true);
-            expect(phase(name).until!(view({ Salmon: 2 }, magic))).toBe(false);
-        }
-    });
-
-    test('from Prayer 43 both combat phases flick Protect from Melee, below it they pray nothing', () => {
-        for (const name of ['strike', 'cast']) {
-            const params = (prayer: number, points = prayer) =>
-                (phase(name).params as (v: PlanView) => object)({
-                    level: () => prayer,
-                    state: { prayers: { prayerPoints: points } },
-                } as unknown as PlanView);
-            expect(params(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
-            expect(params(42)).not.toHaveProperty('prayers');
-            expect(params(43, 0)).not.toHaveProperty('prayers');
-        }
+    test('from Prayer 43 the combat phases flick Protect from Melee, below it they pray nothing', () => {
+        expect(protectAt(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
+        expect(protectAt(42)).not.toHaveProperty('prayers');
+        expect(protectAt(43, 0)).not.toHaveProperty('prayers');
     });
 
     test('at 66 it walks out, and the plan is met only once out', () => {
@@ -104,12 +131,98 @@ describe('magic-blast-giants', () => {
         expect(phase('cast').until!(view(pack, 66))).toBe(true);
         expect(first(view(pack, 66))).toBe('leave-giants');
         expect(plan.until!(view(pack, 66))).toBe(false);
-        expect(plan.until!(view(pack, 66, surface))).toBe(true);
+        expect(plan.until!(view(pack, 66, east))).toBe(true);
+    });
+
+    test('Zaff first, then Aubury: Death, Chaos, Mind, then the elements, whatever is there', () => {
+        expect(first(view({ Salmon: 8 }, 1, { ...east, staff: null }))).toBe('zaff');
+        const ran = { ran: { 'bank-east': 1, zaff: 1 } };
+        expect(first(view({ Salmon: 8 }, 1, { ...east, ...ran }))).toBe('buy-death');
+        const order = plan.phases.map(p => p.name);
+        expect(order.filter(n => n.startsWith('buy-'))).toEqual([
+            'buy-death',
+            'buy-chaos',
+            'buy-mind',
+            'buy-air',
+            'buy-fire',
+        ]);
+        for (const name of order.filter(n => n.startsWith('buy-'))) {
+            const [buy] = params(name, view({}, 1)).buy as { minCount: number }[];
+            expect(buy!.minCount).toBe(0);
+            expect(phase(name).onFail).toBe('continue');
+        }
+    });
+
+    test('a rare rune over its cap is not asked for again: each ask buys one at that price', () => {
+        const counted = phase('buy-death').counts!(
+            { reason: 'finish: short: Death rune 1 of 95 (price)' } as unknown as EndedRun,
+            view({}, 1, counter),
+        );
+        const later = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 3 }, counted };
+        expect(first(view({ Salmon: 8 }, 1, later))).toBe('buy-chaos');
+    });
+
+    test('a rune is asked for once a round', () => {
+        const at = { ...counter, ran: { 'bank-east': 1, zaff: 1 } };
+        expect(first(view({ Salmon: 8 }, 1, { ...at, counted: ['buy-death@0'] }))).toBe('buy-chaos');
+        const again = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 1 } };
+        expect(first(view({ Salmon: 8 }, 1, { ...again, counted: ['buy-death@0'] }))).toBe('buy-death');
+    });
+
+    const asked = ['buy-death@0', 'buy-chaos@0', 'buy-mind@0', 'buy-air@0', 'buy-fire@0'];
+    const at = { ...counter, ran: { 'bank-east': 1, zaff: 1 }, counted: asked };
+
+    test('too few runes to be worth the walk: it waits at the counter for more', () => {
+        expect(first(view({ Salmon: 8 }, 1, at))).toBe('await');
+        expect(first(view({ 'Mind rune': 10, Salmon: 8 }, 1, at))).toBe('await');
+        expect(first(view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 8 }, 13, at))).toBe('to-giants');
+    });
+
+    test('the runes held count only for the casts their elements and staffs allow', () => {
+        const pack = { 'Mind rune': 300, 'Air rune': 3, Salmon: 8 };
+        expect(first(view(pack, 13, { ...at, staff: 'Staff of fire' }))).toBe('await');
+        expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('await');
+    });
+
+    test("after the last wait it walks only for a trip's worth, else it is at its dead end", () => {
+        const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
+        const counted = asked.map(a => a.replace('@0', `@${AWAIT_LIMIT}`));
+        expect(first(view({ 'Mind rune': 200, Salmon: 8 }, 1, { ...spent, counted }))).toBe('to-giants');
+        for (const n of [1, 10]) {
+            const few = view({ 'Mind rune': n, Salmon: 8 }, 1, { ...spent, counted });
+            expect(first(few)).toBe('runes-short');
+            expect(plan.deadEnds!['runes-short']!(few)).toBe(true);
+        }
+        const none = view({ Salmon: 8 }, 1, { ...spent, counted });
+        expect(first(none)).toBe('runes-short');
+        expect(plan.deadEnds!['runes-short']!(none)).toBe(true);
+        expect(plan.deadEnds!['runes-short']!(view({ 'Mind rune': 200 }, 1, spent))).toBe(false);
+    });
+
+    test('with no coins and no runes it is at its dead end at once', () => {
+        expect(first(view({ Salmon: 8 }, 1, { ...at, coins: 0 }))).toBe('runes-short');
+    });
+
+    test('a failed visit to Zaff does not end the leg', () => {
+        expect(phase('zaff').onFail).toBe('continue');
+        expect(phase('zaff').maxFails).toBeGreaterThan(1);
+    });
+
+    test('a fight that gives up on a giant is run again, not skipped', () => {
+        for (const name of ['strike', 'fire-strike', 'cast']) {
+            expect(phase(name).onFail).toBe('retry');
+            expect(phase(name).maxFails).toBeGreaterThan(1);
+        }
+    });
+
+    test('the bank is asked for the coins and the food', () => {
+        expect(plan.bankNeeds).toEqual([
+            { item: 'Coins', count: MAGIC_COINS, optional: true },
+            { item: leastFood(7), count: 4 },
+        ]);
     });
 
     test('other fish make up what the bank is short of, Trout kept for last', () => {
-        const pack = { 'Mind rune': 100, 'Death rune': 120, Tuna: 8 };
-        expect(first(view(pack, 41))).toBe('cast');
         const fills = (phase('restock').params as { withdraw: Fill[] }).withdraw;
         const takes = (bank: Record<string, number>) =>
             fills.map(f =>
@@ -122,66 +235,19 @@ describe('magic-blast-giants', () => {
         expect(takes({ Trout: 14 })).toEqual([[], [{ item: 'Trout', count: 4 }]]);
     });
 
-    test('the staves come before any rune', () => {
-        expect(first(view({ Coins: 12000, Salmon: 8 }, 1, { ...surface, staff: false }))).toBe('zaff');
-    });
-
-    test('below 41 it buys Mind runes, then Death runes ahead, then walks', () => {
-        expect(first(view({ Salmon: 8 }, 1, surface))).toBe('aubury-mind');
-        expect(first(view({ 'Mind rune': 150, Salmon: 8 }, 1, surface))).toBe('aubury-death');
-        const ran = { ...surface, ran: ['bank-east', 'aubury-death'] };
-        expect(first(view({ 'Mind rune': 150, Salmon: 8 }, 1, ran))).toBe('to-giants');
-    });
-
-    test('a start at 41 or more buys no Mind runes', () => {
-        expect(first(view({ Salmon: 8 }, 41, surface))).toBe('aubury-death');
-    });
-
-    test('out of Mind runes below 41 it buys more, Death runes notwithstanding', () => {
-        expect(first(view({ 'Death rune': 120, Salmon: 8 }, 20, surface))).toBe('aubury-mind');
-    });
-
-    test('a part fill that can still cast goes on to the giants; none left goes back to Aubury', () => {
-        const ran = { ...surface, ran: ['bank-east', 'aubury-death'] };
-        expect(first(view({ 'Death rune': 60, Salmon: 8 }, 41, ran))).toBe('to-giants');
-        expect(first(view({ Salmon: 8 }, 41, ran))).toBe('aubury-death');
-    });
-
-    test('a failed rune order hands the turn on instead of ending the plan', () => {
-        for (const name of ['aubury-mind', 'aubury-death']) {
-            expect(phase(name).onFail).toBe('continue');
-            expect(phase(name).maxFails).toBeGreaterThan(3);
-        }
-    });
-
-    test('a fight that gives up on a giant is run again, not skipped', () => {
-        for (const name of ['strike', 'cast']) {
-            expect(phase(name).onFail).toBe('retry');
-            expect(phase(name).maxFails).toBeGreaterThan(1);
-        }
-    });
-
-    test('with the failed buy skipped and no runes, no other phase applies', () => {
-        const v = view({ Salmon: 8 }, 41, { ...surface, ran: ['bank-east', 'aubury-death'] });
-        expect(plan.phases.filter(p => p.name !== 'aubury-death' && (!p.when || p.when(v)))).toEqual([]);
-    });
-
-    test('the bank is asked for what the bank phase takes', () => {
-        const take = (phase('bank-east').params as { withdraw: { item: string; count: number }[] }).withdraw;
-        expect(plan.bankNeeds).toEqual([
-            { item: 'Coins', count: take.find(t => t.item === 'Coins')!.count },
-            { item: leastFood(7), count: 4 },
-        ]);
-    });
-
     test('it needs combat 23, the least the combat task takes a level-28 giant at', () => {
         expect(admits(22)).toBe(false);
         expect(admits(23)).toBe(true);
     });
 
-    test('the 12k coins are asked for only until the staff is held: a restart goes on with what is left', () => {
-        expect(plan.needsUnless!(view({ Coins: 9000 }, 1, surface))).toBe(true);
-        expect(plan.needsUnless!(view({ Coins: 9000 }, 1, { ...surface, staff: false }))).toBe(false);
+    test('few coins go to Mind runes, not the rare ones', () => {
+        const ran = { ran: { 'bank-east': 1, zaff: 1 } };
+        expect(first(view({ Salmon: 8 }, 1, { ...east, ...ran, coins: 5_000 }))).toBe('buy-mind');
+    });
+
+    test('the coins are asked for only until runes or a staff are held', () => {
+        expect(plan.needsUnless!(view({ Coins: 9000 }, 1))).toBe(true);
+        expect(plan.needsUnless!(view({ Coins: 9000 }, 1, { staff: null }))).toBe(false);
     });
 });
 
@@ -197,12 +263,8 @@ describe('magic-blast-giants: a Body talisman a giant drops', () => {
     const giant = bare.npc('Hill Giant', AT.x + 1, AT.z, { index: GIANT, options: ['Attack'] });
 
     test('the blast phase picks it up', async () => {
-        const params = (phase('cast').params as (v: PlanView) => Record<string, unknown>)({
-            level: () => 41,
-            state: { prayers: { prayerPoints: 0 } },
-        } as unknown as PlanView);
         const r = await simulate(combatTask, {
-            params,
+            params: params('cast', view({ 'Death rune': 120 }, 41)),
             timeline: giant.series(30, (w, i) => {
                 // a cast pays its Magic xp as it leaves, then the bot fights the giant until it dies
                 const cast = w.skill('Magic', 41, xpForLevel(41) + (i >= 1 ? 100 : 0));

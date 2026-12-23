@@ -32,7 +32,8 @@ const SEEN_GRACE_TICKS = 200;
 
 /**
  * A kill is waited out until its drop shows: for `loot` and bones, not for `lootNear`. The wait is mostly inside the weapon's
- * cooldown: going on at once and turning back for the drop lost as much (Dwarves with coins, 3.9 ticks a kill against 3.5).
+ * cooldown: going on at once and turning back for the drop lost as much (Dwarves with coins, 3.9 ticks a kill against 3.5), and
+ * won nothing in long fights with the next target within 3 tiles (Kurasks, Basilisks, Fire giants, three runs each, 2026-12-23).
  */
 export const waitsForDrops = (p: CombatParams) => p.loot.length > 0 || p.buryBones;
 
