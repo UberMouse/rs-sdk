@@ -1926,8 +1926,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 fingerprintOf,
                 now: wallNow(),
             });
+        /** Its rows let it have no retry: the ceiling is reached, or the time they refuse it for is not over. */
         const spent = (leg: Leg) =>
-            blockOn(leg)?.rows.some(({ rec }) => rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING) ?? false;
+            blockOn(leg)?.rows.some(
+                ({ rec }) => rec.refusedTill !== undefined || rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING,
+            ) ?? false;
         /** Why deaths keep a leg from being played, or null. */
         const barred = (leg: Leg): string | null => {
             const v = readView();

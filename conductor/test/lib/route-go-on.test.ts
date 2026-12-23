@@ -285,8 +285,9 @@ describe('a leg that gained nothing for too long', () => {
         expect(records.agility).toMatchObject({ relogged: true, count: 1 });
 
         const second = await play([AGILITY, WOOD], setup({ records }));
-        expect(second.ran.slice(0, 2)).toEqual(['agility', 'wood']);
-        expect(second.putOff[0]).toMatchObject({ leg: 'agility', code: NO_GAIN_CODE });
+        // not again as soon as another leg is done: its hour runs
+        expect(second.ran).toEqual(['agility', 'wood']);
+        expect(second.putOff).toMatchObject([{ leg: 'agility', code: NO_GAIN_CODE }]);
         expect(second.result.stop.kind).toBe('put-off');
     });
 
@@ -308,7 +309,10 @@ describe('a leg that gained nothing for too long', () => {
             const lost = setup({ records, end: { ...NO_GAIN, xpGained } });
             await p.start([AGILITY], lost);
             await p.start([AGILITY], lost);
-            expect((await p.start([AGILITY], { records })).ran).toEqual([]);
+            // the only one left: the route ends, and not for good, so the supervisor looks again every ten minutes
+            const meanwhile = await p.start([AGILITY], { records });
+            expect(meanwhile.ran).toEqual([]);
+            expect(meanwhile.result.stop.kind).toBe('put-off');
             p.later(LEFT_MS);
             const { ran, result } = await p.start([AGILITY], { records });
             expect(ran).toEqual(['agility']);
@@ -333,8 +337,28 @@ describe('a leg that gained nothing for too long', () => {
         // the prep is done now, and its row with it
         const start = world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Mining', 10).build();
         const second = await play(legs, { records, start, tries: { agility: ['fails'] }, end: NO_GAIN });
-        expect(second.ran.slice(0, 2)).toEqual(['agility', 'wood']);
+        expect(second.ran).toEqual(['agility', 'wood']);
         expect(second.result.stop.kind).toBe('put-off');
+    });
+
+    test('is played again in the same process once its hour is over, after the leg that is on by then', async () => {
+        for (const [each, ran] of [
+            [LEFT_MS / 3, ['agility', 'wood', 'thief']],
+            [LEFT_MS / 2, ['agility', 'wood', 'thief', 'agility']],
+        ] as const) {
+            let now = 0;
+            const records: Record<string, LegFailure> = {};
+            await play([AGILITY], setup({ records, over: { wallNow: () => now } }));
+            const r = await play([AGILITY, WOOD, THIEF], {
+                records,
+                tries: { agility: ['fails', 'done'] },
+                end: NO_GAIN,
+                onRun: () => void (now += each),
+                over: { wallNow: () => now },
+            });
+            expect(r.ran).toEqual([...ran]);
+            expect(r.result.stop.kind).toBe(ran.length === 4 ? 'complete' : 'put-off');
+        }
     });
 
     test('has it still when it never came, or its plan was changed', async () => {
@@ -519,7 +543,8 @@ describe('runRoute with goOn', () => {
 
             test('it is put off at that failure and the next leg plays, with no login between', async () => {
                 const { runs } = await logins(watched());
-                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood', 'agility'], kind: 'put-off' }]);
+                // nor again after it: the shelf has its hour to fill
+                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood'], kind: 'put-off' }]);
             });
             test('a bot that cannot go on is logged in once more, for the next leg', async () => {
                 const { runs, records } = await logins(watched(false));

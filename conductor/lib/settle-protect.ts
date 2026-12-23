@@ -25,6 +25,9 @@ const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?
 /** The server closes an open box on a prayer click. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
 
+/** Attacked, and no protection prayer it can turn on is of use: too low a level, no points, or nothing known of the attacker. */
+export const unprotected = (s: BotWorldState): boolean => isAttacked(s) && protectionAgainst(s) === null;
+
 /** Attacked with no Prayer points left: every tick more of the wait is paid for in food. */
 export const defenceless = (s: BotWorldState): boolean => isAttacked(s) && s.prayers.prayerPoints <= 0;
 

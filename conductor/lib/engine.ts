@@ -35,7 +35,7 @@ import {
 import { unknownParamsReason } from './param-keys';
 import { PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
-import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
+import { defenceless, type SettleProtection, settleProtection, unprotected } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
@@ -581,15 +581,18 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
      * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
-     * whose next phase is refused under attack disengages (plan/escape.ts).
+     * whose next phase is refused under attack disengages (plan/escape.ts). After NO_GAIN_CODE it lasts only while a
+     * prayer can protect the bot (`unprotected`).
      */
     let protection: SettleProtection | null = null;
     const settle = async (end: End): Promise<End> => {
         const from = driver.state().tick;
+        // no guard of a task that goes on without food would end the wait
+        const exposed = (s: BotWorldState) => end.code === NO_GAIN_CODE && unprotected(s);
         const settled = (s: BotWorldState): End => ({
             ...end,
             reason: inFight(s)
-                ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
+                ? `${end.reason}; still in combat after ${s.tick - from} ticks${exposed(s) ? ', with no prayer against it' : ''}`
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
         protection = settleProtection(
@@ -613,7 +616,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 const left = SETTLE_TICKS - (driver.state().tick - from);
                 if (left <= 0) return settled(driver.state());
                 const r = await interpret(
-                    wait('settle fight', s => !inFight(s), left),
+                    wait('settle fight', s => !inFight(s) || exposed(s), left),
                     { driver: view, guards: active, firedAt },
                 );
                 if (r.kind === 'returned') return settled(r.value.state);
@@ -673,8 +676,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
-        // one ended for want of a gain is as fit to see its fight out as one that is done
-        const settling = endStatus === 'done' || endCode === NO_GAIN_CODE;
+        // one ended for want of a gain sees its fight out only while a prayer protects it: getting away comes next
+        const settling = endStatus === 'done' || (endCode === NO_GAIN_CODE && !!atStop && !unprotected(atStop));
         const fightOn = settling && !!atStop && inFight(atStop) && !keepsDialog;
         const ownHandOver = fightOn && !!def.handsOver?.(ctx);
         const fightTaken =

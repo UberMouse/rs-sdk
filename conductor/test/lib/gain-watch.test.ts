@@ -123,9 +123,10 @@ describe('GainWatch', () => {
         w.strike(false);
         w.begin();
         expect(w.over(1)).toBe(false);
-        for (let t = 10_100; t < 10_000 + NO_GAIN_TICKS; t += 100) w.observe(at(BASE(), t));
+        // nor the ticks from the last state before it to its first
+        for (let t = 10_500; t < 10_500 + NO_GAIN_TICKS; t += 100) w.observe(at(BASE(), t));
         expect(w.over()).toBe(false);
-        w.observe(at(BASE(), 10_000 + NO_GAIN_TICKS));
+        w.observe(at(BASE(), 10_500 + NO_GAIN_TICKS));
         expect(w.over()).toBe(true);
     });
 

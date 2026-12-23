@@ -112,6 +112,8 @@ export class GainWatch {
     /** A plan begins: what the one before it did not gain is not held against it. A leg that comes again is the ledger's to bound. */
     begin(): void {
         this.from = this.quiet;
+        // nor the ticks since the last state seen
+        this.tick = this.stood = null;
         this.excused = this.rested = 0;
         this.struck = false;
         this.marks1k = [];

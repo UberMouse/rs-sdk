@@ -2,8 +2,9 @@
 // prayers the plan's `disengage` may switch off.
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
-import type { BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { TimelineDriver } from '../../core/drivers/timeline';
 import { ticks } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
 import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
@@ -406,5 +407,84 @@ describe('a plan that ends for want of a gain in a fight', () => {
         expect(r.runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
         expect(r.result.code).toBe(NO_GAIN_CODE);
         expect(r.bare).toBeLessThanOrEqual(1);
+    }, 30_000);
+
+    /** A troll that hits for 8 every fourth tick from `from` on, while the bot is near and has no prayer against it. */
+    class Troll extends TimelineDriver {
+        hp = 40;
+        on = false;
+        tick = 0;
+        at = { x: 3200, z: 3200 };
+        goal: { x: number; z: number } | null = null;
+        shown: BotWorldState;
+        constructor(
+            public points: number,
+            readonly from: number,
+        ) {
+            super([calm.build()]);
+            this.shown = this.show();
+        }
+        get near() {
+            return this.tick >= this.from && Math.hypot(this.at.x - 3200, this.at.z - 3200) < 10;
+        }
+        override state() {
+            return this.shown;
+        }
+        override now() {
+            return this.tick * 400;
+        }
+        override get ticksElapsed() {
+            return this.tick;
+        }
+        override async send(a: BotAction) {
+            if (a.type === 'togglePrayer' && a.prayerIndex === MELEE) this.on = !this.on && this.points > 0;
+            if (a.type === 'walkTo') this.goal = { x: a.x, z: a.z };
+            return { success: true, message: 'ok' };
+        }
+        override async nextTick() {
+            await Promise.resolve();
+            this.tick++;
+            // it goes to and fro until then: one that stands still is stuck
+            if (this.tick < this.from) this.at.z = 3200 + (Math.floor(this.tick / 8) % 2);
+            for (let i = 0; i < 2 && this.goal; i++) {
+                this.at.x += Math.sign(this.goal.x - this.at.x);
+                this.at.z += Math.sign(this.goal.z - this.at.z);
+            }
+            if (this.near && this.tick % 5 === 0) this.points = Math.max(0, this.points - 1);
+            if (this.points === 0) this.on = false;
+            if (this.near && !this.on && this.tick % 4 === 0) this.hp = Math.max(0, this.hp - 8);
+            return (this.shown = this.show());
+        }
+        show(): BotWorldState {
+            const w = world()
+                .tick(this.tick)
+                .player({
+                    at: this.at,
+                    hp: this.hp,
+                    maxHp: 87,
+                    inCombat: this.near,
+                    lastDamageTick: this.near ? this.tick : -1,
+                });
+            const s = (this.near ? w.npcBeside('Mountain Troll', { attacking: true, index: 3 }) : w).build();
+            return { ...s, prayers: praying(this.points, ...(this.on ? [MELEE] : [])) };
+        }
+    }
+
+    test('waits only while a prayer can protect it: with none, or its points gone, it gets away at once', async () => {
+        // a walk that flees goes on at low HP with no food: no guard of its own ends the wait
+        const walker = { ...trapped, guardsFor: () => [], keepGoingWithoutFood: () => true };
+        for (const points of [0, 4]) {
+            const driver = new Troll(points, END - 2);
+            const { runs, result } = await simulatePlan(
+                definePlan({ name: 'p', phases: [phase(walker, {}, { onFail: 'retry' })], until: () => false }),
+                { driver },
+            );
+            expect(runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
+            expect(result.code).toBe(NO_GAIN_CODE);
+            expect(driver.near).toBe(false);
+            expect(driver.hp).toBeGreaterThan(0);
+            // it had stood there for all of SETTLE_TICKS
+            expect(driver.tick).toBeLessThan(END + SETTLE_TICKS);
+        }
     }, 30_000);
 });

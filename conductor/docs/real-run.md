@@ -65,7 +65,7 @@ the game: check `GATEWAY_URL` and the gateway.
 - A loop that gains nothing (no XP, no new quest step, no item more; `lib/gain-watch.ts`) ends by itself. `supervise.log` says
   `no gain for N ticks at <plan>/<phase>` each 1,000 ticks. At 3,000 the run ends and the plan chooses again; 1,500 later, or at the
   third such end in one plan run, the plan gets out of its fight and ends, and the bot logs out and in, once a leg (its preps
-  included). The next time the leg is put off for an hour. A leg starts with the whole time.
+  included). The next time the leg is put off for an hour, also when other legs are done in it; with nothing else to play the supervisor looks again every ten minutes. A leg starts with the whole time.
 - `hardly any gain for 10000 ticks at ...` is only a line (`slow` in `alarm.json`): the leg makes under a tenth of its own XP a tick
   so far. Nothing ends it. A leg that crawled from its first tick has no pace to compare with and is not said.
 - `[local]` Stop: `run-host.ts stop <name>`. The route ends, the bot is logged out, then everything ends. It says whether the bot
