@@ -5,8 +5,8 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
-import { runesMet } from '@conductor/plans/lib/guild-runes';
-import { FIRST_VISIT } from '@conductor/plans/guild-runes-ironman';
+import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
+import { FIRST_VISIT, FIRST_VISIT_MUST } from '@conductor/plans/guild-runes-ironman';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -37,6 +37,7 @@ export default defineRoute({
                 // the only one, back in 700 ticks
                 patience: 1_050,
             },
+            coins: PICK_PRICE,
             requires: {
                 [`${PICK_PRICE} coins for the Rune pickaxe`]: v =>
                     done(v) || owned(v, PICK) + v.worn(PICK) > 0 || owned(v, 'Coins') >= PICK_PRICE,
@@ -92,6 +93,7 @@ export default defineRoute({
         {
             name: 'guild-runes',
             plan: 'guild-runes-ironman',
+            coins: v => runesCostEmpty(v, FIRST_VISIT_MUST),
             until: v => over(v) || runesMet(v, FIRST_VISIT),
             // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. The Law and
             // Fire runes are part 7's teleports, which nothing else buys.

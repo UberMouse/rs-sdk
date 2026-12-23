@@ -26,7 +26,7 @@ import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
-import { gains, isQuest, type LegSources, needsLost, waitsFor } from './route-needs';
+import { type Holdings, gains, isQuest, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
@@ -66,6 +66,13 @@ export interface Leg extends LegSpec {
     /** Route-level gates checked before the leg (and its preps) start; one unmet stops the route with the bot untouched. */
     requires?: Record<string, Predicate>;
     prep?: PrepLeg[];
+    /**
+     * Coins the leg needs at its start, pack and bank together: brews, both ways of a fare, tolls, quest payments, and
+     * its purchases at the price of an emptied shelf where coming short of them stops the route. From the state where a
+     * restart may find part of it paid; 0 for a leg whose plan names coins and spends none. `--go-on` holds a leg back by
+     * these amounts (hasItsCoins).
+     */
+    coins?: number | ((v: PlanView) => number);
     /**
      * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
      * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
@@ -198,6 +205,19 @@ export function routeView(state: BotWorldState, bank: ReadonlyMap<string, number
         journal: { text: () => undefined, age: () => undefined },
         slayer: undefined,
     });
+}
+
+const statedCoins = (leg: Leg, view: PlanView): number =>
+    Math.max(0, typeof leg.coins === 'function' ? leg.coins(view) : (leg.coins ?? 0));
+
+/**
+ * Whether pack and bank hold what a leg states it pays (0 when it states nothing) beside what the legs before it still
+ * to be done state: then it takes no coins a put-off one is counted on to have (lib/route-needs.ts waitsFor).
+ */
+export function hasItsCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boolean {
+    const before = legs.slice(0, legs.indexOf(leg)).filter(l => l.skip === undefined && known(l.until, view) !== true);
+    const asked = [...before, leg].reduce((sum, l) => sum + statedCoins(l, view), 0);
+    return asked <= view.coins + (view.bank('Coins') ?? 0);
 }
 
 /** A leg left out of a run, and why. */
@@ -1001,6 +1021,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     const waits = new Map<string, string | null>();
     /** The first leg before `leg` still to be played, and not `besides`, that it may need something of, and what. */
     function waitingFor(leg: Leg, besides?: ReadonlySet<Leg>): { for: string; why: string } | null {
+        let now: Holdings | undefined;
         for (const earlier of open) {
             if (earlier === leg) return null;
             // a placeholder is never played, so nothing is got from it to wait for
@@ -1011,6 +1032,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (why === undefined) {
                 why = waitsFor(leg, earlier, legSources);
                 waits.set(key, why);
+            }
+            // what is needed at all is read once; whether it is there by now, each time
+            if (why !== null) {
+                now ??= { view: readView(), coins: hasItsCoins(open, leg, readView()) };
+                why = waitsFor(leg, earlier, legSources, now);
             }
             if (why !== null) return { for: earlier.name, why };
         }
