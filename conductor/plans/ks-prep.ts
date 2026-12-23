@@ -210,7 +210,7 @@ export default definePlan({
             {
                 name: 'pick-berries',
                 when: v => v.inv('Iron ore') > 0 && berriesGrow(v),
-                counts: r => (r.status === 'done' ? [] : ['no-berries']),
+                counts: r => (r.inventoryDelta[BERRIES] ? [] : ['no-berries']),
                 onFail: 'continue',
             },
         ),
