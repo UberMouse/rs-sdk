@@ -101,6 +101,27 @@ const SPARE_NATURES = 10;
 export const naturesWanted = (v: PlanView) =>
     magicSmithingDone(v) ? 0 : oreNeed(v) + Math.ceil(oreNeed(v) / BARS_PER_PLATE) + SPARE_NATURES;
 
+/** Smithing XP of an ore made a bar, by the cast or the furnace, and of the platebody five bars make. */
+const BAR_XP = 312.5;
+const PLATE_XP = 3125;
+/** Platebodies to Smithing 99, counting what making their missing bars gives. */
+export function platesLeft(v: PlanView): number {
+    if (v.level('Smithing') >= 99) return 0;
+    const short = MAX_XP - xpOf(v, 'Smithing');
+    const bars = owned(v, 'Iron bar');
+    let plates = 0;
+    while (plates * PLATE_XP + Math.max(0, plates * BARS_PER_PLATE - bars) * BAR_XP < short) plates++;
+    return plates;
+}
+/** Iron bars still to make for Smithing 99. */
+export const barsShort = (v: PlanView) => Math.max(0, platesLeft(v) * BARS_PER_PLATE - owned(v, 'Iron bar'));
+/**
+ * Natures part 9's last visit buys: one a bar, none for the platebodies, whose coins buy nothing there any more. Runecraft's
+ * teleports end Magic well past 99; were it short all the same, its casts are bought too.
+ */
+export const naturesRest = (v: PlanView) =>
+    Math.max(barsShort(v), Math.ceil(Math.max(0, MAX_XP - xpOf(v, 'Magic')) / MAGIC_PER_CAST));
+
 // --- Herblore: plans/goutweed-potions.ts ---
 export const herbloreDone = (v: PlanView) => v.level('Herblore') >= 99;
 /**
