@@ -12,23 +12,30 @@ import knightsSword from '../../plans/knights-sword';
 import lostCity from '../../plans/lost-city';
 import merlinsCrystal from '../../plans/merlins-crystal';
 import natureSpirit from '../../plans/nature-spirit';
+import observatory from '../../plans/observatory';
 import plagueCity from '../../plans/plague-city';
 import recutDramen from '../../plans/recut-dramen';
 import restlessGhost from '../../plans/restless-ghost';
 import trollStronghold from '../../plans/troll-stronghold';
 import waterfallRush from '../../plans/waterfall-rush';
+import type { BotWorldState } from '../../../sdk/types';
+import { simulatePlan } from '../simulate';
 import { type World, world } from '../world';
+
+/** The player index an NPC placed as `attacking` faces (world.ts). */
+const FACED = 1;
 
 interface Seen {
     ran?: string[];
     last?: string;
     journal?: string;
+    lastStatus?: 'done' | 'failed';
 }
-const viewOf = (plan: PlanDef, w: World, { ran = [], last, journal }: Seen = {}) =>
+const viewOf = (plan: PlanDef, w: World, { ran = [], last, lastStatus = 'done', journal }: Seen = {}) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
-        last: last ? { phase: last, status: 'done', reason: '' } : null,
+        last: last ? { phase: last, status: lastStatus, reason: '' } : null,
         bank: null,
         journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
         slayer: undefined,
@@ -48,7 +55,7 @@ const next = (plan: PlanDef, w: World, seen?: Seen) => {
 
 describe('what the server has one of is waited out', () => {
     test.each([
-        [lostCity, ['spirit', 'chop-dramen']],
+        [lostCity, ['shamus', 'spirit', 'chop-dramen']],
         [recutDramen, ['spirit', 'chop-dramen']],
         [merlinsCrystal, ['crystal', 'mordred']],
         [holyGrail, ['titan', 'titan-melee']],
@@ -165,12 +172,12 @@ describe('Nature Spirit at the logs', () => {
             .inv('Silver sickle(b)', 1, { id: 2963 })
             .inv('Druid pouch', 3, { id: 2958 });
         const theirs = swamp
-            .npc('Ghast', 3441, 3360, { options: ['Attack'], inCombat: true })
-            .otherPlayer('Rival', 7, { x: 3442, z: 3360 });
+            .npc('Ghast', 3441, 3360, { attacking: true })
+            .otherPlayer('Rival', FACED, { x: 3442, z: 3360 });
         const seen = { journal: 'x' };
         expect(applies(natureSpirit, 'ghasts', theirs, seen)).toBe(false);
         expect(applies(natureSpirit, 'reveal', theirs.npc('Ghast', 3437, 3362), seen)).toBe(true);
-        const mine = swamp.npc('Ghast', 3437, 3360, { options: ['Attack'], inCombat: true });
+        const mine = swamp.npc('Ghast', 3437, 3360, { attacking: true });
         expect(applies(natureSpirit, 'ghasts', mine, seen)).toBe(true);
     });
 });
@@ -202,13 +209,15 @@ describe('Troll Stronghold', () => {
     const plateau = fighter()
         .player({ at: { x: 2900, z: 3620 } })
         .quests({ troll: 'started' });
-    const troll = plateau.npc('Mountain Troll', 2905, 3620, { options: ['Attack'], inCombat: true });
+    const troll = plateau.npc('Mountain Troll', 2905, 3620, { attacking: true });
 
     test("a troll in another player's fight is not the bot's to fight off", () => {
         const names = ['troll-defend', 'troll-defend-bare'];
         const defends = (w: World) => names.some(n => applies(trollStronghold, n, w));
         expect(defends(troll)).toBe(true);
-        expect(defends(troll.otherPlayer('Rival', 7, { x: 2906, z: 3620 }))).toBe(false);
+        // The one it faces, not merely one who stands nearer.
+        expect(defends(troll.otherPlayer('Rival', FACED, { x: 2906, z: 3620 }))).toBe(false);
+        expect(defends(troll.otherPlayer('Passer-by', 7, { x: 2906, z: 3620 }))).toBe(true);
     });
 });
 
@@ -218,5 +227,59 @@ describe('Restless Ghost', () => {
         const option = new RegExp((params as { option: string }).option);
         for (const o of ['Open', 'Search']) expect(option.test(o)).toBe(true);
         expect(option.test('Close')).toBe(false);
+    });
+
+    test('a coffin shut between the opening and the skull is opened again', async () => {
+        const GRAVE = { x: 3248, z: 3195 };
+        const at = world()
+            .player({ at: GRAVE })
+            .quests({ priest: 'started' })
+            .equipment({ name: 'Ghostspeak amulet', id: 552 })
+            .inv('Skull', 1, { id: 964 });
+        const coffin = (options: string[]) => at.loc('Coffin', 3249, 3192, { options });
+        const opened = coffin(['Close', 'Search']);
+        const seen = { ran: ['open-coffin-final'], journal: 'stolen his skull' };
+        expect(next(restlessGhost, opened, { ...seen, last: 'open-coffin-final' })).toBe('use-skull');
+        // The use failed on the shut coffin, which is no end of the plan: the opening is next.
+        expect(phaseOf(restlessGhost, 'use-skull').onFail).toBe('continue');
+        const shut = coffin(['Open', 'Search']);
+        expect(next(restlessGhost, shut, { ...seen, last: 'use-skull', lastStatus: 'failed' })).toBe(
+            'open-coffin-final',
+        );
+    });
+});
+
+describe('Observatory', () => {
+    test('a chest others keep shutting is opened and searched again until the key is had', async () => {
+        const CHEST = { x: 2428, z: 9419 };
+        const SHUT_IN_VAIN = 4;
+        const chest = (options: string[]) => (st: BotWorldState) =>
+            world({ ...st, nearbyLocs: [] })
+                .loc('Chest', CHEST.x, CHEST.z, { options, id: options.includes('Search') ? 2198 : 2197 })
+                .build();
+        let opens = 0;
+        const steps = observatory.phases.filter(p => p.name === 'chest-search' || p.name === 'chest-open');
+        const r = await simulatePlan(
+            { ...observatory, phases: steps, needs: undefined, until: v => v.inv('Keep key') > 0 },
+            {
+                timeline: [
+                    world()
+                        .player({ at: { x: 2428, z: 9420 } })
+                        .quests({ itgronigen: 'started' })
+                        .loc('Chest', CHEST.x, CHEST.z, { options: ['Open'], id: 2197 })
+                        .build(),
+                ],
+                react: (action, state) => {
+                    if (action.type !== 'interactLoc') return undefined;
+                    const at = state.tick;
+                    if (state.nearbyLocs[0]!.options.includes('Search'))
+                        return st => world(st).inv('Keep key', 1, { id: 601 }).build();
+                    // Open for three ticks, until a rival shuts it; the last time it stays open.
+                    const stays = ++opens > SHUT_IN_VAIN;
+                    return st => chest(stays || st.tick < at + 3 ? ['Close', 'Search'] : ['Open'])(st);
+                },
+            },
+        );
+        expect(r.result).toMatchObject({ status: 'done' });
     });
 });

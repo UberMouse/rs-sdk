@@ -6,6 +6,7 @@
 import type { ItemSpec } from '@conductor/lib/intents';
 import { inFight } from '@conductor/lib/interrupts';
 import type { PlanView } from '@conductor/lib/plan';
+import { facesListedPlayer } from '@conductor/lib/threat';
 import { chebyshev } from '@conductor/lib/util';
 
 /** The player's x; 0 with no player. */
@@ -84,15 +85,8 @@ export const nearLoc = (v: PlanView, re: RegExp) => v.state.nearbyLocs.some(l =>
 /** The Karamja surface, which only the ferry leaves eastward of: no walk or bank trip starts from it. */
 export const onKaramja = (v: PlanView): boolean => px(v) >= 2720 && px(v) <= 2970 && pz(v) >= 2870 && pz(v) < 3200;
 
-/**
- * An NPC whose name `re` matches is in a fight within `reach` tiles, and no other player stands nearer to it than the
- * bot: the client does not publish which player an NPC fights.
- */
+/** An NPC whose name `re` matches is in a fight within `reach` tiles that is not another listed player's. */
 export const fightsBot = (v: PlanView, re: RegExp, reach = 8) =>
     v.state.nearbyNpcs.some(
-        n =>
-            re.test(n.name) &&
-            n.inCombat &&
-            n.distance <= reach &&
-            !(v.state.nearbyPlayers ?? []).some(p => chebyshev(p, n) < n.distance),
+        n => re.test(n.name) && n.inCombat && n.distance <= reach && !facesListedPlayer(v.state, n),
     );

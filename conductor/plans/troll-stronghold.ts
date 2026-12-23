@@ -102,7 +102,7 @@ const stronghold = any(dungeon, inBox(2830, 2870, 3650, 3700, 0));
 const GENERAL_HP_FLOOR = 72;
 
 // --- fights ---
-// A troll that is on the bot: in a fight with no other player nearer to it, or at arm's length while the bot's own flag is
+// A troll that is on the bot: in a fight that is not another player's, or at arm's length while the bot's own flag is
 // up (the flag lingers after a kill, so alone it does not count).
 const trollOnMe = (v: PlanView) =>
     fightsBot(v, TROLL) || (inCombat(v) && v.state.nearbyNpcs.some(n => TROLL.test(n.name) && n.distance <= 2));

@@ -297,6 +297,9 @@ export default questSteps(ID, {
                 talk('shamus', { npc: '^Shamus$' }, shamusNear, {
                     // The second is what he offers once he has told the way (a restart that lost his dialog asks again).
                     ch: ['How does it fit|How do I get to Zanaris again'],
+                    // One another player's chop called answers the bot's with a page of his own, which the talk takes for its
+                    // dialog, and he leaves with whoever is done first: talk again, or chop again.
+                    lone: true,
                 }),
                 // Any axe cuts the leprechaun tree; the stash banks it again before the boat. It is no `kit` item: the kit stays in the pack.
                 bank(
