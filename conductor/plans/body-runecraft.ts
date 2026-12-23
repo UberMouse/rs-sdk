@@ -5,7 +5,7 @@
 // 3 Law, 3 Water and 3 Air runes a trip; Runecraft 1 to 99 is about 225 trips. A worn rune pickaxe mines an essence every
 // 3 ticks (adamant 4), and the pack holds only the talisman and the three rune stacks, so 24 essence.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { type Intent, toKeep, toWield } from '@conductor/lib/intents';
+import { toKeep, toWield } from '@conductor/lib/intents';
 import { exactName } from '@conductor/lib/items';
 import {
     LOOP_ALTARS,
@@ -19,6 +19,7 @@ import {
 import { inEssenceMine, inTempleSquare } from '@conductor/lib/runecraft';
 import { place } from '@conductor/lib/places';
 import { MAX_XP } from '@conductor/lib/xp';
+import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
 import { one, upTo, wear } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -26,8 +27,8 @@ import items from '@conductor/tasks/items';
 import runecraftLoop from '@conductor/tasks/runecraft-loop';
 import { refusedWorn } from '@conductor/tasks/runecraft-loop/law';
 
-/** Adamant or Rune: 225 trips of essence are too many for a slower one. */
-const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 3 } } };
+/** 225 trips of essence are too many for a slower one. */
+const PICK = GOOD_PICK;
 /** 3 of each rune a trip for the 225 trips from level 1, and a few casts to reach the loop. */
 const RUNES = 700;
 /** By the loop: the Ardougne Teleport lands 19 tiles from it. */

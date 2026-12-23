@@ -14,7 +14,8 @@ import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
-import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS, yewFiresShort } from '@conductor/plans/lib/ironman';
+import { FIRE_COINS, firesDo } from '@conductor/plans/zaff-fire';
 import { tipsBought } from '@conductor/plans/fletch-arrows';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
@@ -315,10 +316,14 @@ export default defineRoute({
         {
             name: 'zaff-fire',
             plan: 'zaff-fire',
-            coins: STAFF_COINS,
+            coins: v => (yewFiresShort(v) === 0 ? 0 : STAFF_COINS),
+            spends: FIRE_COINS,
             // met too once yew-alch, the last leg that needs the staff, has nothing left to do
             until: v =>
-                staffOwned(v, 'Staff of fire') > 0 || (yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99),
+                staffOwned(v, 'Staff of fire') > 0 ||
+                yewFiresShort(v) === 0 ||
+                (yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99),
+            enough: firesDo,
             maxTicks: 3_000,
         },
         {

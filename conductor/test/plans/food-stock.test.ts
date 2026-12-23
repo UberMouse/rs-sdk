@@ -18,6 +18,7 @@ const view = (o: {
     sword?: number;
     bank?: Record<string, number>;
     cooking?: number;
+    fishing?: number;
     inv?: Record<string, number>;
     runs?: Record<string, number>;
 }): PlanView => {
@@ -30,7 +31,7 @@ const view = (o: {
     return {
         floor: 0,
         state: { player: { worldX: 2815, worldZ: 3441, combatLevel: 100 } },
-        level: () => o.cooking ?? 99,
+        level: (s: string) => (s === 'Fishing' ? (o.fishing ?? o.cooking ?? 99) : (o.cooking ?? 99)),
         inv: count,
         questDone: () => true,
         bank: (n: string) => (n === 'Shark' ? (o.shark ?? 0) : n === 'Swordfish' ? (o.sword ?? 0) : (o.bank?.[n] ?? 0)),
@@ -48,6 +49,11 @@ const chosenAt = (x: number, o: Parameters<typeof view>[0] = {}) =>
 
 describe('food-stock', () => {
     const plan = foodStock(3000);
+    const noHarpoon = (fishing: number, runs: Record<string, number> = {}, inv: Record<string, number> = {}) =>
+        names(
+            plan,
+            view({ fishing, runs: { prep: 1, 'buy-harpoon': 1, ...runs }, inv: { Coins: 90, Knife: 1, ...inv } }),
+        );
     test('a start east of White Wolf Mountain takes banked fish for the walk, once', () => {
         expect(chosenAt(3269)).toContain('walk-food');
         expect(chosenAt(3269, { inv: { Salmon: 10 } })).not.toContain('walk-food');
@@ -121,6 +127,29 @@ describe('food-stock', () => {
         const counted = (status: string) => logs.counts!({ status } as TaskResult, view({}));
         expect(counted('done')).toEqual([]);
         expect(counted('failed')).toEqual(['beat-logs-failed']);
+    });
+    describe('Harry has no Harpoon', () => {
+        test("the Fishing Guild's is fetched once its door opens, and only from its own tile", () => {
+            expect(noHarpoon(68)).toEqual(['guild-harpoon']);
+            expect(noHarpoon(68, {}, { Harpoon: 1 })).toEqual(['fishing']);
+            const { items } = plan.phases.find(p => p.name === 'guild-harpoon')!.params as { items: object[] };
+            expect(items).toEqual([{ item: 'Harpoon', tiles: [{ x: 2605, z: 3396 }] }]);
+        });
+        test('under its level, or with it gone, lobsters are caught', () => {
+            expect(noHarpoon(67)).toEqual(['buy-pot']);
+            expect(noHarpoon(67, {}, { 'Lobster pot': 1 })).toEqual(['cage']);
+            expect(noHarpoon(68, { 'guild-harpoon': 1 }, { 'Lobster pot': 1 })).toEqual(['cage']);
+            expect(noHarpoon(39)).toEqual([]);
+        });
+        test('he is asked again after a load', () => {
+            const o = { 'Lobster pot': 1 };
+            expect(noHarpoon(50, {}, o)).not.toContain('buy-harpoon');
+            expect(noHarpoon(50, { 'bank-cooked': 1 }, o)).toContain('buy-harpoon');
+        });
+        test('sharks are asked of the fishing only at their level', () => {
+            const p = plan.phases.at(-1)!.params as (v: PlanView) => { fallback?: string };
+            expect([75, 76].map(fishing => p(view({ fishing })).fallback)).toEqual([undefined, 'shark']);
+        });
     });
     test('first run banks to get the harpoon, then buys one if the bank had none', () => {
         expect(names(plan, view({}))).toContain('prep');

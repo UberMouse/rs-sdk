@@ -401,15 +401,22 @@ export class Game {
     }
 
     /** Walks as the live walker plans it; the reason when there is no way. */
-    walk(to: { x: number; z: number; level?: number }, within: number, via: readonly { x: number; z: number }[] = []) {
+    walk(
+        to: { x: number; z: number; level?: number },
+        within: number,
+        via: readonly { x: number; z: number }[] = [],
+        // what the plan says the account meets beside its state, as the live walk is told
+        met: readonly string[] = [],
+    ) {
         for (const p of [...via, to]) {
             const dest: At = { x: p.x, z: p.z, level: p === to ? (to.level ?? 0) : 0 };
             if (near(this.at, dest) <= (p === to ? within : 2) && this.at.level === dest.level) continue;
-            const key = JSON.stringify([this.at, dest, within, this.means()]);
+            const key = JSON.stringify([this.at, dest, within, met, this.means()]);
             let way = planned.get(key);
             if (way === undefined) {
                 // Any tile within reach will do: the spot itself may be the loc's own, blocked tile.
-                const account = this.account();
+                const own = this.account();
+                const account = { ...own, met: new Set([...(own.met ?? []), ...met]) };
                 way = null;
                 for (const r of [1, 3, 8].filter((_, i, rs) => i === 0 || rs[i - 1]! < within)) {
                     const targets: At[] = [];
@@ -860,7 +867,7 @@ export class Game {
         }
         switch (task) {
             case 'travel': {
-                const why = this.walk(p.to, p.tolerance ?? 3, p.waypoints ?? []);
+                const why = this.walk(p.to, p.tolerance ?? 3, p.waypoints ?? [], p.met);
                 if (!why && p.flee) this.live = this.live.filter(l => !l.fights);
                 return why;
             }

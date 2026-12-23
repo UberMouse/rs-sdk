@@ -255,6 +255,7 @@ export interface SplitsView {
  * counts for that one, which is settled once it is done. Null: no leg does, what needs it waits.
  */
 export const TAKEN_OVER: Readonly<Record<string, string | null>> = {
+    'fly-85': 'harpoon-99',
     'magic-to-66-blast': 'magic-to-66',
     'magic-to-66': 'magic-to-66-giants',
     'magic-to-66-rest': null,

@@ -9,12 +9,17 @@ import { resumed } from './resumed';
 import { type World, world } from '../world';
 
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World, journal: unknown = noJournal, failed: string[] = []) =>
+const viewOf = (
+    w: World,
+    journal: unknown = noJournal,
+    failed: string[] = [],
+    bank: Record<string, number> | null = null,
+) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, ended(0, failed.includes(p.name) ? 1 : 0)])),
         last: null,
-        bank: null,
+        bank: bank && new Map(Object.entries(bank)),
         journal: journal as never,
         slayer: undefined,
     });
@@ -42,6 +47,21 @@ describe('druidic-ritual: a crowded pack', () => {
         expect(picks(viewOf(fed.inv('Rune essence', 5, { id: 1436 })))).toBe('chicken');
         expect(picks(viewOf(world().inv('Swordfish', 26, { id: 373 })))).toBe('chicken');
     });
+});
+
+const pick = (w: World, bank: Record<string, number> | null, failed: string[] = []) =>
+    picks(viewOf(w, says('back to Kaqemeex'), failed, bank));
+
+test('with the meats handed in, the Pestle is bought below, once, by an account that has none', () => {
+    const upstairs = fed
+        .quests({ druid: 'started' })
+        .player({ at: { x: 2897, z: 3427, level: 1 } })
+        .inv('Coins', 50, { id: 995 });
+    expect(pick(upstairs, { Coins: 1 })).toBe('pestle');
+    // an empty shelf is not asked twice; one owned, or a bank not seen, asks for none
+    expect(pick(upstairs, { Coins: 1 }, ['pestle'])).toBe('kaqemeex-finish');
+    expect(pick(upstairs, { 'Pestle and mortar': 1 })).toBe('kaqemeex-finish');
+    expect(pick(upstairs, null)).toBe('kaqemeex-finish');
 });
 
 describe('druidic-ritual: food for the hunts', () => {

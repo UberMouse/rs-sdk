@@ -14,13 +14,15 @@ import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
-import { locOp, tile, unequipAll } from '@conductor/plans/lib/phases';
+import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
+import { locOp, one, tile, unequipAll } from '@conductor/plans/lib/phases';
 import {
     type O,
     all,
     any,
     bank,
     begun,
+    buy,
     type Cond,
     type If,
     cont,
@@ -40,6 +42,7 @@ import {
     posZ,
     questSteps,
     did,
+    ran,
     raw,
     saidLine,
     stage,
@@ -452,6 +455,16 @@ export default questSteps(ID, {
         ),
         stage(
             island,
+            // Eadgar's Ruse takes one, and Taverley had none: 25 ticks round by Frincos
+            buy(
+                'pestle',
+                'Frincos',
+                { x: 2808, z: 3342 },
+                one(PESTLE),
+                [toKing, noPestle, ran('pestle').none, v => v.coins >= 10],
+                { skip: 1 },
+                { patience: 0 },
+            ),
             talk('entrana-back', who('Monk of Entrana', [2835, 3336, 2]), toKing, {
                 ch: ["Yes, I'm ready"],
                 p: { travels: true },

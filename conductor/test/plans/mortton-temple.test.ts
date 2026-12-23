@@ -557,6 +557,11 @@ describe('mortton-temple: the training', () => {
         expect(names).toHaveLength(2);
         expect(names.some(n => n.test('Sacred oil(1)'))).toBe(true);
     });
+    test('the last Tinderbox is kept for Eadgar, one that is banked again is not', () => {
+        const s = { ...after, pack: { ...holy, Tinderbox: 1 } };
+        expect(next({ ...s, bank: { Tinderbox: 1 } })).toBe('shed');
+        for (const bank of [{ Coins: 5_000 }, undefined]) expect(next({ ...s, bank })).not.toBe('shed');
+    });
     test('buys only when pool and pack are used up', () => {
         expect(next({ ...after, pack: holy, counts: { stocked: 1 } })).toBe('repair');
         expect(next({ ...after, pack: holy })).toBe('repair'); // a new run asks the walls first

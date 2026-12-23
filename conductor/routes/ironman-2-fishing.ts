@@ -46,7 +46,9 @@ export default defineRoute({
             name: 'entrana-buckets',
             plan: 'entrana-buckets',
             coins: 100,
-            until: v => bucketsOwned(v) >= BUCKET_STOCK || blown(v),
+            // Agility begun, the shore is behind: entrana-glass, should it come to that, fetches its own
+            until: v => bucketsOwned(v) >= BUCKET_STOCK || blown(v) || v.level('Agility') > 1,
+            enough: () => true,
             maxTicks: 1_500,
         },
         // Magic 66 this early (the Magic Guild in part 6 takes it too) opens the Guild's Law runes, the only ones the

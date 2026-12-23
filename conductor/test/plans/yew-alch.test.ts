@@ -15,6 +15,7 @@ interface Opts {
     bank?: Record<string, number>;
     free?: number;
     staff?: boolean;
+    fires?: number;
     level?: number;
     /** The phase run last; null at a start. */
     last?: string | null;
@@ -35,13 +36,19 @@ const view = ({
     bank = {},
     free = 10,
     staff = true,
+    fires = 0,
     level = 70,
     atBank = true,
     last = 'bank',
     extra = [],
     fletchXp = 0,
 }: Opts): PlanView => {
-    const names: Record<string, number> = { 'Yew logs': logs, 'Bow string': strings, 'Nature rune': natures };
+    const names: Record<string, number> = {
+        'Yew logs': logs,
+        'Bow string': strings,
+        'Nature rune': natures,
+        'Fire rune': fires,
+    };
     const inv = withIntents(n => names[n] ?? extra.filter(e => e === n).length);
     return {
         state: {
@@ -86,6 +93,33 @@ describe('yew-alch: the place', () => {
 
 describe('yew-alch: the trip', () => {
     test('an unworn staff is put on first', () => expect(first(view({ staff: false }))).toBe('wear-staff'));
+    test('with no staff owned it casts from Fire runes, and banks the bows and Natures once they are out', () => {
+        const none = { staff: false, extra: [] as string[] };
+        const runes = (n: number, banked: number) => ({
+            ...none,
+            fires: n,
+            bank: { 'Staff of fire': 0, 'Fire rune': banked },
+        });
+        expect(first(view({ ...runes(100, 0), bows: 6 }))).toBe('alch-excess');
+        expect(first(view({ ...runes(0, 100), bows: 6, strings: 9 }))).toBe('bank');
+        expect(params('bank', view(runes(0, 100))).withdraw).toContainEqual(
+            expect.objectContaining({ item: 'Fire rune' }),
+        );
+        const out = view({ ...runes(3, 0), bows: 6 });
+        expect(first(out)).toBe('bank');
+        expect(params('bank', out).deposit).toEqual([{ item: 'Yew longbow' }, { item: 'Nature rune' }]);
+        // and no trip for the Natures it has just banked
+        expect(
+            first(
+                view({
+                    ...runes(3, 0),
+                    natures: 0,
+                    strings: 9,
+                    bank: { 'Staff of fire': 0, 'Fire rune': 0, 'Nature rune': 90 },
+                }),
+            ),
+        ).toBe('chop');
+    });
     test('with no strings held it banks', () => expect(first(view({}))).toBe('bank'));
     test('with more strings than bows and logs it chops', () =>
         expect(first(view({ strings: 10, logs: 3 }))).toBe('chop'));

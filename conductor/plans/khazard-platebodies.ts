@@ -1,13 +1,13 @@
 // Magic and Smithing to 99: mine iron at Port Khazard, superheat it between the rocks and on the run to the Yanille
 // anvil, smith 5 platebodies, and high-alch them on the run back.
 //
-// The pack is Rune pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
+// The pack is the pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
 // slot. They are never dropped: 24 are mined, the coins go into the Yanille bank on the way, and the 25th is a bar from
 // there (9 ticks more than straight to the anvil, less the 3 a pile took to pick up). Those spare bars are one load made
 // first, while there are no coins yet. With none left it forges what 24 give and keeps the coins. Natures too few for the
 // bars still to make all go on ore: the platebodies are dropped on the run back instead. Every phase reads the
 // pack, the bank and the position, so a restart goes on from wherever the bot stands.
-import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
+import { type ItemSpec, toKeep } from '@conductor/lib/intents';
 import type { HeldRecipe } from '@conductor/actions/held-queue';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -23,10 +23,11 @@ import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
+import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { IRON_PLATEBODY } from '@conductor/plans/lib/named';
 
-/** The fastest swing, a Rune pickaxe's: with one the loop was measured, and the route's own leg buys it again after a death. */
-const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 2 } } };
+/** A Rune pickaxe, with which the loop was measured, or an Adamant one, a tick slower; the route's own leg buys it again after a death. */
+const PICK = GOOD_PICK;
 const HAMMER = 'Hammer';
 const STAFF = 'Staff of fire';
 const NATURE = 'Nature rune';
@@ -190,7 +191,7 @@ export default definePlan({
         ...levelAtLeast('Magic', 55),
         ...levelAtLeast('Smithing', 33),
         ...levelAtLeast('Mining', 41),
-        'a Rune pickaxe held or banked': has(PICK),
+        'a Rune or Adamant pickaxe held or banked': has(PICK),
         [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
     },
