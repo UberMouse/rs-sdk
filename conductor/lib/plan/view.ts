@@ -88,6 +88,8 @@ export interface PlanViewContext {
     pace?: Pick<PaceMemory, 'crowd'>;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: boolean;
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
     purse?: PlanView['purse'];
 }
@@ -141,6 +143,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return summary.runs;
         },
         count: name => ctx.counted?.get(name) ?? 0,
+        ...(ctx.waitsOut && { waitsOut: true }),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -210,6 +213,7 @@ export const viewWith = (
         slayer: run.slayerSeen.task(),
         pace: run.pace,
         counted: run.counted,
+        waitsOut: run.opts.waitsOut === true,
         ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,
     });

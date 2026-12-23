@@ -8,6 +8,7 @@ import type { WalkSpells } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
 import { safeSpotTracker } from '../epilogue';
+import type { ShelfLack } from '../restock';
 import { type ShelfMemory, shelfMemory } from '../shelf-memory';
 import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
@@ -80,6 +81,8 @@ export interface RunPlanOptions {
      * is of a task whose rewards come late.
      */
     handover?: Predicate;
+    /** A route's leg that may still wait logged out for a sold-out shelf: a shop phase waits COUNTER_TICKS at most, once. */
+    waitsOut?: true;
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**
@@ -213,6 +216,10 @@ export class PlanRun {
      * which may have cast another teleport.
      */
     teleportsLeftOut = 0;
+    /** What the last run of each phase found sold out (PlanResult.soldOut). */
+    readonly soldOut = new Map<string, ShelfLack[]>();
+    /** What the shop phases bought (PlanResult.bought). */
+    readonly bought = new Map<string, number>();
     /** What phases' `counts` have named, and how often (`PlanView.count`). */
     readonly counted = new Map<string, number>();
     count(name: string): number {
