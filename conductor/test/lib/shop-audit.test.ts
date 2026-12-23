@@ -97,6 +97,14 @@ class Guild {
     };
 
     constructor(private readonly others: Others = () => []) {
+        this.audit();
+    }
+
+    have = (obj: string) => this.held.get(obj) ?? 0;
+
+    /** A run starts on this client. */
+    audit() {
+        this.listeners.clear();
         const read = async (): Promise<IronmanStatus> => {
             this.asks++;
             if (!this.answers) throw new Error('HTTP 502');
@@ -481,6 +489,46 @@ describe('what a purchase really saved', () => {
         await g.pass(120);
         expect(savedSoFar()).toBe(g.saved);
         expect(g.saved).toBeLessThanOrEqual(1000);
+    });
+
+    test('late packets of an item bought again are not taken for the new ones, which stay held back', async () => {
+        // the first order is given up in this process, or in one that ended before it landed
+        for (const restart of [false, true]) {
+            clean();
+            const g = new Guild();
+            let late = 25;
+            g.late = () => late;
+            g.fill('lawrune', -100);
+            g.step();
+            const slot = GUILD.stock.findIndex(l => l.id === idOf('lawrune'));
+            const buys = async (amount: number) => {
+                const d = new LiveDriver(g.sdk as never, { event() {}, print() {} } as never, 60_000);
+                await d.send({ type: 'shopBuy', slot, amount, reason: 'test' });
+                d.close();
+            };
+            await buys(10);
+            if (restart) {
+                start();
+                g.audit();
+                serverSum(0);
+            } else await g.pass(12);
+            // bought again just before they land
+            await g.pass(restart ? 17 : 8);
+            late = 40;
+            await buys(5);
+            await g.pass(1);
+            // the ten land, and the price asked for behind them is said; the five are still on their way
+            while (g.have('lawrune') < 10) await g.pass(1);
+            for (let i = 0; i < 20; i++) {
+                expect(1000 - leftInLife()).toBeGreaterThanOrEqual(5 * 36);
+                await g.pass(1);
+            }
+            expect(g.have('lawrune')).toBe(10);
+            g.fill('lawrune', 5000);
+            await g.pass(60);
+            expect(g.saved).toBe(5 * 36);
+            expect(1000 - leftInLife()).toBeGreaterThanOrEqual(g.saved);
+        }
     });
 
     test('nothing on disk and no answer: nothing is bought until the server says', async () => {

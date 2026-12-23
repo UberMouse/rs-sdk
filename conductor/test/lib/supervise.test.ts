@@ -388,6 +388,17 @@ describe('supervise', () => {
         expect(played.starts).toEqual([0, 1000]);
     });
 
+    test('a server that only answers from its database: the same growing pause, and it gets quiet', async () => {
+        const notLive = { ms: 10_000, end: end('ironman-not-live') };
+        notLive.end.result!.stop.code = 'ironman-not-live';
+        const r = await run({ runs: Array.from({ length: 400 }, () => notLive), stopAt: 20 * 3_600_000 });
+        expect(gaps(r.starts).slice(0, 3)).toEqual(UNANSWERED_BACKOFF_MS.slice(0, 3).map(ms => ms + 10_000));
+        expect(r.starts.length).toBeLessThan(125);
+        expect(r.pings.length).toBeLessThan(30);
+        const back = await run({ runs: [notLive, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+    });
+
     test('a server that never says what was saved: a pause of its own that grows, whatever the route did meanwhile', async () => {
         // each start does a leg and runs for six minutes: neither brings the answer nearer
         const silent = { ms: 6 * MIN, end: end('put-off', 1) };

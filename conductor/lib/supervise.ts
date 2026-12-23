@@ -5,7 +5,7 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
-import { DIED_TWICE_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from './route';
+import { DIED_TWICE_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -69,7 +69,7 @@ export interface SuperviseOptions {
 /** The waits between starts that got nowhere, the last one kept. */
 export const BACKOFF_MS = [0, 5_000, 15_000, 30_000, 60_000] as const;
 /**
- * The same after a route that could not buy as the server does not say what earlier purchases saved. By a count of its own:
+ * The same after a route that could not go on as the server does not answer for the account (NO_ANSWER_CODES). By a count of its own:
  * legs done meanwhile, or a long run, do not bring the answer nearer, and each try costs the walk to the shop.
  */
 export const UNANSWERED_BACKOFF_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000] as const;
@@ -245,7 +245,7 @@ export async function supervise(
 
     /** Starts in a row that got nowhere. */
     let futile = 0;
-    /** The ends for want of the server's answer (STATUS_IN_DOUBT_CODE) with no other end between. */
+    /** The ends for want of the server's answer (NO_ANSWER_CODES) with no other end between. */
     let unanswered = 0;
     let lastEnd = '';
     let repeats = 0;
@@ -301,9 +301,11 @@ export async function supervise(
             continue;
         }
         if (trouble) continue;
-        if (result?.stop.code === STATUS_IN_DOUBT_CODE) {
+        if (NO_ANSWER_CODES.includes(result?.stop.code ?? '')) {
             const ms = UNANSWERED_BACKOFF_MS[Math.min(unanswered++, UNANSWERED_BACKOFF_MS.length - 1)]!;
-            d.ping(`the server does not say what purchases saved: starting it again in ${ms / 1000}s (${reason})`);
+            // each of the growing pauses is said, then about one an hour
+            const say = unanswered <= UNANSWERED_BACKOFF_MS.length || unanswered % 6 === 0 ? d.ping : d.log;
+            say(`the server gives no answer to go on with: starting it again in ${ms / 1000}s (${reason})`);
             await waitOut(ms, () => d.codeChanged(startedAt));
             continue;
         }

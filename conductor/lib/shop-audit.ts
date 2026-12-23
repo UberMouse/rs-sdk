@@ -165,6 +165,9 @@ export function auditPurchases(
     let seq = 0;
     /** The last packet given up. */
     let strayTo = 0;
+    /** The units given up, by item. What an earlier process gave up may be any, of any item. */
+    const givenUp = new Map<number, number>();
+    let inherited = strayMayLand();
     /** The prices asked for and not said yet. */
     let prices: { seq: number; name: string; at: number }[] = [];
     let heard = newest(last);
@@ -232,7 +235,10 @@ export function auditPurchases(
         const paid = countItemId(was, COINS) - countItemId(s, COINS);
         const saved = savedByPaid(landed, paid, asIs);
         for (const [i, { b, l }] of arrived.entries()) {
-            b.units -= l.units;
+            // these land first, in the order they were sent: taken for the later ones, those would pass for landed
+            const old = inherited ? l.units : Math.min(l.units, givenUp.get(b.line.id) ?? 0);
+            givenUp.set(b.line.id, Math.max(0, (givenUp.get(b.line.id) ?? 0) - old));
+            b.units -= l.units - old;
             if (!saved) continue;
             b.saved += saved[i]!;
             const more = b.saved - b.counted;
@@ -283,13 +289,18 @@ export function auditPurchases(
                 if (b.units <= 0) continue;
                 doubtful = late = true;
                 strayTo = Math.max(strayTo, b.seq);
+                givenUp.set(id, (givenUp.get(id) ?? 0) + b.units);
             }
             const left = worst();
             giveUpWaiting(all - left, late);
             purchasesUnderWay(left);
         }
         const done = strayDone(s) || (newLogin !== null && s.inGame && gone(s, newLogin));
-        if (done) newLogin = null;
+        if (done) {
+            newLogin = null;
+            givenUp.clear();
+            inherited = false;
+        }
         if (strayMayLand()) {
             if (done) strayLanded();
             else askPrice(s);

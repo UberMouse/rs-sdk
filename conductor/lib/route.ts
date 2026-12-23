@@ -692,6 +692,8 @@ export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
 export const CLIENT_GONE_CODE = 'client-gone';
 /** The stop code of a leg that could not buy as the server did not say what earlier purchases saved: no fault of the leg. */
 export const STATUS_IN_DOUBT_CODE = 'status-in-doubt';
+/** The stops only the server can end, by an answer it does not give now: a new start is worth little for a while. */
+export const NO_ANSWER_CODES: readonly string[] = [STATUS_IN_DOUBT_CODE, 'ironman-not-live' satisfies RouteStopKind];
 const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
 /** The resume of a `--go-on` route with nothing left to play. */
 export const PUT_OFF_RESUME = 'fix the legs named (a changed plan is tried again), then rerun the same command';
