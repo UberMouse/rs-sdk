@@ -3,9 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route';
-import { xpForLevel } from '../../lib/xp';
+import { levelForXp, xpForLevel } from '../../lib/xp';
 import ewPrep from '../../plans/ew-prep';
 import gnomeErrands from '../../plans/gnome-errands';
+import ksPrep from '../../plans/ks-prep';
 import knifePrep, { treeKitHeld } from '../../plans/knife-prep';
 import shantay from '../../plans/shantay-shopping';
 import { world } from '../world';
@@ -14,11 +15,20 @@ interface At {
     pack?: Record<string, number>;
     bank?: Record<string, number>;
     smithing?: number;
+    /** Smithing XP, for one between two levels. */
+    xp?: number;
     ran?: string[];
     at?: { x: number; z: number; level?: number };
 }
-const view = ({ pack = {}, bank = {}, smithing = 1, ran = [], at = { x: 3200, z: 3200 } }: At): PlanView => {
-    let w = world().player({ at }).skill('Smithing', smithing, xpForLevel(smithing));
+const view = ({
+    pack = {},
+    bank = {},
+    smithing = 1,
+    xp = xpForLevel(smithing),
+    ran = [],
+    at = { x: 3200, z: 3200 },
+}: At): PlanView => {
+    let w = world().player({ at }).skill('Smithing', levelForXp(xp), xp);
     // the plans go by name: any id does
     Object.entries(pack).forEach(([name, count], i) => (w = w.inv(name, count, { id: 50_000 + i })));
     const v = routeView(w.build(), new Map(Object.entries({ Coins: 0, ...bank })));
@@ -29,6 +39,54 @@ const buys = (plan: PlanDef, name: string, v: PlanView) => {
     const { params } = plan.phases.find(p => p.name === name)!;
     const { buy } = (typeof params === 'function' ? params(v) : params) as { buy: { item: string; count: number }[] };
     return Object.fromEntries(buy.map(b => [b.item, b.count]));
+};
+
+/** shantay-shopping played by its own `when`s, a Hammer on the shelf from the `hammerAt`-th visit on. */
+const played = (bars: number, hammerAt: number) => {
+    const bank: Record<string, number> = { Coins: 5_000 };
+    const pack: Record<string, number> = {};
+    const ran: string[] = [];
+    const shelf: Record<string, number> = { 'Shantay pass': 500, Knife: 5, Hammer: 0, 'Bronze bar': bars };
+    let xp = 0;
+    const now = () => view({ bank, pack, xp, ran });
+    while (!shantay.until!(now()) && ran.length < 20) {
+        const phase = next(shantay, now());
+        if (!phase) return { ran: [...ran, 'none applies'], xp };
+        ran.push(phase);
+        if (phase === 'kit') pack.Coins = 700;
+        if (phase === 'forge') {
+            xp += pack['Bronze bar']! * 312.5;
+            delete pack['Bronze bar'];
+        }
+        if (phase !== 'buy') continue;
+        if (ran.filter(r => r === 'buy').length === hammerAt) shelf.Hammer = 1;
+        for (const [item, count] of Object.entries(buys(shantay, 'buy', now()))) {
+            const got = Math.min(count, shelf[item]!);
+            shelf[item]! -= got;
+            // the passes stack, which the scripted pack does not know
+            const to = item === 'Shantay pass' ? bank : pack;
+            if (got) to[item] = (to[item] ?? 0) + got;
+        }
+    }
+    return { ran: ran.filter(r => r !== 'mould'), xp };
+};
+/** ks-prep's mining and smelting from there: the bars it smelts, and the Smithing it ends at. */
+const smelted = (start: number) => {
+    const pack: Record<string, number> = {};
+    let [xp, bars] = [start, 0];
+    const at = { x: 2980, z: 3240 };
+    for (let i = 0; i < 20 && levelForXp(xp) < 15; i++) {
+        const phase = next(ksPrep, view({ pack, xp, at }));
+        if (phase === 'mine-tin') pack['Tin ore'] = 9;
+        else if (phase === 'mine-copper') pack['Copper ore'] = 9;
+        else if (phase === 'smelt-bronze') {
+            bars += pack['Tin ore']!;
+            xp += pack['Tin ore']! * 155;
+            delete pack['Tin ore'];
+            delete pack['Copper ore'];
+        } else throw new Error(`ks-prep plays ${phase}`);
+    }
+    return { bars, level: levelForXp(xp) };
 };
 
 describe('shantay-shopping', () => {
@@ -50,6 +108,22 @@ describe('shantay-shopping', () => {
         const bank = { 'Shantay pass': 20, Knife: 1 };
         expect(next(shantay, view({ bank, pack: { Hammer: 1, 'Bronze bar': 1 }, smithing: 14 }))).toBe('forge');
     });
+
+    test.each([0, 1, 2, 3, 4, 5, 6, 10])(
+        'with %d bars on the shelf it forges those once and ends, and ks-prep makes the rest',
+        bars => {
+            const forged = Math.min(bars, 6);
+            for (const hammerAt of [1, 2]) {
+                const { ran, xp } = played(bars, hammerAt);
+                expect(ran).toEqual(['kit', ...Array(hammerAt).fill('buy'), ...(bars ? ['forge'] : [])]);
+                expect(xp).toBe(forged * 312.5);
+            }
+            // in rounds of nine: one is enough from two bars on
+            const left = forged === 6 ? 0 : forged >= 2 ? 9 : 18;
+            expect(smelted(forged * 312.5)).toEqual({ bars: left, level: expect.any(Number) });
+            expect(smelted(forged * 312.5).level).toBeGreaterThanOrEqual(15);
+        },
+    );
 });
 
 describe('gnome-errands', () => {

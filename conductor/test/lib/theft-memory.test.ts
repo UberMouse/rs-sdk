@@ -73,6 +73,22 @@ describe('theft memory', () => {
         }
     });
 
+    test('time that runs out at an open window ends once it shuts, and not before a login', () => {
+        const open = (tick: number) => ({ ...at(tick), modalOpen: true });
+        const shut = theftMemory();
+        for (const s of [at(10, stole(10)), open(1500), open(1700)]) shut.observe(s);
+        expect(shut.robbed('Baker')).toBe(true);
+        shut.observe(at(1701));
+        expect(shut.robbed('Baker')).toBe(false);
+
+        const out = theftMemory();
+        const back = [{ text: LOGIN, tick: 1710 }];
+        for (const s of [at(10, stole(10)), open(1700), at(1702, [], false), at(1710, back), at(3200)]) out.observe(s);
+        expect(out.robbed('Baker')).toBe(true);
+        out.observe(at(3240));
+        expect(out.robbed('Baker')).toBe(false);
+    });
+
     test('another player saying it, or a pocket picked, is no theft', () => {
         const m = theftMemory();
         const s = at(10, [{ text: "You pick the Knight of Ardougne's pocket.", tick: 9 }]);

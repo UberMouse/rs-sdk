@@ -17,8 +17,8 @@ const BAR = 'Bronze bar';
 /** Knight's Sword's Iron bars ask it. */
 const SMITHING = 15;
 const XP_PER_BAR = 312.5;
-/** The shopping costs about 200. */
-const COINS = 300;
+/** The shopping costs about 200 at a full shelf; the passes alone up to 580 at an empty one. */
+const COINS = 700;
 
 /** Bars to forge until Smithing 15: 6 from none, of the 10 Shantay stocks. */
 const barsLeft = (v: PlanView) => Math.max(0, Math.ceil((xpForLevel(SMITHING) - xpOf(v, 'Smithing')) / XP_PER_BAR));
@@ -28,8 +28,8 @@ const short = (v: PlanView) =>
         { item: 'Knife', count: 1 - owned(v, 'Knife') },
         // a banked Hammer is no use at the anvil, and costs 1 gp
         { item: 'Hammer', count: 1 - (barsLeft(v) > 0 ? v.inv('Hammer') : owned(v, 'Hammer')) },
-        // six are back in 3,000 ticks, more than they save
-        { item: BAR, count: barsLeft(v) - v.inv(BAR), minCount: 0 },
+        // asked for once, taking what there is: six are back in 3,000 ticks, more than they save
+        { item: BAR, count: v.inv(BAR) > 0 ? 0 : barsLeft(v), minCount: 0 },
     ].filter(b => b.count > 0);
 /** Nature Spirit's sickle: cast at Ardougne beside the bar's shop (plans/silver-bar.ts), so nobody comes back for the mould. */
 const mouldWanted = (v: PlanView) => !begun(v, 'druidspirit') && owned(v, MOULD) + owned(v, SICKLE) === 0;

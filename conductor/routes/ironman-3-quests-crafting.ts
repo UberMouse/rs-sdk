@@ -58,7 +58,7 @@ export default defineRoute({
             name: 'shantay-shopping',
             plan: 'shantay-shopping',
             until: v => begun(v, 'priestperil') || shantayDone(v),
-            maxTicks: 1_500,
+            maxTicks: 2_500, // a Hammer may be waited for 1,000
         },
         {
             name: 'priest-in-peril',

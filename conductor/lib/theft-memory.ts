@@ -65,7 +65,8 @@ export function theftMemory(
             for (const o of NAMES) {
                 const { loot, ticks } = OWNERS[o];
                 for (const m of said) if (loot.test(m.text)) since.set(o, Math.max(since.get(o) ?? 0, m.tick, login));
-                if (s.tick - (since.get(o) ?? s.tick) > ticks + SLACK) since.delete(o);
+                // the server forgets only with no window open, and starts anew at a login while it has not
+                if (!s.modalOpen && s.tick - (since.get(o) ?? s.tick) > ticks + SLACK) since.delete(o);
             }
             seen = s;
             const changed = [...since].join() !== known;
