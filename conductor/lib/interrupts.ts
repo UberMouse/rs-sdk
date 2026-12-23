@@ -105,6 +105,8 @@ export interface TaskGuard<E extends object = object, N extends string = string>
     episode(): E;
     /** Pure: the engine calls it often, several times a tick inside waits. */
     when(state: BotWorldState, run: GuardRun): boolean;
+    /** Pure: while `when` holds, nothing can be done on this state yet. The step goes on and the episode is kept. */
+    waits?(state: BotWorldState): boolean;
     /** Given the state it fired on; returns the outcome directly when nothing needs doing in game. */
     run(state: BotWorldState, run: GuardRun, episode: E): GuardOutcome | Op<GuardOutcome>;
     /** Each code `run` can end the run with, mapped to one sentence on when (TaskDef.outcomes). */
@@ -246,6 +248,8 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
     },
     episode: () => ({ lastHp: null, startHp: null, eats: 0, regenTicks: 0, blocked: null }),
     when: s => lowForAttackers(s),
+    // The server takes no bite yet: a walk goes on meanwhile rather than stand among what is hitting the bot.
+    waits: s => !!findFood(s) && eatDelayLeft(s) > 0,
     *run(_fired, run, episode) {
         // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now, or, with food,
         // on the first one the server takes an eat on.

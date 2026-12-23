@@ -753,17 +753,27 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk
     // reaches somewhere it can regenerate or bank. `when` is pure, so food is read here.
     const goesOnWithoutFood = !!def.keepGoingWithoutFood?.(ctx.params);
+    /** The guards whose last check held but had to wait (`TaskGuard.waits`): that check ends no episode. */
+    const waiting = new Set<string>();
     const wrap = (g: (typeof enabled)[number]): Guard => ({
         name: guardLabel(g.name),
         policy: g.policy,
         critical: g.critical,
         urgent: g.urgent,
         yieldsToUrgent: g.yieldsToUrgent,
-        when: s =>
-            g.when(s, ctx) &&
-            !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
-            !(g.name === lowHpGuard.name && holdsDialog(s)),
-        cleared: () => episodes.delete(g.name),
+        when: s => {
+            const holds =
+                g.when(s, ctx) &&
+                !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
+                !(g.name === lowHpGuard.name && holdsDialog(s));
+            const waits = holds && !!g.waits?.(s);
+            if (waits) waiting.add(g.name);
+            else waiting.delete(g.name);
+            return holds && !waits;
+        },
+        cleared: () => {
+            if (!waiting.has(g.name)) episodes.delete(g.name);
+        },
         run: s => {
             const label = guardLabel(g.name);
             stepRuns[label] = (stepRuns[label] ?? 0) + 1;
