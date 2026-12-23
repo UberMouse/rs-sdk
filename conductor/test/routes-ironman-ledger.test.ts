@@ -76,12 +76,13 @@ const MEASURED: { name: string; constant: number; used: number; run: string }[] 
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
     { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
-    // 65 the chickens cost c6fresh1, 62 and 15 the ghasts
+    // No single run used it: put together for no arrow coming back. 124 shot at the chickens (c6fresh2), and 77 the ghasts cost
+    // conductor4w8 with others picked up, about what arrowsToGo (plans/lib/arrow-trip.ts) gives for Ranged 40 to 50 with none back (75).
     {
         name: 'Iron arrows (Hickton)',
         constant: STARTER_ARROWS,
-        used: 127,
-        run: 'c6fresh1 and conductor4w8, 2026-12-22',
+        used: 201,
+        run: 'c6fresh2, 2026-12-23, and conductor4w8, 2026-12-22',
     },
     { name: 'Yew longbows', constant: YEW_BOWS, used: 228, run: C5 },
 ];

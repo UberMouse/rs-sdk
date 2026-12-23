@@ -1,6 +1,7 @@
 // Prayer on Mort Myre ghasts after Nature Spirit: 750 Prayer XP a kill. The ghasts task hunts, refills the Druid pouch
 // and prays at the grotto; the plan banks the Herbs and takes food at Canifis. Below Ranged 99 the kills are made by bow,
-// which trains Ranged on the same ghasts; the bot picks its own arrows up again.
+// which trains Ranged on the same ghasts; the bot picks its own arrows up again, and with none left buys more at Lowe's
+// (plans/lib/arrow-trip.ts).
 import { foodOf } from '@conductor/lib/food';
 import { arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
@@ -9,6 +10,7 @@ import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer
 import interact from '@conductor/tasks/interact';
 import type { PlanView, Predicate } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
+import { arrowsPayable, arrowTrip, fetchingArrows } from '@conductor/plans/lib/arrow-trip';
 import { walk } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
 import ghasts, { herbsFillPack, noRoomForRefill } from '@conductor/tasks/ghasts';
@@ -37,6 +39,7 @@ const MELEE = against('ghast_vis', { where: STRONG });
 /** What the kills are made with at the account's Ranged level. */
 const byBow = (v: PlanView) => v.level('Ranged') < 99;
 const gear = (v: PlanView): Intent[] => (byBow(v) ? [BOW, arrowsFor(v)] : [MELEE]);
+const isArrows = (i: string | Intent) => typeof i !== 'string' && i.best === 'arrow';
 /** The bank has a better bow than the one held: a trip for it pays, as the Magic shortbow's at 50 over a Shortbow. */
 const newBow = (v: PlanView) => byBow(v) && toTake(BOW, v) !== undefined;
 
@@ -57,13 +60,14 @@ export const canHunt = (v: PlanView): boolean =>
     v.questDone('druidspirit') &&
     v.questDone('zanaris') &&
     v.level('Attack') >= 60 &&
-    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0);
+    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0 || (isArrows(i) && arrowsPayable(v)));
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
 /**
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
  * The second box is the bank below the temple, where a walk east dead-ends.
+ * A dungeon keeps the x of the land above it, so one on the mainland is west as well, and one in Morytania is not.
  */
-export const west = (v: PlanView) => v.z < 4000 && (v.x < 3400 || (v.x < 3424 && v.z > 3440 && v.z < 3482));
+export const west = (v: PlanView) => v.x < 3400 || (v.x < 3424 && v.z > 3440 && v.z < 3482);
 
 const HUNT = {
     // Sixteen spawns within 12 tiles of the centre.
@@ -103,8 +107,8 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
             'Lost City done': v => v.questDone('zanaris'),
             ...levelAtLeast('attack', 60),
             // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
-            'the gear of its Ranged level held or banked (a bow and arrows it shoots below 99, then a melee weapon of Attack 60; Lowe in Varrock sells arrows)':
-                v => !atBank(v) || gear(v).every(i => stocked(v, i)),
+            'the gear of its Ranged level held or banked (a bow and arrows it shoots below 99, or the coins for them at Lowe in Varrock; then a melee weapon of Attack 60)':
+                v => !atBank(v) || gear(v).every(i => stocked(v, i)) || fetchingArrows(v),
             'food healing 10 or more held or banked': v => !atBank(v) || stocked(v, FOOD),
         },
         kit: [{ item: SICKLE }, { item: POUCH }],
@@ -115,12 +119,14 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
             ...(name === RANGED_ONLY ? [] : [{ item: MELEE, count: 1, label: 'a melee weapon of Attack 60' }]),
             // by name: below Ranged 50 no bow of its tier is usable yet
             { item: MAGIC_SHORTBOW, count: 1 },
-            { item: ARROWS, count: 600, label: 'arrows (Iron or better)' },
+            // with fewer it fetches more on the way (arrowTrip)
+            { item: ARROWS, count: 600, label: 'arrows (Iron or better)', optional: true },
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
         needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_SHORTBOW) > 0 && v.held(ARROWS) > 0),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
+            ...arrowTrip([SICKLE, POUCH]),
             walk('to-barrier', BARRIER.at, west, undefined, { met: DUNGEON_MET, tolerance: 2 }),
             phase(interact, BARRIER, {
                 name: 'barrier',

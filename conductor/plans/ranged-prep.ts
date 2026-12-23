@@ -12,8 +12,11 @@ import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 const chickens = { x: 3231, z: 3295, radius: 8 };
 const food: string[] = [...FOODS];
 const MIN_ARROWS = 30;
-/** Iron arrows for the chickens (65 of 150 lost) and what the ghasts want of them below Ranged 50 (plans/ghast-arrows.ts). */
-export const STARTER_ARROWS = 250;
+/**
+ * Iron arrows for the chickens and the 150 the ghasts want below Ranged 50 (plans/ghast-arrows.ts). The chickens take 65 of them
+ * alone and 124 when none can be picked up again (c6fresh2's shots). 2,097 coins at Hickton's full shelf; 250 were 1,564.
+ */
+export const STARTER_ARROWS = 300;
 
 const arrows = (v: PlanView): number => v.held(IRON_ARROW);
 const hasBow = (v: PlanView): boolean => v.held(STARTER_BOW) > 0;

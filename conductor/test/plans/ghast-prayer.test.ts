@@ -5,7 +5,8 @@ import { shortBankNeeds } from '../../lib/plan/kit';
 import { against, STRONG } from '../../plans/lib/weapon';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
-import plan, { canHunt, FOOD_HELD } from '../../plans/ghast-prayer';
+import { xpForLevel } from '../../lib/xp';
+import plan, { canHunt, FOOD_HELD, west } from '../../plans/ghast-prayer';
 import { MAGIC_SHORTBOW as MAGIC_BOW } from '../../plans/lib/named';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
@@ -44,12 +45,20 @@ function view({
         z: at.z,
         state: {
             player: { worldX: at.x, worldZ: at.z, level: 0 },
+            skills: [
+                { name: 'Ranged', baseLevel: ranged, experience: xpForLevel(ranged) },
+                { name: 'Prayer', baseLevel: level, experience: xpForLevel(level) },
+            ],
             inventory: Array.from({ length: 28 - free }, (_, i) => ({ id: 199, name: i < herbs ? 'Herb' : 'Junk' })),
         },
         inv: (item: ItemSpec) => sum({ Herb: herbs, ...food }, item),
         held: (item: ItemSpec) => [...items, ...worn].filter(i => pattern(item, able).test(i)).length + sum(food, item),
         worn: (item: ItemSpec) => worn.filter(i => pattern(item, able).test(i)).length,
         bank: (item: ItemSpec) => banked && sum(banked, item),
+        coins: 0,
+        purse: { need: 0, keep: 0 },
+        lastFailed: () => false,
+        lastDone: () => false,
         ...able,
     } as unknown as PlanView;
 }
@@ -150,6 +159,33 @@ describe('ghast-prayer', () => {
         expect(picked(view({ at: { x: 3406, z: 3390 } }))).toBe('hunt');
     });
 
+    test('a dungeon of the mainland is west of the Salve too, and one in Morytania is not', () => {
+        // Taverley dungeon, the Edgeville dungeon, the Varrock sewers, Zanaris
+        for (const [x, z] of [
+            [2884, 9798],
+            [3097, 9868],
+            [3237, 9858],
+            [2412, 4434],
+        ] as const) {
+            const at = { x, z };
+            expect(west(view({ at }))).toBe(true);
+            expect(picked(view({ at, food: {} }))).toBe('to-barrier');
+        }
+        // the grotto in the swamp, the cave under Fenkenstrain's castle, the Shade catacombs
+        for (const [x, z] of [
+            [3442, 9738],
+            [3504, 9970],
+            [3492, 9720],
+        ] as const) {
+            const at = { x, z };
+            expect(west(view({ at }))).toBe(false);
+            expect(picked(view({ at, food: {} }))).toBe('to-bank');
+        }
+        // the barrier's own dungeon goes through it
+        expect(west(view({ at: { x: 3405, z: 9895 } }))).toBe(false);
+        expect(picked(view({ at: { x: 3405, z: 9895 }, food: {} }))).toBe('barrier');
+    });
+
     test('out of food is a bank trip', () => {
         expect(picked(view({ food: {} }))).toBe('to-bank');
     });
@@ -208,7 +244,7 @@ describe('ghast-prayer', () => {
     test('every arrow gone ends at the bank, saying what was looked for', () => {
         const spent = { ranged: 70, items: [MAGIC_BOW], banked: SEEN };
         expect(picked(view(spent))).toBe('to-bank');
-        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('Lowe in Varrock sells arrows')]);
+        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('or the coins for them at Lowe')]);
     });
 
     test('550 Steel and 500 Iron arrows are enough to start', () => {
