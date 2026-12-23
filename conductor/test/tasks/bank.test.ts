@@ -41,6 +41,14 @@ const staysOpen: TimelineOptions['react'] = (action, state) =>
  * guard cancels the op's wait before it sees the items move, so the op never reports them.
  */
 const hurtOnLanding = (w: World) => w.series(40, (x, i) => x.player({ hp: i >= 2 && i < 4 ? 3 : 10 }));
+/** The Ardougne bank's booth, with a route to it only from the south of the house north of it. */
+const inSight = (s: BotWorldState) =>
+    world(s)
+        .loc('Bank booth', 2656, 3286, {
+            options: ['Use', 'Use-quickly'],
+            reachable: (s.player?.worldZ ?? 0) < 3290,
+        })
+        .build();
 /** The actions sent with this reason, in order. */
 const sentAs = (r: Simulation, reason: string) =>
     r.commands.flatMap(c => (c.type === 'send' && c.action.reason === reason ? [c.action] : []));
@@ -274,6 +282,43 @@ describe('bank: no area walks to the nearest bank', () => {
             react: walking(react),
         });
         expect(logged(r)[0]).toBe('no area given: walking to the nearest bank, Al Kharid (3269,3167)');
+    });
+
+    test("from the knights' house with its doors shut: the Ardougne booth in sight is walked to, then opened", async () => {
+        // The public client's state at (2650,3301) after a coins prep: three clicks, "I can't reach that!" each time.
+        const go = walking(react);
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: [
+                inSight(
+                    world()
+                        .player({ at: { x: 2650, z: 3301 } })
+                        .inv('Logs', 1)
+                        .build(),
+                ),
+            ],
+            react: (action, state) => {
+                const then = go(action, state);
+                return action.type === 'walkTo' && then ? s => inSight(then(s)) : then;
+            },
+        });
+        expect(r.result.status).toBe('done');
+        expect(logged(r)[0]).toBe('no area given: walking to the nearest bank, Ardougne South (2655,3283)');
+        expect(r.steps[0]).toBe('walk-to-bank');
+        expect(r.sends.filter(a => /booth/.test(a))).toHaveLength(1);
+    });
+
+    test('beside the nearest bank but shut out of it, the walk goes on to the stand tile', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: world()
+                .player({ at: { x: 2655, z: 3286 } })
+                .inv('Logs', 1)
+                .loc('Bank booth', 2656, 3286, { options: ['Use-quickly'], reachable: false })
+                .series(1),
+            react: walking(react),
+        });
+        expect(withoutInterim(r.sends)[0]).toBe('walk to (2655, 3283)');
     });
 
     test('with no area, a walk that fails ends no-bank', async () => {
