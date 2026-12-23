@@ -414,7 +414,11 @@ const missing = (v: PlanView, count: (item: string) => number) =>
     ARMOUR.filter(piece => v.worn(piece) === 0).flatMap(piece => usable(piece, v).find(n => count(n) > 0) ?? []);
 /** Stripped for the berries, or by a death: only then, so that better gear is left on. */
 const armourOff = (v: PlanView) => !overdressed(v) && missing(v, piece => banked(v, piece)).length > 0;
+/** Trips on which other players got the wine: after OUTRACED_TRIPS the Law runes are kept, and the wine is left for a later run. */
+const OUTRACED = 'outraced';
+const OUTRACED_TRIPS = 2;
 const wineDue = (v: PlanView) =>
+    v.count(OUTRACED) < OUTRACED_TRIPS &&
     v.level('Magic') >= 33 &&
     have(v, 'Law rune') >= 2 &&
     have(v, 'Water rune') >= 1 &&
@@ -424,6 +428,7 @@ const stuckWithout = (v: PlanView) => choosing(v) && (!batchGroup(v) || vialsDue
 /** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
 const onWine = (v: PlanView) =>
     home(v) &&
+    v.count(OUTRACED) < OUTRACED_TRIPS &&
     !v.full &&
     v.inv('Law rune') >= 2 &&
     v.inv('Water rune') >= 1 &&
@@ -747,7 +752,14 @@ export default definePlan({
                     leaveBy: 'falador' as const,
                 };
             },
-            { name: 'wine', when: onWine, obtains: [WINE], onFail: 'retry', maxFails: 3 },
+            {
+                name: 'wine',
+                when: onWine,
+                obtains: [WINE],
+                counts: r => (r.code === 'outraced' ? [OUTRACED] : []),
+                onFail: 'retry',
+                maxFails: 3,
+            },
         ),
         // The Diary for the Apothecary's training. Above `stash`, which would bank it again.
         phase(

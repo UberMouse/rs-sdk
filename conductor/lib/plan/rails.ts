@@ -3,6 +3,7 @@
 import type { BotWorldState } from '../../../sdk/types';
 import { PREFLIGHT_REASON } from '../engine';
 import { isAttacked } from '../interrupts';
+import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../lost';
 import type { OnFailDecision, Phase, PlanDef } from '../plan';
 import type { TaskResult, TaskStatus } from '../task';
 import { totalXp } from '../util';
@@ -59,6 +60,8 @@ export class Rails {
     skip: string | null = null;
     /** Consecutive failures per phase, cleared when it ends `done`. */
     private readonly fails = new Map<string, number>();
+    /** The tick of each phase's first failure in a row for want of something other players had, cleared by any other end. */
+    private readonly crowded = new Map<string, number>();
     /** The reason of each phase's last preflight refusal, cleared by its next run of any other end. */
     private readonly refused = new Map<string, string>();
     /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
@@ -136,6 +139,22 @@ export class Rails {
             };
         this.refused.set(name, result.reason);
         return null;
+    }
+
+    /**
+     * A failure that would count towards the plan's end, for want of something other players had (OTHERS_THERE): the
+     * phase is tried again instead, uncounted, until LOST_GIVE_UP_TICKS have gone by since the first with no XP between.
+     * A phase that `continue`s has somewhere else to go.
+     */
+    waitsForOthers({ name }: Phase, result: TaskResult, decision: OnFailDecision | undefined, tick: number): boolean {
+        if (result.status !== 'failed' || decision === 'continue' || !result.reason.endsWith(OTHERS_THERE)) {
+            this.crowded.delete(name);
+            return false;
+        }
+        const gained = Object.values(result.xpGained).some(xp => xp > 0);
+        const since = (gained ? undefined : this.crowded.get(name)) ?? tick;
+        this.crowded.set(name, since);
+        return tick - since < LOST_GIVE_UP_TICKS;
     }
 
     /** A failure ends the plan when `onFail` says so, or once the phase has failed `maxFails` times in a row. */

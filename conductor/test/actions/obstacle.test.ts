@@ -53,6 +53,21 @@ describe('obstacle', () => {
         expect(driver.state().tick).toBe(6 + OBSTACLE_SETTLE_TICKS);
     });
 
+    test('the rope swing says it is in use in a message box, which the dialog guard may have closed by then', async () => {
+        const text = ['The rope swing is being used'];
+        const { result, driver } = await run(
+            across.series(20, (w, i) =>
+                i >= 3 ? world({ ...w.build(), recentDialogs: [{ text, tick: 3, interfaceId: 1 }] }) : w,
+            ),
+        );
+        expect(result).toEqual({
+            ok: false,
+            reason: 'refused',
+            message: `Log balance at (${at.x},${at.z}): The rope swing is being used`,
+        });
+        expect(driver.state().tick).toBe(3);
+    });
+
     test('walking to the obstacle is not a crossing: XP is needed', async () => {
         const { result } = await run(
             across.series(OBSTACLE_WAIT_TICKS + 5, (w, i) => w.player({ at: { x: 2474, z: 3436 - Math.min(i, 1) } })),

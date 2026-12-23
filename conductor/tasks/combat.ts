@@ -32,7 +32,6 @@ import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask, type Outcome } from '../lib/task';
 import { ableOf, describe, isIntent, toWield } from '../lib/intents';
 import { carried, findEquippable, held, heldCount, isUnwearableTwin, worn } from '../lib/items';
-import { gainedOne, lostOne } from '../lib/lost';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
@@ -40,11 +39,9 @@ import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
 import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 import { leastBite } from '../lib/food';
 import {
-    ATTACK_FAILS,
     ATTACK_RETRY_TICKS,
     BURY_FAILS,
     BURY_WAIT_TICKS,
-    CAST_FAILS,
     CASTS_PER_TARGET_LIMIT,
     type CombatMemory,
     type CombatParams,
@@ -115,8 +112,11 @@ import {
 } from './combat/targets';
 import { noRefusals, noteAttack } from './combat/refusals';
 import {
+    attackFailed,
     chooseTarget,
     judgeRefusals,
+    othersDoing,
+    retryTicks,
     countCast,
     dialogPage,
     dialogText,
@@ -946,7 +946,6 @@ export default defineTask({
                 const r = yield* ctx.params.flick ? withoutFlick(ctx.params, ctx.state(), attempt) : attempt;
                 yield* judgeRefusals(ctx, !r.ok && r.reason === 'cant-reach');
                 if (r.ok) {
-                    CAST_FAILS.clear(ctx);
                     const casts = countCast(ctx, target);
                     if (casts >= CASTS_PER_TARGET_LIMIT)
                         return { fail: `${casts} casts did not kill ${target.name} at (${target.x},${target.z})` };
@@ -956,9 +955,9 @@ export default defineTask({
                 if (r.reason === 'no-runes') return { fail: `out of runes for ${name}: ${r.message}` };
                 if (r.reason === 'level') return { fail: r.message };
                 yield* log(`cast ${name} on ${target.name} failed: ${r.message}`);
-                const failed = CAST_FAILS.miss(ctx, r.message);
+                const failed = attackFailed(ctx, othersDoing(r.reason), r.message);
                 if (failed) return failed;
-                yield* ticks(ATTACK_RETRY_TICKS);
+                yield* ticks(retryTicks(ctx));
             },
         },
         {
@@ -982,17 +981,12 @@ export default defineTask({
                 const { target } = chosen;
 
                 const result = yield* walkAndAttack(ctx, target);
-                if (result.ok) {
-                    ATTACK_FAILS.clear(ctx);
-                    gainedOne(ctx);
-                    return;
-                }
+                // Begun is not yet a gain: the refusal may still come, once the bot is there (chooseTarget).
+                if (result.ok) return;
                 yield* log(`attack ${target.name} failed: ${result.message}`);
-                // Another player's kill, or his fight.
-                const lost = result.reason === 'target-gone' || result.reason === 'already-in-combat';
-                const failed = lost ? lostOne(ctx, result.message) : ATTACK_FAILS.miss(ctx, result.message);
+                const failed = attackFailed(ctx, othersDoing(result.reason), result.message);
                 if (failed) return failed;
-                yield* ticks(ATTACK_RETRY_TICKS);
+                yield* ticks(retryTicks(ctx));
             },
         },
     ],

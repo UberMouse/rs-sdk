@@ -2,15 +2,15 @@
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../../actions/approach';
 import { collisionPaths } from '../../actions/paths';
-import { ALREADY_FIGHTING, attack, type AttackResult } from '../../actions/attack';
-import { messageSince } from '../../actions/messages';
+import { attack, type AttackResult, fightRefusal } from '../../actions/attack';
 import type { ReasonOf } from '../../actions/context';
 import { withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
-import { trackIdle } from '../../lib/area-watch';
+import { orOthers, trackIdle } from '../../lib/area-watch';
 import { returnToAreaStep, walkToArea } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
+import { gainedOne, lostOne } from '../../lib/lost';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
 import { MAX_XP } from '../../lib/xp';
@@ -18,8 +18,11 @@ import { countItems, exactName, findSkill, totalXp } from '../../lib/util';
 import { wantsToEat } from '../../lib/eat-step';
 import {
     ATTACK_BY_OP_WITHIN,
+    ATTACK_FAILS,
+    ATTACK_RETRY_TICKS,
     ATTACK_WALK_BEYOND,
     AFTER_WALK_TICKS,
+    CAST_FAILS,
     type CombatMemory,
     type CombatParams,
     type Ctx,
@@ -27,6 +30,7 @@ import {
     DROP_LAG_TICKS,
     FIGHT_SLICE_TICKS,
     LEVEL_UP_WAIT_TICKS,
+    LOCKED_RETRY_TICKS,
     NO_AMMO_GRACE_TICKS,
     NO_FREE_REACHABLE,
     NO_TARGET_LIMIT,
@@ -52,7 +56,16 @@ import {
     targetLabel,
 } from './targets';
 import { prayerChoice } from './choices';
-import { judgeAttack, noteAttack, passedOverLine, passOverBlocked, shotBlocked, withoutRefused } from './refusals';
+import {
+    judgeAttack,
+    lockedOut,
+    noteAttack,
+    passedOverLine,
+    passOverBlocked,
+    shotBlocked,
+    type Verdict,
+    withoutRefused,
+} from './refusals';
 
 /** The skill the fight trains now: `skill`, or once it is 99 the first of `thenSkills` that is not. */
 export function skillNow(s: BotWorldState, p: Pick<CombatParams, 'skill' | 'thenSkills'>): CombatParams['skill'] {
@@ -226,9 +239,11 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
  * attacker), and nothing has been hit since: the client goes on showing the target, but the attack is gone.
  */
 export function attackLost(ctx: Ctx, s: BotWorldState): boolean {
-    const sent = ctx.memory.refusals.sent;
+    const { sent, refusedFight } = ctx.memory.refusals;
     if (blockedOverFence(ctx, s)) return true;
-    return !!sent && totalXp(s) === sent.xp && messageSince(s, sent.cursor, ALREADY_FIGHTING) !== null;
+    if (refusedFight && s.player?.combat.targetIndex === refusedFight.index && totalXp(s) === refusedFight.xp)
+        return true;
+    return !!sent && totalXp(s) === sent.xp && fightRefusal(s, sent.cursor) !== null;
 }
 
 /** A shot over the fence that never left: the server has no line to the target and waits for one, while the client shows a fight. */
@@ -288,7 +303,7 @@ export function* walkAndAttack(
     }
     ctx.memory.fought = true;
     // Something may have turned on the bot during the walk: then it is the only one the server lets it attack.
-    const foe = attackingTarget(ctx.state(), ctx.params) ?? npc;
+    const foe = attackerNow(ctx) ?? npc;
     noteAttack(ctx.memory.refusals, ctx.state(), foe, ctx.params.ammo ? ammoLeft(ctx.state(), ctx.params.ammo) : 0);
     const sent = yield* attack(ctx, foe);
     // A server refusal is judged from its message; `cant-reach` can be the client's own, with none.
@@ -296,11 +311,54 @@ export function* walkAndAttack(
     return sent;
 }
 
-/** Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. */
-export function* judgeRefusals(ctx: Ctx, failed = false): Op<void> {
-    const name = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
-    if (name) yield* log(passedOverLine(name));
+/**
+ * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends both the fail
+ * streaks and the losses to other players; nothing else does, as an attack that has begun may yet be refused.
+ */
+export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
+    const verdict = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
+    if (verdict?.passedOver) yield* log(passedOverLine(verdict.passedOver));
+    if (verdict?.kind === 'gained') {
+        attackFails(ctx).clear(ctx);
+        gainedOne(ctx);
+    }
+    return verdict;
 }
+
+const attackFails = (ctx: Ctx) => (ctx.params.skill === 'Magic' ? CAST_FAILS : ATTACK_FAILS);
+
+/**
+ * Counts an attack or cast that came to nothing: another player's fight or kill under the lost rule (lib/lost.ts), any
+ * other, the bot's own `under-attack` among them, on the fail streak. The run's failure once either is at its end.
+ */
+export function attackFailed(ctx: Ctx, others: boolean, message: string): { fail: string } | undefined {
+    return others ? lostOne(ctx, message) : attackFails(ctx).miss(ctx, message);
+}
+/** Another player's doing, by the op's own reason. */
+export const othersDoing = (reason?: string): boolean => reason === 'others-fight' || reason === 'target-gone';
+
+const locked = (ctx: Ctx): boolean => lockedOut(ctx.memory.refusals, ctx.state());
+
+/**
+ * The params the pick goes by: under a lock the one hitting the bot is fought whatever `fightBack` says, as no other can
+ * be. One the pick may not take (too strong, out of reach) leaves the target, whose refusals then end the run.
+ */
+const pickParams = (ctx: Ctx): CombatParams => (locked(ctx) ? { ...ctx.params, fightBack: true } : ctx.params);
+
+/**
+ * The NPC attacking the bot that it may fight. Under a lock never the one just refused: the server refuses every NPC but
+ * the one hitting the bot, so of two that face it the other is meant.
+ */
+function attackerNow(ctx: Ctx): NearbyNpc | undefined {
+    const s = ctx.state();
+    if (!locked(ctx)) return attackingTarget(s, ctx.params);
+    const refused = ctx.memory.refusals.refusedFight?.index;
+    return attackingTarget({ ...s, nearbyNpcs: s.nearbyNpcs.filter(n => n.index !== refused) }, pickParams(ctx));
+}
+
+/** Ticks before the next try after a failed one: under a lock with nothing to fight, time for it to pass. */
+export const retryTicks = (ctx: Ctx): number =>
+    locked(ctx) && !attackerNow(ctx) ? LOCKED_RETRY_TICKS : ATTACK_RETRY_TICKS;
 
 /**
  * The NPC to act on: `engaged` if given, else the nearest free in-limit one. With none, `outcome` is what
@@ -309,11 +367,25 @@ export function* judgeRefusals(ctx: Ctx, failed = false): Op<void> {
  */
 export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } | { outcome: Outcome }> {
     if (blockedOverFence(ctx, ctx.state())) passOverBlocked(ctx.memory.refusals, ctx.state());
-    yield* judgeRefusals(ctx);
+    // A refusal the attack op did not see: that of a target it had to walk to.
+    const verdict = yield* judgeRefusals(ctx);
+    if (verdict && verdict.kind !== 'gained') {
+        const failed =
+            verdict.kind === 'refused' ? undefined : attackFailed(ctx, verdict.kind === 'lost', verdict.message);
+        if (failed) return { outcome: failed };
+        // The op took the refused target, still shown from the last try, for a start: the wait it did not make is made here.
+        if (locked(ctx) && !attackerNow(ctx)) {
+            yield* ticks(retryTicks(ctx));
+            return { outcome: undefined };
+        }
+    }
+    // Under a lock the target the bot still faces is the refused one.
+    const kept = locked(ctx) ? undefined : engaged;
+    const params = pickParams(ctx);
     // An NPC refused several times over is passed over only while there is another.
-    const others = engaged ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params);
-    const picked = engaged ? undefined : others?.target ? others : pickTarget(ctx.state(), ctx.params);
-    const target = engaged ?? picked?.target;
+    const others = kept ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, ctx.state()), params);
+    const picked = kept ? undefined : others?.target ? others : pickTarget(ctx.state(), params);
+    const target = kept ?? (locked(ctx) ? attackerNow(ctx) : undefined) ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
     if (target) {
         noTarget.reset();
@@ -340,7 +412,11 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     if (noTarget.add() >= lookLimit)
         return {
             outcome: {
-                fail: `${NO_FREE_REACHABLE} ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
+                fail: orOthers(
+                    ctx,
+                    ctx.memory.areaWatch,
+                    `${NO_FREE_REACHABLE} ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
+                ),
                 // A run that never fought nor killed: the area is empty or walled off (a plan moves on from it).
                 ...(ctx.memory.kills === 0 && !ctx.memory.fought && { code: NOTHING_REACHED }),
             },

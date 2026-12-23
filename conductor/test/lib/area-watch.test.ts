@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { log, type Op } from '../../core/op';
-import { areaWatchReport, newAreaWatch, noteIdle, outsideSighting, trackIdle } from '../../lib/area-watch';
+import { areaWatchReport, newAreaWatch, noteIdle, orOthers, outsideSighting, trackIdle } from '../../lib/area-watch';
+import { OTHERS_THERE } from '../../lib/lost';
 import { world } from '../world';
 
 const AREA = { x: 100, z: 100, radius: 5 };
@@ -94,6 +95,23 @@ const drive = <T>(op: Op<T>): T => {
     while (!r.done) r = op.next(undefined as never);
     return r.value;
 };
+
+const idling = function* (): Op<void> {
+    yield* log('idling');
+};
+
+describe('orOthers', () => {
+    test('says so when another player was in view in the wait, up to a respawn ago', () => {
+        const watch = newAreaWatch();
+        const alone = world().tick(10);
+        const ctx = (w: typeof alone) => ({ state: () => w.build() });
+        drive(trackIdle(ctx(alone), watch, noSighting, idling()));
+        expect(orOthers(ctx(alone), watch, 'none')).toBe('none');
+        drive(trackIdle(ctx(alone.otherPlayer('Rival')), watch, noSighting, idling()));
+        expect(orOthers(ctx(alone.tick(110)), watch, 'none')).toBe(`none${OTHERS_THERE}`);
+        expect(orOthers(ctx(alone.tick(111)), watch, 'none')).toBe('none');
+    });
+});
 
 describe('trackIdle', () => {
     test('a state() that throws in the accounting does not replace the return value', () => {

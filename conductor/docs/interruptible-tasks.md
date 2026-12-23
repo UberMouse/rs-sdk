@@ -202,7 +202,8 @@ from the RESULT when empty, and each warning prints as a `warning:` line. A thro
 only, never a decision. Tasks working an `area` use `lib/area-watch.ts`: `trackIdle` wraps the idle
 wait and counts its ticks, and ticks with a matching free target in view outside the area (sampled at
 the wait's start and end), and `areaWatchReport` turns that into `idleTicks`, `seenOutsideAreaTicks`,
-`nearestOutsideArea` and a `seenOutsideArea` warning past 10% of the idle ticks.
+`nearestOutsideArea` and a `seenOutsideArea` warning past 10% of the idle ticks. The same watch marks the failure of a
+wait with other players in view (`orOthers`), which a plan does act on (`docs/plans.md`, `onFail`).
 
 ### Engine and `run-task.ts`
 

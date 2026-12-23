@@ -416,6 +416,14 @@ describe('ghasts: one ghast that will not do', () => {
     });
 });
 
+describe("ghasts: an invisible one in another player's fight", () => {
+    test('is left alone for a while, however often, and is no failure of the bot', async () => {
+        const r = await run({ refuse: 'Someone else is fighting that.' }, { loot: false }, 450);
+        expect(r.result.status).toBe('done');
+        expect(r.sim.uses.length).toBeGreaterThan(12);
+    });
+});
+
 describe('ghasts: setup steps that get nowhere', () => {
     test('Rotten food that will not drop', async () => {
         const r = await run({ rot: 2, ignore: ['drop'] }, {}, 400);

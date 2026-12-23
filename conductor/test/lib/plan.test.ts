@@ -18,7 +18,8 @@ import {
     type Predicate,
 } from '../../lib/plan';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
-import { DEFAULT_MAX_NO_PROGRESS_DONES } from '../../lib/plan/rails';
+import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../../lib/lost';
+import { DEFAULT_MAX_NO_PROGRESS_DONES, Rails } from '../../lib/plan/rails';
 import type { PhaseRun } from '../../lib/plan/run';
 import { runPlan } from '../../lib/plan/runner';
 import { PHASE_SETTLE_READS, PLAN_SETTLE_TICKS } from '../../lib/plan/settle';
@@ -27,7 +28,7 @@ import { journalOf } from '../../lib/journal-memory';
 import { journalTitle, QUEST_TAB_REQUIRED, QUESTS } from '../../lib/quests';
 import { SETTLE_TICKS } from '../../lib/engine';
 import type { StopCondition } from '../../lib/stop';
-import { defineTask, type Outcome } from '../../lib/task';
+import { defineTask, type Outcome, type TaskResult } from '../../lib/task';
 import { countItems, TICK_MS } from '../../lib/util';
 import chopBurnPlan from '../../plans/chop-burn';
 import prayer99 from '../../plans/prayer-99';
@@ -1121,6 +1122,28 @@ describe("the plan's until and stops", () => {
     });
 });
 
+/** A task that looks for something for 60 ticks, then fails `why`. */
+const waiting = (why: string) =>
+    defineTask({
+        name: 'primary',
+        description: 'plan test wait',
+        params: z.object({}),
+        steps: [
+            {
+                name: 'try',
+                when: () => true,
+                *run() {
+                    yield* passTicks(60);
+                    return { fail: why };
+                },
+            },
+        ],
+    });
+
+/** A failure for want of what other players had, after `xpGained`. */
+const crowded = (xpGained: Record<string, number> = {}) =>
+    ({ status: 'failed', reason: `none${OTHERS_THERE}`, xpGained }) as TaskResult;
+
 describe('onFail', () => {
     test("'fail' (the default) ends the plan with the phase's status and reason", async () => {
         const r = await sim(plan([phase(scripted('broken', [{ fail: 'broke' }]), {})]));
@@ -1178,6 +1201,43 @@ describe('onFail', () => {
         const two = await failsUntil(2);
         expect(selected(two)).toEqual(['primary', 'train', 'primary']);
         expect(two.result.reason).toBe('primary failed 2 times in a row: try: busy');
+    });
+
+    test("one whose target other players had is tried again until the lost rule's ticks are up, where the plan would end", async () => {
+        for (const onFail of [undefined, 'retry'] as const) {
+            const r = await sim(plan([phase(waiting(`none left${OTHERS_THERE}`), {}, { onFail, maxFails: 1 })]));
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toEndWith(OTHERS_THERE);
+            // the first failure, then as many 60-tick runs as reach LOST_GIVE_UP_TICKS
+            expect(selected(r)).toHaveLength(1 + Math.ceil(LOST_GIVE_UP_TICKS / 60));
+        }
+        const alone = await sim(plan([phase(waiting('none left'), {})]));
+        expect(selected(alone)).toEqual(['primary']);
+    });
+
+    test('the wait for others starts again after XP or any other end', () => {
+        const p = phase(train, {});
+        const other = { status: 'failed', reason: 'broke', xpGained: {} } as TaskResult;
+        for (const [between, waits] of [
+            [crowded(), false],
+            [crowded({ Attack: 40 }), true],
+            [other, true],
+        ] as const) {
+            const rails = new Rails(plan([p]), {}, BASE.build());
+            expect(rails.waitsForOthers(p, crowded(), 'fail', 100)).toBe(true);
+            rails.waitsForOthers(p, between, 'fail', 500);
+            expect(rails.waitsForOthers(p, crowded(), 'fail', 100 + LOST_GIVE_UP_TICKS)).toBe(waits);
+        }
+    });
+
+    test('that wait leaves a phase that continues to its maxFails, and to the phase below', async () => {
+        const r = await sim(
+            plan([
+                phase(waiting(`none left${OTHERS_THERE}`), {}, { onFail: 'continue', maxFails: 2 }),
+                phase(train, {}),
+            ]),
+        );
+        expect(selected(r)).toEqual(['primary', 'train', 'primary']);
     });
 
     test('a done run clears the failure count', async () => {
