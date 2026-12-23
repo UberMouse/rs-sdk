@@ -97,7 +97,7 @@ export default defineRoute({
             // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
             until: v =>
                 (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
-            maxTicks: 10_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
+            maxTicks: 14_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
         },
         {
             name: 'guild-runes-teleport',

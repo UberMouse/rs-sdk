@@ -756,6 +756,12 @@ const baited = (v: PlanView) => v.level('Fishing') >= 20 || v.inv('Rope') > 0;
 const runner = (v: PlanView) => v.inv('Rope') > 0 || v.level('Agility') >= 99;
 const errand = (name: string): Leg => ({ name, plan: name, until: v => v.inv('Rope') > 0 });
 const bow = (re: RegExp): Leg => ({ name: 'bow', plan: 'bow', until: v => v.bank(re)! > 0 });
+const ropeOrEadgar = (v: PlanView) => v.inv('Rope') > 0 || v.questDone('eadgar');
+const owning = (n: number) => ({
+    view: { ...viewOf(world()), held: () => n, bank: () => 0 },
+    coins: true,
+    spares: true,
+});
 const errandTo = (until: Leg['until']): Leg => ({ name: 'errand', plan: 'errand', until });
 
 describe('waitsFor', () => {
@@ -859,6 +865,36 @@ describe('waitsFor', () => {
         const later: Leg = { name: 'later', plan: 'later', until: runner };
         expect(why(later, AGILITY)).toBeNull();
         expect(why({ ...later, trains: ['Agility'] }, AGILITY)).toBe('Agility levels');
+    });
+
+    test('an item only the until of an errand names is not what it brings, and one it cannot end without is', () => {
+        const fetch = errandTo(v => v.inv('Rope') > 0 || v.inv('Diary') > 0);
+        plans['errand'] = { until: v => v.inv('Rope') > 0 };
+        plans['wood'] = { needs: [{ item: 'Diary' }] };
+        expect(why(WOOD, fetch)).toBeNull();
+        expect(
+            why(
+                WOOD,
+                errandTo(v => v.inv('Rope') > 0 && v.inv('Diary') > 0),
+            ),
+        ).toBe('item Diary');
+        plans['wood'] = { needs: [{ item: 'Rope' }] };
+        expect(why(WOOD, fetch)).toBe('item Rope');
+        delete plans['errand'];
+        delete plans['wood'];
+    });
+
+    test('an errand that ends in other ways too has delivered what is owned', () => {
+        const fetch = errandTo(v => v.held('Rope') > 0 || v.level('Mining') >= 99);
+        text['wood'] = "'Rope'";
+        expect(waitsFor(WOOD, fetch, from, owning(0))).toBe('item Rope');
+        expect(waitsFor(WOOD, fetch, from, owning(1))).toBeNull();
+        delete text['wood'];
+    });
+
+    test('an errand waits for no quest that only says it is wanted no more', () => {
+        expect(why(errandTo(ropeOrEadgar), quest('troll'))).toBeNull();
+        expect(why(quest('eadgar'), quest('troll'))).toBe('quest troll');
     });
 
     test('what a leg does without, and one whose goods only save ticks, hold nothing back', () => {

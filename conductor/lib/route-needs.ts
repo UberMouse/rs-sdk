@@ -180,12 +180,12 @@ export function trained(leg: Leg, from: LegSources): string[] {
 }
 
 /**
- * Whether the leg's `until` can be met without that quest or skill, with plenty of all items, every other level at 99 and
- * every other quest done: then the name only says when an errand is wanted no more.
+ * Whether the leg's `until` can be met without that quest, skill or item, with plenty of all other items, every other level
+ * at 99 and every other quest done: then the name only says when an errand is wanted no more.
  */
-function metWithout(leg: Leg, what: string): boolean {
-    const plenty = () => PLENTY;
-    const other = (q: string) => titled(q) !== titled(what);
+function metWithout(leg: Leg, what: Name): boolean {
+    const plenty = (i: Name) => (matches(i, what) ? 0 : PLENTY);
+    const other = (q: string) => typeof what !== 'string' || titled(q) !== titled(what);
     const rich: Partial<PlanView> = {
         coins: PLENTY,
         x: 3222, // Lumbridge: not on an island, in a cave or in a fight
@@ -215,11 +215,20 @@ function doesQuest(leg: Leg, quest: string, from: LegSources): boolean {
     return !metWithout(leg, quest);
 }
 
+/** What the leg's `until` names, without the quests it is not there for. */
+function ownGoal(leg: Leg, from: LegSources): Facts {
+    const own = named([leg.until]);
+    for (const q of own.quests) if (!doesQuest(leg, q, from)) own.quests.delete(q);
+    return own;
+}
+
 /** Everything a leg is there for, or null when it cannot be said (it trains nothing, and its `until` has no quest or item). */
 function given(leg: Leg, from: LegSources): Facts | null {
     const trains = trained(leg, from);
-    const facts = { ...named([leg.until]), skills: new Set(trains) };
-    for (const q of facts.quests) if (!doesQuest(leg, q, from)) facts.quests.delete(q);
+    const facts = { ...ownGoal(leg, from), skills: new Set(trains) };
+    // an item only its `until` names, and that it can end without, is a sign of a later leg and nothing it brings
+    const goal = named([from.plan(leg).until]).items;
+    if (goal.length) facts.items = facts.items.filter(i => goal.some(g => matches(g, i)) || !metWithout(leg, i));
     if (!facts.quests.size && !facts.skills.size && !facts.items.length && !ALSO_GIVES[leg.name]) return null;
     for (const q of facts.quests) {
         const known = QUEST_FACTS[q];
@@ -295,7 +304,7 @@ interface Asked {
 
 /** What a leg needs, as far as its predicates, plans, text and quests say; a string when that cannot be said. */
 function asked(leg: Leg, from: LegSources): Asked | string {
-    const own = named([leg.until]);
+    const own = ownGoal(leg, from);
     const specs = ownSpecs(leg);
     const defs = specs.map(s => from.plan(s));
     const items: PlanNeed[] = defs.flatMap(d => [...(d.kit ?? []), ...(d.needs ?? []), ...(d.bankNeeds ?? [])]);
@@ -315,10 +324,12 @@ function asked(leg: Leg, from: LegSources): Asked | string {
     const gates = named([
         ...Object.values(leg.requires ?? {}),
         ...defs.flatMap(d => [...Object.values(d.requires ?? {}), ...d.phases.flatMap(p => [p.when, p.until])]),
-    ]).skills;
+    ]);
     const trains = trained(leg, from);
+    for (const q of needs.quests) if (!gates.quests.has(q) && !own.quests.has(q)) needs.quests.delete(q);
     for (const s of needs.skills)
-        if (!gates.has(s) && !trains.includes(s) && (!own.skills.has(s) || metWithout(leg, s))) needs.skills.delete(s);
+        if (!gates.skills.has(s) && !trains.includes(s) && (!own.skills.has(s) || metWithout(leg, s)))
+            needs.skills.delete(s);
     for (const q of own.quests) {
         const known = QUEST_FACTS[q];
         if (!known) return `what quest ${q} asks for is not known`;
@@ -342,7 +353,7 @@ const FIGHTS = new Set(['combat', 'ghasts', 'bone-route', 'goutweed', 'slayer-ma
  * is peaceful. A walk that only flees counts for what it eats, not for the levels it would fight with (`fleeing` false).
  */
 function risky(leg: Leg, from: LegSources, fleeing = true): boolean {
-    const own = named([leg.until]);
+    const own = ownGoal(leg, from);
     if (peaceful(own)) return false;
     if (own.skills.has('Slayer')) return true;
     if (own.quests.size > 0)
@@ -395,26 +406,29 @@ export interface Holdings {
 }
 
 /**
- * Whether `blocked` has no more of `item` to give, by its own `until`: with plenty of everything else that until is met
- * on what is owned of the item, and not on none of it.
+ * Whether `blocked` has no more of `item` to give, by its own `until`: that is met on what is owned of the item and not on
+ * none of it, with plenty of everything else, or with nothing else at all where it ends in other ways too.
  */
 function delivered(blocked: Leg, item: string, v: PlanView): boolean {
-    const met = (none: boolean) => {
+    const met = (none: boolean, rest: number) => {
         const count = (real: (spec: Name) => number) => (spec: Name) =>
-            matches(spec, item) ? (none ? 0 : real(spec)) : PLENTY;
-        const rich: PlanView = {
+            matches(spec, item) ? (none ? 0 : real(spec)) : rest;
+        const all = rest > 0;
+        const view: PlanView = {
             ...v,
             inv: count(s => v.inv(s)),
             held: count(s => v.held(s)),
             worn: count(s => v.worn(s)),
             bank: count(s => v.bank(s) ?? 0),
-            level: () => 99,
-            questDone: () => true,
+            level: () => (all ? 99 : 1),
+            quest: () => (all ? 'done' : 'none'),
+            questDone: () => all,
+            questStarted: () => all,
         };
-        return !!blocked.until(rich);
+        return !!blocked.until(view);
     };
     try {
-        return met(false) && !met(true);
+        return [PLENTY, 0].some(rest => met(false, rest) && !met(true, rest));
     } catch {
         return false;
     }

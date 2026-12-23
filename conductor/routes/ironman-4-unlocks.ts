@@ -18,6 +18,7 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
+import { staffOwned } from '@conductor/plans/lib/zaff';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
@@ -96,7 +97,7 @@ export default defineRoute({
             coins: v =>
                 v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
-            maxTicks: 10_000,
+            maxTicks: 14_000,
         },
         // Only when the opening left less than part 4 spends before its yews pay.
         {
@@ -251,7 +252,9 @@ export default defineRoute({
             name: 'zaff-fire',
             plan: 'zaff-fire',
             coins: STAFF_COINS,
-            until: v => owned(v, 'Staff of fire') > 0,
+            // met too once yew-alch, the last leg that needs the staff, has nothing left to do
+            until: v =>
+                staffOwned(v, 'Staff of fire') > 0 || (yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99),
             maxTicks: 3_000,
         },
         {
