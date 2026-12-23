@@ -5,6 +5,7 @@
 //   bun conductor/tools/rehearse.ts <plan> [--root <checkout>] [--quest <id>]
 //   bun conductor/tools/rehearse.ts <plan> --check [--root <checkout>]
 //   bun conductor/tools/rehearse.ts --route <route> --saves <dir> [--leg <name>] [--bank 'Item=n'] [--root <checkout>]
+//   bun conductor/tools/rehearse.ts --route <route> --saves <dir> --shelf empty [--without <item,item>] [--leg <name>]
 //
 // <plan> is a name in conductor/plans/ or a plan file, played from several made-up accounts (rehearse/starts.ts): its
 // needs, kit and withdrawals packed or banked, bare or geared. A restart fails when it ends otherwise than the plain
@@ -17,6 +18,12 @@
 //
 // --die      at each kill the bot also dies: it starts again in Lumbridge with what a death leaves (tools/lib/death.ts),
 //            and nothing it dropped. The bank is the start's plus what the plan has banked so far.
+// --shelf    plays the legs that buy at the shops' real stock, refill and prices, with the shelves others leave: "full", "empty"
+//            (for good) or "trickle" (one in 20 of what comes back is left), then none for every line, `:<item>` or
+//            `:<shopkeeper>/<item>`; may be given again, a later one above an earlier. Each leg goes through the real route
+//            runner, logged-out waits and new processes included; printed: how it ended, by which code, its ticks and
+//            waits. No restarts. The tool exits 1 when a leg is left unmet. Training is "as recorded" (--root).
+// --without  items the start is played without, by name: a save often holds what its leg would buy
 // --root     the checkout whose recorded runs say what no quest fact knows (a herb identified, a lever pulled)
 // --bank     more in the bank at the start of a leg, for a save older than the legs that would have supplied it
 //
@@ -27,7 +34,7 @@
 // 3. Only tasks the model plays (rehearse/game.ts `run`); a run that comes to another ends there, saying which.
 // 4. `--check` clean on the plan's recorded runs. With none recorded, read the "taken for granted" lines.
 // Nothing about a quest is written by hand: moves, spawns, map items, drops and what npcs say come from the game's
-// data. Not checked: that a click lands on the right one of two npcs or locs of one name, shop stock and prices, a
+// data. Not checked: that a click lands on the right one of two npcs or locs of one name, shop stock and prices without --shelf, a
 // conversation's exact pages, how long anything takes, and a plan's branches on a task's outcome code (`last.code`): no
 // modelled run ends with one, so a plan that needs one to go on looks stuck here.
 // A pass can be wrong where the model is generous: an npc asked again at a later stage takes the same answers ("says it
@@ -43,8 +50,10 @@ import { parseArgs } from 'node:util';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan, type PlanDef } from '../lib/plan';
-import type { Leg, RouteDef } from '../lib/route';
-import { fail } from '../lib/util';
+import type { Leg, LegSpec, RouteDef } from '../lib/route';
+import { loadRoutePlans } from '../lib/run-cli';
+import { errMessage, fail } from '../lib/util';
+import shop from '../tasks/shop';
 import { type Learned, NO_QUEST, NotModelled, type Shape } from '../rehearse/game';
 import { kindOf, questOf, restartCases } from '../rehearse/cases';
 import type { Opts } from '../rehearse/rehearse';
@@ -52,10 +61,12 @@ import { objNamed } from '../rehearse/data';
 import { learn } from '../rehearse/learned';
 import { recordedPhases, refuted, UNSEEN } from '../rehearse/recorded';
 import { legsWithSaves, planOfLeg } from '../rehearse/route';
+import { playAtShelves } from '../rehearse/shelf-route';
+import { shelfRule, Shelves } from '../rehearse/shelves';
 import { startsOf } from '../rehearse/starts';
 
 const USAGE =
-    "usage: bun conductor/tools/rehearse.ts <plan> [--check] [--die] [--root <checkout>] [--quest <id>]\n       bun conductor/tools/rehearse.ts --route <route> --saves <dir> [--leg <name>] [--bank 'Item=n'] [--die] [--root <checkout>]";
+    "usage: bun conductor/tools/rehearse.ts <plan> [--check] [--die] [--root <checkout>] [--quest <id>]\n       bun conductor/tools/rehearse.ts --route <route> --saves <dir> [--leg <name>] [--bank 'Item=n'] [--shelf <rule>] [--without <item,item>] [--die] [--root <checkout>]";
 
 async function planOf(name: string): Promise<PlanDef> {
     const file = name.endsWith('.ts') ? resolve(name) : join(REPO_ROOT, 'conductor/plans', `${name}.ts`);
@@ -109,6 +120,8 @@ const { values, positionals } = parseArgs({
         leg: { type: 'string' },
         bank: { type: 'string', default: '' },
         die: { type: 'boolean', default: false },
+        shelf: { type: 'string', multiple: true },
+        without: { type: 'string', default: '' },
     },
 });
 /** `--bank`: items by name that legs without a save of their own would have left there. */
@@ -166,6 +179,56 @@ async function learnedOf(plans: string[], facts: QuestFacts): Promise<Learned> {
 /** The quest a leg is for, if any. */
 const questOfLeg = (leg: Leg) => questOf({ name: leg.name, phases: [], until: leg.until });
 
+/** The legs of `found` that buy, each at the shelves of `--shelf`; how many are left unmet. */
+async function atShelves(route: RouteDef, found: { leg: Leg; start: Shape }[]): Promise<number> {
+    const gone = new Set(values.without.split(',').map(n => objNamed(n.trim())));
+    const kept = (items: Record<string, number> = {}) =>
+        Object.fromEntries(Object.entries(items).filter(([o]) => !gone.has(o)));
+    const rules = values.shelf!.map(text => {
+        try {
+            return shelfRule(text);
+        } catch (e) {
+            return fail(errMessage(e), 2);
+        }
+    });
+    const { plans } = await loadRoutePlans(route);
+    const buys = (s: LegSpec) =>
+        s.task?.name === shop.name || plans.get(s)?.def.phases.some(p => p.task.name === shop.name);
+    let unmet = 0;
+    for (const { leg, start } of found.filter(f => [f.leg, ...(f.leg.prep ?? [])].some(buys))) {
+        const names = [leg.plan ?? leg.name, ...(leg.prep ?? []).map(p => p.plan ?? p.name)];
+        const facts = questOfLeg(leg) ? factsOf(plans.get(leg)!.def, questOfLeg(leg)) : NO_QUEST;
+        const r = await playAtShelves({
+            route: { ...route, legs: [leg] },
+            start: {
+                ...start,
+                held: kept(start.held),
+                worn: start.worn?.filter(o => !gone.has(o)),
+                bank: { ...kept(start.bank), ...extra },
+            },
+            shelves: new Shelves(rules),
+            plan: spec => plans.get(spec)!.def,
+            source: spec => plans.get(spec)?.source,
+            facts: () => facts,
+            learned: () => learnedOf(names, facts),
+        });
+        const met = r.end.stop.kind === 'complete';
+        if (!met) unmet++;
+        const waited = Math.round(r.waits.reduce((n, w) => n + w.ms, 0) / 60_000);
+        console.log(
+            `== ${leg.name}, from ${start.name}: ${met ? 'goes on' : 'LEFT UNMET'} after ${r.processes} processes, ` +
+                `${r.waits.length} waits logged out (${waited} minutes)`,
+        );
+        for (const x of r.runs) {
+            const lacks = x.soldOut.map(l => `${l.short} ${l.item}`).join(', ');
+            console.log(
+                `    ${x.row}: ${x.status}${x.code ? ` ${x.code}` : ''}, ${x.ticks} ticks${lacks && `, sold out: ${lacks}`} - ${x.reason}`,
+            );
+        }
+    }
+    return unmet;
+}
+
 /** The legs of a route, each from the save taken before it; the cases that failed. */
 async function rehearseRoute(name: string, dir: string): Promise<number> {
     const { default: route } = (await import(join(REPO_ROOT, 'conductor/routes', `${name}.ts`))) as {
@@ -179,6 +242,7 @@ async function rehearseRoute(name: string, dir: string): Promise<number> {
     if (!found.length) fail(`no save before ${values.leg ?? 'any leg'} of ${name} in ${dir}`, 2);
     const without = route.legs.filter(l => !l.skip && !found.some(f => f.leg === l)).map(l => l.name);
     if (values.leg === undefined && without.length) console.log(`no save, not rehearsed: ${without.join(', ')}`);
+    if (values.shelf) return atShelves(route, found);
     for (const { leg, start } of found) {
         const quest = questOfLeg(leg);
         console.log(`== ${leg.name}, from ${start.name}`);
@@ -201,7 +265,7 @@ if (values.route !== undefined) {
     if (positionals.length || values.saves === undefined) fail(USAGE, 2);
     process.exit((await rehearseRoute(values.route, resolve(values.saves))) ? 1 : 0);
 }
-if (positionals.length !== 1) fail(USAGE, 2);
+if (positionals.length !== 1 || values.shelf) fail(USAGE, 2);
 const plan = await planOf(positionals[0]!);
 const facts = factsOf(plan, values.quest);
 if (values.check) process.exit((await check(plan, facts, resolve(values.root))) ? 1 : 0);

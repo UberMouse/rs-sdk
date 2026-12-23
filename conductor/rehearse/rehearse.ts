@@ -6,20 +6,23 @@ import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
 import type { Driver } from '../core/interpret';
 import type { Pathfinder } from '../actions/paths';
 import { ticks } from '../core/op';
-import type { PlanDef, Predicate } from '../lib/plan';
+import type { PlanDef, PlanResult, Predicate } from '../lib/plan';
 import { keptNames } from '../lib/plan/kit';
 import { KIT_SHOPS } from '../lib/plan/kit-shops';
+import type { RunPlanOptions } from '../lib/plan/run';
 import { runPlan } from '../lib/plan/runner';
 import { routeView } from '../lib/route';
 import type { TaskDef } from '../lib/task';
-import { objName, objNamed } from './data';
+import { type At, objName, objNamed } from './data';
 import type { Game } from './game';
 
-class GameDriver implements Driver {
-    private n = 1;
+export class GameDriver implements Driver {
     private seen: BotWorldState;
     private pending: Promise<BotWorldState> | null = null;
-    constructor(readonly game: Game) {
+    constructor(
+        readonly game: Game,
+        private n = 1,
+    ) {
         this.seen = game.state(this.n);
     }
     state = () => this.seen;
@@ -69,10 +72,33 @@ export const OPEN: Pathfinder = {
     canStep: () => true,
 };
 
+/** The shop task as it is, at the rehearsal's shelves: only the way to the shop is the model's. Selling is not played. */
+function atShelves(task: TaskDef, game: Game): TaskDef {
+    return {
+        ...task,
+        steps: [
+            {
+                name: 'modelled-walk',
+                when: ctx => ctx.memory !== game.walked,
+                *run(ctx) {
+                    const p = ctx.params as { npc: string; at?: At; buy: { item: string }[] };
+                    game.walked = ctx.memory;
+                    game.wants = p.buy.map(b => b.item);
+                    const why = game.toShop(p);
+                    yield* ticks(1);
+                    if (why) return { fail: why };
+                },
+            },
+            ...task.steps,
+        ],
+    };
+}
+
 /** `task` with its insides replaced by the model's. */
 function modelled(phase: string, task: TaskDef, game: Game): TaskDef {
     const { guards: _g, guardsFor: _f, onEnd: _o, diagnostics: _d, memory: _m, ...kept } = task;
     if (task.name === 'stop') return task;
+    if (task.name === 'shop' && game.shelves) return atShelves(task, game);
     const { rng } = game;
     return {
         ...kept,
@@ -139,12 +165,81 @@ function buyKit(game: Game, kit: readonly { item: string; optional: boolean }[])
         const banked = [...game.bank].flatMap(([o, n]) => (n > 0 ? [o] : []));
         if (k.optional || [...game.held.keys(), ...game.worn, ...banked].some(o => is.test(objName(o)))) continue;
         const shop = KIT_SHOPS.find(s => is.test(s.item));
-        if (shop && (game.held.get('coins') ?? 0) + (game.bank.get('coins') ?? 0) >= shop.price)
-            game.bank.set(objNamed(shop.item)!, 1);
+        if (!shop || (game.held.get('coins') ?? 0) + (game.bank.get('coins') ?? 0) < shop.price) continue;
+        if (!game.shelves) game.bank.set(objNamed(shop.item)!, 1);
+        // the runner's own run of the shop task: it waits its 200 ticks at the counter
+        else if (!game.toShop(shop)) game.buyOne(shop.npc, shop.item, shop.price, KIT_PATIENCE);
     }
 }
 
 const MAX_TICKS = 20_000;
+/** What the shop task waits at a counter where a plan does not say (tasks/shop.ts PATIENCE_TICKS). */
+const KIT_PATIENCE = 200;
+
+/** Plays a plan once through the real runner, its tasks the model's; the text of why its kit could not be had, where that ends it. */
+export async function playPlan(
+    plan: PlanDef,
+    driver: GameDriver,
+    {
+        ended = () => {},
+        ...given
+    }: Partial<Omit<RunPlanOptions, 'sinks' | 'newPhaseRun' | 'state' | 'nextTick'>> & {
+        ended?(row: PhaseRow): void;
+    } = {},
+): Promise<PlanResult | string> {
+    const { game } = driver;
+    const def: PlanDef = {
+        ...plan,
+        phases: plan.phases.map(f => ({ ...f, task: modelled(f.name, f.task as TaskDef, game) })),
+    };
+    const kit = (def.kit ?? []).map(k => ({
+        item: pattern(k.item).source,
+        count: k.count ?? 1,
+        optional: k.optional === true,
+    }));
+    // The runner's own kit run is the real bank task, which needs a real bank screen.
+    const { inventory, equipment } = driver.state();
+    const held = [...inventory, ...equipment];
+    const short = kit.some(k => {
+        const is = new RegExp(k.item, 'i');
+        return held.filter(i => is.test(i.name)).reduce((n, i) => n + i.count, 0) < k.count;
+    });
+    if (short) buyKit(game, kit);
+    const why = short && game.run('bank', { kit, keep: keptNames(def) });
+    game.shows = null;
+    driver.publish();
+    if (why) return `plan kit: ${why}`;
+    const nothing = { print: () => {}, screenshot: async () => null };
+    return runPlan(def, {
+        botName: 'rehearsal',
+        runId: 'run',
+        logFile: 'rehearsal.ndjson',
+        stops: [{ kind: 'ticks', ticks: MAX_TICKS }],
+        pathfinder: OPEN,
+        ...given,
+        sinks: {
+            ...nothing,
+            event: e => {
+                if (e.type !== 'phase-end') return;
+                ended({
+                    phase: String(e.phase),
+                    status: String(e.status),
+                    reason: String(e.reason),
+                    stage: game.stage,
+                    holds: [...game.held].map(([o, n]) => (n > 1 ? `${n} ${o}` : o)).join(', '),
+                });
+            },
+        },
+        state: driver.state,
+        nextTick: () => driver.nextTick(),
+        newPhaseRun: () => ({
+            driver,
+            sinks: { ...nothing, event: () => {} },
+            runId: 'phase',
+            logFile: 'rehearsal.ndjson',
+        }),
+    });
+}
 
 /**
  * Runs the plan until it ends by itself, killed and started afresh once if `restartAfter` says so.
@@ -157,12 +252,8 @@ export async function rehearse(
 ): Promise<Rehearsal> {
     const phases: PhaseRow[] = [];
     const driver = new GameDriver(game);
-    const model = (p: PlanDef): PlanDef => ({
-        ...p,
-        phases: p.phases.map(f => ({ ...f, task: modelled(f.name, f.task as TaskDef, game) })),
-    });
-    const quest = { def: model(plan), until: undefined };
-    const before = preps.map(p => ({ def: model(p.plan), until: p.until }));
+    const quest = { def: plan, until: undefined };
+    const before = preps.map(p => ({ def: p.plan, until: p.until }));
     const ended = (status: string, reason: string): Rehearsal => ({ status, reason, phases, met: met() });
     const banked = () => new Map([...game.bank].map(([o, n]) => [objName(o), n]));
     const now = () => routeView(driver.state(), banked());
@@ -173,56 +264,15 @@ export async function rehearse(
         // As a route does: a leg whose goal holds is not begun again.
         if (!first && goal?.(view)) return ended('done', 'the goal holds');
         const { def, until } = before.find(p => !p.until(view)) ?? quest;
-        const kit = (def.kit ?? []).map(k => ({
-            item: pattern(k.item).source,
-            count: k.count ?? 1,
-            optional: k.optional === true,
-        }));
-        // The runner's own kit run is the real bank task, which needs a real bank screen.
-        const { inventory, equipment } = driver.state();
-        const held = [...inventory, ...equipment];
-        const short = kit.some(k => {
-            const is = new RegExp(k.item, 'i');
-            return held.filter(i => is.test(i.name)).reduce((n, i) => n + i.count, 0) < k.count;
-        });
-        if (short) buyKit(game, kit);
-        const why = short && game.run('bank', { kit, keep: keptNames(def) });
-        game.shows = null;
-        driver.publish();
-        if (why) return ended('failed', `${until ? `prep ${def.name}: ` : ''}plan kit: ${why}`);
         const cutting: PlanDef = { ...def, until: v => cut || (def.until?.(v) ?? false) };
-        const result = await runPlan(cutting, {
-            botName: 'rehearsal',
-            runId: 'run',
-            logFile: 'rehearsal.ndjson',
-            sinks: {
-                event: e => {
-                    if (e.type === 'phase-end' && phases.length + 1 === restartAfter) cut = true;
-                    if (e.type === 'phase-end')
-                        phases.push({
-                            phase: String(e.phase),
-                            status: String(e.status),
-                            reason: String(e.reason),
-                            stage: game.stage,
-                            holds: [...game.held].map(([o, n]) => (n > 1 ? `${n} ${o}` : o)).join(', '),
-                        });
-                },
-                print: () => {},
-                screenshot: async () => null,
-            },
-            stops: [{ kind: 'ticks', ticks: MAX_TICKS }],
-            pathfinder: OPEN,
-            state: driver.state,
+        const result = await playPlan(cutting, driver, {
             // a route hands each leg the bank as it knows it
             ...(goal && { bank: banked() }),
-            nextTick: () => driver.nextTick(),
-            newPhaseRun: () => ({
-                driver,
-                sinks: { event: () => {}, print: () => {}, screenshot: async () => null },
-                runId: 'phase',
-                logFile: 'rehearsal.ndjson',
-            }),
+            ended: row => {
+                if (phases.push(row) === restartAfter) cut = true;
+            },
         });
+        if (typeof result === 'string') return ended('failed', `${until ? `prep ${def.name}: ` : ''}${result}`);
         if (cut) {
             cut = false;
             if (die) game.killed();

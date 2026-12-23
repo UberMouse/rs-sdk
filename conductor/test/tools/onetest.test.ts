@@ -1,5 +1,6 @@
 // The queue of the machine's heavy commands (tools/onetest.sh, tools/lib/one-test.ts), on locks of its own.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +47,14 @@ async function holder() {
     return { run, go: () => writeFileSync(join(dir, 'go'), '') };
 }
 
+// the user's systemd is found by XDG_RUNTIME_DIR, so the queue's folder is named by itself
+const scoped = (more: Record<string, string> = {}) => ({
+    XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? '',
+    RS_ONETEST_DIR: join(dir, 'rs-onetest'),
+    ...more,
+});
+const works = Bun.spawnSync(['bash', '-c', 'systemd-run --user --scope -q -p MemoryMax=1G true']).exitCode === 0;
+
 describe('onetest.sh', () => {
     test('without kx-build-slot it runs the command, and gives its exit code', async () => {
         const run = queue('t', 'echo ran; exit 3');
@@ -54,10 +63,54 @@ describe('onetest.sh', () => {
         expect(tickets()).toEqual([]);
     });
 
+    test('without systemd it runs the command without a limit, and says so', async () => {
+        const run = queue('t', 'cat /proc/self/oom_score_adj; exit 3');
+        expect(await new Response(run.stderr).text()).toContain('no memory limit');
+        expect(Number(await new Response(run.stdout).text())).toBeGreaterThanOrEqual(800);
+        expect(await run.exited).toBe(3);
+        expect(await new Response(queue('t', '', { ONETEST_MEMORY: 'none' }).stderr).text()).toBe('');
+    });
+
+    test.skipIf(!works)(
+        'over the limit the biggest process is killed, and the one that started it goes on',
+        async () => {
+            const eat = `${process.execPath} -e 'const a = []; for (;;) a.push(new Uint8Array(1e7).fill(1))'`;
+            const run = queue('t', `${eat}; echo "child $?"; exit 5`, scoped({ ONETEST_MEMORY: '300M' }));
+            expect(await new Response(run.stdout).text()).toBe('child 137\n');
+            expect(await run.exited).toBe(5);
+        },
+    );
+
+    test.skipIf(!works)(
+        'with the limit, arguments, exit codes and signals come through as without',
+        async () => {
+            const run = start([SCRIPT, 't', 'bash', '-c', 'echo "$1"; exit 3', 'x', '$HOME %h'], scoped());
+            expect(await new Response(run.stderr).text()).toBe('');
+            expect(await new Response(run.stdout).text()).toBe('$HOME %h\n');
+            expect(await run.exited).toBe(3);
+            expect(await queue('t', 'kill -TERM $$', scoped()).exited).toBe(143);
+            expect(await start([SCRIPT, 't', 'no-such-command'], scoped()).exited).toBe(127);
+            // a signal to the group, as inTurn sends it
+            const group = spawn(SCRIPT, ['t', 'bash', '-c', `echo on >>${dir}/log; sleep 3; echo late >>${dir}/log`], {
+                env: env(scoped()),
+                detached: true,
+                stdio: 'ignore',
+            });
+            const ended = new Promise<number | null>(done => group.on('exit', done));
+            await until('it runs', () => log().includes('on'));
+            process.kill(-group.pid!, 'SIGTERM');
+            expect(await ended).toBe(143);
+            await Bun.sleep(3_200);
+            expect(log()).toEqual(['on']);
+        },
+        20_000,
+    );
+
     test('inside the queue or a build slot it runs at once, the queue held or not', async () => {
         const held = await holder();
+        // the command is told that it has its turn, or a check.ts in a build slot would queue itself for ever
         for (const inside of ['RS_ONETEST_HELD', 'KX_BUILD_SLOT_HELD'])
-            expect(await queue('inner', 'exit 4', { [inside]: '1' }).exited).toBe(4);
+            expect(await queue('inner', 'exit $((RS_ONETEST_HELD + 3))', { [inside]: '1' }).exited).toBe(4);
         held.go();
         expect(await held.run.exited).toBe(0);
     });

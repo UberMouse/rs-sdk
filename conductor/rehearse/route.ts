@@ -8,7 +8,7 @@ import { phase, type PlanDef } from '../lib/plan';
 import { QUESTS, type QuestProgress } from '../lib/quests';
 import { effectivePlan, type Leg, type LegSpec, type RouteDef } from '../lib/route';
 import { beforeLabel, savesLabelled } from '../tools/lib/leg-saves';
-import { decodeSave, type SaveItem } from '../tools/lib/saves';
+import { decodeSave, type SaveItem, saveProgress } from '../tools/lib/saves';
 import type { Shape } from './game';
 
 /** Varp ids by name (server/content/pack/varp.pack). */
@@ -33,7 +33,8 @@ const bag = (items: readonly SaveItem[]): Record<string, number> => {
 
 /** A save as an account to start from. A quest whose progress is in no plain varp is taken as not started. */
 export function shapeOfSave(file: string, name: string): Shape {
-    const s = decodeSave(readFileSync(file));
+    const bytes = readFileSync(file);
+    const s = decodeSave(bytes);
     const ids = varpIds();
     const progress = (id: string): QuestProgress => {
         const { varp, complete } = QUESTS[id]!;
@@ -44,6 +45,7 @@ export function shapeOfSave(file: string, name: string): Shape {
         name,
         at: s.position,
         levels: Object.fromEntries(Object.keys(s.current).map(k => [k, s.levels[k] ?? 1])),
+        xp: saveProgress(bytes).xp,
         current: s.current,
         hp: s.current.Hitpoints,
         held: bag(s.inventory),
