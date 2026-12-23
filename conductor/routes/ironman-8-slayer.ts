@@ -15,7 +15,8 @@ import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
 import { bankInView } from '@conductor/actions/bank';
-import { HARD } from '@conductor/lib/slayer/spots';
+import { GEM_ITEM, TELEPORT_RUNES } from '@conductor/lib/slayer/rules';
+import { HARD, SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -54,6 +55,12 @@ const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) &&
 const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
+
+/**
+ * What a food trip in the middle of the block banks and the plan would buy again (the gear) or fetch from Zanaris (the gem that
+ * names the task): its restock never withdraws them.
+ */
+const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.item), GEM_ITEM];
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
@@ -161,9 +168,18 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: [],
-                        kit: [{ item: SLAYER_WEAPON }, ...ARMOUR.map(item => ({ item, optional: true }))],
+                        // The plan's restock may be a teleport away.
+                        withdraw: TELEPORT_RUNES.map(({ item, count }) => ({ item, count, upTo: true })),
+                        kit: [
+                            { item: SLAYER_WEAPON },
+                            ...ARMOUR.map(item => ({ item, optional: true })),
+                            ...SLAYER_KIT.map(a => ({ item: `^${a}$`, optional: true })),
+                        ],
                     },
-                    until: v => v.held(SLAYER_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
+                    until: v =>
+                        v.held(SLAYER_WEAPON) > 0 &&
+                        ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0) &&
+                        SLAYER_KIT.every(a => v.held(a) > 0 || (v.bank(a) ?? 0) === 0),
                     maxTicks: 3_000,
                 },
                 // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the

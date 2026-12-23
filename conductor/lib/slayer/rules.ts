@@ -188,6 +188,14 @@ const tollShort = (s: SlayerSpot, v: PlanView) =>
 export const FIGHT_MAX_FAILS = 8;
 export const SPARSE_MAX_FAILS = 60;
 
+/** The Slayer gear a spot's fight wears or takes, the bow of a shot spot included. */
+const gearOf = (s: SlayerSpot) => [...(s.gear ?? []), ...(s.shoot ? [BOW_GEAR] : [])];
+/** The spot's two-handed weapon is still in a full pack, and a weapon and a shield are worn: the swap frees one slot and needs two. */
+const shieldInWay = (s: SlayerSpot, v: PlanView) =>
+    v.free === 0 &&
+    gearOf(s).some(g => g.twoHanded && v.inv(g.item) > 0) &&
+    [WORN_SLOTS.weapon, WORN_SLOTS.shield].every(slot => v.state.equipment.some(i => i.slot === slot));
+
 export const GEM_ITEM = 'Enchanted gem';
 /** Every master's shop sells the gem at its default cost (1 gp, wiki/shops/slayer-equipment.md); this is a margin over it. */
 export const GEM_MAX_PRICE = 25;
@@ -383,11 +391,23 @@ export const KEEP = [
     ...POTION_ITEMS,
     ...ANTIDOTE_ITEMS,
 ];
-/** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held. */
-const keepNow = (v: PlanView): string[] => [
-    ...(v.inv(DUSTY_KEY) > 0 ? KEEP.filter(i => i !== JAIL_KEY) : KEEP),
-    ...extrasWanted(v),
-];
+/** Weapons kept whatever else is held: the Slayer gear, the staff and the axes for the vines. */
+const TOOL_WEAPONS = new Set([DRAMEN_STAFF, BOW_GEAR.item, ...SLAYER_GEAR.map(g => g.item), ...tiers(AXE)]);
+/**
+ * The weapons that are loot: any but the two the bot has a use for, the one `regear` puts back and the best of Attack 60 the
+ * route asks for, wieldable yet or not. None while it holds no weapon of its own that it can wield.
+ */
+const lootedWeapons = (v: PlanView): string[] => {
+    const own = toWield(OWN_WEAPON, v);
+    if (own === undefined) return [];
+    const asked = tiers(SLAYER_WEAPON).find(w => v.held(w) > 0);
+    return tiers({ best: 'weapon' }).filter(w => w !== own && w !== asked && !TOOL_WEAPONS.has(w));
+};
+/** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held, and looted weapons are banked. */
+const keepNow = (v: PlanView): string[] => {
+    const done = new Set([...(v.inv(DUSTY_KEY) > 0 ? [JAIL_KEY] : []), ...lootedWeapons(v)]);
+    return [...KEEP.filter(i => !done.has(i)), ...extrasWanted(v)];
+};
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
 const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
@@ -1190,7 +1210,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const regear = (v: PlanView): string[] => {
         const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
         const slayerGear = [...SLAYER_GEAR, BOW_GEAR, ...staff];
-        const gearOf = (s: SlayerSpot) => [...(s.gear ?? []), ...(s.shoot ? [BOW_GEAR] : [])];
         const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
         const task = spotOf(v);
         const needed = task ? gearOf(task) : [];
@@ -1277,6 +1296,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         wantsIsland,
         outside,
         recovering,
+        shieldInWay,
         fledOnce,
         mustFlee,
         finishable,

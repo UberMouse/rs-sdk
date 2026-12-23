@@ -273,6 +273,9 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
+/** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
+const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
+
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
@@ -1051,6 +1054,25 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             onFail: 'continue',
             counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
+        // A two-handed weapon wielded over a one-handed one and a shield needs a slot for the shield: refused with a full pack.
+        phase(
+            items,
+            (v: PlanView) => ({ drop: [{ item: `^${ROOM_FOR_SHIELD.find(i => v.inv(i) > 0)}$`, count: 1 }] }),
+            {
+                name: 'shield-room',
+                when: v => {
+                    const s = r.spotOf(v);
+                    return (
+                        s !== undefined &&
+                        fightHere(s, v) &&
+                        r.shieldInWay(s, v) &&
+                        ROOM_FOR_SHIELD.some(i => v.inv(i) > 0)
+                    );
+                },
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         phase(combat, fightParams, {
             name: 'fight',
             // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.

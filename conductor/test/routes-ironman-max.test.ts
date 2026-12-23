@@ -514,6 +514,17 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
 });
 
+test('after a food trip in the middle of the block the spear and the gem come back with the weapon', () => {
+    const fetch = legNamed('slayer-99').prep!.find(p => p.name === 'fetch-weapon')!;
+    const armed = at(afterPart5(), 'Slayer', 94).inv('Dragon dagger', 1, { id: 1215 });
+    expect(fetch.until(view(armed, { 'Leaf-bladed spear': 1 }))).toBe(false);
+    expect(fetch.until(view(armed, { 'Enchanted gem': 1 }))).toBe(false);
+    expect(fetch.until(view(armed.inv('Leaf-bladed spear', 1, { id: 4158 }), { 'Leaf-bladed spear': 0 }))).toBe(true);
+    const kit = (fetch.params as { kit: { item: string; optional?: boolean }[] }).kit;
+    for (const item of ['Leaf-bladed spear', 'Mirror shield', 'Enchanted gem'])
+        expect(kit).toContainEqual({ item: `^${item}$`, optional: true });
+});
+
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
     const prep = legNamed('death-plateau').prep![0]!;
     const rich = afterPart5().inv('Coins', 57_000, { id: 995 });

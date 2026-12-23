@@ -194,12 +194,15 @@ function view(o: Opts = {}): PlanView {
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
-        level: (skill: string) =>
-            skill === 'Slayer'
-                ? (o.slayer ?? 80)
-                : skill === 'Prayer'
-                  ? (o.prayer?.level ?? 80)
-                  : ((o.levels as Record<string, number> | undefined)?.[skill] ?? 80),
+        // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
+        level: (skill: string) => {
+            const levels: Record<string, number | undefined> = {
+                ...o.levels,
+                Slayer: o.slayer,
+                Prayer: o.prayer?.level,
+            };
+            return Object.entries(levels).find(([k]) => k.toLowerCase() === skill.toLowerCase())?.[1] ?? 80;
+        },
         last: o.last ? { ...o.last, reason: 'x' } : null,
         lastDone: (...names: string[]) =>
             o.last?.status === 'done' && (names.length === 0 || names.includes(o.last.phase)),
@@ -879,6 +882,127 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
             equip: ['^Rune scimitar$', '^Rune kiteshield$'],
         });
     });
+});
+
+/** A pack of `n` entries: these, then looted swords. */
+const fill = (n: number, ...pack: (string | [string, number])[]) => [
+    ...pack,
+    ...Array<string>(n - pack.length).fill('Rune longsword'),
+];
+
+describe('a two-handed weapon needs a slot for the shield it takes off', () => {
+    const last = { phase: 'restock', status: 'done' as const };
+    // As c6fresh1 stood at the cave: Dramen staff and Mirror shield worn, no slot free (28 pack entries).
+    const worn = ['Dramen staff', 'Mirror shield'];
+    const cave = {
+        task: 'Kurask',
+        combat: 124,
+        slayer: 94,
+        fish: 10,
+        at: [2797, 3611] as [number, number],
+        worn,
+        last,
+    };
+    const levels = { Attack: 99, Strength: 99, Defence: 99, Ranged: 99 };
+    const zoo = {
+        task: 'Monkeys',
+        kills: 40,
+        combat: 126,
+        levels,
+        at: [2598, 3280] as [number, number],
+        fish: 6,
+        worn,
+        last,
+    };
+    for (const [what, at, weapon] of [
+        ['spear', cave, ['Leaf-bladed spear']],
+        ['bow', zoo, ['Magic shortbow', ['Iron arrow', 200]]],
+    ] as [string, Opts, (string | [string, number])[]][]) {
+        const room = (o: Opts) => chosen(chaeldar, view({ ...at, ...o }));
+        const given = (...pack: string[]) => {
+            const v = view({ ...at, pack: fill(28, ...weapon, ...pack) });
+            expect(chosen(chaeldar, v)).toBe('shield-room');
+            return paramsOf(chaeldar, v);
+        };
+        test(`${what}: a full pack gives up ashes, else a vial, a kebab, a fish`, () => {
+            expect(given('Kebab', 'Vial', 'Ashes')).toEqual({ drop: [{ item: '^Ashes$', count: 1 }] });
+            expect(given('Vial', 'Kebab')).toEqual({ drop: [{ item: '^Vial$', count: 1 }] });
+            expect(given('Kebab', 'Trout')).toEqual({ drop: [{ item: '^Kebab$', count: 1 }] });
+            expect(given()).toEqual({ drop: [{ item: '^Lobster$', count: 1 }] });
+        });
+        test(`${what}: nothing with a slot free, no shield on, or the weapon on`, () => {
+            expect(room({ pack: fill(27, ...weapon, 'Vial') })).toStartWith('fight');
+            expect(room({ pack: fill(28, ...weapon, 'Vial'), worn: ['Dramen staff'] })).toStartWith('fight');
+            expect(room({ pack: fill(28, ...weapon.slice(1), 'Vial'), worn: [weapon[0] as string] })).toStartWith(
+                'fight',
+            );
+        });
+    }
+});
+
+/** What Chaeldar's restock keeps in the pack. */
+const deposit = (v: PlanView) =>
+    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { depositAllExcept: string[] })(v).depositAllExcept;
+
+describe('a restock banks looted weapons, never the kit', () => {
+    const at = {
+        task: 'Kurask',
+        combat: 124,
+        slayer: 94,
+        levels: { Attack: 99, Strength: 99 },
+        at: [2945, 3368] as [number, number],
+    };
+    const kept = (worn: string[], pack: string[]) => deposit(view({ ...at, worn, pack }));
+    test('the Dragon weapon stays in the pack while the staff or the spear is wielded', () => {
+        for (const weapon of ['Dragon dagger', 'Dragon dagger(p)', 'Dragon longsword'])
+            for (const wielded of ['Dramen staff', 'Leaf-bladed spear', 'Magic shortbow']) {
+                const keep = kept([wielded], [weapon, 'Rune longsword', 'Rune longsword']);
+                expect(keep).toContain(weapon);
+                expect(keep).not.toContain('Rune longsword');
+                expect(keep).toContain('Leaf-bladed spear');
+                expect(keep).toContain('Dramen staff');
+            }
+    });
+    test('with the Dragon weapon worn the loot is banked; without one the best metal is the kit', () => {
+        expect(kept(['Dragon dagger'], ['Rune longsword'])).not.toContain('Rune longsword');
+        expect(kept(['Dragon dagger'], ['Iron dagger'])).not.toContain('Iron dagger');
+        const keep = kept(['Dramen staff'], ['Rune longsword', 'Mithril longsword']);
+        expect(keep).toContain('Rune longsword');
+        expect(keep).not.toContain('Mithril longsword');
+        // a looted scimitar beats the dagger, which the route still asks for (Attack 60)
+        const both = kept(['Dramen staff'], ['Rune scimitar', 'Dragon dagger', 'Rune longsword']);
+        expect(both).toEqual(expect.arrayContaining(['Rune scimitar', 'Dragon dagger', 'Rune axe']));
+        expect(both).not.toContain('Rune longsword');
+        // shields and helms are not judged
+        expect(kept(['Dragon dagger'], ['Rune kiteshield'])).toContain('Rune kiteshield');
+    });
+    test('a Dragon weapon the bot cannot wield does not make its own weapon loot', () => {
+        const v = view({
+            ...at,
+            levels: { Attack: 40 },
+            worn: ['Dramen staff'],
+            pack: ['Dragon longsword', 'Rune longsword'],
+        });
+        expect(deposit(v)).toEqual(expect.arrayContaining(['Dragon longsword', 'Rune longsword']));
+    });
+});
+
+test('after a food trip banked the pack and the kit came back, a Kurask task restocks and goes on', () => {
+    const v = view({
+        task: 'Kurask',
+        kills: 85,
+        combat: 124,
+        slayer: 94,
+        fish: 0,
+        at: [3269, 3167],
+        worn: ['Dramen staff', 'Mirror shield'],
+        pack: ['Dragon dagger', 'Leaf-bladed spear'],
+        levels: { Attack: 99 },
+        bankItems: { Kebab: 130, Trout: 4, 'Law rune': 57, Coins: 50_000 },
+    });
+    expect(chosen(chaeldar, v)).toBe('restock');
+    // Camelot's bank, beside the cave by its teleport: the runes for it come out with the weapon (ironman-8-slayer.ts)
+    expect(paramsOf(chaeldar, v)).toMatchObject({ area: { x: 2727, z: 3493 } });
 });
 
 test('a fight eats for loot down to the fish it starts with, not under, and drops empty vials first', () => {
