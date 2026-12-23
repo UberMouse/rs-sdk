@@ -1,11 +1,10 @@
 // The ranged-dragons phase choice: the best bow and arrows held, the bank before Lowe's, no walk back with nothing to shoot.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { countItems, exactName, heldCount } from '../../lib/items';
+import { type ItemSpec, pattern } from '../../lib/intents';
+import { countItems, heldCount } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/ranged-dragons';
-
-const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
 
 interface Held {
     items?: Record<string, number>;
@@ -28,11 +27,13 @@ const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last, u
             optionsWithIndex: /bow$/i.test(name) && !unstrung ? [{ text: 'Wield', opIndex: 2 }] : [],
         })),
     };
+    const able = { level: () => ranged, questDone: () => true };
     return {
+        ...able,
         state,
-        inv: (item: string | RegExp) => countItems(state as unknown as BotWorldState, match(item)),
-        held: (item: string | RegExp) => heldCount(state as unknown as BotWorldState, match(item)),
-        level: () => ranged,
+        inv: (item: ItemSpec) => countItems(state as unknown as BotWorldState, pattern(item, able)),
+        held: (item: ItemSpec) => heldCount(state as unknown as BotWorldState, pattern(item, able)),
+        bank: () => 0,
         runs: (name: string) => runs[name] ?? 0,
         free,
         last: last ? { phase: last, status: 'done', reason: '' } : null,
@@ -41,33 +42,43 @@ const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last, u
 const phaseNames = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
 const FOOD = { Swordfish: 12, 'Dusty key': 1 };
 
+/** The bow and the arrows the fight that applies is given. */
+const shoots = (v: PlanView) => {
+    expect(phaseNames(v)).toEqual(['fight']);
+    const { params } = plan.phases.find(p => p.name === 'fight')!;
+    const { weapon, ammo, loot } = (params as (v: PlanView) => { weapon: string; ammo: string; loot: string[] })(v);
+    expect(loot).toEqual([ammo]);
+    return [weapon, ammo];
+};
+
 describe('ranged-dragons: what applies', () => {
     test('the best bow with the best arrows is what fights', () => {
+        const items = { ...FOOD, 'Magic shortbow': 1, 'Willow shortbow': 1, 'Iron arrow': 300 };
+        expect(shoots(view({ items }))).toEqual(['Magic shortbow', 'Iron arrow']);
         expect(
-            phaseNames(view({ items: { ...FOOD, 'Magic shortbow': 1, 'Willow shortbow': 1, 'Iron arrow': 300 } })),
-        ).toEqual(['fight-magic-iron']);
-        expect(
-            phaseNames(view({ items: { ...FOOD, 'Willow shortbow': 1, 'Steel arrow': 100, 'Iron arrow': 300 } })),
-        ).toEqual(['fight-willow-steel']);
-        expect(phaseNames(view({ items: { ...FOOD, 'Oak shortbow': 1, 'Iron arrow': 300 } }))).toEqual([
-            'fight-oak-iron',
-        ]);
+            shoots(view({ items: { ...FOOD, 'Willow shortbow': 1, 'Steel arrow': 100, 'Iron arrow': 300 } })),
+        ).toEqual(['Willow shortbow', 'Steel arrow']);
+        // a Shortbow shoots nothing over Iron, whatever else is held
+        const plain = { ...FOOD, Shortbow: 1, 'Iron arrow': 300 };
+        expect(shoots(view({ items: { ...plain, 'Steel arrow': 100 } }))).toEqual(['Shortbow', 'Iron arrow']);
+        expect(phaseNames(view({ items: { ...FOOD, Shortbow: 1, 'Steel arrow': 100 } }))).toEqual(['leave']);
     });
 
     test("an unstrung bow (the strung one's name, no Wield option) is not a bow held", () => {
         const items = { ...FOOD, 'Magic shortbow': 1, 'Iron arrow': 300 };
-        expect(phaseNames(view({ items, unstrung: true }))).not.toContain('fight-magic-iron');
-        expect(phaseNames(view({ items }))).toContain('fight-magic-iron');
+        expect(phaseNames(view({ items, unstrung: true }))).not.toContain('fight');
+        expect(phaseNames(view({ items }))).toContain('fight');
     });
 
     test('a bow the Ranged level cannot wield is not named, the next one is', () => {
         const items = { ...FOOD, 'Magic shortbow': 1, 'Willow shortbow': 1, 'Iron arrow': 300 };
-        expect(phaseNames(view({ items, ranged: 49 }))).toEqual(['fight-willow-iron']);
+        expect(shoots(view({ items, ranged: 49 }))).toEqual(['Willow shortbow', 'Iron arrow']);
     });
 
-    test('no fight flicks a prayer: the loop has no recharge', () => {
-        for (const p of plan.phases.filter(ph => ph.name.startsWith('fight-')))
-            expect(p.params).not.toHaveProperty('flick');
+    test('the fight flicks no prayer: the loop has no recharge', () => {
+        const { params } = plan.phases.find(p => p.name === 'fight')!;
+        const v = view({ items: { ...FOOD, 'Magic shortbow': 1, 'Iron arrow': 300 } });
+        expect((params as (v: PlanView) => object)(v)).not.toHaveProperty('flick');
     });
 
     test('with no arrows left underground the bot leaves, and nothing fights', () => {
@@ -104,10 +115,8 @@ describe('ranged-dragons: what applies', () => {
 
     test('a later restock applies after a fight, and none repeats back to back with nothing fetched', () => {
         const top = { z: 3370, items: { ...FOOD, 'Willow shortbow': 1 } };
-        expect(phaseNames(view({ ...top, runs: { restock: 4, 'fight-willow-iron': 4 }, last: 'leave' }))).toContain(
-            'restock',
-        );
-        expect(phaseNames(view({ ...top, runs: { restock: 4 }, last: 'fight-willow-iron' }))).toContain('restock');
+        expect(phaseNames(view({ ...top, runs: { restock: 4, fight: 4 }, last: 'leave' }))).toContain('restock');
+        expect(phaseNames(view({ ...top, runs: { restock: 4 }, last: 'fight' }))).toContain('restock');
         expect(phaseNames(view({ ...top, runs: { restock: 4 }, last: 'restock' }))).not.toContain('restock');
         expect(phaseNames(view({ ...top, runs: { restock: 4, lowes: 1 }, last: 'lowes' }))).not.toContain('restock');
     });
