@@ -69,14 +69,14 @@ of the world` and `stopped`. Never kill the client or the route alone to stop.
 
 Played on our own server behind the relay, in the middle of a Slayer fight. Ticks are from the cut to the next XP drop.
 
-| What                                      | What happens                                                                                               | Ticks                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Line dead for 5 s                         | client and route start again by themselves                                                                 | 22                                                      |
-| Line dead for 90 s                        | the same, 13 s after the line is back                                                                      | 258, of them 225 the cut                                |
-| Client killed                             | the same                                                                                                   | 37                                                      |
-| Gateway restarted                         | the route ends `failed`, starts again in 5 s; 30 s after several ends with no leg done between             | 161, with the 30 s                                      |
-| Supervisor killed                         | the route plays on alone; a new supervisor waits until it ends and then takes over                         | 0                                                       |
-| Server stopped, once 2 min and once 8 min | knocks every 5 s for as long as it takes, resumes the quest or skill where it stood; playtime stands still | 31, from the server's first answer to the route's start |
+| What                                      | What happens                                                                                                                                                                                       | Ticks                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Line dead for 5 s                         | client and route start again by themselves                                                                                                                                                         | 22                                                      |
+| Line dead for 90 s                        | the same, 13 s after the line is back                                                                                                                                                              | 258, of them 225 the cut                                |
+| Client killed                             | the same                                                                                                                                                                                           | 37                                                      |
+| Gateway restarted                         | the route ends `failed`, starts again in 5 s; 30 s after several ends with no leg done between                                                                                                     | 161, with the 30 s                                      |
+| Supervisor killed                         | the route plays on alone; a new supervisor waits until it ends and then takes over                                                                                                                 | 0                                                       |
+| Server stopped, once 2 min and once 8 min | knocks every 5 s for a minute, then up to every 30 s, after ten minutes every minute (measured when it was every 5 s throughout), resumes the quest or skill where it stood; playtime stands still | 31, from the server's first answer to the route's start |
 
 An own server that ran with `LOGIN_SERVER=true` leaves `market.sqlite` behind, and `up.sh` then refuses to start it: retire the file as it says.
 

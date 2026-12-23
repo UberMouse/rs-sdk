@@ -239,10 +239,14 @@ describe('supervise', () => {
         expect(r.pings.filter(p => p.includes('does not start'))).toHaveLength(1);
     });
 
-    test('while the line is down a login is tried at most LINE_DOWN_WAIT_MS apart', async () => {
-        const tries = await triesUntil(2 * MIN, () => new Error('connection refused'));
-        expect(Math.max(...gaps(tries))).toBe(LINE_DOWN_WAIT_MS);
-        expect(tries.at(-1)! - 2 * MIN).toBeLessThanOrEqual(LINE_DOWN_WAIT_MS);
+    test('a dropped line is tried every LINE_DOWN_WAIT_MS; a server that stays down is knocked at less and less', async () => {
+        const tries = await triesUntil(30 * MIN, () => new Error('connection refused'));
+        const longest = (from: number, to: number) =>
+            Math.max(...gaps(tries).filter((_, i) => tries[i]! >= from && tries[i + 1]! <= to));
+        expect(longest(0, MIN)).toBe(LINE_DOWN_WAIT_MS);
+        expect(longest(3 * MIN, 9 * MIN)).toBeCloseTo(30_000);
+        expect(longest(12 * MIN, 30 * MIN)).toBeCloseTo(60_000);
+        expect(tries.filter(t => t < 8 * MIN).length).toBeLessThan(40);
     });
 
     test('a server that refuses the login is backed off from, to the longest wait', async () => {
