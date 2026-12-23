@@ -256,6 +256,9 @@ function run(command: string[], cwd: string, limit?: number): Outcome {
     };
 }
 
+/** Milliseconds a test without a limit of its own may take: with bun's 5000 sound tests failed on a loaded machine. */
+const TEST_LIMIT = ['--timeout', '30000'];
+
 function runTests(name: TestStep, tests: readonly string[], ran: Ran, log: string): StepResult {
     const step: StepResult = { name, files: 0, pass: 0, fail: 0, skipped: 0, seconds: 0, failures: [] };
     const having = (word: (source: string) => boolean) =>
@@ -268,7 +271,7 @@ function runTests(name: TestStep, tests: readonly string[], ran: Ran, log: strin
         const paths = files.map(f => `./${relative(cwd, f)}`);
         rmSync(report, { force: true });
         const reporter = ['--reporter=junit', `--reporter-outfile=${report}`];
-        const done = run([process.execPath, 'test', ...reporter, ...paths], cwd, PROCESS_LIMIT_MS);
+        const done = run([process.execPath, 'test', ...TEST_LIMIT, ...reporter, ...paths], cwd, PROCESS_LIMIT_MS);
         appendFileSync(log, `\n$ (${cwd || '.'}) bun test ${paths.join(' ')}\n${done.output}`);
         const said = readTestRun(done.output, cwd);
         step.pass += said.pass;
