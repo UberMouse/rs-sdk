@@ -4,12 +4,15 @@
 import type { CastRule } from '../../actions/context';
 import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
+import { z as zod } from 'zod/v4';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { send, wait as waitFor } from '../../core/op';
 import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
+import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
 import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
 import {
     definePlan,
@@ -74,9 +77,10 @@ import {
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
-import type { EndedRun, TaskResult } from '../../lib/task';
+import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
+import { act } from '../core/fixtures';
 import { simulate, simulatePlan } from '../simulate';
 import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
@@ -477,6 +481,10 @@ describe('a task other players hold', () => {
         expect(park(held, north)).toBe(false);
         expect(park(held, south)).toBe(true);
         expect(park({ Hellhound: 0 }, north)).toBe(true);
+        // A fight without a gain (lib/gain-watch.ts) is no matter of who holds which room: parked in either, at once.
+        const parks = (crowd: Record<string, number>, s: typeof north) =>
+            counts!(result('no-gain'), view({ ...o, ...at(s), crowd }))!.includes('parked:hellhounds');
+        expect([parks({}, north), parks(held, north), parks(held, south)]).toEqual([true, true, true]);
     });
 
     describe('the players counted at a spot before the walk (world feed)', () => {
@@ -3503,6 +3511,83 @@ describe("monkeys over the zoo's fence", () => {
             pack: ['Dragon longsword', 'Rune kiteshield'],
         });
         expect(slayerRegear(v)).toEqual(['^Dragon longsword$', '^Rune kiteshield$']);
+    });
+});
+
+/** To and fro for ever, nothing hit: what the plan ends as a run without a gain (lib/gain-watch.ts). */
+const trapTask = defineTask({
+    name: 'trap',
+    description: 'slayer test: a fight that gains nothing',
+    params: zod.object({}).loose(),
+    steps: [
+        {
+            name: 'fight',
+            when: () => true,
+            *run() {
+                yield* send(act('attack'));
+                yield* waitFor('a hit', () => false, 3);
+            },
+        },
+    ],
+});
+/** Turael gives another task for the present one. */
+const swapTask = defineTask({
+    name: 'swap',
+    description: 'slayer test: a reroll',
+    params: zod.object({}).loose(),
+    steps: [
+        {
+            name: 'swap',
+            when: () => true,
+            *run() {
+                yield* send(act('swap'));
+                yield* waitFor('the new task', () => false, 2);
+                return { done: 'swapped' };
+            },
+        },
+    ],
+});
+
+/** Chaeldar's own fights and reroll, chosen and counted as they are there, at a spot that gains nothing, till the task is another. */
+const trappedAt = async (task: string, kind: string) => {
+    const { area } = spotOfKey(kind);
+    const tasks: Record<string, Phase['task']> = { fight: trapTask, 'fight-sparse': trapTask, reroll: swapTask };
+    const phases = chaeldar.phases.map((p): Phase => {
+        const played = tasks[p.name];
+        return played ? { ...p, task: played, params: {} } : { ...p, when: () => false };
+    });
+    const until = (v: PlanView) => !!v.slayer && v.slayer.key !== kind;
+    const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
+    const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+        .reduce((w, name) => w.skill(name, 99), world())
+        .inv('Lobster', 24, { id: 379 });
+    const timeline = start.series(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 200, (w, i) => {
+        const walked = w.player({ at: { x: area.x + (i % 2), z: area.z }, combatLevel: 126 });
+        return i === 1 ? walked.message(`Your new task is to kill 75 ${task}.`) : walked;
+    });
+    const r = await simulatePlan(definePlan({ name: 'test-plan', phases: [gem, ...phases], until }), {
+        timeline,
+        react: (a, s) =>
+            a.reason === 'swap'
+                ? now => world(now).message('Your new task is to kill 30 Bats.').build()
+                : consume(a, s),
+    });
+    return { ran: r.runs.map(x => x.phase).filter(p => p !== 'gem'), result: r.result, ticks: r.driver.state().tick };
+};
+
+describe('a fight that gains nothing (lib/gain-watch.ts)', () => {
+    test('trolls: the task is swapped at Turael after the first one, not fought at the same spot again', async () => {
+        const r = await trappedAt('Trolls', 'trolls');
+        expect(r.ran).toEqual(['fight-sparse', 'reroll']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
+    });
+
+    test("one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time", async () => {
+        const r = await trappedAt('Skeletons', 'skeletons');
+        expect(r.ran).toEqual(['fight', 'fight']);
+        expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
+        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
     });
 });
 

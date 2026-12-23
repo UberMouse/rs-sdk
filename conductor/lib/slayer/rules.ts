@@ -3,6 +3,7 @@
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `skipped:<key>`, `others-fought:<..>`, `forgiven:<key>`, `finished:<..>` and
 // `ardougneFailed`, bumped by the phases that end in them.
+import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
@@ -529,7 +530,7 @@ const rerollKey = (key: string) => `rerolled:${key}`;
 /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since the last reroll made for that or for a park. */
 const lossParked = (s: SlayerSpot, v: PlanView) =>
     !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
-/** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled for that since. */
+/** The spot's fight reached nothing (targets caged or gone) or gained nothing (lib/gain-watch.ts), and the task has not been rerolled for that since. */
 const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
 /** Rerolls of the kind made because its task is a slow one. */
 const skippedKey = (key: string) => `skipped:${key}`;
@@ -1069,7 +1070,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
             foodN(v) <= FINISH_FOOD_FLOOR ||
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
-    /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
     /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
     const movesOn = (s: SlayerSpot, v: PlanView) =>
         !v.within(s.area) &&
@@ -1086,6 +1086,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                   .filter(key => v.count(othersFoughtKey(key, v)) > 0)
                   .flatMap(key => Array<string>(skipsMade(key, v)).fill(forgivenKey(key)))
             : [];
+    /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached or gained nothing at a spot whose task can be rerolled. */
     const fightCounts = (r: EndedRun, v: PlanView): string[] => {
         const seen = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
@@ -1095,8 +1096,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const bitten = LOW_HP_STEPS.some(step => (r.stepRuns?.[step] ?? 0) > 0);
         if (bitten && FLICKED_COST[s.kind ?? s.key]?.quick?.lost && flickReady(s.attack, v)) seen.push(ATE_LOW);
         if (r.code === 'losing-fight') return [...seen, 'lost', lostKey(key)];
-        // Every target of one spot taken, with another spot of the task to go to (`bestSpot` has it already): that one is tried first.
-        return r.code === NOTHING_REACHED && rerolls(s) && !movesOn(s, v) ? [...seen, parkKey(key)] : seen;
+        // Every target of one spot taken, with another spot of the task to go to (`bestSpot` has it already): that one is tried first. Not
+        // after a run without a gain, which says nothing of who holds the spot: the same one could be chosen again.
+        const parks = r.code === NO_GAIN_CODE || (r.code === NOTHING_REACHED && !movesOn(s, v));
+        return parks && rerolls(s) ? [...seen, parkKey(key)] : seen;
     };
     /**
      * Other players hold the spot (lib/pace.ts) and a reroll pays better than the kills left at the rate it makes there. Not once a
@@ -1127,7 +1130,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
-    /** The spot reached nothing, or other players hold it, seen there or counted from afar. */
+    /** The fight there reached or gained nothing, or other players hold the spot, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) &&
         (unreached(s, v) || crowdedOut(s, v) !== undefined || crowdedAhead(s, v) !== undefined);
