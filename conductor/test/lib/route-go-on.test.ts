@@ -10,7 +10,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
-import { NO_GAIN_CODE } from '../../lib/gain-watch';
+import { type GainWatch, NO_GAIN_CODE } from '../../lib/gain-watch';
 import { legMayLogOut } from '../../lib/leaving';
 import { LEFT_MS, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
@@ -217,6 +217,7 @@ const waitBook = (left = 6, first: string | null = null) => {
             seen: () => {},
             said: () => {},
             isLast: () => false,
+            crashes: () => 0,
             leave: () => {},
             isLeft: () => false,
             made: () => {},
@@ -242,7 +243,13 @@ const toldWith = async (left: number) => {
 const processes = () => {
     const dir = mkdtempSync(join(tmpdir(), 'left-'));
     let now = 0;
-    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {}, now: () => now });
+    const book = (watch?: Pick<GainWatch, 'last' | 'waiting'>) =>
+        restockBook({
+            path: join(dir, 'restocks.json'),
+            warn: () => {},
+            now: () => now,
+            ...(watch && { gains: watch }),
+        });
     return {
         start: (legs: Leg[], setup: Setup = {}) => {
             now += 60_000;
@@ -1172,13 +1179,15 @@ describe('a new process after one that was cut off', () => {
 
     describe('that went down without a word in the same leg', () => {
         const four = [WOOD, AGILITY, THIEF, leg('mine', 'Mining')];
-        /** Goes down as it plays `wood`, after so many ticks of it. */
-        const down = async (p: ReturnType<typeof processes>, ticks = 50, setup: Setup = {}) => {
-            const book = p.book();
+        /** Goes down as it plays `wood`, after so many ticks of it, with a gain in them or not. */
+        const down = async (p: ReturnType<typeof processes>, ticks = 50, setup: Setup = {}, gained = false) => {
+            const watch: Pick<GainWatch, 'last' | 'waiting'> = { last: null, waiting: false };
+            const book = p.book(watch);
             const ran: string[] = [];
             const onRun = (name: string) => {
                 ran.push(name);
                 if (name !== 'wood') return;
+                if (gained) watch.last = { gain: 'xp', what: '+1' };
                 book.seen(100 + 50 * (ran.length - 1) + ticks);
                 throw new Error('down');
             };
@@ -1239,11 +1248,45 @@ describe('a new process after one that was cut off', () => {
             p.clean();
         });
 
+        test('two of them take turns behind the others, so one that is sound by now gets done', async () => {
+            const p = processes();
+            const legs = [AGILITY, WOOD, THIEF];
+            for (const bad of ['agility', 'wood']) for (let i = 0; i < 3; i++) await crash(p, bad, {}, legs);
+            await crash(p, 'agility', {}, legs);
+            // the one that crashed less often comes first
+            const ran: string[] = [];
+            const onRun = (name: string) => {
+                ran.push(name);
+                if (name === 'agility') throw new Error('down');
+            };
+            await expect(p.start(legs, { onRun })).rejects.toThrow('down');
+            expect(ran).toEqual(['thief', 'wood', 'agility']);
+            p.clean();
+        });
+
+        test('a stand-in that went down so often is tried again too, though the leg it does the rest of is put off', async () => {
+            const p = processes();
+            const legs = [{ ...WOOD, deadEnds: ['short'], standIn: 'thief' }, AGILITY, THIEF];
+            const setup: Setup = { tries: { wood: ['fails', 'fails', 'fails'] }, over: { plan: thiefNeedsWood } };
+            for (let i = 0; i < 3; i++) await crash(p, 'thief', setup, legs);
+            expect((await p.start(legs, setup)).ran).toContain('thief');
+            p.clean();
+        });
+
         test('one well under way starts the count again', async () => {
             const p = processes();
-            for (const ticks of [50, 50, 1_000, 50, 50]) expect(await down(p, ticks)).toEqual(['wood']);
+            for (const ticks of [50, 50, 1_000, 50, 50]) expect(await down(p, ticks, {}, true)).toEqual(['wood']);
             expect((await p.start(four)).ran[0]).toBe('wood');
             p.clean();
+        });
+
+        test('three times after hours without a gain: it goes last; with gains between it keeps its place', async () => {
+            for (const gained of [false, true]) {
+                const p = processes();
+                for (let i = 0; i < 3; i++) expect(await down(p, 20_000, {}, gained)).toEqual(['wood']);
+                expect((await p.start(four)).ran[0]).toBe(gained ? 'wood' : 'agility');
+                p.clean();
+            }
         });
 
         test('a client that goes each time counts as a crash does', async () => {

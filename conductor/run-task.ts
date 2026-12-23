@@ -1173,7 +1173,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         lastLegLog = handles.log;
         return found.length > 0 ? { ...result, watchdog: found } : result;
     };
-    const restocks = args.goOn ? restockBook({ path: restocksPath(botName), warn }) : null;
+    const restocks = args.goOn ? restockBook({ path: restocksPath(botName), warn, gains }) : null;
     routeBook = restocks;
     if (restocks) sdk.onStateUpdate(s => restocks.seen(s.tick));
     try {

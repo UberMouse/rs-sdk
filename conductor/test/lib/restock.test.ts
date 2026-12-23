@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { GainWatch } from '../../lib/gain-watch';
 import {
     dropRestocks,
     refillMs,
@@ -20,11 +21,13 @@ afterAll(() => rmSync(dir, { recursive: true }));
 const line = (short: number, each: number) => ({ shop: 'Aubury', item: 'Mind rune', short, each });
 
 let n = 0;
+type Gains = Pick<GainWatch, 'last' | 'waiting'>;
 /** Processes that share one file. */
 const processes = () => {
     const path = join(dir, `${n++}.json`);
     const warned: string[] = [];
-    return { path, warned, start: () => restockBook({ path, warn: m => warned.push(m) }) };
+    const start = (gains?: Gains) => restockBook({ path, warn: m => warned.push(m), ...(gains && { gains }) });
+    return { path, warned, start };
 };
 /** A look that finds `short` still wanted, with `got` bought since the last. */
 const look = (short: number, got = 0, leg = 'magic') => ({
@@ -134,10 +137,20 @@ describe('the waits for a sold-out shelf', () => {
     });
 });
 
-/** A process that begins it at tick 500 and sees `ticks` of it. */
-const downIn = (p: ReturnType<typeof processes>, ticks = 1, leg = 'wood', as = 'a') => {
-    const book = p.start();
+const XP = { gain: 'xp', what: '+1' } as const;
+/** A process that gained something before, begins it at tick 500 and sees `ticks` of it, in which it does `what`. */
+const downIn = (
+    p: ReturnType<typeof processes>,
+    ticks = 1,
+    leg = 'wood',
+    as = 'a',
+    what: 'gain' | 'wait' | null = null,
+) => {
+    const gains: Gains = { last: { ...XP }, waiting: false };
+    const book = p.start(gains);
     book.playing(leg, as, 500);
+    if (what === 'gain') gains.last = { ...XP };
+    gains.waiting = what === 'wait';
     book.seen(500 + ticks);
     return book;
 };
@@ -147,12 +160,15 @@ describe('a leg that takes its process down', () => {
     test('is last after so many in a row, counted once each, and not with another plan', () => {
         const p = processes();
         for (let i = 1; i < CRASHES; i++) {
-            downIn(p, UNDER_WAY_TICKS - 1);
+            // a gain so soon may be a teleport's
+            downIn(p, UNDER_WAY_TICKS - 1, 'wood', 'a', 'gain');
             // processes that end before they play a leg add nothing
             for (let j = 0; j < CRASHES; j++) expect(lastNow(p)).toBe(false);
         }
-        downIn(p);
+        // nor does time alone help it, nor what was gained before it began
+        downIn(p, 20 * UNDER_WAY_TICKS);
         expect(lastNow(p)).toBe(true);
+        expect([p.start().crashes('wood'), p.start().crashes('mine')]).toEqual([CRASHES, 0]);
         expect(lastNow(p, 'wood', 'b')).toBe(false);
         // a crash in another leg takes nothing from it
         downIn(p, 1, 'mine');
@@ -160,9 +176,10 @@ describe('a leg that takes its process down', () => {
         expect(p.start().cutOff()).toBe('mine');
     });
 
-    test('starts anew once well under way or ended by itself; an end that is said is none', () => {
+    test('starts anew once well under way, by a gain or at a wait on purpose, or ended by itself; an end that is said is none', () => {
         for (const clears of [
-            (p: ReturnType<typeof processes>) => void downIn(p, UNDER_WAY_TICKS),
+            (p: ReturnType<typeof processes>) => downIn(p, UNDER_WAY_TICKS, 'wood', 'a', 'gain'),
+            (p: ReturnType<typeof processes>) => downIn(p, UNDER_WAY_TICKS, 'wood', 'a', 'wait'),
             (p: ReturnType<typeof processes>) => downIn(p).ended('wood'),
         ]) {
             const p = processes();
