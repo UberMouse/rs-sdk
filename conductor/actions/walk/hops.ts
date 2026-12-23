@@ -529,6 +529,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
     const deadline = start.tick + maxTicks;
     const rec = newLearned(ctx, opts.met ?? [], opts.spells || ctx.walkSpells);
     let madeMove = false;
+    /** That move put the bot where it stands: any but a bank detour. */
+    let put = false;
     for (let hop = 0; hop <= MAX_WALK_HOPS; hop++) {
         const s = ctx.state();
         const p = s.player;
@@ -549,6 +551,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         }
         const stalled = noProgress(ctx, dest, here, s.tick, madeMove, hop === 0);
         if (stalled) return stalled;
+        const landed = madeMove && put;
         madeMove = false;
         const way = planRoute(ctx, s, dest, tolerance, rec);
         if (rec.dry && !rec.saidDry) {
@@ -573,6 +576,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
                     maxTicks: deadline - s.tick,
                     reserveTicks: reserve,
                     met: rec.met,
+                    landed,
                     ...(opts.done && { done: opts.done }),
                     ...(opts.maxRouteTiles === undefined ? {} : { maxRouteTiles: opts.maxRouteTiles }),
                 });
@@ -607,6 +611,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             maxTicks: deadline - s.tick,
             reserveTicks: reserve + hopTicks(next),
             met: rec.met,
+            landed,
             ...((opts.done || sides.length) && {
                 done: (x: BotWorldState) => opts.done?.(x) === true || (sides.length > 0 && !over(s) && over(x)),
             }),
@@ -614,7 +619,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         // The caller's `done` ends the whole walk: no hop is made from short of its stand.
         if (opts.done?.(ctx.state())) return { ok: true, message: 'Arrived' };
         if (walked.ok && !over(s) && over(ctx.state())) {
-            madeMove = true;
+            madeMove = put = true;
             triedHop(ctx, `${name} (walked through)`);
             yield* log(`walk: walked through ${name} on the way to it`);
             continue;
@@ -661,10 +666,11 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             continue;
         }
         madeMove = true;
+        put = next.kind !== 'bank';
         triedHop(ctx, `${name} (made)`);
         const after = ctx.state().player;
-        const landed = after ? `(${after.worldX}, ${after.worldZ}) level ${after.level}` : 'nowhere';
-        const cycle = repeatedHops(ctx, `${name} from (${here.x}, ${here.z}) level ${here.level} to ${landed}`);
+        const to = after ? `(${after.worldX}, ${after.worldZ}) level ${after.level}` : 'nowhere';
+        const cycle = repeatedHops(ctx, `${name} from (${here.x}, ${here.z}) level ${here.level} to ${to}`);
         if (cycle) return stuckOnHops(cycle);
     }
     const why = rec.failed ? `; the last hop that failed: ${rec.failed}` : '';
