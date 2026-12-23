@@ -619,7 +619,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
 /**
  * Makes a move of the way (cross.ts; the Gnome Stronghold gate by gate.ts's passGate), noting what the walk learns:
  * the wizard it came in by (an npc the graph's came-from requirements name), a move refused (given up on for the rest
- * of the run, as is a lock not picked in its cap; one that failed for want of a target or an item, or a trapped lock that
+ * of the run, as is a lock not picked in its cap; one that failed for want of a target or an item, by clicks the server discarded, or a trapped lock that
  * left the bot hurt, for the rest of the walk). A failed roll is tried again where it leaves the bot while `stillBest` holds and another attempt ends
  * by `deadline`; one that leaves it elsewhere (or is not tried again) is planned again from there, until the move has
  * fallen MAX_FALLS times on the walk, when it is given up on and named as the hop that failed. Returns whether the
@@ -674,7 +674,7 @@ function* crossHop(
     }
     rec.failed = r.message;
     // A refusal (a lock missed its whole cap counts) or a move that did nothing is given up on for the run; a target out of
-    // sight, a missing item, low hitpoints or a failed send may not recur.
+    // sight, a missing item, low hitpoints, a failed send or discarded clicks may not recur.
     if (r.reason === 'refused' || r.reason === 'no-move') rec.avoid.set(moveKey(m), r.message);
     else rec.skipped.add(moveKey(m));
     yield* log(`walk: ${r.reason}: ${r.message}; planning without it`);

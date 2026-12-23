@@ -20,8 +20,9 @@ import type { ActionContext, Failure } from './context';
 import { cleanText } from './dismiss';
 import { interactItem, interactLoc, interactNpc } from './interact';
 import { PICK_FAILED, REFUSAL, TRAPPED } from './interaction';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
+import { inventorySignature } from './use';
 
 /** Ticks for the client's walk from the approach tile to the loc or npc, before the act runs. */
 const CROSS_APPROACH_TICKS = 10;
@@ -56,6 +57,21 @@ export const LOCK_MAX_ATTEMPTS = 500;
 export const lockAttemptCap = (chance: number): number =>
     chance >= 1 ? 1 : chance <= 0 ? 0 : Math.ceil(Math.log(LOCK_MISS_ODDS) / Math.log(1 - chance));
 
+/**
+ * A door that lets a player through is another loc for 3 ticks (doors/scripts/open_and_close_doors.rs2), with a wall nobody
+ * passes in its place, and the server discards a click that comes meanwhile. So the click is sent again, this many times,
+ * this many ticks later and once the loc is back.
+ */
+export const DISCARD_RETRIES = 3;
+const DISCARD_RETRY_TICKS = 3;
+/** The ticks a loc gets to come back: 3 for each of three passers in a row, and one. Gone for longer, somebody left it open. */
+export const LOC_BACK_TICKS = 10;
+/** The ticks a walk through a door left open gets. */
+const THROUGH_TICKS = 5;
+
+/** A door's own words for shut to this bot, which no further click changes. */
+const LOCKED = /\blocked\b|won't open/i;
+
 /** The sends of a move besides its act: its dialogue choices. */
 const CROSS_SEND_TICKS = 2;
 
@@ -79,12 +95,12 @@ export const retryFits = (m: Move, tick: number, deadline: number | undefined): 
 export type CrossResult =
     | { ok: true; at: Tile; attempts: number }
     /**
-     * `refused`: the game said no (a message, a discarded op, a choice the row does not answer, a lock not picked in
+     * `refused`: the game said no (a message, a choice the row does not answer, a lock not picked in
      * lockAttemptCap picks); `hurt`: a trapped lock left the bot under the low-HP line; `fell`: a failed
-     * roll not tried again; `no-move`: nothing moved the bot in time; `no-target`, `no-item`, `send-failed`:
+     * roll not tried again; `discarded`: the server threw every click away, which says nothing of the next; `no-move`: nothing moved the bot in time; `no-target`, `no-item`, `send-failed`:
      * nothing reached the game.
      */
-    | Failure<'refused' | 'fell' | 'hurt' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
+    | Failure<'refused' | 'fell' | 'hurt' | 'discarded' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
 
 interface CrossOptions {
     /** After a failed roll: whether to try again (the walk's plan still prices the move as the better way). */
@@ -111,6 +127,13 @@ function findLoc(locs: readonly NearbyLoc[], m: Move, loc: string): NearbyLoc | 
         near.find(l => l.x === m.at.x && l.z === m.at.z)
     );
 }
+
+/** The loc the move's act is done on is not there now: a door that is letting somebody through, or one left open. */
+const locGone = (s: BotWorldState, m: Move): boolean => {
+    if (m.act.kind !== 'loc-op' && m.act.kind !== 'item-on-loc') return false;
+    const id = configId('loc', m.act.loc);
+    return !s.nearbyLocs.some(l => l.id === id && l.level === m.at.level && chebyshev(l, m.at) <= LOC_SLACK);
+};
 
 /** The move's npc: by config id within NPC_SLACK of its spawn, the nearest to the bot. */
 function findNpc(s: BotWorldState, m: Move, npc: string): NearbyNpc | undefined {
@@ -143,7 +166,14 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
     switch (act.kind) {
         case 'loc-op':
         case 'item-on-loc': {
-            const loc = findLoc(s.nearbyLocs, m, act.loc) ?? findLoc(yield* scan(), m, act.loc);
+            const loc =
+                findLoc(s.nearbyLocs, m, act.loc) ??
+                findLoc(yield* scan(), m, act.loc) ??
+                findLoc(
+                    (yield* wait(`${act.loc} back`, st => !locGone(st, m), LOC_BACK_TICKS)).state.nearbyLocs,
+                    m,
+                    act.loc,
+                );
             if (!loc) return { ok: false, reason: 'no-target', message: `No ${act.loc} in sight for ${where(m)}` };
             if (act.kind === 'loc-op') return sentOrFailed(yield* interactLoc(loc, act.op));
             const item = findItem(s, act);
@@ -189,7 +219,9 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
  * Makes the move `m`: sends its act, answers its choices (Act `choices`, in order, by their text) as they are shown,
  * and waits until the bot stands on one of its landings, or, for a teleport, until it has carried the bot off (another
  * plane, or TELEPORT_JUMP tiles from where it stood). `refused` is the game turning it down (obstacle.ts's refusals,
- * "I can't reach that!", a refusal message while the bot has not moved, a discarded op, a choice dialog the row has no answer for);
+ * "I can't reach that!", a refusal message while the bot has not moved, a choice dialog the row has no answer for);
+ * a discarded op is sent again (DISCARD_RETRIES) while nothing shows that the act was done: the same pack, no message or dialog, the bot
+ * still beside it; `discarded` when none got through;
  * `fell` a failed roll of a rolled move (obstacle.ts's fall messages, or the bot moved to the roll's fail tile), which is tried again while
  * `opts.retry` holds and another attempt fits before `opts.deadline`, up to CROSS_MAX_ATTEMPTS; `no-move` nothing in
  * crossWaitTicks. A lock pick's failed roll is sent again without `opts.retry`, `fell` only when no attempt fits
@@ -200,12 +232,14 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
     const lock = m.roll?.stat === 'thieving' ? m.roll : undefined;
     /** Picks that failed; a sprung trap spends no pick of the cap (HP bounds those). */
     let misses = 0;
+    let discards = 0;
     for (let attempt = 1; ; attempt++) {
         const before = ctx.state();
         const start = here(before);
         if (!start) return { ok: false, reason: 'no-move', message: 'No player state' };
         const cursor = messageCursor(before);
         const rejected = before.opFeedback?.opRejectedCount ?? 0;
+        const pack = inventorySignature(before);
         const sent = yield* sendAct(ctx, m);
         if (!sent.ok) return sent;
 
@@ -237,12 +271,29 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
             const p = here(s);
             return to && p && sameTile(to, p) ? `moved to the roll's fail tile (${to.x}, ${to.z})` : null;
         };
+        // Told by the loc's id, so only for one the client listed under it as the click went out.
+        const listed = !locGone(ctx.state(), m);
+        const gone = (s: BotWorldState) => listed && locGone(s, m);
+        const discarded = (s: BotWorldState) => (s.opFeedback?.opRejectedCount ?? 0) > rejected;
+        // The signal alone is no proof (some scripts that ran send it too), and a toll or a key must not be spent twice.
+        const untouched = (s: BotWorldState): boolean => {
+            const p = here(s);
+            return (
+                !!p &&
+                p.level === start.level &&
+                chebyshev(p, m.at) <= Math.max(LOC_SLACK, chebyshev(start, m.at)) &&
+                inventorySignature(s) === pack &&
+                !messageSince(systemOnly(s), cursor, /./) &&
+                !s.dialog.isOpen &&
+                !s.interface.isOpen
+            );
+        };
         const choice = (s: BotWorldState) => s.dialog.isOpen && s.dialog.options.length >= CHOICE_MIN_OPTIONS;
         // From the send, so an npc's wait to come into sight does not eat the move's.
         const deadline = ctx.state().tick + crossWaitTicks(m);
         let w = yield* wait(
             `cross ${where(m)}`,
-            s => landed(s) || !!refusal(s) || !!fall(s) || choice(s),
+            s => landed(s) || !!refusal(s) || !!fall(s) || choice(s) || (discarded(s) && gone(s)),
             crossWaitTicks(m),
         );
         // The row's choices, in order, as each is shown; one it does not answer ends the move.
@@ -298,8 +349,36 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
             yield* ticks(retryDelayTicks(m));
             continue;
         }
-        if ((w.state.opFeedback?.opRejectedCount ?? 0) > rejected)
-            return { ok: false, reason: 'refused', message: `${where(m)}: the server discarded the op` };
+        if (discarded(w.state)) {
+            const locked = messageSince(systemOnly(w.state), cursor, LOCKED);
+            if (locked) return { ok: false, reason: 'refused', message: `${where(m)}: ${locked}` };
+            const failed = {
+                ok: false,
+                reason: 'discarded',
+                message: `${where(m)}: the server discarded the op (${discards + 1} sent)`,
+            } as const;
+            const again = ['loc-op', 'item-on-loc', 'npc-op'].includes(m.act.kind) && untouched(w.state);
+            if (!again || ++discards > DISCARD_RETRIES || !retryFits(m, w.state.tick, opts.deadline)) return failed;
+            const since = w.state.tick;
+            const { state } = yield* wait(
+                `${where(m)} back`,
+                s => landed(s) || (s.tick - since >= DISCARD_RETRY_TICKS && !gone(s)),
+                LOC_BACK_TICKS,
+            );
+            const now = here(state);
+            if (landed(state) && now) return { ok: true, at: now, attempts: attempt };
+            if (!untouched(state)) return failed;
+            if (!gone(state)) continue;
+            // Left open: there is nothing to click, and the way is free.
+            const to = m.landings
+                .filter(l => l.level === start.level && chebyshev(l, m.at) <= LOC_SLACK && !(now && sameTile(l, now)))
+                .sort((a, b) => chebyshev(a, m.at) - chebyshev(b, m.at))[0];
+            if (!to) return failed;
+            yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason: `through ${where(m)}, left open` });
+            const through = (yield* wait(`through ${where(m)}`, landed, THROUGH_TICKS)).state;
+            const arrived = here(through);
+            return landed(through) && arrived ? { ok: true, at: arrived, attempts: attempt } : failed;
+        }
         return {
             ok: false,
             reason: 'no-move',

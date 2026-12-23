@@ -7,6 +7,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { locSizes } from '../../../wiki/world/place';
 import { at, Grid } from '../../../wiki/world/test/grid';
 import type { Crossing } from '../../../wiki/world/types';
+import { DISCARD_RETRIES } from '../../actions/cross';
 import type { Pathfinder } from '../../actions/paths';
 import { MAX_FALLS, WALK_RESERVE_TICKS, type WalkOptions, type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -224,6 +225,33 @@ describe('a failed crossing across the walk steps of one run', () => {
         expect(w.results[1]!.message).toContain('given up on earlier in this run');
         expect(w.results[1]!.message).toContain('Nothing interesting happens');
         expect(w.sends).toHaveLength(1);
+    });
+
+    test('a move whose every click the server discarded is tried again by the next walk step', async () => {
+        const w = await twoWalks(
+            base.inv('Air talisman').build(),
+            walking(a =>
+                a.type === 'useItemOnLoc'
+                    ? s => {
+                          const n = (s.opFeedback?.opRejectedCount ?? 0) + 1;
+                          return {
+                              ...s,
+                              opFeedback: {
+                                  mapFlagUnsetCount: n,
+                                  lastMapFlagUnsetTick: s.tick,
+                                  opRejectedCount: n,
+                                  lastOpRejectedTick: s.tick,
+                              },
+                          };
+                      }
+                    : undefined,
+            ),
+            oneRun,
+        );
+        expect(w.results.map(r => r.ok)).toEqual([false, false]);
+        for (const r of w.results) expect(r.message).toContain('discarded');
+        expect(w.results[1]!.message).not.toContain('given up on earlier');
+        expect(w.sends).toHaveLength(2 * (DISCARD_RETRIES + 1));
     });
 
     test('a new run starts with a clean slate', async () => {

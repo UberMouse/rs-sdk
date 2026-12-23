@@ -2,7 +2,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { Items } from '../../../sdk/test/utils/save-generator';
-import { CROSS_MAX_ATTEMPTS, NPC_SIGHT_TICKS, cross, crossAttemptTicks, crossWaitTicks } from '../../actions/cross';
+import {
+    CROSS_MAX_ATTEMPTS,
+    DISCARD_RETRIES,
+    NPC_SIGHT_TICKS,
+    cross,
+    crossAttemptTicks,
+    crossWaitTicks,
+} from '../../actions/cross';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
@@ -87,26 +94,10 @@ describe('cross: a loc op move', () => {
         ]);
     });
 
-    test('a move that never comes is no-move after its wait; one the server discards is refused', async () => {
+    test('a move that never comes is no-move after its wait', async () => {
         const still = await run(gateMove, base.build());
         expect(still.result).toMatchObject({ ok: false, reason: 'no-move' });
         expect(still.driver.state().tick).toBe(crossWaitTicks(gateMove));
-        const rejected = await run(gateMove, base.build(), {
-            react: reactTo('interactLoc', s => ({
-                ...s,
-                opFeedback: {
-                    mapFlagUnsetCount: 1,
-                    lastMapFlagUnsetTick: 1,
-                    opRejectedCount: 1,
-                    lastOpRejectedTick: 1,
-                },
-            })),
-        });
-        expect(rejected.result).toMatchObject({
-            ok: false,
-            reason: 'refused',
-            message: expect.stringMatching(/discarded/),
-        });
     });
 
     test("a refusal message ends it at once: obstacle.ts's, the can't-reach, a refusal", async () => {
@@ -312,5 +303,114 @@ describe('cross: rolled moves', () => {
         );
         expect(result).toMatchObject({ ok: false, reason: 'fell', message: expect.stringMatching(/fail tile/) });
         expect(sends).toHaveLength(CROSS_MAX_ATTEMPTS);
+    });
+});
+
+/** The server's answer to a click it threw away. */
+const thrownAway = (s: BotWorldState): BotWorldState => {
+    const n = (s.opFeedback?.opRejectedCount ?? 0) + 1;
+    return {
+        ...s,
+        opFeedback: {
+            mapFlagUnsetCount: n,
+            lastMapFlagUnsetTick: s.tick,
+            opRejectedCount: n,
+            lastOpRejectedTick: s.tick,
+        },
+    };
+};
+/** The door is another loc until `tick`, as while somebody passes. */
+const swappedUntil =
+    (tick: number): Effect =>
+    s =>
+        s.tick < tick ? { ...s, nearbyLocs: s.nearbyLocs.filter(l => l.id !== GATE_ID) } : s;
+
+/** The first `n` clicks are thrown away as somebody passes (the gate gone for 3 ticks); the next one lands. */
+const passedBy = (n: number): TimelineOptions['react'] => {
+    let sent = 0;
+    return (a, at) => {
+        if (a.type !== 'interactLoc') return undefined;
+        return ++sent <= n ? s => swappedUntil(at.tick + 4)(thrownAway(s)) : moveTo(LANDING);
+    };
+};
+
+describe('cross: a click the server throws away', () => {
+    test('one, two or three of them: sent again once the gate is back, and crossed', async () => {
+        for (const n of [1, 2, DISCARD_RETRIES]) {
+            const { result, sends, driver } = await run(gateMove, base.build(), { react: passedBy(n) });
+            expect(result).toEqual({ ok: true, at: LANDING, attempts: n + 1 });
+            expect(sends).toHaveLength(n + 1);
+            // Not the whole wait of each: 1 tick to see it, 3 for the gate.
+            expect(driver.state().tick).toBe(4 * n + 1);
+        }
+    });
+
+    test('every one of them: discarded, which is no refusal, after the retries', async () => {
+        const { result, sends } = await run(gateMove, base.build(), { react: passedBy(99) });
+        expect(result).toMatchObject({ ok: false, reason: 'discarded' });
+        expect(sends).toHaveLength(DISCARD_RETRIES + 1);
+    });
+
+    test('with the gate still there (the bot held by a script) it waits the attempt out, then sends again', async () => {
+        let sent = 0;
+        const { result } = await run(gateMove, base.build(), {
+            react: a => (a.type === 'interactLoc' ? (++sent === 1 ? thrownAway : moveTo(LANDING)) : undefined),
+        });
+        expect(result).toMatchObject({ ok: true, attempts: 2 });
+    });
+
+    test('no second click where the first may have been taken: coins gone, a dialog, the bot far off, a message', async () => {
+        const rich = base.inv('Coins', 100);
+        for (const did of [
+            change(w => w.inv('Coins', 90)),
+            asks(['Yes', 'No thanks']),
+            moveTo({ x: STAND.x + 9, z: STAND.z }),
+            change(w => w.message('You put the coins in the box.')),
+        ]) {
+            const { result, sends } = await run(gateMove, rich.build(), {
+                react: reactTo('interactLoc', s => did(thrownAway(s))),
+            });
+            expect(result.ok).toBe(false);
+            expect(sends.filter(a => a.type === 'interactLoc')).toHaveLength(1);
+        }
+    });
+
+    test('a gate left open by somebody is walked through, not clicked', async () => {
+        const { result, sends } = await run(gateMove, base.build(), {
+            react: a =>
+                a.type === 'interactLoc'
+                    ? s => swappedUntil(Infinity)(thrownAway(s))
+                    : a.type === 'walkTo'
+                      ? moveTo(LANDING)
+                      : undefined,
+        });
+        expect(result).toMatchObject({ ok: true, at: LANDING });
+        expect(sends.map(a => a.type)).toEqual(['interactLoc', 'walkTo']);
+    });
+
+    test('a loc the client lists under another id is never taken for gone', async () => {
+        const other = world()
+            .player({ at: STAND })
+            .loc('Gate', 2459, 3383, { options: ['Open'], id: GATE_ID + 1 });
+        const { result, sends } = await run(gateMove, other.build(), { react: reactTo('interactLoc', thrownAway) });
+        expect(result).toMatchObject({ ok: false, reason: 'discarded' });
+        expect(sends.every(a => a.type === 'interactLoc')).toBe(true);
+    });
+
+    test('a gate that is letting somebody through when the bot comes is waited for', async () => {
+        const driver = new TimelineDriver(
+            Array.from({ length: 4 }, (_, i) => swappedUntil(3)(base.tick(i).build())),
+            { react: reactTo('interactLoc', moveTo(LANDING)) },
+        );
+        const r = await interpret(cross(driver, gateMove, {}), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: true, at: LANDING } });
+    });
+
+    test('a locked gate that says so is refused at the first click', async () => {
+        const { result, sends } = await run(gateMove, base.build(), {
+            react: reactTo('interactLoc', s => change(w => w.message('This gate is locked.'))(thrownAway(s))),
+        });
+        expect(result).toMatchObject({ ok: false, reason: 'refused' });
+        expect(sends).toHaveLength(1);
     });
 });
