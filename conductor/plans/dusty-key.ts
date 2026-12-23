@@ -1,4 +1,5 @@
 // Dusty key from a fresh start in Taverley Dungeon: kill the Jailer (drops Jail key), unlock Velrak's cell, ask Velrak for the Dusty key.
+import { retryUnhurt } from '@conductor/lib/on-fail';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { sameSideOfDoor } from '@conductor/lib/area';
 import { FOODS } from '@conductor/lib/food';
@@ -36,15 +37,15 @@ export default definePlan({
             '^Jail key$',
             '^Door$',
             at(2931, 9691, 0),
-            v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') === 0,
-            undefined,
+            v => has(v, 'Jail key') && !has(v, 'Dusty key') && !inCell(v),
+            { onFail: 'retry', maxFails: 3 },
             { tile: tile(2931, 9690) },
         ),
         talkTo(
             'velrak',
             { npc: '^Velrak the explorer$', at: at(2931, 9685, 2) },
-            v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') > 0,
-            { obtains: ['Dusty key'] },
+            v => has(v, 'Jail key') && !has(v, 'Dusty key') && inCell(v),
+            { obtains: ['Dusty key'], onFail: 'retry', maxFails: 3 },
             { choices: ['know anywhere good', 'Yes please'] },
         ),
         phase(
@@ -71,11 +72,19 @@ export default definePlan({
                     v.state.player!.worldZ < 9720 &&
                     v.state.player!.worldX > 2880,
                 until: v => has(v, 'Jail key'),
+                onFail: retryUnhurt,
+                maxFails: 3,
             },
         ),
-        walk('to-jailer', { x: 2925, z: 9700 }, v => !has(v, 'Jail key') && !has(v, 'Dusty key'), undefined, {
-            tolerance: 3,
-            met: ['quest:dragon'],
-        }),
+        walk(
+            'to-jailer',
+            { x: 2925, z: 9700 },
+            v => !has(v, 'Jail key') && !has(v, 'Dusty key'),
+            { onFail: retryUnhurt, maxFails: 3 },
+            {
+                tolerance: 3,
+                met: ['quest:dragon'],
+            },
+        ),
     ],
 });

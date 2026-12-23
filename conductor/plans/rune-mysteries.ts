@@ -9,7 +9,19 @@
 // Waterfall has begun.
 // Dialog texts from server/content/scripts/areas/{area_lumbridge/duke_horacio,area_wizard_tower/sedridor,area_varrock/aubury}.rs2.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { bank, inv, questSteps, ran, raw, staged, started, talk, upTo, who } from '@conductor/plans/lib/quest-steps';
+import {
+    bank,
+    did,
+    inv,
+    questSteps,
+    ran,
+    raw,
+    staged,
+    started,
+    talk,
+    upTo,
+    who,
+} from '@conductor/plans/lib/quest-steps';
 import shop from '@conductor/tasks/shop';
 
 // The NPC names are unanchored patterns, as the plan always matched them.
@@ -31,6 +43,7 @@ export default questSteps('runemysteries', {
     description:
         'Rune Mysteries: Duke Horacio -> Sedridor -> Aubury (package, then notes) -> Sedridor, buying the Waterfall runes there; resumes from the inventory.',
     // The quest tab and the item handed on: talisman, package, notes.
+    fails: { retry: 3 },
     flags: { talisman: 'Air talisman', package: 'Research package', notes: notes.some },
     steps: [
         // Coins for the Waterfall runes, before the first talk: the fresh route starts this beside the Edgeville bank.
@@ -38,7 +51,7 @@ export default questSteps('runemysteries', {
             'rune-coins',
             undefined,
             { take: [upTo('Coins', RUNE_COINS)] },
-            [v => v.runs('rune-coins') === 0, v => v.coins < RUNE_COINS, wantsRunes, ran('duke').none],
+            [v => v.runs('rune-coins') === 0, v => v.coins < RUNE_COINS, wantsRunes, did('duke').none],
             { skip: 1 },
         ),
         // Before Sedridor, while the bot is still beside the shop.
@@ -55,7 +68,7 @@ export default questSteps('runemysteries', {
         // Aubury has the package: talk again for his notes.
         talk('aubury-notes', aubury, [ran('aubury-package').some, pkg.none, notes.none], { obtains: ['Notes'] }),
         talk('aubury-package', aubury, pkg.some, { ch: ['sent here with a package'] }),
-        talk('sedridor-talisman', sedridor, ['Air talisman', ran('sedridor-talisman').none], {
+        talk('sedridor-talisman', sedridor, ['Air talisman', did('sedridor-talisman').none], {
             ch: ['looking for the head wizard', 'Ok, here you are', 'Yes, certainly'],
         }),
         // Begun with nothing in hand: a restart forgot aubury-package and he holds the notes, or the notes were lost and he has

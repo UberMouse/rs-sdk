@@ -20,9 +20,12 @@ const view = (x: number, z: number, items: string[], runs: Record<string, number
 const names = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
 
 describe('dusty-key: the cell door', () => {
-    test('with the Jail key the door is opened first, then Velrak is talked to', () => {
-        expect(names(view(2931, 9691, ['Jail key']))).toEqual(['door']);
-        expect(names(view(2932, 9686, ['Jail key'], { door: 1 }))).toEqual(['velrak']);
+    test('with the Jail key the door is opened first, then Velrak is talked to, by the side the bot is on', () => {
+        // whatever ran before: a door use that failed is made again, and a restart inside talks to him
+        for (const door of [0, 1]) {
+            expect(names(view(2931, 9691, ['Jail key'], { door }))).toEqual(['door']);
+            expect(names(view(2932, 9686, ['Jail key'], { door }))).toEqual(['velrak']);
+        }
     });
 
     test('with the Dusty key still inside the cell the Jail key leaves through the door', () => {

@@ -1,15 +1,17 @@
 // druidic-ritual: a crowded pack left by an earlier quest is banked before anything else.
 import { describe, expect, test } from 'bun:test';
+import { retryUnhurt } from '../../lib/on-fail';
 import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/druidic-ritual';
+import { ended } from '../view';
 import { type World, world } from '../world';
 
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World, journal: unknown = noJournal) =>
+const viewOf = (w: World, journal: unknown = noJournal, failed: string[] = []) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, ended(0, failed.includes(p.name) ? 1 : 0)])),
         last: null,
         bank: null,
         journal: journal as never,
@@ -38,6 +40,20 @@ describe('druidic-ritual: a crowded pack', () => {
     test('a pack with room is left alone, as is a crowded pack of food', () => {
         expect(picks(viewOf(fed.inv('Rune essence', 5, { id: 1436 })))).toBe('chicken');
         expect(picks(viewOf(world().inv('Swordfish', 26, { id: 373 })))).toBe('chicken');
+    });
+});
+
+describe('druidic-ritual: food for the hunts', () => {
+    test('a bank visit that failed is made again, and no hunt starts on less than three', () => {
+        const hungry = world().inv('Swordfish', 2, { id: 373 });
+        expect(picks(viewOf(hungry))).toBe('bank-food');
+        expect(picks(viewOf(hungry, noJournal, ['bank-food']))).toBe('bank-food');
+        expect(picks(viewOf(fed, noJournal, ['chicken']))).toBe('chicken');
+    });
+
+    test('a hunt lost on low Hitpoints is not begun again', () => {
+        for (const name of ['chicken', 'cow', 'rat', 'bear'])
+            expect(plan.phases.find(p => p.name === name)).toMatchObject({ onFail: retryUnhurt, maxFails: 3 });
     });
 });
 
