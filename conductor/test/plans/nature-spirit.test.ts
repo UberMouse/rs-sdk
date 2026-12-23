@@ -264,6 +264,48 @@ describe('nature-spirit after a death', () => {
         });
     });
 
+    test('at the logs with a filled pouch it goes on, whether the pouch failed on a ghast that walked on or none is near', () => {
+        const swamp = dead
+            .player({ at: { x: 3440, z: 3349 } })
+            .equipment(AMULET, { name: 'Dragon dagger', id: 1215 })
+            .inv('Silver sickle(b)', 1, { id: 2963 })
+            .inv('Druid pouch', 1, { id: 2958 });
+        const near = swamp.npc('Ghast', 3452, 3349, { id: 1052, options: [] });
+        expect(picks(near)).toBe('reveal');
+        const reveal = plan.phases.find(p => p.name === 'reveal')!;
+        // at once again: skipped, it would leave nothing to choose
+        expect(reveal.onFail).toBe('retry');
+        expect(picks(swamp)).toBe('next-ghast');
+        const waits = plan.phases.find(p => p.name === 'next-ghast')!;
+        expect(waits.until!(viewOf(swamp))).toBe(false);
+        expect(waits.until!(viewOf(near))).toBe(true);
+        // an empty pouch is filled, not waited with
+        const empty = swamp.inv('Druid pouch', 0, { id: 2958 }).inv('Druid pouch', 1, { id: 2957 });
+        expect(picks(empty)).toBe('cast-sickle');
+    });
+
+    test('with the sickle blessed no single failure at the logs leaves it with nothing to choose', () => {
+        const swamp = dead
+            .player({ at: { x: 3440, z: 3349 } })
+            .equipment(AMULET, { name: 'Dragon dagger', id: 1215 })
+            .inv('Silver sickle(b)', 1, { id: 2963 });
+        const empty = swamp.inv('Druid pouch', 1, { id: 2957 });
+        const filled = swamp.inv('Druid pouch', 1, { id: 2958 });
+        for (const [w, only] of [
+            [empty, 'cast-sickle'],
+            [empty.inv('Mort myre fungi', 3, { id: 2970 }), 'fill'],
+            [filled.npc('Ghast', 3441, 3350, { id: 1052, options: [] }), 'reveal'],
+            [filled.npc('Ghast', 3441, 3350, { options: ['Attack'] }), 'ghasts'],
+        ] as const) {
+            const v = viewOf(w, [], 'Filliman has blessed the silver sickle for me.');
+            const open = plan.phases.filter(p => (!p.when || p.when(v)) && !p.until?.(v));
+            expect(open.map(p => p.name)).toEqual([only]);
+            const { onFail } = open[0]!;
+            const broke = { status: 'failed', reason: 'no-effect', xpGained: {} } as TaskResult;
+            expect(typeof onFail === 'function' ? onFail(broke, v) : onFail).toBe('retry');
+        }
+    });
+
     test('one charge left is used, and an empty pouch, of the same name, is filled again', () => {
         const swamp = dead
             .player({ at: { x: 3440, z: 3349 } })

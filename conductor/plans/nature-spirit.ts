@@ -328,6 +328,7 @@ export default questSteps(ID, {
             op('grotto-exit', 'Grotto', 'Exit', [3442, 9734, 1, 0], [blessed.some, not(allThree)]),
         ),
         // ---- the ghasts: a filled pouch makes the one that attacks visible ----
+        // At the logs each of cast, fill, `reveal` and the fight is all there is to do: tried again, as a skip would end the plan.
         stage(
             blessed.some,
             // `reveal` starts the fight, which the bot answers with what it wields
@@ -345,15 +346,17 @@ export default questSteps(ID, {
                 },
                 // the next one is unseen until the pouch is used on it: nothing to wait for
                 until: any(allThree, not(ghastVisible)),
-                skip: 6,
+                retryUnhurt: 6,
             }),
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
             give('reveal', 'Ghast', 'Druid pouch', undefined, [pouchFilled, not(ghastVisible), ghastNear, roam], {
-                skip: 8,
+                // the ghast may walk on before the bot is there
+                retry: 8,
                 npcId: UNSEEN_GHAST,
             }),
             item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3), not(untold)], {
                 expect: 'natures harvests',
+                retry: 6,
             }),
             // The pick after the refused pouch needs a slot; the plants it is for are held already.
             ...['fungi', 'stem', 'pear'].map(plant =>
@@ -379,7 +382,7 @@ export default questSteps(ID, {
                     not(allThree),
                     not(sickleSettle),
                 ],
-                { skip: 6 },
+                { retry: 6 },
             ),
             go(
                 'to-logs-2',
@@ -391,6 +394,10 @@ export default questSteps(ID, {
                     bare: true,
                 },
             ),
+            // Ghasts come by and attack; the ticks end a wait where none does.
+            task('next-ghast', wait, { ticks: 200 }, [pouchFilled, atLogs, not(ghastVisible), not(ghastNear), roam], {
+                until: any(ghastNear, ghastVisible),
+            }),
         ),
         // ---- the ritual and the grotto entrance (on the island) ----
         stage(
