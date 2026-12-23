@@ -47,6 +47,8 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 /** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
 const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
+/** Banked too: agility-99 takes off the staff that part 2's giants were begun with, and the plan draws it again. */
+const ownsStaff = (v: PlanView) => ['Staff of air', 'Staff of fire'].some(s => owned(v, s) + v.worn(s) > 0);
 const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPON) ?? 0) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -94,8 +96,7 @@ export default defineRoute({
             name: 'magic-to-66',
             insteadOf: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            coins: v =>
-                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
+            coins: v => (v.level('Magic') >= 66 || ownsStaff(v) ? 0 : MAGIC_COINS),
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
         },
