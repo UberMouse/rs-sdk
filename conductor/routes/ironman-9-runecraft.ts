@@ -2,13 +2,13 @@
 // talisman, Plague City for the Ardougne Teleport, then the teleport loop to Runecraft 99 (plans/body-runecraft.ts), whose
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
+import { stealHp } from '@conductor/plans/goutweed-food';
 import type { PlanView } from '@conductor/lib/plan';
 import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import {
     GOUTWEED_EATEN,
-    goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
     magicSmithingDone,
@@ -21,7 +21,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
-import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
+import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
@@ -80,9 +80,7 @@ export default defineRoute({
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
-                    until: v =>
-                        atWork(v) ||
-                        (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= Math.ceil(toSteal(v) / 300)),
+                    until: v => atWork(v) || ownedHp(v, GOUTWEED_EATEN) >= stealHp(v),
                     maxTicks: 20_000,
                 },
             ],
