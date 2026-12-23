@@ -30,13 +30,14 @@ const PARTS = [
 /** What the plan does with nothing from an empty shelf: the leg goes on. */
 const GOES_ON: Record<string, string> = {
     'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
-    'magic-blast-giants/zaff': 'casts with bought Air and Fire runes; zaff-staves fetches the staves later',
+    'magic-blast-giants/zaff': 'casts with bought Air and Fire runes; zaff-fire and zaff-air fetch the staves later',
     'magic-blast-giants/buy-death': 'Fire Bolt with Chaos runes, else Fire Strike with Mind runes',
     'magic-blast-giants/buy-chaos': 'Fire Strike with Mind runes',
     'magic-blast-giants/buy-mind': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
     'magic-blast-giants/buy-air': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
     'magic-blast-giants/buy-fire': 'Wind Strike, or waits at the counter as above',
-    'zaff-staves/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
+    'zaff-air/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
+    'zaff-fire/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
     'jungle-potion/cures': 'goes without the cures',
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
