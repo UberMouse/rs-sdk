@@ -74,9 +74,10 @@ an assumption.
 
 For a build, complete required pre-commit checks, including task review for
 task code. Run its five readers as subagents and fix what they confirm
-yourself. If the brief allows no subagents or no smoke test, commit on your
-branch and say what is unreviewed or untested. Commit each topic before the
-independent review.
+yourself. If the brief allows no subagents, leave task code uncommitted, name
+the missing review and wait until the coordinator has arranged a reviewer. Other
+code and docs: commit on your branch and say what is unreviewed or untested.
+Commit each topic before the independent review.
 Name the same paths in `git add -- <paths>` and `git commit -- <paths>`.
 Write the subject the way the log does, for example `fix(plan-view): …`.
 After a blank line, add `Co-Authored-By: Codex <noreply@openai.com>`.
