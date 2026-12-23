@@ -55,6 +55,7 @@ import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 import { exact } from '@conductor/lib/intents';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
+import { supplyCost } from '@conductor/plans/lib/supply';
 
 const ID = 'waterfall';
 const PROTECT = 'Protect from Melee';
@@ -92,20 +93,17 @@ const runes =
 const east = all(surface, posX.gt(2880));
 /** The falls' kit is not whole. */
 const short = any('!Rope', not(runes(6)));
-/**
- * A rune costs 4 coins from a full shelf and 24 from one under half full (shop.rs2 calc_shop_value: at most five times the
- * cost on top), and on a world with other customers Betty's can be empty. A purchase that did not bring all says it is.
- */
-const RUNE_PRICE = 4;
-const SCARCE_RUNE_PRICE = 24;
+const BETTY = { npc: 'Betty', title: "Betty's Magic Emporium.", at: { x: 3012, z: 3259 } };
+/** Betty was asked, and did not have all or was too dear: a rune costs 4 coins from a full shelf and 24 from an empty one. */
 const scarce: Cond = v => v.runs('buy-runes') + v.runs('again-runes') > 0;
 const missing = (v: PlanView, r: string) => Math.max(0, 6 - v.inv(r));
 /** What the kit still costs: Ned's rope, and Betty's runes. The Air runes left over are in the bank. */
 const kitCost = (v: PlanView) =>
     (v.inv('Rope') > 0 ? 0 : 15) +
-    RUNES.filter(r => r !== 'Air rune' || v.runs('again-bank') > 0).reduce(
-        (n, r) => n + (scarce(v) ? SCARCE_RUNE_PRICE : RUNE_PRICE) * missing(v, r),
-        0,
+    supplyCost(
+        v,
+        RUNES.filter(r => r !== 'Air rune' || v.runs('again-bank') > 0).map(r => ({ item: r, count: 6 })),
+        BETTY,
     );
 /** At the counter with the rope the coins come from Port Sarim's Man (`runeCoins`), not from Lumbridge again. */
 const poor: Cond = v => v.inv('Coins') < kitCost(v) && !(scarce(v) && v.inv('Rope') > 0);
@@ -130,7 +128,6 @@ const readBook = any(
 );
 
 const TOMBSTONE = [2560, 3444] as const;
-const BETTY = { x: 3012, z: 3259 };
 /** Coins for a scarce shelf's prices from the Man 22 tiles south of Betty. */
 const runeCoins = (name: string, when: Cond) =>
     task(
@@ -140,11 +137,11 @@ const runeCoins = (name: string, when: Cond) =>
         [when, 'Rope', shortOfRunes],
         { until: not(shortOfRunes) },
     );
-/** Whatever part of the missing runes the shelf has; an empty one gets a rune back every 10 ticks, so it is asked again. */
-const RUNES_AGAIN = { maxFails: 60, onFail: 'retry' } as const;
+/** What a visit did not get is asked for again: an empty shelf gets a rune back every 10 ticks, and others want it too. */
+const RUNES_AGAIN = { maxFails: 20, onFail: 'retry' } as const;
 const missingRunes = (v: PlanView) => ({
-    npc: 'Betty',
-    at: BETTY,
+    npc: BETTY.npc,
+    at: BETTY.at,
     buy: RUNES.filter(r => missing(v, r) > 0).map(r => ({ item: r, count: missing(v, r), minCount: 1 })),
 });
 

@@ -9,6 +9,7 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
+import { type Supply, supply } from '@conductor/plans/lib/supply';
 import { DWELLBERRIES } from '@conductor/plans/lib/named';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { takeTreeKit, TREE_KIT } from '@conductor/plans/knife-prep';
@@ -39,12 +40,19 @@ const funch = { x: 2493, z: 3488, level: 1 };
 const atFunch = (v: PlanView) => v.within({ ...funch, radius: 5 });
 const coins = (v: PlanView) => v.coins >= 200;
 
-const store = (name: string, npc: string, at: { x: number; z: number }) =>
-    phase(
-        shop,
-        (v: PlanView) => ({ npc, at, buy: [{ item: 'Bucket', count: Math.min(2, short(v, 'Bucket')), minCount: 1 }] }),
-        { name, when: v => coins(v) && short(v, 'Bucket') > 0 && v.runs(name) === 0, onFail: 'continue' },
-    );
+const keeper = (title: string, x: number, z: number) => ({ npc: 'Shop keeper', title, at: { x, z } });
+/** Two Buckets on each shelf, one back in 100 ticks: the third store is one more than the four need. */
+const BUCKETS: Supply = {
+    needs: () => [{ item: 'Bucket', count: PLAGUE_KIT.Bucket! }],
+    from: [
+        keeper('Varrock General Store', 3218, 3413),
+        keeper('Falador General Store', 2957, 3387),
+        keeper('Rimmington General Store', 2947, 3217),
+    ],
+    when: coins,
+    rounds: 3,
+    without: 'stop',
+};
 
 export default definePlan({
     name: 'plague-kit',
@@ -76,10 +84,7 @@ export default definePlan({
             // only what the bank happens to hold: the phases below buy and pick up the rest
             { optionalItems: [...Object.keys(PLAGUE_KIT), ...BANKED, ...TELEPORT_KIT, 'Knife'] },
         ),
-        store('buckets-varrock', 'Shop keeper', { x: 3218, z: 3413 }),
-        store('buckets-falador', 'Shop keeper', { x: 2957, z: 3387 }),
-        // one more than the four need, for a short stock at either
-        store('buckets-rimmington', 'Shop keeper', { x: 2947, z: 3217 }),
+        ...supply('buckets', BUCKETS),
         walk('to-funch', funch, v => coins(v) && !atFunch(v) && groceriesShort(v)),
         phase(
             shop,

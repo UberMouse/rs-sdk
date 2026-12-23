@@ -30,6 +30,8 @@ export interface Driver {
     screenshot(label: string): Promise<string | null>;
     /** What an op says of the moves it makes in the bank (ActionContext.noteBank); absent with no bank record. */
     noteBank?(note: BankNote): void;
+    /** Whether this market owner still knows of a theft (ActionContext.robbed); absent where nothing keeps them. */
+    robbed?(owner: string): boolean;
     /** Milliseconds, for the engine's watchdog and `minutes:` stops; ops use `state.tick`. */
     now(): number;
 }

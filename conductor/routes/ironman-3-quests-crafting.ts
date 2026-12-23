@@ -62,7 +62,7 @@ export default defineRoute({
             // at an emptied shelf
             coins: v => (shantayDone(v) ? 0 : 1_010),
             until: v => begun(v, 'priestperil') || shantayDone(v),
-            maxTicks: 1_500,
+            maxTicks: 2_500, // a Hammer may be waited for 1,000
         },
         {
             name: 'priest-in-peril',

@@ -16,7 +16,7 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import type { EndedRun } from '@conductor/lib/task';
-import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, upTo, walk, SCARCE } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
 import { nearSpot } from '@conductor/plans/lib/view';
@@ -161,6 +161,8 @@ export default definePlan({
                 },
             ],
             v => !hasAxe(v) && v.runs('bank-start') > 0,
+            undefined,
+            SCARCE,
         ),
         buy(
             'buy-tinderbox',
