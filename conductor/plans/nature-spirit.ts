@@ -26,6 +26,7 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     drop,
     fight,
     finished,
@@ -109,6 +110,26 @@ const journal = inv('Journal');
 const spell = inv('Druidic spell');
 const used = inv('A used spell');
 const fungi = inv('Mort myre fungi');
+/**
+ * What the quest hands out or has made, and how much of it to fetch. The bank stop of a leg played while this one is put
+ * off banks it. What stays in the bank sends a later start back there once the pack has none (`kitBanked`).
+ */
+const KIT: Record<string, number> = {
+    Mirror: 1,
+    Journal: 1,
+    'Druidic spell': 1,
+    'A used spell': 1,
+    'Mort myre fungi': 3,
+    'Silver sickle': 1,
+    'Silver sickle(b)': 1,
+    // a filled one is a stack of its charges, up to 9 a fill
+    'Druid pouch': 90,
+};
+const banked =
+    (name: string): Cond =>
+    v =>
+        (v.bank(name) ?? 0) > 0;
+const kitBanked = any(...Object.keys(KIT).map(name => all(banked(name), inv(name).none)));
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
@@ -120,6 +141,11 @@ const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.id === UNSEEN_GHAST 
 // One that fights another player is not the bot's.
 const ghastVisible: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Ghast' && attackable(n) && (!n.inCombat || fightsBot(v, /^Ghast$/)));
+/**
+ * The game refuses every attack on a Ghast, visible or not, until a pouch has been filled once (`druidspirit_added_pouch`).
+ * That outlasts the charges: this run's fill or use of the pouch, or after a restart the journal, tells it.
+ */
+const pouchMade = any(pouchFilled, did('fill').some, ran('reveal').some, written(ID, /put them into a druid pouch/));
 const allThree = messages(/all three Ghasts/i);
 const lastCast = (v: PlanView) =>
     v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1);
@@ -213,7 +239,7 @@ const pick = (name: string, loc: string, option: string) =>
  * The pouch is given once, as the sickle is blessed, and a death never keeps it: without it no ghast can be made visible
  * and the quest cannot be finished. The journal, read as the plan starts, tells a blessing that is behind.
  */
-const pouchLost = all(on, pouch.none, written(ID, /has blessed the silver sickle/));
+const pouchLost = all(on, pouch.none, not(banked('Druid pouch')), written(ID, /has blessed the silver sickle/));
 
 export default questSteps(ID, {
     name: 'nature-spirit',
@@ -237,16 +263,12 @@ export default questSteps(ID, {
     steps: [
         readJournal(ID, 'start'),
         wear('wear-amulet', [GHOSTSPEAK], [GHOSTSPEAK, not(worn(/ghostspeak/i))], { retry: 2 }),
-        // ---- after a death, here or in an earlier quest: what it dropped, then the way back over the Salve ----
+        // ---- after a death, here or in an earlier quest, or a put-off try: what is missing, then the way back over the Salve ----
         refit(
             undefined,
-            [
-                ['Coins', 400],
-                ['Silver bar', 1],
-                ['Silver sickle', 1],
-                [PLAIN_FOOD, 10],
-            ],
-            [begun(ID), west, sickleLost],
+            [['Coins', 400], ['Silver bar', 1], ...Object.entries(KIT), [PLAIN_FOOD, 10]],
+            [begun(ID), any(all(west, sickleLost), kitBanked)],
+            [...Object.keys(KIT), 'Sickle mould', 'Silver bar', GHOSTSPEAK],
         ),
         bank('arm', undefined, { take: [WEAPON] }, [
             begun(ID),
@@ -267,7 +289,12 @@ export default questSteps(ID, {
             // one on the shelf, one back in 1,000 ticks
             { patience: 1_050 },
         ),
-        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], { tol: 2, p: { met: DUNGEON_MET } }),
+        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], {
+            tol: 2,
+            p: { met: DUNGEON_MET },
+            // nothing else is open to it on this side of the river
+            retry: 3,
+        }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
         cont('menu', menuOpen, { ch: ['^Ok,? thanks'] }),
         cont('dialog', [dialogOpen, not(menuOpen)]),
@@ -301,12 +328,13 @@ export default questSteps(ID, {
             op('grotto-exit', 'Grotto', 'Exit', [3442, 9734, 1, 0], [blessed.some, not(allThree)]),
         ),
         // ---- the ghasts: a filled pouch makes the one that attacks visible ----
+        // At the logs each of cast, fill, `reveal` and the fight is all there is to do: tried again, as a skip would end the plan.
         stage(
             blessed.some,
             // `reveal` starts the fight, which the bot answers with what it wields
             wieldBest('wield', WEAPON, undefined, { retry: 2 }),
             // as far as `reveal` follows one: outside its area the fight walks off, and the ghast heals and is unseen again
-            fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, roam], {
+            fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, pouchMade, roam], {
                 p: {
                     level: 30,
                     skill: 'Strength',
@@ -318,15 +346,17 @@ export default questSteps(ID, {
                 },
                 // the next one is unseen until the pouch is used on it: nothing to wait for
                 until: any(allThree, not(ghastVisible)),
-                skip: 6,
+                retryUnhurt: 6,
             }),
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
             give('reveal', 'Ghast', 'Druid pouch', undefined, [pouchFilled, not(ghastVisible), ghastNear, roam], {
-                skip: 8,
+                // the ghast may walk on before the bot is there
+                retry: 8,
                 npcId: UNSEEN_GHAST,
             }),
             item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3), not(untold)], {
                 expect: 'natures harvests',
+                retry: 6,
             }),
             // The pick after the refused pouch needs a slot; the plants it is for are held already.
             ...['fungi', 'stem', 'pear'].map(plant =>
@@ -352,12 +382,21 @@ export default questSteps(ID, {
                     not(allThree),
                     not(sickleSettle),
                 ],
-                { skip: 6 },
+                { retry: 6 },
             ),
-            go('to-logs-2', [3440, 3349], [not(allThree), not(atLogs), not(onIsland), not(inGrotto)], {
-                tol: 2,
-                p: { met: MET },
-                bare: true,
+            go(
+                'to-logs-2',
+                [3440, 3349],
+                [not(allThree), not(atLogs), not(onIsland), not(inGrotto), not(dungeon), not(west)],
+                {
+                    tol: 2,
+                    p: { met: MET },
+                    bare: true,
+                },
+            ),
+            // Ghasts come by and attack; the ticks end a wait where none does.
+            task('next-ghast', wait, { ticks: 200 }, [pouchFilled, atLogs, not(ghastVisible), not(ghastNear), roam], {
+                until: any(ghastNear, ghastVisible),
             }),
         ),
         // ---- the ritual and the grotto entrance (on the island) ----
@@ -456,7 +495,7 @@ export default questSteps(ID, {
             p: { met: MET },
             bare: true,
         }),
-        go('to-logs', [3440, 3349], [spell.some, blessEv, not(atLogs), not(onIsland), not(dungeon)], {
+        go('to-logs', [3440, 3349], [spell.some, blessEv, not(atLogs), not(onIsland), not(dungeon), not(west)], {
             tol: 2,
             p: { met: MET },
             bare: true,
@@ -500,6 +539,8 @@ export default questSteps(ID, {
             anySickle.some(v) ? (blessed.some(v) ? 'blessed-sickle' : 'sickle') : '',
             pouchFilled(v) ? 'pouch' : '',
             allThree(v) ? 'ghasts' : '',
+            // A cast of the sickle changes only the prayer points: without them a few that grow nothing end the plan as idle.
+            all(blessed.some, not(pouchFilled), not(allThree), atLogs)(v) ? `cast ${v.state.prayers.prayerPoints}` : '',
             inGrotto(v) ? 'grotto' : '',
         ].join('|'),
 });
