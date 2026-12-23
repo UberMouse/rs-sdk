@@ -58,6 +58,19 @@ const phases = phasesOf(logs);
 const steps: Step<Seen>[] = [];
 let bank: Seen['bank'] = null;
 let unread = 0;
+/**
+ * The bank once it shut: the last deposits and withdrawals go out with the close, and the server lists no bank after it, so
+ * what the pack gained or lost since is taken off or put on.
+ */
+function afterClose(listed: ReadonlyMap<string, number>, was: BotWorldState, now: BotWorldState) {
+    const out = new Map(listed);
+    const move = (s: BotWorldState, sign: 1 | -1) => {
+        for (const i of s.inventory) out.set(i.name, (out.get(i.name) ?? 0) + sign * i.count);
+    };
+    move(was, 1);
+    move(now, -1);
+    return new Map([...out].filter(([, n]) => n > 0));
+}
 /** What stands round the bot: most of a state, and nothing a way is judged on. */
 const SCENE = {
     nearbyNpcs: [],
@@ -96,6 +109,7 @@ for (const l of logs) {
                 (m, i) => m.set(i.name, (m.get(i.name) ?? 0) + i.count),
                 new Map<string, number>(),
             );
+        else if (bank && was?.bank?.isOpen) bank = afterClose(bank, was, s);
         const step: Step<Seen> = {
             ...inRun,
             tick: s.tick,

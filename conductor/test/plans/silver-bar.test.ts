@@ -47,9 +47,15 @@ describe('silver-bar', () => {
         expect(picked(view({ bread: 0, looks: 1 }))).toBe('buy');
     });
 
+    test('coins that cover the bar alone are topped up while the bread is wanted', () => {
+        expect(picked(view({ bread: 0, coins: 399 }))).toBe('coins');
+        expect(picked(view({ bread: 9, coins: 220 }))).toBe('bread');
+        expect(picked(view({ bread: 0, coins: 399, looks: 1 }))).toBe('buy');
+    });
+
     test('no bread for a quest that is done, without the coins for it, or with no room', () => {
         expect(picked(view({ bread: 0, death: true }))).toBe('buy');
-        expect(picked(view({ bread: 0, coins: 399 }))).toBe('buy');
+        expect(picked(view({ bread: 0, coins: 399, banked: 0 }))).toBe('buy');
         expect(picked(view({ bread: 0, free: 10 }))).toBe('buy');
     });
 

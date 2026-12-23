@@ -12,12 +12,15 @@ const BREAD = 'bread';
 /** The stall has been asked this run. */
 export const bakerAsked = (v: PlanView) => v.runs(BREAD) > 0;
 
+/** Loaves short of `count`, held or banked. */
+export const loavesShort = (v: PlanView, count: number) => count - owned(v, 'Bread');
+
 /**
  * One look at the stall for `count` loaves held or banked, while `when` holds. A short stall or a failed buy goes on
  * without: the quests' own plans still walk to the baker for what is missing.
  */
 export const bakerStop = (count: number, when: (v: PlanView) => boolean) => {
-    const short = (v: PlanView) => count - owned(v, 'Bread');
+    const short = (v: PlanView) => loavesShort(v, count);
     return phase(
         shop,
         (v: PlanView) => ({

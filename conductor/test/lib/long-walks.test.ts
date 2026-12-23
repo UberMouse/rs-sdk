@@ -70,6 +70,12 @@ describe('trips', () => {
         expect(spans([...bank(3000), ...run(3000, 3200, { busy: true }), ...bank(3200)])).toEqual([]);
     });
 
+    test('ticks nobody recorded cut it', () => {
+        const a = inOrder([...bank(3000), ...run(3000, 3100)]);
+        const b = inOrder([...run(3100, 3200), ...bank(3200)], 3_000);
+        expect(trips([...a, ...b], 80)).toEqual([]);
+    });
+
     test('a clock that went back cuts it', () => {
         const steps = [
             ...inOrder([...bank(3000), ...run(3000, 3100)], 500),

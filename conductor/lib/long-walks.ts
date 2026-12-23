@@ -31,6 +31,8 @@ const STILL_TICKS = 8;
 const BUSY_TICKS = 4;
 /** A journey by dialog (a ship, a cart, a glider) lands this far off within this many ticks of its chat, in the chat's own run. */
 const JOURNEY = { tiles: 40, ticks: 20 };
+/** Ticks without a state after which nobody knows what the bot did: a run with no recording, a save loaded. */
+const UNSEEN_TICKS = 20;
 /** Tasks whose dialogs are the way itself: a toll, a door that asks. */
 const WALKER_CHAT = new Set(['travel', 'bank', 'shop', 'teleport']);
 /** A stretch whose bot moves on fewer of its ticks than this, or is busy on more, is work on the move (chopping, laps), not a trip. */
@@ -43,14 +45,17 @@ export const NEAR = 8;
 const above = (t: Tile) => ({ x: t.x, z: t.z % 6_400 });
 const near = (a: Tile, b: Tile, r = NEAR) => a.level === b.level && chebyshev(a, b) <= r;
 
-/** The first index after `i` on another tile, a tick or a clock gap (a save loaded) ending the wait too. */
+/** `b` does not follow `a`: the clock went back, or the time between them was not recorded. */
+const cut = (a: Step, b: Step) => b.tick <= a.tick || b.tick - a.tick > UNSEEN_TICKS;
+
+/** The first index after `i` on another tile, or that does not follow. */
 function leaves(steps: readonly Step[], i: number): number {
     let j = i + 1;
-    while (j < steps.length && steps[j]!.tick > steps[j - 1]!.tick && near(steps[j]!, steps[i]!, 0)) j++;
+    while (j < steps.length && !cut(steps[j - 1]!, steps[j]!) && near(steps[j]!, steps[i]!, 0)) j++;
     return j;
 }
 
-/** Every stretch between two stops, in order. A load or a restart of the clock, seen as a tick that went back, cuts one. */
+/** Every stretch between two stops, in order. A clock that went back or ticks nobody recorded cut one. */
 export function trips<S>(steps: readonly Step<S>[], minTicks: number): Trip<S>[] {
     const out: Trip<S>[] = [];
     let from: Step<S> | undefined;
@@ -87,7 +92,7 @@ export function trips<S>(steps: readonly Step<S>[], minTicks: number): Trip<S>[]
             fromAt = j - 1;
         }
         const next = steps[j];
-        if (next && next.tick <= stay.at(-1)!.tick) {
+        if (next && cut(stay.at(-1)!, next)) {
             from = next;
             fromAt = j;
         }
