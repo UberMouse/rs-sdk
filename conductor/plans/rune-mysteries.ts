@@ -73,10 +73,18 @@ export default questSteps('runemysteries', {
         }),
         // Begun with nothing in hand: a restart forgot aubury-package and he holds the notes, or the notes were lost and he has
         // duplicates. At any other stage he opens his shop menu and the talk fails: Sedridor is asked next.
-        talk('aubury-again', aubury, [started('runemysteries'), '!Air talisman', ran('aubury-again').lt(2)], {
-            obtains: ['Notes'],
-            skip: 3,
-        }),
+        // Not after a talk cut with the talisman handed over: Sedridor, beside the bot, still has the package to give.
+        talk(
+            'aubury-again',
+            aubury,
+            [
+                started('runemysteries'),
+                '!Air talisman',
+                ran('aubury-again').lt(2),
+                v => !(v.lastFailed('sedridor-talisman') && v.runs('sedridor-again') === 0),
+            ],
+            { obtains: ['Notes'], skip: 3 },
+        ),
         // He declined: a lost package is replaced (no choice, so the talk fails with it in the pack), and a package not yet
         // accepted is offered again. The Duke is for a lost talisman.
         talk('sedridor-again', sedridor, [started('runemysteries'), '!Air talisman', ran('sedridor-again').none], {

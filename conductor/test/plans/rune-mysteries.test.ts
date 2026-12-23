@@ -6,6 +6,7 @@ import talkTask from '../../tasks/talk';
 import { dialogScript } from '../dialog-script';
 import { simulate } from '../simulate';
 import { ended } from '../view';
+import { resumed } from './resumed';
 import { type World, world } from '../world';
 
 const AT_AUBURY = { x: 3253, z: 3401 };
@@ -72,6 +73,14 @@ describe('rune-mysteries begun, with nothing in hand', () => {
         expect(pick(begun(), {}, { 'aubury-again': 1 })).toBe('aubury-again');
         expect(pick(begun(), {}, { 'aubury-again': 2 })).toBe('sedridor-again');
         expect(pick(begun(), {}, { 'aubury-again': 2, 'sedridor-again': 1 })).toBe('duke-again');
+    });
+
+    test('a talk cut after Sedridor took the talisman: he is asked first, being beside the bot', () => {
+        const o = { quest: 'runemysteries', at: { x: 3104, z: 9570 }, done: ['waterfall'] };
+        expect(resumed(runeMysteries, { ...o, failed: 'sedridor-talisman' })).toBe('sedridor-again');
+        expect(resumed(runeMysteries, { ...o, failed: 'sedridor-talisman', ran: ['sedridor-again'] })).toBe(
+            'aubury-again',
+        );
     });
 
     test('a package replaced by Sedridor goes to Aubury', () => {

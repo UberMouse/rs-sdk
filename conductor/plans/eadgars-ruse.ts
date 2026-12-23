@@ -9,6 +9,7 @@
 import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -217,14 +218,26 @@ const stocked = all(
     ),
 );
 
+/** The parrot he gives once more lies in the bank: then he gives none. */
+const parrotBanked = all(past(50), not(past(60)), '!Drunk parrot', v => (v.bank('Drunk parrot') ?? 0) > 0);
+
 const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     // --- the errands, before the story asks for them: near Taverley, the gnomes and Ardougne ---
     // Little food: the pack will hold grain, chickens, chunks and potion parts.
     beat(
         'supplies',
         any(
-            all(any(past(60), gotGround), stocked),
-            all(any(past(10), did('supplies').some), 'Pestle and mortar', 'Tinderbox', stack(/logs$/i).ge(1), stocked),
+            // only Sanfew is left
+            'Goutweed',
+            all(any(past(60), gotGround), not(parrotBanked), stocked),
+            all(
+                any(past(10), did('supplies').some),
+                not(parrotBanked),
+                'Pestle and mortar',
+                'Tinderbox',
+                stack(/logs$/i).ge(1),
+                stocked,
+            ),
         ),
         undefined,
         // What the bank holds of the errands' ends is taken now (`upTo`: none is fine, the errand then runs). 25 slots
@@ -275,7 +288,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                     name: 'supplies',
                     when: staged(c),
                     obtains: ['Coins', 'Knife'],
-                    onFail: 'retry',
+                    onFail: retryUnhurt,
                     maxFails: 3,
                     // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which
                     // the chunks need when there is no parrot.
@@ -404,7 +417,15 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     ),
     beat('burntmeat-1', past(20), 'kitchen', talk('burntmeat-1', BURNTMEAT, { ch: [] })),
     beat('eadgar-1', past(30), 'cave', talk('eadgar-1', EADGAR, NO_THANKS)),
-    beat('eadgar-2', past(50), 'cave', talk('eadgar-2', EADGAR, NO_THANKS)),
+    // A death after it takes the parrot: he gives it again (into a free slot only), and then answers
+    // with his plan's menu, whose "More" leads to the one that ends.
+    beat(
+        'eadgar-2',
+        any(past(60), all(past(50), 'Drunk parrot')),
+        'cave',
+        talk('eadgar-2', EADGAR, not(past(50)), NO_THANKS),
+        talk('parrot-back', EADGAR, past(50), { ch: ['^More$', 'No thanks'], obtains: ['Drunk parrot'] }),
+    ),
     beat(
         'hide-parrot',
         past(60),
@@ -451,7 +472,14 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     beat('mix', gotPotion, undefined, mix('mix', 'Ground thistle', 'Unfinished potion', 'Troll potion', past(80))),
     beat('eadgar-5', past(85), 'cave', talk('eadgar-5', EADGAR, { ch: [] })),
     beat('rack-parrot', past(86), 'prison', op('rack-parrot', 'Rack', 'Search', RACK, rackTile)),
-    beat('eadgar-6', past(87), 'cave', talk('eadgar-6', EADGAR, NO_THANKS)),
+    // He has another Fake man for one a death took.
+    beat(
+        'eadgar-6',
+        any(past(90), all(past(87), 'Fake man')),
+        'cave',
+        talk('eadgar-6', EADGAR, not(past(87)), NO_THANKS),
+        talk('fake-man-back', EADGAR, past(87), { ...NO_THANKS, obtains: ['Fake man'] }),
+    ),
     beat('burntmeat-2', past(90), 'kitchen', talk('burntmeat-2', BURNTMEAT, { ch: ['where can I get some goutweed'] })),
     // Behind while the drawers offer Search: they close again by themselves after 300 ticks, and open ones take no Open.
     beat(
@@ -508,12 +536,14 @@ const STAGE_BEATS = [
     'burntmeat-1',
     'eadgar-1',
     'eadgar-2',
+    'parrot-back',
     'hide-parrot',
     'eadgar-3',
     'eadgar-4',
     'eadgar-5',
     'rack-parrot',
     'eadgar-6',
+    'fake-man-back',
     'burntmeat-2',
     'storeroom-door',
     'to-store',

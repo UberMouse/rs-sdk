@@ -96,7 +96,15 @@ export default questSteps(ID, {
         }),
         talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted), not(meatsDue)]),
         talk('sanfew-turnin', SANFEW, ENCHANTED),
-        useEach('cauldron', RAW, /Cauldron of Thunder/, [2892, 9830, 2, 0], [anyRaw, on, spokeToSanfew], { skip: 8 }),
+        // The room shows him spoken to; a talk that just failed there does not, and until then the cauldron does nothing.
+        useEach(
+            'cauldron',
+            RAW,
+            /Cauldron of Thunder/,
+            [2892, 9830, 2, 0],
+            [anyRaw, on, spokeToSanfew, v => !v.lastFailed('sanfew-start')],
+            { skip: 8 },
+        ),
         talk('sanfew-start', SANFEW, [on, ...RAW], {
             ch: ['sent to assist|help purify|assist you|meant to be doing', 'do that then|get on with it'],
         }),

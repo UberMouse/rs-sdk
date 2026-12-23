@@ -339,9 +339,12 @@ describe('eadgars-ruse grain and chickens from the bank', () => {
 test('eadgars-ruse: a walk that failed is made again, as no other phase takes its place, but not on low Hitpoints', () => {
     for (const name of ['to-cave', 'to-rack', 'to-kitchen', 'to-store', 'to-secret-door', 'walk-out', 'supplies'])
         expect([name, phase(name).maxFails]).toEqual([name, 3]);
-    const onFail = phase('to-cave').onFail as (r: { code?: string }, v: PlanView) => string;
-    expect(onFail({}, view(PLATEAU))).toBe('retry');
-    expect(onFail({ code: 'low-hp' }, view(PLATEAU))).toBe('fail');
+    // the supplies walk is the one that starts with no food held
+    for (const name of ['to-cave', 'supplies']) {
+        const onFail = phase(name).onFail as (r: { code?: string }, v: PlanView) => string;
+        expect(onFail({}, view(PLATEAU))).toBe('retry');
+        expect(onFail({ code: 'low-hp' }, view(PLATEAU))).toBe('fail');
+    }
 });
 
 describe('eadgars-ruse chickens', () => {
@@ -455,6 +458,60 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(order.indexOf('boots-wear')).toBeLessThan(order.indexOf('junk-pack'));
         expect(order.indexOf('boots-buy')).toBeLessThan(order.indexOf('junk-pack-coins'));
     });
+});
+
+describe('eadgars-ruse: a death took what Eadgar gives again', () => {
+    const kit = { ...HELD, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5 };
+    const KITCHEN = { x: 2844, z: 10057, level: 1 };
+    const lost = { held: kit, journal: J.parrot, journalAge: 0 };
+    const fake = { held: kit, journal: J.fakeMan, journalAge: 0 };
+
+    test('the Drunk parrot before it is hidden', () => {
+        expect(next({ ...lost, ...CAVE })).toBe('parrot-back');
+        expect(next({ ...lost, ...PLATEAU })).toBe('cave-in');
+        expect(next({ ...lost, held: { ...kit, 'Drunk parrot': 1 }, ...CAVE })).toBe('to-rack');
+        // hidden, it is nobody's to lose
+        expect(next({ ...lost, journal: J.hid, ...CAVE })).toBe('eadgar-3');
+    });
+
+    test('he gives none while one lies in the bank: that one is fetched', () => {
+        expect(next({ ...lost, bank: { 'Drunk parrot': 1 }, ...SOUTH })).toBe('supplies');
+        const late = { ...lost, journal: J.hid, bank: { 'Drunk parrot': 1 }, ...SOUTH };
+        expect(next(late)).not.toBe('supplies');
+    });
+
+    test('the Fake man before the cook has it', () => {
+        expect(next({ ...fake, ...CAVE })).toBe('fake-man-back');
+        expect(next({ ...fake, ...KITCHEN })).toBe('to-cave');
+        expect(next({ ...fake, held: { ...kit, 'Fake man': 1 }, ...KITCHEN })).toBe('burntmeat-2');
+        const told = 'The Troll Cook told me the key to the storeroom is in a drawer';
+        expect(next({ ...fake, journal: told, ...KITCHEN })).not.toBe('to-cave');
+    });
+
+    // quest_eadgar.rs2: after the parrot his menu has no "No thanks" until its "More".
+    const PLANS = ['look', 'sound', 'smell', 'taste'].map(k => `How are we going to make it ${k} like a human?`);
+    const ANYTHING = ['Why do you live so close to the trolls?', 'What do you have to offer?', 'No thanks, Eadgar.'];
+    test.each([
+        ['parrot-back', [[...PLANS, 'More'], ANYTHING]],
+        ['fake-man-back', [ANYTHING]],
+    ])('%s answers his menus to the end', async (name, menus) => {
+        const r = await simulate(talkTask, {
+            params: phase(name).params as { npc: string; choices: string[] },
+            timeline: world()
+                .player({ at: { x: 2890, z: 10085, level: 2 } })
+                .npcBeside('Eadgar', { options: ['Talk-to'] })
+                .series(60),
+            react: dialogScript([[], ...menus.flatMap(m => [m, []]), null]).react,
+        });
+        expect(r.result).toMatchObject({ status: 'done' });
+    });
+});
+
+test('eadgars-ruse: with the Goutweed in the pack a restart without food goes to Sanfew, not to the bank', () => {
+    const held = { 'Pestle and mortar': 1, Tinderbox: 1, Goutweed: 1 };
+    const o = { journal: J.storeroom, journalAge: 0, ...SOUTH, level: 1, restarted: true };
+    expect(next({ ...o, held })).toBe('sanfew-end');
+    expect(next({ ...o, held: { ...held, Goutweed: 0 } })).toBe('supplies');
 });
 
 // death_sherpa.rs2, after Death Plateau: the sale ends in "Was there anything else?" and the same menu.

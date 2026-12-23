@@ -5,6 +5,7 @@ import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/druidic-ritual';
 import { ended } from '../view';
+import { resumed } from './resumed';
 import { type World, world } from '../world';
 
 const noJournal = { text: () => null, age: () => null };
@@ -72,6 +73,14 @@ describe('druidic-ritual: the suits at the cauldron door', () => {
     test('with every meat dipped they are left standing behind the door', () => {
         expect(picks(viewOf(suit.inv('Enchanted beef', 1, { id: 522 })))).not.toBe('suit');
     });
+});
+
+test('druidic-ritual: a first talk with Sanfew that failed is made again before the cauldron', () => {
+    const meats = { 'Raw beef': 1, 'Raw chicken': 1, 'Raw rat meat': 1, 'Raw bear meat': 1 };
+    const at = { x: 2897, z: 3427, level: 1 };
+    const o = { quest: 'druid', at, held: { ...meats, Swordfish: 3 }, journal: 'I should speak to Sanfew' };
+    expect(resumed(plan, { ...o, failed: 'sanfew-start' })).toBe('sanfew-start');
+    expect(resumed(plan, { ...o, ran: ['sanfew-start'] })).toBe('cauldron');
 });
 
 describe('druidic-ritual: begun, with no meat held', () => {
