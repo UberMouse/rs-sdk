@@ -67,6 +67,12 @@ const huntParams = (v: PlanView) => {
     return (params as (v: PlanView) => { weapon: string; ammo?: string })(v);
 };
 const arrows = (v: PlanView) => visit(v).takes.filter(t => t.item.endsWith('arrow'));
+/** The food a visit packs from that bank, by kind; each line of it counts what the ones before took. */
+const packed = (banked: Record<string, number>) => {
+    const { depositAllExcept, takes } = visit(view({ food: {}, banked }));
+    expect(depositAllExcept).toHaveLength(3);
+    return Object.fromEntries((takes as { item: string; count: number }[]).toReversed().map(t => [t.item, t.count]));
+};
 const unmet = (v: PlanView) =>
     Object.entries(plan.requires ?? {})
         .filter(([, holds]) => !holds(v))
@@ -98,13 +104,10 @@ describe('ghast-prayer', () => {
         expect(picked(view({ at: BANK, free: 0 }))).toBe('restock');
     });
 
-    test('the bank visit deposits the food too and takes FOOD_HELD, the best first', () => {
-        const v = view({ food: {}, banked: { Tuna: 50, Swordfish: 4 } });
-        expect(visit(v).depositAllExcept).toHaveLength(3);
-        expect(visit(v).takes).toEqual([
-            { item: 'Swordfish', count: 4 },
-            { item: 'Tuna', count: FOOD_HELD - 4 },
-        ]);
+    test('the bank visit deposits the food too and takes FOOD_HELD, the best first and Sharks last: a death keeps the sickle', () => {
+        expect(packed({ Tuna: 50, Swordfish: 4 })).toEqual({ Swordfish: 4, Tuna: FOOD_HELD - 4 });
+        expect(packed({ Tuna: 2, Swordfish: 4, Shark: 50 })).toEqual({ Swordfish: 4, Tuna: 2, Shark: FOOD_HELD });
+        expect(packed({ Shark: 50 })).toEqual({ Shark: FOOD_HELD });
     });
 
     test('can hunt with all of its kit held or known to be banked, and not on an unread bank', () => {

@@ -16,6 +16,11 @@ import { MAGIC_SHORTBOW } from '@conductor/plans/lib/named';
 
 /** Ghasts rot food only while the pouch is empty, during a refill; the food is for their weak hits over an hour. */
 const FOOD = foodOf(10);
+/**
+ * Taken before a Shark: a death keeps the three dearest things, one of a pile each, and two Sharks (300 coins) would push out the
+ * Silver sickle(b) (250). Of a Swordfish (200) and less it is kept.
+ */
+const UNDER_SHARK: Intent = { ...FOOD, where: { ...FOOD.where, sure: { min: 10, max: 14 } } };
 export const FOOD_HELD = 6;
 const BANK = { x: 3512, z: 3480 };
 const SICKLE = 'Silver sickle(b)';
@@ -130,6 +135,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                     area: { ...BANK, radius: 8 },
                     depositAllExcept: [SICKLE, POUCH, ...gear(v)],
                     withdraw: [
+                        { fill: UNDER_SHARK, count: FOOD_HELD },
                         { fill: FOOD, count: FOOD_HELD },
                         ...(byBow(v)
                             ? [BOW, { fill: arrowsFor(v), count: ARROWS_HELD + v.worn(arrowsFor(v)) }]
