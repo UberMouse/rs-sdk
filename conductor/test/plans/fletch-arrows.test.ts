@@ -1,11 +1,14 @@
 // The arrow route to Fletching 70: the counts from the XP still to go, the phase each state calls for, a whole run on a
 // scripted shop and grove with a restart at every step, and the willows when the shops are short.
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
 import { planView } from '../../lib/plan/view';
+import { defineTask } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { levelForXp } from '../../lib/xp';
-import plan, { arrows, shopCost, STEEL_ARROWS } from '../../plans/fletch-arrows';
+import plan, { arrows, shopCost, STEEL_ARROWS, tipsBought } from '../../plans/fletch-arrows';
 import { STARTER_ARROWS } from '../../plans/ranged-prep';
+import { simulatePlan } from '../simulate';
 import { world } from '../world';
 
 const AT = {
@@ -28,6 +31,7 @@ const SHELF: Record<string, number> = {
     Feather: 1500,
     'Steel arrowtips': 600,
     'Mithril arrowtips': 400,
+    'Iron arrowtips': 800,
     Shortbow: 4,
     'Iron arrow': 800,
 };
@@ -75,6 +79,7 @@ const WARE_PRICE: Record<string, number> = {
     Feather: 2,
     'Steel arrowtips': 6,
     'Mithril arrowtips': 16,
+    'Iron arrowtips': 2,
     Shortbow: 50,
     'Iron arrow': 3,
 };
@@ -111,7 +116,7 @@ function run(s: Sim, name: string) {
             for (const { item, count } of params.buy!) {
                 let got = 0;
                 const full = SHELF[item]!;
-                while (got < count && s.stock[item]! > 0) {
+                while (got < count && (s.stock[item] ?? 0) > 0) {
                     const price = shopCost(WARE_PRICE[item]!, full - s.stock[item]! + 1);
                     const unit = price - shopCost(WARE_PRICE[item]!, full - s.stock[item]!);
                     if ((s.inv.Coins ?? 0) < unit) break;
@@ -142,6 +147,9 @@ function run(s: Sim, name: string) {
             break;
         case 'mithril':
             assemble(s, 'Mithril arrowtips', 'Headless arrow', 'Mithril arrow', 187.5);
+            break;
+        case 'iron':
+            assemble(s, 'Iron arrowtips', 'Headless arrow', 'Iron arrow', 62.5);
             break;
         default:
             throw new Error(`no effect for ${name}`);
@@ -180,15 +188,40 @@ const EFFECTS = Object.fromEntries(
         'headless',
         'steel',
     ]
-        .concat('mithril')
+        .concat('mithril', 'iron')
         .map(n => [n, true]),
 );
+
+/** A phase that does nothing: a shop's fails, as at an empty shelf. */
+const stub = (name: string) =>
+    defineTask({
+        name,
+        description: 'fletch-arrows test stub',
+        params: z.object({}),
+        steps: [
+            { name, when: () => true, run: () => (name.startsWith('buy-') ? { fail: 'sold out' } : { done: name }) },
+        ],
+    });
+
+/** The phases the runner goes through with nothing sold, to the first after them. */
+const ran = async (inv: Record<string, number>) => {
+    const s = fresh({ xp: xpForLevel(46), inv });
+    const phases = plan.phases.map(p => ({ ...p, task: stub(p.name!), params: {} }) as unknown as typeof p);
+    const r = await simulatePlan(
+        { ...plan, phases, kit: undefined },
+        { timeline: [view(s).state], bank: new Map([['Coins', 0]]) },
+    );
+    return r.runs.map(x => x.phase);
+};
+
+const WILLOWS = ['to-seers', 'get-knife', 'bank-and-fetch'];
 
 describe('fletch-arrows: the counts', () => {
     test('from nothing: 600 Steel tips, Mithril for the rest, a Feather an arrow, a log for 15', () => {
         const a = arrows(view(fresh()));
-        expect(a.steelTips).toBe(STEEL_ARROWS);
-        const xp = a.steelTips * 162.5 + a.mithrilTips * 225;
+        const { 'Steel arrowtips': steel = 0, 'Mithril arrowtips': mithril = 0, ...others } = a.short;
+        expect([steel, others]).toEqual([STEEL_ARROWS, {}]);
+        const xp = steel * 162.5 + mithril * 225;
         expect(xp).toBeGreaterThanOrEqual(xpForLevel(70));
         expect(xp - 225).toBeLessThan(xpForLevel(70));
         expect(a.feathers).toBe(a.count);
@@ -241,11 +274,45 @@ describe('fletch-arrows: the run', () => {
         expect(s.inv['Steel arrow']).toBe(400);
     });
 
-    test('both shelves bare ends in the willows', () => {
-        const s = fresh({ stock: { Feather: 1500, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
+    test('Steel and Mithril both sold out: Iron tips to the level of the willows, then those', () => {
+        const s = fresh({ stock: { ...SHELF, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
         const done = play(s);
-        expect(done.filter(n => n === 'buy-tips')).toHaveLength(2);
-        expect(['to-seers', 'get-knife', 'bank-and-fetch', 'bank-axe']).toContain(done.at(-1)!);
+        expect(done.filter(n => n === 'buy-feathers')).toHaveLength(1);
+        expect(done).toContain('iron');
+        expect(levelForXp(s.xp)).toBe(40);
+        expect(WILLOWS).toContain(done.at(-1)!);
+    });
+
+    test('Hickton is paid once, whichever tips he had: Iron ones say so too, as tips and as arrows', () => {
+        const paid = (inv: Record<string, number>, ranged = 1) => {
+            const v = view(fresh({ inv }));
+            return tipsBought({ ...v, level: s => (s === 'Ranged' ? ranged : v.level(s)) });
+        };
+        expect(paid({ Coins: 900, Knife: 1 })).toBe(false);
+        for (const item of ['Steel arrowtips', 'Mithril arrow', 'Iron arrowtips', 'Iron arrow'])
+            expect([item, paid({ [item]: 40 })]).toEqual([item, true]);
+        // Lowe sells Iron arrows too, to an account that has begun Ranged
+        expect(paid({ 'Iron arrow': 40 }, 40)).toBe(false);
+        // over a whole run on Iron alone, at every step after the counter
+        const s = fresh({ stock: { ...SHELF, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
+        play(s);
+        expect(tipsBought(view(s))).toBe(true);
+    });
+
+    test('tips held above the level wait for shafts, not for ever', () => {
+        const s = fresh({ stock: { Feather: 1500, 'Steel arrowtips': 40 } });
+        play(s);
+        expect(s.inv['Steel arrow']).toBe(40);
+        expect(levelForXp(s.xp)).toBeGreaterThanOrEqual(40);
+    });
+
+    test('every shelf bare ends in the willows, whose one plain log is not cut into shafts', () => {
+        const s = fresh({ stock: { Feather: 1500 } });
+        const done = play(s);
+        expect(done.filter(n => n === 'buy-tips')).toHaveLength(3);
+        expect(WILLOWS).toContain(done.at(-1)!);
+        s.inv.Logs = 1;
+        expect(next(s)!.name).not.toBe('cut-shafts');
     });
 
     test('too few coins buy what they reach, then the willows', () => {
@@ -254,6 +321,37 @@ describe('fletch-arrows: the run', () => {
         expect(s.xp).toBeGreaterThan(xpForLevel(45));
         expect(s.xp).toBeLessThan(xpForLevel(70));
         expect(done.at(-1)).not.toBe('buy-tips');
+    });
+
+    test('started again with parts and no coins, it asks no shop: it fletches what it has, then the willows', () => {
+        const none: Partial<Sim> = { realBank: { Feather: 20 }, xp: xpForLevel(46) };
+        const kit = { Knife: 1, 'Steel axe': 1 };
+        for (const [parts, made] of [
+            [{ 'Steel arrowtips': 100, Feather: 30 }, 50],
+            [{ 'Steel arrowtips': 40, Feather: 300 }, 40],
+            [{ 'Mithril arrowtips': 25, 'Headless arrow': 25 }, 25],
+            [{ Feather: 300 }, 0],
+            [{ 'Steel arrowtips': 40 }, 20],
+        ] as [Record<string, number>, number][]) {
+            const s = fresh({ ...none, inv: { ...kit, ...parts }, realBank: { ...none.realBank } });
+            const done = play(s);
+            expect([parts, done.filter(n => n.startsWith('buy-'))]).toEqual([parts, []]);
+            expect([parts, (s.inv['Steel arrow'] ?? 0) + (s.inv['Mithril arrow'] ?? 0)]).toEqual([parts, made]);
+            expect(WILLOWS).toContain(done.at(-1)!);
+        }
+        // one coin in the bank is asked for first
+        expect(next(fresh({ ...none, realBank: { Coins: 1 } }))!.name).toBe('draw-stock');
+    });
+
+    test('an empty shelf of Feathers, or of what ranged-prep wants, does not end the plan', async () => {
+        const parts = { Knife: 1, 'Steel axe': 1, Coins: 900, 'Mithril arrowtips': 400, 'Arrow shaft': 1_100 };
+        const starter = { Shortbow: 1, 'Iron arrow': 250, 'Steel arrowtips': 600 };
+        const fed = await ran({ ...parts, ...starter });
+        expect(fed.slice(0, 2)).toEqual(['buy-feathers', 'buy-feathers']);
+        expect(WILLOWS).toContain(fed[2]!);
+        const bare = await ran({ ...parts, 'Steel arrowtips': 600 });
+        expect(bare.filter(n => n === 'buy-starter')).toHaveLength(1);
+        expect(WILLOWS).toContain(bare.find(n => !n.startsWith('buy-'))!);
     });
 
     test('a level already reached ends it', () => expect(plan.until!(view(fresh({ xp: xpForLevel(70) })))).toBe(true));

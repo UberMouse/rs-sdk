@@ -42,7 +42,10 @@ export function noteSwing(ctx: Ctx, s: BotWorldState): void {
     m.xp = xp;
 }
 
-/** An earlier drop is still to be taken, or its bones to be buried. */
+/**
+ * An earlier drop is still to be taken, or its bones to be buried. One that a full pack gives a fish up for needs no word here: the
+ * `make-room` step comes before the next fight.
+ */
 const owes = (ctx: Ctx, s: BotWorldState) => wantedGroundItems(ctx, s).length > 0 || countBones(ctx.params, s) > 0;
 
 /** An earlier drop is owed as this kill dies: the ticks until the new one shows go into that. */
@@ -70,9 +73,12 @@ function inGap(ctx: Ctx, s: BotWorldState): boolean {
     return !wantsToEat(s, ctx.params) && !lowForAttackers(s);
 }
 
-/** The item to take now, between two swings. A pure read. */
-export const gapLoot = (ctx: Ctx, s: BotWorldState): GroundItem | undefined =>
-    inGap(ctx, s) ? wantedGroundItems(ctx, s).find(i => i.distance <= GAP_LOOT_TILES) : undefined;
+/** The item to take now, between two swings: the one worth most, never a lesser one nearer by, which could fill its slot. A pure read. */
+export function gapLoot(ctx: Ctx, s: BotWorldState): GroundItem | undefined {
+    if (!inGap(ctx, s)) return undefined;
+    const item = wantedGroundItems(ctx, s)[0];
+    return item && item.distance <= GAP_LOOT_TILES ? item : undefined;
+}
 
 /** Bones are held and may be buried now: out of a fight at any time, in one only between two swings. */
 export const buryNow = (ctx: Ctx, s: BotWorldState): boolean =>

@@ -256,6 +256,7 @@ export interface SplitsView {
  */
 export const TAKEN_OVER: Readonly<Record<string, string>> = {
     'magic-to-66-blast': 'magic-to-66',
+    'yew-kit': 'fm-wc-99',
     'mortton-temple': 'entrana-glass',
     'magic-smithing-99': 'magic-smithing-rest',
 };

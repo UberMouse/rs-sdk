@@ -51,6 +51,16 @@ describe('nature-spirit after a death', () => {
         expect(picks(amulet.inv(...SICKLE).player({ at: { x: 3438, z: 9888 } }))).toBe('pass');
     });
 
+    test('without its bar the plan has nothing left to do but end at the counter, where the route may wait logged out', () => {
+        const at = dead
+            .inv('Coins', 400)
+            .equipment(AMULET)
+            .player({ at: { x: 2658, z: 3316 } });
+        const v = viewOf(at, ['refit', 'arm'], 'I need to look for Filliman Tarlock');
+        const others = plan.phases.filter(p => p.name !== 'bar' && (!p.when || p.when(v)) && !p.until?.(v));
+        expect(others.map(p => p.name)).toEqual([]);
+    });
+
     test('an amulet lost in an earlier quest is fetched before this one starts', () => {
         const fresh = fighter()
             .player({ at: LUMBRIDGE })

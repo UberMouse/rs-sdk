@@ -112,6 +112,8 @@ describe('the waits for a sold-out shelf', () => {
         p.start().leave('magic', 'a');
         expect([p.start().isLeft('magic', 'a'), p.start().isLeft('magic', 'b')]).toEqual([true, false]);
         expect(p.start().isLeft('wood', 'a')).toBe(false);
+        p.start().idle();
+        expect(p.start().isLeft('magic', 'a')).toBe(true);
         p.start().reached();
         expect(p.start().isLeft('magic', 'a')).toBe(false);
     });

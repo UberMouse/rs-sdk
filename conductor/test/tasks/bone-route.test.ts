@@ -409,6 +409,18 @@ describe('bone-route: kept items and protection', () => {
         expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
     });
 
+    test('a prayer that does not come on is clicked twice, then it walks out', async () => {
+        const r = await simulate(boneRoute, {
+            params: berry,
+            timeline: stocked.series(1),
+            react: walking(),
+            stops: [{ kind: 'ticks', ticks: OUT + 200 }],
+        });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-prayer' });
+        expect(r.sends.filter(s => s.includes('Protect'))).toHaveLength(2);
+        expect(r.driver.state().player!.worldZ).toBeLessThan(3520);
+    });
+
     test('refuses what is worn or held unless it is named at risk', async () => {
         const r = await go(stocked, { ...berry, atRisk: [] });
         expect(r.result.reason).toContain('would take Staff of air into the Wilderness');

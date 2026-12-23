@@ -4,7 +4,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
 import { xpInHand } from '@conductor/plans/goutweed-potions';
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
-import { herbloreDone, LAW_TRIPS, runecraftLaws, runecraftRunes } from '@conductor/plans/lib/ironman';
+import { herbloreDone, LAW_TRIPS, naturesWanted, runecraftLaws, runecraftRunes } from '@conductor/plans/lib/ironman';
 
 /** Herblore XP the banked leaves do not brew: goutweed still to steal. */
 export const toSteal = (v: PlanView) => (herbloreDone(v) ? 0 : Math.max(0, MAX_XP - xpInHand(v)));
@@ -20,7 +20,13 @@ export const RC_VISIT = {
     'Law rune': runecraftLaws,
 };
 /** What the plan buys. What Slayer's herbs leave of Herblore takes fewer Laws than the loop: only a Herblore put off takes more. */
-export const VISIT = { ...RC_VISIT, 'Law rune': (v: PlanView) => Math.max(runecraftLaws(v), herbloreLaws(v)) };
+export const VISIT = {
+    ...RC_VISIT,
+    'Law rune': (v: PlanView) => Math.max(runecraftLaws(v), herbloreLaws(v)),
+    // What part 6's shelf was short of, none when it was not: the more visits, the more have come back. Last, and not before
+    // Herblore is done, whose visit would take the coins of the loop's runes.
+    'Nature rune': (v: PlanView) => (herbloreDone(v) ? naturesWanted(v) : 0),
+};
 
 export default guildRunes(
     'guild-runes-rc',

@@ -480,11 +480,10 @@ export default defineTask({
                         };
                     return;
                 }
-                // The next loop casts again; a cast that never animates still ends as a counted timeout.
+                // Cast again at once, not after the whole wait. A catch clears the count; casts that come to nothing are misses.
                 if (caught.reason === 'stopped') {
-                    mem.fishing = null;
                     yield* log(caught.message);
-                    return;
+                    return FISH_FAILS.miss(ctx, caught.message);
                 }
                 yield* log(`fish failed: ${caught.message}`);
                 return FISH_FAILS.miss(ctx, caught.message);

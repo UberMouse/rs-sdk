@@ -1527,6 +1527,13 @@
                 "type": "string",
                 "enum": ["fail", "eat", "drop-junk", "ignore"]
             },
+            "roomFor": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
             "roomFood": {
                 "type": "integer",
                 "minimum": 1,

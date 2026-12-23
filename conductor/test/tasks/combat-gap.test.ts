@@ -31,6 +31,13 @@ const pace = (d: FightDriver, index: number) => {
     return at.slice(1).map((t, i) => t - at[i]!);
 };
 
+// Slayer's rule for a full pack: a fish is given up for a herb, never for a feather.
+const FULL = { food: ['Lobster'], eatBelow: 0.3, lootMakeRoom: 'eat', roomFor: ['Herb'], roomFood: 1 };
+const packed = (lobsters: number) => [
+    ...Array<string>(28 - lobsters).fill('Vial'),
+    ...Array<string>(lobsters).fill('Lobster'),
+];
+
 describe('combat: lootInGap', () => {
     test('off, the next swing waits for the drop and its pickup', async () => {
         const { driver } = await run([first({ drop: ['Feather'] }), next(3)], { params: { lootInGap: false } });
@@ -102,6 +109,35 @@ describe('combat: lootInGap', () => {
         expect(driver.gapAfter(FIRST)).toBe(4);
         expect(driver.taken).toEqual([]);
         expect(pace(driver, NEXT)).toEqual([4, 4, 4, 4, 4, 4, 4]);
+    });
+
+    test('a full pack: the herb is owed, a fish makes room for it before the third fight', async () => {
+        const foes = [
+            first({ drop: ['Feather', 'Herb'] }),
+            next(2, { hp: 3 }),
+            { index: 7, x: SPOT.x + 4, z: SPOT.z, hp: 4 },
+        ];
+        const { driver } = await run(foes, { pack: packed(5), params: FULL });
+        expect(driver.gapAfter(FIRST)).toBe(4);
+        expect(driver.taken.map(t => t.name)).toEqual(['Herb']);
+        expect(driver.eaten).toHaveLength(1);
+        expect(driver.taken[0]!.tick).toBeLessThan(driver.swings.find(w => w.index === 7)!.tick);
+    });
+
+    test('a full pack with no fish to spare owes nothing: no fight waits for the herb', async () => {
+        const foes = [first({ drop: ['Herb'] }), next(2, { hp: 3 }), { index: 7, x: SPOT.x + 4, z: SPOT.z, hp: 4 }];
+        const { driver } = await run(foes, { pack: packed(1), params: FULL });
+        expect(driver.gapAfter(FIRST)).toBe(4);
+        expect(driver.gapAfter(NEXT)).toBeLessThanOrEqual(5);
+        expect(driver.eaten).toEqual([]);
+    });
+
+    test('one slot free: the herb is taken, not the feather beside it', async () => {
+        const { driver } = await run([first({ drop: ['Feather', 'Herb'] }), next(2)], {
+            pack: packed(5).slice(1),
+            params: { ...FULL, roomFood: 5 },
+        });
+        expect(driver.taken.map(t => t.name)).toEqual(['Herb']);
     });
 
     test('low HP as the monster dies: the bot eats before it starts on the next', async () => {

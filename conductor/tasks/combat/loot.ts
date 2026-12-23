@@ -251,6 +251,12 @@ export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
     return lootItems(ctx, bones, state).filter(i => !fits(ctx, i, state));
 };
 
+/** `lootMakeRoom` gives an item up for it: bones, and what `roomFor` names (unset, all of the loot). */
+const paysForRoom = ({ params: p }: Ctx, i: GroundItem) =>
+    !p.roomFor || isBones(p, i) || p.roomFor.some(n => exactName(n).test(i.name));
+/** Of the loot a full pack leaves (`unlootable`), what an item is given up for. */
+export const worthRoom = (ctx: Ctx) => unlootable(ctx).filter(i => paysForRoom(ctx, i));
+
 /**
  * The tag of every loot skip log line (`[loot-skip]`): a wanted item left on the ground, because the pack has no room
  * for it or because a pickup failed.
@@ -290,6 +296,7 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     const sites = currentSites(ctx.memory.ground, state);
     const ammoName = firedAmmo(ctx.params);
     const isNear = (i: GroundItem) => ctx.params.lootNear.some(n => exactName(n).test(i.name));
+    const rank = (i: GroundItem) => (isNear(i) ? 2 : paysForRoom(ctx, i) ? 0 : 1);
     return (
         state.groundItems
             .filter(i => names.some(n => exactName(n).test(i.name)))
@@ -299,8 +306,8 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
             .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
             .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
             .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName, state))
-            // `lootNear` last, however close: a slot made for a `loot` item is not filled by one.
-            .sort((a, b) => Number(isNear(a)) - Number(isNear(b)) || a.distance - b.distance)
+            // What an item is given up for comes first and `lootNear` last, however close: the slot made is not filled by another.
+            .sort((a, b) => rank(a) - rank(b) || a.distance - b.distance)
     );
 }
 
