@@ -197,7 +197,7 @@ export default defineRoute({
                 },
             ],
             until: lawsMade,
-            maxTicks: 20_000, // computed 7,500 from Runecraft 1 with no Law at all
+            maxTicks: 20_000, // played 6,901 from Runecraft 1 with no Law at all
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
         {

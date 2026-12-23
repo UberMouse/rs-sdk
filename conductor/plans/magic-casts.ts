@@ -49,7 +49,7 @@ export default definePlan({
                     upTo('Air rune', AIR * (castsLeft(v) + 1)),
                 ],
             }),
-            { name: 'runes', when: v => v.runs('runes') === 0 && !canCast(v) },
+            { name: 'runes', when: v => !canCast(v) && v.runs('runes') === 0 },
         ),
         wear('staff', [STAFF], v => v.inv(STAFF) > 0 && v.worn(STAFF) === 0),
         phase(teleport, { spell: 'falador' }, { name: 'to-falador', when: v => canCast(v) && atCamelot(v) }),

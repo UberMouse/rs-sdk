@@ -154,7 +154,7 @@ export default defineRoute({
                 },
             ],
             until: lawsMade,
-            maxTicks: 20_000, // computed 7,500 from Runecraft 1 with no Law at all
+            maxTicks: 20_000, // played 6,901 from Runecraft 1 with no Law at all
         },
         {
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.

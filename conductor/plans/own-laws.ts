@@ -1,7 +1,7 @@
 // Law runes for Herblore and Slayer from the bot's own altar, for an account the Guild's bare shelf sold too few:
-// body-runecraft until they are held. Its Runecraft XP is wanted anyway, so from no Law at all they cost some 1,700 ticks for the
-// trips on foot to Runecraft 54, and then 2.8 each (computed). Without them the goutweed trips would walk some 350 ticks more
-// each and Slayer's walks some 10,000 in all (conductor/docs/slayer-rate.md).
+// body-runecraft until they are held. Played from Runecraft 1 and no Law at all: 6,901 ticks for 209, and 100,325 Runecraft XP that
+// takes some 4,300 off body-runecraft later, so about 2,600 in all. Without them the goutweed trips would walk some 350 ticks
+// more each and Slayer's walks some 10,000 in all (conductor/docs/slayer-rate.md), both computed.
 import type { PlanView } from '@conductor/lib/plan';
 import { runecraftPlan } from '@conductor/plans/body-runecraft';
 import { herbloreLaws } from '@conductor/plans/guild-runes-rc';
