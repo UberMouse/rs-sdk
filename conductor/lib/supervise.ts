@@ -5,7 +5,8 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
-import { DIED_TWICE_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
+import type { Death } from './deaths';
+import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -324,11 +325,10 @@ export async function supervise(
             continue;
         }
         unanswered = 0;
-        // the route's own count, over however many processes (lib/deaths.ts): all that needs nothing lost has been played
-        if (result?.stop.code === DIED_TWICE_CODE) {
-            const endedAt = d.now();
+        // the route's own count, over however many processes (lib/deaths.ts): there were too many, or nothing is left they do not hold back
+        if (result?.stop.code === DEATHS_CODE) {
             d.ping(`waiting for changed code or a route-reload: ${reason}`);
-            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
+            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
@@ -360,6 +360,9 @@ const parse = (json: string): Record<string, unknown> | null => {
     }
 };
 
+const deathLine = ({ leg, tile, by, lost }: Death): string =>
+    `died in ${leg ?? 'no leg'}${tile ? ` at (${tile.x},${tile.z},${tile.level})` : ''}, last hit by ${by ?? 'nothing seen'}: lost ${lost.join(', ') || 'nothing seen'}`;
+
 /** Reads a route's output line by line: its RESULT, the legs it did, and what is worth a ping. */
 export function routeOutput(ping: (line: string) => void): {
     line(l: string): void;
@@ -370,14 +373,21 @@ export function routeOutput(ping: (line: string) => void): {
     let legs = 0;
     return {
         line(l) {
-            const m = /^(LEG|PUT-OFF|RESULT) (\{.*)$/.exec(l);
+            const m = /^(LEG|PUT-OFF|DEATH|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
             else if (m[1] === 'LEG') legs += v.status === 'done' ? 1 : 0;
+            else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
         },
         result: () => result,
         legsDone: () => legs,
     };
 }
+
+/** The run-task.ts arguments of every start, and whether `--looked` was among those given: it holds for the first alone. */
+export const withoutLooked = (given: readonly string[]): { more: string[]; looked: boolean } => ({
+    more: given.filter(a => a !== '--looked'),
+    looked: given.includes('--looked'),
+});
