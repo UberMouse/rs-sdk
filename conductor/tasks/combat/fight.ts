@@ -315,8 +315,9 @@ export function* walkAndAttack(
 }
 
 /**
- * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends both the fail
- * streaks and the losses to other players; nothing else does, as an attack that has begun may yet be refused.
+ * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends the fail
+ * streaks, the losses to other players and the looks for a target; nothing else does, as an attack that has begun may yet
+ * be refused.
  */
 export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     const verdict = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
@@ -324,6 +325,7 @@ export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     if (verdict?.kind === 'gained') {
         attackFails(ctx).clear(ctx);
         gainedOne(ctx);
+        ctx.streak('noTarget').reset();
     }
     return verdict;
 }

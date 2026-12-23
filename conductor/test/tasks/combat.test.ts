@@ -4596,6 +4596,26 @@ describe('combat: `lone`, a target the server has one of', () => {
             expect(r.result.reason).toContain('no free reachable');
             expect(r.driver.state().tick).toBeLessThan(200);
         });
+
+        test('attacks that land start the wait for a free one anew', async () => {
+            const EACH = 40;
+            const r = await simulate(combat, {
+                params: LONE,
+                // both killed and back every 40 ticks, never seen free
+                timeline: pair.series(401, (w, i) => (i % EACH < 8 ? w : world({ ...w.build(), nearbyNpcs: [] }))),
+                stops: forTicks(400),
+                react: (a, { tick }) => {
+                    if (a.type !== 'interactNpc') return undefined;
+                    const until = tick - (tick % EACH) + 8;
+                    return s => {
+                        const w = world(s).skill('Attack', 1, 8 * (1 + Math.floor(tick / EACH)));
+                        return (s.tick < until ? w.fighting(a.npcIndex) : w.fighting(false)).build();
+                    };
+                },
+            });
+            expect(r.result.reason).toBe('reached 400 ticks');
+            expect(clicked(r).length).toBeGreaterThanOrEqual(9);
+        });
     });
 
     test('dead, it is waited for and attacked as it is back', async () => {
