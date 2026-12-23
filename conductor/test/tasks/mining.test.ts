@@ -450,13 +450,25 @@ describe('mining: under attack', () => {
     test('with auto-retaliate off, that will not turn on, fails as soon as the bot is attacked', async () => {
         const r = await simulate(mining, {
             params: PARAMS,
-            timeline: quarry.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
+            timeline: quarry.series(10, (w, i) => attackedFrom(w.autoRetaliate(i < 3), i)),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(
             'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218): auto retaliate on did not take',
         );
-        expect(r.sends).toEqual([MINE, 'auto retaliate on', 'auto retaliate on']);
+        expect(r.sends).toEqual([MINE, ...Array<string>(4).fill('auto retaliate on')]);
+    });
+
+    test('auto-retaliate that never turns on does not stop the mining between the tries', async () => {
+        const r = await simulate(mining, {
+            params: PARAMS,
+            timeline: quarry.series(60, (w, i) => ore(w.autoRetaliate(i < 2), Math.floor(i / 4))),
+            stops: xp(25 * 12),
+        });
+        expect(r.result.status).toBe('done');
+        // Each try takes 6 ticks, and 10 of work follow it.
+        expect(r.sends.filter(s => s === MINE).length).toBeGreaterThanOrEqual(8);
+        expect(r.sends.filter(s => s === 'auto retaliate on').length).toBeLessThanOrEqual(8);
     });
 
     test('with auto-retaliate on, stops mining until the fight is over', async () => {
