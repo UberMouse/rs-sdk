@@ -14,7 +14,7 @@ import { place } from '@conductor/lib/places';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { levelForXp, xpForLevel } from '@conductor/lib/xp';
-import { xpOf } from '@conductor/plans/lib/ironman';
+import { owned, xpOf } from '@conductor/plans/lib/ironman';
 import { TROUT } from '@conductor/plans/lib/named';
 import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, px, wears } from '@conductor/plans/lib/view';
@@ -49,17 +49,20 @@ const CROSSING_FOOD = 6;
 const MIN_FOOD = 3;
 /** A combat or thieving phase ends at this much, so some is left for the way to the bank. */
 const LEAVE_FOOD = 1;
-/** About 65 pockets cost 135 Hitpoints; the runes, coins and second staff need the other slots. */
-const PACK_FOOD = 17;
+/**
+ * 65 pockets cost 156 Hitpoints (52 catches, played), which 17 Tuna did not cover: a second trip to the bank, 140 ticks.
+ * The four runes, the coins and the second staff need the other slots.
+ */
+const PACK_FOOD = 20;
 /** Chaos runes stolen over the count, so an unlucky run of splashes does not end in a fight with none left. */
 const SPARE = 6;
 const PROTECT = 'Protect from Melee' as const;
 const PROTECT_LEVEL = 43;
 const FAILS = 5;
 
-const AIR_STAFF = 'Staff of air';
-const FIRE_STAFF = 'Staff of fire';
-const STAVES = [AIR_STAFF, FIRE_STAFF] as const;
+export const AIR_STAFF = 'Staff of air';
+export const FIRE_STAFF = 'Staff of fire';
+export const STAVES = [AIR_STAFF, FIRE_STAFF] as const;
 type Staff = (typeof STAVES)[number];
 type Spell = 'Wind Strike' | 'Fire Strike' | 'Wind Bolt' | 'Fire Bolt';
 /**
@@ -153,7 +156,17 @@ const held = (v: PlanView): Held => ({
     fire: v.inv('Fire rune'),
     staves: STAVES.filter(s => worn(v, s) || v.inv(s) > 0).sort((a, b) => Number(worn(v, b)) - Number(worn(v, a))),
 });
+/** What the account has for the casts, the bank's included. */
+export const kitHeld = (v: PlanView): Held => ({
+    mind: owned(v, 'Mind rune'),
+    chaos: owned(v, 'Chaos rune'),
+    air: owned(v, 'Air rune'),
+    fire: owned(v, 'Fire rune'),
+    staves: STAVES.filter(s => worn(v, s) || owned(v, s) > 0),
+});
 const xp = (v: PlanView) => xpOf(v, 'Magic');
+/** The staffs and runes owned reach 66 with Chaos runes from the pockets: the plan has no dead end ahead. */
+export const kitReady = (v: PlanView, kit = kitHeld(v)) => chaosNeeded(kit, xp(v)) !== null;
 const certain = (v: PlanView) => boltsCertain(held(v), xp(v));
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
 const cast = (v: PlanView) => (trained(v) ? undefined : nextCast(held(v), v.level('Magic')));
@@ -165,7 +178,8 @@ const atHall = (v: PlanView) => nearSpot(v, HALL, HALL.radius, HALL.level);
 const inNorth = (v: PlanView) => nearSpot(v, NORTH, NORTH.radius, NORTH.level);
 /** Among the giants, or on their dungeon's ladder. */
 const atGiants = (v: PlanView) => v.within({ x: GIANTS.x, z: GIANTS.z, radius: 40 });
-const inRoom = (v: PlanView) => atHall(v) || inNorth(v) || atGiants(v);
+/** In one of the rooms it casts in, where a Paladin or giant may be on it. */
+export const inRoom = (v: PlanView) => atHall(v) || inNorth(v) || atGiants(v);
 const atBank = (v: PlanView) => nearSpot(v, northBank.stand, 8, 0) || nearSpot(v, EDGEVILLE, 8, 0);
 const west = (v: PlanView) => px(v) < MOUNTAIN_WEST;
 const attacked = (v: PlanView) => isAttacked(v.state);
@@ -228,6 +242,9 @@ const praying = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 const castsOn = (v: PlanView) =>
     inRoom(v) && cast(v) !== undefined && casting(v) && foodN(v) > LEAVE_FOOD && !drained(v);
 
+/** Pack and bank together do not get there: said before the walk to Ardougne. */
+const hopeless = (v: PlanView) => !trained(v) && !inRoom(v) && v.bank('Coins') !== undefined && !kitReady(v);
+
 export default definePlan({
     name: 'magic-paladins',
     description:
@@ -247,7 +264,7 @@ export default definePlan({
     until: v => trained(v) && atBank(v) && !attacked(v) && v.state.inventory.length === 0,
     // Nothing to begin with (under 17 with no Mind rune), or no air for a bolt. With too few Mind runes to be sure of 17 they
     // are cast before the first pocket.
-    deadEnds: { 'no-cast': v => packed(v) && !trained(v) && needed(v) === null },
+    deadEnds: { 'no-cast': v => hopeless(v) || (packed(v) && !trained(v) && needed(v) === null) },
     maxIdlePhases: 12,
     progress: v => [Math.floor(xp(v) / 1000), ...RUNES.map(r => v.inv(r)), foodN(v)].join('|'),
     phases: [
@@ -280,6 +297,7 @@ export default definePlan({
         move('to-north', NORTH, atHall),
         move('to-giants', { ...GIANTS, level: 0 }, inNorth),
         move('to-hall', HALL, atGiants),
+        phase(wait, { ticks: 1 }, { name: 'no-kit', when: hopeless }),
         // The wolves of the mountain: food for the way, and the staffs and runes, from the nearest bank.
         bankAt(
             'crossing-food',

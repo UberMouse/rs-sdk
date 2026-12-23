@@ -3,6 +3,8 @@
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
+import { kitCoins } from '@conductor/plans/magic-kit';
+import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
@@ -90,14 +92,34 @@ export default defineRoute({
     name: 'ironman-4-unlocks',
     spells: true,
     legs: [
-        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
-        // Before the coins are made: it spends 8-17,000 that yew-kit and fletch-arrows would be short of.
+        // Only when part 2's magic leg was put off for want of a staff or Air runes: the yews' Nature runes are behind the
+        // Guild's door. Before the coins are made: they would be short of what these spend.
+        {
+            name: 'magic-kit-late',
+            insteadOf: 'magic-kit',
+            plan: 'magic-kit',
+            coins: kitCoins,
+            until: v => v.level('Magic') >= 66 || kitReady(v),
+            enough: () => true,
+            maxTicks: 1_500,
+        },
         {
             name: 'magic-to-66',
             insteadOf: 'magic-to-66-blast',
+            plan: 'magic-paladins',
+            deadEnds: ['no-cast'],
+            restartsOnDeath: 1,
+            until: v => v.level('Magic') >= 66 && !inRoom(v),
+            maxTicks: 6_000,
+        },
+        // Only when both rounds of the shops left no way to cast at the Paladins: Mind runes and whatever else Aubury has.
+        // With the kit there it counts as done, so a Paladin leg that failed for another reason does not end up here.
+        {
+            name: 'magic-to-66-giants',
+            insteadOf: 'magic-kit-late',
             plan: 'magic-blast-giants',
-            coins: v => (v.level('Magic') >= 66 || ownsStaff(v) ? 0 : MAGIC_COINS),
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            coins: v => (v.level('Magic') >= 66 || kitReady(v) || ownsStaff(v) ? 0 : MAGIC_COINS),
+            until: v => (v.level('Magic') >= 66 || kitReady(v)) && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
         },
         // Only when the opening left less than part 4 spends before its yews pay.

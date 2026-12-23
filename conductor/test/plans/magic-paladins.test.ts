@@ -66,6 +66,30 @@ const boltEnds = (w: World) => phaseOf('fire-bolt-staff-air').until!(view(w.equi
 const beside = (w: World, at: { x: number; z: number; level?: number }) => w.player({ at }).otherPlayer('Zezima');
 const hit = (w: World) => w.npcBeside('Paladin', { attacking: true, combatLevel: 62 }).player({ inCombat: true });
 
+/** Not begun, with the bank as the route's record has it. */
+const fromBank = (w: World, bank: Record<string, number>) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])) as never,
+        last: null,
+        bank: new Map(Object.entries({ Coins: 0, Salmon: 40, ...bank })),
+        journal: { text: () => undefined, age: () => undefined },
+        slayer: undefined,
+    });
+
+test('with no staff and too little Air, pack and bank together, it ends before the walk to Ardougne', () => {
+    const bare = world()
+        .player({ at: { x: 2809, z: 3441 } })
+        .skill('Magic', 1, 0);
+    const ends = (bank: Record<string, number>) => plan.deadEnds!['no-cast']!(fromBank(bare, bank));
+    const first = (bank: Record<string, number>) =>
+        plan.phases.find(p => !p.when || p.when(fromBank(bare, bank)))?.name;
+    expect(ends({ 'Mind rune': 15, 'Air rune': 19 })).toBe(true);
+    expect(first({ 'Mind rune': 15, 'Air rune': 19 })).toBe('no-kit');
+    expect(ends({ 'Mind rune': 15, 'Air rune': 19, [AIR]: 1 })).toBe(false);
+    expect(first({ 'Mind rune': 15, 'Air rune': 19, [AIR]: 1 })).toBe('pack');
+});
+
 describe('magic-paladins: the casts', () => {
     test('the Mind runes first, then Wind Bolt, then Fire Bolt from 35', () => {
         const all = held({ mind: 15, chaos: 99, air: 300, fire: 300 });
