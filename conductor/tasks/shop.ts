@@ -278,9 +278,12 @@ interface Failure {
 /** Why `trade` failed; `held` of a purchase is what the inventory held of it before. */
 type Failed = Failure & { trade: Trade; held?: number };
 
+const refusedUnsafe = (ctx: Ctx, t: Trade) => isUnsafe(ctx.memory.failed.get(t.item)?.code);
+
 /** Ends the run for `f` once the shop is closed; the trade is no longer in flight, nor any other. */
 function fail(ctx: Ctx, trade: Trade, held: number | undefined, f: Failure): Ending {
-    ctx.memory.failed.set(trade.item, { ...f, trade, held });
+    // one that keeps the account its status stands until the whole count is there, whatever stops a later try
+    if (isUnsafe(f.code) || !refusedUnsafe(ctx, trade)) ctx.memory.failed.set(trade.item, { ...f, trade, held });
     return { kind: 'fail', fail: f.fail };
 }
 
@@ -412,7 +415,7 @@ function* shortBuy(
 ): Op<Ending | null> {
     // no short shelf: the run has to say so
     if (soldOut) noteLack(ctx, soldOut, t, held);
-    if (!isUnsafe(code) && t.minCount !== undefined && got >= t.minCount) {
+    if (!isUnsafe(code) && !refusedUnsafe(ctx, t) && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;
@@ -675,7 +678,7 @@ function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null> {
     }
     const { memory } = ctx;
     // set anew each time: a guard that cut the last tick of the patience leaves it on
-    memory.waiting = memory.soldOut.length > 0 && memory.waited < ctx.params.patience;
+    memory.waiting = outstanding(ctx).length > 0 && memory.waited < ctx.params.patience;
     if (memory.waiting) memory.waiting = yield* awaitRestock(ctx, stepStart);
     return null;
 }
@@ -686,6 +689,8 @@ const lineOf = (s: BotWorldState, item: string) =>
 /** What a sold-out purchase still wants to count as made. */
 const stillShort = (ctx: Ctx, { trade: t, held }: SoldOut): number =>
     (t.minCount ?? t.count) - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+/** The sold-out purchases still short: the last unit of one may have landed as a guard cut the wait. */
+const outstanding = (ctx: Ctx) => ctx.memory.soldOut.filter(o => stillShort(ctx, o) > 0);
 
 /** The server's refusals (shop.rs2 buy_item) that are the account's to cure, not the shelf's. */
 const NO_WAIT_HELPS = /enough coins|enough inventory space/i;
@@ -737,7 +742,7 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
                 return false;
             }
         }
-        memory.soldOut = memory.soldOut.filter(o => stillShort(ctx, o) > 0);
+        memory.soldOut = outstanding(ctx);
         if (memory.soldOut.length && !ctx.state().shop.isOpen) return yield* shutMidWait(ctx);
         const wanted = memory.soldOut.filter(inTime).map(o => o.trade.item);
         if (!wanted.length || memory.waited >= ctx.params.patience) return false;
@@ -791,7 +796,9 @@ function* walkToKeeper(ctx: Ctx): Op<void> {
 
 const soldOut = (ctx: Ctx) =>
     verdict(ctx) ?? {
-        fail: ctx.memory.soldOut.map(o => o.failure).join('; '),
+        fail: outstanding(ctx)
+            .map(o => o.failure)
+            .join('; '),
         code: 'sold-out' as const,
     };
 
@@ -956,15 +963,15 @@ export default defineTask({
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok)
                     return verdict(ctx) ?? { fail: `cannot close the shop after trading: ${trip.closed.message}` };
-                if (!nextTrade(ctx) && !ctx.memory.waiting && ctx.memory.soldOut.length) return soldOut(ctx);
+                if (!nextTrade(ctx) && !ctx.memory.waiting && outstanding(ctx).length) return soldOut(ctx);
             },
         },
         {
             name: 'finish',
             when: ctx => !nextTrade(ctx) && !ctx.memory.waiting,
             run: ctx => {
-                // a step cut off behind its last trade
-                if (ctx.memory.soldOut.length) return soldOut(ctx);
+                // a step cut off behind its last trade, or a refusal of an earlier visit that stands
+                if (outstanding(ctx).length || failures(ctx).length) return soldOut(ctx);
                 const short = ctx.memory.short.length ? `; short: ${ctx.memory.short.join(', ')}` : '';
                 return {
                     done: `all ${tradesOf(ctx.params).length} trades made; coins received ${ctx.memory.coinsReceived}, spent ${ctx.memory.coinsSpent}${short}`,

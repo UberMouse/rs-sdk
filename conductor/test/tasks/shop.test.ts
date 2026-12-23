@@ -1248,6 +1248,37 @@ describe('shop: what an Iron Man may not buy', () => {
         }
     });
 
+    test('nor is it forgotten when a guard cuts the close and the shelf is empty after it', async () => {
+        serverSum(1000);
+        try {
+            let closed: number | undefined;
+            const r = await simulate(shop, {
+                params: { ...NPC, patience: 0, buy: [{ item: 'Pestle and mortar', count: 1, minCount: 0 }] },
+                timeline: carrying.inv('Shrimps', 5).series(1),
+                stops: [{ kind: 'ticks', ticks: 200 }],
+                react: (action, { tick }) => {
+                    if (action.type === 'closeShop') closed ??= tick;
+                    const again = closed !== undefined;
+                    const lines = JATIX.map(l => ({ ...l, buyPrice: 40, count: again && l.id === 233 ? 0 : l.count }));
+                    const effect = shopReact(lines, {})(action, world().build());
+                    const shopConfig = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
+                    return st => {
+                        const next = typeof effect === 'function' ? effect(st) : st;
+                        const hurt = closed !== undefined && st.tick > closed && st.tick < closed + 4;
+                        const s = world(next)
+                            .player({ hp: hurt ? 3 : 10 })
+                            .build();
+                        return { ...s, shop: { ...s.shop, shopConfig } };
+                    };
+                },
+            });
+            expect(r.sends.filter(x => x === OPEN)).toHaveLength(2);
+            expect(r.result).toMatchObject({ status: 'failed', code: 'status-at-risk' });
+        } finally {
+            resetShopLedger();
+        }
+    });
+
     test("a shelf players filled past the shop's own stock ends it the same way", async () => {
         const r = await visit([JATIX[0]!, { ...JATIX[1]!, count: 90 }, JATIX[2]!], 'Pestle and mortar');
         expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
@@ -1774,6 +1805,29 @@ describe('shop: a sold-out line comes back', () => {
                 stops: [{ kind: 'ticks', ticks: 300 }],
             });
             expect({ cut, code: r.result.code }).toEqual({ cut, code: 'sold-out' });
+        }
+    });
+
+    test('the last one landing as a guard cuts the last tick of the patience is bought', async () => {
+        for (let back = 196; back <= 204; back++) {
+            let sent = Infinity;
+            const open = restocking(t => (t >= back ? 1 : 0));
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }] },
+                timeline: bob.inv('Shrimps', 1).series(1),
+                react: (action, state) => {
+                    if (action.type !== 'shopBuy') return open!(action, state);
+                    sent = Math.min(sent, state.tick);
+                    return s => {
+                        const lands = s.tick > sent;
+                        const hurt = lands && s.tick < sent + 3;
+                        const w = world(s).player({ hp: hurt ? 3 : 10 });
+                        return (lands ? w.inv(PICK.name, 1, { id: PICK.id }) : w).build();
+                    };
+                },
+                stops: [{ kind: 'ticks', ticks: 400 }],
+            });
+            expect({ back, status: r.result.status }).toEqual({ back, status: sent < Infinity ? 'done' : 'failed' });
         }
     });
 
