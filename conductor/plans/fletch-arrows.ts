@@ -27,6 +27,9 @@ export const TARGET = 70;
 export const STEEL_ARROWS = 600;
 const STEEL_TIPS = 'Steel arrowtips';
 const MITHRIL_TIPS = 'Mithril arrowtips';
+/** Hickton has been paid: some of his tips, or arrows made of them, are in the pack or the bank. */
+export const tipsBought = (v: PlanView) =>
+    [STEEL_TIPS, MITHRIL_TIPS, STEEL_ARROW, MITHRIL_ARROW].some(item => owned(v, item) > 0);
 const SHAFT = 'Arrow shaft';
 const HEADLESS = 'Headless arrow';
 const FEATHER = 'Feather';
