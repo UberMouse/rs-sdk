@@ -265,10 +265,12 @@ const WORST: Record<string, number> = {
     crafting80: 0,
     'gnome-errands': 0,
     'magic-to-66': 0,
+    'guild-runes-teleport-late': 0,
     'knights-sword': 0,
     'elemental-workshop': 0,
     'merlins-crystal': 0,
     'holy-grail': 0,
+    'fletch-arrows': 0,
     'zaff-fire': 0,
     'silver-bar': 0,
     'plague-kit': 0,
@@ -283,7 +285,10 @@ const WORST: Record<string, number> = {
     'eadgars-ruse': 0,
     'zaff-air': 0,
     'herblore-to-slayer': 0,
+    'slayer-supplies': 0,
     'power-amulet': 0,
+    'herblore-99': 0,
+    'guild-natures': 0,
 };
 
 test('every leg goes on from the worst purse: what it lacks is earned first, and nothing after that asks for coins', async () => {

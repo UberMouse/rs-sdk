@@ -115,6 +115,20 @@ describe('pursePlanned', () => {
         expect(planned('after')).toEqual({ need: 100, keep: 0 });
         expect(planned('after', BASE.skill('Smithing', 10))).toEqual({ need: 100, keep: 200 });
     });
+    test('of a leg and the one that stands in for it only one is counted', () => {
+        const first = leg('first', 'Attack', { coins: 10 });
+        const second = leg('second', 'Mining', { coins: 30, insteadOf: 'first' });
+        const other = leg('other', 'Magic', { coins: 40 });
+        const legs = [first, other, second];
+        expect(pursePlanned(legs, first, on(BASE))).toEqual({ need: 10, keep: 40 });
+        expect(pursePlanned(legs, second, on(BASE))).toEqual({ need: 30, keep: 40 });
+        expect(pursePlanned(legs, other, on(BASE))).toEqual({ need: 40, keep: 10 });
+        expect(pursePlanned(legs, other, on(BASE.skill('Attack', 10)))).toEqual({ need: 40, keep: 30 });
+        const both = [first, second];
+        expect(sparesCoins(both, second, on(coins(BASE, 30)))).toBe(true);
+        const apart = { ...second, insteadOf: undefined };
+        expect(sparesCoins([first, apart], apart, on(coins(BASE, 30)))).toBe(false);
+    });
     test('an earner already done earns no more: the legs behind it live off the same coins', () => {
         // two and never count on Smithing; two then needs none
         expect(planned('one', BASE.skill('Smithing', 10))).toEqual({ need: 10, keep: 340 });

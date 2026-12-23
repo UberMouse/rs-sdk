@@ -8,7 +8,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { TELEPORT_VISIT, teleportRunesCoins, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -57,8 +57,7 @@ export default defineRoute({
             plan: 'magic-blast-giants',
             // With a staff held part of it is paid. The runes' too: until Magic 66 guild-runes-teleport counts as done, and
             // the knights of leg 6 would not hear of them.
-            coins: v =>
-                v.level('Magic') >= 66 ? 0 : (holdsStaff(v) ? 0 : MAGIC_COINS) + runesCostEmpty(v, TELEPORT_VISIT),
+            coins: v => (v.level('Magic') >= 66 ? 0 : (holdsStaff(v) ? 0 : MAGIC_COINS) + teleportRunesCoins(v)),
             prep: [
                 {
                     name: 'crossing-fish',
@@ -104,9 +103,8 @@ export default defineRoute({
             plan: 'guild-runes-teleport',
             onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
-            // part 3 begun: the runes are being cast, and a second visit would walk back for them
-            // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
-            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1 || v.level('Magic') < 66,
+            // a magic leg put off leaves the runes to guild-runes-teleport-late (part 4), or to a restart between two legs
+            until: teleportRunesDone,
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

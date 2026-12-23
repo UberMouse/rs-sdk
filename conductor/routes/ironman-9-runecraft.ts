@@ -22,7 +22,7 @@ import {
     xpOf,
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
+import { runesCost, runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
@@ -64,6 +64,11 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
+            // the way out of the troll camp; asked once Slayer is over, whose casts leave more or less of them
+            coins: v =>
+                v.level('Slayer') < 99 || atWork(v) || herbloreDone(v)
+                    ? 0
+                    : runesCostEmpty(v, { 'Law rune': herbloreLaws }),
             spends: 28_000,
             spells: false, // it counts its casts itself
             prep: [
@@ -172,6 +177,8 @@ export default defineRoute({
         {
             name: 'guild-natures',
             plan: 'guild-natures',
+            // the last plates cannot be made without them
+            coins: v => (v.level('Slayer') < 99 ? 0 : runesCost(v, { 'Nature rune': naturesWanted })),
             spends: 72_000,
             until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
             enough: v => owned(v, 'Nature rune') > 0,

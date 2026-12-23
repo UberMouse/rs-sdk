@@ -109,6 +109,7 @@ export default defineRoute({
     - An item only its `until` names, and that it can end without, is not what it brings.
     - Magic is asked of a leg only for a cast its plan cannot do without; a teleport it prefers is none.
     - `doesWithout`: items and skills a leg uses when it has them. `onlySaves`: what the leg brings only saves later ones ticks.
+- `insteadOf` names the leg this one stands in for (`magic-to-66` for `magic-to-66-blast`): only one of the two is counted.
 - The leg's effective plan is `{...def, until: def.until ?? leg.until, requires: {...def.requires, ...leg.requires}}`:
   a plan with its own `until` ends there and nowhere earlier (the phases past the leg's goal may be what gets the bot
   out of where it was reached; ending dusty-key on the key left it locked in Velrak's cell), so the leg's `until` is

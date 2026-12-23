@@ -2,6 +2,8 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
+import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { TELEPORT_VISIT, teleportRunesCoins, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -92,11 +94,23 @@ export default defineRoute({
         // Before the coins are made: it spends 8-17,000 that yew-kit and fletch-arrows would be short of.
         {
             name: 'magic-to-66',
+            insteadOf: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
             coins: v =>
-                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
+                v.level('Magic') >= 66
+                    ? 0
+                    : (v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS) + teleportRunesCoins(v),
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
+        },
+        // Part 2's visit, for an account that had not Magic 66 then: a leg passed over is not looked at again in the same run.
+        {
+            name: 'guild-runes-teleport-late',
+            plan: 'guild-runes-teleport',
+            onlySaves: true,
+            coins: v => runesCostEmpty(v, TELEPORT_VISIT),
+            until: teleportRunesDone,
+            maxTicks: 3_000,
         },
         // Only when the opening left less than part 4 spends before its yews pay.
         {
@@ -242,6 +256,9 @@ export default defineRoute({
         {
             name: 'fletch-arrows',
             plan: 'fletch-arrows',
+            // with less it is some thousand ticks of willows, and no Steel arrows for the ghasts; under what yew-kit leaves, so
+            // only a purse lost since is earned again
+            coins: v => (v.level('Fletching') >= 70 ? 0 : 20_000),
             spends: 45_000,
             until: v => v.level('Fletching') >= 70,
             maxTicks: 6_000,

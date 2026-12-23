@@ -94,6 +94,8 @@ export interface Leg extends LegSpec {
     doesWithout?: readonly string[];
     /** What the leg brings only saves the later ones ticks (runes for walks): put off, it holds none of them back. */
     onlySaves?: true;
+    /** The leg this one stands in for: only one of the two pays, so while that one is still to be done its coins cover both. */
+    insteadOf?: string;
     /**
      * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
      * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
@@ -262,11 +264,16 @@ export function pursePlanned(legs: readonly Leg[], leg: Leg, view: PlanView): Pl
     const need = leg.refills ? 0 : statedCoins(leg.coins, view);
     const earner = legs.slice(0, at).findLastIndex(l => l.refills);
     if (earner >= 0 && open(legs[earner]!)) return { need, keep: 0 };
+    /** The other of a pair that only one of pays. */
+    const covered = (l: Leg) =>
+        leg.insteadOf === l.name ||
+        leg.name === l.insteadOf ||
+        (l.insteadOf !== undefined && legs.some(o => o.name === l.insteadOf && open(o)));
     let keep = 0;
     for (const other of [...legs.slice(earner + 1, at), ...legs.slice(at + 1)]) {
         if ((other.coins === undefined && !other.refills) || !open(other)) continue;
         if (other.refills) break;
-        keep += statedCoins(other.coins, view);
+        if (!covered(other)) keep += statedCoins(other.coins, view);
     }
     return { need, keep };
 }
@@ -287,7 +294,7 @@ export function sparesCoins(legs: readonly Leg[], leg: Leg, view: PlanView): boo
     const held = view.coins + (view.bank('Coins') ?? 0);
     let kept = 0;
     for (const l of legs.slice(0, legs.indexOf(leg))) {
-        if (l.skip !== undefined || l.refills || known(l.until, view) === true) continue;
+        if (l.skip !== undefined || l.refills || l.name === leg.insteadOf || known(l.until, view) === true) continue;
         const need = statedCoins(l.coins, view);
         if (kept + need > held) break;
         kept += need;
