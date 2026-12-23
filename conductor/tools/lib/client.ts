@@ -114,7 +114,11 @@ export async function startLiteClient(
     // On a fast stack (`up.sh --fast`) the same client runs on the stack's clock.
     const { server, raw } = loadBotEnv(botName);
     const clock = clockOfServer(server);
-    const preload = clock ? ['--preload', join(REPO_ROOT, 'conductor/local/clock/preload.ts')] : [];
+    const preload = [
+        ...(clock ? ['conductor/local/clock/preload.ts'] : []),
+        // after the clock's, whose socket and timers it is to use
+        ...(process.env.LATE_CLICKS ? ['conductor/local/late-clicks.ts'] : []),
+    ].flatMap(file => ['--preload', join(REPO_ROOT, file)]);
     const proc = spawn(process.execPath, [...preload, 'src/lite/runner.ts', botName], {
         cwd: join(REPO_ROOT, 'server/webclient'),
         env: { ...clientEnv(process.env, raw), ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }) },
