@@ -29,7 +29,7 @@ const MESSAGE_GRACE_TICKS = 2;
 
 /** Game messages that say the interaction did nothing. */
 export const REFUSAL =
-    /nothing interesting happens|maybe i should|can't do that|cannot do that|you need|you'll need|too busy|doesn't want that|you don't have|you haven't|you are not|you're not|isn't possible|already|don't see that being any help|little far with that strong current|can't get a good shot|remember putting that type of rune/i;
+    /nothing interesting happens|maybe i should|during combat|can't do that|cannot do that|you need|you'll need|too busy|doesn't want that|you don't have|you haven't|you are not|you're not|isn't possible|already|don't see that being any help|little far with that strong current|can't get a good shot|remember putting that type of rune/i;
 
 /** A lock pick that failed (skill_thieving/scripts/doors/locked_door.rs2): the script has ended and it can be tried again. */
 export const PICK_FAILED = /fail to pick the lock/i;
