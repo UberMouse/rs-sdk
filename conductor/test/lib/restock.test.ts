@@ -163,7 +163,7 @@ describe('a leg that takes its process down', () => {
     test('starts anew once well under way or ended by itself; an end that is said is none', () => {
         for (const clears of [
             (p: ReturnType<typeof processes>) => void downIn(p, UNDER_WAY_TICKS),
-            (p: ReturnType<typeof processes>) => downIn(p).playing(null),
+            (p: ReturnType<typeof processes>) => downIn(p).ended('wood'),
         ]) {
             const p = processes();
             for (let i = 0; i < CRASHES; i++) downIn(p);

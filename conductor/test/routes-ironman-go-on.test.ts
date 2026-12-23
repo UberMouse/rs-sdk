@@ -265,7 +265,7 @@ test('by the goals as they are, with the accounts of a real run: the same leg, w
     const wrong: string[] = [];
     for (const account of chain.filter(a => a.when !== 'start')) {
         const g = gameOf(account, () => 'cut');
-        restockBook({ path: g.book, warn: () => {} }).playing(account.leg);
+        restockBook({ path: g.book, warn: () => {} }).playing(account.leg, '', 0);
         const { ran } = await start(g);
         const first = ran[0]?.split('/')[0];
         if (first === account.leg) continue;
@@ -351,7 +351,7 @@ test.each([2, 0])(
             },
             ['magic-smithing-99'],
         );
-        restockBook({ path: g.book, warn: () => {} }).playing('slayer-99');
+        restockBook({ path: g.book, warn: () => {} }).playing('slayer-99', '', 0);
         expect((await start(g)).ran[0]).toBe('slayer-99');
 
         const sent = sim!.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));

@@ -2058,7 +2058,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 deathsOf.died(leg.name);
             }
             if (!stop) {
-                goOn.restocks?.playing(null);
+                goOn.restocks?.ended(leg.name);
                 open.splice(open.indexOf(leg), 1);
                 if (leg.skip === undefined && known(leg.until, readView()) === true) passed.add(leg);
                 off.delete(leg);
@@ -2081,7 +2081,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             }
             // the same leg is played next, once the shelf is full: no other before it
             if (stop.stop.kind === 'restock') {
-                goOn.restocks?.playing(null);
+                goOn.restocks?.ended(leg.name);
                 return stop;
             }
             // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
@@ -2095,7 +2095,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             // under attack: the route ends, and its end looks after the bot
             const gone = clientGone(stop.stop.reason);
             // it ended by itself; cut off by the line it is gone on with
-            if (!gone || fatal) goOn.restocks?.playing(null);
+            if (!gone || fatal) goOn.restocks?.ended(leg.name);
             if (gone || unfit) {
                 // never `cap`: that says the route reached its own `--until`, and this was one leg's
                 const cap = stop.stop.kind === 'cap';

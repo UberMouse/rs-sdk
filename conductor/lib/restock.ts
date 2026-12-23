@@ -70,8 +70,10 @@ export interface RestockBook {
     waiting(): string | null;
     /** It was played, and ended otherwise. */
     played(leg: string): void;
-    /** `leg`, `as` its fingerprint, is being played from now on, the game at `tick`; null once it has ended by itself, however. */
-    playing(leg: string | null, as?: string, tick?: number): void;
+    /** `leg`, `as` its fingerprint, is being played from now on, the game at `tick`. */
+    playing(leg: string, as: string, tick: number): void;
+    /** `leg` has ended by itself, however; nothing to a leg passed without being played. */
+    ended(leg: string): void;
     /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS). */
     seen(tick: number): void;
     /** The process ends for a reason of its own (a kill, a new login, the route's end): not one that took it or its client away. */
@@ -234,15 +236,15 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             kept.waiting = null;
             keep();
         },
-        playing(leg, as = '', tick = 0) {
-            if (leg === null) {
-                if (!kept.playing) return;
-                delete kept.crashes[kept.playing.leg];
-                kept.playing = null;
-            } else {
-                kept.playing = { leg, as, silent: true };
-                begun = tick;
-            }
+        playing(leg, as, tick) {
+            kept.playing = { leg, as, silent: true };
+            begun = tick;
+            keep();
+        },
+        ended(leg) {
+            if (kept.playing?.leg !== leg) return;
+            delete kept.crashes[leg];
+            kept.playing = null;
             keep();
         },
         seen(tick) {

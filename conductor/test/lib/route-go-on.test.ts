@@ -207,6 +207,7 @@ const waitBook = (left = 6, first: string | null = null) => {
             waiting: () => first,
             played: () => {},
             playing: () => {},
+            ended: () => {},
             cutOff: () => null,
             seen: () => {},
             said: () => {},
@@ -1155,6 +1156,22 @@ describe('a new process after one that was cut off', () => {
             expect(records).toEqual({});
             // done, it has its place again
             expect((await p.start(four)).ran[0]).toBe('wood');
+            p.clean();
+        });
+
+        test('a leg passed as met behind one that was left clears no count of the one that went down', async () => {
+            const p = processes();
+            const left = leg('mine', 'Mining', { deadEnds: ['short'], standIn: 'thief' });
+            const legs = [left, AGILITY, WOOD, THIEF];
+            const setup: Setup = {
+                start: world(standing(3000, 3000, 9))
+                    .skill('Agility', 10)
+                    .build(),
+                tries: { mine: fails },
+                end: { ranOut: true, deadEnd: 'short' },
+            };
+            for (let i = 0; i < 3; i++) await crash(p, 'wood', setup, legs);
+            expect((await p.start(legs, setup)).ran).toEqual(['thief', 'wood']);
             p.clean();
         });
 
