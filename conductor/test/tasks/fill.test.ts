@@ -4,6 +4,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import { FILL_WAIT_TICKS } from '../../actions/fill';
 import { stepBudgetTicks } from '../../lib/task';
 import fill, { ATTEMPT_SILENT_TICKS, FAIL_LIMIT, SOURCE_WALK_TICKS } from '../../tasks/fill';
+import { emptying } from '../../tasks/herblore';
 import { fakePaths, straightPaths } from '../paths';
 import { consume, walking } from '../react';
 import { simulate, logged } from '../simulate';
@@ -245,6 +246,54 @@ describe('fill: guards', () => {
             react: filling,
         });
         expect(r.result.status).toBe('done');
+    });
+});
+
+describe('fill: potions a phase pours out first', () => {
+    const PRAYER = 139;
+    const potions = (n: number, w: World = base) =>
+        w.skill('Herblore', 50).inv('Prayer potion(3)', n, {
+            id: PRAYER,
+            options: ['Drink', 'Empty', 'Drop'].map((text, i) => ({ text, opIndex: i + 1 })),
+        });
+    /** The server's side of Empty: the potion is a Vial from the next tick. */
+    const pouring = (action: BotAction, state: BotWorldState): Effect | undefined => {
+        if (action.type !== 'useInventoryItem') return filling(action, state);
+        let done: BotWorldState | null = null;
+        return s =>
+            (done ??= bump(
+                world(s)
+                    .inv('Prayer potion(3)', count(s, 'Prayer potion(3)') - 1, { id: PRAYER })
+                    .build(),
+                'Vial',
+                1,
+            ));
+    };
+
+    test('every potion is emptied, then every Vial filled', async () => {
+        const r = await simulate(fill, {
+            params: { container: 'Vial' },
+            timeline: fountain(potions(2)).series(1),
+            react: pouring,
+            carry: emptying(['Prayer potion', 'Weapon poison']),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ 'Prayer potion(3)': -2, 'Vial of water': 2 });
+        expect(r.sends.slice(0, 2)).toEqual(['Empty Prayer potion(3)', 'Empty Prayer potion(3)']);
+    });
+
+    test('potions the phase does not carry are no work', async () => {
+        const r = await simulate(fill, {
+            params: { container: 'Vial' },
+            timeline: fountain(potions(2)).series(1),
+            carry: emptying(['Fishing potion']),
+        });
+        expect(r.result.reason).toContain('no empty Vial in inventory');
+        expect(r.sends).toEqual([]);
+    });
+
+    test('a potion no recipe makes is refused', () => {
+        expect(() => emptying(['Saradomin brew'])).toThrow('no recipe makes Saradomin brew');
     });
 });
 

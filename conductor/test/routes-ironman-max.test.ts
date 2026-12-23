@@ -435,10 +435,12 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('rc-coins', w, { ...all, 'Law rune': RC_LAWS_SHORT })).toBe(true);
     });
     test('the potions block under way fishes again only with less than a trip of Swordfish', () => {
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 9 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Prayer potion(3)': 9 })).toBe(true);
         // HP enough but fewer fish than the plan's bankNeeds asks for
-        expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Vial of water': 9 })).toBe(false);
-        expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 9 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Prayer potion(3)': 9 })).toBe(false);
+        // jungle-potion's Vials are no potion trip yet
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 20 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 21 })).toBe(false);
     });
     test('the quests are stocked with fish first, and never fished for mid-quest', () => {
         const w = afterPart5().quests({ death: 'done' });

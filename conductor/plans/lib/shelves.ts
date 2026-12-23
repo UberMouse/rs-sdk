@@ -1,0 +1,54 @@
+// Shops that sell the same thing, for a plan that goes on to the next one when others have emptied the first. A row says
+// where the shop is and what the account needs to be served; the plan lists the rows for an item in the order of their cost
+// (`nextShelf`), counts what a visit found gone (`bareLines`), and has the phases that go there. A purchase whose shops lie
+// on one walk is `supply` (supply.ts).
+import type { PlanView, Predicate } from '@conductor/lib/plan';
+import { lacksIn } from '@conductor/lib/restock';
+import type { EndedRun } from '@conductor/lib/task';
+
+export interface Shelf {
+    /** The shopkeeper, as a sold-out line names him (lib/restock.ts). */
+    npc: string;
+    at: { x: number; z: number };
+    /** The option that opens the shop, where it is not a plain Trade. */
+    trade?: string;
+    /** What it sells, and the most one costs there that is still paid: more off an emptied shelf. */
+    sells: Readonly<Record<string, number>>;
+    /** What the account needs before he trades. Absent: nothing. */
+    serves?: Predicate;
+}
+
+export const JATIX: Shelf = { npc: 'Jatix', at: { x: 2899, z: 3427 }, sells: { 'Eye of newt': 18, Vial: 12 } };
+export const BETTY: Shelf = { npc: 'Betty', at: { x: 3012, z: 3259 }, sells: { 'Eye of newt': 18, 'Water rune': 24 } };
+export const AEMAD: Shelf = {
+    npc: 'Aemad',
+    at: { x: 2614, z: 3293 },
+    sells: { 'Vial of water': 15 },
+    serves: v => v.questDone('elena'), // Ardougne Teleport: on foot no Vial is worth it
+};
+/**
+ * General store, stock 100, one back in 100 ticks. He trades with who cured him for good, which plans/mortton-temple.ts does;
+ * the quest log does not tell, so a visit finds out.
+ */
+export const RAZMIRE: Shelf = {
+    npc: 'Razmire Keelgan',
+    at: { x: 3488, z: 3296 },
+    trade: '^Trade-General-Store$',
+    sells: { 'Vial of water': 15 },
+    serves: v => v.questDone('mortton'),
+};
+
+const line = (npc: string, item: string) => `bare-${npc}-${item}`;
+/** A visit in this run found the shelf's `item` gone, or too dear. */
+export const isBare = (v: PlanView, shelf: Shelf, item: string): boolean => v.count(line(shelf.npc, item)) > 0;
+/** Fewer than this of what was asked for is a bare shelf: a visit for what comes back since, one in 20 to 100 ticks, costs more. */
+const WORTH_A_VISIT = 9;
+/** For a shop phase's `counts`: the lines the visit found gone, though it bought the last few. */
+export const bareLines = (r: EndedRun): string[] =>
+    lacksIn(r.diagnostics).flatMap(l => {
+        const got = r.inventoryDelta[l.item] ?? 0;
+        return got < Math.min(WORTH_A_VISIT, got + l.short) ? [line(l.shop, l.item)] : [];
+    });
+/** The first of `shelves` that sells `item` to this account and was not found bare. */
+export const nextShelf = (v: PlanView, item: string, shelves: readonly Shelf[]): Shelf | undefined =>
+    shelves.find(s => s.sells[item] !== undefined && !isBare(v, s, item) && (s.serves?.(v) ?? true));
