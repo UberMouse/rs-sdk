@@ -126,16 +126,16 @@ export const goutweedFish = (v: PlanView) =>
 /** A trip's fish are held or banked, by HP and by the `bankNeeds` count. */
 export const goutweedTripOwned = (v: PlanView) =>
     ownedHp(v, GOUTWEED_EATEN) >= GOUTWEED_TRIP_HP && goutweedFish(v) >= GOUTWEED_FOOD_NEED.count;
+/** The HP that makes any mix of the fish meet a trip's `bankNeeds` count. */
+export const TRIP_ANY_MIX = GOUTWEED_FOOD_NEED.count * foodHeal(GOUTWEED_EATEN[0]!);
 /**
  * Fish HP the goutweed trips still to make eat: 2,400 from Herblore 46, less nearer 99 (the faster goutweed plan's run;
  * 3.3 a thousand XP leaves a margin).
- * Never under the HP that makes any mix of the fish meet the `bankNeeds` count. `xpLeft` is the XP still to come from
- * goutweed, when the leaves already banked are known (`stealHp`, plans/goutweed-food.ts).
+ * Never under the HP that makes any mix of the fish meet the `bankNeeds` count.
  */
-export const goutweedHp = (v: PlanView, xpLeft = MAX_XP - xpOf(v, 'Herblore')) => {
+export const goutweedHp = (v: PlanView) => {
     if (herbloreDone(v)) return 0;
-    const floor = GOUTWEED_FOOD_NEED.count * foodHeal(GOUTWEED_EATEN[0]!);
-    return Math.max(floor, Math.min(2400, Math.ceil(xpLeft / 300) + 100));
+    return Math.max(TRIP_ANY_MIX, Math.min(2400, Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / 300) + 100));
 };
 
 // --- Slayer ---

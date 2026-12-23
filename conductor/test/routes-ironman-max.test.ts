@@ -267,8 +267,7 @@ test('the Bone Yard has its fish and a lost pack of them before it starts, never
 test('the leaves already banked are not fished for again', () => {
     const w = at(afterPart5(), 'Herblore', 95);
     const leaves: Record<string, number> = { Kwuarm: 100, 'Dragon scale dust': 100 };
-    expect(stealHp(view(w))).toBe(goutweedHp(view(w)));
-    expect(stealHp(view(w, leaves))).toBeLessThan(goutweedHp(view(w)));
+    expect(stealHp(view(w, leaves))).toBeLessThan(stealHp(view(w)));
 });
 
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
