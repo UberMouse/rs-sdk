@@ -103,6 +103,7 @@ export default defineRoute({
             // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
             name: 'slayer-air-runes',
             plan: 'slayer-air-runes',
+            onlySaves: true, // put off, the block goes on and walks
             spends: 3_000,
             until: v =>
                 slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,

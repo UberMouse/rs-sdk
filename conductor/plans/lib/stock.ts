@@ -18,8 +18,10 @@ export interface Want {
     /** Coins a unit is budgeted at, above the shop's price. */
     price: number;
     stackable?: boolean;
-    /** Fewer than this are waited for at an empty shelf (the shop task's patience); default none: what is there will do. */
+    /** Fewer than this are waited for at an empty shelf (the shop task's patience); default no wait: what is there will do. */
     least?: number;
+    /** Done without where the coins do not reach one; without this the plan fails for want of them. */
+    asCoinsReach?: true;
     /** A ground tile to walk by first, for a shop upstairs that a walk from far off does not find. */
     via?: { x: number; z: number };
 }
@@ -42,11 +44,15 @@ export function stockPlan(
     const short = (v: PlanView, w: Want) => Math.max(0, w.count(v) - owned(v, w.item));
     const allOwned = (v: PlanView) => wants.every(w => short(v, w) === 0);
     const buyName = (w: Want) => `buy-${w.item.toLowerCase().replaceAll(' ', '-')}`;
-    // As many visits to the shelf as a full one takes: past them a shop that sold short (others buy there too) is done with.
-    // A run that failed for another reason (no way there, no shopkeeper) was no visit: it is made again, three times at most.
+    const emptyName = (w: Want) => `${buyName(w)}-empty`;
+    const tooDear = (v: PlanView, w: Want) => w.asCoinsReach === true && v.coins + (v.bank('Coins') ?? 0) < w.price;
+    // As many visits to the shelf as a full one takes: past them a shop that sold short (others buy there too) is done with,
+    // and one empty shelf is enough. A run that failed for another reason (no way there, no shopkeeper) was no visit: it is
+    // made again, three times at most.
     const spent = (v: PlanView, w: Want) =>
+        v.count(emptyName(w)) > 0 ||
         v.count(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
-    const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w));
+    const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w) || tooDear(v, w));
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
     const holding = (v: PlanView) => wants.some(w => !KEEP.includes(w.item) && v.inv(w.item) > 0);
     const met: Predicate = v => known(v) && settled(v) && !holding(v);
@@ -58,6 +64,7 @@ export function stockPlan(
         !needCoins(v) &&
         short(v, w) > 0 &&
         !spent(v, w) &&
+        !tooDear(v, w) &&
         (w.stackable === true ? v.free > 0 || v.inv(w.item) > 0 : v.free > 0);
     return definePlan({
         name,
@@ -88,14 +95,19 @@ export function stockPlan(
                             {
                                 item: w.item,
                                 count: Math.max(1, Math.min(short(v, w), w.stock, w.stackable ? Infinity : v.free)),
-                                minCount: Math.min(w.least ?? 0, Math.max(1, short(v, w))),
+                                // never 0: a purchase the server ignored would end `done` with nothing
+                                minCount: Math.min(w.least ?? 1, Math.max(1, short(v, w))),
                             },
                         ],
+                        ...(w.least === undefined && { patience: 0 }),
                     }),
                     {
                         name: buyName(w),
                         when: v => buys(v, w) && (!level || there(v)),
-                        counts: r => (r.status === 'done' || SHELF_CODES.has(r.code ?? '') ? [buyName(w)] : []),
+                        counts: r => {
+                            if (r.status === 'done') return [buyName(w)];
+                            return SHELF_CODES.has(r.code ?? '') ? [emptyName(w)] : [];
+                        },
                         onFail: 'retry',
                         maxFails: 3,
                     },

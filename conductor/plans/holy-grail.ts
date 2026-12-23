@@ -87,6 +87,9 @@ const toCrone = stageIs(ID, 'grail_spoken_merlin');
 const toKing = stageIn(ID, 'grail_spoken_crone', 'grail_failed_defeat_titan');
 const toPercival = stageIs(ID, 'grail_finding_percival');
 const percivalSent = stageIs(ID, 'grail_given_whistle');
+/** Past the Fisher King: no Titan any more, so no sword is needed. */
+const errand = any(toPercival, percivalSent);
+const swordReady = any(excWorn, all(errand, excTotal.none));
 // The journal was never read and cannot be yet: a restart found a dialog, a modal or a fight.
 const journalUnread: Cond = v => v.journalAge(ID) === undefined;
 const journalBlocked = any(v => journalReadBlocker(v.state) !== null, inCombat);
@@ -158,14 +161,7 @@ const prayerSpent: Cond = v => {
 };
 const food = inv(foodOf(12));
 // Still to fight him, and on the way there: the second trip (one whistle) does not.
-const titanAhead = all(
-    napkin.some,
-    bell.none,
-    grail.none,
-    excWorn,
-    not(any(toPercival, percivalSent)),
-    any(whistles.none, firstTrip),
-);
+const titanAhead = all(napkin.some, bell.none, grail.none, excWorn, not(errand), any(whistles.none, firstTrip));
 
 /** On the way to him with nothing to eat. */
 const unfed = all(titanAhead, food.none, not(fishSeen));
@@ -245,7 +241,7 @@ export default questSteps(ID, {
     flags: {
         stage: any(toMerlin, toKing, percivalSent),
         crone: any(toCrone, toKing),
-        errand: any(toPercival, percivalSent),
+        errand,
         fisher: fishSeen,
         castle: ringSeen,
         excalibur: excTotal.some,
@@ -302,7 +298,7 @@ export default questSteps(ID, {
         // --- the blighted realm ---
         stage(
             blighted,
-            blow('blow-out-realm', any(toPercival, percivalSent)),
+            blow('blow-out-realm', errand),
             talk('fisher-king', who('The Fisher King', [2762, 4687, 2, 1]), [ringSeen, toKing], {
                 ch: ["You don't look too well"],
             }),
@@ -311,7 +307,8 @@ export default questSteps(ID, {
                 phase(travel, v => ({ to: standFor(v) ?? RING_SPOT, tolerance: 0 }), {
                     name: 'near-maiden',
                     when: staged(c, bell.some, not(ringSeen), toKing, walkToMaiden),
-                    onFail: 'continue',
+                    // nothing else applies until the bot has moved: stepping aside would end the plan
+                    onFail: 'retry',
                     maxFails: 4,
                     follows: true,
                 }),
@@ -370,7 +367,7 @@ export default questSteps(ID, {
             // HP grown back is no food: only a bot without the fare goes in again unfed
             [wantIn, not(all(unfed, coins.ge(30)))],
             blow('blow-in', atHeads),
-            go('to-heads', [2741, 3235], [karamja, not(atHeads), excWorn], { tol: 1 }),
+            go('to-heads', [2741, 3235], [karamja, not(atHeads), swordReady], { tol: 1 }),
         ),
         // Back from the realm with two whistles, or later with none left, or beaten by the Titan: ship to Port Sarim from Musa Point.
         customs('ship-musa-back', 2954, 3147, [
@@ -394,7 +391,7 @@ export default questSteps(ID, {
         op('titan-altar', 'Altar', 'Pray-at', [2694, 3462, 2, 0], [mainland, titanAhead, not(topManor), prayerSpent]),
 
         // --- ships out from Port Sarim ---
-        talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, excWorn, wantIn, coins.ge(30)], {
+        talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, swordReady, wantIn, coins.ge(30)], {
             ch: ['Yes please'],
             p: { travels: true },
         }),
@@ -410,8 +407,8 @@ export default questSteps(ID, {
             [
                 napkin.some,
                 // Two for the first trip; later, one when the last was lost or none was left after Percival's.
-                any(all(toKing, whistles.lt(2)), all(any(toPercival, percivalSent), whistles.none, grail.none)),
-                excWorn,
+                any(all(toKing, whistles.lt(2)), all(errand, whistles.none, grail.none)),
+                swordReady,
                 any(not(topManor), v => v.last?.phase === 'whistle-pickup'),
             ],
             { on: [3106, 3361, 2] },
@@ -435,14 +432,24 @@ export default questSteps(ID, {
             { x: 2726, z: 3492, radius: 5 },
             // up to: the sword a death took is not in the bank (`lady`)
             { take: [upTo(EXCALIBUR, 1), { fill: PLAIN_FOOD, count: 10 }] },
-            [napkin.some, excTotal.none, mainland],
+            [napkin.some, excTotal.none, mainland, not(errand)],
             { retry: 3 },
         ),
 
         // --- Entrana: High Priest (Crone), then back and Galahad ---
         talk('galahad', who(/Galahad/, [2612, 3474, 2]), [toKing, napkin.none, whistles.none, mainland], {
-            ch: ['I seek an item from the realm'],
+            // he asks another question once the Titan has won a fight
+            ch: ['I seek an item from the realm|I have lost the holy table napkin'],
         }),
+        // A death after the Fisher King took the cloth: at those stages he lends it when asked why he left.
+        talk(
+            'galahad-again',
+            who(/Galahad/, [2612, 3474, 2]),
+            [errand, napkin.none, whistles.none, grail.none, mainland],
+            {
+                ch: ['on a quest to find the Holy Grail', 'Why did you leave'],
+            },
+        ),
         stage(
             island,
             talk('entrana-back', who('Monk of Entrana', [2835, 3336, 2]), toKing, {

@@ -10,16 +10,6 @@ export default stockPlan(
     `Bank ${ROPES} Ropes and ${ROPES} Shantay passes for Kalphite tasks, and the runes of the teleports`,
     [
         { item: 'Rope', count: () => ROPES, npc: 'Aemad', at: { x: 2614, z: 3293 }, stock: ROPES, price: 40, least: 1 },
-        // strings the Amulet of power (plans/power-amulet.ts)
-        {
-            item: 'Ball of wool',
-            count: amuletWool,
-            npc: 'Aemad',
-            at: { x: 2614, z: 3293 },
-            stock: 1,
-            price: 10,
-            least: 1,
-        },
         { item: 'Shantay pass', count: () => ROPES, npc: 'Shantay', at: { x: 3304, z: 3123 }, stock: ROPES, price: 10 },
         // bought for the start only: a mid-block restock is for the Ropes and passes
         ...Object.entries({ 'Law rune': SLAYER_VISIT_LAWS, ...SLAYER_RUNES }).map(([item, block]) => ({
@@ -32,6 +22,19 @@ export default stockPlan(
             stackable: true,
             // Yanille bank: from East Ardougne the walk to the Guild's upper floor finds no way by itself
             via: { x: 2612, z: 3093 },
+            asCoinsReach: true as const,
         })),
+        // strings the Amulet of power (plans/power-amulet.ts); last, so that its failure
+        // keeps nothing else from being bought
+        {
+            item: 'Ball of wool',
+            count: amuletWool,
+            npc: 'Aemad',
+            at: { x: 2614, z: 3293 },
+            stock: 1,
+            price: 10,
+            least: 1,
+            asCoinsReach: true,
+        },
     ],
 );

@@ -1,8 +1,10 @@
 // A counter as the server keeps it, for playing a purchase at a shelf others emptied: its own lines come back at the shop's
 // rate, the price climbs with every unit under stock, and the client is told the full-shelf price all the while.
 import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
+import { readConfigs } from '../../wiki/world/sources/configs';
 import { TimelineDriver } from '../core/drivers/timeline';
-import { orderCost, type Prices, type shopLayouts } from '../lib/shop-stock';
+import { orderCost, type Prices, shopLayouts } from '../lib/shop-stock';
+import { configId } from '../lib/packs';
 import { TICK_MS } from '../lib/util';
 import { world } from './world';
 
@@ -15,6 +17,40 @@ export interface Counter {
     title: string;
     prices: Prices;
     names: ReadonlyMap<number, { name: string; cost: number }>;
+}
+
+/** What a purchase asks the shop task for. */
+export interface Purchased {
+    npc: string;
+    at?: { x: number; z: number; level?: number };
+    trade?: string;
+    buy?: { item: string; count: number }[];
+}
+
+const NAMES = new Map(
+    [...readConfigs('obj')].map(([obj, c]) => [
+        configId('obj', obj) ?? -1,
+        { name: c.name?.[0] ?? '', cost: Number(c.cost?.[0] ?? 1) },
+    ]),
+);
+
+const plain = (pattern: string) => pattern.replace(/[\^$]/g, '');
+
+/** The shop's own counter, from the game's configs. */
+export function counterOf(p: Purchased): Counter {
+    const npc = plain(p.npc);
+    const owned = new Set(
+        [...readConfigs('npc').values()]
+            .filter(n => n.name?.[0]?.toLowerCase() === npc.toLowerCase())
+            .flatMap(n => (n.param ?? []).flatMap(x => (x.startsWith('owned_shop,') ? [x.slice(11)] : []))),
+    );
+    const stocks = shopLayouts().filter(l =>
+        p.buy!.every(b => l.stock.some(s => NAMES.get(s.id)?.name.toLowerCase() === b.item.toLowerCase())),
+    );
+    const layout = stocks.find(l => owned.has(l.name)) ?? stocks[0];
+    if (!layout) throw new Error(`no shop has ${p.buy!.map(b => b.item).join(' and ')} (${npc})`);
+    const [title, prices] = [...layout.titles][0]!;
+    return { npc, trade: plain(p.trade ?? 'Trade'), layout, title, prices: prices[0]!, names: NAMES };
 }
 
 const COINS = { id: 995, name: 'Coins' };
