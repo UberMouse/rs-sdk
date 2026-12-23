@@ -265,7 +265,6 @@ const WORST: Record<string, number> = {
     crafting80: 0,
     'gnome-errands': 0,
     'magic-to-66': 0,
-    'guild-runes-teleport-late': 0,
     'knights-sword': 0,
     'elemental-workshop': 0,
     'merlins-crystal': 0,

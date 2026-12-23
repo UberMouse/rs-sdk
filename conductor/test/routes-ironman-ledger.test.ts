@@ -487,6 +487,26 @@ describe('the Iron Man route ledger', () => {
         });
         expect(wrong).toEqual([]);
     }, 60_000);
+    test('knight-coins alchs longbows only when there are some', () => {
+        for (const l of ['fletch-arrows', 'yew-alch'])
+            expect(waiting(at(l), accountWith(900_000))['knight-coins']).toBeUndefined();
+    });
+    test("coins earned for Herblore's Laws are spent on nothing else", () => {
+        const laws = at('herblore-99').prep!.find(p => p.name === 'herblore-laws')!;
+        const buy = sources.plan(laws).phases.find(p => p.name === 'buy')!.params as (v: PlanView) => {
+            buy: { item: string }[];
+        };
+        expect(new Set(buy(accountWith(5_280)).buy.map(b => b.item))).toEqual(new Set(['Law rune']));
+    });
+    test('the late teleport runes are saved for by nobody', () => {
+        const late = at('guild-runes-teleport-late');
+        const v = routeView(
+            world().quests({}).inv('Coins', 19_698, { id: 995 }).skill('Magic', 66).skill('Agility', 1).build(),
+            new Map([['Coins', 0]]),
+        );
+        const planned = (legs: readonly Leg[]) => pursePlanned(legs, at('guild-runes-teleport'), v);
+        expect(planned(route.legs)).toEqual(planned(route.legs.filter(l => l !== late)));
+    });
     test('knight-coins spends what runes there are, whoever else would', () => {
         for (const coins of [500, 20_000, 70_000])
             expect(waiting(at('yew-kit'), accountWith(coins))['knight-coins']).toBeUndefined();

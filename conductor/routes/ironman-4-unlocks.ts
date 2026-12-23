@@ -2,7 +2,8 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
-import { teleportRunesCoins, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -96,9 +97,7 @@ export default defineRoute({
             insteadOf: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
             coins: v =>
-                v.level('Magic') >= 66
-                    ? 0
-                    : (v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS) + teleportRunesCoins(v),
+                v.level('Magic') >= 66 ? 0 : v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
         },
@@ -107,8 +106,10 @@ export default defineRoute({
             name: 'guild-runes-teleport-late',
             plan: 'guild-runes-teleport',
             onlySaves: true,
-            coins: teleportRunesCoins,
+            // with what is there: stealing for them could cost more than the casts save
+            spends: v => runesCostEmpty(v, TELEPORT_VISIT),
             until: teleportRunesDone,
+            enough: () => true,
             maxTicks: 3_000,
         },
         // Only when the opening left less than part 4 spends before its yews pay.
@@ -327,8 +328,8 @@ export default defineRoute({
         {
             name: 'knight-coins',
             plan: 'knight-coins',
-            // alchs in the stuns, when it has both
-            doesWithout: ['Staff of fire', 'Nature rune'],
+            // alchs longbows in the stuns, when it has all it takes
+            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', 'Yew longbow'],
             refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun

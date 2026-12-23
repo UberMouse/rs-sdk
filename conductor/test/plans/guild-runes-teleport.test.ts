@@ -1,7 +1,7 @@
 // The teleport runes visit buys what the store has and ends after one buy, however short.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import plan, { TELEPORT_VISIT, teleportRunesCoins, teleportRunesDone } from '../../plans/guild-runes-teleport';
+import plan, { TELEPORT_VISIT, teleportRunesDone } from '../../plans/guild-runes-teleport';
 import { TELEPORT_KIT } from '../../lib/teleport-kit';
 
 const view = (held: Record<string, number>, bought: number): PlanView =>
@@ -20,6 +20,11 @@ describe('guild-runes-teleport', () => {
     test('a short store ends the visit after one buy', () => {
         expect(plan.until!(view({ 'Law rune': 12 }, 0))).toBe(false);
         expect(plan.until!(view({ 'Law rune': 12 }, 1))).toBe(true);
+    });
+
+    test('with no coins the plan runs out of work in the store, where its leg says that is enough', () => {
+        const broke = { ...view({}, 0), purse: { need: 0, keep: 0 }, within: () => true, state: { inventory: [] } };
+        expect(plan.phases.filter(p => p.when!(broke as unknown as PlanView)).map(p => p.name)).toEqual([]);
     });
 
     test('each entry settles for what arrives', () => {
@@ -74,13 +79,9 @@ describe('teleportRunesDone', () => {
         expect(due({ at: [2998, 3933] })).toBe(false);
     });
 
-    test("past Merlin's Crystal, or once the logs and arrows have begun, the visit pays no more, nor is it saved for", () => {
+    test("past Merlin's Crystal, or once the logs and arrows have begun, the visit pays no more", () => {
         for (const late of [{ begun: ['arthur'] }, { done: ['arthur'] }, { fletching: 2 }]) {
             expect(due(late)).toBe(false);
-            expect(teleportRunesCoins(account({ magic: 1, ...late }))).toBe(0);
         }
-        const coins = teleportRunesCoins(account({ magic: 1 }));
-        expect(coins).toBeGreaterThan(3_000);
-        expect(coins).toBeLessThan(5_000);
     });
 });

@@ -76,7 +76,7 @@ export default defineRoute({
                 {
                     // Slayer's teleports may have cast them all, and the plan ends the route short of 3
                     name: 'herblore-laws',
-                    plan: 'guild-runes-rc',
+                    plan: 'guild-laws-herblore',
                     until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
                     maxTicks: 3_000,
                 },

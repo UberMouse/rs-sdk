@@ -4,7 +4,7 @@
 // No Law rune is sold anywhere the account can get to before Magic 66. A store others have bought from gives what it has.
 import type { PlanView } from '@conductor/lib/plan';
 import { isInWilderness } from '@conductor/lib/wilderness';
-import { guildRunes, runesCost } from '@conductor/plans/lib/guild-runes';
+import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { owned } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 
@@ -30,13 +30,6 @@ const onCourse = (v: PlanView) =>
 /** Nothing to buy now. The Guild's door asks for Magic 66: until then every walk is on foot. */
 export const teleportRunesDone = (v: PlanView) =>
     owned(v, 'Law rune') > 0 || v.level('Magic') < 66 || tooLate(v) || onCourse(v) || midQuest(v);
-/**
- * Coins for them when Magic 66 came late, at a full shelf's price: of a dear one it takes fewer, as stealing the
- * 17,000 that emptied shelves ask would cost what the casts save. Stated by the leg that gets Magic 66, too: until then
- * the visit itself counts as done.
- */
-export const teleportRunesCoins = (v: PlanView) => (tooLate(v) ? 0 : runesCost(v, TELEPORT_VISIT));
-
 export default guildRunes(
     'guild-runes-teleport',
     'Law and elemental runes at the Magic Guild store for the teleports of the quest legs, taking what it has if short',
