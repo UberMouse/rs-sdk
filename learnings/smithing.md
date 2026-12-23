@@ -30,6 +30,7 @@ await sdk.waitForCondition(
   `Smelt 5 <Bar>` and the bar's own button (smelt one), published as `\n\n\n\n<Bar>` with a literal
   `\n`. Bars are Bronze, Iron, Silver, Steel, Gold, Mithril, Adamant, Rune; the bar arrives ~5 ticks
   after the click. Taking `Smelt` with a level-up box open still opens the menu. [v 2026-10-10 itest-fixture local]
+- Silver ore used on the furnace smelts one bar, with no menu. [v 2026-12-23 lonetree local instance 8]
 - Low-level calls do not dismiss level-up dialogs; use `bot.dismissBlockingUI()`
   when a modal interrupts a batch
 - Each bronze bar gives **155 xp** (at level 1-14 range, leveled from 1→14 with 10 bars = 1550 xp total, so ~155 xp per smelt)
