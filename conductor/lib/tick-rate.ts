@@ -157,7 +157,7 @@ export function knownTickRate(rate: TickRate | number): TickRateSource {
  * `tickMsUnknown`: it never fails a run. `tickEnd` and `prayersPaired`: the client's, recorded with it.
  */
 export function startTickRate(
-    webOrigin: string,
+    gatewayOrigin: string,
     bot: string,
     warn: (msg: string) => void,
     { tickEnd, prayersPaired, ...opts }: MeasureOptions & Pick<TickRate, 'tickEnd' | 'prayersPaired'> = {},
@@ -165,7 +165,7 @@ export function startTickRate(
     let rate: TickRate | undefined;
     const clock = processClock();
     const known = tickRateFields({ tickEnd, prayersPaired, clock });
-    const done = measureTickMs(webOrigin, bot, opts).then(ms => {
+    const done = measureTickMs(gatewayOrigin, bot, opts).then(ms => {
         if (ms === null) {
             warn("could not measure the engine's tick length from the gateway; recorded as unknown");
             rate = { tickMsUnknown: true, ...known };
@@ -184,10 +184,10 @@ export interface MeasureOptions {
 }
 
 /** The in-game bots' tick counters and when the gateway was asked for them and answered; null for no answer or none in game. */
-async function sampleTicks(webOrigin: string, fetcher: Fetch, now: () => number) {
+async function sampleTicks(gatewayOrigin: string, fetcher: Fetch, now: () => number) {
     try {
         const asked = now();
-        const res = await fetcher(`${webOrigin}/status`, { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
+        const res = await fetcher(`${gatewayOrigin}/status`, { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
         if (!res.ok) return null;
         const answered = now();
         const bots = ((await res.json()) as { bots?: Record<string, { inGame?: boolean; tick?: number }> }).bots ?? {};
@@ -233,7 +233,11 @@ function estimate(changes: readonly Change[]): { ms: number; error: number } | n
  * MEASURE_MAX_REQUEST_MS, or before MEASURE_MAX_FAILURES polls failed in a row. This is the one source: the engine has no endpoint for it, and a file
  * up.sh wrote would be stale when the engine is started by hand.
  */
-export async function measureTickMs(webOrigin: string, bot: string, opts: MeasureOptions = {}): Promise<number | null> {
+export async function measureTickMs(
+    gatewayOrigin: string,
+    bot: string,
+    opts: MeasureOptions = {},
+): Promise<number | null> {
     const fetcher = opts.fetch ?? ((url, init) => fetch(url, init));
     const now = opts.now ?? (() => performance.now());
     const sleep = opts.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
@@ -249,7 +253,7 @@ export async function measureTickMs(webOrigin: string, bot: string, opts: Measur
     ) {
         if (poll > 0) await sleep(failures ? MEASURE_FAILURE_SLEEP_MS : pollMs);
         const asked = now();
-        const sample = await sampleTicks(webOrigin, fetcher, now);
+        const sample = await sampleTicks(gatewayOrigin, fetcher, now);
         requestMs += Math.min(now() - asked, STATUS_TIMEOUT_MS);
         if (!sample) {
             failures++;

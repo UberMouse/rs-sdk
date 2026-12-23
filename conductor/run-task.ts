@@ -35,7 +35,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
-import { waitForLiveClient, runScript } from '../sdk/runner';
+import { isLocalServer, waitForLiveClient, runScript } from '../sdk/runner';
 import { type ClientMode, clientWarning, routeClientRefusal, routeGatewayRefusal } from './lib/client-settings';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
@@ -53,15 +53,7 @@ import {
     RECOVERY_SPELLS,
     withEpilogueResult,
 } from './lib/epilogue';
-import {
-    botInGame,
-    connectSdk,
-    controllerCount,
-    disconnectQuietly,
-    loadBotEnv,
-    REPO_ROOT,
-    type BotEnv,
-} from './lib/env';
+import { botInGame, connectSdk, disconnectQuietly, gatewayStatus, loadBotEnv, REPO_ROOT, type BotEnv } from './lib/env';
 import { type PlanDef, planParams, type PlanResult } from './lib/plan';
 import {
     emitResult as emit,
@@ -500,7 +492,7 @@ if (args.check && 'route' in job) {
 if (!takeover) {
     let controllers = 0;
     try {
-        controllers = await controllerCount(env);
+        ({ controllers } = await gatewayStatus(env));
     } catch {
         // Gateway unreachable: runScript reports the connection failure itself.
     }
@@ -847,7 +839,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
     // Measured while the run goes (it takes seconds); a run reads it at its end. `tickMsUnknown` when the gateway can't say.
     const state = sdk.getState();
     mode = { ...(state && { tickEnd: state.tickEnd === true }), prayersPaired: clientPairsPrayers(botName) };
-    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn, mode));
+    const rate = (tickRate = startTickRate(env.gatewayOrigin, botName, warn, mode));
     const unlike = clientWarning(mode);
     if (unlike) warn(unlike);
     if ('task' in job) {
@@ -1166,12 +1158,15 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                     reload: specs => reloadAsked(botName) ?? changedPlan(specs, r.plans),
                 },
             }),
-            // the account's save at each leg boundary, for the shadow and a runner to restart the leg from
-            saveBefore: async (leg, index) => {
-                const later = r.def.legs.slice(index + 1).map(l => l.name);
-                const path = await takeBeforeSave(env, botName, leg, { later });
-                print(`SAVE before-${leg} ${path}`);
-            },
+            // the account's save at each leg boundary, for the shadow and a runner to restart the leg from. A server
+            // elsewhere gives none: asked, it would hold the first leg up for the request's whole timeout.
+            ...(isLocalServer(env.server) && {
+                saveBefore: async (leg: string, index: number) => {
+                    const later = r.def.legs.slice(index + 1).map(l => l.name);
+                    const path = await takeBeforeSave(env, botName, leg, { later });
+                    print(`SAVE before-${leg} ${path}`);
+                },
+            }),
         });
     } catch (e) {
         if (stopping()) return;

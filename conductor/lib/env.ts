@@ -29,6 +29,12 @@ export interface BotEnv {
     server?: string;
     /** Engine web origin serving /bot, e.g. http://localhost:8888 */
     webOrigin: string;
+    /**
+     * Where the gateway the bot's client is on answers `/status`: bot.env's GATEWAY_URL, else the engine's web origin, which
+     * passes the question on to its own gateway. That one knows nothing of a bot on another, as in a run on a remote
+     * server through a gateway here.
+     */
+    gatewayOrigin: string;
     raw: Record<string, string>;
 }
 
@@ -47,8 +53,12 @@ export function loadBotEnv(name: string, root: string = REPO_ROOT): BotEnv {
     if (!raw.GATEWAY_URL) delete process.env.GATEWAY_URL;
     const server = raw.SERVER || undefined;
     const webOrigin = webOriginFor(server);
-    return { username: raw.BOT_USERNAME, password: raw.PASSWORD, server, webOrigin, raw };
+    const gatewayOrigin = raw.GATEWAY_URL ? httpOriginOf(raw.GATEWAY_URL) : webOrigin;
+    return { username: raw.BOT_USERNAME, password: raw.PASSWORD, server, webOrigin, gatewayOrigin, raw };
 }
+
+/** The http(s) address of a gateway given as ws(s)://. A hosted one is behind the web server, at `/gateway`. */
+const httpOriginOf = (gatewayUrl: string): string => gatewayUrl.replace(/^ws/, 'http').replace(/\/(gateway)?$/, '');
 
 /** loadBotEnv for CLI tools: a missing or incomplete bot.env is a usage error (exit 2), not a stack trace. */
 export function loadBotEnvOrFail(name: string): BotEnv {
@@ -68,30 +78,38 @@ export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 /** Longest a request to the engine or gateway may take before it counts as failed. */
 export const FETCH_TIMEOUT_MS = 5_000;
 
-/** Number of control connections the gateway has for the bot. Throws when it can't tell. */
-export async function controllerCount(env: BotEnv): Promise<number> {
-    const url = `${env.webOrigin}/status/${encodeURIComponent(env.username)}`;
+/** What the bot's gateway says of it (`/status/<bot>`). */
+export interface GatewayStatus {
+    /** The bot's client is connected and in the game. */
+    inGame: boolean;
+    /** Milliseconds since the client's last state; null before the first. */
+    stateAge: number | null;
+    /** Control connections to the bot. */
+    controllers: number;
+}
+
+/** Asks the bot's gateway for it. Throws when it can't tell. */
+export async function gatewayStatus(env: Pick<BotEnv, 'gatewayOrigin' | 'username'>): Promise<GatewayStatus> {
+    const url = `${env.gatewayOrigin}/status/${encodeURIComponent(env.username)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    const status = (await res.json()) as { controllers?: unknown };
-    if (status.controllers !== undefined && !Array.isArray(status.controllers)) {
+    const s = (await res.json()) as { inGame?: unknown; stateAge?: unknown; controllers?: unknown };
+    if (typeof s.inGame !== 'boolean') throw new Error(`${url}: no inGame field`);
+    if (s.controllers !== undefined && !Array.isArray(s.controllers))
         throw new Error(`${url}: unexpected controllers field`);
-    }
-    return status.controllers?.length ?? 0;
+    return {
+        inGame: s.inGame,
+        stateAge: typeof s.stateAge === 'number' ? s.stateAge : null,
+        controllers: s.controllers?.length ?? 0,
+    };
 }
 
 /** Whether the bot's client is connected and in the game, as the gateway has it; null when it can't say. */
-export async function botInGame(env: BotEnv): Promise<boolean | null> {
-    try {
-        const res = await fetch(`${env.webOrigin}/status/${encodeURIComponent(env.username)}`, {
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        });
-        const status = (await res.json()) as { inGame?: unknown };
-        return res.ok && typeof status.inGame === 'boolean' ? status.inGame : null;
-    } catch {
-        return null;
-    }
-}
+export const botInGame = (env: BotEnv): Promise<boolean | null> =>
+    gatewayStatus(env).then(
+        s => s.inGame,
+        () => null,
+    );
 
 /** Connect a BotSDK that never launches a browser or reconnects. Caller must disconnectQuietly it. */
 export async function connectSdk(env: BotEnv, mode: 'observe' | 'control'): Promise<BotSDK> {
