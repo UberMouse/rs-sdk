@@ -5,9 +5,6 @@ description: Keep a run's state in a per-worktree JSON file (`.durable-state/sta
 
 # Durable state
 
-Ported from kawaka's `durable-state` skill, trimmed to what rs-sdk uses (no kx-ops registry, no
-legacy `.plan-impl/` location, no autonomous stall guard).
-
 A **mixin**, not a workflow. It gives any run one file that says where the run is, what is still
 running, and what the user told you, so that after a compaction or a resume you re-orient from
 disk instead of from a lossy summary.

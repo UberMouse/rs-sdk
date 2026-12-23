@@ -25,12 +25,14 @@ Don't guess.
    `conductor/lib/task.ts`, `conductor/lib/engine.ts`, and `.claude/agents/task-author.md` for
    task code. Implement exactly the task.
 2. Tests: unit tests in `conductor/test/` (bun:test, scripted worlds via
-   `conductor/test/simulate.ts` and `conductor/test/world.ts`); run `bun test conductor`.
+   `conductor/test/simulate.ts` and `conductor/test/world.ts`); run
+   the ones your change reaches with `bun conductor/tools/check.ts . --files`, never the whole suite.
    Integration (`bun run test:integration <filter>`) only when the task asks for it: it needs the
    shared local stack (check `ss -ltn | grep -E ':8888|:7780'`; if it is down, report it, don't
    start or restart it). Never drive a conductor bot.
-3. `bun run verify:conductor` must pass for your files (format your files with
-   `bunx oxfmt <files>`). A baseline failure named in the prompt's Context is not yours unless
+3. `conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` and `bun run lint` must
+   pass for your files (format them with `bunx oxfmt <files>`). The whole branch gets its one full
+   check later; it is not yours to run. A baseline failure named in the prompt's Context is not yours unless
    the task says to fix it.
 4. Commit: `git add <your paths>` then `git commit -m "<type>(<scope>): <what>" -- <your paths>`
    (pathspec, never `git add -A`). Do not push.
