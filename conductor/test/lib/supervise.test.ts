@@ -4,6 +4,7 @@ import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
     LOGOUT_RETRY_MS,
+    LOGOUT_TRIES,
     LoginRefused,
     END_WAIT_MS,
     type BotStatus,
@@ -31,7 +32,7 @@ interface Script {
     startClient?(now: number): void;
     codeChanged?(at: number, now: number): boolean;
     /** Whether a logout takes (default: yes). */
-    logOut?(now: number): boolean;
+    logOut?(now: number, w: World): boolean;
     stopAt?: number;
 }
 interface World {
@@ -73,7 +74,7 @@ async function run(s: Script) {
             client: () => (w.out ? 'gone' : (s.client?.(now, w) ?? 'running')),
             logOut: async () => {
                 logouts.push(now);
-                w.out = s.logOut?.(now) ?? true;
+                w.out = s.logOut?.(now, w) ?? true;
                 return w.out;
             },
             startClient: async () => {
@@ -273,6 +274,61 @@ describe('supervise', () => {
             stopAt: MIN,
         });
         expect(r.logouts).toEqual([]);
+    });
+
+    test('stopped while the client logs in: its login is waited for, then logged out', async () => {
+        let loggedIn = Infinity;
+        const s: Script = {
+            runs: [],
+            status: now => ({ ...FINE, inGame: now > loggedIn }),
+            startClient: now => {
+                loggedIn = now;
+                s.stopAt = now;
+            },
+        };
+        const r = await run(s);
+        expect(r).toMatchObject({ how: 'stopped', out: true, starts: [] });
+        expect(r.logouts).toHaveLength(1);
+    });
+
+    test('a status that does not answer once is no sign the bot is out', async () => {
+        let asked = 0;
+        const r = await run({
+            runs: [{ ms: 5_000, end: end('complete') }],
+            status: now => (now >= 5_000 && asked++ === 0 ? null : FINE),
+        });
+        expect(r.out).toBe(true);
+        expect(r.pings.filter(p => p.includes('could not log'))).toEqual([]);
+    });
+
+    test('a refused logout is tried again before the supervisor ends', async () => {
+        let tries = 0;
+        const r = await run({ runs: [{ ms: 5_000, end: end('complete') }], logOut: () => ++tries > 2 });
+        expect(r).toMatchObject({ how: 'complete', out: true });
+        expect(r.logouts).toHaveLength(3);
+        expect(r.pings.filter(p => p.includes('could not log'))).toEqual([]);
+    });
+
+    test('a logout that never takes ends after LOGOUT_TRIES, and is said', async () => {
+        const r = await run({ runs: [{ ms: 5_000, end: end('complete') }], logOut: () => false });
+        expect(r.logouts).toHaveLength(LOGOUT_TRIES);
+        expect(r.pings.filter(p => p.includes('could not log the bot out'))).toHaveLength(1);
+    });
+
+    test('a client that hangs in a long wait is replaced, and the new one logs out', async () => {
+        const hung = 20_000;
+        const r = await run({
+            runs: [
+                { ms: 1_000, end: died },
+                { ms: 0, end: end('complete') },
+            ],
+            // the first logout fails, and by the next try the client says nothing
+            status: (now, w) => ({ ...FINE, stateAge: w.clients === 0 && now >= hung ? now : 100 }),
+            logOut: (now, w) => now > hung && w.clients > 0,
+            codeChanged: (_, now) => now >= 30 * MIN,
+        });
+        expect(r.clients[0]).toBe(1_000 + LOGOUT_RETRY_MS);
+        expect(r.out).toBe(true);
     });
 
     test('another controller is waited for, never pushed off', async () => {
