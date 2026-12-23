@@ -46,6 +46,10 @@ nobody runs the same state twice, `check.ts --show <commit>` prints it, and a co
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
 change touches the server.
 
+Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
+`conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
+itself.
+
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
 server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as
 `skipped`. On `next`, uncommitted
