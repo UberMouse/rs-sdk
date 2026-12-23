@@ -356,6 +356,7 @@ export default defineTask({
         setupWarnings: [],
         weapon: undefined,
         areaWatch: newAreaWatch(),
+        loneTriedAt: null,
         ground: newGroundWatch(),
         fightStartedAtTick: null,
         noAmmoSinceTick: null,

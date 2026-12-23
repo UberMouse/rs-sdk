@@ -45,6 +45,7 @@ import {
     op,
     posZ,
     questSteps,
+    ran,
     readJournal,
     refit,
     saidLine,
@@ -65,7 +66,9 @@ import {
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
 import { against } from '@conductor/plans/lib/weapon';
-import { nearNpc } from '@conductor/plans/lib/view';
+import type { PlanView } from '@conductor/lib/plan';
+import { attackable } from '@conductor/lib/threat';
+import { fightsBot, nearNpc } from '@conductor/plans/lib/view';
 import { POUCH_ID } from '@conductor/tasks/ghasts';
 import wait from '@conductor/tasks/wait';
 import { exact } from '@conductor/lib/intents';
@@ -111,16 +114,35 @@ const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
 const pouchFilled: Cond = v => v.state.inventory.some(i => i.id === POUCH_ID);
 // Ghasts walk unseen: listed by name without a level or an Attack option until the pouch makes one visible.
-const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.reachable !== false);
+/** `ghast_invis`: the pouch does nothing to one that another player has made visible. */
+const UNSEEN_GHAST = 1052;
+const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.id === UNSEEN_GHAST && n.reachable !== false);
+// One that fights another player is not the bot's.
 const ghastVisible: Cond = v =>
-    v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.options.some(o => /^attack$/i.test(o)));
+    v.state.nearbyNpcs.some(n => n.name === 'Ghast' && attackable(n) && (!n.inCombat || fightsBot(v, /^Ghast$/)));
 const allThree = messages(/all three Ghasts/i);
+const lastCast = (v: PlanView) =>
+    v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1);
+/** The bloom lasts 25 ticks: after them a cast is behind, and another player had the fungus if the bot has none. */
+const BLOOM_TICKS = 30;
 // The latest spell message says the bloom took ("There is no suitable material" means nothing grew and the spell is kept).
-const castOk: Cond = v =>
-    /cast the spell in the swamp/i.test(
-        v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1)
-            ?.text ?? '',
-    );
+const castOk: Cond = v => {
+    const m = lastCast(v);
+    return !!m && /cast the spell/i.test(m.text) && v.state.tick - m.tick <= BLOOM_TICKS;
+};
+/** Another player's bloom: the logs grow nothing new under it, and a pick counts only after a cast of the bot's own. */
+const inBloom = nearLoc(/^Fungi on log$/);
+/** The bot's cast is behind and it has no fungus of it: Filliman has another scroll. */
+const bloomLost = all(
+    // A restart has no cast of its own to go by. On the island the fungus may lie on its stone already.
+    any(ran('cast-spell').some, ran('jump-in').some, all(not(onIsland), not(inBloom))),
+    not(castOk),
+    used.some,
+    spell.none,
+    fungi.none,
+    blessed.none,
+    v => !v.state.gameMessages.some(m => /absorb the fungus/i.test(m.text)),
+);
 const settling = all(castOk, atLogs, total(spell, used).some, fungi.none, not(nearLoc(/^Fungi on log$/)), blessed.none);
 // After a Cast Bloom with the sickle the plants are listed 1-2 ticks later: walk, do not cast again on that view.
 const sickleSettle = all(lastDone('cast-sickle'), atLogs);
@@ -143,7 +165,10 @@ const needIsland = all(
     on,
     any(
         all(blessed.some, allThree),
-        all(blessed.none, any(mirror.none, journal.some, all(noQuestItems, mirror.some), all(fungi.some, used.some))),
+        all(
+            blessed.none,
+            any(mirror.none, journal.some, all(noQuestItems, mirror.some), all(fungi.some, used.some), bloomLost),
+        ),
     ),
 );
 const needOut = all(on, not(needIsland));
@@ -163,8 +188,25 @@ const prayDue = all(
 const drezel = who('Drezel', { x: 3438, z: 9895, tolerance: 3, met: MET });
 // The island's Grotto door: Enter summons Filliman (with his talk's choices) or leads below.
 const door = (name: string, when: If, ch?: string[]) => op(name, 'Grotto', 'Enter', [3440, 3336], when, { ch });
+/**
+ * The pouch refused, as no plant was picked after a cast of the bot's own that grew something (three from another player's
+ * bloom are held): it takes one more cast and one more pick.
+ */
+const untold: Cond = v => {
+    const refused = v.state.recentDialogs.filter(d => /not been told how/i.test(d.text.join(' '))).at(-1);
+    const picked = v.state.gameMessages.filter(m => /You (pick a|take a cutting)/i.test(m.text)).at(-1);
+    return !!refused && (!picked || picked.tick <= refused.tick);
+};
+const PICKS = ['pick-fungi', 'pick-stem', 'pick-pear'];
+/** The bloom is the bot's own: nothing but its pick has run since the cast. */
+const ownBloom = just('cast-sickle', 'settle-a', 'settle-b', ...PICKS);
 const pick = (name: string, loc: string, option: string) =>
-    op(name, loc, option, undefined, [blessed.some, plants.lt(3), nearLoc(new RegExp(`^${loc}$`))]);
+    op(name, loc, option, undefined, [
+        blessed.some,
+        ran('cast-sickle').some,
+        any(plants.lt(3), all(untold, ownBloom)),
+        nearLoc(new RegExp(`^${loc}$`)),
+    ]);
 
 /**
  * The pouch is given once, as the sickle is blessed, and a death never keeps it: without it no ghast can be made visible
@@ -277,8 +319,9 @@ export default questSteps(ID, {
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
             give('reveal', 'Ghast', 'Druid pouch', undefined, [pouchFilled, not(ghastVisible), ghastNear, roam], {
                 skip: 8,
+                npcId: UNSEEN_GHAST,
             }),
-            item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3)], {
+            item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3), not(untold)], {
                 expect: 'natures harvests',
             }),
             pick('pick-fungi', 'Fungi on log', 'Pick'),
@@ -288,7 +331,15 @@ export default questSteps(ID, {
                 'cast-sickle',
                 'Silver sickle(b)',
                 'Cast Bloom',
-                [pouch.some, not(pouchFilled), plants.lt(3), atLogs, not(allThree), not(sickleSettle)],
+                [
+                    pouch.some,
+                    not(pouchFilled),
+                    any(plants.lt(3), untold),
+                    atLogs,
+                    not(inBloom),
+                    not(allThree),
+                    not(sickleSettle),
+                ],
                 { skip: 6 },
             ),
             go('to-logs-2', [3440, 3349], [not(allThree), not(atLogs), not(onIsland), not(inGrotto)], {
@@ -321,6 +372,10 @@ export default questSteps(ID, {
                 ch: ['solved the puzzle'],
             }),
             door('summon-ritual', [stonesDone, not(filliman)], ['^Ok, thanks']),
+            talk('spell-again', who('Filliman Tarlock', [3440, 3335]), [bloomLost, filliman], {
+                ch: ['another bloom scroll'],
+            }),
+            door('summon-spell', [bloomLost, not(filliman)], ['another bloom scroll']),
             use(
                 'spirit-stone',
                 'A used spell',
@@ -363,11 +418,20 @@ export default questSteps(ID, {
             { tol: 1, p: { met: MET }, bare: true },
         ),
         // ---- Drezel's blessing, then the logs ----
-        item('cast-spell', 'Druidic spell', 'Cast', [spell.some, blessEv, atLogs, not(castOk)], {
+        item('cast-spell', 'Druidic spell', 'Cast', [spell.some, blessEv, atLogs, not(castOk), not(inBloom)], {
             expect: 'cast the spell',
             skip: 4,
         }),
-        op('pick-first', 'Fungi on log', 'Pick', undefined, [blessed.none, fungi.none, nearLoc(/^Fungi on log$/)]),
+        op('pick-first', 'Fungi on log', 'Pick', undefined, [blessed.none, fungi.none, used.some, inBloom]),
+        task(
+            'bloom-over',
+            wait,
+            { ticks: BLOOM_TICKS },
+            [any(spell.some, blessed.some), atLogs, inBloom, not(allThree)],
+            {
+                until: not(inBloom),
+            },
+        ),
         // The client shows the bloom (and the new inventory) 3 ticks after the cast and the bloom lasts 25: walk between
         // two tiles beside the logs instead of re-casting on the stale inventory, until the Fungi on log is listed.
         go('settle-a', [3440, 3352], [any(settling, sickleSettle), posZ.le(3350)], {

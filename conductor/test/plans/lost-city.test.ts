@@ -43,6 +43,8 @@ const view = ({
         z,
         floor: 0,
         questDone: () => false,
+        journalAge: () => 1,
+        journalSays: () => undefined,
     }) as unknown as PlanView;
 
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
