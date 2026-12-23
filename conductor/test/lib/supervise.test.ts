@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
+import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
@@ -10,6 +10,7 @@ import {
     type BotStatus,
     IDLE_RETRY_MS,
     PUT_OFF_TRIES,
+    UNANSWERED_BACKOFF_MS,
     routeOutput,
     type RunEnd,
     supervise,
@@ -134,7 +135,7 @@ describe('supervise', () => {
         });
         expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
         // for good: not started again
-        for (const kind of ['ironman-lost', 'xp-rate', 'gateway']) {
+        for (const kind of ['ironman-lost', 'ironman-at-risk', 'xp-rate', 'gateway']) {
             const lost = await run({ runs: [{ ms: 5000, end: end(kind) }] });
             expect(lost.how).toBe('for-good');
             expect(lost.starts).toHaveLength(1);
@@ -411,6 +412,34 @@ describe('supervise', () => {
         // one that did a leg is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);
+    });
+
+    test('a server that only answers from its database: the same growing pause, and it gets quiet', async () => {
+        const notLive = { ms: 10_000, end: end('ironman-not-live') };
+        notLive.end.result!.stop.code = 'ironman-not-live';
+        const r = await run({ runs: Array.from({ length: 400 }, () => notLive), stopAt: 20 * 3_600_000 });
+        expect(gaps(r.starts).slice(0, 3)).toEqual(UNANSWERED_BACKOFF_MS.slice(0, 3).map(ms => ms + 10_000));
+        expect(r.starts.length).toBeLessThan(125);
+        expect(r.pings.length).toBeLessThan(30);
+        const back = await run({ runs: [notLive, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+    });
+
+    test('a server that never says what was saved: a pause of its own that grows, whatever the route did meanwhile', async () => {
+        // each start does a leg and runs for six minutes: neither brings the answer nearer
+        const silent = { ms: 6 * MIN, end: end('put-off', 1) };
+        silent.end.result!.stop.code = STATUS_IN_DOUBT_CODE;
+        const r = await run({ runs: Array.from({ length: 50 }, () => silent), stopAt: 5 * 3_600_000 });
+        expect(r.how).toBe('stopped');
+        const pauses = gaps(r.starts).map(g => g - 6 * MIN);
+        for (const [i, ms] of pauses.entries())
+            expect(ms).toBeGreaterThanOrEqual(UNANSWERED_BACKOFF_MS[Math.min(i, UNANSWERED_BACKOFF_MS.length - 1)]!);
+        expect(r.starts.length).toBeLessThan(25);
+        // once it answers the route goes on; after another end the pauses start again
+        const other = { ms: 1000, end: end('failed', 1) };
+        const back = await run({ runs: [silent, silent, other, silent, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+        expect(gaps(back.starts).at(-1)).toBeLessThan(6 * MIN + UNANSWERED_BACKOFF_MS[1]);
     });
 
     test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {

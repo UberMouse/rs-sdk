@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
 import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from '../../lib/env';
 import { bankRecordPath, dropBankRecord } from '../../lib/bank-record';
+import { dropShopLedger, shopLedgerPath } from '../../lib/shop-ledger';
 import { deathsPath, dropDeaths } from '../../lib/deaths';
 import { managementPortFor } from '../../lib/instance';
 import { configName, objInfo, packFile } from '../../lib/packs';
@@ -297,6 +298,7 @@ export async function writeSave(
     }
     onWrite?.();
     dropBankRecord(bankRecordPath(env.username));
+    dropShopLedger(shopLedgerPath(env.username), env.server ?? '', line => console.error(line));
     dropDeaths(deathsPath(env.username));
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);
