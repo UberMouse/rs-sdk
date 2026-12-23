@@ -8,6 +8,8 @@ import {
     TELEPORT_WAIT_TICKS,
     TELEPORTS,
 } from '../../actions/teleport';
+import { TimelineDriver } from '../../core/drivers/timeline';
+import { interpret } from '../../core/interpret';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -45,12 +47,12 @@ describe('castTeleport', () => {
     });
 
     test("the server's refusals map to reasons, and old messages are ignored", async () => {
-        const cases: [string, 'no-runes' | 'level' | 'wilderness' | 'refused'][] = [
+        const cases: [string, 'no-runes' | 'level' | 'not-learnt' | 'wilderness'][] = [
             ['You do not have enough Law Runes to cast this spell.', 'no-runes'],
             ['Your Magic level is not high enough for this spell.', 'level'],
             ['A mysterious force blocks your teleport spell!', 'wilderness'],
-            ['You need to have completed the Watchtower Quest to use this spell.', 'refused'],
-            ["You haven't learnt how to cast this spell yet.", 'refused'],
+            ['You need to have completed the Watchtower Quest to use this spell.', 'not-learnt'],
+            ["You haven't learnt how to cast this spell yet.", 'not-learnt'],
         ];
         for (const [msg, reason] of cases) {
             const { result } = await run([base.build(), base.tick(2).message(msg).build()]);
@@ -104,6 +106,42 @@ describe('castWhenFree', () => {
         const { result, sends } = await cast(base.series(1));
         expect(result).toMatchObject({ ok: false, reason: 'no-teleport' });
         expect(sends).toHaveLength(CAST_CLICKS);
+    });
+
+    test('a random event that is due eats the first click: the next one casts', async () => {
+        let clicks = 0;
+        const driver = new TimelineDriver([base.build()], {
+            react: () =>
+                ++clicks === 1
+                    ? undefined
+                    : s =>
+                          spent(world(s))
+                              .player({ at: { x: 3222, z: 3219 } })
+                              .build(),
+        });
+        const r = await interpret(castWhenFree({ state: () => driver.state() }, spell), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
+        expect(clicks).toBe(2);
+    });
+
+    test('`clicks` bounds the sends, and `stop` ends them before the next one', async () => {
+        const few = await runOp(base.series(1), ctx => castWhenFree(ctx, spell, { clicks: 3 }));
+        expect(few.sends).toHaveLength(3);
+        const cut = await runOp(base.series(6), ctx =>
+            castWhenFree(ctx, spell, { stop: s => s.tick >= base.build().tick + 2 }),
+        );
+        expect(cut.result).toMatchObject({ ok: false, reason: 'no-teleport' });
+        expect(cut.sends).toHaveLength(2);
+    });
+
+    test('a quest or its scroll missing is not-learnt', async () => {
+        for (const message of [
+            'You must have completed Plague City to use this spell.',
+            "You haven't learnt how to cast this spell yet.",
+        ]) {
+            const { result } = await cast([base.build(), base.tick(2).message(message).build()]);
+            expect(result).toEqual({ ok: false, reason: 'not-learnt', message });
+        }
     });
 
     test('stops at a refusal of the server', async () => {
