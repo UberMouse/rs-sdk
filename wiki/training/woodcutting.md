@@ -12,7 +12,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `willow-draynor-bank` | [Draynor willows (Draynor Village)](../places/draynor-willows.md) `tree:draynor-willows:0` | 1.25M at 30 | - | - | 1.25M | 1.41M | 1.57M | 1.71M | 1.86M | 2M | 2.14M | 2.28M | 53.9k | player | - |
 | `willow-draynor-burn` | [Draynor willows (Draynor Village)](../places/draynor-willows.md) `tree:draynor-willows:0` | 891k at 30 | - | - | 891k | 1.03M | 1.13M | 1.21M | 1.28M | 1.34M | 1.4M | 1.46M | 0 | player | 667k at 68 (77%) |
 | `willow-seers-longbow-bank` | [Seers' Village (Kandarin)](../places/seers-village.md) `tree:seers-village:1` | 1.11M at 40 | - | - | 1.02M | 1.11M | 1.21M | 1.3M | 1.38M | 1.46M | 1.53M | 1.6M | 303k | player | 758k at 80 (66%) |
-| `yew-seers-longbow-alch` | [Kandarin](../places/kandarin.md) `tree:kandarin:60` | 1.14M at 70 | - | - | - | - | - | 1.06M | 1.14M | 1.23M | 1.31M | 1.41M | 412k | player | - |
+| `yew-catherby-longbow-alch` | [Kandarin](../places/kandarin.md) `tree:kandarin:79` | 1.14M at 70 | - | - | - | - | - | 1.06M | 1.14M | 1.23M | 1.31M | 1.41M | 412k | player | - |
 
 - `trees-lumbridge-burn`: Trees west of Lumbridge, the logs burnt east of the general store. Plans: chop-burn. Unmeasured: no run of the plan yet; seed it from stats.ts --methods after its next goal.
   - **Requires**: Reach: none. Levels: Woodcutting 1, Firemaking 1, each with the other skills at 99; every skill at once: 1. Tools: best axe (wielded), Tinderbox.
@@ -36,7 +36,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Sink**: fletching here, then fletching here, then bank at [Seers' Village bank (Seers' Village)](../places/seers-village-bank.md) `bank:seers-village-bank:0`; legs 6 + 5 run ticks.
   - **Supplies/hr** at 99: 946 Bow string; 9.46k gp.
   - **Measured**: 758k at 80 by conductor2w3 on 2026-10-16, with the Mithril axe.
-- `yew-seers-longbow-alch`: Yews at Seers' Village, cut and strung into yew longbows, High Alched. Plans: yew-alch. The floor model has no High Alchemy step: the plan casts it on each bow (Magic XP and 768 coins a bow) on its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks on conductor4w2, adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the chopping rolls).
+- `yew-catherby-longbow-alch`: Yews at Catherby, cut and strung into yew longbows, High Alched. Plans: yew-alch. The floor model has no High Alchemy step: the plan casts it on each bow (Magic XP and 768 coins a bow) on its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks at Seers on conductor4w2, adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the chopping rolls).
   - **Requires**: Reach: none. Levels: Woodcutting 60, Fletching 70, each with the other skills at 99; every skill at once: 70. Tools: best axe (wielded), Knife.
-  - **Sink**: fletching here, then fletching here, then bank at [Seers' Village bank (Seers' Village)](../places/seers-village-bank.md) `bank:seers-village-bank:0`; legs 25 + 25 run ticks.
+  - **Sink**: fletching here, then fletching here, then bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 25 + 25 run ticks.
   - **Supplies/hr** at 99: 322 Bow string; 3.22k gp.

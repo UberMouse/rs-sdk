@@ -197,7 +197,7 @@ export default defineRoute({
             until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
             maxTicks: 45_000,
         },
-        // The yews end at the Seers bank, and the Magic trees stand by it: the bow and the bar come before Lost City, so that
+        // The Magic trees stand by Seers, on from the yews at Catherby: the bow and the bar come before Lost City, so that
         // the bot goes to Zanaris once.
         {
             name: 'ranged-bow',
