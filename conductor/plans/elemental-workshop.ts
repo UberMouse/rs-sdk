@@ -110,7 +110,7 @@ const WEAPON_SLOT = 3;
 const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
 const FURNACE = [2724, 9876, 2] as const;
 
-// A puzzle loc on its tile (x, z), worked from within 2 of it.
+// A puzzle loc on its tile (x, z), worked from within 2 of it; it has no option for 3 ticks after another player's pull.
 const puzzleLoc = (
     name: string,
     loc: string,
@@ -120,7 +120,7 @@ const puzzleLoc = (
     expect: string,
     when: If,
     skip?: number,
-) => op(name, loc, option, [x, z, 2], when, { on: [x, z], expect, ...(skip ? { skip } : {}) });
+) => op(name, loc, option, [x, z, 2], when, { on: [x, z], expect, lone: true, ...(skip ? { skip } : {}) });
 
 export default questSteps(ID, {
     name: 'elemental-workshop',

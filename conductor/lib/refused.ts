@@ -18,6 +18,9 @@ const TAKEN = /someone else is|another player is/i;
 /** A refusal by its words that clears by itself: a click during a stun. */
 const PASSING = /stunned/i;
 
+/** The reason of a run ended `refused` says it was over something another player had. */
+export const isTaken = (reason: string): boolean => TAKEN.test(reason);
+
 export const isRefusal = (text: string): boolean => REFUSAL.test(text) && !PASSING.test(text);
 
 export interface Refused {

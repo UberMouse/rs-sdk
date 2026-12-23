@@ -97,7 +97,7 @@ describe('nature-spirit after a death', () => {
             .player({ at: { x: 3440, z: 3349 } })
             .inv('Silver sickle(b)', 1, { id: 2963 })
             .equipment({ name: 'Dragon dagger', id: 1215 })
-            .npc('Ghast', 3441, 3350, { options: [] })
+            .npc('Ghast', 3441, 3350, { id: 1052, options: [] })
             .message("That's two Ghasts, 1 more to kill.");
         expect(picks(swamp.inv('Druid pouch', 1, { id: 2958 }))).toBe('reveal');
         expect(picks(swamp.inv('Druid pouch', 1, { id: 2957 }))).toBe('cast-sickle');

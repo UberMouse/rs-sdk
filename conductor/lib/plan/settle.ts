@@ -65,6 +65,14 @@ async function nextState(run: PlanRun): Promise<BotWorldState | null> {
     }
 }
 
+/** Ticks between two tries of a `lone` phase: a loc without its option fails the run at once, in the same tick. */
+const LONE_PAUSE_TICKS = 2;
+
+/** Lets LONE_PAUSE_TICKS pass before a `lone` phase is chosen again (rails.waitsForLone). */
+export async function pauseLone(run: PlanRun): Promise<void> {
+    for (let i = 0; i < LONE_PAUSE_TICKS; i++) if (!(await nextState(run))) return;
+}
+
 /** Reads on until the combat flag is down, the bot is attacked after all, or COMBAT_FLAG_TICKS have passed. */
 export async function settleCombatFlag(run: PlanRun): Promise<void> {
     run.say('nothing to do with the combat flag still up: waiting for it to drop');
