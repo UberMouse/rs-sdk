@@ -35,6 +35,9 @@ const alchSlots = (v: PlanView): number =>
 const food = fishPattern();
 const px = (v: PlanView): number => v.state.player?.worldX ?? 0;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720 && v.floor === 0;
+/** The deck of the ship from Brimhaven, moored at Ardougne; any other upper floor (the rune shop in Yanille) is a building's. */
+const onDeck = (v: PlanView): boolean =>
+    v.floor === 1 && Math.abs(px(v) - 2683) <= 6 && Math.abs((v.state.player?.worldZ ?? 0) - 3268) <= 6;
 // A success pays into the Coins stack or a free slot; a full pack with no Coins stack loses every payout.
 const coinsLost = (v: PlanView): boolean => v.inv('Coins') === 0 && v.state.inventory.length >= 28;
 
@@ -154,7 +157,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
             phase(
                 interact,
                 { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2683, z: 3269, level: 1 } },
-                { name: 'disembark', when: v => v.floor === 1 && px(v) < 2720, onFail: 'retry', maxFails: 3 },
+                { name: 'disembark', when: onDeck, onFail: 'retry', maxFails: 3 },
             ),
             phase(
                 talk,
@@ -169,7 +172,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
             walk(
                 'to-ardougne',
                 { x: 2657, z: 3285 },
-                v => px(v) >= 2720 && !onKaramja(v),
+                v => (px(v) >= 2720 || v.floor !== 0) && !onKaramja(v) && !onDeck(v),
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 4 },
             ),
