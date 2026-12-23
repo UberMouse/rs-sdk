@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test';
 import { memoryDeaths } from '../lib/deaths';
 import { type ItemSpec, pattern } from '../lib/intents';
-import type { PlanDef, PlanNeed, PlanView } from '../lib/plan';
+import type { PlanDef, PlanNeed, PlanView, Predicate } from '../lib/plan';
 import { predicateCalls } from '../lib/predicate-reads';
 import { coinsMissing } from '../lib/purse';
 import {
@@ -134,7 +134,7 @@ test('a restart anywhere in a leg goes on with that leg, and earns no coins and 
 function itemsOf(leg: Leg): ItemSpec[] {
     const asked = [leg.until, leg.enough, leg.coins, leg.spends, ...Object.values(leg.requires ?? {})]
         .concat((leg.prep ?? []).map(p => p.until))
-        .filter(p => typeof p === 'function') as ((v: PlanView) => unknown)[];
+        .filter(p => typeof p === 'function') as Predicate[];
     const reads = asked.flatMap(p => predicateCalls(p).calls.filter(c => ['inv', 'held', 'bank'].includes(c.member)));
     const needs = [leg, ...(leg.prep ?? [])].flatMap((spec): PlanNeed[] => {
         const plan = planOf(spec);
