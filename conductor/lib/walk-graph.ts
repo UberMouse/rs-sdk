@@ -402,6 +402,27 @@ export interface WalkSearch {
 /** The hitpoints the account has left: its current level, else its base level, else a new account's. */
 const hitpointsLeft = (a: Account): number => a.current?.hitpoints ?? a.levels.hitpoints ?? BASE_HITPOINTS;
 
+/** The tiles some edge of a graph leads to, gathered once. */
+const edgeEnds = new WeakMap<object, ReadonlySet<number>>();
+
+/**
+ * Whether anything leads to tile i: a step from one of its neighbours, or an edge. Read inside `graph.within`. A tile
+ * nothing leads to (in a wall, a tree, water) cannot be reached, and a search for it would flood the whole map first:
+ * half a second of the walk's own time, more than a game tick.
+ */
+function enterable(graph: WalkGraph['graph'], i: number): boolean {
+    const { index, edgeFrom, stepMask } = graph;
+    const [level, x, z] = [index.level(i), index.x(i), index.z(i)];
+    const stepped = STEPS.some(([dx, dz], bit) => {
+        const from = index.of(level, x - dx, z - dz);
+        return from >= 0 && (stepMask(from) & (1 << bit)) !== 0;
+    });
+    if (stepped) return true;
+    let ends = edgeEnds.get(edgeFrom);
+    if (!ends) edgeEnds.set(edgeFrom, (ends = new Set([...edgeFrom.values()].flatMap(es => es.map(e => e.to)))));
+    return ends.has(i);
+}
+
 /**
  * The shortest way a walk takes from `from` to the nearest of `targets` (a target off the graph is never reached),
  * or undefined when none is reached. The first target in `targets` wins a tie on one tile.
@@ -488,6 +509,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
 
     try {
         return graph.within(() => {
+            if (![...goal.keys()].some(t => t === start || enterable(graph, t))) return undefined;
             enter(-1, start, 0, 0, -1);
             for (let d = 0; queued > 0; d++) {
                 const bucket = buckets[d];
