@@ -243,7 +243,7 @@ const fighting = {
 const protect = (v: PlanView) =>
     // combat refuses a prayer with no points left, though the flick spends none
     v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
-        ? { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: true }
+        ? { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: 'next-fight' as const }
         : ({} as const);
 const protectedNow = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 const canCast = (v: PlanView) => !trained(v) && foodN(v) >= MIN_FOOD && below(v);

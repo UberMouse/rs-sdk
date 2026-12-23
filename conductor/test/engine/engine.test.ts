@@ -1241,6 +1241,24 @@ describe('a stop in a fight', () => {
         expect(settled.result.reason).toBe('reached 0.05 min; fight settled in 12 ticks');
     });
 
+    test("onEnd is told whether the plan's next phase takes the fight: not where the run ends out of one", async () => {
+        const told: boolean[] = [];
+        const def = defineTask({
+            name: 'tells',
+            description: 'test',
+            params: z.object({}),
+            *onEnd(_, { fightTaken }) {
+                told.push(fightTaken);
+                yield* log('end');
+            },
+            steps: [step('fight', attackAndWait)],
+        });
+        await runDef(def, fighting(30, 20), { stops, handsOver: () => true });
+        await runDef(def, fighting(30, 20), { stops, handsOver: () => false });
+        await runDef(def, timeline(30), { stops, handsOver: () => true });
+        expect(told).toEqual([true, false, false]);
+    });
+
     test('a stop with no attacker (stale inCombat, last hit long ago) ends on its tick', async () => {
         const stale = timeline(30, () => ({ inCombat: true, lastDamageTick: 0 })).map(s => ({
             ...s,

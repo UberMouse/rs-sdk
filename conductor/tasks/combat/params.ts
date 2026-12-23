@@ -603,7 +603,7 @@ export const Params = z
                     '(Dragon dagger, longsword and mace: 25% each, one every 125 ticks). Any other weapon fights on without.',
             ),
         keepPrayersOn: z
-            .boolean()
+            .union([z.boolean(), z.literal('next-fight')])
             .default(false)
             .describe(
                 "Leave the prayers this run turned on when it ends, for a plan's following non-combat phases (walk, pick " +
@@ -611,7 +611,9 @@ export const Params = z
                     "stay on when `stopOnDialog`'s kept dialog is still open at the end (a prayer click would close it), and the " +
                     "run's `done` reason then names them. A prayer " +
                     "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
-                    'turns it off, only the `prayer` task does.',
+                    'turns it off, only the `prayer` task does. ' +
+                    "`'next-fight'`: only when the run ends in a fight that the plan's next phase goes on with; at a stop " +
+                    "or the plan's end they go off. The plan needs a `prayer` phase for when no fight follows any more.",
             ),
         fightBack: z
             .boolean()

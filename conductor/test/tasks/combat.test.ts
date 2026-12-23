@@ -2509,6 +2509,40 @@ describe('combat: prayer flick', () => {
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
     });
 
+    const endsInFight = (taken: boolean, onAtStart = false) =>
+        simulate(combat, {
+            params: { ...params, keepPrayersOn: 'next-fight' },
+            timeline: tab(kill(coop, 40, 24)).map(s =>
+                onAtStart
+                    ? {
+                          ...s,
+                          prayers: {
+                              ...s.prayers,
+                              activePrayers: s.prayers.activePrayers.map((_, i) => i === MELEE),
+                          },
+                      }
+                    : s,
+            ),
+            react: flickReact(),
+            externalStop: s => (s.tick >= 14 ? 'until met' : null),
+            handsOver: () => taken,
+        });
+
+    describe("keepPrayersOn: 'next-fight'", () => {
+        test('the next phase takes the fight: it stays on', async () => {
+            const r = await endsInFight(true);
+            expect(r.result.reason).toBe('until met');
+            expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
+        });
+
+        test('nobody takes it (a stop, the end of the plan): it goes off, also one found on', async () => {
+            for (const onAtStart of [false, true])
+                expect((await endsInFight(false, onAtStart)).driver.state().prayers.activePrayers.some(Boolean)).toBe(
+                    false,
+                );
+        });
+    });
+
     test('a set of prayers is flicked together: every one off, then every one on, in each flick', async () => {
         const set = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
         const r = await simulate(combat, {

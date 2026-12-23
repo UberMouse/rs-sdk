@@ -24,7 +24,9 @@ export function ownPrayersOn(run: PlanRun): string[] {
 /** After a run of a phase: takes what the engine left on, and gives up what the phase keeps on by the plan's choice. */
 export function noteOwnPrayers(run: PlanRun, result: TaskResult): void {
     for (const name of result.prayersLeftOn ?? []) run.ownPrayers.add(prayerIndex(name)!);
-    const p = result.params as { on?: string[]; prayers?: string[]; keepPrayersOn?: boolean } | undefined;
+    const p = result.params as
+        | { on?: string[]; prayers?: string[]; keepPrayersOn?: boolean | 'next-fight' }
+        | undefined;
     for (const name of [...(p?.on ?? []), ...(p?.keepPrayersOn ? (p.prayers ?? []) : [])])
         run.ownPrayers.delete(prayerIndex(name) ?? -1);
 }
