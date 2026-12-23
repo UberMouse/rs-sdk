@@ -78,7 +78,12 @@ describe('plan agility-99', () => {
         expect(chosen({ ...PLACES.draynor, ...worn, agility: 1, draynor: 0 })).toBe('strip');
         expect(chosen({ ...PLACES.draynor, food: 0, agility: 1, draynor: 0 })).toBe('bank-draynor');
         expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55 })).toBe('strip-edge');
-        expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55, free: 0 })).toBe('bank-edge');
+        // a slot for each piece, or the pack goes first: the strip is refused short of that
+        for (const free of [0, 3]) {
+            expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55, free })).toBe('unload-edge');
+            expect(chosen({ ...PLACES.draynor, ...worn, agility: 1, draynor: 0, free })).toBe('unload');
+        }
+        expect(chosen({ ...PLACES.edgeville, ...worn, agility: 55, free: 4 })).toBe('strip-edge');
         expect(chosen({ ...PLACES.edgeville, food: 0, agility: 55 })).toBe('bank-edge');
         expect(chosen({ ...PLACES.compound, ...worn, agility: 60 })).toBe('wild-laps');
         expect(chosen({ ...PLACES.wildPath, ...worn, agility: 60 })).toBe('leave');

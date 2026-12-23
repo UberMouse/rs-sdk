@@ -8,6 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
+import type { PlanView } from '../lib/plan';
 import { type Leg, type LegSpec, nextLeg, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
@@ -470,6 +471,16 @@ describe('a prep is left out once its quest has begun', () => {
         }
     });
 
+    test('bare out of agility-99, the pickaxe of its kit held, Priest in Peril draws the scimitar and wields it', async () => {
+        const bare = fighter().quests({}).inv('Bronze pickaxe', 1, { id: 1265 });
+        const banked = { 'Mithril scimitar': 1, 'Staff of air': 1 };
+        const armed = bare.inv('Mithril scimitar', 1, { id: 1329 });
+        const leg = ['ironman-3-quests-crafting', 'priest-in-peril/take-weapon'] as const;
+        expect(await met(...leg, bare, banked)).toBe(false);
+        expect(await met(...leg, armed, banked)).toBe(true);
+        expect(await met('ironman-3-quests-crafting', 'priest-in-peril/wield-weapon', armed)).toBe(false);
+    });
+
     test('ew-prep runs again when a death took the tools before the key was cut, and not past it', async () => {
         const prep = 'elemental-workshop/ew-prep';
         const begun = questStarted('elemental_workshop');
@@ -790,5 +801,16 @@ describe('a Magic leg put off for want of runes', async () => {
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
+    });
+
+    test('the staff it was begun with asks for no more coins, worn or banked by agility-99', () => {
+        const { coins, prep } = leg('magic-to-66');
+        const asks = (w: World, banked: Record<string, number>) => {
+            const v = routeView(w.build(), new Map(Object.entries(banked)));
+            return [(coins as (v: PlanView) => number)(v) > 0, !prep![0]!.until(v)];
+        };
+        expect(asks(world40, {})).toEqual([true, true]);
+        expect(asks(world40, { 'Staff of air': 1 })).toEqual([false, false]);
+        expect(asks(world40.equipment({ name: 'Staff of fire', id: 1387 }), {})).toEqual([false, false]);
     });
 });

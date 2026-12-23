@@ -13,6 +13,7 @@ const FOOD = foodOf(10);
 const DOOR = { x: 2998, z: 3915 };
 const GNOME = { x: 2474, z: 3436 };
 const EDGEVILLE = { x: 3094, z: 3492 };
+const DRAYNOR = { x: 3092, z: 3243, radius: 5 };
 /** The Wilderness course's level. */
 const WILD_LEVEL = 52;
 const food = (v: PlanView) => v.inv(FOOD);
@@ -38,6 +39,13 @@ const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
 /** Worn gear goes to the bank with the pack: a death in the Wilderness would lose the staff and the armour. */
 const dressed = (v: PlanView) => v.state.equipment.length > 0 && !inWild(v);
+/** Taking everything off is refused without a slot for each piece: the pack is banked first. */
+const noRoom = (v: PlanView) => v.free < v.state.equipment.length;
+/** While the bank visit at `area` is `due`: everything worn comes off, after the pack is banked if it has no room. */
+const undress = (name: string, area: { x: number; z: number; radius: number }, due: (v: PlanView) => boolean) => [
+    bankAt(`unload${name}`, area, { keep: [] }, v => due(v) && dressed(v) && noRoom(v)),
+    unequipAll(`strip${name}`, v => due(v) && dressed(v), { onFail: 'retry', maxFails: 2 }),
+];
 
 export default definePlan({
     name: 'agility-99',
@@ -78,8 +86,7 @@ export default definePlan({
             undefined,
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),
-        // Without a free slot it hands over to the bank, and the next visit asks again.
-        unequipAll('strip-edge', v => restock(v) && atEdge(v) && dressed(v) && v.free > 0, { maxFails: 2 }),
+        ...undress('-edge', { ...EDGEVILLE, radius: 5 }, v => restock(v) && atEdge(v)),
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
@@ -103,12 +110,7 @@ export default definePlan({
             { name: 'gnome-laps', when: v => low(v) && atGnome(v), until: v => !low(v) },
         ),
         walk('to-gnome', GNOME, v => low(v) && !atGnome(v) && v.runs('bank-draynor') > 0),
-        unequipAll('strip', v => low(v) && v.runs('bank-draynor') === 0 && dressed(v) && v.free > 0, { maxFails: 2 }),
-        bankAt(
-            'bank-draynor',
-            { x: 3092, z: 3243, radius: 5 },
-            { keep: TELEPORT_KIT },
-            v => low(v) && v.runs('bank-draynor') === 0,
-        ),
+        ...undress('', DRAYNOR, v => low(v) && v.runs('bank-draynor') === 0),
+        bankAt('bank-draynor', DRAYNOR, { keep: TELEPORT_KIT }, v => low(v) && v.runs('bank-draynor') === 0),
     ],
 });
