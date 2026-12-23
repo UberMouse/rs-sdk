@@ -254,16 +254,21 @@ export interface Ctx {
 export type Step = (c: Ctx) => Phase[];
 type Steps = readonly (Step | readonly Step[])[];
 
-/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `retry` = up to n tries, `max` = `{ maxFails: n }`, which the plan lint refuses: with no `onFail` the first failure ends the plan), phase options. */
-export interface O {
-    if?: If;
+/** What a failure of a step means: one of these. */
+interface Fails {
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
     skip?: number | true;
-    max?: number;
     /** A failure is tried again at once; the `retry`-th in a row fails the plan. */
     retry?: number;
+    /** The first failure ends the plan, whatever the plan's `fails` say: why is in ONE_TRY (tools/lib/plan-lint.ts). */
+    once?: true;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
+}
+
+/** What every step takes: its own condition, its fails (`skip`, `retry`, `once` or `bare`), phase options. */
+export interface O extends Fails {
+    if?: If;
     until?: Predicate;
     settle?: boolean;
     /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
@@ -277,26 +282,17 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
-/** The fail options a `skip`, `max`, `retry` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
-function failsOf(f: {
-    skip?: number | true;
-    max?: number;
-    retry?: number;
-    bare?: boolean;
-}): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
-    if ([f.skip, f.max, f.retry].filter(x => x !== undefined).length > 1) throw new Error('one of skip, max and retry');
-    if (f.bare && [f.skip, f.max, f.retry].some(x => x !== undefined))
-        throw new Error('a bare step sets no skip, max or retry');
+/**
+ * The fail options a `skip`, `retry`, `once` or `bare` stands for; undefined when none is set. There is none for a number
+ * of tries alone: without an `onFail` the first failure ends the plan whatever `maxFails` says.
+ */
+function failsOf(f: Fails): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
+    if ([f.skip, f.retry, f.once, f.bare].filter(x => x !== undefined).length > 1)
+        throw new Error('one of skip, retry, once and bare');
     if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
-    return f.bare
-        ? {}
-        : f.skip === true
-          ? { onFail: 'continue' }
-          : f.skip !== undefined
-            ? F(f.skip)
-            : f.max !== undefined
-              ? { maxFails: f.max }
-              : undefined;
+    if (f.once) return { onFail: 'fail' };
+    if (f.skip !== undefined) return f.skip === true ? { onFail: 'continue' } : F(f.skip);
+    return f.bare ? {} : undefined;
 }
 
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
@@ -443,7 +439,7 @@ export const tick =
         const x = opt(w, o);
         if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
-        const own = x.skip !== undefined || x.max !== undefined || x.retry !== undefined;
+        const own = x.skip !== undefined || x.retry !== undefined || x.once !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
         return [
             phase(
@@ -763,7 +759,7 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
     /** `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`. */
-    fails?: { skip?: number | true; max?: number; retry?: number };
+    fails?: Pick<Fails, 'skip' | 'retry'>;
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */

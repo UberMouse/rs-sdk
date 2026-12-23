@@ -109,7 +109,13 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
                     },
                 ),
             ),
-            flee('leave', { x: 2947, z: 3370 }, v => below(v) && foodN(v) < 3, { maxFails: 4 }, { tolerance: 3 }),
+            flee(
+                'leave',
+                { x: 2947, z: 3370 },
+                v => below(v) && foodN(v) < 3,
+                { onFail: 'retry', maxFails: 3 },
+                { tolerance: 3 },
+            ),
             phase(
                 bank,
                 v => ({

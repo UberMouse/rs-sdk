@@ -160,7 +160,7 @@ export const outOfWild: Step[] = [
 
 /** In the Entrana dungeon and on its island: the axe, the tree, the staffs, and out by the Magic door. */
 export const caveSteps: Step[] = [
-    mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
+    mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], retry: 2 }),
     stage(
         [inDungeon, held(STAFF), not(cutsSpare)],
         // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
@@ -200,7 +200,7 @@ export const caveSteps: Step[] = [
         fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], spiritToFight, {
             p: { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.5, maxLevelGap: 60 },
             until: any(not(spiritToFight), all(demonOnMe, not(fightsSpirit))),
-            max: 2,
+            once: true,
             lone: true,
         }),
         // Straight from the zombies to the tree passes the Greater demons (spawns (2861,9747), (2862,9751), wander 6): go round
@@ -238,12 +238,13 @@ export const caveSteps: Step[] = [
                 maxLevelGap: 60,
             },
             until: hasAxe,
+            once: true,
         }),
     ),
     // --- Entrana surface: the cave monk's ladder (one way) ---
     talk('ladder', who('Cave monk', [2822, 3374, 2]), [onEntrana, floor(0), `!${STAFF}`, `!${BRANCH}`], {
         ch: ['risk'],
-        max: 2,
+        retry: 2,
     }),
     op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
 ];
@@ -255,8 +256,8 @@ export const boatOut = (due: Cond[], least = MIN_FOOD, heals = 14): Step => {
     return stage(
         [...due, `!${STAFF}`, `!${BRANCH}`],
         // The axe and the worn gear stay in the Draynor bank: the monk refuses them, and a dropped rune axe would be lost.
-        bank('stash', DRAYNOR_BANK, { keep }, junk, { max: 2 }),
-        raw(c => unequipAll('strip', staged(c, not(junk), geared), { maxFails: 2 })),
+        bank('stash', DRAYNOR_BANK, { keep }, junk, { retry: 2 }),
+        raw(c => unequipAll('strip', staged(c, not(junk), geared), { onFail: 'retry', maxFails: 2 })),
         // Bare, the pack has room for the Tree spirit fight (11 to 13 sharks unarmed) and a margin: fill it with food.
         bank(
             'stock',
@@ -266,7 +267,7 @@ export const boatOut = (due: Cond[], least = MIN_FOOD, heals = 14): Step => {
                 take: [{ fill: foodOf(heals), count: STOCK_FOOD }],
             },
             [not(junk), not(geared), not(stocked(least, heals))],
-            { max: 2 },
+            { retry: 2 },
         ),
         talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(least, heals)], {
             ch: ['Yes, okay'],
@@ -282,7 +283,7 @@ export default questSteps(ID, {
     requires: {
         'Woodcutting 36, Crafting 31': v => v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31,
     },
-    fails: { max: 3 },
+    fails: { retry: 3 },
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>
@@ -298,7 +299,7 @@ export default questSteps(ID, {
         ...outOfWild,
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
-        wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
+        wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { retry: 2 }),
         readJournal(ID, 'start'),
         ...caveSteps,
         stage(
@@ -323,7 +324,7 @@ export default questSteps(ID, {
                         take: [AXE],
                     },
                     [not(hasAxe), not(shamusNear)],
-                    { max: 2 },
+                    { retry: 2 },
                 ),
                 op('chop-leprechaun', 'Tree', '^Chop$', [SWAMP.x, SWAMP.z, 12], [hasAxe, not(shamusNear)], {
                     skip: 3,

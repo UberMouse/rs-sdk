@@ -107,44 +107,39 @@ const isRawCombatFlag = (n: ts.Node) =>
     ts.isPropertyAccessExpression(n.expression) &&
     n.expression.name.text === 'combat';
 
+const FIGHT = 'fight, stops on the first failure: nothing looks at food, Hitpoints and gear again before a second try';
+
 /**
- * The plans that had `maxFails` with no `onFail` when the lint began to refuse it (2026-12-23), left as they are because
- * a route plays them or a plan they share code with: retrying there is a change of the route, to be decided. A plan
- * leaves the list when it is fixed; none joins it.
+ * Why a phase's first failure ends its plan, by plan and phase: each phase that says `onFail: 'fail'` itself (`once` in
+ * quest-steps) is here, and only those. The ticks are what a second try into the same dead end was measured to cost.
  */
-export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
-    'buy-dragon-dagger',
-    'crafting80',
-    'elemental-workshop',
-    'fight-arena',
-    'ghast-prayer',
-    'ghast-ranged',
-    'gnome-errands',
-    'holy-grail',
-    'knight-coins',
-    'knight-coins-opening',
-    'knight-coins-rc',
-    'knights-sword',
-    'lost-city',
-    'merlins-crystal',
-    'mortton-temple',
-    'nature-spirit',
-    'observatory',
-    'plague-city',
-    'poison-dagger',
-    'power-amulet',
-    'prayer-99',
-    'priest-in-peril',
-    'recut-dramen',
-    'shantay-shopping',
-    'slayer-chaeldar',
-    'slayer-supplies',
-    'slayer-turael',
-    'slayer-vannaka',
-    'waterfall-armour',
-    'waterfall-quest',
-    'waterfall-rush',
-]);
+export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'elemental-workshop': { fight: FIGHT },
+    'holy-grail': { 'titan-melee': FIGHT },
+    'lost-city': { spirit: FIGHT, 'get-axe': FIGHT },
+    'merlins-crystal': {
+        bats: FIGHT,
+        mordred: FIGHT,
+        'crate-in': 'a walk that finds no way to the crate gives up after some 330 ticks, and again after as many',
+    },
+    'plague-city': {
+        berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
+    },
+    'recut-dramen': { spirit: FIGHT, 'get-axe': FIGHT },
+};
+
+/** What is wrong between the phases of `def` that get one try by their own word and their reasons. */
+export function oneTryProblems(def: PlanDef, reasons = ONE_TRY[def.name] ?? {}): string[] {
+    const once = def.phases.filter(p => p.onFail === 'fail').map(p => p.name);
+    const unsaid = once.filter(n => !reasons[n]?.trim());
+    const stale = Object.keys(reasons).filter(n => !once.includes(n));
+    return [
+        ...(unsaid.length ? [`one try with no reason in ONE_TRY (tools/lib/plan-lint.ts): ${unsaid.join(', ')}`] : []),
+        ...(stale.length
+            ? [`ONE_TRY gives a reason for ${stale.join(', ')}, which no longer says onFail: 'fail'`]
+            : []),
+    ];
+}
 
 /**
  * The phases that ask for more than one failure in a row without saying what one means: `maxFails` counts under 'retry'
@@ -164,12 +159,12 @@ export function lintPlan(def: PlanDef, source: string): string[] {
     // definePlan refuses these at load; a draft that fails there never reaches the other checks
     if (dups.length)
         problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
-    const untried = TRIES_UNDECIDED.has(def.name) ? [] : untriedPhases(def);
+    const untried = untriedPhases(def);
     if (untried.length)
         problems.push(
             `maxFails without onFail: the first failure of ${untried.join(', ')} ends the plan; say onFail: 'retry' or 'continue', or drop maxFails`,
         );
-    return [...problems, ...lintSource(def, source)];
+    return [...problems, ...oneTryProblems(def), ...lintSource(def, source)];
 }
 
 /**

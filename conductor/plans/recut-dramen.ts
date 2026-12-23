@@ -11,7 +11,7 @@ export default questSteps('zanaris', {
     name: 'recut-dramen',
     description: 'New Dramen staffs from the Entrana dungeon after Lost City, brought back to the mainland.',
     requires: { 'Lost City done': v => v.questDone('zanaris') },
-    fails: { max: 3 },
+    fails: { retry: 3 },
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     until: v => v.held(STAFF) > 0 && mainland(v) && !inWild(v),
     progress: v => [v.inv(STAFF), v.inv('Dramen branch'), v.inv(/ axe$/i), mainland(v), inWild(v)].join('|'),

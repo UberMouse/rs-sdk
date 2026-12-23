@@ -138,12 +138,12 @@ export default questSteps(ID, {
     // The pickaxe mines the Pile of Rock; the food is the workshop's food (its elementals hit through HP 50).
     kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: 8 }],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
-    fails: { max: 4 },
+    fails: { retry: 3 },
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
     flags: { workshop: inWorkshop, ore: ore.some, bar: bar.some, bowl: bowls.some },
     steps: [
         // The weapon comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
-        wieldBest('rewield', WEAPON, [not(wielding), any('Battered key', inWorkshop)], { max: 3 }),
+        wieldBest('rewield', WEAPON, [not(wielding), any('Battered key', inWorkshop)], { retry: 3 }),
         stage(
             not(finished(ID)),
             stage(
@@ -161,7 +161,7 @@ export default questSteps(ID, {
                 }),
                 // --- the finish: bar to shield ---
                 use('shield', 'Elemental metal', 'Workbench', [2717, 9888, 2], bar.some, {
-                    max: 3,
+                    retry: 3,
                     expect: 'you make an elemental shield',
                 }),
                 stage(
@@ -286,6 +286,7 @@ export default questSteps(ID, {
                                 respawnWaitTicks: 40,
                             },
                             until: ore.some,
+                            once: true,
                         },
                     ),
                     op('rock', 'Pile of Rock', 'Mine', [2706, 9903, 2], {
@@ -308,7 +309,7 @@ export default questSteps(ID, {
                     '!Battered key',
                     // The blade must be in the pack: a wielded one cannot be used on the book.
                     mix('cut', BLADE, 'Battered book', 'Battered key', ['Battered book', held(BLADE), begun(ID)], {
-                        max: 3,
+                        retry: 3,
                     }),
                     // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
                     // held), it eats fish first
@@ -329,8 +330,8 @@ export default questSteps(ID, {
                             skip: 2,
                         },
                     ),
-                    item('read', 'Battered book', 'Read', ['Battered book', v => v.quest(ID) === 'none'], { max: 3 }),
-                    search('bookcase', 'Bookcase', [2714, 3481], '!Battered book', { on: [2716, 3481], max: 3 }),
+                    item('read', 'Battered book', 'Read', ['Battered book', v => v.quest(ID) === 'none'], { retry: 3 }),
+                    search('bookcase', 'Bookcase', [2714, 3481], '!Battered book', { on: [2716, 3481], retry: 3 }),
                 ),
             ),
         ),

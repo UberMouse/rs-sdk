@@ -93,7 +93,7 @@ export default questSteps(ID, {
     // Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent.
     bankNeeds: [{ item: 'Iron bar', count: 2 }],
     needsUnless: any(finished(ID), 'Blurite sword'),
-    fails: { max: 8 },
+    fails: { retry: 3 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {
         pie: REDBERRY_PIE,
@@ -106,12 +106,12 @@ export default questSteps(ID, {
         talk('squire-finish', squire, ['Blurite sword', started(ID)]),
         // Attacked in the dungeon: a flee travel may start in combat (no other task does); it only reaches the ladder foot,
         // the climb is the next phase once the fight is over.
-        flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, [inDungeon, inCombat], { max: 5, tol: 1 }),
-        up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { max: 5 }),
+        flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, [inDungeon, inCombat], { retry: 3, tol: 1 }),
+        up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { retry: 3 }),
         talk('thurgo-sword', thurgo, [started(ID), 'Blurite ore', bars.ge(2), '!Portrait']),
         talk('thurgo-portrait', thurgo, [started(ID), 'Portrait', bars.ge(2)]),
         go('castle-down', { x: 2977, z: 3342, level: 0 }, [started(ID), 'Portrait', bars.lt(2), not(floor(0))], {
-            max: 4,
+            retry: 3,
             tol: 3,
         }),
         bank(
@@ -128,7 +128,7 @@ export default questSteps(ID, {
             // One wait until he is away, not a search per try: the plan ends on three idle runs in a row.
             go('vyvin-stand-back', { ...STAND_BACK, level: 2 }, [atSquire, floor(2), vyvinNear, not(standingBack)], {
                 tol: 1,
-                max: 4,
+                retry: 3,
             }),
             task('vyvin-wait', wait, { ticks: VYVIN_WAIT_TICKS }, [atSquire, floor(2), vyvinNear], {
                 bare: true,
@@ -153,7 +153,7 @@ export default questSteps(ID, {
                 lone: true,
             }),
             eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).some], { skip: true }),
-            down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { max: 5 }),
+            down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { retry: 3 }),
         ),
         task(
             'stash-bars',

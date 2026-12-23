@@ -547,7 +547,7 @@ export default questSteps(ID, {
             }),
         ),
         // A death comes back in Lumbridge, west of the Salve: past the gates Priest in Peril opened, which `bank` does not know of.
-        go('to-canifis', [3510, 3480], [kitDue, v => v.x < 3440], { tol: 4, max: 3, p: { met: MET } }),
+        go('to-canifis', [3510, 3480], [kitDue, v => v.x < 3440], { tol: 4, retry: 3, p: { met: MET } }),
         // Before the walk over the swamp: the coins and Ashes come from the bank.
         raw(c =>
             phase(
@@ -568,7 +568,7 @@ export default questSteps(ID, {
                 },
             ),
         ),
-        go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
+        go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, retry: 3, p: { met: MET } }),
         raw(c => [
             phase(items, v => ({ drop: [{ item: exactName(SWORDFISH).source, count: surplusFish(v) }] }), {
                 name: 'drop-fish',
@@ -696,7 +696,7 @@ export default questSteps(ID, {
             [serumDue, not(serumLost), '!Vial', '!Vial of water', '!Tarromin potion (unf)'],
         ),
         search('table', 'Smashed table', [3481, 3278, 1], [serumDue, tarromin.none, not(serumLost)], {
-            max: 2,
+            retry: 2,
             counts: r => (r.status === 'done' ? ['table-searched'] : []),
         }),
         // A take that failed: again, until the Ashes are gone.
@@ -757,7 +757,7 @@ export default questSteps(ID, {
             { expect: 'you get some logs' },
         ),
 
-        go('to-razmire', [RAZMIRE[0], RAZMIRE[1]], [shopDue, not(atRazmire)], { tol: 1, max: 4 }),
+        go('to-razmire', [RAZMIRE[0], RAZMIRE[1]], [shopDue, not(atRazmire)], { tol: 1, retry: 3 }),
         task(
             'general-store',
             shop,

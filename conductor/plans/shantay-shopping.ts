@@ -96,7 +96,12 @@ export default definePlan({
                 quantity: 10,
                 area: place('anvil:varrock', { near: { x: 3187, z: 3424 } }).area(5),
             },
-            { name: 'forge', when: v => barsLeft(v) > 0 && v.inv(BAR) > 0 && v.inv('Hammer') > 0, maxFails: 3 },
+            {
+                name: 'forge',
+                when: v => barsLeft(v) > 0 && v.inv(BAR) > 0 && v.inv('Hammer') > 0,
+                onFail: 'retry',
+                maxFails: 3,
+            },
         ),
     ],
 });

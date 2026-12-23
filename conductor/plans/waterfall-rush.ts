@@ -172,7 +172,7 @@ export default questSteps(ID, {
     needs: [{ item: 'Coins', count: FIRST_COINS }],
     needsUnless: any(begun(ID), 'Rope'),
     until: all(finished(ID), surface),
-    fails: { max: 6 },
+    fails: { retry: 3 },
     flags: {
         runes: any(runes(1), 'A key'),
         rope: 'Rope',

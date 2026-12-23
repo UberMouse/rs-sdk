@@ -8,7 +8,7 @@ import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef, type PlanView } from '../lib/plan';
-import { lintPlan, lintSource, TRIES_UNDECIDED, untriedPhases } from '../tools/lib/plan-lint';
+import { lintPlan, lintSource, ONE_TRY } from '../tools/lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
 import type { RouteDef } from '../lib/route';
 import { WORLD } from '../lib/world-index';
@@ -45,12 +45,9 @@ test('every promoted plan passes the plan lint', async () => {
     expect(problems).toEqual([]);
 });
 
-test('a plan left undecided on its tries still has phases that get only one', async () => {
-    const plans = await promotedPlans();
-    const fixed = [...TRIES_UNDECIDED].filter(
-        n => !plans.some(({ def }) => def.name === n && untriedPhases(def).length),
-    );
-    expect(fixed).toEqual([]);
+test('every plan with a reason for one try is a promoted plan', async () => {
+    const names = new Set((await promotedPlans()).map(p => p.def.name));
+    expect(Object.keys(ONE_TRY).filter(n => !names.has(n))).toEqual([]);
 });
 
 // A shared module's phase names (a `lastDone(v, 'x')`, a builder's name) are checked against each plan that imports it.

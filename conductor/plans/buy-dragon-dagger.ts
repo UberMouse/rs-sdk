@@ -39,14 +39,15 @@ export default definePlan({
         phase(items, v => ({ equip: toPutOn(v) }), {
             name: 'wear-armour',
             when: v => toPutOn(v).length > 0,
+            onFail: 'retry',
             maxFails: 2,
         }),
-        wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { maxFails: 2 }),
+        wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { onFail: 'retry', maxFails: 2 }),
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
             v => !inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PURSE && v.inv('Diamond') > 0 && !wornDagger(v),
-            { maxFails: 2 },
+            { onFail: 'retry', maxFails: 2 },
             { tolerance: 3 },
         ),
         locOp(
@@ -55,7 +56,7 @@ export default definePlan({
             '^Open$',
             at(3236, 9558),
             v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PURSE && !wornDagger(v),
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
             { tile: DOOR, choices: ['Okay'] },
         ),
         buy(
@@ -73,6 +74,7 @@ export default definePlan({
             ['Dramen staff'],
             v => v.inv('Dramen staff') > 0 && !wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             {
+                onFail: 'retry',
                 maxFails: 2,
             },
         ),
@@ -99,6 +101,7 @@ export default definePlan({
                     (v.inv('Coins') < (pastDoor(v) ? PRICE : PURSE) ||
                         (!pastDoor(v) && v.inv('Diamond') === 0) ||
                         (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
+                onFail: 'retry',
                 maxFails: 2,
             },
         ),

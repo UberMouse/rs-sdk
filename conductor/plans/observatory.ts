@@ -67,7 +67,7 @@ export default questSteps(ID, {
     // furnace with soda ash and a bucket of sand), so a pack without them is refused here and not at the third handing.
     needs: [{ item: 'Plank', count: 3 }, { item: 'Bronze bar' }, { item: 'Molten glass' }],
     needsUnless: begun(ID),
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab, the parts of the telescope in the pack, the professor's word and the place: the bank cycle is no progress.
     flags: {
         planks: planks.some,

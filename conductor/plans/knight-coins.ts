@@ -154,7 +154,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
             phase(
                 interact,
                 { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2683, z: 3269, level: 1 } },
-                { name: 'disembark', when: v => v.floor === 1 && px(v) < 2720, maxFails: 3 },
+                { name: 'disembark', when: v => v.floor === 1 && px(v) < 2720, onFail: 'retry', maxFails: 3 },
             ),
             phase(
                 talk,
@@ -164,13 +164,13 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                     choices: ['Can I journey', 'Search away', '^Ok'],
                     travels: true,
                 },
-                { name: 'sail-to-ardougne', when: v => onKaramja(v), maxFails: 3 },
+                { name: 'sail-to-ardougne', when: v => onKaramja(v), onFail: 'retry', maxFails: 3 },
             ),
             walk(
                 'to-ardougne',
                 { x: 2657, z: 3285 },
                 v => px(v) >= 2720 && !onKaramja(v),
-                { maxFails: 3 },
+                { onFail: 'retry', maxFails: 3 },
                 { tolerance: 4 },
             ),
         ],

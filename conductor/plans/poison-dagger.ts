@@ -23,6 +23,7 @@ export default definePlan({
     until: v => v.inv(POISONED) > 0,
     phases: [
         combine('poison', { use: `^${POISON}$`, on: `^${PLAIN}$` }, v => v.inv(POISON) > 0 && v.inv(PLAIN) > 0, {
+            onFail: 'retry',
             maxFails: 2,
         }),
         bankAt(
@@ -30,8 +31,8 @@ export default definePlan({
             undefined,
             { keep: ['Coins', PLAIN], take: [upTo(PLAIN, 1), upTo(POISON, 1)] },
             v => v.worn(PLAIN) === 0 && (v.inv(POISON) === 0 || v.inv(PLAIN) === 0),
-            { maxFails: 2 },
+            { onFail: 'retry', maxFails: 2 },
         ),
-        unequipAll('unwield', v => v.worn(PLAIN) > 0, { maxFails: 2 }),
+        unequipAll('unwield', v => v.worn(PLAIN) > 0, { onFail: 'retry', maxFails: 2 }),
     ],
 });

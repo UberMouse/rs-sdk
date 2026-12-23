@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan } from '../lib/plan';
-import { lintPlan, TRIES_UNDECIDED, untriedPhases } from './lib/plan-lint';
+import { lintPlan } from './lib/plan-lint';
 import { errMessage } from '../lib/util';
 import { planWarnings } from '../lib/plan-warnings';
 
@@ -43,13 +43,6 @@ for (const file of files) {
     for (const p of lintPlan(def, source)) {
         console.log(`${basename(file)}: ${p}`);
         errors++;
-    }
-    const untried = TRIES_UNDECIDED.has(def.name) ? untriedPhases(def).length : 0;
-    if (untried) {
-        console.log(
-            `${basename(file)}: warning: ${untried} phases set maxFails without onFail: no second try (undecided)`,
-        );
-        warnings++;
     }
     for (const w of planWarnings(def, source)) {
         console.log(`${basename(file)}: warning: ${w}`);
