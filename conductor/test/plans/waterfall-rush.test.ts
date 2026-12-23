@@ -133,6 +133,8 @@ async function runesTaken(back: number, lie = 300) {
     return simulate(pickup, { params: runesParams(planOf(world(timeline[0]!))), timeline, react: taking });
 }
 
+const after = (runs: number) => new Map([['take-runes', { runs }]]);
+
 describe('the runes at the tombstone, another player in view', () => {
     const takes = ['take Air rune', 'take Earth rune', 'take Water rune'];
 
@@ -158,6 +160,28 @@ describe('the runes at the tombstone, another player in view', () => {
         expect(left(planOf(there, twice))).toBe(true);
         const lying = there.ground('Air rune', DROP.x, DROP.z, 6, { id: 556, origin: 'own' });
         expect(left(planOf(lying, twice))).toBe(false);
+    });
+
+    test('three looks, and what lies there may still not be taken: new ones are fetched', () => {
+        const left = (w: World, runs: number) => phaseOf('back-for-runes').when!(planOf(w, after(runs)));
+        const looks = (w: World, runs: number) => phaseOf('take-runes').when!(planOf(w, after(runs)));
+        const there = world()
+            .player({ at: DROP })
+            .inv("Glarial's amulet", 1, { id: 295 })
+            .inv("Glarial's urn", 1, { id: 296 });
+        const rune = (origin: 'own' | 'unseen' | 'revealed') =>
+            there.ground('Water rune', DROP.x, DROP.z, 1, { id: 555, origin });
+        // Bob stands on them; one rune is his; the bot logged in again and does not know its own
+        const s = rune('own').build();
+        const under = world({ ...s, groundItems: s.groundItems.map((g): WatchedItem => ({ ...g, hidden: 'made' })) });
+        for (const w of [under, rune('revealed'), rune('unseen')]) {
+            expect([left(w, 2), looks(w, 2)]).toEqual([false, true]);
+            expect([left(w, 3), looks(w, 3)]).toEqual([true, false]);
+        }
+        // one that may be taken is looked for longer, not for good
+        expect([left(rune('own'), 3), looks(rune('own'), 3)]).toEqual([false, true]);
+        expect(left(rune('own'), 6)).toBe(true);
+        expect(phaseOf('take-runes').maxFails).toBeGreaterThan(6);
     });
 
     test('the prayer is flicked through a wait', () => {

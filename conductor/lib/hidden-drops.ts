@@ -8,9 +8,16 @@
 // `dropWatch` keeps those tiles, and marks a ground item (`hidden`) while a drop on its tile may be about to open.
 // takeRefusal (./ground-owner.ts) refuses a marked one: a bot's own drop is private for as long, so it is taken later.
 //
-// What was not seen counts as a drop, once there is a sign of anybody: a tick the tile was out of view, on another floor,
-// before the bot came or its process began, or that no state came for. With no such sign it does not, which leaves one
-// gap: a player who killed or dropped there and left before the bot came, less than 99 ticks ago.
+// A death or a player seen on the tile always counts, with nobody else ever in view as well: who did the most damage to
+// what the bot finished may have left before it came. What was not seen counts only once there is a sign of anybody: a tick
+// the tile was out of view, on another floor, before the bot came or its process began, or that no state came for. That
+// leaves one gap: a player who killed or dropped there and left before the bot came, less than 99 ticks ago.
+//
+// A map spawn is the oldest of its id on its tile whenever it lies there: the world puts it in its zone at the start, and
+// one that is taken stays in its place in the list, only inactive, so back again it goes before every drop (Zone.removeObj
+// unlinks drops alone, Zone.addObj adds none but them). While it is gone a take gets the oldest open drop. Others take it as
+// they like, so a death on its tile counts for it as for any item. A player who stood there does not, nor what was not
+// seen: he comes for the spawn, and a contested one would never be taken.
 import type { BotWorldState, GroundItem, NearbyNpc } from '../../sdk/types';
 import { mapSpawn, staysHidden, type WatchedItem } from './ground-owner';
 import { chebyshev } from './util';
@@ -49,6 +56,8 @@ interface Look {
 const tileKey = (t: { x: number; z: number }) => `${t.x},${t.z}`;
 /** The longest a drop lies there: one from the hand (drop.rs2). */
 const LIES_TICKS = 300;
+/** What a kill leaves lies there for less (^lootdrop_duration). */
+const LOOT_LIES_TICKS = 200;
 const itemKey = (level: number, g: GroundItem) => `${g.id}@${level},${tileKey(g)}`;
 /** What the server calls the NPC's coordinate, where it drops. */
 const npcTile = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
@@ -58,12 +67,14 @@ const ownOn = (s: BotWorldState, key: string) =>
 
 /**
  * Marks the ground items of one bot's states, fed in order, that must not be taken now: a drop another player made on the
- * tile is, or may be, due to open. With nobody about it marks nothing, and returns the state as it is.
+ * tile is, or may be, due to open. Where it marks nothing it returns the state as it is.
  */
 export function dropWatch(): (s: BotWorldState) => BotWorldState {
     const looks = new Map<number, Look>();
     /** Monsters the bot has fought, by index, and when last. */
     const fought = new Map<number, number>();
+    /** Tiles something died on, with their level, and when. */
+    const deaths = new Map<string, number[]>();
     /** The bot's own items on the ground, and when last seen: back in range, the client does not know a lone one again. */
     const mine = new Map<string, number>();
     let last: BotWorldState | null = null;
@@ -88,6 +99,7 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
             looks.clear();
             fought.clear();
             mine.clear();
+            deaths.clear();
             last = null;
         }
         const before = last?.player?.level === p.level && s.tick - last.tick <= GAP_TICKS ? last : null;
@@ -104,14 +116,21 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
             n => !listed.has(n.index) && chebyshev(me, npcTile(n)) <= WATCH_TILES,
         );
         // Every death marks its tile, the bot's own too: the drop goes to whoever did the most damage, and he may be out of
-        // view. That costs a few ticks, and only in company, for a take on the same tile about 100 ticks later.
+        // view. That costs up to 9 ticks for a take on the same tile about 100 ticks later: 13 takes of 2,921 in a whole run alone.
         for (const n of died) {
             const key = tileKey(npcTile(n));
             const own =
                 s.tick - (fought.get(n.index) ?? -Infinity) <= FOUGHT_TICKS || ownOn(s, key) > ownOn(before!, key);
             drops.add(key);
+            const there = `${p.level},${key}`;
+            deaths.set(there, [...(deaths.get(there) ?? []), s.tick]);
             // The bot's own kill is no sign of anybody, or one stranger would be remembered for as long as it fights on.
             if (!own) company = true;
+        }
+        for (const [key, all] of deaths) {
+            const recent = all.filter(tick => s.tick - tick <= LOOT_LIES_TICKS + SLACK_TICKS);
+            if (recent.length > 0) deaths.set(key, recent);
+            else deaths.delete(key);
         }
         for (const o of s.nearbyPlayers) drops.add(tileKey(o));
         if (p.combat.targetType === 'npc') fought.set(p.combat.targetIndex, s.tick);
@@ -122,10 +141,18 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         for (const tick of looks.keys()) if (tick < s.tick - HISTORY_TICKS) looks.delete(tick);
     };
 
+    /** A spawn that is taken under the bot's click may leave the drop of a death there. `unseen`, it may be that drop, open by now. */
+    const spawnDue = (s: BotWorldState, g: GroundItem): WatchedItem['hidden'] => {
+        const until = (g.origin === 'unseen' ? LOOT_LIES_TICKS : OPENS_AFTER_TICKS) + SLACK_TICKS;
+        const ages = deaths.get(`${s.player!.level},${tileKey(g)}`)?.map(tick => s.tick - tick) ?? [];
+        return ages.some(age => age >= OPENS_AFTER_TICKS - LATE_TICKS && age <= until) ? 'made' : undefined;
+    };
+
     const due = (s: BotWorldState, g: GroundItem): WatchedItem['hidden'] => {
         const level = s.player!.level;
-        // The spawn is the oldest of its id on its tile (Zone.objs), so a take gets it whatever opens.
-        if (g.origin !== 'own' && mapSpawn(level, g) !== undefined) return undefined;
+        if (g.origin !== 'own' && mapSpawn(level, g) !== undefined) return spawnDue(s, g);
+        // refused for itself (takeRefusal)
+        if (g.origin === 'unseen') return undefined;
         const key = tileKey(g);
         // Another player's arrows fall under what he shoots at, and nothing shows what that is until he is hit himself.
         const ammo = isAmmo(g);
@@ -145,12 +172,12 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         look(s);
         last = s;
         marked = s;
-        if (!inCompany()) return s;
+        const company = inCompany();
         let any = false;
         const groundItems = s.groundItems.map((g): WatchedItem => {
-            if (g.origin !== 'own' && g.origin !== 'public') return g;
+            if (g.origin === undefined || g.origin === 'revealed') return g;
             const hidden = staysHidden(g.id) ? undefined : due(s, g);
-            if (!hidden) return g;
+            if (!hidden || (hidden === 'unwatched' && !company)) return g;
             any = true;
             return { ...g, hidden };
         });

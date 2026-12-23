@@ -1,15 +1,19 @@
 // After its connection to the gateway comes back the SDK still holds the state from before, up to a minute old, and wakes
 // what waited to send at once. Nothing may be sent on that state: a take could get what another player's drop has become
-// meanwhile, a prayer click is a toggle. `outageOf` says whether a bot's newest state is such a one, and waits it out.
+// meanwhile, a prayer click is a toggle. `outageOf` says whether a bot's newest state is, or may be, such a one, and waits it out.
 import type { BotSDK } from '../../sdk/index';
 
 export class Outage {
-    /** The tick of the state held when the connection went, null while none is out. */
-    private heldTick: number | null = null;
+    /**
+     * The tick of the state held when the connection went, and of the first other one since it last did; null while none is
+     * out. That one proves nothing: the gateway's first word is the last state it had of the bot, which can be one later
+     * than ours and as old as the outage (it comes once a connection, server/gateway/gateway.ts). The next is new.
+     */
+    private out: { held: number; first: number | null } | null = null;
     private readonly waiting = new Set<() => void>();
 
     constructor(private readonly sdk: BotSDK) {
-        const begin = () => (this.heldTick ??= sdk.getState()?.tick ?? -1);
+        const begin = () => (this.out = { held: this.out?.held ?? sdk.getState()?.tick ?? -1, first: null });
         if (sdk.getConnectionState() === 'reconnecting') begin();
         sdk.onConnectionStateChange(c => {
             if (c === 'reconnecting') begin();
@@ -17,13 +21,14 @@ export class Outage {
             else if (c === 'disconnected') this.end();
         });
         sdk.onStateUpdate(s => {
-            // the gateway's first word can be the very state held before
-            if (s.tick !== this.heldTick) this.end();
+            if (!this.out || s.tick === this.out.held || s.tick === this.out.first) return;
+            if (this.out.first === null) this.out.first = s.tick;
+            else this.end();
         });
     }
 
     get on(): boolean {
-        return this.heldTick !== null;
+        return this.out !== null;
     }
 
     /** Resolves when it is over, or after `ms`. */
@@ -41,7 +46,7 @@ export class Outage {
     }
 
     private end(): void {
-        this.heldTick = null;
+        this.out = null;
         for (const done of this.waiting) done();
     }
 }

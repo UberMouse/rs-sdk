@@ -92,22 +92,41 @@ const fromAbove = (t: number) => (t < 5 ? bob(world().player({ at: { ...ME, leve
 
 const watched = (states: BotWorldState[]) => states.map(dropWatch());
 
+const BESIDE = { x: 3226, z: 3204 };
+const knifeSpawn = (w: World, origin: 'public' | 'unseen' = 'public') =>
+    w.ground('Knife', KNIFE.x, KNIFE.z, 1, { id: KNIFE.id, origin });
+/** The ticks from `from` on that the Knife is refused on. */
+const knifeRefused = (scene: (t: number) => World, from = 0, to = DIED + 240) => {
+    const watch = dropWatch();
+    return Array.from({ length: to + 1 }, (_, t) => watch(scene(t).tick(t).build())).flatMap((s, t) =>
+        t >= from && takeRefusal(s, KNIFE) ? [t] : [],
+    );
+};
+
+/** Something dies on the Knife's tile. */
+const dies = (t: number, w = here(BESIDE)) => (t < DIED ? cow(w, KNIFE) : w);
+
 describe('a drop that may open under the take', () => {
     test("the bot's bones on the tile of another's kill are left from 6 ticks before its drop opens to 2 after", () => {
         expect(refusedTicks(twoKills)).toEqual(WINDOW);
     });
 
-    test('alone nothing is marked, and the state comes back as it is, kill after kill', () => {
-        for (const scene of [ownKill, cows]) {
+    test('alone the state comes back as it is, kill after kill, but for the ticks a drop may open on a tile', () => {
+        for (const [scene, held] of [
+            [ownKill, WINDOW],
+            [cows, []],
+        ] as const) {
             const watch = dropWatch();
+            const marked: number[] = [];
             for (let t = 0; t <= 300; t++) {
                 const s = put(scene(t), { nearbyPlayers: [] }).tick(t).build();
-                expect(watch(s)).toBe(s);
+                if (watch(s) !== s) marked.push(t);
             }
+            expect(marked).toEqual([...held]);
         }
     });
 
-    test("in company the bot's own kill marks its tile too: whose it was is not certain", () => {
+    test("the bot's own kill marks its tile too: whose it was is not certain", () => {
         expect(refusedTicks(ownKill)).toEqual(WINDOW);
     });
 
@@ -131,9 +150,10 @@ describe('a drop that may open under the take', () => {
         expect(s.groundItems.some(g => (g as WatchedItem).hidden)).toBe(false);
     });
 
-    test("the bot finishes another's cow with nobody in view: his drop counts once somebody comes by", () => {
+    test("the bot finishes another's cow with nobody in view: his drop counts, whether or not somebody comes by", () => {
         // the drop goes to whoever did the most damage, and he may be gone
         expect(refusedTicks(finished)).toEqual(WINDOW);
+        expect(refusedTicks(t => put(finished(t), { nearbyPlayers: [] }))).toEqual(WINDOW);
     });
 
     test('a kill beside the tile leaves it alone; where Bob stood he may have dropped something', () => {
@@ -187,12 +207,26 @@ describe('a drop that may open under the take', () => {
         expect(mayTake(play(fromAbove, 5 + OPENS_AFTER_TICKS + 3, 5 + OPENS_AFTER_TICKS, watch), at)).toBe(true);
     });
 
-    test('a map spawn is the oldest on its tile, and what cannot be traded never opens: both are taken', () => {
-        const spawn = (t: number) => {
-            const w = bob(here({ x: 3226, z: 3204 }), t === DIED ? KNIFE : BOB);
-            return w.ground('Knife', KNIFE.x, KNIFE.z, 1, { id: KNIFE.id, origin: 'public' });
-        };
-        expect(mayTake(play(spawn, OPENS - 1), KNIFE)).toBe(true);
+    describe('a map spawn, which goes before every drop while it lies there', () => {
+        test('is left while the drop of a death on its tile may open, alone too: it may be taken under the click', () => {
+            expect(knifeRefused(t => knifeSpawn(dies(t)))).toEqual(WINDOW);
+            expect(knifeRefused(t => knifeSpawn(dies(t, bob(here(BESIDE)))))).toEqual(WINDOW);
+        });
+
+        test('is taken where a player stood, and on a tile not watched', () => {
+            expect(knifeRefused(t => knifeSpawn(bob(here(BESIDE), t === DIED ? KNIFE : BOB)))).toEqual([]);
+            expect(knifeRefused(t => knifeSpawn(bob(here(t < 20 ? FAR : BESIDE))), 20)).toEqual([]);
+        });
+
+        test('that lay there as the bot came back may be the drop itself, for as long as one lies there', () => {
+            const back = (t: number) => (t > DIED + 5 && t < DIED + 60 ? here(FAR) : knifeSpawn(dies(t), 'unseen'));
+            const held = knifeRefused(back);
+            expect([held[0], held.at(-1)]).toEqual([WINDOW[0], DIED + 202]);
+            expect(held).toHaveLength(held.at(-1)! - held[0]! + 1);
+        });
+    });
+
+    test('what cannot be traded never opens, and is taken', () => {
         // Ghostspeak amulet
         const amulet = (t: number) =>
             bob(here(), t === DIED ? TILE : BOB).ground('Amulet', TILE.x, TILE.z, 1, { id: 552, origin: 'own' });

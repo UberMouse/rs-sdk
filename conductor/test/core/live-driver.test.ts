@@ -378,7 +378,14 @@ describe('LiveDriver', () => {
         let settled = false;
         const sent = d.send(WALK).finally(() => (settled = true));
         fake.link('connected');
-        fake.publish(worldState(7)); // the gateway's word of before
+        // the gateway's word of before: the state held, or one that came to it after the line was down
+        for (const tick of [7, 8]) fake.publish(worldState(tick));
+        await Bun.sleep(5);
+        expect(settled).toBe(false);
+        // down once more: again its first word proves nothing
+        fake.link('reconnecting');
+        fake.link('connected');
+        for (const tick of [9, 9]) fake.publish(worldState(tick));
         await Bun.sleep(5);
         expect(settled).toBe(false);
         fake.publish(worldState(30));
@@ -406,9 +413,10 @@ describe('LiveDriver', () => {
         fake.link('reconnecting');
         const run = interpret(flick(), { driver: d });
         fake.link('connected');
-        fake.publish(worldState(30));
-        await Bun.sleep(5);
-        fake.publish(worldState(31));
+        for (const tick of [30, 31, 32]) {
+            fake.publish(worldState(tick));
+            await Bun.sleep(5);
+        }
         const r = await run;
         expect(r.kind === 'returned' && r.value.map(x => x.success)).toEqual([false, false, true]);
         expect(fake.calls).toEqual([['sendTogglePrayer', 14]]);

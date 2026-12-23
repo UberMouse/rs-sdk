@@ -114,8 +114,18 @@ const shortOfRunes: Cond = v => scarce(v) && v.inv('Coins') < kitCost(v) + 5;
 const TOMBSTONE = [2560, 3444] as const;
 const atTombstone = { x: TOMBSTONE[0], z: TOMBSTONE[1], radius: 4 };
 const runesLying = (v: PlanView) => v.state.groundItems.filter(g => RUNES.includes(g.name) && inArea(atTombstone, g));
-/** Two looks for the dropped runes and they are not there. */
-const runesGone = all(ran('take-runes').ge(2), not(runes(6)), v => runesLying(v).length === 0);
+/** Looks for the dropped runes in all, of up to 110 ticks each: they lie there for 300. */
+const RUNE_LOOKS = 6;
+/**
+ * Two looks for the dropped runes and they are not there; or three, and none lying there may be taken: a player stands on
+ * them, a rune is his, or the bot logged in again and cannot tell its own (`unseen`), which no wait clears.
+ */
+const runesGone = all(not(runes(6)), v => {
+    const looks = v.runs('take-runes');
+    const lying = runesLying(v);
+    if (looks >= RUNE_LOOKS) return true;
+    return looks >= 3 ? !lying.some(g => mayTake(v.state, g)) : looks === 2 && lying.length === 0;
+});
 /**
  * With another player about, a take is refused until the tile has been watched for 101 ticks (lib/hidden-drops.ts):
  * the runes outlast that. The giants there hit through a prayer run dry, so it is flicked for as long.
@@ -332,7 +342,8 @@ export default questSteps(ID, {
                     name: 'take-runes',
                     when: staged(c, surface, not(east), not(runes(6)), not(runesGone)),
                     onFail: 'retry',
-                    maxFails: 3,
+                    // `runesGone` ends it first
+                    maxFails: RUNE_LOOKS + 1,
                 }),
             ),
             go('back-for-runes', { x: 3222, z: 3218, level: 0 }, [surface, not(east), runesGone], {
