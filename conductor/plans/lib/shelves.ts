@@ -80,19 +80,47 @@ export function shopping(params: ShopIn | ((v: PlanView) => ShopIn), opts: Phase
         chosen.set(v, now);
         return now;
     };
-    const elsewhere = (r: EndedRun, v: PlanView): boolean => {
-        const gone = r.status === 'done' ? [] : lacksToWaitFor(r).map(l => l.item);
-        return gone.length > 0 && shopLeft(wanted(v) as Visit, counter(v), gone, lookOf(v, onward));
+    const left = (gone: readonly string[], v: PlanView): boolean =>
+        gone.length > 0 && shopLeft(wanted(v) as Visit, counter(v), gone, lookOf(v, onward));
+    /**
+     * A trip to a second shop that came to nothing for another reason (no way there, no keeper, players overfilled the shelf): the
+     * plan is where it was at the first one. Not what keeps the account its status, which is the plan's to hear.
+     */
+    const tripFailed = (r: EndedRun, v: PlanView): boolean => {
+        const [now, first] = [counter(v), wanted(v) as Visit];
+        const second = now.npc !== first.npc || now.at?.x !== first.at?.x || now.at?.z !== first.at?.z;
+        return second && r.status !== 'done' && !lacksToWaitFor(r).length && !r.code?.startsWith('status-');
     };
+    /** What the visit left the shelf out of; not what is back before the next shop is reached. */
+    const goneIn = (r: EndedRun, v: PlanView): string[] =>
+        tripFailed(r, v)
+            ? counter(v).buy!.map(b => b.item)
+            : lacksIn(r.diagnostics)
+                  .filter(l => {
+                      const patience = counter(v).buy?.find(b => b.item === l.item)?.patience ?? 0;
+                      return !l.optional || l.short * l.each > patience;
+                  })
+                  .map(l => l.item);
+    const elsewhere = (r: EndedRun, v: PlanView): boolean =>
+        r.status !== 'done' &&
+        (tripFailed(r, v) ||
+            left(
+                lacksToWaitFor(r).map(l => l.item),
+                v,
+            ) ||
+            (opts.elsewhere?.(r, v) ?? false));
     const named: NamedParams<ShopIn> = v => counter(v) as ShopIn;
     if (typeof params !== 'function') named.named = params;
     return phase(shop, named, {
         ...opts,
-        counts: (r, v) => [
-            ...lacksIn(r.diagnostics).map(l => bareLine(l.shop, l.item, counter(v).at)),
-            // what the plan makes of an empty shelf is for the last one
-            ...(opts.counts && !elsewhere(r, v) ? opts.counts(r, v) : []),
-        ],
+        counts: (r, v) => {
+            const gone = goneIn(r, v);
+            return [
+                ...gone.map(item => bareLine(counter(v).npc, item, counter(v).at)),
+                // what the plan makes of an empty shelf is for the last one
+                ...(opts.counts && !left(gone, v) && !tripFailed(r, v) ? opts.counts(r, v) : []),
+            ];
+        },
         elsewhere,
     });
 }

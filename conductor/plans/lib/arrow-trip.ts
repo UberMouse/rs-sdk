@@ -10,6 +10,7 @@ import { xpOf } from '@conductor/plans/lib/ironman';
 import { IRON_ARROW, STEEL_ARROW } from '@conductor/plans/lib/named';
 import { flee, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
+import { shopping } from '@conductor/plans/lib/shelves';
 import shop from '@conductor/tasks/shop';
 
 const LOWE = { npc: 'Lowe', at: { x: 3232, z: 3423 } };
@@ -155,7 +156,7 @@ export const arrowTrip = (keep: readonly string[]): Phase[] => [
         v => v.lastFailed(IRON_PHASE) && (v.coins < steelCoins(v) || v.coins > STEEL_COINS_MOST),
     ),
     // its failure ends the plan with what was sold out, which the route waits for (lib/restock.ts)
-    phase(shop, v => buy(STEEL_ARROW, steelOrder(v), Math.max(0, LEAST - v.held(arrowsFor(v)))), {
+    shopping(v => buy(STEEL_ARROW, steelOrder(v), Math.max(0, LEAST - v.held(arrowsFor(v)))), {
         name: 'lowe-steel',
         when: v => steelOrder(v) > 0,
         maxFails: 1,

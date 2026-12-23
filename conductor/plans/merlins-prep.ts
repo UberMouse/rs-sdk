@@ -55,10 +55,10 @@ export default definePlan({
             'buy-tinderbox-bucket',
             'Shop keeper',
             { x: 3212, z: 3247 },
-            [
-                { item: 'Tinderbox', count: 1, maxUnitPrice: 10 },
-                { item: 'Bucket', count: 1, maxUnitPrice: 10 },
-            ],
+            v =>
+                ['Tinderbox', 'Bucket']
+                    .filter(item => v.inv(item) === 0)
+                    .map(item => ({ item, count: 1, maxUnitPrice: 10 })),
             v => (v.inv('Tinderbox') === 0 || v.inv('Bucket') === 0) && v.runs('bank-prep') > 0,
             { obtains: ['Tinderbox', 'Bucket'] },
         ),

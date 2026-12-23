@@ -12,7 +12,7 @@ import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import items from '@conductor/tasks/items';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
 import woodcutting from '@conductor/tasks/woodcutting';
 import { FLY_FISH, STALL_FOOD } from '@conductor/plans/lib/named';
 
@@ -105,8 +105,7 @@ export default definePlan({
             [...one('Fly fishing rod'), { item: 'Harpoon', count: 1, minCount: 0 }],
             v => v.inv('Fly fishing rod') === 0,
         ),
-        phase(
-            shop,
+        shopping(
             {
                 npc: 'Gerrant',
                 at: { x: 3013, z: 3225 },
@@ -118,6 +117,7 @@ export default definePlan({
                 when: v => (!fishingDone(v) || !cookingDone(v)) && v.inv('Feather') === 0,
                 obtains: ['Feather'],
             },
+            river,
         ),
         buy('buy-net', 'Gerrant', { x: 3013, z: 3225 }, one(NET), v => needsNet(v) && v.inv(NET) === 0),
         // The walk over the mountain is behind: the stall food would take eight slots of every load. harpoon-99's walk

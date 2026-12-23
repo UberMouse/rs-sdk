@@ -10,11 +10,12 @@ import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
 import { lacksToWaitFor } from '../restock';
+import { viewOf } from './view';
 import { bareLine, counterFor, lookOf, shopLeft } from '../shops';
 import { atCounter } from './counter';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { endApart, runPhase } from './phase-run';
-import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
+import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun, stateOrNull } from './run';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
 const KIT_PHASE = 'kit';

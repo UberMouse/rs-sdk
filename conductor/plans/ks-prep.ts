@@ -3,15 +3,20 @@
 // a pie dish at the Barbarian Village wheel, dough, pie shell, uncooked pie, cooked on a Falador range.
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { lacksToWaitFor } from '@conductor/lib/restock';
+import { bareLine } from '@conductor/lib/shops';
 import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
+import { shopping } from '@conductor/plans/lib/shelves';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
 import mining from '@conductor/tasks/mining';
+import pickup from '@conductor/tasks/pickup';
 import smithing from '@conductor/tasks/smithing';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 
@@ -36,8 +41,13 @@ const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
 /** What Elemental Workshop's sewing still lacks. */
 const sewing = (v: PlanView) => ['Needle', 'Thread'].filter(item => owned(v, item) === 0);
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
+const BERRIES = 'Redberries';
+const WYDIN = { npc: 'Wydin', at: { x: 3014, z: 3204 } };
+/** No other shop has them: with Wydin out of them they are picked up, where they were not looked for in vain before. */
+const berriesGrow = (v: PlanView) =>
+    v.inv(BERRIES) === 0 && v.count(bareLine(WYDIN.npc, BERRIES)) > 0 && v.count('no-berries') === 0;
 /** The flour and redberries still missing, bought once the iron ore is mined. */
-const groceries = (v: PlanView) => ['Pot of flour', 'Redberries'].filter(item => v.inv(item) === 0);
+const groceries = (v: PlanView) => ['Pot of flour', BERRIES].filter(item => v.inv(item) === 0);
 /** Free slots the tools take only with: their own two, the clay, the groceries and four ore. */
 const SEWING_ROOM = 9;
 
@@ -175,14 +185,34 @@ export default definePlan({
                 until: v => v.inv('Iron ore') >= 8 || (v.inv('Iron ore') >= 2 && v.free <= groceries(v).length),
             },
         ),
-        buy(
-            'shop-flour',
-            'Wydin',
-            { x: 3014, z: 3204 },
-            v => one(...groceries(v)),
-            // the ore is smelted before the first of them is used up
-            v => v.inv('Iron ore') > 0 && groceries(v).length > 0,
-            { obtains: ['Pot of flour', 'Redberries'] },
+        shopping(
+            v => ({ ...WYDIN, buy: one(...groceries(v).filter(item => item !== BERRIES || !berriesGrow(v))) }),
+            {
+                name: 'shop-flour',
+                // the ore is smelted before the first of them is used up
+                when: v => v.inv('Iron ore') > 0 && groceries(v).some(item => item !== BERRIES || !berriesGrow(v)),
+                obtains: ['Pot of flour', BERRIES],
+                elsewhere: (r, v) =>
+                    v.count('no-berries') === 0 &&
+                    lacksToWaitFor(r).length > 0 &&
+                    lacksToWaitFor(r).every(l => l.item === BERRIES),
+            },
+            FURN,
+        ),
+        phase(
+            pickup,
+            {
+                area: { x: 3272, z: 3370, radius: 8 },
+                items: [{ item: BERRIES, count: 1, tiles: ITEM_SPAWNS[BERRIES] }],
+                maxWaitTicks: 225,
+                ignoreAttackers: true,
+            },
+            {
+                name: 'pick-berries',
+                when: v => v.inv('Iron ore') > 0 && berriesGrow(v),
+                counts: r => (r.status === 'done' ? [] : ['no-berries']),
+                onFail: 'continue',
+            },
         ),
         // A travel outwalks what attacks on the way; the mining task fails the run on an attack. First stage only: the later
         // mines are a short walk from the furnace.

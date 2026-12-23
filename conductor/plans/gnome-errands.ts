@@ -7,6 +7,7 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
+import { shopping } from '@conductor/plans/lib/shelves';
 import shop from '@conductor/tasks/shop';
 import { DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
@@ -69,11 +70,7 @@ export default definePlan({
             v => v.runs('kit') === 0,
             { optionalItems: ['Knife'] },
         ),
-        walk('to-funch', FUNCH, v => groceries(v).length > 0 && !v.within({ ...FUNCH, radius: 5 }), {
-            onFail: 'retry',
-            maxFails: 3,
-        }),
-        phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
+        shopping((v: PlanView) => ({ npc: 'Heckel Funch', at: FUNCH, buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
             // what one visit did not get is asked for again

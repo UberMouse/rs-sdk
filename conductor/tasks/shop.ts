@@ -172,6 +172,15 @@ const Params = z.object({
                     .describe(
                         `Fails the run if the shop's opening quote is higher or the item is not stocked. With \`minCount\` it is also a stop: no more is bought once the quote, or what the last lot really cost per unit, is higher (the price may pass it within one lot of ${PRICE_CHUNK}). Without \`minCount\` only the opening quote is checked.`,
                     ),
+                patience: z
+                    .number()
+                    .int()
+                    .min(0)
+                    .max(MAX_PATIENCE_TICKS)
+                    .optional()
+                    .describe(
+                        'Wait no longer than this for the line, whatever `patience` says for all: another shop is near.',
+                    ),
             }),
         )
         .default([])
@@ -673,7 +682,7 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
     if (!open.ok) return false;
     for (const o of memory.soldOut) o.wait ??= { short: stillShort(ctx, o), cameAt: memory.waited };
     const inTime = (o: SoldOut) => {
-        const left = ctx.params.patience - memory.waited;
+        const left = Math.min(ctx.params.patience, o.trade.patience ?? Infinity) - memory.waited;
         const line = lineOf(ctx.state(), o.trade.item);
         const short = stillShort(ctx, o);
         const ticks = line ? refillTicks(ctx.state().shop, line, Math.max(0, short - line.count)) : null;

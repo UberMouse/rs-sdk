@@ -844,19 +844,19 @@ describe('kit', () => {
         expect(r.result.inventoryDelta).toEqual({});
     });
 
-    test('a cheap tool whose shelf is empty ends the plan with what was sold out, for the route to wait for', async () => {
+    test('a cheap tool no other shop sells, its shelf empty, ends the plan with what was sold out, for the route to wait for', async () => {
         const w = world()
             .skill('Woodcutting', 1, 0)
             .player({ at: { x: 3231, z: 3204 } })
             .loc('Bank booth', 3231, 3207, { options: ['Bank', 'Collect'] })
             .npc('Bob', 3231, 3203, { options: ['Talk-to', 'Trade'] });
         const bobs = shopLayouts().find(l => l.name === 'axeshop')!;
-        const pick = configId('obj', 'bronze_pickaxe')!;
+        const axe = configId('obj', 'bronze_axe')!;
         const line = (l: { id: number; count: number }) =>
-            l.id === pick ? { name: 'Bronze pickaxe', count: 0 } : { name: `Axe ${l.id}`, count: l.count };
+            l.id === axe ? { name: 'Bronze axe', count: 0 } : { name: `Axe ${l.id}`, count: l.count };
         const shop = shopReact(bobs.stock.map(l => ({ id: l.id, buyPrice: 1, ...line(l) })));
         const bank = bankReact(BANKED);
-        const r = await sim(withKit([{ item: 'Bronze pickaxe' }, { item: 'Knife' }]), {
+        const r = await sim(withKit([{ item: 'Bronze axe' }, { item: 'Knife' }]), {
             timeline: [w.build()],
             react: (action, state) =>
                 plant(action) ??
@@ -866,7 +866,7 @@ describe('kit', () => {
         });
         expect(r.result).toMatchObject({
             code: 'plan-kit',
-            soldOut: [{ shop: 'Bob', item: 'Bronze pickaxe', short: 1 }],
+            soldOut: [{ shop: 'Bob', item: 'Bronze axe', short: 1 }],
             atCounter: true,
         });
     });

@@ -656,6 +656,6 @@ describe('gathering plans', () => {
     test('plague-kit fetches first, then shops for what is short', () => {
         expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');
         const paid = afterPart5().inv('Coins', 500, { id: 995 });
-        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'rope', 'snape', 'to-funch']));
+        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'groceries', 'rope', 'snape']));
     });
 });

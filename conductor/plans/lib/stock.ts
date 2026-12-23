@@ -1,11 +1,11 @@
 // A plan that buys what the bank is short of from default shop stock and banks it: each item from its own shop, the
 // coins from the bank. A count already banked is never bought again.
-import { definePlan, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { definePlan, type PlanView, type Predicate } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
 
 export interface Want {
     item: string;
@@ -86,8 +86,7 @@ export function stockPlan(
             ...wants.flatMap(w => {
                 const { x, z, level } = w.at;
                 const there = (v: PlanView) => v.within({ x, z, level, radius: 6 });
-                const buy = phase(
-                    shop,
+                const buy = shopping(
                     (v: PlanView) => ({
                         npc: w.npc,
                         ...(level ? {} : { at: { x, z } }),

@@ -18,7 +18,7 @@ export interface At {
 export interface Visit {
     npc: string;
     at?: At;
-    buy?: { item: string; count: number }[];
+    buy?: { item: string; count: number; patience?: number }[];
     patience?: number;
 }
 
@@ -220,9 +220,20 @@ export function counterFor(visit: Visit, look: Look): Visit {
     const now = here.length ? { ...visit, buy: here } : nextShop(visit, look);
     // none is left: as the plan has it
     if (!now) return visit;
-    const left = others(visit, { ...standingAt(now, look), bare: (...line) => sameLine(now, ...line) || look.bare(...line) });
-    const away = Math.min(...left.filter(o => o.least < limitOf(visit)).map(o => crow(now.at!, o.s.at) / RUN));
-    return away === Infinity ? now : { ...now, patience: Math.min(now.patience ?? PATIENCE_TICKS, Math.floor(away)) };
+    const left = others(visit, {
+        ...standingAt(now, look),
+        bare: (...line) => sameLine(now, ...line) || look.bare(...line),
+    }).filter(o => o.least < limitOf(visit));
+    /** Run ticks to the next shop that has it, as the crow flies: no walk is looked up while the shelves are full. */
+    const away = (item: string) =>
+        Math.min(...left.filter(o => o.buy.some(b => b.item === item)).map(o => crow(now.at!, o.s.at) / RUN));
+    return {
+        ...now,
+        buy: now.buy!.map(b => {
+            const ticks = away(b.item);
+            return ticks === Infinity ? b : { ...b, patience: Math.floor(Math.min(ticks, PATIENCE_TICKS)) };
+        }),
+    };
 }
 
 /** Whether another shop is left once the visit to `now` found `gone` out of stock. */
