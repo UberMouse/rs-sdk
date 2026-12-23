@@ -1933,8 +1933,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                         say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
                     }
                   : null;
-        // nothing done in a whole run: what an earlier one left behind may be what is missing
-        if (!done) goOn.restocks?.reached();
+        if (!done) goOn.restocks?.idle();
         const ended = result(
             'put-off',
             'failed',

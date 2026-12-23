@@ -18,6 +18,11 @@ export const RESTOCK_TRIES = 6;
 export const RESTOCK_BARE = 2;
 /** All waits for one leg until it is done, whatever they brought. */
 export const RESTOCK_ALL = 24;
+/**
+ * How long a leg stays left behind while nothing gets done. Shorter, it would take turns with a leg blocked for good, and
+ * the supervisor, which sees a leg done each time, would never pause nor say that nothing is left to play.
+ */
+export const LEFT_MS = 60 * 60_000;
 /** While a leg may wait logged out, its plan waits this long at a counter at most (RunPlanOptions.waitsOut). */
 export const COUNTER_TICKS = 100;
 
@@ -70,6 +75,8 @@ export interface RestockBook {
     isLeft(leg: string, as: string): boolean;
     /** A leg reached its goal: what the others lacked may be there now. */
     reached(): void;
+    /** A whole process did nothing: what was left behind over LEFT_MS ago may be what is missing. */
+    idle(): void;
 }
 
 interface Row {
@@ -85,8 +92,8 @@ interface Row {
 interface Kept {
     waiting: string | null;
     rows: Record<string, Row>;
-    /** The legs left behind, each with its fingerprint. */
-    behind: Record<string, string>;
+    /** The legs left behind, each with its fingerprint and when. */
+    behind: Record<string, { as: string; at: number }>;
 }
 
 const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
@@ -109,7 +116,8 @@ export const restocksPath = (bot: string): string => join(REPO_ROOT, 'conductor/
 /** A loaded save is another account's past. */
 export const dropRestocks = (path: string): void => rmSync(path, { force: true });
 
-export function restockBook(o: { path: string; warn(msg: string): void }): RestockBook {
+export function restockBook(o: { path: string; warn(msg: string): void; now?(): number }): RestockBook {
+    const now = o.now ?? Date.now;
     let kept: Kept = { waiting: null, rows: {}, behind: {} };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
@@ -130,6 +138,14 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
             o.warn(`restocks not kept: ${errMessage(e)}`);
             return false;
         }
+    };
+    /** Drops the legs left behind at a time `which` holds for. */
+    const forget = (which: (at: number) => boolean) => {
+        const legs = Object.entries(kept.behind);
+        const still = legs.filter(([, l]) => !which(l.at));
+        if (still.length === legs.length) return;
+        kept.behind = Object.fromEntries(still);
+        keep();
     };
     return {
         wait(row, look) {
@@ -159,14 +175,11 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
             keep();
         },
         leave(leg, as) {
-            kept.behind[leg] = as;
+            kept.behind[leg] = { as, at: now() };
             keep();
         },
-        isLeft: (leg, as) => kept.behind[leg] === as,
-        reached() {
-            if (!Object.keys(kept.behind).length) return;
-            kept.behind = {};
-            keep();
-        },
+        isLeft: (leg, as) => kept.behind[leg]?.as === as,
+        reached: () => forget(() => true),
+        idle: () => forget(at => now() - at >= LEFT_MS),
     };
 }

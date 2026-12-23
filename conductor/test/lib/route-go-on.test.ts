@@ -184,6 +184,7 @@ const waitBook = (left = 6, first: string | null = null) => {
             leave: () => {},
             isLeft: () => false,
             reached: () => {},
+            idle: () => {},
         },
     };
 };
@@ -199,13 +200,16 @@ const toldWith = async (left: number) => {
     return runs;
 };
 
-/** Processes one after another on the same files; what each ran. */
+/** Processes one after another on the same files, a minute between them; what each ran. */
 const processes = () => {
     const dir = mkdtempSync(join(tmpdir(), 'left-'));
-    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {} });
+    let now = 0;
+    const book = () => restockBook({ path: join(dir, 'restocks.json'), warn: () => {}, now: () => now });
     return {
-        start: (legs: Leg[], setup: Setup = {}) =>
-            play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } }),
+        start: (legs: Leg[], setup: Setup = {}) => {
+            now += 60_000;
+            return play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } });
+        },
         clean: () => rmSync(dir, { recursive: true }),
     };
 };
@@ -281,13 +285,24 @@ describe('runRoute with goOn', () => {
             expect(next.result.warnings?.join()).toContain(
                 'left behind by an earlier process with no leg done since: agility',
             );
-            // a whole process that did nothing: it may be what the others lack
-            expect((await start('fails')).ran).toContain('agility');
-            expect((await start('done', { fingerprintOf: () => 'new' })).ran).toContain('agility');
+            expect((await start('done')).ran).not.toContain('agility');
             // wood done since may have brought what it lacked
+            expect((await start('fails')).ran).toContain('agility');
+            expect((await start('fails')).ran).not.toContain('agility');
             expect((await start('fails', { fingerprintOf: () => 'new' })).ran).toContain('agility');
-            expect((await start('fails', { fingerprintOf: () => 'newer' })).ran).toContain('agility');
-            expect((await start('fails', { fingerprintOf: () => 'newer', from: 'agility' })).ran).toContain('agility');
+            expect((await start('fails', { fingerprintOf: () => 'new', from: 'agility' })).ran).toContain('agility');
+            p.clean();
+        });
+
+        // cleared by any process that did nothing, it took turns with the blocked leg: 30 replays in 60 processes
+        test('beside a leg blocked for good it comes back once an hour, not every second process', async () => {
+            const p = processes();
+            const legs = [leg('agility', 'Agility', { deadEnds: ['short'] }), WOOD];
+            const setup: Setup = { tries: { agility: ['fails'], wood: ['fails'] }, ...atEnd };
+            const at: number[] = [];
+            for (let minute = 0; minute < 180; minute++)
+                if ((await p.start(legs, setup)).ran.includes('agility')) at.push(minute);
+            expect(at).toEqual([0, 61, 122]);
             p.clean();
         });
 
