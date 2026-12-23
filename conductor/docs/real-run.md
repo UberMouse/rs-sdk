@@ -114,6 +114,9 @@ then change the code or make `conductor/runs/<name>/route-reload`; a supervisor 
 - **The knights are robbed by many.** In 14 to 16% of the looks every one in view was in a fight; that does not stop a theft.
 - **Zeke's one Mithril scimitar was gone** (2 Steel, 3 Iron and 5 Bronze ones left; one Mithril comes back in 4,000 ticks). The leg
   failed, and with it waited every leg that spends coins; the supervisor logged the bot out and looked again now and then.
+- `[run]` Aubury's Mind, Chaos and Death runes were at 0 in all 17 openings between 08:11 and 08:29Z. With the shop open for 53
+  ticks on end, Fire and Air came back five times and Mind was never on the shelf at the end of a tick: somebody buys each one
+  as it arrives. Do not wait there in the game: log out, or train Magic on runes from elsewhere. 141 Fire runes cost 959 coins.
 - **A click sent when a tick's state arrives is near the edge of the next tick.** The round trip is about 235 ms (the client
   socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
   Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats now go
