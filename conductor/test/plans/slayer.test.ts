@@ -362,6 +362,11 @@ describe('a task other players hold', () => {
         expect(until(view(slow))).toBe(true);
         // 68 of the 70 killed: two at 5 XP a tick are 600 ticks, against 1,140 for a reroll
         expect(until(view({ ...slow, slayerXp: 68 * 1500 }))).toBe(false);
+        // 40 of the 68 shared with another player, at half the XP: two are left all the same
+        const shared = view({ ...slow, slayerXp: 48 * 1500 });
+        const gains = [...Array(28).fill(1500), ...Array(40).fill(750)];
+        expect(until(shared)).toBe(true);
+        expect(until({ ...shared, slayer: { ...shared.slayer!, gains } })).toBe(false);
         // every target taken: no rate at which the last two would ever come
         expect(until(view({ ...slow, crowd: { 'Abyssal demon': 0 }, slayerXp: 68 * 1500 }))).toBe(true);
     });

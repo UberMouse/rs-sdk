@@ -84,7 +84,7 @@ function findUsableBooth(s: BotWorldState): NearbyLoc | null {
     const booths = s.nearbyLocs
         .filter(l => isBankLoc(l.name) && !/^closed/i.test(l.name) && l.optionsWithIndex.length > 0)
         .filter(l => !(SHANTAY_CHEST.test(l.name) && l.reachable === false))
-        .sort((a, b) => a.distance - b.distance);
+        .sort((a, b) => Number(a.reachable === false) - Number(b.reachable === false) || a.distance - b.distance);
     return booths.find(l => boothOption(l)) ?? booths[0] ?? null;
 }
 
@@ -127,10 +127,19 @@ function bankTargets(s: BotWorldState) {
     };
 }
 
-/** A booth, chest or banker is in view that openBank would use. */
+/**
+ * A booth, chest or banker is in view that openBank would use, with a route to it: one seen from a house whose doors
+ * are shut answers "I can't reach that!" to every click, where a walk opens the doors.
+ */
 export function bankInView(s: BotWorldState): boolean {
     const t = bankTargets(s);
-    return !!t.boothOp || !!t.bankerOp;
+    return (!!t.boothOp && t.booth?.reachable !== false) || (!!t.bankerOp && t.banker?.reachable !== false);
+}
+
+/** A bank is in view, and none of it has a route. */
+export function bankShutOff(s: BotWorldState): boolean {
+    const t = bankTargets(s);
+    return (!!t.boothOp || !!t.bankerOp) && !bankInView(s);
 }
 
 /**
@@ -154,12 +163,14 @@ export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
 function* sendOpen(ctx: ActionContext, deadline: number): Op<OpenBankResult | 'stalled'> {
     const before = ctx.state();
     const { booth, boothOp, banker, bankerOp } = bankTargets(before);
+    /** A banker the bot can get to goes before a booth it cannot. */
+    const byBanker = booth?.reachable === false && !!bankerOp && banker?.reachable !== false;
     const cursor = messageCursor(before);
 
     let action: BotAction;
     /** The Shantay chest, when it is what is operated, says a message box before the bank. */
     let messageBox = false;
-    if (booth && boothOp) {
+    if (booth && boothOp && !byBanker) {
         messageBox = SHANTAY_CHEST.test(booth.name);
         action = {
             type: 'interactLoc',

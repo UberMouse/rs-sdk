@@ -4,12 +4,14 @@ import { expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import priest from '../../../wiki/quest-facts/priest.json';
 import runemysteries from '../../../wiki/quest-facts/runemysteries.json';
 import zanaris from '../../../wiki/quest-facts/zanaris.json';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import { REPO_ROOT } from '../../lib/env';
 import type { Leg, RouteDef } from '../../lib/route';
 import lostCity from '../../plans/lost-city';
+import restlessGhost from '../../plans/restless-ghost';
 import runeMysteries from '../../plans/rune-mysteries';
 import { kindOf, questOf, restartCases } from '../../rehearse/cases';
 import { holds } from '../../rehearse/conditions';
@@ -82,6 +84,19 @@ test(
         const cases = await restartCases(runeMysteries, quest, full);
         expect(cases[0]!.result.phases.map(p => p.phase).slice(0, 2)).toEqual(['free-slot', 'duke']);
         expect(cases.map(c => c.failure)).toEqual(cases.map(() => null));
+    },
+    SLOW_MS,
+);
+
+test(
+    'a full pack has a slot freed before Father Urhney gives his amulet',
+    async () => {
+        const quest = priest as unknown as QuestFacts;
+        const full = startsOf(restlessGhost, quest).find(s => s.name === 'a pack full of food')!;
+        const [plain, ...restarts] = await restartCases(restlessGhost, quest, full);
+        const ran = plain!.result.phases.map(p => p.phase);
+        expect(ran[ran.indexOf('urhney') - 1]).toBe('free-slot');
+        expect([plain!, ...restarts].map(c => c.failure)).toEqual([plain!, ...restarts].map(() => null));
     },
     SLOW_MS,
 );

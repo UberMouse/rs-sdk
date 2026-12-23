@@ -3,6 +3,8 @@
 You're here to play the mmo game through the progressive development of botting scripts, starting small then adapting to your desires and ideas.
 It is strongly recommended to get started and make the first step towards your goals, then researching and learning as you go.
 
+**Codex:** read [docs/codex.md](docs/codex.md) first. **Claude:** the same page says how to ask Codex for a second opinion, a review or a small build.
+
 ## First Time Setup
 
 **Create a new bot using the setup script:**

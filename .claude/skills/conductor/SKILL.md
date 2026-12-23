@@ -130,6 +130,15 @@ Seed `invariants` with the list below on the first write.
   proves nothing, and the main bot reports its own result.
 - A runner's state file is the runner's: read it, never write it.
 - Every task-author change goes through the `task-review` skill before it is committed.
+- **A swarm's ghost thread stays alive.** The person reads it to follow the work, and it does not reach
+  subagents by itself. So every merge, decision, finding and handover gets one plain line there
+  (`plannotator inbox swarm say`) beside the direct message, from whoever made it, and each agent
+  keeps its status line (`swarm doing`) current. Put this in every brief.
+- **A second reader from another model.** A change that can cost the account (a death, the Iron Man
+  status, a stop for good) and a route decision also go to Codex, without your own view or the
+  other reviewers' findings; a code change still gets its `task-review`. Commands and briefs:
+  `docs/codex.md` §Claude as coordinator and §Coordinator follow-up. Check each claim in the server
+  source, send the confirmed ones to the author, then finish the thread.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
@@ -651,4 +660,6 @@ report, and they are reviewed and committed with the task.
    `conductor/runs/<worker>/loaded.json` is only the worker's latest load, which may be a branch
    test). Uncommitted `learnings/`/`wiki/` or roadmap edits from a dead curator or retrospective:
    review and commit or revert them.
-7. Continue the loop.
+7. In a swarm (`coordinator.swarm` in the state): join its thread again under your name, read the latest
+   ghost messages and post there where the work stands.
+8. Continue the loop.

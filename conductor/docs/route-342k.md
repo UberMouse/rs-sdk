@@ -110,15 +110,27 @@ The Magic Guild store in Yanille is the only shop of the route that sells them: 
 |---|---|---|---|---|---|---|
 | `guild-runes-teleport` (2) | 50 | - | 1 Law | 35 Law | the quest legs' teleports, 23 casts | walks instead; `yew-kit` tops Law up |
 | `yew-kit` (4) | 100 | one a Yew longbow still to make (231 at most) and 200 of part 6's | the Adamant axe alone | 431 Nature, 91 Law | alching the bows; the rest for part 6 | Law and part 6's Natures: `guild-runes`. Bows without a Nature are not alched: `knight-coins` earns the coins |
-| `guild-runes` (6) | 150 | one a cast to Magic and Smithing 99 (749 for c6fresh1) | 130 Law and 100 Fire | 549 Nature, 51 Law | superheating and alching; the walks to Trollheim and Herblore's trips (110; 76 and 81 cast in two runs with the Ardougne trips for Vials, 3 Law each, 68 to 83 in three without) | Nature: the loop stops at what there is, and `guild-natures` buys the rest. Law: under 130 the leg is put off and visited again; Herblore starts with 3 |
+| `guild-runes` (6) | 150 | one a cast to Magic and Smithing 99 (749 for c6fresh1) | 130 Law and 100 Fire | 549 Nature, 51 Law | superheating and alching; the walks to Trollheim and Herblore's trips (110; 76 and 81 cast in two runs with the Ardougne trips for Vials, 3 Law each, 68 to 83 in three without) | Nature: short of one a bar, no platebody is alched; the loop stops at what there is, and part 9 makes the rest. Law: under 130 the leg is put off and visited again; Herblore starts with 3 |
 | `slayer-supplies` (8) | 120 | - | 60 Law | 52 Law | Slayer's teleports (80), and 40 of Runecraft's | under 60 the leg is put off and visited again, and `slayer-99` waits for it; Runecraft's share: `rc-runes` |
 | `herblore-laws`, before `herblore-99` (9) | 1 a 6,500 Herblore XP still to steal, and 6 | - | all of them | not needed | what is left of Herblore | nothing later: put off and visited again |
 | `rc-runes` (9) | 40 | - | 31 Law | 12 Law | the way to the Law altar; the loop's 24 trips there make the rest | nothing later: put off and visited again |
-| `guild-natures` (9) | - | what part 6 lacked | 1 Nature | not needed | `magic-smithing-rest` | the last visit: what it lacks takes a rerun |
+| `guild-natures` (9) | - | one an iron bar still missing | none | not needed | `magic-smithing-rest` | `smithing-furnace` smelts the bars left at East Ardougne (`furnace-platebodies`, 28 ticks a bar) |
 
 Plague City (part 4, after `silver-bar`) casts none itself; from its scroll on, every walk to Ardougne may cast, for 2 Law and 2 Water where Camelot takes 1 Law. Without Laws those walks are on foot, and Herblore under 3 Laws buys empty Vials at Jatix's again.
 
-So a short shelf of Natures costs nothing before part 9, and only an empty one there holds the route up. Laws matter twice: 130 before Herblore and 60 before Slayer. To wait for either is 300 ticks a rune, so the route plays its other legs first (`--go-on`).
+So a short shelf of Natures costs nothing before part 9, and an empty one there costs the furnace's ticks, never a stop: 6,700 more than with a full shelf for 387 bars.
+
+| Run (one each, nobody else there) | Server and clock | Ticks |
+|---|---|---|
+| full shelf: `magic-smithing-99` with 751 Natures | c6fresh2, local, 2026-12-23 | 6,332 |
+| bare shelf: the same save with 199 Natures, `magic-smithing-99` (2,206) then `furnace-platebodies` (10,802) to Smithing 99 | conductor4w1, local instance 1, 400 ms ticks on a virtual clock | 13,008 |
+| no Nature at all: `furnace-platebodies` from the same save, Smithing 87 to 99 | the same | 16,570 |
+
+[v 2026-12-23 c6fresh2 and conductor4w1 local] The walks and the Guild visit of part 9 come on top.
+
+The Tourist Trap stays out: two of its reward picks give 232,500 Smithing XP [src `quest_desertrescue/scripts/irena.rs2:81-96`], little against those 6,700 ticks once the quest is played, and only with a bare shelf.
+
+The shelf is waited for logged out only when one wait of 15 minutes (7 Natures) brings all that is missing. Magic needs none: Runecraft's teleports end it. Laws matter twice: 130 before Herblore and 60 before Slayer. To wait for either is 300 ticks a rune, so the route plays its other legs first (`--go-on`).
 
 ## 0. Verdict first
 

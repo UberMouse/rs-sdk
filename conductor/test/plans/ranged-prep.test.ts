@@ -42,7 +42,19 @@ describe('ranged-prep', () => {
     });
 
     test('with a bow and almost no arrows it buys more at Lowe, not the starter pair', () => {
-        expect(names(view({ Shortbow: 1, 'Iron arrow': 10 }))).toEqual(['more-arrows']);
+        expect(names(view({ Shortbow: 1, 'Iron arrow': 10, Coins: 600 }))).toEqual(['more-arrows']);
+    });
+
+    // A death leaves the bow and takes the arrows and the coins: Lowe refuses a purse of none, twice, and the plan ends.
+    test('with a bow, few arrows and no coins it fetches the banked ones first', () => {
+        const banked = { Coins: 9_000 };
+        expect(names(view({ Shortbow: 1 }, 1, 10, false, banked))).toEqual(['coins']);
+        expect(names(view({ Shortbow: 1, Coins: 20 }, 1, 10, false, banked))).toEqual(['coins']);
+        expect(names(view({ Shortbow: 1, Coins: 9_000 }))).toEqual(['more-arrows']);
+        // the last coins there are buy what they can
+        expect(names(view({ Shortbow: 1, Coins: 200 }))).toEqual(['more-arrows']);
+        expect(names(view({ Shortbow: 1 }))).toEqual([]);
+        expect(plan.phases.find(p => p.name === 'coins')!.params).toMatchObject({ withdraw: [{ upTo: true }] });
     });
 
     test('with no bow it buys the starter pair when it has the coins, else fetches coins', () => {
