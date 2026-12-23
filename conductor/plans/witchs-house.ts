@@ -32,6 +32,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     search,
     stage,
@@ -147,7 +148,7 @@ export default questSteps(ID, {
         read: ran('read').some,
         magnet: 'Magnet',
         gate: ran('gate-out').some,
-        mouse: ran('magnet').some,
+        mouse: did('magnet').some,
         'shed-key': hasShedKey,
         ...Object.fromEntries([1, 2, 3, 4].map(i => [`form${i}`, ran(`form${i}`).some])),
         ball: coming,
@@ -177,7 +178,7 @@ export default questSteps(ID, {
                 'Wydin',
                 { x: 3014, z: 3204 },
                 one('Cheese'),
-                ['!Cheese', ran('cheese').none, ran('magnet').none, ran('buy-cheese').none, inv('Coins').ge(4)],
+                ['!Cheese', ran('cheese').none, did('magnet').none, ran('buy-cheese').none, inv('Coins').ge(4)],
                 { obtains: ['Cheese'] },
             ),
         ),
@@ -210,7 +211,7 @@ export default questSteps(ID, {
         op('fountain', 'Fountain', 'Check', [2910, 3471], [needKey, posX.ge(2909), posX.le(2913), posZ.ge(3468)], {
             on: [2909, 3470],
         }),
-        item('read', 'Diary', 'Read', [ran('magnet').some, 'Diary', ran('read').none]),
+        item('read', 'Diary', 'Read', [did('magnet').some, 'Diary', ran('read').none]),
         // --- the basement: gloves, gate, cupboard, magnet, back up ---
         stage(
             underground,
@@ -226,7 +227,7 @@ export default questSteps(ID, {
             give('magnet', 'Mouse', 'Magnet', undefined, mouseNear, { retry: 3 }),
             use('cheese', 'Cheese', 'Mouse hole', [2903, 3467], ['Cheese', not(mouseNear)], { skip: 4 }),
         ),
-        down('down', [2906, 3475], [surface, floor(0), '!Magnet', 'Diary', ran('magnet').none, ran('down').none], {
+        down('down', [2906, 3475], [surface, floor(0), '!Magnet', 'Diary', did('magnet').none, ran('down').none], {
             on: [2907, 3476],
         }),
         stage(

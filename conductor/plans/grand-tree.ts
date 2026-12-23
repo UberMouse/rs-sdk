@@ -33,6 +33,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     readJournal,
     saidLine,
@@ -279,7 +280,7 @@ export default questSteps(ID, {
         // The ship fares and Femi's fee, from the bank (an Iron Man keeps its coins there between jobs).
         // The King hands over 4 odd twigs: the pack must have room, so a fresh start banks everything but the coins.
         bank('start-bank', BANK, { keep: ['Coins'], take: [{ item: 'Coins', count: 3000, upTo: true }] }, [
-            ran('start-bank').none,
+            did('start-bank').none,
             fresh,
             not(onKaramja),
         ]),

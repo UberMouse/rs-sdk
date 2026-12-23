@@ -38,6 +38,7 @@ const view = ({
         },
         inv: (item: ItemSpec) => inv.filter(h => pattern(item).test(h)).length,
         runs: () => 0,
+        timesDone: () => 0,
         quest: () => 'started',
         x,
         z,
@@ -50,9 +51,13 @@ const view = ({
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
 const KIT = ['Knife', 'Shark', 'Shark'];
 
-/** After `runs` stock runs with `food` sharks in the pack. */
-const stockedWith = (food: number, runs = 1) =>
-    ({ ...view({ inv: ['Knife', ...Array<string>(food).fill('Shark')] }), runs: () => runs }) as PlanView;
+/** After `runs` stock runs, `done` of them done, with `food` sharks in the pack. */
+const stockedWith = (food: number, runs = 1, done = runs) =>
+    ({
+        ...view({ inv: ['Knife', ...Array<string>(food).fill('Shark')] }),
+        runs: () => runs,
+        timesDone: () => done,
+    }) as PlanView;
 
 describe('lost-city boat leg', () => {
     test('with the axe in the pack the gear is banked first, not dropped', () => {
@@ -87,6 +92,11 @@ describe('lost-city boat leg', () => {
         expect(phase(lostCity, 'stock').when!(stockedWith(15))).toBe(false);
         expect(phase(lostCity, 'stock').when!(stockedWith(15, 0))).toBe(true);
         for (const runs of [1, 2]) expect(phase(lostCity, 'board').when!(stockedWith(14, runs))).toBe(false);
+    });
+
+    test('a stock run that failed is no stocking: it does not sail on 15 fish, it banks again', () => {
+        expect(phase(lostCity, 'board').when!(stockedWith(15, 1, 0))).toBe(false);
+        expect(phase(lostCity, 'stock').when!(stockedWith(15, 1, 0))).toBe(true);
     });
 
     test('before Shamus has spoken none of the three applies', () => {

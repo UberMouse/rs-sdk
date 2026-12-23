@@ -43,6 +43,10 @@ const view = (tab: 'none' | 'started', phaseNames: ReadonlySet<string>): PlanVie
             if (!phaseNames.has(name)) throw new Error(`no phase "${name}"`);
             return 0;
         },
+        timesDone: (name: string) => {
+            if (!phaseNames.has(name)) throw new Error(`no phase "${name}"`);
+            return 0;
+        },
         last: null,
         coins: 0,
     }) as unknown as PlanView;

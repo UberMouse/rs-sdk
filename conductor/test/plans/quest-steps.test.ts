@@ -87,6 +87,7 @@ import {
     talk,
     posX,
     posZ,
+    did,
     ran,
 } from '../../plans/lib/quest-steps';
 import * as lib from '../../plans/lib/view';
@@ -592,6 +593,10 @@ describe('each step kind compiles to its builder call', () => {
             mock({ inv: { 'Rune axe': 1, Bones: 1 } }),
         ];
         expect([c(a), c(b), c(d)]).toEqual([true, true, false]);
+    });
+    test('did counts the runs that ended done, ran the failed ones too', () => {
+        const v = { ...mock({}), runs: () => 3, timesDone: () => 1 } as unknown as PlanView;
+        expect([ran('x').ge(3)(v), did('x').is(1)(v), did('x').ge(2)(v)]).toEqual([true, true, false]);
     });
     test('ran counts the finished runs of a phase', () => {
         expect([ran('x').none(runsOf(0)), ran('x').some(runsOf(2)), ran('x').lt(8)(runsOf(7))]).toEqual([

@@ -28,6 +28,7 @@ const view = (o: Opts): PlanView => {
         held: count,
         inv: count,
         runs: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
+        timesDone: () => 0,
         last: null,
         lastFailed: () => false,
         x: o.x,

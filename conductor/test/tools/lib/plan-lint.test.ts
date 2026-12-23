@@ -3,7 +3,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { definePlan, phase, type PlanDef } from '../../../lib/plan';
-import { lintPlan, lintSource } from '../../../tools/lib/plan-lint';
+import { foughtAgainProblems, lintPlan, lintSource } from '../../../tools/lib/plan-lint';
+import combat from '../../../tasks/combat';
 import waitTask from '../../../tasks/wait';
 
 /** A plan of `wait` phases with these names; the lint reads the source text separately. */
@@ -25,6 +26,15 @@ const tries = (opts: object, defaults?: PlanDef['defaults']) =>
         '',
     );
 
+/** A plan of the one phase `a` with these options, and of a fight. */
+const waiting = (opts: object) =>
+    definePlan({ name: 'lint-test', phases: [phase(waitTask, { ticks: 1 }, { name: 'a', ...opts })] });
+const fought = (opts: object) =>
+    definePlan({
+        name: 'lint-test',
+        phases: [phase(combat, { target: 'Goblin', area: { x: 1, z: 1, radius: 5 } }, { name: 'a', ...opts })],
+    });
+
 describe('lintPlan', () => {
     test("the client's combat flag read off the player is refused; an NPC's inCombat is not", () => {
         for (const read of ['v.state.player?.combat.inCombat', 'v.state.player?.combat?.inCombat'])
@@ -43,6 +53,40 @@ describe('lintPlan', () => {
                 phase(wait, { ticks: 1 }, { when: v => v.inv(/^(bronze|rune) axe$/i) > 0 && v.inv(/pickaxe$/i) > 0 }),
             ] });`;
         expect(lintPlan(plan('a', 'b', 'wait'), src)).toEqual([]);
+    });
+
+    test('asking whether a phase was tried is refused where a failure is tried again: that asks if it was done', () => {
+        const again = waiting({ onFail: 'retry', maxFails: 3 });
+        const asked = [
+            "v.runs('a') > 0",
+            "v.runs('a') === 0",
+            "v.runs('a') < 1",
+            "ran('a').some",
+            "ran('a').none",
+            "ran(v, 'a')",
+        ];
+        for (const ask of asked) {
+            expect(lintPlan(again, `const p = v => ${ask};`)).toEqual([
+                `line 1: ${ask} counts failed runs of "a", which is tried again after one: ask \`did\` or \`v.timesDone\` (tried at all is meant: TRIED_IS_MEANT in tools/lib/plan-lint.ts)`,
+            ]);
+            // skipped after a failure, or the end of the plan: tried is as good as done
+            for (const opts of [{ onFail: 'continue', maxFails: 3 }, {}])
+                expect(lintPlan(waiting(opts), `const p = v => ${ask};`)).toEqual([]);
+        }
+        for (const fine of ["v.runs('a') < 2", "ran('a').lt(3)", "did('a').some", "v.timesDone('a') > 0"])
+            expect(lintPlan(again, `const p = v => ${fine};`)).toEqual([]);
+        expect(lintPlan(again, "const p = v => v.timesDone('b') > 0;")).toHaveLength(1);
+    });
+
+    test("a fight on plain 'retry' has its reason, and no reason outlives its fight", () => {
+        const again = fought({ onFail: 'retry', maxFails: 3 });
+        expect(foughtAgainProblems(again)).toEqual([expect.stringContaining('no reason in FOUGHT_AGAIN')]);
+        expect(foughtAgainProblems(again, { a: 'looks at food' })).toEqual([]);
+        expect(foughtAgainProblems(again, { '*': 'looks at food' })).toEqual([]);
+        for (const opts of [{ onFail: 'fail' }, { onFail: 'continue' }, { onFail: () => 'retry' }, {}]) {
+            expect(foughtAgainProblems(fought(opts))).toEqual([]);
+            expect(foughtAgainProblems(fought(opts), { a: 'old' })).toHaveLength(1);
+        }
     });
 
     test('maxFails without onFail is a problem: the first failure would end the plan', () => {

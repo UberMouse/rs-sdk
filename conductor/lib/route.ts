@@ -376,6 +376,7 @@ const VIEW_KEYS = Object.keys({
     questDone: 1,
     hp: 1,
     runs: 1,
+    timesDone: 1,
     count: 1,
     tally: 1,
     last: 1,

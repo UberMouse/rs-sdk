@@ -8,7 +8,16 @@ import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { definePlan, isPlan, phase as phaseOf, type PlanDef, type PlanView } from '../lib/plan';
-import { lintPlan, lintSource, ONE_TRY, TRIES_DECIDED, TRIES_OFF_ROUTE, unsaidFights } from '../tools/lib/plan-lint';
+import {
+    FOUGHT_AGAIN,
+    lintPlan,
+    lintSource,
+    ONE_TRY,
+    TRIED_IS_MEANT,
+    TRIES_DECIDED,
+    TRIES_OFF_ROUTE,
+    unsaidFights,
+} from '../tools/lib/plan-lint';
 import { fight, questSteps, task } from '../plans/lib/quest-steps';
 import combat from '../tasks/combat';
 import { planWarnings } from '../lib/plan-warnings';
@@ -47,9 +56,10 @@ test('every promoted plan passes the plan lint', async () => {
     expect(problems).toEqual([]);
 });
 
-test('every plan with a reason for one try is a promoted plan', async () => {
+test('every plan in the lists of reasons is a promoted plan', async () => {
     const names = new Set((await promotedPlans()).map(p => p.def.name));
-    expect(Object.keys(ONE_TRY).filter(n => !names.has(n))).toEqual([]);
+    for (const list of [ONE_TRY, FOUGHT_AGAIN, TRIED_IS_MEANT])
+        expect(Object.keys(list).filter(n => !names.has(n))).toEqual([]);
 });
 
 /** The name of every plan a route plays, preps included. */

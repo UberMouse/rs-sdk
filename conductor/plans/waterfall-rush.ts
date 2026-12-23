@@ -27,6 +27,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     raw,
     readJournal,
@@ -102,7 +103,7 @@ const kitCost = (v: PlanView) =>
     (v.inv('Rope') > 0 ? 0 : 15) +
     supplyCost(
         v,
-        RUNES.filter(r => r !== 'Air rune' || v.runs('again-bank') > 0).map(r => ({ item: r, count: 6 })),
+        RUNES.filter(r => r !== 'Air rune' || v.timesDone('again-bank') > 0).map(r => ({ item: r, count: 6 })),
         BETTY,
     );
 /** At the counter with the rope the coins come from Port Sarim's Man (`runeCoins`), not from Lumbridge again. */
@@ -119,11 +120,11 @@ const pillarFull = (v: PlanView, rune: string, i: number) => v.count(`${rune} on
 const anyRune = any(...RUNES.map(held));
 /** Hudon was spoken to (the raft's own dialog, or his), which the bookcase asks for. */
 const hudon = any(saidPage(/maybe i could help|i'm fine alone/i), written(ID, /I found Hudon a short raft ride/));
-const banked: Cond = v => v.runs('start-bank') > 0;
+const banked: Cond = v => v.timesDone('start-bank') > 0;
 /** The book's reading is a stage, and Golrie's crate gives nothing before it. */
 const readBook = any(
     just('read-book'),
-    v => v.runs('read-book') > 0,
+    v => v.timesDone('read-book') > 0,
     written(ID, /I found a book in the tourist office/),
 );
 
@@ -281,7 +282,7 @@ export default questSteps(ID, {
                     keep: [...RUNES, 'Coins', 'Rope', ...TUTORIAL_FOOD, AMULET, URN, PEBBLE, BOOK, KEY],
                     take: [upTo('Coins', 70), upTo('Rope', 1), ...RUNES.map(r => upTo(r, 6))],
                 },
-                ran('again-bank').none,
+                did('again-bank').none,
                 { optionalItems: ['Coins', 'Rope', ...RUNES] },
             ),
             talk('again-rope', who('Ned', [3100, 3258, 3, 0]), '!Rope', { ch: ['some rope', 'sell me some rope'] }),

@@ -39,7 +39,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     raw,
     saidLine,
     stage,
@@ -122,7 +122,7 @@ const armed = all(
 );
 
 /** The bank has been looked in for the sword the Titan falls to, and it was not there. */
-const swordLost = all(toKing, napkin.some, excTotal.none, ran('gear').some);
+const swordLost = all(toKing, napkin.some, excTotal.none, did('gear').some);
 /** Short of the next fare, or of the sword's price and the fares after it. */
 const short = all(any(toCrone, toKing, toPercival, percivalSent), any(coins.lt(30), all(swordLost, coins.lt(620))));
 
