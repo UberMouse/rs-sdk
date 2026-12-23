@@ -1,14 +1,20 @@
-// Magic 66 via Wind Blast on the Edgeville Dungeon giants: Varrock East bank (coins, food), Zaff (Staff of air + Staff
-// of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
-// Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
-// The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+// Magic 66 on the Edgeville Dungeon giants with whatever runes can be had: Varrock East bank (coins, food), Zaff (the
+// staves, if any are on the shelf), Aubury, walk to Edgeville and down. Wind Strike to 13, then the strongest spell the
+// pack has runes for: Wind Blast (Death, from 41), Fire Bolt (Chaos, from 35), else Fire Strike (Mind). No rune is
+// required: other players empty the shelves. Mind comes back in 10 ticks, so it can always finish; the plan waits at
+// Aubury's counter for it, and after AWAIT_LIMIT waits gives up (dead end `runes-short`), for a later leg to finish.
 import { DEATH_TROUT, fishHealing, leastFood } from '@conductor/lib/food';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
+import { findSkill } from '@conductor/lib/util';
+import { xpForLevel } from '@conductor/lib/xp';
+import interact from '@conductor/tasks/interact';
+import shop from '@conductor/tasks/shop';
+import wait from '@conductor/tasks/wait';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { COMBAT_SPELLS } from '@conductor/lib/spells';
-import { bankAt, buy, F, flee, itemOp, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
+import { bankAt, F, flee, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import { TROUT } from '@conductor/plans/lib/named';
@@ -22,43 +28,181 @@ const MIN_FOOD = 4;
 const PACK_FOOD = 16;
 // A combat phase ends at this much food, so some is left for the walk out.
 const LEAVE_FOOD = 1;
-// A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
-// to cast usually ends the plan at once. This only bounds part fills spread over turns (enough to cast, short later).
-const RUNE_FAILS = 10;
+// A shop visit that fails (a dear shelf) hands the turn on; only the give-up ends the plan.
+const BUY_FAILS = 1000;
 // The combat task fails after CASTS_PER_TARGET_LIMIT casts at one target, which splashes on a level-28 giant reach at
 // low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
 const COMBAT_FAILS = 5;
-const MIN_DEATH = 5;
-// 41 to 66 has used at most 103 Death runes (logged runs).
-const DEATH = 120;
-const BLAST_LEVEL = COMBAT_SPELLS['Wind Blast'].level;
-const MIN_MIND = 5;
-// 1 to 41 took 93 casts in the one measured run.
-const MIND = 150;
-// A full-stock shop asks about 9,400: two staves 3,000, 150 Mind runes 715, 120 Death runes 5,700. The rest covers a
-// stock other players have run down. They are drawn once (bank-east runs once), so a badly run-down shop can end the
-// plan short of 66.
-export const MAGIC_COINS = 12_000;
-const foodN = (v: PlanView) => v.inv(leastFood(7));
+/**
+ * Coins for the leg. `MAGIC_COINS` covers the dearest way, the rare runes gone and every shelf at six times its base:
+ * one staff 1,500, 231 Mind runes at 18, 453 Air runes at 24. `MAGIC_COINS_FULL` is a full shelf with both staves and
+ * Death runes (measured 7,900 on
+ * a fresh shelf, 10,700 and 11,600 after a few runs' buying). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
+ */
+export const MAGIC_COINS = 17_000;
+export const MAGIC_COINS_FULL = 12_000;
+/** Under this, no rare rune: Mind and its elements first. Above it, one rare rune for each so many coins over. */
+const MIND_RESERVE = 6_000;
+const PER_DEATH = 60;
+const PER_CHAOS = 30;
+/** The coins a second staff, then a first, are bought from. */
+const BOTH_STAVES_COINS = 10_000;
+const STAFF_COINS = 4_000;
+/** A wait at the counter, and how many the plan takes before it gives up: about 3,000 ticks with the shop visits. */
+export const AWAIT_TICKS = 50;
+export const AWAIT_LIMIT = 55;
+/** Under this nothing is worth a visit. */
+const MIN_COINS = 20;
+/** Some 45 Fire Strikes: under this the bot stays at the counter rather than walk the 230 ticks to the giants and back. */
+const TRIP_XP = 20_000;
+const AUBURY = { x: 3253, z: 3402 };
+/**
+ * The most a rare rune is bought at: at a shelf others emptied it costs six times its base (Death 180, Chaos 90), for
+ * less XP a coin than Mind and its Fire Strike. Mind has no cap: it is the way that can always finish.
+ */
+const DEATH_CAP = 100;
+const CHAOS_CAP = 50;
+
+const FIRE_XP = xpForLevel(13);
+const BOLT_XP = xpForLevel(35);
+const BLAST_XP = xpForLevel(41);
 const GOAL = 66;
+const GOAL_XP = xpForLevel(GOAL);
+/** XP a cast on these giants, 25x, damage and all; a little under what was measured (Wind Blast 911). */
+const PER_CAST = { wind: 175, fire: 440, bolt: 800, blast: 890 };
+/** Wind Strikes a level-1 start makes before Fire Strike, and some to spare. */
+const STRIKE_SPARE = 10;
+
+const foodN = (v: PlanView) => v.inv(leastFood(7));
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
 /** Salmon or the next better fish; Trout only for what those leave short, and never the ones Death Plateau takes. */
 const fish = [
     { fill: leastFood(9), count: PACK_FOOD },
     { fill: leastFood(7), count: PACK_FOOD, leave: [{ item: TROUT, count: DEATH_TROUT }] },
 ];
-const hasStaff = (v: PlanView) => v.inv('Staff of air') > 0 || wears(v, /^staff of air$/i);
 const below = (v: PlanView) => pz(v) > 9000;
 const farFromEast = (v: PlanView) => !nearSpot(v, eastBank, 25);
-const striking = (v: PlanView) => v.level('Magic') < BLAST_LEVEL;
-const hasRunes = (v: PlanView) => (striking(v) ? v.inv('Mind rune') >= MIN_MIND : v.inv('Death rune') >= MIN_DEATH);
-const ready = (v: PlanView) => hasStaff(v) && hasRunes(v);
+
+type Staff = 'Staff of air' | 'Staff of fire';
+type Spell = 'Wind Strike' | 'Fire Strike' | 'Wind Bolt' | 'Fire Bolt' | 'Wind Blast';
+const STAVES: Staff[] = ['Staff of fire', 'Staff of air'];
+/** Strongest first. The last needs a Mind rune and air (or a Staff of air) alone, should the fire shelf be empty too. */
+const SPELLS: Spell[] = ['Wind Blast', 'Fire Bolt', 'Wind Bolt', 'Fire Strike', 'Wind Strike'];
+const has = (v: PlanView, staff: Staff) => v.inv(staff) > 0 || wears(v, new RegExp(`^${staff}$`, 'i'));
+const xp = (v: PlanView) => findSkill(v.state, 'Magic')?.experience ?? 0;
+const runesFor = (v: PlanView, spell: Spell, staff: Staff | undefined) =>
+    Object.entries(COMBAT_SPELLS[spell].runes).every(
+        ([rune, n]) => (staff !== undefined && STAFF_RUNES[staff] === rune) || v.inv(rune) >= n,
+    );
+/** The held staff to cast `spell` with: the first the pack's runes make it castable with, its own element first. */
+export function staffFor(v: PlanView, spell: Spell): Staff | undefined {
+    const order: Staff[] = spell.startsWith('Fire') ? STAVES : ['Staff of air', 'Staff of fire'];
+    const held = order.filter(s => has(v, s));
+    return held.find(s => runesFor(v, spell, s)) ?? held[0];
+}
+/** The strongest spell the level and the pack's runes allow, or none. */
+export function spellFor(v: PlanView): Spell | null {
+    const level = v.level('Magic');
+    return SPELLS.find(s => level >= COMBAT_SPELLS[s].level && runesFor(v, s, staffFor(v, s))) ?? null;
+}
+
+const spare = (v: PlanView, per: number) => Math.floor(Math.max(0, v.coins - MIND_RESERVE) / per);
+/** Rare runes still to buy, strongest first: each counts what the pack holds of the ones before it. */
+const deathShort = (v: PlanView) =>
+    Math.max(0, Math.ceil((GOAL_XP - Math.max(xp(v), BLAST_XP)) / PER_CAST.blast) - v.inv('Death rune'));
+const chaosShort = (v: PlanView) =>
+    Math.max(
+        0,
+        Math.ceil((GOAL_XP - Math.max(xp(v), BOLT_XP) - v.inv('Death rune') * PER_CAST.blast) / PER_CAST.bolt) -
+            v.inv('Chaos rune'),
+    );
+/** The Mind casts left to make with what else is held: up to where Death or Chaos takes over, or all of it. */
+function mindCasts(v: PlanView): number {
+    const [death, chaos] = [v.inv('Death rune'), v.inv('Chaos rune')];
+    const gate = death > 0 ? BLAST_XP : chaos > 0 ? BOLT_XP : GOAL_XP;
+    const rest = GOAL_XP - xp(v) - death * PER_CAST.blast - chaos * PER_CAST.bolt;
+    const casts = Math.max(0, Math.ceil(Math.max(gate - xp(v), rest) / PER_CAST.fire));
+    return casts + (xp(v) < FIRE_XP ? STRIKE_SPARE : 0);
+}
+const mindShort = (v: PlanView) => Math.max(0, mindCasts(v) - v.inv('Mind rune'));
+/** Air and fire runes the casts the pack holds rare runes for still need, with the staves held. */
+export function elementShort(v: PlanView): { air: number; fire: number } {
+    const strikes = Math.min(v.inv('Mind rune'), mindCasts(v));
+    const [air, fire] = [has(v, 'Staff of air'), has(v, 'Staff of fire')];
+    const blasts = xp(v) + strikes * PER_CAST.fire >= BLAST_XP ? v.inv('Death rune') : 0;
+    const bolts = v.inv('Chaos rune');
+    return {
+        air: Math.max(0, (fire || !air ? strikes * 2 + bolts * 3 : 0) + (air ? 0 : blasts * 3) - v.inv('Air rune')),
+        fire: Math.max(0, (fire ? 0 : strikes * 3 + bolts * 4) - v.inv('Fire rune')),
+    };
+}
+
+const atCounter = (v: PlanView) => nearSpot(v, AUBURY, 8);
+const spent = (v: PlanView) => v.runs('await') >= AWAIT_LIMIT;
+/** The rare runes held finish the job. */
+const covered = (v: PlanView) => mindShort(v) === 0;
+/** Nothing left to ask Aubury for. */
+const stocked = (v: PlanView) => covered(v) && elementShort(v).air === 0 && elementShort(v).fire === 0;
+/**
+ * The XP the casts the pack can pay for are good for, elements and staffs counted: each rare rune as far as its air
+ * goes, then Fire Strikes, then Wind Strikes with what air and Mind are left.
+ */
+function heldXp(v: PlanView): number {
+    let air = has(v, 'Staff of air') ? Infinity : v.inv('Air rune');
+    const fire = has(v, 'Staff of fire') ? Infinity : v.inv('Fire rune');
+    const take = (runes: number, perAir: number) => {
+        const n = Math.min(runes, Math.floor(air / perAir));
+        air -= n * perAir;
+        return n;
+    };
+    const blasts = take(v.inv('Death rune'), 3);
+    const bolts = take(v.inv('Chaos rune'), 2);
+    const fires = take(Math.min(v.inv('Mind rune'), Math.floor(fire / 3)), has(v, 'Staff of air') ? 1 : 2);
+    const winds = take(v.inv('Mind rune') - fires, 1);
+    return blasts * PER_CAST.blast + bolts * PER_CAST.bolt + fires * PER_CAST.fire + winds * PER_CAST.wind;
+}
+/** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
+const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
+/** A shopping round begins with the plan, each wait at the counter and each trip to the giants. */
+const round = (v: PlanView) => v.runs('await') + v.runs('to-giants');
+/** Time for the shop: nothing to cast, the first trip, or at the counter and still short. */
+const shopping = (v: PlanView) =>
+    !trained(v) &&
+    !below(v) &&
+    v.runs('bank-east') > 0 &&
+    (v.runs('to-giants') === 0 || spellFor(v) === null || (atCounter(v) && !stocked(v)));
+/** At the counter for the shelf to refill: nothing to cast, or back for more and still short. */
+const waiting = (v: PlanView) => shopping(v) && !spent(v) && v.coins >= MIN_COINS && !worthATrip(v);
+/** Too few runes to be worth the walk and no more waiting: the dead end. */
+const stranded = (v: PlanView) =>
+    !trained(v) && !below(v) && v.runs('bank-east') > 0 && (spent(v) || v.coins < MIN_COINS) && !worthATrip(v);
+
+/** One line of Aubury's shelf, once a round, taking what there is. */
+const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: number) => {
+    const asked = (v: PlanView) => `${name}@${round(v)}`;
+    return phase(
+        shop,
+        (v: PlanView) => ({
+            npc: 'Aubury',
+            at: AUBURY,
+            buy: [{ item, count: Math.max(1, short(v)), minCount: 0, ...(cap && { maxUnitPrice: cap }) }],
+        }),
+        {
+            name,
+            when: v =>
+                shopping(v) && short(v) > 0 && v.coins > 0 && v.count(asked(v)) === 0 && v.count(`${name}:dear`) === 0,
+            // The shop buys one before it knows the price: a shelf over the cap is not asked again, as a rare rune
+            // comes back too slowly for its price to fall in this run.
+            counts: ({ reason }, v) => [asked(v), ...(reason.includes('(price)') ? [`${name}:dear`] : [])],
+            ...F(BUY_FAILS),
+        },
+    );
+};
 /** 2 in 128 a giant: kept for the Runecraft loop, which then skips the Guards (plans/body-talisman.ts). */
 const LOOT = ['Body talisman'];
 const fighting = {
     target: 'Hill giant',
     skill: 'Magic',
-    weapon: 'Staff of air',
     food: fishHealing(7),
     eatBelow: 0.5,
     buryBones: true,
@@ -74,97 +218,142 @@ const protect = (v: PlanView) =>
     v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
         ? { prayers: [PROTECT], flick: PROTECT }
         : ({} as const);
-const canCast = (v: PlanView) =>
-    !trained(v) && ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
+const canCast = (v: PlanView) => !trained(v) && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
+/** The staff the next spell is cast with lies in the pack: wielded before the fight. */
+const wantsStaff = (v: PlanView) => {
+    const spell = spellFor(v);
+    const staff = spell && staffFor(v, spell);
+    return !!staff && !wears(v, new RegExp(`^${staff}$`, 'i')) && v.free >= 1;
+};
+const RUNES = ['Death rune', 'Chaos rune', 'Mind rune', 'Air rune', 'Fire rune'];
+const KEEP = ['Coins', ...RUNES, ...STAVES, ...TELEPORT_KIT];
+
+/** One phase a spell: it ends when the runes or the level make another one the best. */
+const casting = (name: string, spell: Spell) =>
+    phase(
+        combat,
+        (v: PlanView) => {
+            const staff = staffFor(v, spell);
+            return { ...fighting, ...protect(v), spell, ...(staff && { weapon: staff }) };
+        },
+        {
+            name,
+            when: v => spellFor(v) === spell && canCast(v),
+            until: v => trained(v) || lowFood(v) || spellFor(v) !== spell,
+            onFail: 'retry',
+            maxFails: COMBAT_FAILS,
+        },
+    );
 
 export default definePlan({
     name: 'magic-blast-giants',
     description:
-        'Magic 66 from 1: Wind Strike, then Wind Blast from 41, with a Staff of air on the Edgeville Dungeon giants; buys staves and runes in Varrock',
+        'Magic 66 from 1 on the Edgeville Dungeon giants with the runes the shops have: Wind Strike, then Fire Strike, Fire Bolt or Wind Blast by the runes held. Ends short (dead end runes-short) when none can be had',
     // The combat task refuses the level-28 giants below combat 23.
     requires: combatAtLeast(23),
     bankNeeds: [
-        { item: 'Coins', count: MAGIC_COINS },
+        { item: 'Coins', count: MAGIC_COINS, optional: true },
         { item: leastFood(7), count: MIN_FOOD },
     ],
-    // With the staff held part of the coins is spent: a restart buys what it can with the rest.
-    needsUnless: hasStaff,
+    // With a staff or runes held part of the coins is spent: a restart goes on with the rest.
+    needsUnless: v => STAVES.some(s => has(v, s)) || v.inv('Mind rune') + v.inv('Death rune') > 0,
     // Not met among the giants: a run that ended there would leave the bot standing in the fight.
     until: v => trained(v) && !below(v),
+    deadEnds: { 'runes-short': stranded },
+    // A round of waiting is a few phases that may change nothing.
+    maxIdlePhases: 12,
+    progress: v =>
+        [Math.floor(xp(v) / 1000), ...RUNES.map(r => v.inv(r)), v.runs('await'), foodN(v), below(v)].join('|'),
     phases: [
         // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
-        itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1),
-        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Strike' as const }), {
-            name: 'strike',
-            when: v => striking(v) && canCast(v),
-            until: v => !striking(v) || lowFood(v),
-            onFail: 'retry',
-            maxFails: COMBAT_FAILS,
-        }),
-        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Blast' as const }), {
-            name: 'cast',
-            when: v => !striking(v) && canCast(v),
-            until: v => trained(v) || lowFood(v),
-            onFail: 'retry',
-            maxFails: COMBAT_FAILS,
-        }),
+        phase(
+            interact,
+            (v: PlanView) => ({
+                target: 'item' as const,
+                name: `^${staffFor(v, spellFor(v)!)!}$`,
+                option: '^wield',
+            }),
+            { name: 'wield-staff', when: v => !below(v) && wantsStaff(v) },
+        ),
+        casting('strike', 'Wind Strike'),
+        casting('fire-strike', 'Fire Strike'),
+        casting('wind-bolt', 'Wind Bolt'),
+        casting('bolt', 'Fire Bolt'),
+        casting('cast', 'Wind Blast'),
         // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
         // on, get out before a bank or shop phase is chosen among them. Retried: skipped, one of those would be.
         flee(
             'leave-giants',
             { x: edgeBank.x, z: edgeBank.z, level: 0 },
-            v => below(v) && (trained(v) || foodN(v) < MIN_FOOD || !ready(v)),
+            v => below(v) && (trained(v) || foodN(v) < MIN_FOOD || spellFor(v) === null),
             { onFail: 'retry', maxFails: 3 },
         ),
         bankAt(
             'restock',
             edgeBank,
-            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', ...TELEPORT_KIT], take: fish },
-            v => ready(v) && (foodN(v) < MIN_FOOD || (v.inv('Staff of air') > 0 && v.free < 1)),
+            { keep: KEEP, take: fish },
+            v => !below(v) && spellFor(v) !== null && !shopping(v) && (foodN(v) < MIN_FOOD || v.free < 1),
         ),
-        buy(
-            'zaff',
-            'Zaff',
-            { x: 3203, z: 3433 },
-            one('Staff of air', 'Staff of fire'),
-            v => v.runs('bank-east') > 0 && !hasStaff(v),
+        phase(
+            shop,
+            // The fire staff first: with Mind alone it saves the most. The air staff saves more with Death runes there.
+            (v: PlanView) => ({
+                npc: 'Zaff',
+                at: { x: 3203, z: 3433 },
+                buy: STAVES.slice(0, v.coins >= BOTH_STAVES_COINS ? 2 : 1).map(item => ({
+                    item,
+                    count: 1,
+                    minCount: 0,
+                })),
+            }),
+            {
+                name: 'zaff',
+                when: v =>
+                    shopping(v) && v.runs('zaff') === 0 && v.coins >= STAFF_COINS && !STAVES.some(s => has(v, s)),
+                ...F(2),
+            },
         ),
-        buy(
-            'aubury-mind',
-            'Aubury',
-            { x: 3253, z: 3402 },
-            [{ item: 'Mind rune', count: MIND }],
-            v => v.runs('bank-east') > 0 && striking(v) && v.inv('Mind rune') < MIN_MIND,
-            F(RUNE_FAILS),
-        ),
-        // Below 41 bought ahead, once, while still in Varrock: that saves a second trip from the dungeon. A shop that
-        // fills only part of the order fails the task, not the plan: the cast goes on with what arrived, and with no
-        // runes or coins left no other phase applies, so the plan ends naming this failure.
-        buy(
-            'aubury-death',
-            'Aubury',
-            { x: 3253, z: 3402 },
-            [{ item: 'Death rune', count: DEATH }],
+        rune('buy-death', 'Death rune', v => Math.min(deathShort(v), spare(v, PER_DEATH)), DEATH_CAP),
+        rune('buy-chaos', 'Chaos rune', v => Math.min(chaosShort(v), spare(v, PER_CHAOS)), CHAOS_CAP),
+        rune('buy-mind', 'Mind rune', mindShort),
+        rune('buy-air', 'Air rune', v => elementShort(v).air),
+        rune('buy-fire', 'Fire rune', v => elementShort(v).fire),
+        phase(wait, { ticks: AWAIT_TICKS }, { name: 'await', when: v => waiting(v) && atCounter(v) }),
+        walk('to-counter', AUBURY, v => waiting(v) && !atCounter(v), undefined, { tolerance: 3 }),
+        walk(
+            'to-giants',
+            { x: 3107, z: 9834 },
             v =>
                 v.runs('bank-east') > 0 &&
-                v.inv('Death rune') < MIN_DEATH &&
-                (!striking(v) || (v.runs('aubury-death') === 0 && !below(v))),
-            F(RUNE_FAILS),
+                // once the waits are spent, only for a trip's worth: a few runes would walk it there without end
+                (spent(v) ? worthATrip(v) : spellFor(v) !== null) &&
+                !waiting(v) &&
+                !trained(v) &&
+                foodN(v) >= MIN_FOOD &&
+                !below(v),
+            undefined,
+            {
+                tolerance: 6,
+                waypoints: [
+                    { x: 3200, z: 3430 },
+                    { x: 3100, z: 3440 },
+                ],
+            },
         ),
-        walk('to-giants', { x: 3107, z: 9834 }, v => ready(v) && foodN(v) >= MIN_FOOD && !below(v), undefined, {
-            tolerance: 6,
-            waypoints: [
-                { x: 3200, z: 3430 },
-                { x: 3100, z: 3440 },
-            ],
-        }),
+        // The dead end is asked once the plan stands still.
+        phase(wait, { ticks: 1 }, { name: 'runes-short', when: stranded }),
         bankAt(
             'bank-east',
             eastBank,
             {
-                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire', ...TELEPORT_KIT],
-                take: [upTo('Coins', MAGIC_COINS), ...fish],
+                keep: KEEP,
+                take: [
+                    upTo('Coins', MAGIC_COINS),
+                    ...RUNES.map(r => upTo(r, 1000)),
+                    ...STAVES.map(s => upTo(s, 1)),
+                    ...fish,
+                ],
             },
             v => v.runs('bank-east') === 0 && !farFromEast(v),
         ),

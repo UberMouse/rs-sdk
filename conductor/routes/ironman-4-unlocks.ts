@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
+import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
@@ -11,10 +12,13 @@ import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
+import interact from '@conductor/tasks/interact';
+import travel from '@conductor/tasks/travel';
 import { bankHp, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
@@ -28,6 +32,9 @@ import {
     STARTER_BOW,
     STEEL_ARROW,
 } from '@conductor/plans/lib/named';
+
+/** Plague City's reward, which teaches the Ardougne Teleport. */
+const SCROLL = 'A magic scroll';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 /**
@@ -179,6 +186,25 @@ export default defineRoute({
             until: v => v.questDone('grail'),
             maxTicks: 4000,
         },
+        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
+        {
+            name: 'magic-to-66',
+            plan: 'magic-blast-giants',
+            prep: [
+                {
+                    name: 'magic-coins',
+                    plan: 'knight-coins-magic',
+                    until: v =>
+                        v.level('Magic') >= 66 ||
+                        v.held('Staff of air') > 0 ||
+                        v.held('Staff of fire') > 0 ||
+                        owned(v, 'Coins') >= MAGIC_COINS,
+                    maxTicks: 5_000,
+                },
+            ],
+            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            maxTicks: 10_000,
+        },
         // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
         {
             name: 'yew-kit',
@@ -200,6 +226,13 @@ export default defineRoute({
         // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
         // (part 5), and willows make up what a short shop or purse leaves
         { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        // Only when Zaff's shelf was bare, or the coins short, at the Magic leg: yew-alch and the later kits need both.
+        {
+            name: 'zaff-staves',
+            plan: 'zaff-staves',
+            until: v => owned(v, 'Staff of air') > 0 && owned(v, 'Staff of fire') > 0,
+            maxTicks: 3_000,
+        },
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
@@ -264,6 +297,37 @@ export default defineRoute({
             // no sickle of it here: the quest's plan makes one
             enough: v => owned(v, 'Silver bar') > 0,
             maxTicks: 4_000, // the shelf's one bar is back in 1,000
+        },
+        // Plague City, for the Ardougne Teleport: here the bot is in Ardougne and all it takes is banked (736 ticks in all,
+        // 1,399 in part 9). The two Herblore legs then buy their Vials filled at Aemad's instead of walking 21 times to
+        // Taverley, and the walks to Ardougne cast.
+        {
+            name: 'plague-kit',
+            plan: 'plague-kit',
+            until: v => begun(v, 'elena') || plagueKitHeld(v),
+            maxTicks: 4_000,
+        },
+        {
+            name: 'plague-city',
+            plan: 'plague-city',
+            prep: [
+                {
+                    name: 'to-east-ardougne',
+                    task: travel,
+                    params: { to: { x: 2575, z: 3333, level: 0 }, tolerance: 8 },
+                    until: v => begun(v, 'elena') || v.within({ x: 2575, z: 3333, radius: 100 }),
+                    maxTicks: 2_000,
+                },
+            ],
+            until: v => v.questDone('elena'),
+            maxTicks: 5_000, // measured 1,038 with the berries still to fetch (c6fresh1)
+        },
+        {
+            name: 'read-scroll',
+            task: interact,
+            params: { target: 'item', name: `^${SCROLL}$`, option: 'Read' },
+            until: v => v.questDone('elena') && v.inv(SCROLL) === 0,
+            maxTicks: 200, // measured 13
         },
         {
             name: 'food-stock',
