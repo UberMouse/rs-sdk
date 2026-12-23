@@ -383,9 +383,10 @@ const walkRunes = () =>
 const ESCAPE_KEPT = { leaves: Object.fromEntries(ESCAPE.runes.map(r => [r.name, r.count])) };
 /**
  * The teleports a walk may cast: those that leave the pack the escape's runes, or any when they are too few for it already. Out of a
- * dungeon any too: that cast is what they are kept for.
+ * dungeon any too: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
  */
-const walkCasts = (v: PlanView): CastRule => (surfaceZ(v.z) !== v.z || !castable(v, 'falador') ? true : ESCAPE_KEPT);
+const walkCasts = (v: PlanView): CastRule =>
+    (surfaceZ(v.z) !== v.z && !inZanaris(v)) || !castable(v, 'falador') ? true : ESCAPE_KEPT;
 /** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
 const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
@@ -595,8 +596,7 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
 const HALE_HP_SHARE = 0.75;
 const HALE_FOOD = 2;
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
-const leaveFood = (s: SlayerSpot, v: PlanView) => {
-    const min = minFood(s, v);
+const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
     const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
@@ -742,8 +742,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodN = (v: PlanView) => foodKinds(v).reduce((n, f) => n + v.inv(f), 0);
     /** The food the bank is known to hold (0 until it was seen open: a top-up needs it seen, a restock does not). */
     const bankFood = (v: PlanView) => foodKinds(v).reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+    /**
+     * `minFood` as far as a restock can fill it: a hurt bot's crowded pack holds fewer fish than its way asks for, and the restock
+     * would be due again at once. It sets out on what fits, eats that on the way, and turns back for more if it must.
+     */
+    const minNow = (s: SlayerSpot, v: PlanView) => {
+        const [min, base] = [minFood(s, v), baseFood(s, v)];
+        if (min === base) return base;
+        const id = bankNow(v);
+        return Math.min(min, Math.max(base, restockTake(v, id, foodTake(v, id))));
+    };
+    const leaveNow = (s: SlayerSpot, v: PlanView) => leaveFood(s, v, minNow(s, v));
     /** A fight is left: the food is under what it goes on with, or the fish are too few and only kebabs make it up. */
-    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveFood(s, v) || !kebabsEnough(s, v);
+    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveNow(s, v) || !kebabsEnough(s, v);
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
@@ -959,7 +970,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         entryGettable(s, v) &&
         kebabsEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
-        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveFood(s, v) && !recovering(v);
+        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveNow(s, v) && !recovering(v);
     /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
     const fightOn = (s: SlayerSpot, v: PlanView) =>
         fightReady(s, v) && !tollShort(s, v) && (s.quest === undefined || inMorytania(v));
@@ -975,7 +986,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const leavingMorytania = (v: PlanView) => {
         if (!inMorytania(v)) return false;
         const s = spotOf(v);
-        return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minFood(s, v) || bankHasFood(v)));
+        return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minNow(s, v) || bankHasFood(v)));
     };
     const rerollable = (v: PlanView) =>
         spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
@@ -1091,7 +1102,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
-        return foodN(v) < (s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD);
+        return foodN(v) < (s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD);
     };
     /**
      * The bot is bound for a fightable spot, carries the fish to enter it but not its target, and the bank is known to hold some: it tops
@@ -1111,7 +1122,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const want = restockTake(v, bankNow(v), reach);
         // Flicked: a trip for a pack well under it only; unflicked: for any fish short.
         const due = flicked ? n < want * TOPUP_UNDER_SHARE && want - n >= TOPUP_MIN_SHORT : n < want;
-        if (n < minFood(s, v) || !due || bankFood(v) === 0) return false;
+        if (n < minNow(s, v) || !due || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1133,7 +1144,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (missing === 0 && !runesLow(v)) return false;
         const s = spotOf(v);
         // The loot is banked for them, and food down to what the bot sets out with.
-        const food = s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD;
+        const food = s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD;
         if (Math.max(v.free, restockSlots(v) - food) < missing) return false;
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1391,7 +1402,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         leavingMorytania,
         rerollDue,
         rerollable,
-        minFood,
+        minFood: minNow,
         missingGear,
         keyDue,
         masterBankNow,

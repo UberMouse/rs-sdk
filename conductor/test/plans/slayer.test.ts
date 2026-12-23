@@ -4306,6 +4306,9 @@ describe('the legs that may cast a teleport say so', () => {
         // from behind the Taverley gate every walk out casts, the restock too
         const deep = { ...pack(1, 3, 1), x: 2859, z: 9845 };
         for (const name of ['buy-room', 'restock']) expect(casts(name, deep), name).toBe(true);
+        // Zanaris lies as deep, but the walk out of it keeps them
+        const market = { ...pack(1, 5, 1), x: 3212, z: 9549 };
+        expect(casts('buy-room', market)).toEqual(escape);
         const stocked = view({ ...rich, at: [2679, 3275], bankItems: { 'Air rune': 100 } });
         const low = pack(3, 7, 3);
         expect(casts('restock', { ...low, bank: stocked.bank })).toBe(true);
@@ -4379,6 +4382,31 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         expect(chosen(chaeldar, view({ ...weak, fish: 9 }))).toBe('fight-sparse');
         // Without the points it prays at an altar first.
         expect(chosen(chaeldar, view({ ...trip, at: GATE, fish: 8, prayer: { points: 0, level: 80 } }))).toBe('altar');
+    });
+
+    test('a hurt bot with a crowded pack asks for no more fish than its restock takes, so none is due after it', () => {
+        const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k)).slice(0, 12);
+        const runes: [string, number][] = [
+            ['Law rune', 30],
+            ['Air rune', 100],
+            ['Water rune', 15],
+        ];
+        let asked = 0;
+        for (const points of [0, 60])
+            for (let hp = 5; hp <= 99; hp += 2) {
+                const o: Opts = { ...trip, at: [2965, 3378], hp: [hp, 99], prayer: { points, level: 80 } };
+                const pack = [...kit, ...runes];
+                const before = view({ ...o, pack, fish: 1 });
+                if (chosen(chaeldar, before) !== 'restock') continue;
+                asked++;
+                const { withdraw } = paramsOf(chaeldar, before) as { withdraw: { item: string; count: number }[] };
+                const took = withdraw.find(w => w.item === 'Lobster')!.count;
+                const after = view({ ...o, pack, fish: took, last: { phase: 'restock', status: 'done' } });
+                expect(['restock', 'topup'], `${points} points, ${hp} HP, ${took} fish`).not.toContain(
+                    chosen(chaeldar, after),
+                );
+            }
+        expect(asked).toBeGreaterThan(40);
     });
 
     test('behind it the fight goes on by the usual minimum', () => {

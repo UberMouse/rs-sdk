@@ -727,7 +727,7 @@ export default defineTask({
         },
         {
             name: 'bury-bones',
-            when: ctx => countBones(ctx.params, ctx.state()) > 0,
+            when: ctx => ctx.params.buryBones && countBones(ctx.params, ctx.state()) > 0,
             *run(ctx) {
                 const s = ctx.state();
                 const bones = s.inventory.find(i => isBones(ctx.params, i));

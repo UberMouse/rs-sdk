@@ -1026,6 +1026,17 @@ describe('combat: bones and loot', () => {
         }
     });
 
+    test('without `buryBones` the step decides without the state: a replayed fight meets no read its recording lacks', () => {
+        const step = combat.steps.find(s => s.name === 'bury-bones')!;
+        const ctx = {
+            params: { ...PARAMS, buryBones: false },
+            state: () => {
+                throw new Error('state read');
+            },
+        } as unknown as Parameters<typeof step.when>[0];
+        expect(step.when(ctx)).toBe(false);
+    });
+
     test('bones that never bury fail after three tries', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, buryBones: true },
