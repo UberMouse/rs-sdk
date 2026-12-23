@@ -12,7 +12,7 @@ test(
             { position: START, skills: { Defence: 70, Hitpoints: 70 } },
             async ({ name }) => {
                 const run = await runTask(name, 'bone-route', { route: ROUTE, leaveTo: { x: 3226, z: 3515 } }, [
-                    'ticks:100',
+                    'ticks:450', // 300 of them with every tile unproven
                 ]);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(run.result.status, detail).toBe('done');
@@ -22,5 +22,5 @@ test(
             { connect: false },
         );
     },
-    itestTimeout({ taskMinutes: 3 }),
+    itestTimeout({ taskMinutes: 6 }),
 );
