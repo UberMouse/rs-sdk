@@ -29,6 +29,9 @@ export default defineRoute({
         {
             name: 'fly-85',
             plan: 'fly-85',
+            // the rod, the net, a Harpoon and 500 feathers at an emptied shelf
+            coins: v =>
+                v.level('Fishing') >= 85 || (v.held('Fly fishing rod') > 0 && v.inv('Feather') > 0) ? 0 : 6_150,
             // Later legs eat the fish and burn the logs up: the next leg's scimitar, the Harpoon this one buys carried over
             // the mountain, or Fishing 99 stands for both.
             until: v =>
@@ -44,6 +47,7 @@ export default defineRoute({
         {
             name: 'mithril-scimitar',
             plan: 'mithril-scimitar',
+            coins: v => (v.held(MITHRIL_SCIMITAR) > 0 ? 0 : 1_100),
             until: v =>
                 v.worn(MITHRIL_SCIMITAR) + (v.bank(MITHRIL_SCIMITAR) ?? 0) > 0 ||
                 v.questDone('arthur') ||

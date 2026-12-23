@@ -137,6 +137,7 @@ export default defineRoute({
             // Beside the Shantay passes' shop, then on to Zanaris, where Chaeldar is.
             name: 'power-amulet',
             plan: 'power-amulet',
+            coins: 100,
             spells: LEFT,
             prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.

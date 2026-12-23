@@ -15,7 +15,7 @@ import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 import travel from '@conductor/tasks/travel';
-import { GHOSTSPEAK } from '@conductor/plans/lib/named';
+import { GHOSTSPEAK, STARTER_BOW } from '@conductor/plans/lib/named';
 
 const GHAST_WEAPON = against('ghast_vis', { where: STRONG });
 const HELM = armourAt('head', 'ghast_vis');
@@ -44,6 +44,8 @@ export default defineRoute({
         {
             name: 'ranged-prep',
             plan: 'ranged-prep',
+            // only without the bow fletch-arrows bought
+            coins: v => (owned(v, STARTER_BOW) > 0 ? 0 : 3_100),
             prep: [
                 // Jakut's side of the Sturdy door: a walk to another floor sees no way through it, one to the ladder opens it
                 {
@@ -78,6 +80,7 @@ export default defineRoute({
         {
             name: 'nature-spirit',
             plan: 'nature-spirit',
+            coins: 20,
             prep: [
                 {
                     name: 'quest-gear',

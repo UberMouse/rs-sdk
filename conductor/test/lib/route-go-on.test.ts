@@ -7,6 +7,7 @@ import { gains, needsLost, waitsFor } from '../../lib/route-needs';
 import {
     defineRoute,
     type FailureLedger,
+    hasItsCoins,
     type Leg,
     type LegFailure,
     type LegSpec,
@@ -667,6 +668,85 @@ describe("runRoute and the server's XP rate", () => {
     test('right or not known yet: the route completes', async () => {
         const { result } = await play([WOOD, THIEF], { over: { xpRate: { wrong: () => null } } });
         expect(result.stop.kind).toBe('complete');
+    });
+});
+
+const shelfDone = (v: PlanView) => v.held('Vial') + (v.bank('Vial') ?? 0) >= 5 && v.bank('Bronze axe')! > 0;
+describe('a blocked leg holds back what is not there', () => {
+    const shop = { name: 'shop', plan: 'shop', until: shelfDone, coins: 50 };
+    const mine = leg('mine', 'Mining');
+    const held = (vials: number, more: Partial<PlanDef> = {}) =>
+        waitsFor(mine, shop, minePlan(more), {
+            view: routeView(world().inv('Vial', vials, { id: 229 }).build(), new Map([['Bronze axe', 1]])),
+            coins: true,
+        });
+
+    test('an item is there once the blocked leg has no more of it to give', () => {
+        expect(held(4)).toBe('item Vial');
+        expect(held(5)).toBeNull();
+    });
+    test('or once the leg has the count each of its lists asks for', () => {
+        expect(held(2, { needs: [{ item: 'Vial', count: 2 }] })).toBeNull();
+        expect(held(1, { needs: [{ item: 'Vial', count: 2 }] })).toBe('item Vial');
+        expect(held(2, { needs: [{ item: 'Vial', count: 2 }], bankNeeds: [{ item: 'Vial', count: 3 }] })).toBe(
+            'item Vial',
+        );
+    });
+    test('with the bank unseen it waits, whatever the pack holds', () => {
+        const unseen = routeView(world().inv('Vial', 9, { id: 229 }).build(), null);
+        expect(waitsFor(mine, shop, minePlan({}), { view: unseen, coins: true })).toBe('item Vial');
+    });
+    test('coins: one that states no amount holds back whoever shops, for one that does they need only be there', () => {
+        const shops = { plan: (s: LegSpec) => planOf(s.plan!, { phases: [phase({ ...work, name: 'shop' }, {})] }) };
+        const view = viewOf(world());
+        const why = (coins: number | undefined, there: boolean) =>
+            waitsFor(mine, { ...shop, coins }, shops, { view, coins: there });
+        expect(why(undefined, true)).toBe('Coins to spend');
+        expect(why(50, true)).toBeNull();
+        expect(why(50, false)).toBe('Coins to spend');
+    });
+    test('its coins are there beside those of the legs before it still to be done', () => {
+        const legs = [{ ...WOOD, coins: 30 }, shop, { ...mine, coins: 20 }];
+        const has = (coins: number, wood = 1) => {
+            const w = world().skill('Woodcutting', wood).skill('Mining', 1).inv('Coins', coins, { id: 995 });
+            return hasItsCoins(legs, legs[2]!, routeView(w.build(), new Map([['Coins', 5]])));
+        };
+        expect([has(94), has(95)]).toEqual([false, true]);
+        expect([has(64, 10), has(65, 10)]).toEqual([false, true]);
+    });
+    test('an until that throws tells nothing', () => {
+        const odd = { ...shop, until: (v: PlanView) => shelfDone(v) && v.state.player!.worldX > 0 };
+        const view = routeView(
+            { ...world().inv('Vial', 9, { id: 229 }).build(), player: null },
+            new Map([['Rope', 1]]),
+        );
+        expect(waitsFor(mine, odd, minePlan({}), { view, coins: true })).not.toBeNull();
+    });
+
+    test('the route reads it anew each time: a leg played on the way may have brought the item', async () => {
+        const wants = { ...mine, coins: 0 };
+        const legs = [{ ...shop, until: (v: PlanView) => v.inv('Vial') > 0 && v.inv('Bronze axe') > 0 }, WOOD, wants];
+        const go = (vial: boolean) => {
+            let state = world().tick(100).skill('Woodcutting', 1).skill('Mining', 1).build();
+            const over: Partial<RouteDeps> = {
+                bank: new Map([['Rope', 1]]),
+                goOn: { source: s => (s.name === 'mine' ? "'Vial'" : '') },
+                readState: () => state,
+                runLeg: async lr => {
+                    const w = world(state).tick(state.tick + 50);
+                    const [skill, name] = lr.leg.name === 'wood' ? ['Woodcutting', 'wood'] : ['Mining', 'mine'];
+                    if (lr.leg.name === 'shop') state = w.build();
+                    else
+                        state = (vial && name === 'wood' ? w.inv('Vial', 1, { id: 229 }) : w).skill(skill!, 10).build();
+                    return { ...doneRun(name!), status: lr.leg.name === 'shop' ? 'failed' : 'done' };
+                },
+            };
+            return play(legs, { over });
+        };
+        // the axe still wanting, the shop is not done
+        expect((await go(true)).result).toMatchObject({ stop: { kind: 'put-off' }, putOff: [{ leg: 'shop' }] });
+        expect((await go(true)).result.waiting).toBeUndefined();
+        expect((await go(false)).result.waiting).toEqual([{ leg: 'mine', for: 'shop', why: 'item Vial' }]);
     });
 });
 

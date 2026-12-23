@@ -42,6 +42,8 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
+            // the bets go by the coins held; most of them come back
+            coins: v => (begun(v, 'death') ? 0 : 5_000),
             spells: LEFT,
             prep: [
                 {
@@ -80,6 +82,7 @@ export default defineRoute({
         {
             name: 'troll-stronghold',
             plan: 'troll-stronghold',
+            coins: v => (begun(v, 'troll') ? 0 : 100),
             spells: LEFT,
             prep: [
                 {
@@ -107,6 +110,7 @@ export default defineRoute({
             name: 'buy-pestle',
             spells: LEFT,
             task: shop,
+            coins: 20,
             params: { npc: 'Jatix', at: { x: 2899, z: 3427 }, buy: [{ item: PESTLE, count: 1 }] },
             prep: [
                 {
@@ -123,6 +127,7 @@ export default defineRoute({
         {
             name: 'eadgars-ruse',
             plan: 'eadgars-ruse',
+            coins: v => (begun(v, 'eadgar') ? 0 : 300),
             spells: LEFT,
             until: v => v.questDone('eadgar'),
             maxTicks: 22_000, // measured ~2,400 with the errand items banked, ~4,500 without
@@ -159,6 +164,8 @@ export default defineRoute({
         {
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
+            // the vials and what its own start asks
+            coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
             spells: false, // it counts its casts itself
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,

@@ -6,7 +6,7 @@
 // not listed moves none of these.
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
+import { hasItsCoins, type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
@@ -257,13 +257,47 @@ const sources = {
     plan: (s: LegSpec) => plans.get(s)?.def ?? taskLegPlan(s),
     source: (s: LegSpec) => plans.get(s)?.source,
 };
+const SKILLS = (
+    'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking ' +
+    'Crafting Smithing Mining Herblore Agility Thieving Slayer Runecraft'
+).split(' ');
+/** A new account with those coins, and `banked` in the bank. */
+function accountWith(coins: number, banked: Record<string, number> = {}) {
+    let w = world().quests({}).inv('Coins', Math.max(1, coins), { id: 995 });
+    for (const skill of SKILLS) w = w.skill(skill, 1);
+    return routeView(w.build(), new Map([['Rope', 1], ...Object.entries(banked)]));
+}
+/** Who still waits for `blocked`, put off, on that view, and for what. */
+function waiting(blocked: Leg, view: ReturnType<typeof accountWith>) {
+    const from = route.legs.slice(route.legs.indexOf(at(blocked.name))).filter(l => l.skip === undefined);
+    return Object.fromEntries(
+        from.slice(1).flatMap(l => {
+            const why = waitsFor(l, blocked, sources, { view, coins: hasItsCoins(from, l, view) });
+            return why === null ? [] : [[l.name, why]];
+        }),
+    );
+}
+/** Who waits for knights-99 with those coins held. */
+const knightsOff = (coins: number) => waiting(at('knights-99'), accountWith(coins));
+/** zaff-staves for one of the two staves. */
+function staffLeg(staff: string): Leg {
+    const zaff = at('zaff-staves');
+    const one: Leg = { ...zaff, until: v => v.held(staff) + (v.bank(staff) ?? 0) > 0 };
+    plans.set(one, plans.get(zaff)!);
+    return one;
+}
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
 function goOnOrder(blocked: Leg): Leg[] {
     const open = route.legs.filter(l => l.skip === undefined);
     const order = open.splice(0, open.indexOf(blocked));
     for (;;) {
+        const view = accountWith(walk(order).held.Coins);
         const next = open.find(
-            (l, i) => l !== blocked && open.slice(0, i).every(e => waitsFor(l, e, sources) === null),
+            (l, i) =>
+                l !== blocked &&
+                open
+                    .slice(0, i)
+                    .every(e => waitsFor(l, e, sources, { view, coins: hasItsCoins(open, l, view) }) === null),
         );
         if (!next) return [...order, ...open];
         order.push(...open.splice(open.indexOf(next), 1));
@@ -314,6 +348,51 @@ describe('the Iron Man route ledger', () => {
         ['slayer-99', 'bone-yard-prayer'],
     ])('%s put off holds %s back', (first, then) => {
         expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
+    });
+
+    describe('a leg that failed at an empty shelf', () => {
+        const zaff = at('zaff-staves');
+        const FIRE = Object.fromEntries(
+            ['yew-alch', 'knight-coins', 'magic-smithing-99', 'magic-smithing-rest'].map(l => [
+                l,
+                'item Staff of fire',
+            ]),
+        );
+
+        test('zaff-staves with the air staff owned holds back the four legs of the fire staff alone', () => {
+            expect(waiting(zaff, accountWith(900_000, { 'Staff of air': 1 }))).toEqual(FIRE);
+            const fire = Object.keys(waiting(zaff, accountWith(900_000, { 'Staff of fire': 1 })));
+            expect(fire).toEqual(expect.arrayContaining(['eadgars-ruse', 'herblore-to-slayer', 'herblore-99']));
+            expect(fire.filter(l => l in FIRE)).toEqual([]);
+        });
+        test('the same with a leg for each staff, whatever they are called', () => {
+            const none = accountWith(900_000);
+            expect(waiting(staffLeg('Staff of fire'), none)).toEqual(FIRE);
+            expect(Object.values(waiting(staffLeg('Staff of air'), none))).toEqual(Array(3).fill('item Staff of air'));
+        });
+        test('an unseen bank may hold no staff: they wait as they did', () => {
+            const view = { ...accountWith(900_000, { 'Staff of air': 1 }), bank: () => undefined };
+            expect(waiting(zaff, view)).toMatchObject({ ...FIRE, 'eadgars-ruse': 'item Staff of air' });
+        });
+        test('coins under what it pays itself hold back the legs that shop', () => {
+            const staff = { 'Staff of air': 1 };
+            expect(waiting(zaff, accountWith(3_999, staff))).toMatchObject({ 'silver-bar': 'Coins to spend' });
+            expect(waiting(zaff, accountWith(4_199, staff))).toMatchObject({ 'silver-bar': 'Coins to spend' });
+            expect(waiting(zaff, accountWith(4_200, staff))).not.toHaveProperty('silver-bar');
+        });
+        // Public server, 2026-12-23: Zeke had none, and with 19,665 coins held every later leg waited for his.
+        test('mithril-scimitar put off holds back what needs the scimitar, and harpoon-99 plays', () => {
+            const held = waiting(at('mithril-scimitar'), accountWith(19_665));
+            expect(held).not.toHaveProperty('harpoon-99');
+            expect(held).toMatchObject({ 'priest-in-peril': 'item Mithril scimitar' });
+        });
+    });
+
+    test('knights-99 put off holds back only the legs whose coins are not there', () => {
+        expect(knightsOff(6_149)).toMatchObject({ 'fly-85': 'item Coins' });
+        expect(knightsOff(6_150)).not.toHaveProperty('fly-85');
+        expect(knightsOff(7_249)).toMatchObject({ 'mithril-scimitar': 'item Coins' });
+        expect(knightsOff(7_250)).not.toHaveProperty('mithril-scimitar');
     });
 
     test('little is left over', () => {
