@@ -95,6 +95,7 @@ import {
     packBlocksLoot,
     skippedLootLines,
     unlootable,
+    worthRoom,
     wantedGroundItems,
 } from './combat/loot';
 import { isProtection, prayerChoice, safeUnprotected } from './combat/choices';
@@ -190,7 +191,7 @@ const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
     modes.includes(ctx.params.lootMakeRoom) &&
     !roomSpent(ctx) &&
     nothingFighting(ctx) &&
-    unlootable(ctx).length > 0;
+    worthRoom(ctx).length > 0;
 
 /**
  * Picks up one wanted item. A failed pickup leaves it alone for LOOT_SKIP_TICKS. LOOT_FAIL_LIMIT failures with no
@@ -769,7 +770,7 @@ export default defineTask({
             // A wanted item in reach and no slot for it: give one item up (eat or drop junk) so `loot` can take it.
             when: ctx => needsRoom(ctx, ['eat', 'drop-junk']),
             *run(ctx) {
-                const item = unlootable(ctx)[0]!;
+                const item = worthRoom(ctx)[0]!;
                 const state = ctx.state();
                 const p = ctx.params;
                 const mode = p.lootMakeRoom;
@@ -800,7 +801,7 @@ export default defineTask({
             // The `fail` mode: a wanted item in reach and no slot for it ends the run instead of fighting on unnoticed.
             when: ctx => needsRoom(ctx, ['fail']),
             *run(ctx) {
-                const item = unlootable(ctx)[0]!;
+                const item = worthRoom(ctx)[0]!;
                 yield* log(packFullLine(item, 'no room'));
                 return packFullFail(ctx, item.name, `no room; pack ${packSummary(ctx.state())}`);
             },

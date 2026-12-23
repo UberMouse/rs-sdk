@@ -359,12 +359,13 @@ export interface TaskResult {
 
 /**
  * What of a run is known once it has ended, before its result is built: what a plan phase's `counts` reads.
- * `diagnostics` and `tickMs` are missing while the engine asks whether the fight it ended in is waited out.
+ * `diagnostics`, `tickMs` and `stepRuns` are missing while the engine asks whether the fight it ended in is waited out.
  */
 export type EndedRun = Pick<
     TaskResult,
     'status' | 'reason' | 'code' | 'endedBy' | 'xpGained' | 'inventoryDelta' | 'diagnostics' | 'tickMs'
->;
+> &
+    Partial<Pick<TaskResult, 'stepRuns'>>;
 
 /** The eat line a run fought by: a plan's last phase's, else its own `eatBelow` param. */
 export function eatLineOf(result: Pick<TaskResult, 'eatBelow' | 'params'>): number | undefined {

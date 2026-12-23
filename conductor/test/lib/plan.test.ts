@@ -986,6 +986,17 @@ describe('requires', () => {
         expect(threw.result.code).toBeUndefined();
     });
 
+    test('one that fails where a dead end of the plan holds names that end, for the route to go on after', async () => {
+        const def = needs({ 'woodcutting 5+': v => v.level('Woodcutting') >= 5 });
+        const ends = { 'too low': (v: PlanView) => v.level('Woodcutting') < 5, other: () => true };
+        expect((await sim({ ...def, deadEnds: ends })).result).toMatchObject({
+            status: 'failed',
+            code: 'plan-requires',
+            deadEnd: 'too low',
+        });
+        expect((await sim({ ...def, deadEnds: { other: () => false } })).result.deadEnd).toBeUndefined();
+    });
+
     test('requirements are checked before every phase choice', async () => {
         const r = await sim(needs({ 'fewer than 2 trains': v => v.runs('train') < 2 }, v => v.runs('train') >= 3));
         expect(selected(r)).toEqual(['train', 'train']);

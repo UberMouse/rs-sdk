@@ -436,8 +436,15 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
         return { status: 'done', reason: PLAN_UNTIL };
     for (const [need, holds] of Object.entries(requires))
-        if (!ask(null, `requires "${need}"`, () => holds(v)))
-            return { status: 'failed', reason: `plan requires ${need}`, code: 'plan-requires' };
+        if (!ask(null, `requires "${need}"`, () => holds(v))) {
+            const deadEnd = deadEndOf(run, s);
+            return {
+                status: 'failed',
+                reason: `plan requires ${need}`,
+                code: 'plan-requires',
+                ...(deadEnd !== undefined && { deadEnd }),
+            };
+        }
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
     const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
     const banked = judged ? run.bankSeen.counts() : null;

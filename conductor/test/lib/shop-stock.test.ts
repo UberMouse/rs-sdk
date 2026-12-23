@@ -14,6 +14,7 @@ import {
     surplusTicks,
 } from '../../lib/shop-stock';
 import { SLAYER_GEAR } from '../../lib/slayer/spots';
+import { KIT_SHOPS } from '../../lib/plan/kit-shops';
 import { AXE_COINS } from '../../plans/fm-wc-99';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
 
@@ -308,5 +309,6 @@ describe('the coins drawn for a dear purchase', () => {
             expect([item, atEmpty >= last('slayershop', objs[item]!, take)]).toEqual([item, true]);
         expect(last('dragonswordshop', 'dragon_dagger', 1)).toBe(MELEE_WEAPON.coins);
         expect(last('axeshop', 'steel_axe', 1) + 1).toBeLessThanOrEqual(AXE_COINS);
+        expect(KIT_SHOPS.find(s => s.item === 'Steel axe')!.price).toBe(AXE_COINS);
     });
 });

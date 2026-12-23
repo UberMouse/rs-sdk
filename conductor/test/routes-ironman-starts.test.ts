@@ -111,6 +111,7 @@ const WORST: Record<string, number> = {
     'elemental-workshop': 0,
     'merlins-crystal': 0,
     'holy-grail': 0,
+    'fm-wc-99': 0,
     'fletch-arrows': 0,
     'zaff-fire': 0,
     'silver-bar': 0,
@@ -315,7 +316,7 @@ describe('coins already spent, or not to be had, are not asked for again', async
             expect(first(early)).toBe('guild-runes-teleport');
             expect(earns(leg('guild-runes-teleport'), early)).toBe(13_740);
         });
-        test('a death after the late visit plays that visit again and no other, with no coins prep', async () => {
+        test('a death after the late visit, which takes its runes, sends the bot to no visit again', async () => {
             const a = { levels: { Magic: 40, Agility: 1 } as Record<string, number>, laws: 0 };
             const ran: string[] = [];
             const play = (lr: LegRun) => {
@@ -355,8 +356,8 @@ describe('coins already spent, or not to be had, are not asked for again', async
                 },
             );
             const visits = ran.filter(r => r.startsWith('guild-runes-teleport'));
-            expect(visits).toEqual(['guild-runes-teleport-late', 'guild-runes-teleport-late']);
-            expect(ran.lastIndexOf('guild-runes-teleport-late')).toBeGreaterThan(ran.indexOf('knights-sword'));
+            expect(visits).toEqual(['guild-runes-teleport-late']);
+            expect(ran.filter(r => r === 'knights-sword')).toHaveLength(2);
         });
         const left = (pack: number, bank: number) =>
             first({ ...late, pack: pack ? { Coins: pack } : {}, bank: bank ? { Coins: bank } : {} });

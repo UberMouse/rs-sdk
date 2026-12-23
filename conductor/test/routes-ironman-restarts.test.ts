@@ -273,7 +273,6 @@ const AFTER_DEATH: Record<string, string> = {
     crafting80: 'the Bow strings',
     'gnome-errands': 'what the next legs are given',
     'opening-coins': "the coins of the Knight's Sword and the yews",
-    'guild-runes-teleport-late': "one visit for Law runes at each death until Merlin's Crystal: about 500 ticks",
     'yew-kit': 'the axe and the runes',
     'plague-kit': 'the Rope and the Snape grass',
     'knight-coins': 'the coins of the next purchase',
@@ -287,19 +286,6 @@ const AFTER_DEATH: Record<string, string> = {
     'rc-runes': 'the runes',
     'body-talisman': 'the talisman: the pickaxe, the dagger and the runes are dearer',
 };
-
-/** A stubbed leg's result. */
-const stubRun = (name: string, how: object) =>
-    Promise.resolve({
-        task: `plan:${name}`,
-        runId: name,
-        status: 'done',
-        reason: 'stub',
-        xpGained: {},
-        phases: [],
-        recent: [],
-        ...how,
-    }) as unknown as ReturnType<Parameters<typeof runRoute>[1]['runLeg']>;
 
 /**
  * Plays the route from `a`, whose leg ends in a death, with every leg and prep a stub that does its work at once. Returns
@@ -343,17 +329,17 @@ async function playedAfterDeath(a: Account): Promise<{ ran: string[]; over?: str
             const key = `${lr.prepFor}/${lr.leg.name}`;
             if (died) ran.push(key);
             met.add(key);
-            if (!isCoins(lr.leg)) return stubRun(lr.leg.name, {});
+            if (!isCoins(lr.leg)) return ended(lr.leg.name, {});
             const more = coinsMissing({ ...viewOf(now), purse: lr.purse });
             now = withCoins(now, more);
-            return stubRun(lr.leg.name, { bankDelta: { Coins: more } });
+            return ended(lr.leg.name, { bankDelta: { Coins: more } });
         },
         runLeg: (lr: LegRun) => {
             const { name } = lr.leg;
             if (name === a.leg && !died) {
                 died = true;
                 now = after;
-                return stubRun(name, { status: 'failed', code: 'died' });
+                return ended(name, { status: 'failed', code: 'died' });
             }
             ran.push(name);
             met.add(name);
@@ -361,7 +347,7 @@ async function playedAfterDeath(a: Account): Promise<{ ran: string[]; over?: str
             // an earlier leg played again brings back what it is there for
             const got = legNo(name) < legNo(a.leg) ? back.filter(i => gets(name, i.name)) : [];
             now = { ...now, bank: [...now.bank, ...got] };
-            return stubRun(name, { bankDelta: Object.fromEntries(got.map(i => [i.name, i.count])) });
+            return ended(name, { bankDelta: Object.fromEntries(got.map(i => [i.name, i.count])) });
         },
         goOn: { deaths: book, source: (spec: LegSpec) => plans.get(of(spec))?.source },
     } as Parameters<typeof runRoute>[1]);
