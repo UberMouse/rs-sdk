@@ -36,7 +36,7 @@ script walked the bot under attack and it died, 2026-10-11).
 1. A goal's first work is a plan draft. Never a second plain task run in a row (one errand between
    plans at most).
 2. Run every plan **to the goal**, its first run included: `--until <goal stop> --until
-   ticks:<budget left in game ticks>` (300 ticks per game-minute at the local 200 ms tick; never
+   ticks:<budget left in game ticks>` (150 ticks is a game minute; at the local 200 ms tick 300 pass in a wall-clock minute; never
    `minutes:`, which follows the wall clock and fires early after a VM suspend, retro #8). No `minutes:1` test runs: a plan stops itself on `failed` or `stuck`,
    and a short timer only ends a working plan mid-errand (the user, 2026-10-11).
 3. Every `run-task.ts` command runs in the background
@@ -45,7 +45,7 @@ script walked the bot under attack and it died, 2026-10-11).
    notification ever comes for the run, 2026-10-11). Then end your turn with one plain line of text
    and wait for its completion notification. Waiting is never a hand-back: SubagentHandback carries
    only your report (Returning, below) and accepts one, so a hand-back that only waits loses the
-   real report (a runner sent "placeholder", 2026-10-16). No
+   real report. No
    foreground run, no foreground `sleep`, no `pgrep` loop: a runner blocked on a foreground command can't
    receive the conductor's messages (the user had to kill a run to get a correction through,
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
@@ -84,8 +84,7 @@ script walked the bot under attack and it died, 2026-10-11).
    (the user, 2026-10-23: runners "waste a lot of tokens on pointless turns").
    A change that only swaps a param (food, item name, a tile) is not a new draft: rerun it with no
    check-in. Never `sleep 1` or re-poll the output file after a completion notification: the
-   notification is the result (retro #5: one runner spent ~28 wait-only turns and 9 `sleep; tail`
-   check-ins over 45 min).
+   notification is the result.
    A route run gets no check-in (its legs are promoted plans, checked by the conductor's
    `--check`), except when its next leg is one your brief says this account has never run.
    Before each route (re)launch: a `--check` failure on the next leg blocks the launch until you
@@ -104,7 +103,7 @@ script walked the bot under attack and it died, 2026-10-11).
 7. Drive the bot only through `run-task.ts`. On a death, stop and report; on an attack, resolve it
    first (Debugging, below).
 
-The sections below say how; these six are what runners most often skip.
+The sections below say how; the rules above are what runners most often skip.
 
 ## Your state file, first
 
@@ -174,7 +173,7 @@ results and lessons in your next report as well, marked `(re-sent)`.
    reason `no result: run cut off`, counted like any error. A run killed by SIGTERM or cut off
    while `free -g` shows more than 8 GiB available (the kill was memory pressure from elsewhere):
    restart the same plan once (plans resume from the world state); report only a second kill in a
-   row (retro #3: an imp run killed at 61 min waited a conductor turn for this).
+   row.
 3. Journal it unless `grep -F '<its runId>' <journal>` finds a line (every journal line carries
    the runId, below). A result with an empty `runId` never ran (a usage or connection failure
    before a log opened): don't journal it (an empty `grep -F ''` matches every line) and don't
@@ -400,8 +399,7 @@ bun conductor/run-task.ts <bot> --route <name> --until ticks:<route budget left>
   - `requires-unmet`, `leg-incomplete`: return (the route file or a plan's end is wrong, the
     conductor's call). A `requires-unmet` names what is missing.
   - `cap`: a leg ran past its `maxTicks`, or the route past your budget: return. Never relaunch a
-    leg that ended on `cap` or a SIGTERM unchanged (retro #12: imp-catcher relaunched twice more,
-    63 min, on the same loot stall): find what the leg's log shows the bot not doing first.
+    leg that ended on `cap` or a SIGTERM unchanged: find what the leg's log shows the bot not doing first.
   - `killed`: you stopped it (rerun once you have acted) or something else did (as a cut-off run).
   - `repeat-failure`: the leg failed the same way twice in a row, across runs; the route refuses
     to rerun it unchanged. Never rerun it as it is. Fix it with a draft as above (the draft run
@@ -421,7 +419,7 @@ First, two cases that come before any diagnosis:
 - **The run ended with the bot in combat or attacked** (`inCombat`, code `attacked`, hp
   falling in `bun sdk/cli.ts`): the bot is still being hit while you read logs. Resolve it first:
   `combat` against a weaker attacker if food is held, or `travel` away from it with `"flee": true`
-  (the one task that starts in combat), and report a `DECISION NEEDED` at once if neither fits. A
+  (it may start in combat), and report a `DECISION NEEDED` at once if neither fits. A
   bot once died standing under attack while its runner diagnosed (2026-10-11, Varrock stone circle).
 
 Then:
@@ -437,8 +435,8 @@ Then:
    reproducible from the recording; a divergence names the first command that would now differ
    (the code changed since).
 4. `learnings/` and `wiki/` for what the game expects. On the local server
-   (`learnings/local-server.md`) XP is 25x, the level table is non-standard and ticks are 400 ms:
-   large XP numbers and fast levels are expected.
+   (`learnings/local-server.md`) XP is 25x, the level table is non-standard and a tick is 200 ms
+   by default (`NODE_TICKRATE`; 400 ms upstream): large XP numbers and fast levels are expected.
 5. Decide **world** or **script**:
    - **World** (a depleted or crowded spot, a bad route, stray items, a full inventory, a missing
      restock or bank phase, a gap in the `when`s): change what a plan controls (method, spot,
@@ -449,8 +447,7 @@ Then:
 Bound the loop by your budget: when `spent.failedInARow` reaches its failed plans in a row, or
 `spent.playMs` its play time, or a change would leave the constraints, return, not another variant.
 At that point run nothing else on the bot: no one-off `combat`, `travel` or errand runs to patch it
-up. Leave it safe, and report (a runner at 4 failed in a row with a decision pending kept running
-one-offs at HP 15/49 with no food, 2026-12-20).
+up. Leave it safe, and report.
 
 ## Returning
 
@@ -470,7 +467,7 @@ Come back only when:
 
 Before any return, leave the bot as safe as you can: no plan or task running, and, as far as a
 plan can manage, out of combat at a bank or the spot (not in a hazard from
-`learnings/hazards.md`). You have no retreat task, so you cannot guarantee it: report the bot's
+`learnings/hazards.md`). `disengage` gets the bot out of a fight but can end `still-attacked`: report the bot's
 actual state honestly in `Bot:` (the last RESULT's `inCombat` and `hp`, or `bun sdk/cli.ts
 <bot>`), and the conductor handles an unsafe end. Then write your state file per "Before a
 report" above and end your turn with one of these reports.
@@ -478,8 +475,7 @@ report" above and end your turn with one of these reports.
 SubagentHandback delivers one report per runner. Once it has delivered one (a DECISION NEEDED,
 or a report before a script-fault resume), every later report goes by `SendMessage` to `main`,
 the same text, and then you end your turn. A hand-back that answers "already delivered" means
-send it that way now, never retry. A runner that kept retrying sat for 25 min with its GOAL report
-undelivered, waking on every leftover check-in (2026-10-23).
+send it that way now, never retry: the report stays undelivered while you do.
 
 **A decision** (the goal stays yours: set `pendingDecision`, and the conductor answers with
 `SendMessage`, which resumes you with this context; carry on from its answer):
@@ -503,7 +499,7 @@ Plans: <path: verdict, runs, XP/hr; mark a draft that worked "promote">
 Tick budget: <per training method: measured ticks per cycle (action, walk, bank, eat, respawn waits)
   from the step log, and where the idle ticks are; the conductor fills roadmap §Max route from it>
 Cause: world | script | unclear   (omit when reached)
-Diagnosis: <2-5 sentences with evidence: log lines, screenshot paths, replay output>
+Diagnosis: <the cause as far as you know it, with evidence: log lines, screenshot paths, replay output>
 Suggested next step: <one line for the conductor>
 Bot: <where it is, HP, in combat or not, inventory in brief; no plan running>
 Lessons: <the lessons in `reported` (and any re-sent): game facts (places, requirements, hazards, behaviour) for the knowledge-curator, or "none">

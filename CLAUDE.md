@@ -162,7 +162,8 @@ Rules for every agent working in this repo:
   any idle session at 75% after a cancellable toast; `/rs-autocompact` shows or switches it.
 - **`conductor/` and `wiki/world/` code is formatted and linted**: oxfmt (`.oxfmtrc.json`) and oxlint
   (`.oxlintrc.json`, warnings denied). Finish code edits with `bun run verify:conductor` and
-  `bun test conductor` (`bun run fmt` formats in place). A Claude Code hook formats and lints each
+  `bun test conductor`, unless your agent file, skill or brief says who runs them instead (in a conductor
+  run the landing lane does). `bun run fmt` formats in place. A Claude Code hook formats and lints each
   edited file there, and the git pre-commit hook (`.githooks/`, enabled by `bun install`) refuses
   staged files that fail.
 - **Heavy commands take a build slot.** Wrap `bun test conductor`, `bun run verify:conductor`,
@@ -435,9 +436,10 @@ conductor/             # see conductor/README.md
 └── runs/              # per-bot run logs, screenshots, snapshots (gitignored)
 
 .claude/
-├── skills/            # conductor, task-review, knowledge, durable-state, session-forensics
+├── skills/            # conductor, task-review, knowledge, durable-state, session-forensics,
+│                      # sdd-loop; rs-ops (a mod, no SKILL.md)
 ├── agents/            # task-runner, task-author, task-reviewer, review-verifier,
-│                      # knowledge-curator, retrospective,
+│                      # knowledge-curator, retrospective, method-skeptic,
 │                      # sdd-implementer, sdd-spec-reviewer, sdd-code-reviewer (sdd-loop)
 └── review-lenses/     # task-review criteria
 

@@ -5,8 +5,7 @@ description: Build an approved design doc (or a small, understood change) throug
 
 # SDD loop (rs-sdk)
 
-Adapted from kawaka's `sdd-loop` (`~/code/kawaka/.claude/skills/sdd-loop/`). What differs here:
-the input is usually an approved design doc that becomes a committed spec (as
+The input is usually an approved design doc that becomes a committed spec (as
 `conductor/docs/refactor-r4-spec.md` was), verification is `bun`, the whole-branch review
 is this repo's `task-review` lenses, and the work lands as a merge into `main`, not a PR.
 
@@ -73,7 +72,7 @@ dozens of tools a `general-purpose` agent pays to load on every call.
 ## 0. Input
 
 **A design doc** (the usual case): it is the approved source. Read it and the code it touches.
-Anything it leaves open that would change the code materially, ask in one `AskUserQuestion`
+Anything it leaves open that would change the code materially, ask the user in one
 batch; decide the rest and write it into the spec as an `**Assumption:**`.
 
 **A small ask** with no doc: read the code first, ask what is load-bearing (two readings that
@@ -136,7 +135,7 @@ Tasks run **strictly sequentially**; each commits. Per task:
 1. **Implementer** (`Agent`, `sdd-implementer`, `model: implModel`) with the *Implementer*
    template, the task's section of the spec **inline** plus the global rules. It implements,
    tests, verifies, commits, self-reviews. A blocking question: answer it from the design doc
-   when it answers it; otherwise `AskUserQuestion`, then re-dispatch. A partial return (it hit
+   when it answers it; otherwise ask the user, then re-dispatch. A partial return (it hit
    its turn cap): the template's *Turn cap* rule.
 2. **Review in parallel**: `sdd-spec-reviewer` and `sdd-code-reviewer` with their templates in
    **one message**, same commit, `model: reviewModel`. Neither edits the tree.
