@@ -35,9 +35,12 @@ async function until(what: string, holds: () => boolean): Promise<void> {
     throw new Error(`never: ${what}`);
 }
 const log = () => (existsSync(join(dir, 'log')) ? readFileSync(join(dir, 'log'), 'utf8').trim().split('\n') : []);
-/** Holds the queue until the test writes `go`. */
+/** Holds the queue until the test writes `go`, or its folder is removed at the end. */
 async function holder() {
-    const run = queue('holder', `echo holder >>${dir}/log; while [ ! -e ${dir}/go ]; do sleep 0.05; done`);
+    const run = queue(
+        'holder',
+        `echo holder >>${dir}/log; while [ -d ${dir} ] && [ ! -e ${dir}/go ]; do sleep 0.05; done`,
+    );
     await until('the holder runs', () => log().includes('holder'));
     return { run, go: () => writeFileSync(join(dir, 'go'), '') };
 }
