@@ -178,6 +178,11 @@ export class PlanRun {
     readonly escapes = new Map<string, number>();
     /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
     readonly ownPrayers = new Set<number>();
+    /**
+     * Prayers (indices) a run with `keepPrayersOn: 'next-fight'` left on for the phase after it (own-prayers.ts), and whether
+     * that phase is still to come.
+     */
+    readonly handedPrayers = new Map<number, boolean>();
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;

@@ -613,7 +613,7 @@ export const Params = z
                     "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
                     'turns it off, only the `prayer` task does. ' +
                     "`'next-fight'`: only when the run ends in a fight that the plan's next phase goes on with; at a stop " +
-                    "or the plan's end they go off. The plan needs a `prayer` phase for when no fight follows any more.",
+                    "or the plan's end they go off, and also after a next phase that did not fight after all.",
             ),
         fightBack: z
             .boolean()
@@ -675,6 +675,11 @@ export const Params = z
     .refine(p => p.flick === undefined || p.prayers.some(n => prayerIndex(n) === prayerIndex(p.flick!)), {
         message: '`flick` must also be named in `prayers`',
         path: ['flick'],
+    })
+    .refine(p => p.keepPrayersOn !== 'next-fight' || !p.stopOnDialog, {
+        message:
+            "`keepPrayersOn: 'next-fight'` cannot be combined with `stopOnDialog`: switching a prayer off closes the kept dialog",
+        path: ['keepPrayersOn'],
     })
     .refine(p => p.level === undefined || (p.minLevel === undefined && p.maxLevel === undefined), {
         message: '`level` cannot be combined with minLevel / maxLevel',
