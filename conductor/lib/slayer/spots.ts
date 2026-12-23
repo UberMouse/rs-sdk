@@ -916,9 +916,10 @@ const BRIMHAVEN_FEE = 875;
 const FARE = 30;
 /**
  * The Brimhaven Dungeon under Karamja's Brimhaven (wiki/places/brimhaven-dungeon.md): by Captain Barnaby from the Ardougne dock (2679,3275) to
- * (2775,3234), Saniboch's 875 coins, the Dungeon entrance (2743,3153) and the landing (2713,9564). The world index plans every way
- * inside it (the vines with an axe, the stepping stones, the cave stairs to its second layer), none to or from the surface, and the plan
- * makes the trip itself. The way out is the Exit by the landing, the island's customs officer and Ardougne's gangplank (learnings/ships.md).
+ * (2775,3234), Saniboch's 875 coins, the Dungeon entrance (2743,3153) and the landing (2713,9564). A walk finds every way inside
+ * it (the vines with an axe, the stepping stones, the cave stairs to its second layer) and the way out by the Exit at the landing, with
+ * no axe, coins or runes (lib/walk-graph.ts planWay). It does not go in: Saniboch asks for the coins in a dialogue (`moveRefusal`), so
+ * the plan makes that trip itself. After the Exit come the island's customs officer and Ardougne's gangplank (learnings/ships.md).
  */
 const BRIMHAVEN_ISLE: Isle = {
     name: 'brimhaven',
