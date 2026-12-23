@@ -260,8 +260,12 @@ export const TAKEN_OVER: Readonly<Record<string, string>> = {
     'magic-smithing-99': 'magic-smithing-rest',
 };
 
-/** Holds the legs a run played that the route no longer has. */
-export const OTHER_PART = 'no longer in the route';
+/** Legs played beside the route, started by hand, that do the rest of one left in a dead end, as `TAKEN_OVER`'s do. */
+const BESIDE: Readonly<Record<string, string>> = { 'magic-to-66-blast': 'magic-paladins' };
+const restLegs = (leg: string): string[] => [TAKEN_OVER[leg], BESIDE[leg]].filter(l => l !== undefined);
+
+/** Holds the legs a run played that the route does not have: dropped from it since, or played beside it. */
+export const OTHER_PART = 'outside the route';
 
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 
@@ -297,11 +301,12 @@ export function splits(input: SplitsInput): SplitsView | null {
         if (leg === count.current && (last?.status !== 'passed' || again)) return count.ticking ? 'playing' : 'stopped';
         if (!played) return 'todo';
         // Stopped from outside, and the route went on to a later leg: a route starts at its first leg not met, so this was.
+        // A leg outside the route says nothing of that.
         const cutOff = last?.status === 'open' ? runs.lastIndexOf(last) : runs.length;
-        if (runs.slice(cutOff + 1).some(r => order.indexOf(r.leg) > order.indexOf(leg))) return 'done';
+        if (runs.slice(cutOff + 1).some(r => known.has(r.leg) && order.indexOf(r.leg) > order.indexOf(leg)))
+            return 'done';
         if (last?.status !== 'passed') return 'put-off';
-        const rest = own.get(TAKEN_OVER[leg] ?? '')?.at(-1);
-        return rest?.status === 'done' ? 'done' : 'passed';
+        return restLegs(leg).some(l => own.get(l)?.at(-1)?.status === 'done') ? 'done' : 'passed';
     };
     const states = new Map(order.map(leg => [leg, stateOf(leg)]));
     // The route takes its legs in order and leaves out those it finds met without a word. So a leg never played before
@@ -321,7 +326,7 @@ export function splits(input: SplitsInput): SplitsView | null {
         const over = ticks - (b ?? 0);
         const settled = state === 'done' || state === 'met';
         const last = own.get(leg)?.at(-1);
-        const restPlayed = last?.status === 'passed' ? (count.legs[TAKEN_OVER[leg] ?? ''] ?? 0) : 0;
+        const restPlayed = last?.status === 'passed' ? sum(restLegs(leg).map(l => count.legs[l] ?? 0)) : 0;
         return {
             leg,
             state,

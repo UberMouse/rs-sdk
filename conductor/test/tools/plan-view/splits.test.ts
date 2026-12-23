@@ -154,6 +154,25 @@ const run = (leg: string, status: LegRunEnd['status'], prep = false): LegRunEnd 
 
 const states = (v: SplitsView) => v.parts.flatMap(p => p.rows).map(r => [r.leg, r.state, r.left, r.gold]);
 
+/** A dead end of 933 ticks, and `ticks` of the leg played beside the route for its rest. */
+const beside = (ticks: number, status: LegRunEnd['status']) =>
+    splits({
+        bot: 'mPfVqXgFu',
+        parts: [{ name: 'ironman-2-fishing', legs: ['magic-to-66-blast'] }],
+        references: [{ name: 'c6fresh2', ticks: 1763, legs: [['magic-to-66-blast', 1763]] }],
+        count: {
+            ticks: 933 + ticks,
+            legs: { 'magic-to-66-blast': 933, 'magic-paladins': ticks },
+            before: 0,
+            current: 'magic-paladins',
+            ticking: true,
+            msPerTick: 400,
+            loginsUnchecked: 0,
+        },
+        runs: [run('magic-to-66-blast', 'passed'), run('magic-paladins', status)],
+        complete: false,
+    })!;
+
 describe('splits', () => {
     const parts: RoutePart[] = [
         { name: 'ironman-1-start', legs: ['waterfall-rush', 'fight-arena', 'mithril-scimitar'] },
@@ -268,6 +287,23 @@ describe('splits', () => {
         expect(back.row('harpoon-99')).toMatchObject({ state: 'put-off', left: 4048 - 807 });
     });
 
+    test('a leg played beside the route does not settle the one stopped before it', () => {
+        // mPfVqXgFu: the route stopped 5 ticks into a leg, then `magic-paladins` was started as a route of its own
+        const { row } = view({ 'agility-99': 100, 'magic-paladins': 300 }, [
+            run('agility-99', 'open'),
+            run('magic-paladins', 'open'),
+        ]);
+        expect(row('agility-99')).toMatchObject({ state: 'put-off', gold: false });
+        expect(row('agility-99').left).toBeGreaterThan(0);
+    });
+
+    test('a leg played beside the route uses up the rest of the dead end it is for', () => {
+        expect(beside(300, 'open').forecast).toBe(1763);
+        expect(beside(900, 'open').forecast).toBe(1833);
+        expect(beside(300, 'done')).toMatchObject({ forecast: 1233, legsLeft: 0 });
+        expect(beside(300, 'done').parts[0]!.rows[0]).toMatchObject({ state: 'done', gold: false });
+    });
+
     test('a leg left in a dead end is not done: the forecast still counts its rest', () => {
         const { v, row } = view({ 'harpoon-99': 807, 'agility-99': 100 }, [
             run('harpoon-99', 'passed'),
@@ -370,7 +406,7 @@ describe('splits', () => {
     test('a leg the route no longer has keeps its row', () => {
         const { v, row } = view({ 'old-leg': 50 }, [run('old-leg', 'done')]);
         expect(row('old-leg').delta).toBe(50);
-        expect(v.parts.at(-1)!.name).toBe('no longer in the route');
+        expect(v.parts.at(-1)!.name).toBe('outside the route');
     });
 });
 
@@ -389,6 +425,6 @@ describe('the reference runs', () => {
         expect([at('waterfall-rush'), at('agility-99'), at('slayer-99'), at('body-runecraft-99')]).toEqual([
             1999, 7002, 67_865, 41_199,
         ]);
-        expect(at('skip-tutorial')! + at('first-coins')! + at('restless-ghost')!).toBe(757);
+        expect(beside('skip-tutorial')! + at('first-coins')! + at('restless-ghost')!).toBe(757);
     });
 });
