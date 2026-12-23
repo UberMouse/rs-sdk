@@ -47,6 +47,8 @@ export interface ObjInfo {
     name: string;
     category?: string;
     stackable: boolean;
+    /** False for `tradeable=no`: its drops are never shown to another player. */
+    tradeable: boolean;
     /** Its base value in coins (shops price from it); 1 when the config names none. */
     cost: number;
     /** Its pack options (`iop2=Wield`), by the index an op names. */
@@ -65,6 +67,7 @@ export function objInfo(obj: string): ObjInfo | undefined {
                 name: c.name?.[0] ?? name,
                 ...(category && { category }),
                 stackable: c.stackable?.[0] === 'yes',
+                tradeable: c.tradeable?.[0] !== 'no',
                 cost: Number(c.cost?.[0] ?? 1),
                 options: [1, 2, 3, 4, 5].flatMap(opIndex => {
                     const text = c[`iop${opIndex}`]?.[0];

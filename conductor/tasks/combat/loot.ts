@@ -1,5 +1,6 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
+import { mayTake } from '../../lib/ground-owner';
 import { heldCount } from '../../lib/items';
 import { stacks } from '../../lib/packs';
 import { chebyshev, exactName, INVENTORY_SLOTS } from '../../lib/util';
@@ -63,8 +64,12 @@ function currentSites(w: GroundWatch, state: BotWorldState): Site[] {
 const beside = (s: { x: number; z: number; radius: number }, i: { x: number; z: number }) =>
     chebyshev(s, i) <= s.radius;
 
-/** The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it. A pure read. */
-function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: string | null) {
+/**
+ * The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it, and nothing the
+ * client knows to be another player's (his drop shows 100 ticks after he made it, beside a fight as anywhere). A pure read.
+ */
+function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: string | null, state: BotWorldState) {
+    if (!mayTake(state, i)) return false;
     const key = lootKey(i);
     const owned = w.owned.get(key);
     if (owned !== undefined) return i.count <= owned.count;
@@ -177,7 +182,7 @@ const firedAmmo = ({ skill, ammo }: LootWatcher['params']) => (skill === 'Ranged
 export function ownGroundItems(ctx: LootWatcher, state: BotWorldState) {
     const sites = currentSites(ctx.memory.ground, state);
     const ammoName = firedAmmo(ctx.params);
-    return state.groundItems.filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName));
+    return state.groundItems.filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName, state));
 }
 
 /** Takes `n` arrows from those fired and not yet seen landing; false (taking none) when fewer were fired. */
@@ -296,7 +301,7 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
             .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
             .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
             .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
-            .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
+            .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName, state))
             // `lootNear` last, however close: a slot made for a `loot` item is not filled by one.
             .sort((a, b) => Number(isNear(a)) - Number(isNear(b)) || a.distance - b.distance)
     );

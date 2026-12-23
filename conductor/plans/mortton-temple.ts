@@ -10,6 +10,7 @@
 //     comes back one in 10 ticks: 8 sets a trip cost some 300 coins each, 12 some 360, for the ticks of a visit less.
 // The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on. A death
 // goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
+import { mayTake } from '@conductor/lib/ground-owner';
 import { AXE, type ItemSpec } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inFight } from '@conductor/lib/interrupts';
@@ -273,7 +274,9 @@ const thisFire = (v: PlanView, what: 'lit' | 'picked' | 'burnt-out') => `${what}
 const fires = (v: PlanView) =>
     v.count(thisFire(v, 'burnt-out')) > 0 ? 0 : v.count(thisFire(v, 'lit')) - v.count(thisFire(v, 'picked'));
 const ownAshes = (v: PlanView) =>
-    v.state.groundItems.filter(g => g.name === 'Ashes' && v.count(litTile(v, `${g.x},${g.z}`)) > 0);
+    v.state.groundItems.filter(
+        g => g.name === 'Ashes' && v.count(litTile(v, `${g.x},${g.z}`)) > 0 && mayTake(v.state, g),
+    );
 /** A Tinderbox, and Logs to burn beside the pyre's or an axe for them. */
 const canBurn = (tinderbox: number, held: number, axes: number) => tinderbox > 0 && (axes > 0 || held >= 2);
 const burnsHere: Cond = v => canBurn(v.inv('Tinderbox'), v.inv('Logs'), v.held(AXE));

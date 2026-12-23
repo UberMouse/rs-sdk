@@ -21,6 +21,7 @@ import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
 import { checkStops, describeStop, type StopCondition } from './stop';
+import type { IronmanWatch } from './ironman-status';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
 import { type LegSources, needsLost, waitsFor } from './route-needs';
@@ -335,6 +336,8 @@ export type RouteStopKind =
     | 'put-off'
     // `--go-on` only: the code has changed (a put-off leg's plan, or someone asked), and a new process has to load it
     | 'reload'
+    // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
+    | 'ironman-lost'
     // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
     | 'shadow-leg'
     // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
@@ -512,6 +515,9 @@ export const failureReason = (reason: string): string => reason.replace(/\d+/g, 
 export const REPEAT_RESUME =
     'do not rerun the same command unchanged: fix the plan or task (a changed file gets a fresh try), or rerun with --retry';
 
+/** The route's first and last look at the account's status wait for the answer: no leg is held up by it. */
+const IRONMAN_START_WAIT_MS = 5_000;
+
 export interface RouteDeps extends TickRate {
     bot: string;
     /** The plan a `plan` or `draft` leg names, as loaded and linted by the caller (task legs are built here). */
@@ -572,6 +578,8 @@ export interface RouteDeps extends TickRate {
     failures?: FailureLedger;
     /** A fingerprint of what a leg or prep runs (its plan, draft or task file and params); '' when absent. */
     fingerprintOf?(spec: LegSpec): string;
+    /** The account's Iron Man status, asked for at the start and after each leg: lost, the route stops. None: not checked. */
+    ironman?: IronmanWatch;
     /** `--retry`: a leg the ledger blocks runs, its count reset to 0. */
     retry?: boolean;
     /**
@@ -1125,6 +1133,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         };
         await writeStatus({ ...status, status: 'running', updatedAtTick: before });
         let r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
+        // asked at once, read when the next leg starts: the answer comes while this one is written down
+        if (!lr.prepFor) deps.ironman?.ask();
         if (bank && r.bankDelta) {
             const moved = withDelta(bank, r.bankDelta);
             bank = moved.bank;
@@ -1326,6 +1336,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return null;
         }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        const lost = await statusLost(leg.name);
+        if (lost) return lost;
         // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
         if (!leg.bankOnDemand?.(readView()) && legReadsBank(leg)) {
             const noBank = await openBank(leg.name);
@@ -1438,7 +1450,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
     }
 
+    /** The stop for an account that has lost its Iron Man status, else null. */
+    async function statusLost(leg: string | null, waitMs?: number): Promise<RouteResult | null> {
+        const why = await deps.ironman?.lost(waitMs);
+        return why ? result('ironman-lost', 'failed', leg, why, 'ironman-lost') : null;
+    }
+
     async function legs(): Promise<RouteResult> {
+        deps.ironman?.ask();
+        const lost = await statusLost(null, IRONMAN_START_WAIT_MS);
+        if (lost) return lost;
         if (deps.goOn) return playOn(deps.goOn);
         for (const leg of pending) {
             const stop = await playLeg(leg);
@@ -1447,7 +1468,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return allDone();
     }
 
-    function allDone(): RouteResult {
+    async function allDone(): Promise<RouteResult> {
+        const lost = await statusLost(null, IRONMAN_START_WAIT_MS);
+        if (lost) return lost;
         current = null;
         lastTick = readView().state.tick;
         return result('complete', 'done', null, 'every leg done or skipped');
@@ -1537,8 +1560,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 }
                 continue;
             }
-            // the route's own end (a kill, its `--until`) is no leg's failure
-            if (stop.stop.kind === 'killed' || deps.killed?.()) return stop;
+            // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
+            if (stop.stop.kind === 'killed' || stop.stop.kind === 'ironman-lost' || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or

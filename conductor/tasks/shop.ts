@@ -18,6 +18,7 @@ import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { matcher, patternParam } from '../lib/spot';
+import { shopLayouts } from '../lib/shop-stock';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
@@ -192,13 +193,21 @@ const inFlightAt = (ctx: Ctx, index: number) =>
 type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
+/** The outcomes a purchase that failed ends the run with. */
+type FailCode = 'pack-full' | 'unstocked' | 'overstocked';
+const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
+    r.reason === 'no-inventory-space'
+        ? 'pack-full'
+        : r.reason === 'unstocked' || r.reason === 'overstocked'
+          ? r.reason
+          : undefined;
 /**
  * How the trades in the shop ended, if they did not all go through: a failure that ends the run, a
  * trade cut off unfinished that the step's next run resumes, or (`yield`) a long price-limited buy
  * handing its rest to the next run before the step's budget runs short.
  */
 type Ending =
-    | { kind: 'fail'; message: string; full?: boolean }
+    | { kind: 'fail'; message: string; code?: FailCode }
     | { kind: 'cut-off'; what: string; message: string }
     | { kind: 'yield' };
 
@@ -278,14 +287,14 @@ function* shortBuy(
     why: string,
     note: string,
     failure: string,
-    full = false,
+    code?: FailCode,
 ): Op<Ending | null> {
     if (t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;
     }
-    return { kind: 'fail', message: failure, full };
+    return { kind: 'fail', message: failure, ...(code && { code }) };
 }
 
 /**
@@ -348,7 +357,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                 r.message,
                 '',
                 `buy ${t.item} x${t.count} failed (${r.reason}, got ${total}): ${r.message}; ${coins} coins left`,
-                r.reason === 'no-inventory-space',
+                failCode(r),
             );
         }
         if (limit === undefined) break;
@@ -441,7 +450,7 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
                     r.message,
                     '',
                     `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
-                    r.reason === 'no-inventory-space',
+                    failCode(r),
                 );
                 failed ??= short;
             }
@@ -537,7 +546,12 @@ export default defineTask({
         'Needs at least one sell or buy; with nothing to sell it needs coins in the inventory. A shop in the Wilderness (`at`) is refused.',
         'Every `sell` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
     ],
-    outcomes: { 'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.' },
+    outcomes: {
+        'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
+        unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
+        overstocked:
+            "Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself.",
+    },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,
     memory: (): ShopMemory => ({ tradesMade: 0, coinsReceived: 0, coinsSpent: 0, inFlight: null, short: [] }),
@@ -550,6 +564,8 @@ export default defineTask({
         const over = buys.find(b => (b.minCount ?? 0) > b.count);
         if (over) return `buy ${over.item}: minCount ${over.minCount} is above count ${over.count}`;
         if (at && isInWilderness(0, at.x, at.z)) return `shop location (${at.x},${at.z}) is in the Wilderness`;
+        // read here and not with the shop open: it takes a moment, once
+        if (buys.length) shopLayouts();
         const s = ctx.state();
         if (sells.length === 0 && countItems(s, COINS) === 0) return 'cannot buy: no coins in inventory';
         return refuseOverdraw(sells, s, 'sell');
@@ -639,8 +655,10 @@ export default defineTask({
                 }
                 // Only with nothing traded: the runner repeats a run that ends so, and would trade the rest twice.
                 const untouched = ctx.memory.coinsSpent === 0 && ctx.memory.coinsReceived === 0;
-                if (ending?.kind === 'fail')
-                    return { fail: ending.message, ...(ending.full && untouched && { code: 'pack-full' }) };
+                if (ending?.kind === 'fail') {
+                    const told = ending.code && (ending.code !== 'pack-full' || untouched);
+                    return { fail: ending.message, ...(told && { code: ending.code }) };
+                }
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
             },

@@ -133,6 +133,10 @@ describe('supervise', () => {
             clients: [],
         });
         expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
+        // for good: not started again
+        const lost = await run({ runs: [{ ms: 5000, end: end('ironman-lost') }] });
+        expect(lost.how).toBe('ironman-lost');
+        expect(lost.logouts).toHaveLength(1);
     });
 
     test('a route killed after a leg is started again at once', async () => {

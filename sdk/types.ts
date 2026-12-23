@@ -173,6 +173,14 @@ export interface GroundItem {
      * this asks whether you can stand on the pile, not merely get next to it.
      */
     reachable?: boolean;
+    /**
+     * Whose it is, as far as the server tells. Taking another player's item ends an Iron Man account's status for good.
+     * `own`: sent to this bot alone (its drop or its loot). `revealed`: another player's drop, or one of the same item on
+     * the same tile, of which the server would take the older. `public`: put down for everyone while in view: a respawned
+     * map spawn, a fire's ashes, or what a player who died there carried. `unseen`: it already lay there when the bot came
+     * into range, so nothing is known. Absent from a client older than the field.
+     */
+    origin?: 'own' | 'public' | 'revealed' | 'unseen';
 }
 
 /** Options for the `find*` lookups on {@link BotSDK}. */
@@ -894,7 +902,7 @@ export interface PickupResult {
     success: boolean;
     item?: InventoryItem;
     message: string;
-    reason?: 'item_not_found' | 'cant_reach' | 'inventory_full' | 'taken_by_other' | 'timeout';
+    reason?: 'item_not_found' | 'cant_reach' | 'inventory_full' | 'taken_by_other' | 'not_yours' | 'timeout';
 }
 
 export interface DropItemResult {

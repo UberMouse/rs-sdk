@@ -17,6 +17,7 @@ import {
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { BATCH_PACKETS, send, sendAll, ticks, wait } from '../core/op';
+import { type BuyRefusal, buyRefusal } from '../lib/shop-stock';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
@@ -44,7 +45,7 @@ export type CloseShopResult = CloseModalResult;
 type TradeFailure = 'invalid-amount' | 'shop-not-open' | 'item-not-found' | 'partial-fill' | 'send-failed' | 'timeout';
 export type BuyResult =
     | { ok: true; amountBought: number; item: InventoryItem | undefined; message: string }
-    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space'> & { amountBought: number });
+    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & { amountBought: number });
 export type SellResult =
     | { ok: true; amountSold: number; message: string }
     | (Failure<TradeFailure | 'rejected'> & { amountSold: number });
@@ -238,6 +239,8 @@ function prepareOrder(s: BotWorldState, { target, amount }: Order): Buying | Ext
         return { ok: false, reason: 'out-of-stock', amountBought: 0, message: `${shopItem.name} is out of stock` };
     }
     const { id, name } = shopItem;
+    const refusal = buyRefusal(s.shop, shopItem, valid.amount);
+    if (refusal) return { ok: false, ...refusal, amountBought: 0 };
     // The buy-wait times out identically for no coins, no stock and no free slot; a full inventory with
     // no stack of the item can never receive it, so that one is told apart up front.
     if (s.inventory.length >= INVENTORY_SLOTS && countItemId(s, id) === 0) {
@@ -366,8 +369,9 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
  * Buys `amount` of a shop item (a shop item, or the shortest-named match of a name or pattern): buyAll of one order.
  * Success needs the full amount: a short fill (out of stock, out of coins, a full inventory) is `partial-fill`, or
  * `timeout` when none arrived; a shop that closes before the full amount arrived is `shop-not-open`, with what had.
- * A line with no stock on the shelf is `out-of-stock` and a full inventory with no stack of the item
- * `no-inventory-space`, both before any send.
+ * What would cost an Iron Man account its status is `unstocked` or `overstocked` (lib/shop-stock.ts),
+ * a line with no stock on the shelf `out-of-stock` and a full inventory with no stack of the item
+ * `no-inventory-space`, all before any send.
  */
 export function* buy(ctx: ActionContext, target: ShopItem | string | RegExp, amount = 1): Op<BuyResult> {
     const [result] = yield* buyAll(ctx, [{ target, amount }]);

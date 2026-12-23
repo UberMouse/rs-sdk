@@ -355,6 +355,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
         case ServerProt.PLAYER_INFO: {
             // A tick still waiting for its message to end goes out before the next one overwrites it.
             c.publishPending();
+            c.groundOrigins.nextTick();
             const x = c.localPlayer?.routeX[0];
             const z = c.localPlayer?.routeZ[0];
             getPlayerPos(c, buf, psize);
@@ -542,6 +543,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             // Revert pending loc changes in the zone too - the overlay keys are
             // absolute world tiles, so translate by the build-area base. This is
             // the lite equivalent of the browser's locChanges endTime=0 sweep.
+            c.groundOrigins.zoneReset(c.minusedlevel, c.mapBuildBaseX + c.zoneUpdateX, c.mapBuildBaseZ + c.zoneUpdateZ);
             c.world.clearZoneOverlay(c.minusedlevel, c.mapBuildBaseX + c.zoneUpdateX, c.mapBuildBaseZ + c.zoneUpdateZ);
             return;
         }
@@ -549,7 +551,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             c.zoneUpdateX = buf.g1();
             c.zoneUpdateZ = buf.g1();
             while (buf.pos < psize) {
-                zonePacket(c, buf, buf.g1());
+                zonePacket(c, buf, buf.g1(), true);
             }
             return;
         }

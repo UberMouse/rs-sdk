@@ -6,12 +6,13 @@ import { pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
+import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
-import { isInWilderness, wildernessLevel } from '../lib/wilderness';
+import { playerCanAttack, standsInWilderness as inWilderness } from '../lib/wilderness';
 import { BURY_OPTION } from './combat/loot';
 import { BURY_FAILS, BURY_WAIT_TICKS } from './combat/params';
 
@@ -133,15 +134,13 @@ const kept = (s: BotWorldState, route: P['route']) =>
         .filter(name => !isBone({ name }))
         .reduce((n, name) => n + countItems(s, exactName(name)), 0);
 const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ });
-const inWilderness = (s: BotWorldState) =>
-    !!s.player && isInWilderness(s.player.level, s.player.worldX, s.player.worldZ);
 /** The map's bone on `spawn`, if it may be taken: exactly one of that bone there, and the tile not held back. */
 function takeable(ctx: Ctx, spawn: P['route'][number]): GroundItem | undefined {
     const s = ctx.state();
     if ((ctx.memory.notBefore.get(tileKey(spawn.x, spawn.z)) ?? 0) > s.tick) return;
     const there = s.groundItems.filter(g => g.x === spawn.x && g.z === spawn.z && g.name === spawn.item);
     // Two on a tile (or a stack): one is somebody's drop, so neither is touched.
-    return there.length === 1 && there[0]!.count === 1 ? there[0] : undefined;
+    return there.length === 1 && there[0]!.count === 1 && mayTake(s, there[0]!) ? there[0] : undefined;
 }
 
 /** Leaves a tile alone until `until`, keeping a longer hold. */
@@ -190,13 +189,7 @@ const watchGuard: TaskGuard = {
  * target is only published once they are hit, which the bot never does; the skull shows they started a fight.
  */
 function couldBeAttacker(s: BotWorldState, o: NearbyPlayer): boolean {
-    const p = s.player!;
-    const range = Math.min(wildernessLevel(p.level, p.worldX, p.worldZ), wildernessLevel(p.level, o.x, o.z));
-    return (
-        ((o.headicons ?? 0) & SKULL) !== 0 &&
-        o.distance <= ATTACKER_REACH &&
-        Math.abs(o.combatLevel - p.combatLevel) <= range
-    );
+    return ((o.headicons ?? 0) & SKULL) !== 0 && o.distance <= ATTACKER_REACH && playerCanAttack(s, o);
 }
 
 /**
@@ -343,6 +336,7 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS, RETALIATE_FAILS],
     allowWilderness: () => true,
+    retaliatesOff: () => true,
     startInCombat: () => true,
     handsOver: () => true,
     // With no food the `low-hp` step ends the run; the shared guard would rest where the bot stands.
@@ -370,7 +364,8 @@ export default defineTask({
         yield* leave(ctx);
         yield* protectOff(ctx);
         // Also when it was off at the start: a run stopped hard leaves it off, and the next fight must find it on.
-        if (ctx.state().autoRetaliateEnabled === false) {
+        // Not where a player may still attack: the retaliate guard of the next run turns it on once it is out.
+        if (ctx.state().autoRetaliateEnabled === false && !inWilderness(ctx.state())) {
             const r = yield* setAutoRetaliate(true);
             if (!r.ok) yield* log(r.message);
         }

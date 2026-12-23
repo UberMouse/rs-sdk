@@ -55,6 +55,18 @@ describe('pickup', () => {
         expect(driver.state().tick).toBe(1 + PICKUP_WAIT_TICKS);
     });
 
+    test("another player's item is not sent for, and costs no tick", async () => {
+        const his = base.ground('Knife', at.x, at.z, 1, { origin: 'revealed' });
+        const { result, sends, driver } = await runOp(his.series(1), ctx => pickup(ctx, his.build().groundItems[0]!));
+        expect(result).toEqual({
+            ok: false,
+            reason: 'not-ours',
+            message: `Knife at (${at.x},${at.z}) is another player's drop`,
+        });
+        expect(sends).toEqual([]);
+        expect(driver.state().tick).toBe(1);
+    });
+
     test('a refused send is send-failed', async () => {
         const { result } = await runOp(lying.series(1), ctx => pickup(ctx, knife), { respond: refuse });
         expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });

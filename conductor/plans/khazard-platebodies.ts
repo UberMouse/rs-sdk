@@ -7,6 +7,7 @@
 // for the last ore: they are dropped as it is mined and picked up on the way back, about 95 ticks later (another player
 // sees them from 100, and they vanish at 200). Every phase reads the pack and the position, so a restart goes on from
 // wherever the bot stands; one that misses the pile loses those coins.
+import { mayTake } from '@conductor/lib/ground-owner';
 import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -97,7 +98,9 @@ const castFirst = (v: PlanView) => ore(v) + toMine(v) - WALK_CASTS;
 /** Only this loop's coins come in whole platebodies: a pile or a stack that does not is not dropped or taken. */
 const isPlateCoins = (count: number) => count > 0 && count % PLATE_COINS === 0;
 const pile = (v: PlanView) =>
-    v.state.groundItems.find(g => g.name === 'Coins' && isPlateCoins(g.count) && nearSpot(v, g, 30));
+    v.state.groundItems.find(
+        g => g.name === 'Coins' && isPlateCoins(g.count) && nearSpot(v, g, 30) && mayTake(v.state, g),
+    );
 const GEM = '^uncut ';
 const KIT = [HAMMER, NATURE, ORE, BAR, PLATE];
 /**

@@ -26,6 +26,7 @@ import LinkList from '#/datastruct/LinkList.js';
 
 import type ClientEntity from '#/dash3d/ClientEntity.js';
 import ClientNpc from '#/dash3d/ClientNpc.js';
+import { GroundOrigins } from '#/bot/GroundOrigins.js';
 import ClientObj from '#/dash3d/ClientObj.js';
 import ClientPlayer from '#/dash3d/ClientPlayer.js';
 import CollisionMap, { BuildArea } from '#/dash3d/CollisionMap.js';
@@ -119,6 +120,7 @@ export class LiteClient {
     /** Per-level build-area collision, rebuilt on REBUILD_NORMAL. Used by movement.ts. */
     collision: (CollisionMap | null)[] = new TypedArray1d(BuildArea.LEVELS, null);
     groundObj: (LinkList<ClientObj> | null)[][][] = new TypedArray3d(BuildArea.LEVELS, BuildArea.SIZE, BuildArea.SIZE, null);
+    groundOrigins = new GroundOrigins();
     statXP: Int32Array = new Int32Array(Skill.count);
     statBaseLevel: Int32Array = new Int32Array(Skill.count);
     statEffectiveLevel: Int32Array = new Int32Array(Skill.count);

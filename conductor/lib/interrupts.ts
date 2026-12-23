@@ -12,7 +12,7 @@ import { log, type Op, ticks } from '../core/op';
 import { sureFirst } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
 import { attackable, facingPlayer, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
-import { isInWilderness } from './wilderness';
+import { isInWilderness, playerCanAttack, standsInWilderness } from './wilderness';
 
 type InventoryItem = BotWorldState['inventory'][number];
 
@@ -69,9 +69,12 @@ export const ATTACKER_REACH = 2;
 const INTERFACE_STUCK_LIMIT = 3;
 
 /** The shared guards (GUARDS); a task's own guards take other names. */
-export type GuardName = 'death' | 'wilderness' | 'low-hp' | 'dialog' | 'interface';
-/** The guards a task may turn off: death and the Wilderness protect the account and are always on. */
-export type AllowableGuard = Exclude<GuardName, 'death' | 'wilderness'>;
+export type GuardName = 'death' | 'wilderness' | 'low-hp' | 'dialog' | 'interface' | 'player-fight' | 'retaliate';
+/**
+ * The guards a task may turn off: the others protect the account and are always on (`retaliate` stands back for a task
+ * that says so with `retaliatesOff`).
+ */
+export type AllowableGuard = Exclude<GuardName, 'death' | 'wilderness' | 'player-fight' | 'retaliate'>;
 
 /** What a guard knows of the run besides the state it is checking; its ops read the latest state through it. */
 export interface GuardRun extends ActionContext {
@@ -410,6 +413,50 @@ export const interfaceGuard: TaskGuard<{ stuckCloses: number }, GuardName> = {
     },
 };
 
+/** Ticks the work goes on for after a retaliate click that did not take (the server refuses one amid an obstacle). */
+const RETALIATE_AGAIN_TICKS = 10;
+/** The tick from which a run may click again. */
+const retaliateAgain = new WeakMap<GuardRun, number>();
+const mayClick = (s: BotWorldState, run: GuardRun) => s.tick >= (retaliateAgain.get(run) ?? -Infinity);
+
+function* retaliate(run: GuardRun, on: boolean, why: string): Op<void> {
+    yield* log(`auto-retaliate ${on ? 'on' : 'off'}: ${why}`);
+    const r = yield* setAutoRetaliate(on);
+    if (r.ok) return;
+    yield* log(r.message);
+    retaliateAgain.set(run, run.state().tick + RETALIATE_AGAIN_TICKS);
+}
+
+/**
+ * Turns auto-retaliate off while a player who may attack is in view: a bot that hits back earns PvP XP, which ends an
+ * Iron Man account's status past a limit for life (learnings/ironman.md). With nobody near it costs nothing.
+ */
+export const playerFightGuard: TaskGuard<object, GuardName> = {
+    name: 'player-fight',
+    policy: 'suspend',
+    episode: noEpisode,
+    when: (s, run) =>
+        s.autoRetaliateEnabled === true && (s.player?.hp ?? 0) > 0 && playerCanAttack(s) && mayClick(s, run),
+    run: (_s, run) => retaliate(run, false, 'a player who may attack is in view'),
+};
+
+/** Turns it on again out of the Wilderness, whatever left it off: a run cut off there, or a Magic run. */
+export const retaliateGuard: TaskGuard<object, GuardName> = {
+    name: 'retaliate',
+    policy: 'suspend',
+    episode: noEpisode,
+    // the click closes whatever is open
+    when: (s, run) =>
+        s.autoRetaliateEnabled === false &&
+        mayClick(s, run) &&
+        (s.player?.hp ?? 0) > 0 &&
+        !standsInWilderness(s) &&
+        !s.dialog.isOpen &&
+        !s.interface.isOpen &&
+        !s.modalOpen,
+    run: (_s, run) => retaliate(run, true, 'out of the Wilderness'),
+};
+
 /** Priority order: the first whose `when` holds fires. */
 export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
     deathGuard,
@@ -417,6 +464,8 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
     lowHpGuard,
     dialogGuard,
     interfaceGuard,
+    playerFightGuard,
+    retaliateGuard,
 ];
 
 /**
@@ -524,6 +573,7 @@ interface UnderAttackEpisode {
  * When the attacker cannot be told from state (a hit with no attacker next to the bot: a player, a
  * ranged attacker) the fight is waited out for at most UNKNOWN_ATTACKER_TICK_LIMIT consecutive such ticks (a tick naming a foe restarts the count), and fails at
  * once if the bot lost UNKNOWN_ATTACKER_HP_LOSS hp meanwhile.
+ * In the Wilderness with auto-retaliate off (playerFightGuard) no fight is waited out: the work goes on.
  * Not in GUARDS: a task opts in with `guards: [underAttackGuard]`.
  */
 export const underAttackGuard: TaskGuard<UnderAttackEpisode> = {
@@ -533,7 +583,7 @@ export const underAttackGuard: TaskGuard<UnderAttackEpisode> = {
         attacked: 'The under-attack guard gave up on a fight it could not or would not wait out.',
     },
     episode: () => ({ startHp: null, unknownSince: null, last: null }),
-    when: isAttacked,
+    when: s => isAttacked(s) && !(s.autoRetaliateEnabled === false && standsInWilderness(s)),
     *run(_fired, _run, episode) {
         // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now.
         const s = yield* ticks(0);

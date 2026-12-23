@@ -887,6 +887,13 @@ export class BotActions {
         if (!item) {
             return { success: false, message: 'Item not found on ground', reason: 'item_not_found' };
         }
+        if (item.origin === 'revealed') {
+            return {
+                success: false,
+                message: `${item.name} is another player's drop: taking it would end an Iron Man account's status`,
+                reason: 'not_yours',
+            };
+        }
 
         // Walk close to the item first (server handles final positioning via sendPickup)
         if (item.distance > 2) {

@@ -1356,7 +1356,8 @@ export class BotStateCollector implements ScanProvider {
                             x: baseX + tileX,
                             z: baseZ + tileZ,
                             distance,
-                            reachable
+                            reachable,
+                            origin: clientObj.origin
                         });
                     }
                     obj = stack.next();

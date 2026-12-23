@@ -370,6 +370,52 @@ describe('runRoute with goOn', () => {
 
 const quest = (id: string): Leg => ({ name: id.replace('_', '-'), plan: id, until: v => v.questDone(id) });
 
+/** A status lost once `after` answers have come. */
+const lostAfter = (after: number) => {
+    let asked = 0;
+    const waits: (number | undefined)[] = [];
+    const ironman = {
+        ask: () => void asked++,
+        lost: async (waitMs?: number) => {
+            waits.push(waitMs);
+            return asked > after ? 'the account is no Iron Man any more: ground_pickup' : null;
+        },
+    };
+    return { ironman, asked: () => asked, waits };
+};
+
+describe("runRoute and the account's Iron Man status", () => {
+    test('lost at the start: no leg is run', async () => {
+        const { result, ran } = await play([WOOD, THIEF], { over: { ironman: lostAfter(0).ironman } });
+        expect(result).toMatchObject({ status: 'failed', stop: { kind: 'ironman-lost', code: 'ironman-lost' } });
+        expect(ran).toEqual([]);
+    });
+
+    test('lost in a leg: the next is not started, with --go-on as without', async () => {
+        for (const goOn of [undefined, {}]) {
+            const { result, ran, putOff } = await play([WOOD, THIEF, AGILITY], {
+                over: { ironman: lostAfter(1).ironman, goOn },
+            });
+            expect(result.stop).toMatchObject({ kind: 'ironman-lost', leg: 'thief' });
+            expect(result.stop.reason).toContain('ground_pickup');
+            expect(ran).toEqual(['wood']);
+            expect(putOff).toEqual([]);
+        }
+    });
+
+    test('lost in the last leg: the route is not complete', async () => {
+        const { result } = await play([WOOD], { over: { ironman: lostAfter(1).ironman } });
+        expect(result.stop.kind).toBe('ironman-lost');
+    });
+
+    test('kept: asked for once at the start and once a leg, and the route completes', async () => {
+        const kept = lostAfter(Infinity);
+        const { result } = await play([WOOD, THIEF], { over: { ironman: kept.ironman } });
+        expect(result.stop.kind).toBe('complete');
+        expect(kept.asked()).toBe(3);
+    });
+});
+
 describe('waitsFor', () => {
     const plans: Record<string, Partial<PlanDef>> = {};
     const text: Record<string, string> = {};

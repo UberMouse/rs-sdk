@@ -76,7 +76,7 @@ export function lootSamplesOf(bytes: Uint8Array): LootSamples {
     const wantedName = (n: string) => tests.find(w => w.re.test(n))?.name;
     const tickMs = rec.header.run.tickMs ?? 400;
     const samples: LootSample[] = [];
-    let ground: { name: string; x: number; z: number; distance: number; reachable?: boolean }[] = [];
+    let ground: { name: string; x: number; z: number; distance: number; origin?: string; reachable?: boolean }[] = [];
     let inventory: { name: string; count: number }[] = [];
     let inCombat = false;
     let tick = 0;
@@ -101,6 +101,8 @@ export function lootSamplesOf(bytes: Uint8Array): LootSamples {
         const near: NearLoot[] = [];
         for (const g of ground) {
             const w = wantedName(g.name);
+            // another player's drop is left on purpose
+            if (g.origin === 'revealed') continue;
             if (w && g.distance <= LOOT_NEAR_TILES && g.reachable === true) near.push({ name: w, x: g.x, z: g.z });
         }
         samples.push({ t: r.at ?? clock ?? rec.header.at + (tick - firstTick) * tickMs, tick, near, inCombat, held });

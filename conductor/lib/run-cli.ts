@@ -31,7 +31,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--shadow --journal <abs path>] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--not-ironman] [--shadow --journal <abs path>] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -44,6 +44,7 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again once
   nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
   changed and a rerun would load it;
+  a route stops (ironman-lost) once the server says the account is no Iron Man any more; --not-ironman does not ask;
   --shadow runs it as the shadow lookahead's (tools/shadow.ts): one leg, then a shadow-leg stop; each leg's shadow
   field applies; needs an explicit --journal, so a shadow never writes the main journal by default`;
 
@@ -63,6 +64,8 @@ export interface RunArgs {
     goOn?: true;
     /** `--retry`: run a leg the route's repeat-failure ledger refuses. */
     retry?: true;
+    /** `--not-ironman`: the route plays an account that need not be an Iron Man (a rehearsal's save that lost it). */
+    notIronman?: true;
     /** `--shadow`: the route runs as the shadow lookahead's (RouteDeps.shadow); needs `--journal`. */
     shadow?: true;
     params: unknown;
@@ -117,6 +120,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             } else if (a === '--check') args.check = true;
             else if (a === '--retry') args.retry = true;
             else if (a === '--go-on') args.goOn = true;
+            else if (a === '--not-ironman') args.notIronman = true;
             else if (a === '--shadow') args.shadow = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
@@ -155,8 +159,8 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             else if (args.goOn && (args.check || args.shadow)) error = '--go-on does not go with --check or --shadow';
             // a shadow's legs must not land in the conductor's journal unless asked for by name
             else if (args.shadow && !args.journal) error = '--shadow needs --journal <abs path>';
-        } else if (args.from !== undefined || args.check || args.retry || args.shadow || args.goOn)
-            error = '--from, --check, --retry, --go-on and --shadow go with --route';
+        } else if (args.from !== undefined || args.check || args.retry || args.shadow || args.goOn || args.notIronman)
+            error = '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';

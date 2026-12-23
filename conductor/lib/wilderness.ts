@@ -1,6 +1,7 @@
 // The Wilderness, on the surface and in the Edgeville dungeon, which tasks stay out of unless they opt in with `allowWilderness` (travel, interact, agility, combat): PvP, and death drops
 // items. The guard that ends a run there (lib/interrupts.ts), the area and shop refusals and the walk
 // op's route check share these boxes.
+import type { BotWorldState, NearbyPlayer } from '../../sdk/types';
 
 /**
  * Wilderness boxes (plane 0), from wilderness_zones.dbrow: x 2944..3391; z 3520..6399 on the surface, and
@@ -35,6 +36,24 @@ export function wildernessLevel(level: number, worldX: number, worldZ: number): 
     const [lo] = Z_BANDS.find(([bLo, bHi]) => worldZ >= bLo && worldZ <= bHi)!;
     return Math.floor((worldZ - lo) / 8) + 1;
 }
+
+/**
+ * A player in view who may attack the bot where both stand (pvp_combat.rs2): in the Wilderness, their combat levels no
+ * further apart than the lower of the two Wilderness levels.
+ */
+export function playerCanAttack(s: BotWorldState, o?: NearbyPlayer): boolean {
+    const p = s.player;
+    const here = p ? wildernessLevel(p.level, p.worldX, p.worldZ) : 0;
+    if (!p || here === 0) return false;
+    return (o ? [o] : s.nearbyPlayers).some(({ x, z, combatLevel }) => {
+        const level = Math.min(here, wildernessLevel(p.level, x, z));
+        return level > 0 && Math.abs(combatLevel - p.combatLevel) <= level;
+    });
+}
+
+/** The bot stands in the Wilderness. */
+export const standsInWilderness = (s: BotWorldState): boolean =>
+    !!s.player && isInWilderness(s.player.level, s.player.worldX, s.player.worldZ);
 
 /** True when the square of `radius` around (x, z) on plane 0 overlaps the Wilderness. */
 export const squareReachesWilderness = (x: number, z: number, radius: number): boolean =>

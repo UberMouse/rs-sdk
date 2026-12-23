@@ -10,6 +10,7 @@
 // after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
 // Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
 // the willows. So the chop breaks off once for them.
+import { mayTake } from '@conductor/lib/ground-owner';
 import type { Intent } from '@conductor/lib/intents';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
@@ -101,7 +102,7 @@ const litMarks = (r: EndedRun, v: PlanView) =>
     ((r.diagnostics?.litTiles as string[] | undefined) ?? []).map(t => litMark(v.runs(BURN), t));
 /** Where own Ashes to sweep lie. Two on one tile are left, as `pickup` leaves them: one is from another player's fire. */
 const ownAshes = (v: PlanView) => {
-    const ashes = v.state.groundItems.filter(g => g.name === ASHES);
+    const ashes = v.state.groundItems.filter(g => g.name === ASHES && mayTake(v.state, g));
     const runs = site(v).sweepsPreviousBurn ? [v.runs(BURN), v.runs(BURN) - 1] : [v.runs(BURN)];
     return ashes.filter(
         g =>

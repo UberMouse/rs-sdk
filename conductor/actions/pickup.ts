@@ -4,6 +4,7 @@
 // Wine of zamorak at the Chaos Temple): the same wait, plus the server's refusal to cast.
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
+import { takeRefusal } from '../lib/ground-owner';
 import { countItemId, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -20,15 +21,18 @@ export const TELEKINETIC_GRAB = 1168;
 
 export type PickupResult =
     | { ok: true }
-    | Failure<'cant-reach' | 'inventory-full' | 'taken-by-other' | 'send-failed' | 'timeout' | 'refused'>;
+    | Failure<'cant-reach' | 'inventory-full' | 'taken-by-other' | 'send-failed' | 'timeout' | 'refused' | 'not-ours'>;
 
 /**
  * Picks up `item` and waits until one more of it is held. The ground item also vanishes when another
  * player takes it, so vanishing only ends the wait: success needs the item gained (by id, counted
- * before the send, so a static spawn already in reach can't count as gained).
+ * before the send, so a static spawn already in reach can't count as gained). `not-ours`: it is, or may be, another
+ * player's, and nothing was sent (lib/ground-owner.ts).
  */
 export function* pickup(ctx: ActionContext, item: GroundItem, telegrab = false): Op<PickupResult> {
     const before = ctx.state();
+    const others = takeRefusal(before, item);
+    if (others) return { ok: false, reason: 'not-ours', message: others };
     const cursor = messageCursor(before);
     const held = countItemId(before, item.id);
     const gained = (s: BotWorldState) => countItemId(s, item.id) > held;

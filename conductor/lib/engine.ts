@@ -26,6 +26,7 @@ import {
     inFight,
     isAttacked,
     lowHpGuard,
+    retaliateGuard,
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
@@ -740,7 +741,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // Each guard's episode state, from when it first runs until its `when` is next checked false.
     const episodes = new Map<string, object>();
     const inWilderness = !!def.allowWilderness?.(ctx.params);
-    const shared = GUARDS.filter(g => !allowed.includes(g.name) && !(inWilderness && g.name === wildernessGuard.name));
+    const retaliatesOff = !!def.retaliatesOff?.(ctx.params);
+    const shared = GUARDS.filter(
+        g =>
+            !allowed.includes(g.name) &&
+            !(inWilderness && g.name === wildernessGuard.name) &&
+            !(retaliatesOff && g.name === retaliateGuard.name),
+    );
     const enabled = [...shared, ...(def.guards ?? []), ...paramGuards];
     // At low HP with no food a task that keeps going holds the guard off, in a fight or not: out of combat the guard would
     // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk

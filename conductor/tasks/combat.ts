@@ -25,6 +25,7 @@ import {
     WILDERNESS_MAX_WORK_Z,
     wildernessFoodRefusal,
     wildernessWorkRefusal,
+    standsInWilderness,
 } from '../lib/wilderness';
 import { attackers, findFood, foodCount, isUnlockPage, lowForAttackers } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
@@ -185,7 +186,7 @@ const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
  */
 function* restoreRetaliate(ctx: Ctx): Op<void> {
     const s = ctx.state();
-    if (ctx.params.skill !== 'Magic' || s.autoRetaliateEnabled !== false) return;
+    if (ctx.params.skill !== 'Magic' || s.autoRetaliateEnabled !== false || standsInWilderness(s)) return;
     if (ctx.params.stopOnDialog && keptDialog(s, isUnlockPage(s))) {
         yield* log('dialog open, leaving auto retaliate off');
         return;
@@ -367,6 +368,7 @@ export default defineTask({
         ctx.params.handOver &&
         (ctx.params.onlyAttackers || ctx.params.maxTicks !== undefined || taskCompleted(ctx.state(), ctx.startTick)),
     allowWilderness: p => p.wilderness,
+    retaliatesOff: p => p.skill === 'Magic',
     // The dialog is kept open past the end of the run, so neither the low-hp eat nor the engine's fight settle and
     // eat before leaving may close it (the engine only holds above its HP floor).
     holdsDialog: (p, s) => p.stopOnDialog && keptDialog(s, isUnlockPage(s)),
@@ -531,7 +533,12 @@ export default defineTask({
             // A Magic run trains by manual casts, and a hit with auto-retaliate on starts a melee swing that takes the
             // next cast's turn. Every other run needs it on, also after a Magic run that was killed before its cleanup.
             name: 'retaliate',
-            when: ctx => ctx.state().autoRetaliateEnabled === (ctx.params.skill === 'Magic'),
+            // In the Wilderness it stays as the player-fight guard left it.
+            when: ctx => {
+                const s = ctx.state();
+                if (ctx.params.skill === 'Magic') return s.autoRetaliateEnabled === true;
+                return s.autoRetaliateEnabled === false && !standsInWilderness(s);
+            },
             *run(ctx) {
                 const r = yield* setAutoRetaliate(ctx.params.skill !== 'Magic');
                 if (r.ok) RETALIATE_FAILS.clear(ctx);

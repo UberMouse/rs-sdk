@@ -105,8 +105,14 @@ const FRESH_MS = 3_000;
 const stuck = (why: string): string => `could not log the bot out, its playtime may run: ${why}`;
 const backoff = (tries: number): number => BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)]!;
 
-/** Runs the bot until its route is complete or has reached its own `--until`, or the supervisor is stopped. */
-export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<'complete' | 'until' | 'stopped'> {
+/**
+ * Runs the bot until its route is complete or has reached its own `--until`, the account has lost its Iron Man status, or
+ * the supervisor is stopped.
+ */
+export async function supervise(
+    d: SuperviseDeps,
+    o: SuperviseOptions,
+): Promise<'complete' | 'until' | 'ironman-lost' | 'stopped'> {
     const poll = o.pollMs ?? POLL_MS;
     /** Sleeps `ms`, cut short by a stop or `early`. */
     const pause = async (ms: number, early: () => boolean = () => false) => {
@@ -271,6 +277,11 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
         if (kind === 'complete') {
             d.ping('route complete');
             return over('complete');
+        }
+        // nothing brings it back: starting again would only spend the server's time on an account that no longer counts
+        if (kind === 'ironman-lost') {
+            d.ping(`stopped for good (${reason})`);
+            return over('ironman-lost');
         }
         // with --go-on a cap is the route's own --until: a leg's is put off
         if (kind === 'cap' && !trouble) {
