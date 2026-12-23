@@ -424,10 +424,7 @@ function firstPhases(plan: PlanDef, start: Account, purse: PlanView['purse']): s
 }
 
 /** Plans that refuse a start they can be given. */
-const REFUSED: Record<string, string> = {
-    'ranged-prep/ranged-prep more-arrows: cannot buy: no coins in inventory':
-        'FAULT: with a Shortbow and under 30 arrows nothing takes the banked coins; the leg fails',
-};
+const REFUSED: Record<string, string> = {};
 
 test('no plan refuses its first phases after a restart or a death in the middle of its leg', () => {
     const found: string[] = [];
