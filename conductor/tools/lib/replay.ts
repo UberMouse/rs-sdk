@@ -31,6 +31,9 @@ export async function replayRun(
     // externalStop, rather than running on past the end of its recording. Until a divergence the
     // replay makes the same checks in the same order, so the calls line up one for one.
     const stop = recording.records.find(r => r.k === 'stop');
+    const end = recording.records.findLast(r => r.k === 'end');
+    // A plan may have taken over the fight the run ended in; a wait for the fight would show in the reason.
+    const handedOver = end?.status === 'done' && !/fight settled in|still in combat after/.test(end.reason);
     let externalChecks = 0;
     let replayed: TaskResult;
     try {
@@ -48,12 +51,12 @@ export async function replayRun(
             ...(run.carry && { carry: run.carry }),
             ...(run.walkSpells && { walkSpells: true }),
             ...(run.runStart && { runStart: { pending: true } }),
+            handsOver: () => handedOver,
             ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),
         });
     } finally {
         driver.close();
     }
-    const end = recording.records.findLast(r => r.k === 'end');
     return {
         divergence: driver.divergence,
         matched: driver.matched,

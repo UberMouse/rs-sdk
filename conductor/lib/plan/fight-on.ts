@@ -1,0 +1,51 @@
+// Whether a phase run that ended done in a fight need not wait it out: the phase the plan would choose next can take the
+// fight over, or leave it.
+import type { BotWorldState } from '../../../sdk/types';
+import type { Phase, PlanView } from '../plan';
+import type { EndedRun } from '../task';
+import { lowForAttackers, onlyOwnFight } from '../interrupts';
+import { keepKit } from './kit';
+import { needsSlot } from './room';
+import type { PlanRun } from './run';
+import { viewWith } from './view';
+
+/** Tasks that only leave: no reason to break off a fight the bot is winning. */
+const LEAVES: ReadonlySet<string> = new Set(['travel', 'teleport', 'disengage']);
+/** Tasks that start in a fight but leave it as it is: the phase after them would be refused under attack. */
+const PASSES_ON: ReadonlySet<string> = new Set(['prayer', 'drink', 'wait']);
+
+/** The view the selection after this run of `phase` will read, chosen on `v`: the run counted, and the plan's `last`. */
+function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): PlanView {
+    const summaries = new Map<string, { runs: number }>(run.summaries);
+    summaries.set(phase.name, { runs: (run.summaries.get(phase.name)?.runs ?? 0) + 1 });
+    const counted = new Map(run.counted);
+    for (const name of phase.counts?.(ended, v) ?? []) counted.set(name, (counted.get(name) ?? 0) + 1);
+    const { status, reason, code, endedBy } = ended;
+    const how = { status, reason, ...(code !== undefined && { code }), ...(endedBy !== undefined && { endedBy }) };
+    const last = phase.task.observes ? run.last : { phase: phase.name, ...how };
+    return viewWith(run, s, { summaries, counted, last });
+}
+
+/**
+ * Whether the fight that `phase`'s run (chosen on `v`) ended `done` in goes to the plan's next phase at once instead of
+ * being waited out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
+ * - the plan is over, no phase applies or the next cannot start in combat;
+ * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target;
+ * - a predicate throws: the selection after the wait reports it.
+ */
+export function fightGoesOn(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): boolean {
+    const { def } = run;
+    try {
+        const after = viewAfter(run, phase, ended, v, s);
+        if (def.until?.(after) || Object.values(def.requires ?? {}).some(holds => !holds(after))) return false;
+        const next = def.phases.find(p => (!p.when || p.when(after)) && !p.until?.(after));
+        if (!next || needsSlot(next, after)) return false;
+        const { task } = next;
+        if (PASSES_ON.has(task.name)) return false;
+        if (LEAVES.has(task.name) && onlyOwnFight(s) && !lowForAttackers(s)) return false;
+        const params = task.params.safeParse(keepKit(def, next, s, after));
+        return params.success && task.startInCombat?.(params.data, s) === true;
+    } catch {
+        return false;
+    }
+}

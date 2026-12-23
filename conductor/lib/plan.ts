@@ -12,7 +12,7 @@ import type { ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
 import type { SlayerTask } from './slayer';
-import type { TaskDef, TaskResult, TaskStatus } from './task';
+import type { EndedRun, TaskDef, TaskResult, TaskStatus } from './task';
 import type { TimeShare, TimeShareResult } from './time-share';
 
 /** What a plan's predicates read: the world now, plus what the plan has seen and done so far. */
@@ -144,7 +144,7 @@ export interface Phase {
      * Names to count once a run of this phase has ended (any status), for `PlanView.count`. Given the result and the view
      * of the selection that chose the phase; a throw ends the plan `error`.
      */
-    counts?: (r: TaskResult, v: PlanView) => string[];
+    counts?: (r: EndedRun, v: PlanView) => string[];
     /** Whether the phase may start; default always. */
     when?: Predicate;
     /** Ends the phase `done`, checked at every tick of it; a phase whose `until` holds is not started. */

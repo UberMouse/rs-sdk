@@ -59,6 +59,7 @@ import {
     isAttacked,
     isFood,
     lowForAttackers,
+    onlyOwnFight,
     ownFight,
     PLAYER_TARGET_OFFSET,
     RECENT_HIT_TICKS,
@@ -397,10 +398,6 @@ function collapse(actions: string[]): string[] {
     }
     return out;
 }
-
-/** The only NPC fighting the bot is the one it targets itself: a fight it chose, not one it was dragged into. */
-const onlyOwnFight = (s: BotWorldState): boolean =>
-    ownFight(s) && attackers(s).every(n => n.index === s.player?.combat.targetIndex);
 
 /** The server's refusal of the logout button (server/content login_logout/logout.rs2). */
 const LOGOUT_REFUSED = /can't log out until 10 seconds after the end of combat/i;

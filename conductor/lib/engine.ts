@@ -37,6 +37,7 @@ import { playersNear } from './run-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
     checkOutcomes,
+    type EndedRun,
     type Outcome,
     type Sinks,
     type Step,
@@ -207,7 +208,7 @@ export interface ExecuteOptions {
      */
     externalStop?: (s: BotWorldState) => string | null;
     /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
-    handsOver?: () => boolean;
+    handsOver?: (end: EndedRun) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
 }
@@ -536,7 +537,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const firedAt = new Map<string, number>();
 
     /**
-     * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`) waits up to SETTLE_TICKS for it to end,
+     * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`, nor one a plan's next phase takes) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
@@ -612,7 +613,16 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
-        const settles = fightOn && !def.handsOver?.(ctx) && !opts.handsOver?.();
+        const settles =
+            fightOn &&
+            !def.handsOver?.(ctx) &&
+            !opts.handsOver?.({
+                status: 'done',
+                reason: endReason,
+                ...(endCode !== undefined && { code: endCode }),
+                ...(endBy !== undefined && { endedBy: endBy }),
+                ...gainsSince(ledger, atStop),
+            });
         if (settles) await runCleanup('beforeSettle');
         const { status, reason, by, code } = settles ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the

@@ -14,7 +14,7 @@ import type { Intent } from '@conductor/lib/intents';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import type { TaskResult } from '@conductor/lib/task';
+import type { EndedRun } from '@conductor/lib/task';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
@@ -97,7 +97,7 @@ const adamant = (v: PlanView) => v.held(SEERS_AXE) > 0;
 const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
 /** The count that marks a tile the `run`th burn lit. */
 const litMark = (run: number, tile: string) => `lit-${run}-${tile}`;
-const litMarks = (r: TaskResult, v: PlanView) =>
+const litMarks = (r: EndedRun, v: PlanView) =>
     ((r.diagnostics?.litTiles as string[] | undefined) ?? []).map(t => litMark(v.runs(BURN), t));
 /** Where own Ashes to sweep lie. Two on one tile are left, as `pickup` leaves them: one is from another player's fire. */
 const ownAshes = (v: PlanView) => {

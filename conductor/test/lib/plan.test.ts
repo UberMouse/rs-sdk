@@ -3238,7 +3238,8 @@ describe('the journal memory and observes tasks', () => {
         );
         expect(stoppedAt(r)).toBe(3);
         expect(settledAt(r)).toBe(9);
-        expect(seen).toEqual([true]);
+        // Asked at the stop too, before the wait (plan/fight-on.ts).
+        expect(seen).toEqual([undefined, true]);
     });
 
     test('an unknown quest id throws, as v.quest does', async () => {
