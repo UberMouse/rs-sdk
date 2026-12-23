@@ -37,6 +37,11 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 
 - The bot's own pile after a death: it lies open to all, so on return it cannot be told from another player's, and conductor tasks leave it. What a death took is bought or made again.
 
+## What a refused order does to a route
+
+- The shelf over its own stock drains one unit per stock rate: 1 to 100 ticks for most goods, 300 for Law and Nature runes at the Magic Guild, 500 and more for dear single items. The cheap units are the first ones bought, so a smaller order is refused just the same until it saves 5 coins or less.
+- A purchase with `minCount: 0` ends `done` with nothing bought. 100 Iron arrows sold to Lowe: `ghast-arrows` bought 0 of 65 and the leg counted as done, short on purpose (`enough`). [v 2026-12-23 conductor4w1 local]
+
 ## What no guard covers
 
 - Another player's item on the map spawn tile of the same item and count, lying there alone when the area loads or while the spawn is taken: it looks exactly like the spawn.
