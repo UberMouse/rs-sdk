@@ -87,6 +87,11 @@ export const SAY_AGAIN_MS = 10 * 60_000;
 export const LOGOUT_WAIT_MS = 8_000;
 /** How often a logout that did not take is tried again while the wait goes on. */
 export const LOGOUT_RETRY_MS = 60_000;
+/** The tries, and the pause between them, at getting the bot out before the supervisor ends. */
+export const LOGOUT_TRIES = 5;
+export const LOGOUT_AGAIN_MS = 5_000;
+/** How long our own running client that is not in the game is given to show up there: its login is on the way. */
+export const IN_GAME_WAIT_MS = 10_000;
 const POLL_MS = 1_000;
 /** How long a route has to end by itself once its client is in trouble: one that logged out is printing its RESULT. */
 export const END_WAIT_MS = 3_000;
@@ -97,6 +102,7 @@ const TROUBLE_GRACE_MS = 15_000;
 /** A client whose last state is younger than this is alive, whoever started it. */
 const FRESH_MS = 3_000;
 
+const stuck = (why: string): string => `could not log the bot out, its playtime may run: ${why}`;
 const backoff = (tries: number): number => BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)]!;
 
 /** Runs the bot until its route is complete or has reached its own `--until`, or the supervisor is stopped. */
@@ -164,40 +170,65 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
     };
 
     /**
-     * Nobody is about to play the bot: it leaves the world. Killing its client is no logout, the player stays for up to
-     * 500 ticks. Left alone while another controller drives it.
+     * One try at getting a bot nobody is about to play out of the world (killing its client is no logout, the player
+     * stays for up to 500 ticks): null once something says it is out, else why not. A gateway that does not answer
+     * says nothing, and a bot another controller drives is left alone.
      */
-    let inWorld = false;
-    const logOut = async () => {
-        const s = await d.status();
-        if (!s?.inGame || s.controllers > 0) return;
-        d.log('logging out');
-        let why = 'it is still in the game';
-        try {
-            if (await d.logOut()) {
-                d.log('the bot is out of the world');
-                inWorld = false;
-                return;
-            }
-        } catch (e) {
-            why = e instanceof Error ? e.message : String(e);
+    const tryLogOut = async (): Promise<string | null> => {
+        let s = await d.status();
+        for (const end = d.now() + IN_GAME_WAIT_MS; d.client() === 'running' && s && !s.inGame && d.now() < end;) {
+            await d.sleep(poll);
+            s = await d.status();
         }
-        // said once for each time it sticks: the clock runs
-        (inWorld ? d.log : d.ping)(`could not log the bot out, its playtime runs: ${why}`);
-        inWorld = true;
+        if (!s) return 'the server does not say whether it is in the game';
+        if (!s.inGame) return d.client() === 'running' ? 'the client runs but is not in the game' : null;
+        if (s.controllers > 0) return 'another controller drives it';
+        d.log('logging out');
+        try {
+            if (!(await d.logOut())) return 'it is still in the game';
+        } catch (e) {
+            return e instanceof Error ? e.message : String(e);
+        }
+        d.log('the bot is out of the world');
+        return null;
+    };
+    /** `tryLogOut`, and once more with a new client where ours hangs: a hung one cannot press the button. */
+    const getOut = async (): Promise<string | null> => {
+        const why = await tryLogOut();
+        if (why === null || d.client() === 'none') return why;
+        const s = await d.status();
+        // hung: in the game by the server's word, and saying nothing
+        if (!s?.inGame || s.controllers > 0 || (s.stateAge ?? 0) <= o.hangMs) return why;
+        d.log('the client hangs: starting another to log out with');
+        try {
+            await d.startClient();
+        } catch (e) {
+            d.log(`the client does not start: ${e instanceof Error ? e.message : String(e)}`);
+            return why;
+        }
+        return tryLogOut();
     };
     /** `pause`, with the bot out of the world when it is long. The next `ensureClient` logs it in again. */
     const waitOut = async (ms: number, early: () => boolean) => {
         if (ms <= LOGOUT_WAIT_MS) return pause(ms, early);
         const end = d.now() + ms;
+        /** Said once for each time it sticks. */
+        let said = false;
         while (d.now() < end && !d.stopped() && !early()) {
-            await logOut();
+            const why = await getOut();
+            if (why !== null) (said ? d.log : d.ping)(stuck(why));
+            said = why !== null;
             await pause(Math.min(LOGOUT_RETRY_MS, end - d.now()), early);
         }
     };
     /** The route is over, or the supervisor is told to stop: the bot is not left standing. */
     const over = async <T>(how: T): Promise<T> => {
-        await logOut();
+        let why = await getOut();
+        for (let tries = 1; why !== null && tries < LOGOUT_TRIES; tries++) {
+            await d.sleep(LOGOUT_AGAIN_MS);
+            why = await getOut();
+        }
+        if (why !== null) d.ping(stuck(why));
         return how;
     };
 
