@@ -67,14 +67,16 @@ const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
     // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-fire and zaff-air back it up)
-    'magic-to-66-blast': {
-        items: { 'Staff of air': 1, 'Staff of fire': 1 },
-        // its until is also met by part 3 begun, which the walk would take over the level
-        levels: { Magic: 66 },
-        source: 'plan magic-blast-giants',
-    },
+    'magic-kit': { items: { 'Staff of air': 1, 'Staff of fire': 1 }, source: 'plan magic-kit' },
+    // its until is also met by part 3 begun, which the walk would take over the level
+    'magic-to-66-blast': { levels: { Magic: 66 }, source: 'plan magic-paladins' },
     'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
-    'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'waterfall-rush': {
+        items: { Diamond: 2, 'Gold bar': 2 },
+        // beside the Attack its until reads
+        levels: { Strength: 83 },
+        source: 'quest_waterfall.rs2, waterfall_quest_complete; saves/opening-after-knights.json',
+    },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': {
@@ -194,8 +196,12 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // the Guild's shelf held every Nature rune
                         'guild-natures',
                         'magic-smithing-rest',
+                        'smithing-furnace',
                         // part 2's magic leg again, only when it was put off for want of runes
+                        'magic-kit-late',
                         'magic-to-66',
+                        'magic-to-66-giants',
+                        'magic-to-66-rest',
                         // the staves' backstop
                         'zaff-fire',
                         'zaff-air',
@@ -421,20 +427,6 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
             return p.until(routeView(w.build(), new Map()));
         });
     expect(early.map(p => p.name)).toEqual([]);
-});
-
-test('the walk to Varrock over White Wolf Mountain starts with fish, unless it has begun or none is banked', async () => {
-    const prep = ['ironman-2-fishing', 'magic-to-66-blast/crossing-fish'] as const;
-    const catherby = world()
-        .skill('Magic', 1)
-        .inv('Coins', 18_120)
-        .player({ at: { x: 2807, z: 3441 } });
-    expect(await met(...prep, catherby, { Swordfish: 100 })).toBe(false);
-    const fish = catherby.inv('Swordfish', 6, { id: 373 });
-    expect(await met(...prep, fish, { Swordfish: 94 })).toBe(true);
-    const none = { Shark: 0, Swordfish: 0, Lobster: 0, Tuna: 0, Salmon: 0 };
-    expect(await met(...prep, catherby, { ...none, Trout: 10 })).toBe(true);
-    expect(await met(...prep, catherby.player({ at: { x: 2850, z: 3490 } }), { Swordfish: 100 })).toBe(true);
 });
 
 /** The account as magic-to-66-blast leaves it. */
@@ -787,15 +779,58 @@ describe('dk-prep', () => {
 const holding = (banked: Record<string, number>) =>
     routeView(world().skill('Magic', 40, xpForLevel(40)).build(), new Map(Object.entries(banked)));
 
-describe('a Magic leg put off for want of runes', async () => {
+/** After the Buckets, at this Magic level. */
+const mage = (level: number, at: { x: number; z: number; level?: number }) =>
+    world()
+        .player({ at })
+        .skill('Magic', level, level === 1 ? 0 : xpForLevel(level))
+        .skill('Agility', 1, 0)
+        .skill('Firemaking', 1, 0)
+        .skill('Fletching', 1, 0)
+        .quests({})
+        .skill('Thieving', 99, xpForLevel(99))
+        .skill('Fishing', 99, xpForLevel(99))
+        .skill('Cooking', 99, xpForLevel(99));
+const mageView = (w: World, banked: Record<string, number> = {}) =>
+    routeView(w.build(), new Map(Object.entries({ Coins: 0, 'Air rune': 19, 'Mind rune': 15, ...banked })));
+
+describe('the Magic legs', async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
     const leg = (name: string) => def.legs.find(l => l.name === name)!;
-    const world40 = world().skill('Magic', 40, xpForLevel(40)).skill('Agility', 1, 0);
-    const short = routeView(world40.build(), new Map());
+    const names = def.legs.map(l => l.name);
+    const AIR = 'Staff of air';
+    const coins = (name: string, v: PlanView) => {
+        const c = leg(name).coins;
+        return typeof c === 'function' ? c(v) : (c ?? 0);
+    };
+    const AL_KHARID = { x: 3269, z: 3167 };
+    const CATHERBY = { x: 2809, z: 3441 };
+    const HALL = { x: 2585, z: 3289, level: 1 };
+    const LUMBRIDGE = { x: 3221, z: 3218 };
+    const magicLegs = ['magic-kit', 'magic-to-66-blast', 'guild-runes-teleport'].map(leg);
+    const next = (v: PlanView, legs = magicLegs) => nextLeg(legs, v).pending[0]?.name;
 
-    test('the route goes on past it, and past the Guild runes its door keeps back', () => {
-        expect(leg('magic-to-66-blast').deadEnds).toEqual(['runes-short']);
-        expect(leg('guild-runes-teleport').until(short)).toBe(true);
+    test('the kit is bought between Al Kharid and Catherby, and cast right after the Buckets', () => {
+        const from = names.indexOf('mithril-scimitar');
+        expect(names.slice(from, from + 6)).toEqual([
+            'mithril-scimitar',
+            'magic-kit',
+            'harpoon-99',
+            'entrana-buckets',
+            'magic-to-66-blast',
+            'guild-runes-teleport',
+        ]);
+        expect(leg('magic-to-66-blast').plan).toBe('magic-paladins');
+        expect((leg('magic-to-66-blast').prep ?? []).map(p => p.name)).toEqual(['leg-coins']);
+    });
+
+    test('its coins: 5,865 before the shops, none after; the Paladins ask only for the Guild runes', () => {
+        const before = mageView(mage(1, AL_KHARID));
+        const after = mageView(mage(1, AL_KHARID), { [AIR]: 1 });
+        const trained = mageView(mage(66, CATHERBY));
+        expect([before, after, trained].map(v => coins('magic-kit', v))).toEqual([5_865, 0, 0]);
+        expect([before, after, trained].map(v => coins('magic-to-66-blast', v))).toEqual([17_064, 17_064, 0]);
+        expect(coins('guild-runes-teleport', trained)).toBe(17_064);
     });
 
     test('an empty Guild shelf is waited for while its Laws are worth it, and never holds the route up', () => {
@@ -840,39 +875,81 @@ describe('a Magic leg put off for want of runes', async () => {
         expect(at(99, 80)).toBeGreaterThan(100);
     });
 
-    test('a restart in the middle of part 3 does not walk back to it', () => {
-        const restarted = routeView(world40.skill('Agility', 99, xpForLevel(99)).build(), new Map());
-        const legs = ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99', 'priest-in-peril'].map(leg);
-        expect(nextLeg(legs, restarted).pending[0]?.name).toBe('priest-in-peril');
+    test('bare shelves: the route goes on, and over the mountain nothing walks back to them', () => {
+        expect(leg('magic-kit').enough!(mageView(mage(1, AL_KHARID)))).toBe(true);
+        expect(next(mageView(mage(1, AL_KHARID)))).toBe('magic-kit');
+        expect(next(mageView(mage(1, CATHERBY)))).toBe('magic-to-66-blast');
+        // the shore east of the bank, and Entrana
+        for (const at of [
+            { x: 2859, z: 3426 },
+            { x: 2846, z: 3370 },
+        ])
+            expect(leg('magic-kit').until(mageView(mage(1, at)))).toBe(true);
+        expect(leg('magic-to-66-blast').deadEnds).toEqual(['no-cast']);
+        // the Guild's door is shut below 66
+        expect(leg('guild-runes-teleport').until(mageView(mage(1, CATHERBY)))).toBe(true);
     });
 
-    test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
-        const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 2);
+    test('a restart in the middle of the Paladins goes on with them, also from among them at 66', () => {
+        const casting = mage(45, HALL).inv(AIR, 1, { id: 1381 }).inv('Chaos rune', 90, { id: 562 });
+        expect(next(mageView(casting))).toBe('magic-to-66-blast');
+        expect(next(mageView(casting.skill('Magic', 66, xpForLevel(66))))).toBe('magic-to-66-blast');
+        expect(next(mageView(mage(66, { x: 2618, z: 3332 }).inv(AIR, 1, { id: 1381 })))).toBe('guild-runes-teleport');
+    });
+
+    test('a death there: the leg runs again, with the staff kept and no second round of the shops', () => {
+        expect(leg('magic-to-66-blast').restartsOnDeath).toBe(1);
+        const dead = mageView(mage(45, LUMBRIDGE).inv(AIR, 1, { id: 1381 }), { 'Air rune': 0, 'Mind rune': 0 });
+        expect(next(dead)).toBe('magic-to-66-blast');
+        expect(coins('magic-kit', dead)).toBe(0);
+    });
+
+    test('put off, a restart in the middle of part 3 does not walk back to it', () => {
+        const restarted = mageView(mage(40, { x: 3100, z: 3490 }).skill('Agility', 99, xpForLevel(99)));
+        const legs = ['magic-kit', 'magic-to-66-blast', 'guild-runes-teleport', 'agility-99', 'priest-in-peril'];
+        expect(next(restarted, legs.map(leg))).toBe('priest-in-peril');
+    });
+
+    test('put off, the kit is asked for again before the coins are made, then the Paladins, then the giants', () => {
+        const at = names.indexOf('opening-coins');
+        expect(names.slice(at - 5, at)).toEqual([
+            'magic-kit-late',
+            'magic-to-66',
+            'magic-to-66-giants',
+            'magic-to-66-rest',
+            // whichever of them got to 66
+            'guild-runes-teleport-late',
+        ]);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
-        expect(leg('magic-to-66').until(short)).toBe(false);
+        const late = ['magic-kit-late', 'magic-to-66', 'magic-to-66-giants'].map(leg);
+        const open = (v: PlanView) => nextLeg(late, v).pending.map(l => l.name);
+        const away = mage(1, { x: 2660, z: 3300 }).skill('Agility', 99, xpForLevel(99));
+        expect(open(mageView(away))).toEqual(['magic-kit-late', 'magic-to-66', 'magic-to-66-giants']);
+        expect(open(mageView(away.skill('Magic', 66, xpForLevel(66))))).toEqual([]);
     });
 
-    test('the staff it was begun with asks for no more coins, worn or banked by agility-99, in part 2 or in part 4', () => {
-        const away = world40.player({ at: { x: 2660, z: 3300 } });
-        const worn = away.equipment({ name: 'Staff of fire', id: 1387 });
-        const banked = new Map([
-            ['Staff of air', 1],
-            ['Coins', 9_000],
-        ]);
-        const views = [
-            routeView(away.build(), new Map()),
-            routeView(away.build(), banked),
-            routeView(worn.build(), new Map([['Coins', 9_000]])),
-        ];
-        for (const name of ['magic-to-66-blast', 'magic-to-66']) {
-            const coins = leg(name).coins as (v: PlanView) => number;
-            expect(views.map(v => coins(v) > 0)).toEqual([true, false, false]);
-        }
-        // the walk to the bank is due until a staff is in hand
-        const walk = leg('magic-to-66-blast').prep!.find(p => p.name === 'to-varrock-east')!;
-        expect(views.map(walk.until)).toEqual([false, false, true]);
+    test('Magic short of 66 with the kit bought at the giants: the Paladins again, in the same run', () => {
+        const kit = mageView(mage(30, { x: 3254, z: 3420 }).skill('Agility', 99, xpForLevel(99)), { [AIR]: 1 });
+        const legs = ['magic-to-66-giants', 'magic-to-66-rest', 'guild-runes-teleport-late'].map(leg);
+        expect(next(kit, legs)).toBe('magic-to-66-rest');
+        expect(leg('magic-to-66-rest').plan).toBe('magic-paladins');
+        expect(leg('magic-to-66-rest').deadEnds).toEqual(['no-cast']);
+    });
+
+    test('the giants only while the kit will not do, and their coins only then', () => {
+        const away = mage(1, { x: 2660, z: 3300 }).skill('Agility', 99, xpForLevel(99));
+        const giants = leg('magic-to-66-giants');
+        expect(giants.plan).toBe('magic-blast-giants');
+        for (const [banked, plays] of [
+            [{}, true],
+            [{ 'Staff of fire': 1 }, true],
+            [{ [AIR]: 1 }, false],
+            [{ 'Air rune': 600 }, false],
+        ] as [Record<string, number>, boolean][])
+            expect(giants.until(mageView(away, banked))).toBe(!plays);
+        expect(coins('magic-to-66-giants', mageView(away))).toBe(17_000);
+        expect(coins('magic-to-66-giants', mageView(away, { [AIR]: 1 }))).toBe(0);
     });
 });
 

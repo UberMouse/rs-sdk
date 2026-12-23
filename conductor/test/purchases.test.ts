@@ -32,6 +32,8 @@ const PARTS = [
 /** What the plan does with nothing from an empty shelf: the leg goes on. */
 const GOES_ON: Record<string, string> = {
     'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
+    'magic-kit/zaff': 'Air runes for every bolt instead of a Staff of air; more pockets without the Staff of fire',
+    'magic-kit/aubury': 'Wind Bolts on a Staff of air; without one the Paladins wait for magic-kit-late',
     'magic-blast-giants/zaff': 'casts with bought Air and Fire runes; zaff-fire and zaff-air fetch the staves later',
     'magic-blast-giants/buy-death': 'Fire Bolt with Chaos runes, else Fire Strike with Mind runes',
     'magic-blast-giants/buy-chaos': 'Fire Strike with Mind runes',
@@ -57,6 +59,7 @@ const GOES_ON: Record<string, string> = {
     'slayer-supplies/buy-water-rune': 'walks',
     'slayer-supplies/buy-fire-rune': 'walks',
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
+    'guild-natures/buy': 'smithing-furnace makes the bars left',
     'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
 };
 /** What may stop the route at an empty shelf. */
@@ -66,7 +69,6 @@ const STOPS: Record<string, string> = {
     'guild-runes-ironman/buy': 'under 40 Law runes or 100 Fire runes after the waits logged out',
     'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',
     'guild-runes-rc/buy': 'under 31 Law runes, or 9 short of the Water and Air runes',
-    'guild-natures/buy': 'no Nature runes for the last of the Magic',
 };
 /** Not played: the purchase hangs on more than a plain view of the account shows. */
 const NOT_PLAYED: Record<string, string> = {

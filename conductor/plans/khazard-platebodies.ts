@@ -4,13 +4,15 @@
 // The pack is Rune pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
 // slot. They are never dropped: 24 are mined, the coins go into the Yanille bank on the way, and the 25th is a bar from
 // there (9 ticks more than straight to the anvil, less the 3 a pile took to pick up). Those spare bars are one load made
-// first, while there are no coins yet. With none left it forges what 24 give and keeps the coins. Every phase reads the
+// first, while there are no coins yet. With none left it forges what 24 give and keeps the coins. Natures too few for the
+// bars still to make all go on ore: the platebodies are dropped on the run back instead. Every phase reads the
 // pack, the bank and the position, so a restart goes on from wherever the bot stands.
 import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
+import type { HeldRecipe } from '@conductor/actions/held-queue';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { MAX_XP } from '@conductor/lib/xp';
-import { GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
+import { barsShort, GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
 import { upTo, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -133,7 +135,8 @@ const KIT = [HAMMER, NATURE, ORE, BAR, PLATE];
 const gone = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) === 0;
 const HAMMER_COINS = 10;
 const STAFF_COINS = 2_000;
-const shopping = (v: PlanView) => (gone(v, HAMMER) ? HAMMER_COINS : 0) + (gone(v, STAFF) ? STAFF_COINS : 0);
+/** The coins the Hammer and staff cost that are gone. */
+export const shopping = (v: PlanView) => (gone(v, HAMMER) ? HAMMER_COINS : 0) + (gone(v, STAFF) ? STAFF_COINS : 0);
 /** Level 0 named: the staff bought just before leaves the bot on the Guild's floor 1. */
 const KHAZARD_STORE = { x: 2655, z: 3152, level: 0 };
 /** Something in the pack the loop has no slot for (the runes of the Guild visit): banked first. */
@@ -155,9 +158,23 @@ const banked = (v: PlanView, item: ItemSpec) => v.held(item) === 0 && v.bank(ite
 /** Every rune is cast and every bar forged, short of the 99s: the Guild's shelf was. */
 const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithingDone(v);
 
+/**
+ * The platebodies held are alched: the Natures cover them on top of the ore still to cast. When they do not, an ore's cast
+ * is worth more than the 336 coins (20 ticks of knights, and the furnace takes 27 a bar).
+ */
+const alchs = (v: PlanView) => v.inv(PLATE) === 0 || v.inv(NATURE) >= barsShort(v) + v.inv(PLATE);
+const drops = (v: PlanView) => !alchs(v);
+
 const castOre = { spell: 'superheat' as const, item: `^${ORE}$` };
 const iron = { rock: 'iron' as const, onFull: 'stop' as const, area: mine };
-const carry = [...alching([PLATE_ID]), ...heatingIron()];
+const alchPlates = alching([PLATE_ID]);
+const dropPlates: HeldRecipe[] = [{ label: 'drop plates', use: PLATE_ID, skill: 'Smithing', level: 1, drop: true }];
+
+const backToMine = (v: PlanView) => ({
+    to: { x: 2630, z: 3139 },
+    tolerance: 2,
+    waypoints: v.z < HALF_BACK.z ? [HALF_BACK, PAST_EDGES] : [],
+});
 
 export default definePlan({
     name: 'khazard-platebodies',
@@ -178,6 +195,8 @@ export default definePlan({
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
     },
     phases: [
+        // Lets the plan end by its `deadEnds`, judged after a phase that did nothing. First: no trip for a kit it has no use for.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: noNatures }),
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
         phase(
             spellItems,
@@ -292,20 +311,19 @@ export default definePlan({
             name: 'cast-all',
             when: v => !smiths(v) && ore(v) > 0 && v.inv(NATURE) > 0 && (v.full || toMine(v) === 0),
         }),
-        phase(
-            travel,
-            v => ({
-                to: { x: 2630, z: 3139 },
-                tolerance: 2,
-                waypoints: v.z < HALF_BACK.z ? [HALF_BACK, PAST_EDGES] : [],
-            }),
-            {
-                name: 'to-mine',
-                when: v => fuelled(v) && !nearSpot(v, mine, 11),
-                carry: alching([PLATE_ID]),
-                settle: false,
-            },
-        ),
+        phase(travel, backToMine, {
+            name: 'to-mine',
+            when: v => fuelled(v) && !nearSpot(v, mine, 11) && alchs(v),
+            carry: alchPlates,
+            settle: false,
+        }),
+        phase(travel, backToMine, {
+            name: 'to-mine-dropping',
+            when: v => fuelled(v) && !nearSpot(v, mine, 11),
+            carry: dropPlates,
+            settle: false,
+        }),
+        phase(items, { drop: [{ item: `^${PLATE}$` }] }, { name: 'drop-rest', when: v => fuelled(v) && drops(v) }),
         // A platebody neither the run back nor the rocks had a run long enough for would keep the last ore's slot.
         phase(
             spellItems,
@@ -320,9 +338,7 @@ export default definePlan({
         phase(mining, v => ({ ...iron, count: toMine(v) }), {
             name: 'mine',
             when: v => fuelled(v) && toMine(v) > 0,
-            carry,
+            carry: [...alchPlates, ...heatingIron()],
         }),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
-        phase(wait, { ticks: 1 }, { name: 'dead-end', when: noNatures }),
     ],
 });

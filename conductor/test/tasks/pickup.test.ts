@@ -702,6 +702,38 @@ const recorded = () => {
     return leaveFixture.map(f => decoder.decode(f.d, (f as { x?: string[] }).x));
 };
 
+/** A run in the room whose first `refusals` prayer clicks the client does not send. */
+const refusedClicks = (refusals: number) => {
+    let clicks = 0;
+    return simulate(pickup, {
+        params: { ...PROTECT, ignoreAttackers: true, leaveAtOnce: true, leaveBy: 'falador' },
+        respond: action =>
+            action.type === 'togglePrayer' && ++clicks <= refusals
+                ? { success: false, message: 'no prayer tab' }
+                : undefined,
+        react: praying,
+        timeline: tab(
+            inside
+                .skill('Magic', 60)
+                .inv('Law rune', 1)
+                .inv('Water rune', 1)
+                .inv('Air rune', 3)
+                .series(60, (w, i) => (i >= 50 ? taken(w) : w)),
+        ),
+    });
+};
+
+test('a prayer click the client refuses ten times in a row teleports the run out; nine and then one that works goes on', async () => {
+    const never = await refusedClicks(Infinity);
+    expect(never.result).toMatchObject({ status: 'failed', code: 'no-prayer' });
+    expect(never.result.reason).toContain('could not be clicked in 10 tries (last: no prayer tab)');
+    expect(never.sends.slice(0, 10)).toEqual(Array(10).fill(ON));
+    expect(never.sends.slice(10).join()).toMatch(/falador/i);
+    const late = await refusedClicks(9);
+    expect(late.sends.slice(0, 10)).toEqual(Array(10).fill(ON));
+    expect(late.result.status).toBe('done');
+});
+
 // The server drops a click while the player is held; nothing on screen says so.
 test('a prayer that does not come on is clicked twice, then the run teleports out', async () => {
     let clicks = 0;

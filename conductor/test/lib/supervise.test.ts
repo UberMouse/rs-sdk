@@ -22,10 +22,11 @@ import {
 } from '../../lib/supervise';
 import { startFailure } from '../../tools/lib/client';
 
-const end = (kind: string | null, legsDone = 0, reason = 'why'): RunEnd => ({
+const end = (kind: string | null, legsMet = 0, reason = 'why'): RunEnd => ({
     code: kind === 'complete' ? 0 : 1,
     result: kind === null ? null : { status: 'x', stop: { kind, leg: 'leg', reason } },
-    legsDone,
+    legsMet,
+    onlyShort: false,
 });
 const FINE: BotStatus = { inGame: true, stateAge: 100, controllers: 0 };
 
@@ -198,7 +199,7 @@ describe('supervise', () => {
         expect(r.pings[0]).toContain('without a RESULT');
     });
 
-    test('one that gets nowhere waits longer each time, and a leg done starts the count again', async () => {
+    test('one that gets nowhere waits longer each time, and a leg that met its goal starts the count again', async () => {
         const futile = { ms: 1000, end: end('failed') };
         const r = await run({
             runs: [
@@ -606,9 +607,58 @@ describe('supervise', () => {
         }));
         const more = await run({ runs: [...inARow, done] });
         expect(more.starts.at(-1)! - more.starts.at(-2)!).toBe(1000 + BACKOFF_MS[PUT_OFF_TRIES]!);
-        // one that did a leg is run again at once
+        // one in which a leg met its goal is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);
+    });
+
+    /** A route process that prints these legs and has nothing left to play. */
+    const process = (ms: number, legs: object[], kind: string | null = 'put-off') => {
+        const out = routeOutput(() => {});
+        for (const l of legs) out.line(`LEG ${JSON.stringify({ status: 'done', ...l })}`);
+        return { ms, end: { ...end(kind, out.legsMet()), onlyShort: out.onlyShort() } };
+    };
+    const shop = { leg: 'guild-natures', goalMet: false };
+    test('the same leg going on short of its goal over and over reaches the pause', async () => {
+        // however long its process runs
+        for (const ms of [2 * MIN, 9 * MIN]) {
+            const again = process(ms, [shop, { leg: 'guild-natures/kit', goalMet: true }]);
+            const r = await run({ runs: [...Array(PUT_OFF_TRIES + 2).fill(again), { ms: 0, end: end('complete') }] });
+            expect(gaps(r.starts).slice(-3)).toEqual(Array(3).fill(ms + IDLE_RETRY_MS));
+            expect(r.pings.some(p => p.startsWith('nothing left to play'))).toBe(true);
+        }
+    });
+    test('a long process cut off in the middle of a leg counts by its length, as does one with a failed or unjudged leg', async () => {
+        const done = { ms: 0, end: end('complete') };
+        const long = 9 * MIN;
+        const waits = async (one: { ms: number; end: RunEnd }) =>
+            gaps((await run({ runs: [...Array(PUT_OFF_TRIES + 2).fill(one), done] })).starts);
+        const atOnce = Array(PUT_OFF_TRIES + 2).fill(long);
+        for (const kind of ['reload', 'failed', 'killed', null])
+            expect(await waits(process(long, [shop], kind))).toEqual(atOnce);
+        expect(await waits(process(long, [shop, { leg: 'b', status: 'failed' }]))).toEqual(atOnce);
+        expect(await waits(process(long, [shop, { leg: 'b' }]))).toEqual(atOnce);
+    });
+    test('reloads and crashes are no tries of a leg: they neither bring the pause closer nor put it off', async () => {
+        const done = { ms: 0, end: end('complete') };
+        const short = process(MIN, [shop]);
+        const longest = async (...runs: { ms: number; end: RunEnd }[]) => {
+            const { starts } = await run({ runs: [...runs, done] });
+            return Math.max(...gaps(starts).map((g, i) => g - runs[i]!.ms));
+        };
+        for (const kind of ['reload', null]) {
+            const cut = process(MIN, [shop], kind);
+            expect(await longest(cut, cut, short)).toBeLessThan(IDLE_RETRY_MS);
+            // nor do they start the count again
+            expect(await longest(short, cut, short, cut, short)).toBe(IDLE_RETRY_MS);
+        }
+        const met = process(MIN, [{ leg: 'a', goalMet: true }]);
+        expect(await longest(short, short, met, short, short)).toBeLessThan(IDLE_RETRY_MS);
+    });
+    test('one short leg beside legs that meet their goal pauses nothing', async () => {
+        const plays = ['a', 'b', 'c', 'd', 'e', 'f'].map(leg => process(2 * MIN, [shop, { leg, goalMet: true }]));
+        const r = await run({ runs: [...plays, { ms: 0, end: end('complete') }] });
+        expect(gaps(r.starts)).toEqual(Array(plays.length).fill(2 * MIN));
     });
 
     test('a server that only answers from its database: the same growing pause, and it gets quiet', async () => {
@@ -759,11 +809,14 @@ test('--looked holds for the first start alone', () => {
     expect(withoutLooked(['--from', 'a'])).toEqual({ more: ['--from', 'a'], looked: false });
 });
 
-test('routeOutput reads the RESULT, counts the legs done and says what is put off', () => {
+test('routeOutput reads the RESULT, counts the legs that met their goal and says what is put off', () => {
     const pings: string[] = [];
     const out = routeOutput(l => void pings.push(l));
     for (const l of [
-        'LEG {"leg":"a","status":"done"}',
+        'LEG {"leg":"a","status":"done","goalMet":true}',
+        // went on with less than its goal, and a prep
+        'LEG {"leg":"c","status":"done","goalMet":false}',
+        'LEG {"leg":"b/kit","status":"done","goalMet":true}',
         'LEG {"leg":"b","status":"failed"}',
         'PUT-OFF {"leg":"b","kind":"failed","reason":"no axe","tries":2}',
         'DEATH {"leg":"b","tile":{"x":1,"z":2,"level":0},"by":"Kurask","lost":["Shark","Rope"]}',
@@ -772,7 +825,7 @@ test('routeOutput reads the RESULT, counts the legs done and says what is put of
         'RESULT {"task":"route:r","status":"failed","stop":{"kind":"put-off","leg":"b","reason":"x"}}',
     ])
         out.line(l);
-    expect(out.legsDone()).toBe(1);
+    expect(out.legsMet()).toBe(1);
     expect(out.result()?.stop.kind).toBe('put-off');
     expect(pings).toEqual([
         'put off b (try 2): failed: no axe',

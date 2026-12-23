@@ -44,7 +44,10 @@ export function lateness(q: number): number {
 const TICK_SILENCE_MS = 150;
 /** A click sent this long after the state is one for the middle of the tick. */
 const MID_TICK_MS = 150;
-/** When the answer to a state leaves, after the client's and the run's 20 ms loops: 40 or 60 ms (1,438 clicks). */
+/**
+ * When the answer to a state leaves, after the client's and the run's 20 ms loops: 40 or 60 ms (1,438 clicks). Measured on
+ * the client before it answered on arrival (LITE_ON_ARRIVAL=0): `line` is calibrated for that one. Now it leaves sooner.
+ */
 const PROMPT_MS = 50;
 /** The ticks in a row after which the connection is the game's, not a login's. */
 const TICKS_IN = 3;

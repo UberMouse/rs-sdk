@@ -7,6 +7,7 @@
 // The quest tab (green = done) ends the plan, but it shows no stage, so a phase whose conversation depends on the
 // stage (Aereck, the ghost) runs with onFail 'continue' and the next phase is chosen from `last`: a conversation
 // from a later quest state offers other choices, fails, and the plan moves on.
+import { exact } from '@conductor/lib/intents';
 import {
     all,
     any,
@@ -89,12 +90,12 @@ export default questSteps('priest', {
         // A death takes the amulet; he gives a spare for as long as the account has none.
         talk('urhney-again', urhney, [written('priest', /I found Father Urhney/), lacks(AMULET), not(wearing)], {
             ch: ["I've lost the amulet"],
-            obtains: ['Ghostspeak amulet'],
+            obtains: [exact('Ghostspeak amulet', "the quest's own amulet, the one Father Urhney hands out")],
         }),
         talk('urhney', urhney, sent, {
             ch: ['Father Aereck sent me', 'ghost haunting his graveyard'],
             // with a full pack he drops it: a slot is freed first
-            obtains: ['Ghostspeak amulet'],
+            obtains: [exact('Ghostspeak amulet', "the quest's own amulet, the one Father Urhney hands out")],
         }),
         talk('aerick', aereck, { skip: true, ch: ["I'm looking for a quest"] }),
     ],

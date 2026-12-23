@@ -455,6 +455,11 @@ export interface RouteLegRow {
     runId: string | null;
     logFile: string | null;
     reason: string;
+    /**
+     * A `done` run's: whether the spec's `until` held after it. False: the route goes on short of the leg's goal (`enough`,
+     * `deadEnds`). Absent when it could not be judged (the bank unread).
+     */
+    goalMet?: boolean;
     xpGained: Record<string, number>;
     timeShare: TimeShareResult | null;
     floorCheck?: FloorResult;
@@ -1400,6 +1405,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // a shop that sold short can leave its plan with nothing left to try
         else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, "the leg's enough holds");
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
+        const goalMet = r.status === 'done' && v ? known(lr.leg.until, v) : undefined;
+        if (goalMet !== undefined) row.goalMet = goalMet;
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
         try {

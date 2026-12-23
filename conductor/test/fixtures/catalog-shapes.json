@@ -3037,6 +3037,11 @@
                     "required": ["item"]
                 }
             },
+            "maxGapTicks": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 225
+            },
             "maxWaitTicks": {
                 "default": 225,
                 "type": "integer",
@@ -3338,6 +3343,11 @@
                 "default": 1,
                 "type": "number",
                 "enum": [1, 5, 10]
+            },
+            "feed": {
+                "default": "menu",
+                "type": "string",
+                "enum": ["menu", "ore"]
             },
             "onDone": {
                 "default": "keep",

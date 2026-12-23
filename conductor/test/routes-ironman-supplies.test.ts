@@ -7,14 +7,25 @@ import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
 import type { PlanResult } from '../lib/plan';
 import { restockBook } from '../lib/restock';
-import { type FailureLedger, type Leg, type LegFailure, type LegSpec, type RouteResult, runRoute } from '../lib/route';
+import {
+    type FailureLedger,
+    type Leg,
+    type LegFailure,
+    type LegSpec,
+    type RouteResult,
+    routeView,
+    runRoute,
+} from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { MAX_XP, xpForLevel } from '../lib/xp';
-import { naturesWanted } from '../plans/lib/ironman';
+import { herbloreLaws } from '../plans/guild-runes-rc';
+import { naturesRest } from '../plans/lib/ironman';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);
+const specs: LegSpec[] = def.legs.flatMap(l => [l, ...(l.prep ?? [])]);
+const planOf = (spec: LegSpec) => plans.get(specs.find(l => l.name === spec.name)!);
 const chain = chainAccounts();
 const startOf = (leg: string): Account => chain.find(a => a.leg === leg && a.when === 'start')!;
 const legNo = (name: string) => def.legs.findIndex(l => l.name === name);
@@ -56,7 +67,12 @@ const bankDelta = (from: Account, to: Account): Record<string, number> => {
 type Run = Partial<PlanResult> & { account: Account };
 let files = 0;
 /** Processes one after another on the same files. `play` is a leg's run: what it leaves, and how it ended (done when not said). */
-function route(legs: Leg[], start: Account, play: (leg: string, a: Account) => Run) {
+function route(
+    legs: Leg[],
+    start: Account,
+    play: (leg: string, a: Account) => Run,
+    keptCounts?: () => ReadonlyMap<string, number>,
+) {
     const path = join(dir, `${files++}.json`);
     const records: Record<string, LegFailure> = {};
     const failures: FailureLedger = {
@@ -91,17 +107,18 @@ function route(legs: Leg[], start: Account, play: (leg: string, a: Account) => R
             {
                 bot: 't',
                 stops: [],
-                plan: spec => plans.get(def.legs.find(l => l.name === spec.name)!)!.def,
+                plan: spec => planOf(spec)!.def,
                 readState: () => stateOf(at.account),
                 bank: new Map(at.account.bank.map(s => [s.name, s.count])),
                 runPrep: run,
                 runLeg: run,
                 appendJournal: () => {},
                 failures,
+                keptCounts,
                 fingerprintOf: () => 'same',
                 goOn: {
                     deaths: memoryDeaths(),
-                    source: spec => plans.get(def.legs.find(l => l.name === spec.name)!)?.source,
+                    source: spec => planOf(spec)?.source,
                     restocks: restockBook({ path, warn: () => {}, now: () => at.now }),
                 },
             },
@@ -150,21 +167,82 @@ describe('the Law runes run out in the middle of Herblore', () => {
     });
 });
 
+/** The Law runes the rest of Herblore takes, by the counts its plan has kept. */
+const wanted = (a: Account, counts: ReadonlyMap<string, number>) =>
+    herbloreLaws(routeView(stateOf(a), new Map(a.bank.map(s => [s.name, s.count])), undefined, counts));
+
+describe('Herblore without Snape grass, after Slayer', () => {
+    const leg = def.legs[legNo('herblore-99')]!;
+    const LEGS = [{ ...bare(leg), prep: leg.prep!.filter(p => p.name === 'herblore-laws') }];
+    const start = withXp(startOf('herblore-99'), { Herblore: xpForLevel(90) });
+    const POOR = new Map([['poor-grass-late', 2]]);
+    /** The leg's runs in turn: true ends it at 99, false without Law runes. A Guild visit buys what the counts ask for. */
+    const played = (account: Account, counts: Map<string, number>, runs: boolean[]) => {
+        const visits: { had: number; got: number }[] = [];
+        const r = route(
+            LEGS,
+            account,
+            (name, a) => {
+                if (name === 'herblore-laws') {
+                    visits.push({ had: runesOf(a, 'Law rune'), got: wanted(a, counts) });
+                    return { account: withRunes(a, 'Law rune', wanted(a, counts)) };
+                }
+                if (runs.shift()) return { account: withXp(a, { Herblore: MAX_XP }) };
+                for (const [c, n] of POOR) counts.set(c, n);
+                return {
+                    account: withRunes(a, 'Law rune', 2),
+                    status: 'failed',
+                    code: 'plan-requires',
+                    reason: 'plan requires Law runes for the trips',
+                    deadEnd: 'no-laws',
+                };
+            },
+            () => counts,
+        );
+        return { ...r, visits };
+    };
+
+    test('the Law runes run out: the route buys for the trips without grass, and goes back to the leg', async () => {
+        const enough = withRunes(start, 'Law rune', wanted(start, new Map()));
+        const r = played(enough, new Map(), [false, true]);
+        const ran: string[] = [];
+        let end = await r.process();
+        ran.push(...end.ran);
+        for (let i = 0; i < 3 && end.result.stop.kind !== 'complete'; i++) {
+            end = await r.process();
+            ran.push(...end.ran);
+        }
+        expect(end.result.stop.kind).toBe('complete');
+        expect(ran).toEqual(['herblore-99', 'herblore-laws', 'herblore-99']);
+        expect(r.visits).toEqual([{ had: 2, got: wanted(start, POOR) }]);
+    });
+
+    test('a restart that knows of the poor grass buys the difference before the leg', async () => {
+        const few = withRunes(start, 'Law rune', wanted(start, new Map()));
+        expect(wanted(few, POOR)).toBeGreaterThan(wanted(few, new Map()));
+        const r = played(few, new Map(POOR), [true]);
+        expect((await r.process()).ran).toEqual(['herblore-laws', 'herblore-99']);
+        expect((await played(few, new Map(), [true]).process()).ran).toEqual(['herblore-99']);
+    });
+});
+
+const broke = (list: Account['bank']) => list.filter(s => s.name !== 'Coins');
 describe('the Nature runes part 6 was short of', () => {
-    const LEGS = named('guild-natures', 'magic-smithing-rest');
+    const LEGS = named('guild-natures', 'magic-smithing-rest', 'smithing-furnace');
+    /** Magic as Runecraft leaves it, and 387 bars missing: what c6fresh2 would have lacked with a bare shelf at part 6. */
     const short = withRunes(
-        withXp(startOf('body-runecraft-99'), { Magic: xpForLevel(89), Smithing: 448_825, Slayer: MAX_XP }),
+        withXp(startOf('body-runecraft-99'), { Magic: MAX_XP, Smithing: MAX_XP - 387 * 937.5, Slayer: MAX_XP }),
         'Nature rune',
         0,
     );
-    /** Plays processes until the route is complete, on a shelf that gets `brought()` runes between two of them. */
-    const until = async (start: number, brought: (nth: number) => number, most: number) => {
-        let shelf = start;
-        const r = route(LEGS, short, (leg, a) => {
+    const few = (bars: number) => withXp(short, { Smithing: MAX_XP - bars * 937.5 });
+    /** Plays processes until the route is complete, on a shelf that gets `back` runes between two of them. */
+    const until = async (start: Account, shelf: number, back = 7.5) => {
+        const r = route(LEGS, start, (leg, a) => {
             const held = runesOf(a, 'Nature rune');
             if (leg === 'guild-natures') {
-                const lacks = naturesWanted(viewOf(a)) - held;
-                const got = Math.min(shelf, lacks);
+                const lacks = naturesRest(viewOf(a)) - held;
+                const got = Math.min(Math.floor(shelf), lacks);
                 shelf -= got;
                 return {
                     account: withRunes(a, 'Nature rune', held + got),
@@ -174,41 +252,80 @@ describe('the Nature runes part 6 was short of', () => {
                     }),
                 };
             }
-            // five casts and the alch of their platebody
-            const plates = held / 6;
-            const smithing = xpOf(a, 'Smithing') + plates * 5 * 937.5;
-            const magic = xpOf(a, 'Magic') + plates * (5 * 1325 + 1625);
-            const done = smithing >= MAX_XP && magic >= MAX_XP;
+            if (leg === 'smithing-furnace') return { account: withXp(a, { Smithing: MAX_XP }) };
+            const smithing = Math.min(MAX_XP, xpOf(a, 'Smithing') + held * 937.5);
             return {
-                account: withRunes(withXp(a, { Magic: magic, Smithing: smithing }), 'Nature rune', 0),
-                ...(!done && { status: 'failed', code: 'plan-idle', ranOut: true, deadEnd: 'no-natures' }),
+                account: withRunes(withXp(a, { Smithing: smithing }), 'Nature rune', 0),
+                ...(smithing < MAX_XP && { status: 'failed', code: 'plan-idle', ranOut: true, deadEnd: 'no-natures' }),
             };
         });
+        const ran: string[] = [];
         const waits: number[] = [];
-        for (let n = 1; n <= most; n++) {
-            const { result } = await r.process();
-            if (result.stop.kind === 'complete') return { n, waits };
+        for (let n = 1; n <= 5; n++) {
+            const { result, ran: legs } = await r.process();
+            ran.push(...legs);
+            if (result.stop.kind === 'complete') return { ran, waits };
             waits.push(result.stop.waitMs ?? 0);
-            shelf += brought(n);
+            shelf += back;
         }
-        return { n: null, waits };
+        return { ran, waits: null };
     };
+    const ALL = ['guild-natures', 'magic-smithing-rest', 'smithing-furnace'];
 
-    test('are waited for logged out, all of them, on a shelf that starts bare', async () => {
-        const { n, waits } = await until(0, () => 7.5, 200);
-        expect(n).not.toBeNull();
-        expect(waits.every(ms => ms >= 300_000)).toBe(true);
+    test('a bare shelf: the furnace makes every bar, in the same process, with no wait', async () => {
+        expect(await until(short, 0)).toEqual({ ran: ALL, waits: [] });
     });
-
-    test('someone who buys every one for a day is waited out, and the forging is not blocked for it', async () => {
-        const { n, waits } = await until(0, nth => (nth < 100 ? 0 : 7.5), 400);
-        expect(n).not.toBeNull();
-        // two waits that bring nothing: then the route ends each time, and its supervisor pauses
-        expect(waits.slice(0, 5).filter(ms => ms > 0)).toHaveLength(2);
+    test('a shelf with some: those are cast, the furnace makes the rest', async () => {
+        expect(await until(short, 169)).toEqual({ ran: ALL, waits: [] });
     });
-
-    test('a few now and then are cast as they come, and block nothing', async () => {
-        expect((await until(3, nth => (nth % 4 ? 0 : 40), 400)).n).not.toBeNull();
+    test('a shelf with all: the furnace is not lit', async () => {
+        expect(await until(short, 1_000)).toEqual({ ran: ALL.slice(0, 2), waits: [] });
+    });
+    test('what one wait brings back is waited for, once', async () => {
+        const { ran, waits } = await until(few(5), 0);
+        expect(ran).toEqual(['guild-natures', ...ALL.slice(0, 2)]);
+        expect(waits).toHaveLength(1);
+        expect(waits![0]).toBeGreaterThan(0);
+    });
+    test('and when others take that too, the furnace makes them', async () => {
+        const { ran, waits } = await until(few(5), 0, 0);
+        expect(ran).toEqual(['guild-natures', ...ALL]);
+        expect(waits).toHaveLength(1);
+    });
+    test('Magic short too: the shelf is asked again, for no furnace makes Magic', async () => {
+        const r = route(LEGS, withXp(short, { Magic: MAX_XP - 1325 }), (leg, a) =>
+            leg === 'smithing-furnace'
+                ? { account: withXp(a, { Smithing: MAX_XP }) }
+                : {
+                      account: a,
+                      ...(leg === 'magic-smithing-rest' && {
+                          status: 'failed',
+                          code: 'plan-idle',
+                          ranOut: true,
+                          deadEnd: 'no-natures',
+                      }),
+                  },
+        );
+        expect((await r.process()).result.stop.kind).not.toBe('complete');
+        expect((await r.process()).ran).toContain('guild-natures');
+    });
+    test('no coins at all: the shelf is passed by, and the furnace makes them', async () => {
+        const none = { ...short, pack: broke(short.pack), bank: broke(short.bank) };
+        expect(await until(none, 1_000)).toEqual({ ran: ALL.slice(1), waits: [] });
+    });
+    test('a restart at the furnace goes on there, not by the Guild', async () => {
+        const r = route(LEGS, short, (leg, a) => ({
+            account: leg === 'smithing-furnace' ? withXp(a, { Smithing: xpOf(a, 'Smithing') + 10_000 }) : a,
+            ...(leg === 'magic-smithing-rest' && {
+                status: 'failed',
+                code: 'plan-idle',
+                ranOut: true,
+                deadEnd: 'no-natures',
+            }),
+            ...(leg === 'smithing-furnace' && { status: 'failed', reason: 'killed here' }),
+        }));
+        await r.process();
+        expect((await r.process()).ran).not.toContain('guild-natures');
     });
 });
 

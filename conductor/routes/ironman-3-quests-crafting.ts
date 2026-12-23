@@ -100,7 +100,7 @@ export default defineRoute({
         {
             name: 'jungle-potion',
             plan: 'jungle-potion',
-            // on the island the way home is the ferry's to pay (karamja-home); the cures are bought on the first way through
+            // on the island the way home is the ferry's to pay (karamja-home); the cures and vial are bought on the first way through
             coins: v => (onKaramja(v) ? 0 : begun(v, 'junglepotion') ? FERRIES : JUNGLE_COINS),
             until: v => v.questDone('junglepotion'),
             maxTicks: 2_500, // est 985
