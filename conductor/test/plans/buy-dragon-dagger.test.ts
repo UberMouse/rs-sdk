@@ -1,21 +1,22 @@
 // buy-dragon-dagger: what it draws and where, from Lost City's end in Zanaris and from anywhere else.
 import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/buy-dragon-dagger';
 import { STARTER_ARROWS } from '../../plans/ranged-prep';
 import { type World, world } from '../world';
 
-const viewOf = (w: World) =>
+const viewOf = (w: World, last: PlanView['last'] = null) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
-        last: null,
+        last,
         bank: null,
         journal: { text: () => null, age: () => null } as never,
         slayer: undefined,
     });
-const next = (w: World) => {
-    const v = viewOf(w);
+const next = (w: World, last: PlanView['last'] = null) => {
+    const v = viewOf(w, last);
     const p = plan.phases.find(q => !q.when || q.when(v));
     return { name: p?.name, params: (typeof p?.params === 'function' ? p.params(v) : p?.params) as never };
 };
@@ -61,6 +62,13 @@ describe('buy-dragon-dagger', () => {
         expect(next(kit.inv('Diamond', 1, { id: 1601 })).name).toBe('pay-door');
         const inside = kit.player({ at: { x: 3238, z: 9558 } });
         expect(next(inside).name).toBe('buy');
+        // a Diamond too many: never a second one paid from inside, and only one is carried to the door
+        expect(next(inside.inv('Diamond', 1, { id: 1601 })).name).toBe('buy');
+        expect(next(kit.inv('Diamond', 2, { id: 1601 })).name).toBe('bank-kit');
+        // paid and not let through: no other Diamond is fetched, the plan ends
+        const unclear = { phase: 'pay-door', status: 'failed', reason: 'interact: timed out' } as const;
+        expect(next(kit, unclear).name).toBeUndefined();
+        expect(next(kit.inv('Diamond', 1, { id: 1601 }), unclear).name).toBe('pay-door');
         // in there with what a full shelf asks: the bank is behind the door, and another Diamond
         expect(next(questEnd.inv('Coins', 30_000, COINS).player({ at: { x: 3238, z: 9558 } })).name).toBe('buy');
         expect(plan.needsUnless!(viewOf(inside))).toBe(true);

@@ -37,6 +37,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     search,
     stage,
@@ -199,7 +200,7 @@ export default questSteps(ID, {
                             // The mended message can scroll out of the window: no leather left after a bellows run also says they are mended.
                             const mended =
                                 p.fixed === true ||
-                                (p.fixed === null && v.inv('Leather') === 0 && v.runs('bellows') > 0);
+                                (p.fixed === null && v.inv('Leather') === 0 && v.timesDone('bellows') > 0);
                             return p.water && !p.air && mended;
                         },
                         // A pulled lever has no option for 3 ticks: the next try finds it reset.
@@ -215,7 +216,7 @@ export default questSteps(ID, {
                         'stitch the leather|already look fixed|need a piece of leather',
                         [
                             told(p => p.water && p.fixed !== true),
-                            any(['Leather', 'Needle', 'Thread'], ran('bellows').none),
+                            any(['Leather', 'Needle', 'Thread'], did('bellows').none),
                         ],
                     ),
                     stage(

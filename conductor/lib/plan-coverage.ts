@@ -14,6 +14,7 @@ import {
     poolOf,
     predicateLiterals,
     seededRng,
+    summariesOf,
     type Case,
     type CorpusState,
 } from './plan-equiv';
@@ -81,19 +82,32 @@ const withLevel = (s: BotWorldState, skill: string, level: number): BotWorldStat
  * levels thousands of times (a minute for goutweed-potions).
  */
 function once<K extends string | RegExp, V>(read: (key: K) => V): (key: K) => V {
-    const seen = new Map<string, V>();
+    // Apart, and a pattern by its source: turning a RegExp into text cost more than the reads it saved.
+    const strings = new Map<string, V>();
+    const patterns = new Map<string, V>();
     return key => {
-        const id = `${typeof key} ${key}`;
-        if (!seen.has(id)) seen.set(id, read(key));
-        return seen.get(id)!;
+        const isString = typeof key === 'string';
+        const seen = isString ? strings : patterns;
+        const id = isString ? key : `${key.flags}/${key.source}`;
+        const known = seen.get(id);
+        if (known !== undefined || seen.has(id)) return known!;
+        const value = read(key);
+        seen.set(id, value);
+        return value;
     };
 }
 
 /** The plan's view of a case's state (the same as plan-equiv builds). */
 function viewOf(def: PlanDef, c: Case, state: BotWorldState) {
-    const summaries = new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name) }]));
     const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
-    const v = planView(state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+    const v = planView(state, {
+        def,
+        summaries: summariesOf(def, c),
+        last: c.last,
+        bank: c.bank,
+        journal,
+        slayer: c.slayer,
+    });
     return { ...v, level: once(v.level) };
 }
 
@@ -130,6 +144,7 @@ function baseCase(def: PlanDef): Case {
         state: baseState(1),
         last: null,
         runs: () => 0,
+        timesDone: () => 0,
         bank: null,
         journal: new Map(),
         slayer: undefined,
@@ -219,8 +234,19 @@ export function levelGaps(def: PlanDef, source: string, skill: string, goal: num
     return out;
 }
 
+/** The answers by plan and text: a route has a plan in several legs, and each part's legs again in the whole route. */
+const gapWarnings = new WeakMap<PlanDef, Map<string, string[]>>();
+
 /** `coverage-level-gap` warnings for the plan's level goals. */
 function levelGapWarnings(def: PlanDef, source: string): string[] {
+    const known = gapWarnings.get(def) ?? new Map<string, string[]>();
+    gapWarnings.set(def, known);
+    const warnings = known.get(source) ?? findLevelGaps(def, source);
+    known.set(source, warnings);
+    return warnings;
+}
+
+function findLevelGaps(def: PlanDef, source: string): string[] {
     return levelGoals(def).flatMap(({ skill, level }) => {
         const gaps = levelGaps(def, source, skill, level);
         return gaps.length

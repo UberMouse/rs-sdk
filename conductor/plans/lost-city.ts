@@ -106,7 +106,7 @@ const stocked =
     (least: number, heals: number): Cond =>
     v => {
         const food = v.inv(foodOf(heals));
-        return food >= STOCK_FOOD || (v.runs('stock') > 0 && food >= least);
+        return food >= STOCK_FOOD || (v.timesDone('stock') > 0 && food >= least);
     };
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 /**

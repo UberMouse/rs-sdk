@@ -26,7 +26,8 @@ const start = (command: string[], more?: Record<string, string>) =>
     Bun.spawn(command, { env: env(more), stdout: 'pipe', stderr: 'pipe' });
 const queue = (label: string, command: string, more?: Record<string, string>) =>
     start([SCRIPT, label, 'bash', '-c', command], more);
-const tickets = () => (existsSync(join(dir, 'rs-onetest.queue')) ? readdirSync(join(dir, 'rs-onetest.queue')) : []);
+const tickets = () =>
+    existsSync(join(dir, 'rs-onetest/onetest.queue')) ? readdirSync(join(dir, 'rs-onetest/onetest.queue')) : [];
 async function until(what: string, holds: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
         if (holds()) return;

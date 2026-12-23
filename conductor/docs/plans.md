@@ -238,7 +238,8 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.hp`                                            | `{ current, max }`                                                                                                                                                                                                                                                         |
 | `v.quest(id)`                                     | `'none'`, `'started'` or `'done'` from the quest tab (see below)                                                                                                                                                                                                           |
 | `v.questDone(id)`                                 | the quest tab shows the quest green                                                                                                                                                                                                                                        |
-| `v.runs(phase)`                                   | times that phase has run in this plan                                                                                                                                                                                                                                      |
+| `v.runs(phase)`                                   | how often that phase was tried in this plan, failed runs too: for a bound on the tries, or for what is asked for once |
+| `v.timesDone(phase)` | how often that phase ended `done` (`did(name)` in quest-steps): for "was it done?". The lint refuses `v.runs(x) > 0` and `ran(x).some` of a phase that is tried again after a failure |
 | `v.last`                                          | the previous phase's `{ phase, status, reason, code?, endedBy? }`, or `null`; branch on `code` (an outcome the task declares, see `--list <task>`), never on `reason` text                                                                                                 |
 | `v.x` / `v.z`                                     | the player's tile; `v.floor` its level (0 the surface); 0 with no player                                                                                                                                                                                                   |
 | `v.within(spot)`                                  | at `spot` (`{ x, z, radius?, tolerance?, level? }`, an `area` or `at` param), Chebyshev; with neither `radius` nor `tolerance`, the exact tile                                                                                                                             |
@@ -268,11 +269,11 @@ empty for the one tick before it reports it closed, so a single empty tick after
 (two in a row are taken as an emptied bank). A bank emptied by a final withdraw-all and closed on the very
 next tick therefore reads as its pre-withdraw contents until it is next opened.
 
-`v.runs` gives one-shot steps without a program counter: `when: v => v.runs('withdraw') === 0` is
+`v.timesDone` gives one-shot steps without a program counter: `when: v => v.timesDone('withdraw') === 0` is
 today's chain step "withdraw first". A one-shot chain ends through the plan's `until` (e.g.
-`until: v => v.runs('burn') > 0`), since running out of applicable phases is a failure.
+`until: v => v.timesDone('burn') > 0`), since running out of applicable phases is a failure.
 
-`runs()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on `runs()` fires again after a restart. Gate it on held state instead (coins, items held or banked); `tools-food` gates its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
+`runs()` and `timesDone()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on them fires again after a restart. Gate it on held state instead (coins, items held or banked); `tools-food` gates its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
 
 ### `onFail`
 
@@ -291,7 +292,8 @@ A phase that fails `continue` with no fallback phase whose `when` holds leaves n
 `'retry'` leaves the phase eligible at once, so it is the one to use for a slip-prone action (a rock
 climb, a key pickup) that should simply be tried again: its failure stays out of the idle rail, and
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
-`'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
+`'continue'` and `'retry'` alike. Only the phase's own success clears its count, so two phases that fail in turn end the
+plan at the first one's limit. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
 failure ends the plan. The plan lint refuses that. A phase meant to stop at its first failure says
 `onFail: 'fail'` (`once` in quest-steps) and has its reason in `ONE_TRY` (`tools/lib/plan-lint.ts`): a fight whose `when` does
 not look at food, Hitpoints and gear again, or a try that costs hundreds of ticks to fail again.
@@ -789,7 +791,7 @@ and the lib lacks stays in the plan file.
     | `saidPage(v, re)`                         | a recent page, lines joined by spaces, matches                              | `said` of biohazard, death-plateau, tourist-trap, troll-stronghold, big-chompy; fight-arena `seen`   |
     | `heard(v, re)` `heardPage(v, re)`         | the matching said, else a game message                                      | `heard` (by the plan's `said` variant); fremennik's `heard` is `heardPage`                           |
     | `lastIs(v, ...names)` `lastDone(v, name)` | previous run was one of names / was name and done; unknown names read false | waterfall pair, witchs-house                                                                         |
-    | `ran(v, name)`                            | `v.runs(name) > 0` (throws on an unknown name)                              | clock-tower, sea-slug                                                                                |
+    | `ran(v, name)`                            | `v.runs(name) > 0`: tried, done or not (throws on an unknown name)          | clock-tower, sea-slug                                                                                |
     | `hpFrac`                                  | hp fraction                                                                 | waterfall                                                                                            |
     | `inCombat`                                | attacked, or in its own fight (`inFight`)                                   | the client's flag, up long after the last hit: the lint refuses it                                   |
     | `dialogOpen` `nearNpc` `nearLoc`          | dialog open; an NPC / loc nearby matches                                    | `dlg`; `nearNpc`, `nearLoc`                                                                          |

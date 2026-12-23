@@ -49,7 +49,13 @@ async function casesOf(): Promise<Case[]> {
             const plan = spec.task ? taskLegPlan(spec) : plans.get(spec)!.def;
             for (const phase of plan.phases.filter(p => !SLOW.has(p.task.name)))
                 for (const a of own.length ? own : accounts.slice(-1)) {
-                    const v = { ...viewOf(a), runs: () => 0, lastDone: () => false, lastFailed: () => false };
+                    const v = {
+                        ...viewOf(a),
+                        runs: () => 0,
+                        timesDone: () => 0,
+                        lastDone: () => false,
+                        lastFailed: () => false,
+                    };
                     const made = caseOf(`${plan.name}/${phase.name}`, phase, a, v);
                     if (!made) continue;
                     const kind = `${phase.task.name} ${Object.keys(made.params).toSorted().join()}`;

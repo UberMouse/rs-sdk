@@ -45,6 +45,7 @@ const view = (o: Opts): PlanView => {
         bank: (item: string) => o.bank?.[item],
         // the supplies bank has been run
         runs: (name: string) => (name === 'supplies' && !o.restarted ? 1 : 0),
+        timesDone: () => 0,
         x: o.x,
         z: o.z,
         last: o.last ?? null,

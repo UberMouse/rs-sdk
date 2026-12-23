@@ -30,6 +30,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     raw,
     stack,
@@ -281,10 +282,10 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     // Each of Pete's two questions sets one dialog bit the Alco-chunks need ("It's very nice" sets neither).
     beat(
         'pete',
-        any(gotParrot, alco.some, all(ran('pete').some, ran('pete-b').some)),
+        any(gotParrot, alco.some, all(did('pete').some, did('pete-b').some)),
         undefined,
-        talk('pete', PETE, ran('pete').none, { ch: ['When did you add it'], retry: 3 }),
-        talk('pete-b', PETE, ran('pete').some, { ch: ['What do you feed them'], retry: 3 }),
+        talk('pete', PETE, did('pete').none, { ch: ['When did you add it'], retry: 3 }),
+        talk('pete-b', PETE, did('pete').some, { ch: ['What do you feed them'], retry: 3 }),
     ),
     beat('alco', any(gotParrot, alco.some), undefined, mix('alco', PINEAPPLE_CHUNKS, 'Vodka', 'Alco-chunks')),
     beat(

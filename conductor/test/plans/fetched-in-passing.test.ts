@@ -36,7 +36,8 @@ const view = ({
     // the plans go by name: any id does
     Object.entries(pack).forEach(([name, count], i) => (w = w.inv(name, count, { id: 50_000 + i })));
     const v = routeView(w.build(), new Map(Object.entries({ Coins: 0, ...bank })));
-    return { ...v, runs: name => (ran.includes(name) ? 1 : 0) };
+    const count = (name: string) => (ran.includes(name) ? 1 : 0);
+    return { ...v, runs: count, timesDone: count };
 };
 const next = (plan: PlanDef, v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const buys = (plan: PlanDef, name: string, v: PlanView) => {

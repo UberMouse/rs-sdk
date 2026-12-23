@@ -1,5 +1,7 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
-import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
+import { type BotWorldState, type GroundItem, type InventoryItem, type NearbyNpc } from '../../../sdk/types';
+import { configuredFood } from '../../lib/eat-step';
+import { leastBite } from '../../lib/food';
 import { mayTake } from '../../lib/ground-owner';
 import { heldCount } from '../../lib/items';
 import { stacks } from '../../lib/packs';
@@ -7,8 +9,8 @@ import { chebyshev, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import {
     type CombatParams,
     type Ctx,
+    finisherFor,
     type GroundWatch,
-    DROP_LAG_TICKS,
     KILL_LOOT_WINDOW_TICKS,
     LOOT_NEAR_TILES,
     LOOT_RADIUS,
@@ -34,6 +36,7 @@ const SEEN_GRACE_TICKS = 200;
  * A kill is waited out until its drop shows: for `loot` and bones, not for `lootNear`. The wait is mostly inside the weapon's
  * cooldown: going on at once and turning back for the drop lost as much (Dwarves with coins, 3.9 ticks a kill against 3.5), and
  * won nothing in long fights with the next target within 3 tiles (Kurasks, Basilisks, Fire giants, three runs each, 2026-12-23).
+ * `lootInGap` (./gap.ts) goes on and does not turn back: the drop is taken between two swings of the next fight.
  */
 export const waitsForDrops = (p: CombatParams) => p.loot.length > 0 || p.buryBones;
 
@@ -83,6 +86,9 @@ function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: strin
 /** Ground items within this many tiles of the player are certainly in the client's scan (radius 15): out of view means gone. */
 const SCAN_SURE_TILES = 10;
 
+/** At 0 HP and dying: a monster that only its item kills (`finisher`) shows 0, heals and fights on; it is dead once it is gone. */
+const killed = (n: NearbyNpc) => npcDead(n) && !finisherFor(n.name);
+
 /** Adds a kill site, first dropping the ones past the kill window. */
 function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>) {
     w.sites = w.sites.filter(s => state.tick - s.tick <= KILL_LOOT_WINDOW_TICKS);
@@ -107,7 +113,7 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
 export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const w = ctx.memory.ground;
     const e = w.engaged;
-    if (e && !state.nearbyNpcs.some(n => sameNpc(n, e) && !npcDead(n))) {
+    if (e && !state.nearbyNpcs.some(n => sameNpc(n, e) && !killed(n))) {
         addSite(w, state, e);
         w.lastKill = { ...e, tick: state.tick };
         w.engaged = null;
@@ -124,7 +130,7 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const p = state.player;
     if (p && fighting(state) && p.combat.targetType === 'npc') {
         const npc = state.nearbyNpcs.find(n => n.index === p.combat.targetIndex);
-        if (npc && !npcDead(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
+        if (npc && !killed(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
     }
     const entries = new Map<string, { count: number; entries: number }>();
     for (const i of state.groundItems) {
@@ -243,24 +249,10 @@ export const stillListed = (s: BotWorldState, e: { index: number; name: string }
     s.nearbyNpcs.some(n => sameNpc(n, e));
 
 /**
- * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
- * within DROP_LAG_TICKS of the kill). A pure read.
- */
-export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
-    const kill = ctx.memory.ground.lastKill;
-    if (!ctx.params.takeDrop || !kill || lootNames(ctx.params).length === 0) return false;
-    const age = state.tick - kill.tick;
-    if (age > KILL_LOOT_WINDOW_TICKS) return false;
-    if (killDropItems(ctx, state).length > 0) return true;
-    return waitsForDrops(ctx.params) && age <= DROP_LAG_TICKS && stillListed(state, kill);
-}
-
-/**
  * Wanted items in reach that the pack cannot take (`fits`). The bones `buryBones` adds count only with `bones` (the pack-full
  * stop and the diagnostics) or `boneSlot`: making room for one is worth an item only when the slot then stays the bones'.
  */
-export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
-    const state = ctx.state();
+export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot, state: BotWorldState = ctx.state()) => {
     return lootItems(ctx, bones, state).filter(i => !fits(ctx, i, state));
 };
 
@@ -268,7 +260,31 @@ export const unlootable = (ctx: Ctx, bones = ctx.params.boneSlot) => {
 const paysForRoom = ({ params: p }: Ctx, i: GroundItem) =>
     !p.roomFor || isBones(p, i) || p.roomFor.some(n => exactName(n).test(i.name));
 /** Of the loot a full pack leaves (`unlootable`), what an item is given up for. */
-export const worthRoom = (ctx: Ctx) => unlootable(ctx).filter(i => paysForRoom(ctx, i));
+export const worthRoom = (ctx: Ctx, state?: BotWorldState) =>
+    unlootable(ctx, ctx.params.boneSlot, state).filter(i => paysForRoom(ctx, i));
+
+/** Food items the `eat` make-room mode must keep: `roomFood`, or the last one, or `minFood` of a Wilderness run. */
+export const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
+
+/** The held food items that `food` lists. */
+export const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
+
+/** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
+export function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
+    const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
+    if (junk) return { item: junk, how: 'drop' };
+    if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
+    const bite = leastBite(configuredFood(s, p));
+    return bite && { item: bite, how: 'eat' };
+}
+
+/** What a full pack gives something up for, the item worth most, while there is something to give. */
+export const roomOwed = (ctx: Ctx, s: BotWorldState): GroundItem | undefined =>
+    ctx.params.onFull === 'continue' &&
+    ['eat', 'drop-junk'].includes(ctx.params.lootMakeRoom) &&
+    roomGift(s, ctx.params)
+        ? worthRoom(ctx, s)[0]
+        : undefined;
 
 /**
  * The tag of every loot skip log line (`[loot-skip]`): a wanted item left on the ground, because the pack has no room

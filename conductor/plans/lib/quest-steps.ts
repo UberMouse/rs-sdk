@@ -119,8 +119,10 @@ export const tally = counter;
 export const inv = (item: ItemSpec) => counter(v => v.inv(item));
 /** The pack items whose name `re` matches, summed (`view.count`). */
 export const stack = (re: RegExp) => counter(v => view.count(v, re));
-/** How many runs of the phase `name` have finished (`v.runs`: throws on an unknown name). */
+/** How often the phase `name` was tried, failed runs too (`v.runs`: throws on an unknown name). Was it done: `did`. */
 export const ran = (name: string) => counter(v => v.runs(name));
+/** How often the phase `name` ended done (`v.timesDone`: throws on an unknown name). */
+export const did = (name: string) => counter(v => v.timesDone(name));
 /** The sum of counts. */
 export const total = (...cs: Count[]) => counter(v => cs.reduce((a, c) => a + c(v), 0));
 /** The pack's slots in use. */
@@ -297,6 +299,14 @@ function failsOf(f: Fails): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
     if (f.once) return { onFail: 'fail' };
     if (f.skip !== undefined) return f.skip === true ? { onFail: 'continue' } : F(f.skip);
     return f.bare ? {} : undefined;
+}
+
+/** A fight is never tried again unnoticed: under a plan's own `fails` it says its tries itself. */
+function fightSaysItsTries(c: Ctx, name: string, o?: O): void {
+    if (c.fails && !failsOf(o ?? {}))
+        throw new Error(
+            `fight ${name}: the plan's \`fails\` would try it again; say once, retryUnhurt, retry, skip or bare`,
+        );
 }
 
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
@@ -633,23 +643,27 @@ export const flee = (
 type CombatIn = z.input<typeof combat.params>;
 type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
-export const fight = (
-    name: string,
-    target: string,
-    area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
-    w?: If | FightO,
-    o?: FightO,
-): Step =>
-    st(w, o, (x, when, opts) => {
-        const a = Array.isArray(area)
-            ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
-            : area;
-        return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
-            ...opts,
-            name,
-            ...(when ? { when } : {}),
-        });
-    });
+export const fight =
+    (
+        name: string,
+        target: string,
+        area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
+        w?: If | FightO,
+        o?: FightO,
+    ): Step =>
+    c => {
+        fightSaysItsTries(c, name, opt(w, o));
+        return st(w, o, (x, when, opts) => {
+            const a = Array.isArray(area)
+                ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
+                : area;
+            return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
+                ...opts,
+                name,
+                ...(when ? { when } : {}),
+            });
+        })(c);
+    };
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>
     wanted.map(i => {
@@ -693,8 +707,8 @@ export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: Ban
 const REFIT = 'refit';
 /**
  * What a quest begun needs in the pack again, from the bank: a death keeps three items and leaves the bot in Lumbridge
- * with the quest where it was, and the leg's own preps are over by then. Once a run, each item up to its count, so a bank
- * short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
+ * with the quest where it was, and the leg's own preps are over by then. Done once a run (tried three times), each item up to its
+ * count, so a bank short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
  * itself used the items up.
  */
 export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string | Intent, number][], lost: If): Step =>
@@ -707,7 +721,7 @@ export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string
                 return count > 1 ? { fill: what, count } : what;
             }),
         },
-        all(ran(REFIT).none, lost),
+        all(did(REFIT).none, ran(REFIT).lt(3), lost),
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
@@ -721,6 +735,7 @@ export const task =
         o?: O,
     ): Step =>
     c => {
+        if (def.name === combat.name) fightSaysItsTries(c, name, opt(w, o));
         const r = resolve(c, opt(w, o));
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };

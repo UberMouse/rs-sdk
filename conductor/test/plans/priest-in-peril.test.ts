@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/priest-in-peril';
+import { ended } from '../view';
 import { type World, world } from '../world';
 import { resumed } from './resumed';
 
@@ -19,7 +20,7 @@ const noJournal = { text: () => null, age: () => null };
 const viewOf = (w: World, last: PlanView['last'] = null, journal: unknown = noJournal, ran: string[] = []) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
         last,
         bank: null,
         journal: journal as never,

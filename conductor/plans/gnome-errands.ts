@@ -90,14 +90,14 @@ export default definePlan({
         talkTo(
             'pete',
             PETE,
-            v => noAlco(v) && v.runs('pete') === 0,
+            v => noAlco(v) && v.timesDone('pete') === 0,
             { onFail: 'retry', maxFails: 3 },
             { choices: ['When did you add it'] },
         ),
         talkTo(
             'pete-b',
             PETE,
-            v => noAlco(v) && v.runs('pete-b') === 0,
+            v => noAlco(v) && v.timesDone('pete-b') === 0,
             { onFail: 'retry', maxFails: 3 },
             { choices: ['What do you feed them'] },
         ),

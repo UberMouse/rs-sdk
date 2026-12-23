@@ -1024,6 +1024,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             special: true,
             food: FOOD,
             eatBelow: EAT_BELOW,
+            // The next monster is fought while the last one's drop has yet to show (4 ticks, when a swing is due).
+            lootInGap: true,
             // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),

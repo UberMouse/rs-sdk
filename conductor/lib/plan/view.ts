@@ -75,8 +75,8 @@ const argText = (a: unknown) =>
 /** What `planView` reads besides the state: the plan, and what its run has seen and done so far. */
 export interface PlanViewContext {
     def: PlanDef;
-    /** Each phase's runs so far, by phase name: `v.runs` reads it and `lastDone`/`lastFailed` check names against it. */
-    summaries: ReadonlyMap<string, Pick<PhaseSummary, 'runs'>>;
+    /** Each phase's runs so far, by phase name: `v.runs` and `v.timesDone` read it and `lastDone`/`lastFailed` check names against it. */
+    summaries: ReadonlyMap<string, Pick<PhaseSummary, 'runs'> & Partial<Pick<PhaseSummary, 'statuses'>>>;
     last: PlanView['last'];
     /** The bank as last seen open; null before it has been. */
     bank: ReadonlyMap<string, number> | null;
@@ -106,6 +106,11 @@ const NO_PURSE: PlanView['purse'] = { need: 0, keep: 0 };
 export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
     const { def, summaries, last, bank: known, journal: journalSeen, slayer, pace } = ctx;
     const p = s.player;
+    const summaryOf = (name: string) => {
+        const summary = summaries.get(name);
+        if (!summary) throw new Error(`no phase "${name}" in plan "${def.name}"`);
+        return summary;
+    };
     /** The previous run ended in one of `statuses` and, when `names` are given, was a run of one of them. */
     const lastWas = (statuses: TaskStatus[], names: string[]) => {
         for (const name of names) if (!summaries.has(name)) throw new Error(`no phase "${name}" in plan "${def.name}"`);
@@ -143,10 +148,11 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return questProgress(s, id) === 'done';
         },
         hp: { current: s.player?.hp ?? 0, max: s.player?.maxHp ?? 0 },
-        runs: name => {
-            const summary = summaries.get(name);
-            if (!summary) throw new Error(`no phase "${name}" in plan "${def.name}"`);
-            return summary.runs;
+        runs: name => summaryOf(name).runs,
+        timesDone: name => {
+            const { runs, statuses } = summaryOf(name);
+            if (runs && !statuses) throw new Error(`how the runs of "${name}" ended is not known in this view`);
+            return statuses?.done ?? 0;
         },
         count: name => ctx.counted?.get(name) ?? 0,
         tally: name => ctx.tally?.(name),

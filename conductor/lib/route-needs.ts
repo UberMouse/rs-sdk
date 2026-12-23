@@ -132,6 +132,28 @@ interface Facts {
     items: Name[];
 }
 
+/** What an answer on a leg is read from: its plans and their texts. A task leg's plan is made anew each time, of the leg alone. */
+const readFrom = (leg: Leg, from: LegSources): unknown[] =>
+    ownSpecs(leg).flatMap(s => [s.task ? s : from.plan(s), from.source?.(s)]);
+
+/**
+ * `read` with its answers kept per source and leg, for as long as the leg's plans and texts are the same: who waits for
+ * whom asks them of every pair of legs. An answer is shared, so nobody may change one.
+ */
+function perLeg<V>(read: (leg: Leg, from: LegSources) => V): (leg: Leg, from: LegSources) => V {
+    const seen = new WeakMap<LegSources, WeakMap<Leg, { value: V; of: unknown[] }>>();
+    return (leg, from) => {
+        const legs = seen.get(from) ?? new WeakMap<Leg, { value: V; of: unknown[] }>();
+        seen.set(from, legs);
+        const of = readFrom(leg, from);
+        const known = legs.get(leg);
+        if (known && known.of.length === of.length && known.of.every((x, i) => x === of[i])) return known.value;
+        const value = read(leg, from);
+        legs.set(leg, { value, of });
+        return value;
+    };
+}
+
 const SKILL_MEMBERS = new Set(['level']);
 const QUEST_MEMBERS = new Set(['quest', 'questDone', 'questStarted', 'journalSays', 'journalText']);
 const ITEM_MEMBERS = new Set(['inv', 'bank', 'held', 'worn']);
@@ -223,7 +245,7 @@ function ownGoal(leg: Leg, from: LegSources): Facts {
 }
 
 /** Everything a leg is there for, or null when it cannot be said (it trains nothing, and its `until` has no quest or item). */
-function given(leg: Leg, from: LegSources): Facts | null {
+const given = perLeg((leg, from): Facts | null => {
     const trains = trained(leg, from);
     const facts = { ...ownGoal(leg, from), skills: new Set(trains) };
     // an item only its `until` names, and that it can end without, is a sign of a later leg and nothing it brings
@@ -241,7 +263,7 @@ function given(leg: Leg, from: LegSources): Facts | null {
     for (const s of trains) facts.items.push(...(LEAVES[s] ?? []));
     facts.items.push(...(ALSO_GIVES[leg.name]?.items ?? []));
     return facts;
-}
+});
 /** The skills QUEST_FACTS names that are not COMBAT. */
 const SKILLS = new Set(['Herblore', 'Smithing', 'Crafting', 'Mining', 'Woodcutting', 'Agility', 'Firemaking']);
 
@@ -250,7 +272,7 @@ const SKILLS = new Set(['Herblore', 'Smithing', 'Crafting', 'Mining', 'Woodcutti
  * name them. Of two
  * legs on one stock the later never goes first: what it spends may be what the blocked one is counted on to have. One that was to earn coins counts as on that stock.
  */
-function draws(leg: Leg, from: LegSources): Set<string> {
+const draws = perLeg((leg, from): ReadonlySet<string> => {
     const out = new Set<string>(EATERS.has(leg.name) ? ['fish'] : []);
     for (const spec of ownSpecs(leg)) {
         const def = from.plan(spec);
@@ -262,7 +284,7 @@ function draws(leg: Leg, from: LegSources): Set<string> {
             if (mentions(text, rune) || [...listed, ...read].some(i => matches(i, rune))) out.add(rune);
     }
     return out;
-}
+});
 
 /** Whether the leg trains skills nothing is fought for: its `until` is on levels alone, none of them of combat. */
 const peaceful = (own: Facts) =>
@@ -294,16 +316,29 @@ const needsMagic = (leg: Leg, from: LegSources): boolean =>
         );
     });
 
-/** `plans` is the text of the leg's plans, `text` that and the route's own predicates. */
 interface Asked {
     needs: Facts;
     fights: boolean;
-    plans: string;
-    text: string;
+    /** Whether the text of the leg's plans and predicates has the item or the quest; the skill, in the plans' alone. */
+    says(item: Name): boolean;
+    quest(id: string): boolean;
+    skill(name: string): boolean;
+}
+
+/** `read` with its answers kept: a pattern by its text, an intent by itself. */
+function kept<K extends Name>(read: (key: K) => boolean): (key: K) => boolean {
+    const seen = new Map<Name, boolean>();
+    return key => {
+        const name: Name = key;
+        const id = name instanceof RegExp ? `/${name.source}/${name.flags}` : name;
+        const known = seen.get(id) ?? read(key);
+        seen.set(id, known);
+        return known;
+    };
 }
 
 /** What a leg needs, as far as its predicates, plans, text and quests say; a string when that cannot be said. */
-function asked(leg: Leg, from: LegSources): Asked | string {
+const asked = perLeg((leg, from): Asked | string => {
     const own = ownGoal(leg, from);
     const specs = ownSpecs(leg);
     const defs = specs.map(s => from.plan(s));
@@ -342,8 +377,15 @@ function asked(leg: Leg, from: LegSources): Asked | string {
     // the route's own predicates too: predicateCalls passes over what stands behind an `||` or `&&`
     const said = [...specs.map(s => s.until), ...Object.values(leg.requires ?? {})].map(String);
     const plans = specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')).join('\n');
-    return { needs, fights, plans, text: [plans, ...said].join('\n') };
-}
+    const text = [plans, ...said].join('\n');
+    return {
+        needs,
+        fights,
+        says: kept((i: Name) => saysItem(text, i)),
+        quest: kept((q: string) => mentions(text, q)),
+        skill: kept((s: string) => mentions(plans, s)),
+    };
+});
 
 /** The catalog tasks that fight, or go where something does. */
 const FIGHTS = new Set(['combat', 'ghasts', 'bone-route', 'goutweed', 'slayer-master']);
@@ -380,7 +422,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     if (!names.length || v.bank('Coins') === undefined) return null;
     const has = (item: ItemSpec) => v.held(item) + (v.bank(item) ?? 0) > 0;
     // Asked as at the plan's start: a route's view knows no phase, and throws on `runs('fetch')` (ranged-prep).
-    const atStart = { ...v, runs: () => 0, lastDone: () => false, lastFailed: () => false };
+    const atStart = { ...v, runs: () => 0, timesDone: () => 0, lastDone: () => false, lastFailed: () => false };
     const before: { phases: PlanDef['phases']; until: string }[] = [];
     for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
         const def = from.plan(spec);
@@ -483,16 +525,16 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holding
     if (!gives) return `what ${blocked.name} gives is not known`;
     const a = asked(leg, from);
     if (typeof a === 'string') return a;
-    const { needs, fights, plans, text } = a;
+    const { needs, fights } = a;
 
-    for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
+    for (const q of gives.quests) if (needs.quests.has(q) || a.quest(q)) return `quest ${q}`;
     const trains = trained(blocked, from);
     const battles = fights && risky(leg, from, false);
     for (const s of gives.skills) {
         if (leg.doesWithout?.includes(s)) continue;
         // a fight asks for the levels a leg trains, not for what a quest adds to them
         const fought = battles && s !== 'Magic' && COMBAT.includes(s) && trains.includes(s);
-        if (fought || needs.skills.has(s) || (s !== 'Magic' && mentions(plans, s))) return `${s} levels`;
+        if (fought || needs.skills.has(s) || (s !== 'Magic' && a.skill(s))) return `${s} levels`;
     }
     const earns = blocked.refills || gives.items.includes('Coins');
     const stated = (l: Leg) =>
@@ -504,9 +546,9 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holding
         if (i === 'Coins' ? paid : now && lacksNoneOf(i, leg, blocked, from, now.view)) continue;
         // what a leg eats in its fights is seldom said
         if (fights && FOODS.some(f => matches(i, f))) return 'food';
-        if (needs.items.some(n => matches(n, i)) || saysItem(text, i)) return `item ${i}`;
+        if (needs.items.some(n => matches(n, i)) || a.says(i)) return `item ${i}`;
     }
-    const theirs = draws(blocked, from);
+    const theirs = new Set(draws(blocked, from));
     // coins it was to earn are not there to spend either
     if (earns) theirs.add('Coins');
     if (paid) theirs.delete('Coins');

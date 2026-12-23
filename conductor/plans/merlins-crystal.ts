@@ -34,7 +34,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     readJournal,
     raw,
     saidLine,
@@ -185,7 +185,7 @@ export default questSteps(ID, {
         mix('light', 'Tinderbox', 'Black candle', 'Lit black candle', [candle.some, lit.none]),
         // He forgets that he was asked once he has handed a candle over, so a candle lost to a death is asked for again.
         // When he still remembers he takes the wax at once and offers no choice: the talk fails with the candle in hand.
-        talk('candle-again', CANDLE_MAKER, [wax.some, ran('candle-ask').none, not(askedSeen)], {
+        talk('candle-again', CANDLE_MAKER, [wax.some, did('candle-ask').none, not(askedSeen)], {
             skip: true,
             ch: ['black candles'],
         }),

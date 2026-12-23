@@ -5,6 +5,8 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import armour from '../../plans/waterfall-armour';
 import quest from '../../plans/waterfall-quest';
+import { planView } from '../../lib/plan/view';
+import { type World, world } from '../world';
 
 const GEAR = ['Mithril scimitar', 'Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
 
@@ -30,6 +32,19 @@ const fighting = (worldZ: number) =>
             gameMessages: [],
         },
     }) as unknown as PlanView;
+
+/** The phase `waterfall-quest` starts there, nothing run before. */
+const next = (w: World) => {
+    const v = planView(w.build(), {
+        def: quest,
+        summaries: new Map(quest.phases.map(p => [p.name, { runs: 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => null, age: () => null } as never,
+        slayer: undefined,
+    });
+    return quest.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
+};
 
 describe('waterfall-armour', () => {
     test('ends once the four pieces are held, not at the quest', () => {
@@ -90,5 +105,24 @@ describe('waterfall-quest', () => {
     test('past the second door a flag still up starts no flee back to the Fire giants', () => {
         expect(phaseOf(quest, 'giant-fight').when!(fighting(9895))).toBe(true);
         expect(phaseOf(quest, 'giant-fight').when!(fighting(9902))).toBe(false);
+    });
+
+    test('hurt in the tomb with nothing to eat it climbs out, and fetches food before it goes in again', () => {
+        const tomb = world()
+            .quests({ waterfall: 'started' })
+            .inv("Glarial's pebble", 1, { id: 294 })
+            .inv("Glarial's amulet", 1, { id: 295 })
+            .player({ at: { x: 2555, z: 9845 }, hp: 26, maxHp: 50 });
+        expect(next(tomb)).toBe('tomb-bail');
+        // fed, the same Hitpoints are eaten back
+        expect(next(tomb.inv('Salmon', 4, { id: 329 }))).toBe('tomb-eat');
+        expect(next(tomb.player({ hp: 45 }))).toBe('tomb-urn');
+        const outside = world()
+            .quests({ waterfall: 'started' })
+            .inv("Glarial's pebble", 1, { id: 294 })
+            .player({ at: { x: 2561, z: 3448 }, hp: 26, maxHp: 50 });
+        expect(next(outside)).toBe('bank-gear-off');
+        expect(next(outside.inv('Salmon', 22, { id: 329 }))).toBe('surface-eat');
+        expect(next(outside.inv('Salmon', 22, { id: 329 }).player({ hp: 50 }))).toBe('tombstone');
     });
 });

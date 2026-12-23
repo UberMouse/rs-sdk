@@ -3,12 +3,18 @@
 import type { BotWorldState } from '../../sdk/types';
 import { endangered, type SafeTracker, withEpilogueResult } from './epilogue';
 import { exposedBy } from './exposure';
+import type { PlanResult } from './plan';
 import { isPoisoned } from './poison';
 import type { RouteStopKind } from './route';
-import type { TaskResult, TaskStatus } from './task';
+import type { TaskResult } from './task';
 
-/** A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over. */
-export const legMayLogOut = (status: TaskStatus): boolean => status !== 'done';
+/**
+ * A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over. So it does
+ * in a `--go-on` route after one that failed at a counter with the shelf sold out: put off, or waited for, where the route's own end
+ * looks after the bot. Logged out here, the route would end, and a new login be spent on the leg that has just failed.
+ */
+export const legMayLogOut = (r: Pick<PlanResult, 'status' | 'soldOut' | 'atCounter'>, goOn = false): boolean =>
+    r.status !== 'done' && !(goOn && r.atCounter && r.soldOut?.length);
 
 /**
  * Whether the route's end looks after the bot as one to be left. Not while the run is being stopped (the signal path

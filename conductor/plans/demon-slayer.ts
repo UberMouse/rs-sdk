@@ -26,7 +26,7 @@ import {
     not,
     posZ,
     questSteps,
-    ran,
+    did,
     stage,
     started,
     talk,
@@ -112,16 +112,16 @@ export default questSteps(ID, {
                 { take: [...one('Bucket'), { item: 'Swordfish', count: 15 }] },
                 [has(KEY1), not(has(BUCKET)), not(has(BUCKET_WATER)), not(has(KEY2))],
             ),
-            talk('traiborn-bones', traiborn, [ran('traiborn-ask').some, bones.some, not(has(KEY1))]),
-            talk('traiborn-ask', traiborn, [ran('prysin-keys').some, ran('traiborn-ask').none, bones.some], {
+            talk('traiborn-bones', traiborn, [did('traiborn-ask').some, bones.some, not(has(KEY1))]),
+            talk('traiborn-ask', traiborn, [did('prysin-keys').some, did('traiborn-ask').none, bones.some], {
                 ch: ['need to get a key', 'any keys', 'get the bones'],
             }),
             talk(
                 'prysin-keys',
                 prysin,
                 [
-                    ran('prysin-keys').none,
-                    ran('prysin-sword').none,
+                    did('prysin-keys').none,
+                    did('prysin-sword').none,
                     not(has(KEY1)),
                     not(has(KEY2)),
                     not(has(SILVERLIGHT)),

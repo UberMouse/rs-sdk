@@ -7,8 +7,19 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
-import { isPlan, type PlanDef, type PlanView } from '../lib/plan';
-import { lintPlan, lintSource, ONE_TRY, TRIES_DECIDED, TRIES_OFF_ROUTE } from '../tools/lib/plan-lint';
+import { definePlan, isPlan, phase as phaseOf, type PlanDef, type PlanView } from '../lib/plan';
+import {
+    FOUGHT_AGAIN,
+    lintPlan,
+    lintSource,
+    ONE_TRY,
+    TRIED_IS_MEANT,
+    TRIES_DECIDED,
+    TRIES_OFF_ROUTE,
+    unsaidFights,
+} from '../tools/lib/plan-lint';
+import { fight, questSteps, task } from '../plans/lib/quest-steps';
+import combat from '../tasks/combat';
 import { planWarnings } from '../lib/plan-warnings';
 import type { RouteDef } from '../lib/route';
 import { WORLD } from '../lib/world-index';
@@ -45,9 +56,10 @@ test('every promoted plan passes the plan lint', async () => {
     expect(problems).toEqual([]);
 });
 
-test('every plan with a reason for one try is a promoted plan', async () => {
+test('every plan in the lists of reasons is a promoted plan', async () => {
     const names = new Set((await promotedPlans()).map(p => p.def.name));
-    expect(Object.keys(ONE_TRY).filter(n => !names.has(n))).toEqual([]);
+    for (const list of [ONE_TRY, FOUGHT_AGAIN, TRIED_IS_MEANT])
+        expect(Object.keys(list).filter(n => !names.has(n))).toEqual([]);
 });
 
 /** The name of every plan a route plays, preps included. */
@@ -81,6 +93,31 @@ test('the tries decided on are the ones the plans have, and none costs much more
             ]);
             expect([name, phase, ticks <= 330]).toEqual([name, phase, true]);
         }
+});
+
+test("a fight does not get the plan's default tries unsaid", () => {
+    const at = { x: 3231, z: 3295, radius: 8 };
+    const fought = (onFail?: 'fail' | 'retry') =>
+        definePlan({
+            name: 'draft',
+            description: 'a draft',
+            defaults: { onFail: 'retry', maxFails: 3 },
+            until: () => false,
+            phases: [phaseOf(combat, { target: 'Chicken', area: at }, { name: 'hens', ...(onFail && { onFail }) })],
+        });
+    expect(unsaidFights(fought())).toEqual(['hens']);
+    expect(unsaidFights(fought('retry'))).toEqual([]);
+    const draft = (own: object) => () =>
+        questSteps('cook', {
+            name: 'draft',
+            description: 'a draft',
+            fails: { retry: 3 },
+            until: () => false,
+            steps: [fight('hens', 'Chicken', at, own), task('hens-b', combat, { target: 'Chicken', area: at }, own)],
+        });
+    expect(draft({})).toThrow("fight hens: the plan's `fails` would try it again");
+    expect(draft({ once: true })).not.toThrow();
+    expect(draft({ skip: 3 })).not.toThrow();
 });
 
 // A shared module's phase names (a `lastDone(v, 'x')`, a builder's name) are checked against each plan that imports it.

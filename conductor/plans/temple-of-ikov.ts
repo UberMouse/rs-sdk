@@ -285,6 +285,7 @@ export default questSteps(ID, {
             [2646, 9866, 12],
             [underground, warriorNear, (v => ice(v) > 0) as Cond, not(lowHp)],
             {
+                skip: 25,
                 p: {
                     ...RANGED,
                     ammo: 'Ice arrows',
@@ -348,7 +349,7 @@ export default questSteps(ID, {
             'Lucien',
             [3176, 3476, 8],
             [not(underground), x.gt(3100), worn(/^armadyl pendant$/i), npcNear(/^Lucien$/i, 12)],
-            { p: { ...RANGED, ammo: 'Rune arrow' } },
+            { skip: 25, p: { ...RANGED, ammo: 'Rune arrow' } },
         ),
         // The temple stands inside McGrubor's Wood: its gate is locked from the inside, the loose railing is the way out.
         op(
