@@ -7,6 +7,7 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
 import { configId } from '../../lib/packs';
+import { lacksIn, lacksToWaitFor } from '../../lib/restock';
 import { shopLayouts } from '../../lib/shop-stock';
 import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import shop from '../../tasks/shop';
@@ -1410,6 +1411,22 @@ describe('shop: a sold-out line comes back', () => {
         return { ...result, sends };
     };
 
+    /** Two lines, `count` of the other axe and `picks` pickaxes on the shelf at 9 coins each; sent purchases land unless `dead`. */
+    const twoLines = (count: number, picks: number, dead: boolean, buy: object[]) => {
+        const shelf = axes(picks).map(l =>
+            l.name === OTHER_AXE ? { ...l, count, buyPrice: 9 } : { ...l, buyPrice: 9 },
+        );
+        return simulate(shop, {
+            params: { npc: 'Bob', patience: 0, buy: buy.map(b => ({ count: 1, ...b })) },
+            timeline: bob.series(1),
+            react: (action, state) => {
+                if (action.type === 'interactNpc')
+                    return s => (s.shop.isOpen ? s : world(s).shop(shelf, {}, "Bob's Brilliant Axes").build());
+                return dead && action.type === 'shopBuy' ? undefined : react(action, state);
+            },
+        });
+    };
+
     describe('told of a visit to several lines', () => {
         const each = expect.any(Number);
 
@@ -1444,10 +1461,31 @@ describe('shop: a sold-out line comes back', () => {
             expect(r.result.diagnostics?.soldOut).toMatchObject([{ item: PICK.name }]);
         });
 
-        test('what is still needed, and once the minimum arrived only what is wished for', async () => {
+        test('no shelf wait for a visit that another reason ended, though the empty line is told', async () => {
+            const over = (await twoLines(5_000, 0, false, [{ item: OTHER_AXE }, { item: PICK.name }])).result;
+            expect(over).toMatchObject({ status: 'failed', code: 'overstocked' });
+            const late = (await twoLines(1, 0, true, [{ item: OTHER_AXE }, { item: PICK.name }])).result;
+            expect(late.reason).toContain('timeout');
+            for (const r of [over, late]) {
+                expect(lacksIn(r.diagnostics)).toMatchObject([{ item: PICK.name }]);
+                expect(lacksToWaitFor(r)).toEqual([]);
+            }
+            const bare = await visit([{ item: PICK.name, count: 1 }]);
+            expect(lacksToWaitFor(bare)).toHaveLength(1);
+            const dear = (await twoLines(1, 5, false, [{ item: PICK.name, maxUnitPrice: 5 }])).result;
+            expect(dear.code).toBeUndefined();
+            expect(lacksToWaitFor(dear)).toHaveLength(1);
+        });
+
+        test('a refusal that keeps the status is the one told, also behind a purchase that timed out', async () => {
+            const { result } = await twoLines(5_000, 5, true, [{ item: PICK.name }, { item: OTHER_AXE }]);
+            expect(result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        });
+
+        test('all that is still wanted, and once the minimum arrived as a wish alone', async () => {
             const lack = async (minCount: number) =>
                 (await visit([{ item: PICK.name, count: 5, minCount }], 2)).diagnostics?.soldOut;
-            expect(await lack(3)).toEqual([{ shop: 'Bob', item: PICK.name, short: 1, each }]);
+            expect(await lack(3)).toEqual([{ shop: 'Bob', item: PICK.name, short: 3, each }]);
             expect(await lack(2)).toEqual([{ shop: 'Bob', item: PICK.name, short: 3, each, optional: true }]);
         });
     });
@@ -1466,6 +1504,12 @@ describe('shop: a sold-out line comes back', () => {
         });
         expect(r.result).toMatchObject({ status: 'failed', code: 'sold-out' });
         expect(r.result.diagnostics?.soldOut).toHaveLength(1);
+    });
+
+    test('one that comes back overstocked is refused as that, not as sold out', async () => {
+        const r = await run(t => (t >= 40 ? 5_000 : 0));
+        expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        expect(lacksToWaitFor(r.result)).toEqual([]);
     });
 
     test('a guard that cuts the wait leaves it on, with what is left of the patience', async () => {

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { REPO_ROOT } from './env';
 import type { GainWatch } from './gain-watch';
+import type { TaskResult } from './task';
 import { errMessage } from './util';
 
 /** The stop code of a route that waits for a shelf. */
@@ -33,7 +34,7 @@ export interface ShelfLack {
     /** The shopkeeper. */
     shop: string;
     item: string;
-    /** What is still needed of it; of an `optional` one, what is wanted. */
+    /** What is still wanted of it: past its `minCount`, up to all that was asked for. */
     short: number;
     /** Ticks in which the shop puts one back. */
     each: number;
@@ -44,6 +45,10 @@ export interface ShelfLack {
 /** The lacks a task run reports in its `diagnostics.soldOut`. */
 export const lacksIn = (diagnostics: Record<string, unknown> | undefined): ShelfLack[] =>
     (diagnostics?.soldOut as ShelfLack[] | undefined) ?? [];
+
+/** The lacks of a run a wait may help: none of one that failed for another reason, whatever else its shop was out of. */
+export const lacksToWaitFor = (r: Pick<TaskResult, 'status' | 'code' | 'diagnostics'>): ShelfLack[] =>
+    r.status === 'done' || r.code === 'sold-out' || r.diagnostics?.dear === true ? lacksIn(r.diagnostics) : [];
 
 /** How long the longest of `lacks` takes to come back, within what is waited. */
 export const refillMs = (lacks: readonly ShelfLack[], tickMs: number): number =>

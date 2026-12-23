@@ -9,7 +9,7 @@ import { heldCount } from '../items';
 import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
-import { lacksIn } from '../restock';
+import { lacksToWaitFor } from '../restock';
 import { atCounter } from './counter';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { endApart, runPhase } from './phase-run';
@@ -116,7 +116,7 @@ async function runKitPhase(run: PlanRun, kitPhase: Phase, params: unknown): Prom
     }
     const { result, startTick } = ended;
     endApart(run, kitPhase.name, ended);
-    run.soldOut.set(kitPhase.name, lacksIn(result.diagnostics));
+    run.soldOut.set(kitPhase.name, lacksToWaitFor(result));
     run.kitTicks += phaseEndTick(run, startTick) - startTick;
     return result;
 }
