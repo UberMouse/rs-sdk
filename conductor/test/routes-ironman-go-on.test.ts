@@ -77,6 +77,8 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
         if (ran.length > 400) throw new Error(`no end: ${ran.slice(-20).join(' ')}`);
         const end = g.how(name, g);
         if (end === 'cut') {
+            // a lost line or a kill
+            restocks.said();
             cut.resolve(null);
             return new Promise<never>(() => {});
         }
@@ -97,6 +99,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
             recent: [],
         } as unknown as PlanResult);
     };
+    const restocks = restockBook({ path: g.book, warn: () => {} });
     const running = runRoute(
         { ...def, legs },
         {
@@ -118,7 +121,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
             fingerprintOf: () => 'same',
             goOn: {
                 source: spec => plans.get(of(spec))?.source,
-                restocks: restockBook({ path: g.book, warn: () => {} }),
+                restocks,
             },
         },
     );

@@ -900,7 +900,10 @@ export const STATUS_IN_DOUBT_CODE = 'status-in-doubt';
 export const NO_ANSWER_CODES: readonly string[] = [STATUS_IN_DOUBT_CODE, 'ironman-not-live' satisfies RouteStopKind];
 /** What a run says that found no way from where the bot stood: the walk's `no-path` and `no-connector`, and no bank to walk to. */
 const NO_WAY = /\bNo path to \(|\bNo connector from level /;
-const noWay = (reason: string) => NO_WAY.test(reason) || reason.includes(NO_BANK_REACHED);
+/** Of those the one that is the leg's own fault, a wrong target: no path leads to it from anywhere. */
+const BLOCKED = 'destination tile is blocked';
+const noWay = (reason: string) =>
+    (NO_WAY.test(reason) && !reason.includes(BLOCKED)) || reason.includes(NO_BANK_REACHED);
 /** How far a run that found none may have moved the bot: one that got further away than that found a way, and failed on it. */
 const SAME_PLACE = 16;
 const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
@@ -1679,9 +1682,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /** The deaths of a `--go-on` route. */
     let book: DeathBook | undefined;
     try {
-        return await legs();
+        const ended = await legs();
+        deps.goOn?.restocks?.said();
+        return ended;
     } catch (e) {
+        // what a leg threw is a crash in it, though the driver may still print a RESULT
         if (!(e instanceof StateReadFailed)) throw e;
+        deps.goOn?.restocks?.said();
         return result('failed', 'failed', current, `state read failed: ${e.message}`);
     }
 
@@ -1969,6 +1976,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             leg.skip !== undefined ||
             known(leg.until, readView()) === true ||
             (barred(leg) === null && waitingFor(leg, besides) === null);
+        /** The leg took process after process down: tried again when no other can be played, so it holds none up. */
+        const last = (leg: Leg) => deps.from === undefined && !!goOn.restocks?.isLast(leg.name, asItIs(leg));
         /** Whether the leg can be played but for those it stands in for, which will not come. */
         const instead = (leg: Leg) =>
             playable(leg, new Set(open.filter(l => l.standIn === leg.name || l.name === leg.insteadOf)));
@@ -1985,16 +1994,18 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // death it takes its turn again, behind those that get back what was lost.
         if (deps.from === undefined && !asAfterDeath(readState())) waited ??= goOn.restocks?.cutOff() ?? null;
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk. Then only a leg
-        // is left that stands in for one put off.
+        // is left that stands in for one put off, and then one that goes down with its process.
         const next = (): Leg | undefined => {
             if (undo) reopen();
             const back = waited === null ? undefined : open.find(l => l.name === waited);
             waited = null;
-            if (back && back.skip === undefined && !known(back.until, readView()) && !barred(back)) return back;
+            if (back && back.skip === undefined && !last(back) && !known(back.until, readView()) && !barred(back))
+                return back;
             return (
-                open.find(leg => !off.has(leg) && playable(leg)) ??
+                open.find(leg => !off.has(leg) && playable(leg) && !last(leg)) ??
                 open.find(leg => retryable(leg) && playable(leg)) ??
-                open.find(leg => !off.has(leg) && instead(leg))
+                open.find(leg => !off.has(leg) && instead(leg) && !last(leg)) ??
+                open.find(leg => !off.has(leg) && playable(leg))
             );
         };
         const putOff = (leg: Leg, stop: RouteResult['stop'], ran: boolean) => {
@@ -2028,7 +2039,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             misplaced = false;
             relogs = false;
             const playing = leg;
-            if (leg.skip === undefined && known(leg.until, readView()) !== true) goOn.restocks?.playing(leg.name);
+            if (leg.skip === undefined && known(leg.until, readView()) !== true)
+                goOn.restocks?.playing(leg.name, asItIs(leg), readState().tick);
             deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
             if (stop?.stop.kind !== 'restock' && stop?.stop.kind !== 'killed') goOn.restocks?.played(leg.name);

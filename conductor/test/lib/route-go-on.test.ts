@@ -208,6 +208,9 @@ const waitBook = (left = 6, first: string | null = null) => {
             played: () => {},
             playing: () => {},
             cutOff: () => null,
+            seen: () => {},
+            said: () => {},
+            isLast: () => false,
             leave: () => {},
             isLeft: () => false,
             made: () => {},
@@ -239,6 +242,7 @@ const processes = () => {
             now += 60_000;
             return play(legs, { ...setup, over: { goOn: { restocks: book() }, wallNow: () => now, ...setup.over } });
         },
+        book,
         later: (ms: number) => void (now += ms),
         now: () => now,
         clean: () => rmSync(dir, { recursive: true }),
@@ -1074,6 +1078,10 @@ const standing = (x: number, y: number, pack: number) => {
     return w.build();
 };
 
+/** The thief's plan asks for the levels `wood` trains. */
+const thiefNeedsWood = (spec: LegSpec) =>
+    planOf(spec.plan!, spec.name === 'thief' ? { requires: { able: level('Woodcutting', 10) } } : {});
+
 describe('a new process after one that was cut off', () => {
     /** `mine` cannot be played yet; the others can. */
     const LEGS = [leg('mine', 'Mining'), AGILITY, WOOD, THIEF];
@@ -1118,6 +1126,104 @@ describe('a new process after one that was cut off', () => {
         const onRun = (ran: string) => void (killed = ran === 'wood');
         expect(await second({ tries: wood, onRun, over: { killed: () => killed } })).toBe('wood');
         expect(await second({ tries: wood, over: { stops: [{ kind: 'ticks', ticks: 100 }] } })).toBe('wood');
+    });
+
+    describe('that went down without a word in the same leg', () => {
+        const four = [WOOD, AGILITY, THIEF, leg('mine', 'Mining')];
+        /** Goes down as it plays `wood`, after so many ticks of it. */
+        const down = async (p: ReturnType<typeof processes>, ticks = 50, setup: Setup = {}) => {
+            const book = p.book();
+            const ran: string[] = [];
+            const onRun = (name: string) => {
+                ran.push(name);
+                if (name !== 'wood') return;
+                book.seen(100 + 50 * (ran.length - 1) + ticks);
+                throw new Error('down');
+            };
+            const over = { ...setup.over, goOn: { restocks: book } };
+            await expect(p.start(four, { ...setup, onRun, over })).rejects.toThrow('down');
+            return ran;
+        };
+
+        test('three times soon after it began: it goes last, is tried again there each time, and is never refused', async () => {
+            const p = processes();
+            for (let i = 0; i < 3; i++) expect(await down(p)).toEqual(['wood']);
+            for (let i = 0; i < 3; i++) expect(await down(p)).toEqual(['agility', 'thief', 'mine', 'wood']);
+            const { ran, result, records } = await p.start(four);
+            expect(ran).toEqual(['agility', 'thief', 'mine', 'wood']);
+            expect(result.stop.kind).toBe('complete');
+            expect(records).toEqual({});
+            // done, it has its place again
+            expect((await p.start(four)).ran[0]).toBe('wood');
+            p.clean();
+        });
+
+        test('a line lost while the others are played changes nothing', async () => {
+            const p = processes();
+            for (let i = 0; i < 3; i++) await down(p);
+            await p.start(four, {
+                tries: { thief: fails },
+                end: { status: 'stuck', reason: 'client stopped publishing ticks for 30s' },
+            });
+            expect((await p.start(four)).ran).toEqual(['thief', 'agility', 'mine', 'wood']);
+            p.clean();
+        });
+
+        test('its retry comes after those of the legs put off, and its stand-in does not wait for it', async () => {
+            const p = processes();
+            for (let i = 0; i < 3; i++) await down(p);
+            const legs = [{ ...WOOD, deadEnds: ['short'], standIn: 'thief' }, AGILITY, THIEF, leg('mine', 'Mining')];
+            const { ran } = await p.start(legs, {
+                tries: { agility: ['fails', 'done'] },
+                over: { plan: thiefNeedsWood },
+            });
+            expect(ran).toEqual(['agility', 'mine', 'agility', 'thief', 'wood']);
+            p.clean();
+        });
+
+        test('one well under way starts the count again', async () => {
+            const p = processes();
+            for (const ticks of [50, 50, 1_000, 50, 50]) expect(await down(p, ticks)).toEqual(['wood']);
+            expect((await p.start(four)).ran[0]).toBe('wood');
+            p.clean();
+        });
+
+        test('kills, lost lines and new logins never count, nor does a changed plan carry the count on', async () => {
+            const p = processes();
+            const ends: Partial<PlanResult>[] = [
+                { status: 'stuck', reason: 'client stopped publishing ticks for 30s' },
+                { status: 'stuck', code: 'no-gain', reason: 'no gain for 3000 ticks' },
+            ];
+            for (const end of ends)
+                for (let i = 0; i < 4; i++)
+                    expect((await p.start(four, { tries: { wood: fails }, end, records: {} })).ran[0]).toBe('wood');
+            for (let i = 0; i < 4; i++) {
+                const book = p.book();
+                const onRun = () => {
+                    // the signal comes before the end
+                    book.said();
+                    throw new Error('down');
+                };
+                await expect(p.start(four, { onRun, over: { goOn: { restocks: book } } })).rejects.toThrow('down');
+            }
+            expect(await down(p)).toEqual(['wood']);
+            await down(p);
+            await down(p);
+            const changed = { over: { fingerprintOf: () => 'new' } };
+            for (let i = 0; i < 3; i++) expect(await down(p, 50, changed)).toEqual(['wood']);
+            expect((await down(p, 50, changed)).at(-1)).toBe('wood');
+            expect((await p.start(four, { over: { from: 'wood' } })).ran[0]).toBe('wood');
+            p.clean();
+        });
+
+        test('one that came back for its shelf goes last too', async () => {
+            const p = processes();
+            p.book().wait('wood', { leg: 'wood', lacks: [lack], bought: {} });
+            for (let i = 0; i < 3; i++) expect(await down(p)).toEqual(['wood']);
+            expect((await down(p)).at(-1)).toBe('wood');
+            expect((await p.start(four)).ran[0]).toBe('agility');
+            p.clean();
+        });
     });
 
     test('one ended for a new login is gone on with', async () => {
@@ -1253,6 +1359,15 @@ describe('a leg that finds no way from where the bot stands', () => {
             expect(r.result.stop.kind).toBe('put-off');
             expect(r.records).toEqual({});
         }
+    });
+
+    test('a destination that is itself blocked is a wrong target, and the leg has failed as any', async () => {
+        const reason =
+            "walk: can't travel to (3222,3217): No path to (3222, 3217) from (3225, 3218): destination tile is blocked";
+        const r = await play(four, { tries, end: { ...nowhere, reason }, start: ISLAND });
+        expect(r.ran).toEqual(['agility', 'wood', 'thief']);
+        expect(r.result.stop.code).toBe('failed-in-a-row');
+        expect(r.records.agility).toMatchObject({ count: 1 });
     });
 
     test('nor in a prep', async () => {

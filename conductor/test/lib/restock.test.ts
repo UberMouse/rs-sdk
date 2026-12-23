@@ -10,6 +10,8 @@ import {
     RESTOCK_MIN_MS,
     RESTOCK_TRIES,
     restockBook,
+    CRASHES,
+    UNDER_WAY_TICKS,
 } from '../../lib/restock';
 
 const dir = mkdtempSync(join(tmpdir(), 'restocks-'));
@@ -129,5 +131,49 @@ describe('the waits for a sold-out shelf', () => {
         expect(refillMs([line(10, 10)], 400)).toBe(RESTOCK_MIN_MS);
         expect(refillMs([line(10, 10), line(100, 10)], 400)).toBe(400_000);
         expect(refillMs([line(50, 300)], 400)).toBe(RESTOCK_MAX_MS);
+    });
+});
+
+/** A process that begins it at tick 500 and sees `ticks` of it. */
+const downIn = (p: ReturnType<typeof processes>, ticks = 1, leg = 'wood', as = 'a') => {
+    const book = p.start();
+    book.playing(leg, as, 500);
+    book.seen(500 + ticks);
+    return book;
+};
+const lastNow = (p: ReturnType<typeof processes>, leg = 'wood', as = 'a') => p.start().isLast(leg, as);
+
+describe('a leg that takes its process down', () => {
+    test('is last after so many in a row, counted once each, and not with another plan', () => {
+        const p = processes();
+        for (let i = 1; i < CRASHES; i++) {
+            downIn(p, UNDER_WAY_TICKS - 1);
+            // processes that end before they play a leg add nothing
+            for (let j = 0; j < CRASHES; j++) expect(lastNow(p)).toBe(false);
+        }
+        downIn(p);
+        expect(lastNow(p)).toBe(true);
+        expect(lastNow(p, 'wood', 'b')).toBe(false);
+        // a crash in another leg takes nothing from it
+        downIn(p, 1, 'mine');
+        expect([lastNow(p), lastNow(p, 'mine')]).toEqual([true, false]);
+        expect(p.start().cutOff()).toBe('mine');
+    });
+
+    test('starts anew once well under way or ended by itself; an end that is said is none', () => {
+        for (const clears of [
+            (p: ReturnType<typeof processes>) => void downIn(p, UNDER_WAY_TICKS),
+            (p: ReturnType<typeof processes>) => downIn(p).playing(null),
+        ]) {
+            const p = processes();
+            for (let i = 0; i < CRASHES; i++) downIn(p);
+            clears(p);
+            for (let i = 1; i < CRASHES; i++) downIn(p);
+            expect(lastNow(p)).toBe(false);
+        }
+        const p = processes();
+        for (let i = 0; i < 2 * CRASHES; i++) downIn(p).said();
+        expect(lastNow(p)).toBe(false);
+        expect(p.start().cutOff()).toBe('wood');
     });
 });
