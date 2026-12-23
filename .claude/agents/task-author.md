@@ -48,6 +48,8 @@ you never commit, and you only touch the bot you were given.
   meat, then failed 5 runs on the real account). Before a plan is promoted, smoke it once more from
   a live copy of the main account (`load.ts <worker> bot:<main bot> --client`): every item a phase
   consumes is either produced by an earlier phase or declared (`bankNeeds`, `kit`, `Phase.obtain`).
+  A fix for a run that stopped is played from that run's own save, on past the point where it stopped,
+  before it goes to review.
 - **The working tree is shared.** Other agents have uncommitted work in it, and the main bot runs
   its code. Never `git stash`, `git checkout -- <file>`, `git restore`, or swap a file to its
   HEAD version, even briefly: for a before/after comparison, copy `git show HEAD:<file>` into
