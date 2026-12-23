@@ -108,6 +108,10 @@ What the run remembers and the server does not is in `conductor/runs/<name>/`: `
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
   never open his shop, or he calls the guards (learnings/hazards.md). Gerrant in Port Sarim had full shelves.
 - **The knights are robbed by many.** In 14 to 16% of the looks every one in view was in a fight; that does not stop a theft.
-- The round trip is about 235 ms from here (the client socket's `rtt`), against the 215 ms the relay was set to. About 3 ticks in
-  100 arrive more than 110 ms late, none of 1,700 more than 330 ms.
+- **Zeke's one Mithril scimitar was gone** (2 Steel, 3 Iron and 5 Bronze ones left; one Mithril comes back in 4,000 ticks). The leg
+  failed, and with it waited every leg that spends coins; the supervisor logged the bot out and looked again now and then.
+- **A click sent when a tick's state arrives is near the edge of the next tick.** The round trip is about 235 ms (the client
+  socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
+  Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats are now sent half a tick after the state
+  (`Driver.midTick`), [not run] there yet. About 2 states in 100 come more than 110 ms late, none of 12,225 more than 330 ms.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
