@@ -1,15 +1,19 @@
 // Ranged 40 -> 99 on Taverley baby blue dragons: the best bow and the best arrows it shoots, bones buried, food from Falador West.
-// No prayers: with a Protect from Melee flick the fight was refused once the points ran out (no recharge in the loop), and
-// without one Ranged 41 to 99 ran on the food alone.
+// No prayers in the fight: with a Protect from Melee flick it was refused once the points ran out, and
+// without one Ranged 41 to 99 ran on the food alone. The points are for the adult dragons on the way (plans/lib/past-dragons.ts):
+// about 3 a pass, from the Druids' Circle's altar once they are short.
 // The arrows come from the bank (a `bank` restock takes what is there); with none anywhere, one Lowe's trip buys Iron arrows (and an Oak shortbow if no bow is held), and a bot still without arrows ends `no phase applies`.
 // About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
+import { place } from '@conductor/lib/places';
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import { exact, arrowsFor, BOW, toKeep, toTake } from '@conductor/lib/intents';
+import { DRAGON_WAYS, EAT_BELOW, eatUp, mustLeave, TRIP_MIN_FISH } from '@conductor/plans/lib/past-dragons';
 import { inCombat } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
+import interact from '@conductor/tasks/interact';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 import { EXCALIBUR, IRON_ARROW } from '@conductor/plans/lib/named';
@@ -20,15 +24,21 @@ const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
 const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
 
 const OAK = exact('Oak shortbow', 'the best bow Lowe sells for so little');
-const FOOD_MIN = 8;
+/** Fish a trip takes. */
+const TRIP_FISH = 15;
+/** Prayer points a trip starts with: the way in and out, and as much again. */
+const TRIP_POINTS = 12;
+const PROTECT_FROM_MAGIC_LEVEL = 37;
 const MIN_ARROWS = 50;
 /** Fights that fail in a row: one for each kind of arrow that runs out on a trip (the six metals), and four for trouble. */
 const MAX_FAILS = 10;
 /** What the bow held shoots: a better one may be banked. */
 const arrows = (v: PlanView) => arrowsFor({ ...v, bank: () => 0 });
 const arrowsHeld = (v: PlanView) => v.held(arrows(v));
-const ready = (v: PlanView) => below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0 && v.level('Ranged') < 99;
+const ready = (v: PlanView) => below(v) && !mustLeave(v) && v.inv('Dusty key') > 0 && v.level('Ranged') < 99;
 const bowHeld = (v: PlanView) => v.held(BOW) > 0;
+const setsOut = (v: PlanView) => !below(v) && foodN(v) >= TRIP_MIN_FISH && bowHeld(v) && arrowsHeld(v) >= MIN_ARROWS;
+const leaving = (v: PlanView) => below(v) && (mustLeave(v) || arrowsHeld(v) === 0);
 
 /**
  * The last finished phase was a bank or Lowe's errand: the stock is what those could fetch, so another restock right
@@ -40,7 +50,7 @@ const dragons = {
     target: 'Baby blue dragon',
     skill: 'Ranged' as const,
     food,
-    eatBelow: 0.5,
+    eatBelow: EAT_BELOW,
     buryBones: true,
     area: { x: 2898, z: 9766, radius: 13 },
     respawnWaitTicks: 60,
@@ -58,10 +68,11 @@ export default definePlan({
     // The fights need food, which only the restock bank run gets.
     bankNeeds: [
         { item: 'Coins', count: 3700 },
-        { item: fishPattern(), label: 'fish', count: FOOD_MIN },
+        { item: fishPattern(), label: 'fish', count: TRIP_MIN_FISH },
     ],
     needsUnless: v => arrowsHeld(v) >= MIN_ARROWS,
     until: v => v.level('Ranged') >= 99,
+    ways: DRAGON_WAYS,
     phases: [
         phase(
             bank,
@@ -73,7 +84,7 @@ export default definePlan({
                     { item: 'Dusty key', count: 1, upTo: true, fillTo: { items: ['Dusty key'], count: 1 } },
                     BOW,
                     { fill: arrowsFor(v), count: 1000 },
-                    ...takeFish(v, 12),
+                    ...takeFish(v, TRIP_FISH),
                     { item: 'Coins', count: 11000, upTo: true },
                 ],
             }),
@@ -84,7 +95,7 @@ export default definePlan({
                 optionalItems: ['Dusty key'],
                 when: v =>
                     !below(v) &&
-                    (foodN(v) < FOOD_MIN ||
+                    (foodN(v) < TRIP_MIN_FISH ||
                         arrowsHeld(v) < MIN_ARROWS ||
                         !bowHeld(v) ||
                         toTake(BOW, v) !== undefined) &&
@@ -133,7 +144,7 @@ export default definePlan({
                 allowMaxed: true,
                 weapon: EXCALIBUR,
                 food,
-                eatBelow: 0.5,
+                eatBelow: EAT_BELOW,
                 area: { x: 2926, z: 9800, radius: 12 },
                 maxLevelGap: 40,
             },
@@ -156,21 +167,41 @@ export default definePlan({
             {
                 name: 'fight',
                 when: v => ready(v) && bowHeld(v) && arrowsHeld(v) > 0,
-                // the food eaten ends it `done`, which clears the count: what may fail in a row is one trip's
-                until: v => v.level('Ranged') >= 99 || foodN(v) === 0,
+                // the food short ends it `done`, which clears the count: what may fail in a row is one trip's
+                until: v => v.level('Ranged') >= 99 || mustLeave(v),
                 onFail: 'retry',
                 maxFails: MAX_FAILS,
             },
         ),
+        eatUp(leaving),
         phase(
             travel,
             { to: { x: 2947, z: 3370 }, tolerance: 3, flee: true },
             {
                 name: 'leave',
-                when: v => below(v) && (foodN(v) < 3 || arrowsHeld(v) === 0),
+                when: leaving,
                 maxFails: 4,
                 // "still in combat after fleeing there" clears on a second go
                 onFail: 'retry',
+            },
+        ),
+        phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Altar of Guthix$',
+                option: '^Pray-at$',
+                at: place('altar:druids-circle').at({ tolerance: 2 }),
+            },
+            {
+                name: 'recharge',
+                when: v =>
+                    setsOut(v) &&
+                    v.level('Prayer') >= PROTECT_FROM_MAGIC_LEVEL &&
+                    v.state.prayers.prayerPoints < Math.min(TRIP_POINTS, v.level('Prayer')),
+                // without it the trip is walked on more food
+                onFail: 'continue',
+                maxFails: 2,
             },
         ),
         phase(
@@ -178,7 +209,7 @@ export default definePlan({
             { to: { x: 2898, z: 9768 }, tolerance: 5 },
             {
                 name: 'to-dragons',
-                when: v => !below(v) && foodN(v) >= FOOD_MIN && bowHeld(v) && arrowsHeld(v) >= MIN_ARROWS,
+                when: setsOut,
             },
         ),
     ],

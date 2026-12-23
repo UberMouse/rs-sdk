@@ -7,7 +7,12 @@ import plan, { makePrayer99 } from '../../plans/prayer-99';
 
 const view = (levels: Record<string, number>): PlanView =>
     ({
-        state: { player: { worldX: 2898, worldZ: 9766, combat: { inCombat: false } } },
+        state: {
+            player: { worldX: 2898, worldZ: 9766, hp: 60, maxHp: 99, combat: { inCombat: false } },
+            equipment: [],
+            prayers: { prayerPoints: 60, prayerLevel: 89, activePrayers: [] },
+        },
+        hp: { current: 60, max: 99 },
         level: (s: string) => levels[s] ?? 99,
         inv: () => 10,
     }) as unknown as PlanView;
