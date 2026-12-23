@@ -46,9 +46,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { px, pz } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
 import wait from '@conductor/tasks/wait';
-import { exact } from '@conductor/lib/intents';
-
-const DWELLBERRIES = exact('Dwellberries', "Alrena's gas mask is made with them");
+import { DWELLBERRIES } from '@conductor/plans/lib/named';
 
 const ID = 'elena';
 const on = started(ID);
