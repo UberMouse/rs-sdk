@@ -415,9 +415,9 @@ export function leavesKept(
 }
 
 /**
- * What the runes of a walk's cast must save, the way by the bank counted, to be taken from it: a Law rune is some 240 coins
- * and a slot of a shelf others empty, 20 to 30 ticks of earning, and those left are for the later walks, whose casts save
- * 40 at the least and some 130 on average (test/route-casts.test.ts).
+ * What the runes of a walk's cast must save, the way by the bank counted, to be taken from it: a Law rune costs
+ * 40 coins, and 240 at an emptied shelf, some 20 ticks of earning; those left are for the later walks, whose casts save 40 at
+ * the least and some 130 on average (test/route-casts.test.ts).
  */
 export const FETCH_MIN_SAVING_TICKS = 50;
 

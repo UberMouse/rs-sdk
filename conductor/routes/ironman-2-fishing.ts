@@ -5,7 +5,7 @@ import { blown } from '@conductor/plans/entrana-glass-ironman';
 import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
-import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
 import { kitCoins } from '@conductor/plans/magic-kit';
 import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
@@ -70,9 +70,14 @@ export default defineRoute({
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
             onlySaves: true,
-            coins: v => runesCostEmpty(v, TELEPORT_VISIT),
-            // Part 3 begun, the runes are guild-runes-teleport-late's (part 4), which earns no coins for them.
-            until: v => owned(v, 'Law rune') >= QUEST_LAWS || pastTeleportVisit(v) || v.level('Agility') > 1,
+            // Part 3 begun, none are earned for it: it buys with what there is, as guild-runes-teleport-late (part 4) does.
+            coins: v => (v.level('Agility') > 1 ? 0 : runesCostEmpty(v, TELEPORT_VISIT)),
+            // Magic 66 made after the course (a restart, a leg put off): due then too, or the quests of parts 3 and 4 are walked
+            // on foot: 990 ticks in the public run of 2026-12-23.
+            until: v =>
+                owned(v, 'Law rune') >= QUEST_LAWS ||
+                pastTeleportVisit(v) ||
+                (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || owned(v, 'Coins') < RUNE_COST['Law rune'])),
             // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
