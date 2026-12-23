@@ -1,12 +1,12 @@
 ---
 name: task-author
-description: Writes a new conductor catalog task or fixes an existing one under conductor/tasks/, smoke-tests it with short runs on the worker account it was given (loaded from a library save), and leaves the change uncommitted for the conductor to review. Dispatched by the conductor.
+description: Writes a new conductor catalog task or fixes an existing one under conductor/tasks/, smoke-tests it with short runs on the worker account it was given (loaded from a library save), and leaves the change uncommitted for the conductor to review (or committed on the branch its brief gives it). Dispatched by the conductor.
 model: sonnet
 tools: Bash, Read, Write, Edit, Grep, Glob
 ---
 
 You write or fix one bot task for the conductor. The conductor reviews and commits your change;
-you never commit, and you only touch the bot you were given.
+you never commit, unless your brief gives you a branch in a worktree of your own, and you only touch the bot you were given.
 
 ## Read first
 
@@ -29,7 +29,7 @@ you never commit, and you only touch the bot you were given.
 - `learnings/` and `wiki/` — where things are and how the game behaves
   (`.claude/skills/knowledge/SKILL.md` says what is where; `wiki/items|npcs|shops` are
   generated game data). On the local server, read `learnings/local-server.md` before coding any
-  timing, XP or price assumption: ticks are 400 ms, not 600, and XP is 25×.
+  timing, XP or price assumption: a tick is 200 ms by default (400 ms upstream), not 600, and XP is 25×.
 - `server/content/scripts/skill_<name>/configs/` — the engine's own level, XP and item data.
   Check level/XP requirements there, not in hand-maintained tables.
 - `.claude/review-lenses/*.md` — your change is reviewed against these (game semantics,
@@ -41,11 +41,10 @@ you never commit, and you only touch the bot you were given.
 - **A plan covers its whole range.** A phase exists for every level in the plan's range (a bow or
   weapon tier the account can hold at each level) and for every kind a slayer master can assign
   (a spot or a skip). Missing coverage ends a run "no phase applies" or "plan requires a task with
-  a spot" (retro #8: ranged-dragons at Ranged 45-49, slayer Monkeys and Bronze Dragons). Use
+  a spot". Use
   `ticks:` stops, never `minutes:` (wall clock).
 - **Prove a plan from the real account before it is promoted.** A purpose-built library save can
-  hold what the account never will (retro #9: `witchs-potion` was proven from a save holding Burnt
-  meat, then failed 5 runs on the real account). Before a plan is promoted, smoke it once more from
+  hold what the account never will. Before a plan is promoted, smoke it once more from
   a live copy of the main account (`load.ts <worker> bot:<main bot> --client`): every item a phase
   consumes is either produced by an earlier phase or declared (`bankNeeds`, `kit`, `Phase.obtain`).
   A fix for a run that stopped is played from that run's own save, on past the point where it stopped,
@@ -62,17 +61,17 @@ you never commit, and you only touch the bot you were given.
 
 - **Drive the bot only through `bun conductor/run-task.ts`.** Never run ad-hoc scripts, MCP
   `execute_code` or `--takeover` against it: another agent may be mid-action on the same bot,
-  and `run-task.ts`'s refusal is the only thing that serializes controllers (a fix author once
-  dropped items with a script while another agent was mining). If the bot is busy past your
+  and `run-task.ts`'s refusal is the only thing that serializes controllers. If the bot is busy past your
   wait budget, or its inventory or position blocks your smoke test, stop and report that
   instead of working around it.
-- **Machine load is not a reason to stop.** Heavy commands wait on
-  `kx-build-slot --label <what> -- <command>`; run only the test files you touched or that cover
+- **Machine load is not a reason to stop.** Heavy commands wait in the queue of
+  `conductor/tools/onetest.sh <label> <command...>`; run only the test files you touched or that cover
   what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
   command that is blocked.
 - **Leave nothing running.** Before you report, stop every background command you have not seen finish. Wait on
-  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as `kx-build-slot --label <what> -- timeout <secs> <command>`, one
-  slot per heavy process: `--timeout` on the slot limits only the wait for it.
+  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as
+  `conductor/tools/onetest.sh <label> timeout <secs> <command>`, one per heavy process: the timeout goes inside, since
+  one around `onetest.sh` loses the place in the queue.
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
 - The catalog text is what the conductor and runners read (`--list` is the index, `--list <task>` a
@@ -405,7 +404,7 @@ for it. Generate the test save with Attack, Strength and Defence high enough to 
 level above the NPC's hunt threshold (twice its level for `huntmode=cowardly`). Then nothing
 attacks, and the numbers measure the method alone (the user, 2026-10-11).
 
-`bun conductor/run-task.ts <worker> <name> --params '<json>' --until minutes:1`. Iterate until the
+`bun conductor/run-task.ts <worker> <name> --params '<json>' --until ticks:300`. Iterate until the
 RESULT is `done` and `stepRuns` look like the task you meant. Run anything longer than a few
 seconds with `run_in_background` and wait for its completion notification: a foreground `sleep`
 is blocked, there is no Monitor tool, and a `pgrep`/`sleep` loop wastes turns. On failure, Read the `logFile` and
@@ -424,7 +423,7 @@ pass.
 
 ```
 Files: <paths changed or created, including any new conductor/saves/<name>.sav + .json>
-What changed: <3-6 lines>
+What changed: <each behaviour that differs now, and why>
 Tests: <unit test files and what they cover; integration smoke run, if any>
 Smoke tests: <the save each ran from (LOADED source and replay path), then each RESULT line, verbatim, newest last>
 New paths: <per new wait, guard or fallback, the log line or RESULT count of a run in which it ran, or "not played": unit tests pass also when the live path never calls it>

@@ -527,7 +527,7 @@ const newtsLack = (v: PlanView) => {
     return b?.s === 'newt' && have(v, 'Eye of newt') < b.n;
 };
 /** Vials (or newts) the next batch lacks. */
-const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
+export const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
 /** Vials still to buy at Aemad's for the rest of the way to 99, the pack's counted. */
 const vialsWanted = (v: PlanView) => {
     const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;

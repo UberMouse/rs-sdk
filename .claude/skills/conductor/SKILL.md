@@ -15,13 +15,14 @@ plans, and reruns the route after a stop. Your tokens go on
 choosing goals and methods, judging what comes back, and making sure every goal leaves the system
 smarter: better knowledge, better tasks and plans, better stats.
 
-**The end goal is to max as fast as possible.** The run is in two stages:
+**The end goal is to max as fast as possible.** The run is in two stages; the
+state's `goal` says which one it is in:
 
-- **Explore (now):** build the catalog, the plans and the knowledge a fast route needs, and
+- **Explore:** build the catalog, the plans and the knowledge a fast route needs, and
   measure each method. First drafts of tasks and plans are assumed suboptimal; running them is
   fine. Every goal also leaves a measured method, its tick budget and its gap
   (§Optimizing a method), recorded in roadmap §Max route.
-- **Execute (later):** run §Max route as route files (`conductor/routes/`): every skill by its
+- **Execute:** run §Max route as route files (`conductor/routes/`): every skill by its
   fastest measured method, ordered by unlocks and dependencies (a quest before the skill it
   opens, a tool before the method that needs it), errands batched, no travel the route can avoid.
   A shadow copy of the account runs the route ahead on a faster tick, so a failing leg is fixed
@@ -49,7 +50,7 @@ This skill keeps durable state. **Before the first write, Read
 | `--until` | `level:<skill>:<n>`, `xp:<skill>:<n>`, `minutes:<n>`, `ticks:<n>`; any one ends the run (for a plan, counted from the plan's start). `minutes` is wall clock under run-task; `ticks` is game ticks since the start (400 ms upstream, 200 ms on the local stack), the one to use for every budget: `minutes` fires early after a VM suspend (retro #8) |
 | `bun conductor/tools/stats.ts <bot> [--task t] [--phases]` | per task + params variant: runs, outcomes, XP/hr, top failure reasons; a plan counts once as `plan:<name>`, `--phases` adds its phase runs |
 | `.durable-state/runners/<bot>.json` | a task-runner's own state for its goal (goal, constraints, budget, plans tried and their verdicts, current plan, pending decision, lessons). The runner writes it; you only read it |
-| `bun conductor/tools/watchdog.ts <bot>... [--watch [--exit-on-finding]] [--ignore <signal>] [--since-last]` | flags a live plan run that is busy but going nowhere: `WATCHDOG <bot> <loop\|stall\|idle\|overrun\|starved\|detour\|lowrate\|crowded\|visible-not-taken\|danger> <plan> <evidence>`, nothing when healthy. Runners run it with `--exit-on-finding` (exit 2 on a finding, 0 when the run ends); you run it under Monitor as the backstop (`plans.md` §The watchdog) |
+| `bun conductor/tools/watchdog.ts <bot>... [--watch [--exit-on-finding]] [--ignore <signal>] [--since-last]` | flags a live plan run that is busy but going nowhere: `WATCHDOG <bot> <loop\|stall\|idle\|overrun\|starved\|detour\|lowrate\|crowded\|visible-not-taken\|danger> <plan> <evidence>`, nothing when healthy. Runners start none: `run-task.ts` makes the same checks in its own process. You run it under Monitor as the backstop (`plans.md` §The watchdog) |
 | `bun conductor/tools/progress.ts <bot>` | levels, XP to 99, % to max, change since first/previous snapshot (records a snapshot) |
 | `bun conductor/tools/save.ts snapshot <bot> <label> [--logout]` | snapshot the save as it is now, without a logout (`--logout` also logs the bot out). `restore <bot> <label>` rolls back to that snapshot (the newest one needs no flag; skipping past a newer snapshot, or restoring `lib:<name>` or a file, or any save with no or an ineligible Iron Man block over an Iron Man eligible account, needs `--force`): logs the bot out itself and keeps the replaced save; restart its client after. Logging out is refused while a task or script drives the bot (`--takeover` only if that run is yours). `list <bot>` (list and snapshot print the Iron Man state) |
 | `bun conductor/tools/load.ts <worker> <save> --client` | `<save>` is `lib:<name>`, `bot:<bot>` (a live copy) or a `.sav` path. Loads it into a worker account and starts its headless lite client (no screenshots); prints `LOADED <json>`, whose `replay` path reloads exactly that state |
@@ -115,10 +116,9 @@ Seed `invariants` with the list below on the first write.
   fact and its source already in hand: a review finding, a measured A/B, a curator's slip) it
   makes itself, per the knowledge skill; a curator dispatch for it costs more than the edit
   (user, 2026-10-16). Curators digest runner reports, where the facts still need extracting.
-- Runners get goals, not commands: end state, constraints, budget, knowledge. Goals stay a few
-  plans long (a couple of levels in one or two skills, one resource target), since a runner's
-  debugging is bounded to what a plan controls; lengthen them once runners handle these
-  reliably. A route may be long, since each leg's plan already exists (promoted, or a draft
+- Runners get goals, not commands: end state, constraints, budget, knowledge. A goal is
+  one unlock milestone (melee 40 + Prayer 60, or Thieving 99 + coins banked), not a couple of levels
+  (user, 2026-10-23): a runner costs up to millions of tokens even for a five-minute goal. A route may be long, since each leg's plan already exists (promoted, or a draft
   under debug) and the runner's work on it is a stop's fix, not a new plan. One runner owns
   the main bot's goal or route at a time.
 - A route run is in `inFlight` with its pid (the runner's entry names the route and the pid
@@ -233,9 +233,9 @@ Seed `invariants` with the list below on the first write.
    knowledge skill's rules (current truth, provenance tags, no narration, nothing in generated
    wiki dirs). Commit: `knowledge: <what was learned>`. Revert any edit that breaks the rules.
 7. **On a task-author's report**: set `openGate` (with the author's worker and the `replay` path
-   its report names as the one its final smoke test ran from), then run the `task-review` skill (`.claude/skills/task-review/SKILL.md`),
-   handing it that worker and replay, plus a second free worker if parallel fixes should be
-   possible. It ends in a commit or a revert; clear the gate.
+   its report names as the one its final smoke test ran from), then hand the `task-review` skill (`.claude/skills/task-review/SKILL.md`)
+   to one subagent that runs its whole loop, with that worker and replay, plus a second free worker if
+   parallel fixes should be possible. It ends in a commit or a revert; clear the gate.
    **Landing lane:** the author rebases the reviewed commit on the newest `next` and hands over its hash without waiting
    for a check; you start `check.ts <commit>` in the background from any folder as the review starts, and a red one goes
    back to the author. Land it with `tools/land.ts <commit> ... --check`, also in the background: it makes the check if
@@ -274,7 +274,8 @@ so finding it is part of the loop and not only of the retrospective. Angles, tri
 - **On every runner report:** yield per trip and XP per tick, best trip against usual trip. What would make a watcher wince
   is a fix, also when the run says `done`.
 - **When the user points something out:** which routine question would have caught it? Add it to that file.
-- **While runs are going:** send an agent after an untried angle, or a new one of your own.
+- **While runs are going:** pick the untried angle, or a new one of your own, likely to save the most ticks, and send one
+  agent after it. None looks worth a dispatch: say so in the journal and send none.
 
 ### Optimizing a method
 
@@ -321,8 +322,7 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    up front (style and distance, prayer, gear per slot, stand tile), so the first measurement
    is the one worth having: for a method not yet measured, dispatch `method-skeptic` (the real
    agent type, ~100 s) **before** the author or runner brief and paste its setup list into the
-   brief (retro #7: the Ranged skeptic ran after w7 had measured with a willow shortbow and
-   mithril arrows, so the 1.28M/h had to be re-measured). Every combat goal also gets a
+   brief. Every combat goal also gets a
    skeptic pass over its plan's gear per slot and prayers **before the runner brief**, even when
    the method was measured: the measurement holds only for the gear it was taken with. The
    user caught ranged-dragons running in Mithril platebody/platelegs (-17 Range Attack), and
@@ -350,7 +350,7 @@ starts only with about 4 GB of memory free. A script of one's own over many seed
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
   of it again. Wake an agent only for its own change, with everything in one message, never just to thank it or to say
   that its work is merged.
-- An agent that runs a whole review sends the findings straight to the author, and you the verdict in five lines.
+- An agent that runs a whole review sends the findings straight to the author, and you only the verdict: what was found, what was fixed, what is left.
 - A final report comes once, in the handback, not as a message to you as well. Put this in every brief.
 - Hold a message to a working agent until it reports, since it cancels the call in flight; only danger to a bot
   or work that is now wrong goes at once.
@@ -370,8 +370,8 @@ refuses it: move it, then add it.
 
 1. `mv conductor/runs/<bot>/plans/<name>.ts conductor/plans/<name>.ts` (a name already in
    `conductor/plans/` is a revision of that plan: diff it first, and keep the better one).
-2. `bun run verify:conductor` (the drafts were linted, but `tsc` checks `conductor/plans/` only
-   once it is there). A failure: move it back and leave it a draft; note it for the next runner.
+2. `conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` (the drafts were linted, but
+   the type check covers `conductor/plans/` only once it is there). A failure: move it back and leave it a draft; note it for the next runner.
 3. The plan names its method (`PlanDef.method`, `conductor/docs/plans.md`): the id of its record
    in `wiki/world/methods.ts`, which lists the plan back; no record fits and the plan's whole run
    is one method's cycle → add the record first. `bun test conductor/test/plans.test.ts` checks
@@ -399,9 +399,9 @@ refuses it: move it, then add it.
   (step 8); if it still has none, mark the objective `blocked-needs-human` and tell the user.
 - Unsafe end state (the runner's `Bot:` line or `bun sdk/cli.ts <bot>` shows the bot in combat,
   or HP below half) — handle it before anything
-  else and never leave the bot idle there. The catalog has no retreat task yet (`combat` fights,
-  it doesn't flee): queue
-  a retreat/eat objective (a task-author dispatch for one if none exists), or when nothing is
+  else and never leave the bot idle there. The catalog has tasks for it: `disengage` (gets the bot out of
+  a fight, may start in combat), `travel` with `"flee": true`, and `eat`. Queue
+  a retreat/eat objective on them, or when nothing is
   running, log it out with `save.ts snapshot <bot> unsafe-exit --logout` so it cannot die unattended
   (the snapshot is written either way). Combat delays a logout: on exit 1 "still in the world",
   rerun it up to twice more; a bot still in the world after that is under sustained attack, so
@@ -427,8 +427,8 @@ a leg needs first (it runs only while the leg is pending and the prep's own `unt
 `maxTicks` about twice the leg's measured ticks; `shadow: {capTicks}` or `'skip'` for a leg whose
 timing a faster tick changes (prayer flicks, dodges); `skip: '<why>'` for a row with no plan yet,
 which the route reports and passes. After an edit:
-`kx-build-slot --label test -- bun test conductor/test/routes.test.ts` and
-`kx-build-slot --label verify -- bun run verify:conductor`, then
+`conductor/tools/onetest.sh routes bun test conductor/test/routes.test.ts`,
+`conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` and `bun run lint`, then
 `git commit -m "routes: <what>" -- conductor/routes/<name>.ts`.
 
 **A live run keeps what it loaded.** The route, its plans and task code are read when the run
@@ -530,17 +530,14 @@ Methods: <the loop to write as a plan, e.g. "a mine -> smelt -> smith -> bank pl
 Report per your instructions: DECISION NEEDED, or GOAL with RESULT lines, plans, lessons.
 ```
 
-Every fact in Knowledge comes from a page or the account as observed now; name the page. A
-brief that said "Falador has an anvil" (no page did) cost a runner its first runs (2026-10-11).
-Name Methods as the plan to write, not a sequence of steps: "smith the bars, then a loop" read as
-plain task runs. A combat goal names the melee or ranged `skill` to train and its cut-over (Attack
-until 99, then Defence), never a 99 one: a brief that named none let a runner train Strength at 99
-for 48 min, ~660k XP lost (retro #7). Bank coins and stock come from a read now (the runner's
-state file, a `bank` view, or tell the runner to read it first), never a remembered number: a brief
-that said 11k coins (48k held) cost an 18-min coins run and capped the arrow budget (retro #8).
+Every fact in Knowledge comes from a page or the account as observed now; name the page.
+Name Methods as the plan to write, not a sequence of steps ("smith the bars, then a loop" reads as
+plain task runs). A combat goal names the melee or ranged `skill` to train and its cut-over (Attack
+until 99, then Defence), never a 99 one. Bank coins and stock come from a read now (the runner's
+state file, a `bank` view, or tell the runner to read it first), never a remembered number.
 
-A goal is a few plans' worth, such as a couple of levels in one or two skills or one resource
-target, not hours of open-ended play. One that needs errands first (withdraw a tool, buy food)
+A goal is one unlock milestone with a clear end state (melee 40 + Prayer 60, or Thieving 99 + coins
+banked), not open-ended play. One that needs errands first (withdraw a tool, buy food)
 is still one goal: the runner's plan carries the errands as phases. State a resource target as
 items **banked** ("20 cooked fish in the bank"), never held: a goal that says "held" makes the
 runner carry the stock through every later trip, filling the slots its gathering needs.
@@ -570,7 +567,7 @@ Goal: fix <task "<name>" | plan "<name>">: leg <leg> stopped <stop>: <reason>.
 Evidence: <the shadow-finding line verbatim; its logFile and the leg's plan log; the shadow ran at
   <tickMs> ms a tick, the worker runs at 200>.
 Knowledge to use: <the learnings/wiki pages and spots that apply>.
-Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
+<Leave the change uncommitted | Commit on branch <branch> in worktree <path>>; report files changed and your smoke-test RESULT lines.
 ```
 
 **task-author**
@@ -583,7 +580,7 @@ Never drive <main bot>.
 Goal: <new task "<name>" that ... | fix task "<name>": <what went wrong>>.
 Evidence: <RESULT json, runner diagnosis, screenshot paths>.
 Knowledge to use: <the learnings/wiki pages and spots that apply>.
-Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
+<Leave the change uncommitted | Commit on branch <branch> in worktree <path>>; report files changed and your smoke-test RESULT lines.
 ```
 
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
@@ -658,9 +655,6 @@ report, and they are reviewed and committed with the task.
 4. A run whose state predates this file's current rules: when `invariants` differ from the list
    above, rewrite them from it (the hook prints the stored ones on every resume); when `workers`
    is missing or null, set up the pool per §Workers and record it before the next author brief.
-   A leftover `pendingCuration` (re-verify lines from before curation went per runner report): hand its
-   lines to the next curator dispatch, then drop the field. Objective entries with `task`,
-   `params` or `until` from the command era: fold them into the next goal brief, then drop them.
 5. Per `runners`: read its `stateFile` to see where the goal stands (plans tried, the current
    plan, a `running` plan run, a pending decision) without asking the runner. A runner that is
    not running but waits on you (a `pendingDecision`, or a script fault whose fix is committed):
@@ -675,8 +669,8 @@ report, and they are reviewed and committed with the task.
    `conductor/runs/<bot>/route-status.json` (leg, status, pid); a fresh one reruns the same
    command, which resumes at the first unmet leg.
    A Claude Code restart can leave both the old runner agent and its `run-task` alive: `pgrep -af run-task`
-   first. Read a run's full command line with `ps -o args= -p <pid>`, never a `cut` of `pgrep` output:
-   one cut at 140 characters read `--until minutes:120` as `minutes:1` and sent a runner a false correction (retro #3). Never `TaskStop` a runner whose bot has a live run (stopping an agent kills its child run); let the
+   first. Read a run's full command line with `ps -o args= -p <pid>`, never a `cut` of `pgrep` output,
+   which can turn `minutes:120` into `minutes:1`. Never `TaskStop` a runner whose bot has a live run (stopping an agent kills its child run); let the
    fresh runner wait on that pid and stop the stale agent only once the run has exited. Journal any result
    you read from a live run's logs the moment you read it.
 6. Per `inFlight`: a shadow driver whose pid is gone while a route runner owns the bot: start

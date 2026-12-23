@@ -117,9 +117,9 @@ runs them and handles death, low HP, dialogs and stops at every wait (design:
   live; worktrees use it as is (`save.ts` and `load.ts` ask the engine where its saves are). The
   Grand Exchange is off locally, so a `.sav` file is the whole saved state of an offline player. Need a world to yourself (no shared spots, shop stock or NPCs with the main bot)? `conductor/local/up.sh --instance <n>` runs an isolated stack and `load.ts <worker> <save> --instance <n> --client` moves a worker onto it (`conductor/docs/parallel-bots.md`).
 - Tasks: `bun conductor/run-task.ts --list` for the catalog index, `--list <task>` for a task's params, rules and spots;
-  `bun conductor/run-task.ts {username} <task> --params '<json>' --until minutes:1` to run one.
+  `bun conductor/run-task.ts {username} <task> --params '<json>' --until ticks:300` to run one.
   Plans compose tasks into one looping run: `bun conductor/run-task.ts {username} --plan <file>
-  --until minutes:1` (promoted plans in `conductor/plans/`, drafts in
+  --until ticks:300` (promoted plans in `conductor/plans/`, drafts in
   `conductor/runs/<bot>/plans/`; design: `conductor/docs/plans.md`). The last line is always
   `RESULT <json>`.
 - Tools in `conductor/tools/`: `client.ts` (watchable client, GPU off by default),
@@ -162,13 +162,16 @@ Rules for every agent working in this repo:
   any idle session at 75% after a cancellable toast; `/rs-autocompact` shows or switches it.
 - **`conductor/` and `wiki/world/` code is formatted and linted**: oxfmt (`.oxfmtrc.json`) and oxlint
   (`.oxlintrc.json`, warnings denied). Finish code edits with `bun run verify:conductor` and
-  `bun test conductor` (`bun run fmt` formats in place). A Claude Code hook formats and lints each
+  `bun test conductor`, unless your agent file, skill or brief says who runs them instead (in a conductor
+  run the landing lane does). `bun run fmt` formats in place. A Claude Code hook formats and lints each
   edited file there, and the git pre-commit hook (`.githooks/`, enabled by `bun install`) refuses
   staged files that fail.
-- **Heavy commands take a build slot.** Wrap `bun test conductor`, `bun run verify:conductor`,
-  `tsc`, `bun run world` and `wiki/world/build.ts --check` in the machine-wide semaphore:
-  `kx-build-slot --label <what> -- <command>` (it fails open where no controller runs). Many
-  agents share this machine; unthrottled suites took it to load 40 on 16 cores (2026-12-21).
+- **Heavy commands go through one queue.** A whole check of a change is
+  `bun conductor/tools/check.ts <commit>`, which queues itself. Any other heavy run (more than two test
+  files, `bun run verify:conductor`, a type check, `bun run world`, `wiki/world/build.ts --check`) goes through
+  `conductor/tools/onetest.sh <label> <command...>`. It takes the machine-wide build slot itself: never wrap it in
+  `kx-build-slot`, which skips the queue, nor in a timeout, which loses the place. Many agents share this
+  machine; unthrottled suites took it to load 40 on 16 cores (2026-12-21).
 
 ## Session Workflow
 
@@ -435,9 +438,10 @@ conductor/             # see conductor/README.md
 └── runs/              # per-bot run logs, screenshots, snapshots (gitignored)
 
 .claude/
-├── skills/            # conductor, task-review, knowledge, durable-state, session-forensics
+├── skills/            # conductor, task-review, knowledge, durable-state, session-forensics,
+│                      # sdd-loop; rs-ops (a mod, no SKILL.md)
 ├── agents/            # task-runner, task-author, task-reviewer, review-verifier,
-│                      # knowledge-curator, retrospective,
+│                      # knowledge-curator, retrospective, method-skeptic,
 │                      # sdd-implementer, sdd-spec-reviewer, sdd-code-reviewer (sdd-loop)
 └── review-lenses/     # task-review criteria
 
