@@ -198,13 +198,14 @@ describe('waterfall-rush at an empty rune shelf', () => {
     test('after a try that brought too little, the coins for 24 a rune come from the Man nearby, then the counter again', () => {
         const tried = { 'start-bank': 1, 'buy-runes': 1 };
         expect(nextAt(22, {}, tried)).toBe('rune-coins');
-        expect(nextAt(47, {}, tried)).toBe('rune-coins');
-        expect(nextAt(48, {}, tried)).toBe('buy-runes');
-        expect(nextAt(24, { 'Earth rune': 5 }, tried)).toBe('buy-runes');
+        expect(nextAt(52, {}, tried)).toBe('rune-coins');
+        // 5 stay for the Khali brew of the next leg
+        expect(nextAt(53, {}, tried)).toBe('buy-runes');
+        expect(nextAt(29, { 'Earth rune': 5 }, tried)).toBe('buy-runes');
         expect(nextAt(0, { 'Earth rune': 6 }, tried)).toBe('mountain-foot');
         const coins = waterfallRush.phases.find(p => p.name === 'rune-coins')!;
-        expect(coins.until!(at(47, {}, tried))).toBe(false);
-        expect(coins.until!(at(48, {}, tried))).toBe(true);
+        expect(coins.until!(at(52, {}, tried))).toBe(false);
+        expect(coins.until!(at(53, {}, tried))).toBe(true);
     });
 
     test('it takes what the shelf has and asks again: one back in 10 ticks', () => {
@@ -218,6 +219,6 @@ describe('waterfall-rush at an empty rune shelf', () => {
     test('after a death the same: no walk back to Lumbridge for the higher price', () => {
         const runs = { 'again-bank': 1, 'again-runes': 1 };
         expect(next({ Coins: 30, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-rune-coins');
-        expect(next({ Coins: 288, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-runes');
+        expect(next({ Coins: 293, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-runes');
     });
 });

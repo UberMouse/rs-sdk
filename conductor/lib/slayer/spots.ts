@@ -1,5 +1,6 @@
 // The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
 import { UNDERGROUND_Z } from '../connectors';
+import { exact } from '../intents';
 import type { PlanView } from '../plan';
 import { place } from '../places';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
@@ -294,7 +295,12 @@ const ardougneVia = (x: number, z: number, radius: number): Via => ({
  */
 const KANDARIN_COMBAT = 51;
 /** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
-export const MAGIC_SHORTBOW: Shoot = { weapon: 'Magic shortbow', ammo: 'Iron arrow', level: 50, arrowsPerKill: 3 };
+export const MAGIC_SHORTBOW: Shoot = {
+    weapon: exact('Magic shortbow', 'the bow the route makes (ranged-bow): the best there is'),
+    ammo: exact('Iron arrow', 'kills a level-3 monkey as well as a better one, and some are lost in the pen'),
+    level: 50,
+    arrowsPerKill: 3,
+};
 const TOWER_GROUND_VIA: Via = {
     x: 3420,
     z: 3556,
@@ -1202,7 +1208,14 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     // The root (21/128) is the one ingredient of a Super strength potion that no shop sells.
     cockatrice: ['Herb', 'Limpwurt root'],
     turoth: ['Herb', 'Limpwurt root', 'Coins', 'Law rune', 'Nature rune'],
-    kurask: ['Herb', 'Limpwurt root', 'White berries', 'Coins', 'Nature rune', 'Rune longsword'],
+    kurask: [
+        'Herb',
+        'Limpwurt root',
+        'White berries',
+        'Coins',
+        'Nature rune',
+        exact('Rune longsword', 'a drop, to be alched'),
+    ],
     'cave crawlers': [
         'Herb',
         'Snape grass',

@@ -117,6 +117,8 @@ test('a kit entry the bank has none of makes no room, and a stack takes one slot
     const kit = { kit: [{ item: 'Coins', count: 3000, optional: true }] };
     expect(visit(kit, {})).toMatchObject({ why: null, held: ['bronze_axe', 'knife'] });
     expect(visit(kit, { coins: 5000 })).toMatchObject({ why: null, held: ['bronze_axe', 'knife', 'coins'] });
+    // some, but too few: optional or not, the bank task fails
+    expect(visit(kit, { coins: 5 }).why).toBe('kit: bank holds too few Coins');
 });
 
 test('failures of one kind differ in their numbers, not in their stage', () => {
