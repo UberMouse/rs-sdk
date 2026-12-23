@@ -2,7 +2,7 @@
 //
 //   bun conductor/tools/land.ts <commit> --objective <name> --verdict "<what the review said>" [--line "<what goes in>"]
 //       [--task <name> --field rounds=N --field found=N --field fixed=N --field deferred=N --field dropped=N]
-//       [--unchecked "<why>"]
+//       [--check | --unchecked "<why>"]
 //   bun conductor/tools/land.ts --note       write the note again (after next was changed by hand)
 //
 // It works in the worktree that has the branch `next`, from wherever it is called. Refused: no verdict, no passed whole
@@ -12,17 +12,34 @@
 // .durable-state/next.json of the main checkout: the hash, what went in, what is checked. Never touches another
 // branch, never pushes and deletes nothing.
 //
-// Exit code: 0 landed, 1 conflict (nothing changed), 2 refused.
+// `--check` makes the check itself (check.ts --apart), of the commit and then of its merge with `next`, and lands that
+// very merge when both passed. It prints one line. A conflict shows before anything is run. One landing is on at a time and
+// a second waits for it; had `next` moved all the same, by hand, it is refused and wants to be called again.
+//
+// Exit code: 0 landed, 1 conflict (nothing changed), 2 refused, a red check too.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { appendJournalLine, journalStamp } from '../lib/journal';
-import { verdictOf } from './lib/check';
-import { checksDir, commitOf, type Git, GitError, gitIn, mainCheckout, readRecord, stateOf } from './lib/check-store';
+import { type CheckRecord, verdictOf } from './lib/check';
+import {
+    checksDir,
+    commitOf,
+    type Git,
+    GitError,
+    gitIn,
+    locked,
+    mainCheckout,
+    readRecord,
+    stateOf,
+} from './lib/check-store';
 import { writeNextNote } from './lib/next-note';
 import { journalLine, type Landing, mergeMessage, refusal, reviewFields } from './lib/land';
 
 const BRANCH = 'next';
+
+/** How long a landing waits for the one before it, whose checks may wait for the queue: a day. */
+const TURN_MS = 24 * 60 * 60_000;
 
 class Refusal extends Error {}
 
@@ -35,10 +52,11 @@ function nextWorktree(git: Git): string {
     return path;
 }
 
-/** Merges, or takes a failed merge back whole and says why. */
-function merge(git: Git, landing: Landing): string | null {
+/** Merges, by the very commit that was `checked` if there is one, or takes a failed merge back whole and says why. */
+function merge(git: Git, landing: Landing, checked?: Trial): string | null {
     try {
-        git('-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '-m', mergeMessage(landing), landing.commit);
+        const how = checked ? ['--ff-only', checked.commit] : ['--no-ff', '-m', mergeMessage(landing), landing.commit];
+        git('-c', 'core.hooksPath=/dev/null', 'merge', '--quiet', ...how);
         return null;
     } catch (e) {
         if (!(e instanceof GitError)) throw e;
@@ -46,6 +64,41 @@ function merge(git: Git, landing: Landing): string | null {
         if (commitOf(git, 'MERGE_HEAD')) git('merge', '--abort');
         return files.length ? `conflicts in ${files.join(', ')}` : e.message;
     }
+}
+
+interface Trial {
+    /** What `next` was. */
+    next: string;
+    commit: string;
+}
+
+/** The merge of the landing into `next` as a commit of its own that no branch has yet, or the files in conflict. */
+function trialMerge(git: Git, landing: Landing): Trial | { conflicts: string } {
+    const next = git('rev-parse', BRANCH);
+    const run = Bun.spawnSync(
+        ['git', 'merge-tree', '--write-tree', '--name-only', '--no-messages', next, landing.commit],
+        { cwd: git('rev-parse', '--show-toplevel'), stdout: 'pipe', stderr: 'pipe' },
+    );
+    const [tree, ...files] = run.stdout.toString().split('\n').filter(Boolean);
+    if (run.exitCode === 1) return { conflicts: `conflicts in ${files.join(', ')}` };
+    if (run.exitCode !== 0 || !tree) throw new GitError(`git merge-tree: ${run.stderr.toString().trim()}`);
+    const commit = git('commit-tree', tree, '-p', next, '-p', landing.commit, '-m', mergeMessage(landing));
+    return { next, commit };
+}
+
+const recordOf = (git: Git, commit: string): CheckRecord | undefined =>
+    readRecord(checksDir(git), stateOf(git, commit).key);
+
+/** Has check.ts answer for `commit`, which runs nothing when it is on record; the record. */
+function checkOf(git: Git, commit: string, ...args: string[]): CheckRecord | undefined {
+    const run = Bun.spawnSync([process.execPath, join(import.meta.dir, 'check.ts'), commit, '--apart', ...args], {
+        cwd: git('rev-parse', '--show-toplevel'),
+        stdout: 'pipe',
+        stderr: 'pipe',
+    });
+    if (run.exitCode !== 0 && run.exitCode !== 1)
+        throw new Refusal(`check.ts ${commit.slice(0, 9)} did not run: ${run.stderr.toString().trim()}`);
+    return recordOf(git, commit);
 }
 
 function main(): number {
@@ -58,12 +111,12 @@ function main(): number {
             task: { type: 'string' },
             field: { type: 'string', multiple: true },
             unchecked: { type: 'string' },
+            check: { type: 'boolean' },
             note: { type: 'boolean' },
         },
     });
     const here = gitIn(process.cwd());
     const git = gitIn(nextWorktree(here));
-    const home = mainCheckout(git);
     if (values.note) {
         console.log(writeNextNote(git));
         return 0;
@@ -83,21 +136,61 @@ function main(): number {
         ...(review && { review }),
         ...(values.unchecked !== undefined && { unchecked: values.unchecked }),
     };
-    const record = readRecord(checksDir(git), stateOf(git, commit).key);
-    const no = refusal(landing, record);
-    if (no) throw new Refusal(no);
-    if (git('merge-base', commit, BRANCH) === commit) throw new Refusal(`${ref} is in ${BRANCH} already`);
-    if (git('status', '--porcelain', '--untracked-files=no'))
-        throw new Refusal(`uncommitted changes in the worktree of ${BRANCH}`);
+    if (values.check && values.unchecked !== undefined) throw new Refusal('--check or --unchecked, not both');
+    // what no check can mend is told before the wait for another landing
+    if (values.check) refuse(refusal({ ...landing, unchecked: 'not yet' }, undefined));
+    return locked(checksDir(git), () => land(git, landing, values.check === true), 'land', TURN_MS);
+}
 
-    const failed = merge(git, landing);
-    if (failed) {
-        console.error(`land: not merged, ${BRANCH} is as it was: ${failed}`);
+function refuse(no: string | null): void {
+    if (no) throw new Refusal(no);
+}
+
+/** The landing itself, while no other is on: from the first look at `next` to the note. */
+function land(git: Git, landing: Landing, check: boolean): number {
+    const { commit } = landing;
+    const short = commit.slice(0, 9);
+    const home = mainCheckout(git);
+    const conflict = (what: string): number => {
+        console.error(`land: not merged, ${BRANCH} is as it was: ${what}`);
         return 1;
+    };
+    const requireRoom = (): void => {
+        // told by its name: a worktree on no branch has none
+        if (git('rev-parse', '--symbolic-full-name', 'HEAD') !== `refs/heads/${BRANCH}`)
+            throw new Refusal(`${git('rev-parse', '--show-toplevel')} is no longer on the branch ${BRANCH}`);
+        if (git('merge-base', commit, BRANCH) === commit) throw new Refusal(`${short} is in ${BRANCH} already`);
+        if (git('status', '--porcelain', '--untracked-files=no'))
+            throw new Refusal(`uncommitted changes in the worktree of ${BRANCH}`);
+    };
+    let trial: Trial | undefined;
+    if (check) {
+        requireRoom();
+        const first = trialMerge(git, landing);
+        if ('conflicts' in first) return conflict(first.conflicts);
+        refuse(refusal(landing, checkOf(git, commit)));
+        // that check can take long enough for `next` to have been moved by hand
+        const merged = trialMerge(git, landing);
+        if ('conflicts' in merged) return conflict(merged.conflicts);
+        checkOf(git, merged.commit, '--first');
+        trial = merged;
     }
+    // read just before the merge, as another check may have written since
+    const record = recordOf(git, commit);
+    refuse(refusal(landing, record));
+    if (trial) {
+        const no = refusal({ ...landing, commit: trial.commit }, recordOf(git, trial.commit));
+        if (no) throw new Refusal(`${short} passed, its merge with ${BRANCH} did not: ${no}`);
+        if (git('rev-parse', BRANCH) !== trial.next)
+            throw new Refusal(`${BRANCH} moved while the merge was checked, nothing is landed: call this again`);
+    }
+    requireRoom();
+    const failed = merge(git, landing, trial);
+    if (failed) return conflict(failed);
     const at = journalStamp();
     const head = git('rev-parse', 'HEAD');
-    console.log(appendJournalLine(join(home, '.durable-state', 'journal.jsonl'), journalLine(landing, at)));
+    const journal = appendJournalLine(join(home, '.durable-state', 'journal.jsonl'), journalLine(landing, at));
+    if (!check) console.log(journal);
     const file = writeNextNote(git, {
         at,
         commit,
@@ -108,12 +201,12 @@ function main(): number {
         check: landing.unchecked === undefined ? `${verdictOf(record!)} ${record!.at}` : `none: ${landing.unchecked}`,
     });
     const { checked } = JSON.parse(readFileSync(file, 'utf8')) as { checked: unknown };
-    console.log(
-        `landed ${commit.slice(0, 9)} as ${head.slice(0, 9)} on ${BRANCH}; ${file}` +
-            (checked
-                ? ''
-                : `\nnot checked as merged: cd ${git('rev-parse', '--show-toplevel')} && bun conductor/tools/check.ts HEAD`),
-    );
+    const landed = `landed ${short} as ${head.slice(0, 9)} on ${BRANCH}`;
+    const again = `cd ${git('rev-parse', '--show-toplevel')} && bun conductor/tools/check.ts HEAD`;
+    if (check) {
+        const lacks = checked ? '' : `, but ${BRANCH} had no whole check before it: ${again}`;
+        console.log(`${landed}; checked as merged, passed${lacks}`);
+    } else console.log(`${landed}; ${file}${checked ? '' : `\nnot checked as merged: ${again}`}`);
     return 0;
 }
 

@@ -417,7 +417,7 @@ instead (`bun conductor/tools/client.ts <worker> --headless`), then
 Finish, in the foreground (timeout 600000; never end your turn while they run), with the test files that
 cover your change, `bunx oxfmt` on your files and `bun run lint`, and fix everything they report. Never run
 `bun test conductor` or `bun run verify:conductor`: the reviewed commit is checked whole with
-`bun conductor/tools/check.ts <commit>`, by you if you commit on a branch, and a red one comes back to you. Nor repeat a check that has a result for the same hash. Commits run the same format and lint checks on staged files and are refused until they
+`bun conductor/tools/check.ts <commit>`, by the conductor, and a red one comes back to you. Nor repeat a check that has a result for the same hash. Commits run the same format and lint checks on staged files and are refused until they
 pass.
 
 ## Report

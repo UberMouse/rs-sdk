@@ -315,7 +315,7 @@ export interface StepResult {
  * that died is no longer told of once its files ran.
  */
 export function addSteps(old: readonly StepResult[], run: readonly StepResult[]): StepResult[] {
-    const names = [...TEST_STEPS, ...CODE_STEPS].filter(n => [...old, ...run].some(s => s.name === n));
+    const names = [...CODE_STEPS, ...TEST_STEPS].filter(n => [...old, ...run].some(s => s.name === n));
     return names.map(name => {
         const now = run.find(s => s.name === name);
         const before = old.find(s => s.name === name);
@@ -433,6 +433,10 @@ export const hasFailed = (record: CheckRecord): boolean =>
     record.failures.length > 0 ||
     Object.values(record.tests).some(v => v === 'fail' || v === 'died') ||
     CODE_STEPS.some(s => record.code[s]?.ok === false);
+
+/** Types or lint were red, so the tests were left out: the answer is red, and nothing may take it for a whole check. */
+export const stoppedEarly = (record: CheckRecord): boolean =>
+    record.base === undefined && CODE_STEPS.some(s => record.code[s]?.ok === false);
 
 /** The step lines and the failures, as the terminal and `--show` have them. */
 export function stepLine(s: StepResult): string {

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyRecord } from '../../tools/lib/check';
 import { gitIn, readRecord, stateOf, treeOfFiles, writeRecord } from '../../tools/lib/check-store';
+import { takeCheckout } from '../../tools/lib/checkout';
 import type { NextNote } from '../../tools/lib/land';
 import { REPO_ROOT } from '../../lib/env';
 
@@ -15,12 +16,13 @@ const nextTree = join(box, 'next');
 const git = gitIn(home);
 const checks = join(home, '.durable-state', 'checks');
 
-function tool(name: string, ...args: string[]) {
+const tool = (name: string, ...args: string[]) => toolWith({}, name, ...args);
+function toolWith(more: Record<string, string>, name: string, ...args: string[]) {
     const { RS_CHECKS_DIR: _, ...env } = process.env;
     const run = Bun.spawnSync([process.execPath, join(REPO_ROOT, 'conductor/tools', name), ...args], {
         cwd: home,
         // these few files need no place in the machine's test queue
-        env: { ...env, RS_ONETEST_HELD: '1' },
+        env: { ...env, RS_ONETEST_HELD: '1', ...more },
         stdout: 'pipe',
         stderr: 'pipe',
     });
@@ -50,6 +52,10 @@ const pass = (hash: string) =>
     });
 const next = () => git('rev-parse', 'next');
 const note = () => JSON.parse(readFileSync(join(home, '.durable-state', 'next.json'), 'utf8')) as NextNote;
+/** A script that finds one error. */
+const failing = (what: string) => `console.log('a.ts(1,1): error ${what}'); process.exit(1);\n`;
+/** As if nothing had the queue or a build slot yet, which a check that runs this has; the queue is one of its own. */
+const OUTSIDE = { RS_ONETEST_HELD: '', KX_BUILD_SLOT_HELD: '', RS_ONETEST_DIR: join(box, 'q') };
 const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
 
 beforeAll(() => {
@@ -59,6 +65,9 @@ beforeAll(() => {
     git('config', 'user.name', 'test');
     write('conductor/lib/a.ts', 'export const a = 1;\n');
     write('.gitignore', '.durable-state/\n');
+    // types, format and lint: scripts that find nothing
+    write('package.json', JSON.stringify({ scripts: { 'fmt:check': 'bun fmt.ts', lint: 'bun lint.ts' } }));
+    for (const file of ['fmt.ts', 'lint.ts', 'conductor/tools/typecheck.ts']) write(file, '');
     git('add', '-A');
     git('commit', '-qm', 'start');
     git('worktree', 'add', '-q', '-b', 'next', nextTree);
@@ -128,7 +137,7 @@ describe('land.ts', () => {
 
 describe('check.ts', () => {
     test('refuses files that are not the commit asked about', () => {
-        expect(tool('check.ts', 'three').said).toContain('this worktree is on');
+        expect(tool('check.ts', 'three', '--files').said).toContain('this worktree is on');
         write('conductor/lib/new.ts', 'export {};\n');
         expect(tool('check.ts', 'HEAD').said).toContain('uncommitted changes');
         rmSync(join(home, 'conductor/lib/new.ts'));
@@ -153,7 +162,8 @@ describe('check.ts', () => {
         const testFile = (name: string, body: string) =>
             write(`${dir}/${name}.test.ts`, `import { test } from 'bun:test'; test('${name}', () => { ${body} });`);
         testFile('kill', "process.kill(process.pid, 'SIGKILL');");
-        testFile('red', "throw new Error('red');");
+        const score = "require('node:fs').readFileSync('/proc/self/oom_score_adj', 'utf8')";
+        testFile('red', `throw new Error('red at ' + ${score});`);
         testFile('slow', 'return Bun.sleep(2000);');
         expect(tool('check.ts', '.', '--files', `${dir}/kill.test.ts`).code).toBe(1);
         expect(tool('check.ts', '--show', '.')).toMatchObject({ code: 1 });
@@ -167,6 +177,8 @@ describe('check.ts', () => {
         expect(tool('check.ts', '.', '--files', `${dir}/red.test.ts`).code).toBe(1);
         expect(await slow.exited).toBe(1);
         expect(tool('check.ts', '--show', '.').said).toContain('red.test.ts > red');
+        // what it starts goes before a bot when memory is short
+        expect(Number(/red at (\d+)/.exec(tool('check.ts', '--show', '.').said)?.[1])).toBeGreaterThanOrEqual(800);
         rmSync(join(home, 'conductor/test'), { recursive: true });
         git('checkout', '-q', 'main');
     }, 30_000);
@@ -189,6 +201,60 @@ describe('check.ts', () => {
         rmSync(join(home, 'conductor/data.txt'));
         expect(tool('check.ts', 'HEAD')).toMatchObject({ code: 1 });
         expect(readRecord(checks, key)).toMatchObject({ grounded: true, tests: { [file]: 'fail' } });
+        git('checkout', '-q', 'main');
+    }, 60_000);
+
+    test('red types or lint end the check before any test, and before the queue where there is room', () => {
+        git('checkout', '-q', '-b', 'typed');
+        write('conductor/tools/typecheck.ts', failing('TS1'));
+        const file = 'conductor/test/lib/ran.test.ts';
+        write(file, "import { test } from 'bun:test'; test('ran', () => {});");
+        const save = () => {
+            git('add', '-A');
+            git('commit', '-qm', 'typed');
+            return readRecord.bind(null, checks, stateOf(git, 'HEAD').key);
+        };
+        const red = save();
+        const run = tool('check.ts', 'HEAD');
+        expect(run).toMatchObject({ code: 1 });
+        expect(run.said).toContain('error TS1');
+        expect(run.said).toContain('FAILED: types');
+        // no whole check: a later one must not take it for its base, as nothing is known of the tests
+        expect(red()).toMatchObject({ code: { types: { ok: false }, lint: { ok: true } }, tests: {} });
+        expect(red()?.base).toBeUndefined();
+        expect(tool('check.ts', 'HEAD').said).toContain('on record, nothing run: FAILED: types');
+        expect(tool('check.ts', '--show', 'HEAD').code).toBe(1);
+        expect(tool('land.ts', 'typed', ...VERDICT).said).toContain('failed (types or lint)');
+
+        // no build slot is free: types wait for the queue, format and lint do not
+        const bin = join(box, 'bin');
+        mkdirSync(bin);
+        writeFileSync(
+            join(bin, 'kx-build-slot'),
+            '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n',
+            {
+                mode: 0o755,
+            },
+        );
+        const queued = { ...OUTSIDE, PATH: `${bin}:${process.env.PATH}` };
+        write('lint.ts', failing('no-unused'));
+        save();
+        const early = toolWith(queued, 'check.ts', 'HEAD');
+        expect(early).toMatchObject({ code: 1 });
+        expect(early.said).toContain('FAILED: lint');
+        expect(early.said).not.toContain('waiting for a place');
+        write('lint.ts', '');
+        write('conductor/lib/b.ts', 'export {};\n');
+        save();
+        const late = toolWith(queued, 'check.ts', 'HEAD');
+        expect(late.said).toMatch(/ok {3}lint[^]*waiting for a place[^]*FAIL types/);
+        expect(late).toMatchObject({ code: 1 });
+
+        write('conductor/tools/typecheck.ts', '');
+        const green = save();
+        expect(toolWith(queued, 'check.ts', 'HEAD')).toMatchObject({ code: 0 });
+        expect(green()).toMatchObject({ code: { types: { ok: true }, lint: { ok: true } }, tests: { [file]: 'pass' } });
+        expect(green()?.base).toBeDefined();
         git('checkout', '-q', 'main');
     }, 60_000);
 
@@ -215,4 +281,231 @@ describe('check.ts', () => {
         rmSync(join(home, 'conductor/lib/new.ts'));
         expect(existsSync(join(nextTree, 'conductor/lib/new.ts'))).toBe(false);
     });
+});
+
+/** The parents of the commit the worktree at `path` is on. */
+const parentsIn = (path: string) => gitIn(path)('log', '-1', '--format=%P').split(' ');
+const PASS = "import { test } from 'bun:test'; test('t', () => {});\n";
+const pool = (n: number) => join(`${home}-checks`, String(n));
+
+describe('a commit no worktree is on', () => {
+    // It passes only where an ignored file lies, as an author's folder may hold one.
+    const needsRuns = `import { expect, test } from 'bun:test'; import { existsSync } from 'node:fs';
+test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
+
+    test('is checked in a checkout of its own, which holds nothing of any other folder', () => {
+        const file = 'conductor/test/lib/apart.test.ts';
+        const hash = commit('apart', file, needsRuns);
+        write('conductor/lib/mine.ts', 'uncommitted\n');
+        const run = tool('check.ts', hash);
+        expect(run.said).toContain(`in a checkout of its own: ${pool(1)}`);
+        expect(run).toMatchObject({ code: 1 });
+        expect(readRecord(checks, stateOf(git, hash).key)?.tests).toMatchObject({ [file]: 'fail' });
+        // here it is what the author works on, and is let be
+        expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+        expect(existsSync(join(home, 'conductor/lib/mine.ts'))).toBe(true);
+        rmSync(join(home, 'conductor/lib/mine.ts'));
+        expect(tool('check.ts', hash).said).toContain('on record, nothing run');
+    });
+
+    test('through the queue it is the commit named at the start, whatever is here by then', () => {
+        const hash = commit('queued', 'conductor/test/lib/queued.test.ts', PASS);
+        const run = toolWith(OUTSIDE, 'check.ts', 'queued');
+        expect(run.said).toMatch(/waiting for a place[^]*in a checkout of its own/);
+        expect(run).toMatchObject({ code: 0 });
+        expect(readRecord(checks, stateOf(git, hash).key)?.commits).toEqual([hash]);
+    }, 20_000);
+
+    test('two at once are in two checkouts, and one that broke or holds a stray file is made again', async () => {
+        const first = takeCheckout(git, 'queued');
+        const second = takeCheckout(git, 'apart');
+        expect([first.path, second.path]).toEqual([pool(1), pool(2)]);
+        expect(gitIn(second.path)('rev-parse', 'HEAD')).toBe(git('rev-parse', 'apart'));
+        first.release();
+        // another process sees the second as taken
+        const other = Bun.spawnSync([
+            process.execPath,
+            '-e',
+            `import { takeCheckout } from '${REPO_ROOT}/conductor/tools/lib/checkout';
+import { gitIn } from '${REPO_ROOT}/conductor/tools/lib/check-store';
+const git = gitIn('${home}'); console.log(takeCheckout(git, 'main').path, takeCheckout(git, 'main').path);`,
+        ]);
+        expect(other.stdout.toString()).toBe(`${pool(1)} ${pool(3)}\n`);
+        second.release();
+
+        const again = (): string[] => {
+            const taken = takeCheckout(git, 'queued');
+            const there = gitIn(taken.path);
+            taken.release();
+            expect(taken.path).toBe(pool(1));
+            expect(there('rev-parse', 'HEAD')).toBe(git('rev-parse', 'queued'));
+            return there('status', '--porcelain', '--ignored').split('\n').filter(Boolean);
+        };
+        mkdirSync(join(pool(1), '.durable-state'));
+        writeFileSync(join(pool(1), '.durable-state/x'), '');
+        writeFileSync(join(pool(1), 'conductor/lib/a.ts'), 'changed');
+        writeFileSync(join(pool(1), 'conductor/lib/stray.ts'), '');
+        expect(again()).toEqual([]);
+        rmSync(join(pool(1), '.git'));
+        expect(again()).toEqual([]);
+        rmSync(pool(1), { recursive: true });
+        expect(again()).toEqual([]);
+        writeFileSync(join(home, '.git/worktrees/1/index.lock'), '');
+        expect(again()).toEqual([]);
+    }, 20_000);
+
+    test('its packages are those of its own lockfile, installed when that changed', () => {
+        git('checkout', '-q', '-b', 'packages', 'main');
+        write('.gitignore', '.durable-state/\nnode_modules/\n');
+        write('dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }));
+        write('package.json', JSON.stringify({ name: 'r', dependencies: { dep: 'file:./dep' } }));
+        expect(Bun.spawnSync([process.execPath, 'install'], { cwd: home }).exitCode).toBe(0);
+        rmSync(join(home, 'node_modules'), { recursive: true });
+        git('add', '-A');
+        git('commit', '-qm', 'packages');
+        git('checkout', '-q', 'main');
+        const installed = (): string => {
+            const taken = takeCheckout(git, 'packages');
+            taken.release();
+            const mark = join(taken.path, 'node_modules/mark');
+            const was = existsSync(mark) ? 'kept' : 'new';
+            writeFileSync(mark, '');
+            expect(existsSync(join(taken.path, 'node_modules/dep/package.json'))).toBe(true);
+            return was;
+        };
+        expect(installed()).toBe('new');
+        expect(installed()).toBe('kept');
+        // where none can be made the check did not run, which is not a red one
+        const odd = join(box, 'file');
+        writeFileSync(odd, '');
+        expect(toolWith({ RS_CHECK_POOL: odd }, 'check.ts', 'packages')).toMatchObject({ code: 2 });
+        // a folder with something in it that check.ts did not make: a wrong RS_CHECK_POOL
+        const foreign = join(box, 'foreign');
+        mkdirSync(join(foreign, '1'), { recursive: true });
+        writeFileSync(join(foreign, '1/work'), '');
+        const refused = toolWith({ RS_CHECK_POOL: foreign }, 'check.ts', 'packages');
+        expect(refused).toMatchObject({ code: 2 });
+        expect(refused.said).toContain('is not the folder check.ts made');
+        expect(existsSync(join(foreign, '1/work'))).toBe(true);
+        // an install that was cut short left no stamp
+        rmSync(join(pool(1), 'node_modules/.installed-for'));
+        expect(installed()).toBe('new');
+
+        // the same lockfile in another folder is another install, and packages without a lockfile go
+        git('checkout', '-q', 'packages');
+        mkdirSync(join(home, 'server/webclient'), { recursive: true });
+        for (const f of ['package.json', 'bun.lock', 'dep']) git('mv', f, `server/webclient/${f}`);
+        git('commit', '-qm', 'moved');
+        git('checkout', '-q', 'main');
+        const { path, release } = takeCheckout(git, 'packages');
+        release();
+        expect(existsSync(join(path, 'server/webclient/node_modules/dep'))).toBe(true);
+        expect(existsSync(join(path, 'node_modules/dep'))).toBe(false);
+    }, 20_000);
+});
+
+const land = (ref: string) => tool('land.ts', ref, ...VERDICT, '--check');
+const lines = (said: string) => said.trim().split('\n').length;
+
+/** A landing with --check whose merge takes three seconds to test, given back as that check is on. */
+async function slowLanding(name: string) {
+    // slow only once merged: beside the file of the first landing
+    const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
+test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
+    const hash = commit(name, `conductor/test/lib/${name}.test.ts`, slow);
+    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const script = join(REPO_ROOT, 'conductor/tools/land.ts');
+    const run = Bun.spawn([process.execPath, script, name, ...VERDICT, '--check'], {
+        cwd: home,
+        env: { ...env, RS_ONETEST_HELD: '1' },
+        stdout: 'pipe',
+        stderr: 'pipe',
+    });
+    for (let i = 0; i < 200 && parentsIn(pool(1))[1] !== hash; i++) await Bun.sleep(50);
+    expect(parentsIn(pool(1))[1]).toBe(hash);
+    return { hash, run };
+}
+
+describe('land.ts --check', () => {
+    test('checks the commit and its merge, lands that merge, and says so in one line', () => {
+        // sound ground: `next` with a whole check of its own
+        const base = next();
+        pass(base);
+        const hash = commit('lands', 'conductor/test/lib/lands.test.ts', PASS);
+        const run = land('lands');
+        expect(run).toMatchObject({ code: 0 });
+        expect(lines(run.said)).toBe(1);
+        expect(run.said).toContain('checked as merged, passed');
+        expect(git('rev-parse', 'next^1', 'next^2').split('\n')).toEqual([base, hash]);
+        expect(git('log', '-1', '--format=%s', 'next')).toBe('merge: lands (thing)');
+        expect(note()).toMatchObject({ next: next(), checked: { passed: true }, lastGood: { commit: next() } });
+        expect(gitIn(nextTree)('status', '--porcelain')).toBe('');
+        expect(readRecord(checks, stateOf(git, hash).key)?.base).toBeDefined();
+    }, 20_000);
+
+    test('a red commit, a red merge and a conflict stay out', () => {
+        const before = next();
+        const red = commit('red', 'conductor/test/lib/red.test.ts', "import 'nothing-here';");
+        expect(land('red')).toMatchObject({ code: 2 });
+        expect(land('red').said).toContain(`the check of ${red.slice(0, 9)} failed (conductor/test/lib/red.test.ts`);
+
+        // passes by itself, and not beside the file that `next` has
+        const clash = `import { expect, test } from 'bun:test'; import { existsSync } from 'node:fs';
+test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(false));\n`;
+        commit('clash', 'conductor/test/lib/clash.test.ts', clash);
+        const merged = land('clash');
+        expect(merged).toMatchObject({ code: 2 });
+        expect(merged.said).toContain('passed, its merge with next did not');
+
+        commit('conflict', 'conductor/lib/a.ts', 'export const a = 9;\n');
+        const conflict = land('conflict');
+        expect(conflict).toMatchObject({ code: 1 });
+        expect(conflict.said).toContain('conflicts in conductor/lib/a.ts');
+        expect(readRecord(checks, stateOf(git, 'conflict').key)).toBeUndefined();
+        expect(tool('land.ts', 'red', '--objective', 'thing', '--check').said).toContain('no review verdict');
+        expect(tool('land.ts', 'red', ...VERDICT, '--check', '--unchecked', 'x')).toMatchObject({ code: 2 });
+        expect(next()).toBe(before);
+    }, 30_000);
+
+    test('a second landing waits for the first, which lands as it was checked', async () => {
+        const { hash, run } = await slowLanding('late');
+        const other = commit('other', 'conductor/lib/other.ts', 'export {};\n');
+        expect(tool('land.ts', other, ...VERDICT, '--unchecked', 'x').code).toBe(0);
+        expect(await run.exited).toBe(0);
+        expect(await new Response(run.stdout).text()).toContain('checked as merged, passed');
+        expect(git('rev-parse', 'next^2', 'next^1^2').split('\n')).toEqual([other, hash]);
+    }, 30_000);
+
+    test('next moved by hand, or its worktree put on something else, during the check: refused, and lands when called again', async () => {
+        const there = gitIn(nextTree);
+        const byHand: [string, () => void, () => void, string][] = [
+            ['moved', () => there('commit', '-q', '--allow-empty', '-m', 'by hand'), () => {}, 'call this again'],
+            ['off', () => there('checkout', '-q', '--detach'), () => there('checkout', '-q', 'next'), 'no longer on'],
+        ];
+        for (const [name, act, undo, said] of byHand) {
+            const { hash, run } = await slowLanding(name);
+            act();
+            const held = next();
+            expect(await run.exited).toBe(2);
+            expect(await new Response(run.stderr).text()).toContain(said);
+            expect(next()).toBe(held);
+            undo();
+            expect(land(name)).toMatchObject({ code: 0 });
+            expect(git('rev-parse', 'next^2')).toBe(hash);
+        }
+    }, 60_000);
+
+    test('a next that is red in types stays red for a branch that changes no typed file', () => {
+        const hash = commit('untyped', 'conductor/tools/typecheck.ts', failing('TS9'));
+        expect(tool('land.ts', hash, ...VERDICT, '--unchecked', 'x').code).toBe(0);
+        expect(tool('check.ts', next()).said).toContain('FAILED: types');
+        git('checkout', '-q', '-b', 'script', 'next');
+        write('conductor/x.sh', 'true\n');
+        git('add', '-A');
+        git('commit', '-qm', 'script');
+        const run = tool('check.ts', 'HEAD');
+        git('checkout', '-q', 'main');
+        expect(run).toMatchObject({ code: 1 });
+        expect(run.said).toContain('FAILED: types');
+    }, 20_000);
 });

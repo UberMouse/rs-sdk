@@ -236,8 +236,10 @@ Seed `invariants` with the list below on the first write.
    its report names as the one its final smoke test ran from), then run the `task-review` skill (`.claude/skills/task-review/SKILL.md`),
    handing it that worker and replay, plus a second free worker if parallel fixes should be
    possible. It ends in a commit or a revert; clear the gate.
-   **Landing lane:** the author rebases the reviewed commit on the newest `next` and runs
-   `bun conductor/tools/check.ts <commit>`; you land it with `tools/land.ts`, never by a merge by hand after a few
+   **Landing lane:** the author rebases the reviewed commit on the newest `next` and hands over its hash without waiting
+   for a check; you start `check.ts <commit>` in the background from any folder as the review starts, and a red one goes
+   back to the author. Land it with `tools/land.ts <commit> ... --check`, also in the background: it makes the check if
+   there is none, checks the merge with `next`, lands when both pass and prints one line. Never a merge by hand after a few
    test files. `--unchecked` is only for a batch whose `check.ts HEAD` on `next` runs before anything else goes in.
    A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` once per build for main and
    reports the head to merge ff-only. Briefs never ask anyone else for it, and never say to wait for free memory.
@@ -339,7 +341,8 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
 
 **Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
-for a whole check, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run. A live bot or a test server
+for a whole check, from any folder, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run, which may
+take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A live bot or a test server
 starts only with about 4 GB of memory free. A script of one's own over many seeds, tiles or recordings runs under
 `systemd-run --user --scope -q -p MemoryMax=2500M -p MemorySwapMax=0 <command>`: one took 8.4 GB beside two live bots.
 
@@ -584,8 +587,8 @@ Leave the change uncommitted; report files changed and your smoke-test RESULT li
 ```
 
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
-on the branch it lands on, running `bun conductor/tools/check.ts <commit>` there (before the review, so the reviewer
-reads what will land; again if a rebase changed it) and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
+on the branch it lands on, running the tests of the files it touched (`check.ts . --files`) and reporting its branch and
+tip sha, without waiting for a whole check (Loop step 7): a sandboxed worktree agent cannot run git on the main
 checkout. The conductor lands it, onto `next` with `tools/land.ts` (Loop step 7), onto main with
 `git merge --ff-only <branch>`, `git worktree remove <path>`, `git branch -d <branch>`, journal line.
 

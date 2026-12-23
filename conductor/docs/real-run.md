@@ -113,8 +113,9 @@ What a user can do about memory, and what not:
   systemd _service_ of the user gets at least 100, which weighs as much as 6 GB here, so the run would go before any test run. The
   unit is a _scope_, which keeps the 0 of the terminal. Start it from a terminal therefore; one the timer had to start again has
   100 (`status` shows it): `stop` and `start` at the next chance.
-- `bun conductor/tools/oom-scores.ts` raises an agents' session's own test runs to 800 and its test servers and bots to 400, so
-  that they go before the run.
+- `bun conductor/tools/oom-scores.ts` raises an agents' session's own test runs and scratchpad scripts to 800 and its test
+  servers and bots to 400, so that they go before the run. `--under` once per folder: the worktrees and
+  `<main checkout>-checks`. What `check.ts` and `onetest.sh` start has its 800 from the start.
 - **Never swapped out**: `MemorySwapMax=0`. **Bounded**: over 3 GB (its peak was 0.9) the kernel kills its biggest process alone.
 - `MemoryMin` is no use to a user: `user@1000.service` is granted 64 MB for all its units, and the machine's own governor needs it.
 

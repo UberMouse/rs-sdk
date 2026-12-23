@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { type Ours, REPEATABLE, scoreFor, TEST_BOTS } from '../../lib/oom-scores';
 
-const ours: Ours = { session: 's1', under: '/repo/worktrees', not: ['/.public-run', 'realbot', 'simplify-conductor'] };
+const ours: Ours = {
+    session: 's1',
+    under: ['/repo/worktrees', '/repo-checks'],
+    not: ['/.public-run', 'realbot', 'simplify-conductor'],
+};
 const score = (cmd: string, cwd = '/repo/worktrees/a', session: string | undefined = 's1') =>
     scoreFor({ argv: cmd.split(' '), cwd, session }, ours);
 
@@ -16,6 +20,17 @@ describe('scoreFor', () => {
             'bun conductor/tools/replay.ts a.ticks.ndjson.gz',
         ])
             expect(score(cmd)).toBe(REPEATABLE);
+    });
+    test('in each of the folders, and a script out of a scratchpad wherever it is run', () => {
+        expect(score('bun test x', '/repo-checks/1')).toBe(REPEATABLE);
+        expect(score('bun /tmp/s/scratchpad/me/seeds.ts 5', '/repo')).toBe(REPEATABLE);
+        expect(score('bun run ../me/seeds.ts', '/tmp/s/scratchpad/x')).toBe(REPEATABLE);
+        // a test bot there is a test bot, and a scratchpad file as an argument is no script of it
+        expect(score('bun conductor/run-task.ts b1', '/tmp/s/scratchpad/wt')).toBe(TEST_BOTS);
+        expect(score('bun conductor/run-task.ts b1 --plan /tmp/s/scratchpad/p.ts', '/repo')).toBeNull();
+        expect(score('bun /tmp/s/scratchpad/me/seeds.ts realbot', '/repo')).toBeNull();
+        expect(score('bun /tmp/s/scratchpad/me/seeds.ts', '/repo', 's2')).toBeNull();
+        expect(score('bash /tmp/s/scratchpad/me/run.sh', '/repo')).toBeNull();
     });
     test('then the servers and bots of the test instances', () => {
         for (const cmd of [

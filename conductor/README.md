@@ -36,11 +36,15 @@ A new task (or a new or rewritten step in one; contract T8 in
 scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun conductor/tools/capture-state.ts <bot> --name <fixture>` records a fixture from a
 (throwaway) bot's live state.
 
-**Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` in its worktree (`.` for uncommitted
-files). It takes one place in the machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
+**Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` (`.` for uncommitted files). In a
+worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of three
+kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each, packages linked from Bun's cache): one
+check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It takes one place in the
+machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
 tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
-reaches (`--full-routes`: all), then types, format and lint. At most 8 test files a process, the web client's one by one. Every step runs, whatever
-failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
+reaches (`--full-routes`: all). Types, format and lint come first, before the queue where a build slot and 4 GB are free;
+a red one ends the check without a test run. At most 8 test files a process, the web client's one by one. Every test step
+runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
 the files touched. The answer is kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
@@ -48,7 +52,8 @@ change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself.
+itself. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
 server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as
@@ -62,8 +67,9 @@ module writes down is missed: write it as one string or one `join()`. A new way 
 
 **Landing** (the conductor's): `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<text>"` merges into
 `next` in its worktree, writes the journal line and `.durable-state/next.json` (what `next` holds, and whether it is
-checked). It refuses a commit without a verdict or a passed check; `--unchecked "<why>"` is for a batch that is checked
-together right after, with `check.ts HEAD` in the worktree of `next`.
+checked). It refuses a commit without a verdict or a passed check. `--check` makes the check, of the commit and of its merge
+with `next`, lands that merge and prints one line, one landing at a time; had `next` been moved by hand meanwhile, it is refused. `--unchecked "<why>"` is
+for a batch that is checked together right after, with `check.ts HEAD` in the worktree of `next`.
 
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The
