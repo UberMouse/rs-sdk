@@ -36,7 +36,7 @@ function named(source: ts.SourceFile): string[] {
     return [...out].sort();
 }
 
-const files = ['plans', 'plans/lib', 'routes'].flatMap(d =>
+const files = ['plans', 'plans/lib', 'routes', 'lib/slayer'].flatMap(d =>
     [...new Glob('*.ts').scanSync(join(ROOT, d))].map(f => join(ROOT, d, f)),
 );
 const sources = new Map(files.map(f => [relative(ROOT, f), parse(f, readFileSync(f, 'utf8'))]));
@@ -51,7 +51,7 @@ const onRoute = (() => {
         for (const [, path] of source.text.matchAll(/from '@conductor\/((?:plans|routes)\/[^']+)'/g)) add(`${path}.ts`);
         for (const [, plan] of source.text.matchAll(/plan: '([^']+)'/g)) add(`plans/${plan}.ts`);
     };
-    for (const f of sources.keys()) if (f.startsWith('routes/ironman')) add(f);
+    for (const f of sources.keys()) if (/^(routes\/ironman|lib\/slayer\/)/.test(f)) add(f);
     return seen;
 })();
 
