@@ -366,14 +366,17 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
-        const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-        expect(gate(view(afterPart5(), { 'Law rune': 59 }))).toBe(false);
-        expect(gate(view(afterPart5(), { 'Law rune': 60 }))).toBe(true);
-        // a stray rune in the pack is not the block's supply
-        expect(gate(view(afterPart5().inv('Law rune', 1, { id: 563 }), { 'Law rune': 40 }))).toBe(false);
-        // restocked, one teleport cast, no kill yet
-        const casting = afterPart5().inv('Law rune', 29, { id: 563 });
-        expect(gate(view(casting, { 'Law rune': 50 }))).toBe(true);
+        // a shelf others emptied: waited for up to 60 Law runes, begun with 20
+        const { enough, waitFor } = legNamed('slayer-supplies');
+        const laws = (n: number) => view(afterPart5(), { ...SUPPLIED, 'Law rune': n });
+        expect([19, 20, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
+            [false, false],
+            [true, false],
+            [true, false],
+            [true, true],
+        ]);
+        // asked before every phase, a gate on them would stop the block at its first casts
+        expect(legNamed('slayer-99').requires).toBeUndefined();
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);
@@ -458,15 +461,6 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('magic-to-66-blast', afterPart5())).toBe(true);
         expect(met('buy-pickaxe', afterPart5())).toBe(false);
     });
-});
-
-test('the Law rune gate waits for the bank: a plan run that has not opened it goes on', () => {
-    const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-    const unseen = routeView(afterPart5().build(), null);
-    expect(gate(unseen)).toBe(true);
-    // the route still opens the bank before it judges the leg
-    expect(predicateReadsBank(gate)).toBe(true);
-    expect(gate({ ...unseen, bank: () => 0 })).toBe(false);
 });
 
 test('the sword already held still has its pack banked before the Slayer block', () => {

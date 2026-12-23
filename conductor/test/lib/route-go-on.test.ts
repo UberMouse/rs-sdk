@@ -162,6 +162,9 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
     return { result, ran, putOff, records };
 }
 
+/** Two legs, the first with enough as it is, and a shelf worth its waits or not (`worth`: no more). */
+const satisfied = (worth: boolean) => [leg('agility', 'Agility', { enough: () => true, waitFor: () => worth }), WOOD];
+
 /** A count of waits for shelves with `left` of them left. */
 const waitBook = (left = 6, first: string | null = null) => {
     const done: string[] = [];
@@ -238,6 +241,15 @@ describe('runRoute with goOn', () => {
             const b = waitBook();
             await short(b, { end }, [leg('agility', 'Agility', { enough: () => true }), WOOD]);
             expect(b.waited).toEqual([]);
+        });
+
+        test('waits though it has enough where the leg says what is worth it, then goes on', async () => {
+            const end = { ...soldOut, status: 'done' as const };
+            expect((await short(waitBook(), { end }, satisfied(false))).result.stop.kind).toBe('restock');
+            const used = await short(waitBook(0), { end }, satisfied(false));
+            expect(used.ran).toEqual(['agility', 'wood']);
+            expect(used.putOff).toEqual([]);
+            expect((await short(waitBook(), { end }, satisfied(true))).ran).toEqual(['agility', 'wood']);
         });
 
         test('a leg passed at its dead end is not played again by the next process until another is done', async () => {

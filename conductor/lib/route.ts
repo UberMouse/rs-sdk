@@ -105,6 +105,11 @@ export interface Leg extends LegSpec {
      */
     enough?: Predicate;
     /**
+     * What is worth the waits for a sold-out shelf (lib/restock.ts) though `enough` holds: until this does, they are used up
+     * first. A wait costs some 50 ticks in the world. Absent, `enough` ends them.
+     */
+    waitFor?: Predicate;
+    /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
      * runs the leg again.
      */
@@ -410,6 +415,7 @@ const legReadsBank = (l: Leg): boolean =>
     [
         l.until,
         l.enough ?? [],
+        l.waitFor ?? [],
         Object.values(l.requires ?? {}),
         (l.prep ?? []).filter(p => p.name !== COINS_PREP_NAME).map(p => p.until),
     ]
@@ -1304,10 +1310,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             book.done(row);
             return null;
         }
-        const { enough } = lr.leg as Leg;
+        const { enough, waitFor } = lr.leg as Leg;
         const lacks = r.soldOut ?? [];
         if (!lacks.length || capped(lr, r) || known(lr.leg.until, v) !== false) return null;
-        if ((enough && known(enough, v) === true) || (midQuest(leg, v) && !r.atCounter)) return null;
+        const settled = enough && known(enough, v) === true && (!waitFor || known(waitFor, v) !== false);
+        if (settled || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;
         const nth = book.wait(row, { leg: leg.name, lacks, ...(r.bought && { bought: r.bought }) });
         if (nth === null) return null;

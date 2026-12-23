@@ -25,6 +25,9 @@ const CROSSING_KEPT: string[] = ['Coins', ...TELEPORT_KIT, ...FOODS];
 /** East of this the mountain has begun: a restart goes on over it. */
 const MOUNTAIN_WEST = 2820;
 
+/** The teleports from here to the visit for the yews' runes (test/route-casts.test.ts). */
+const QUEST_LAWS = 34;
+
 export default defineRoute({
     name: 'ironman-2-fishing',
     spells: true,
@@ -103,7 +106,12 @@ export default defineRoute({
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
             // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
-            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1 || v.level('Magic') < 66,
+            until: v => owned(v, 'Law rune') >= QUEST_LAWS || v.level('Agility') > 1 || v.level('Magic') < 66,
+            // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
+            // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
+            waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
+            // with none the quests' walks are on foot
+            enough: () => true,
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

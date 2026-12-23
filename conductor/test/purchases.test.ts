@@ -59,9 +59,9 @@ const GOES_ON: Record<string, string> = {
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
-    'guild-runes-teleport/buy': 'no Law runes to teleport with',
+    'guild-runes-teleport/buy': 'waited for logged out, then the walks are on foot',
     'guild-runes-ironman/buy': 'under 130 Law runes or 100 Fire runes',
-    'slayer-supplies/buy-law-rune': 'under 60 Law runes',
+    'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',
     'guild-runes-rc/buy': 'under 31 Law runes, or 9 short of the Water and Air runes',
     'guild-natures/buy': 'no Nature runes for the last of the Magic',
 };

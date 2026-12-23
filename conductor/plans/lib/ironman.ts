@@ -174,8 +174,9 @@ export const ARMOUR = armourFor('troll_champion');
  * 80). Without any, a walk is taken instead.
  */
 export const SLAYER_LAWS = 80;
-/** Law runes the block may have cast before its first kills take Slayer past 1. */
-export const LAWS_BEFORE_KILLS = 20;
+/** Of them, what the block is worth waiting for at a sold-out shelf, and what it begins with when the waits are used up. */
+export const SLAYER_LAWS_WAITED = 60;
+export const SLAYER_LAWS_LEAST = 20;
 /**
  * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
  * and a restart there must not walk back to the Guild for the few spent.
@@ -229,12 +230,12 @@ export const forHerblore = (v: PlanView): Record<string, number> =>
     herbloreDone(v)
         ? {}
         : { 'Law rune': HERBLORE_LAWS, 'Water rune': HERBLORE_LAWS / 2, 'Fire rune': HERBLORE_LAWS / 2 };
-/** The Slayer block's, down to what its own gate asks. */
+/** The Slayer block's, less a few casts. */
 export const forSlayer = (v: PlanView): Record<string, number> =>
     slayerDone(v)
         ? {}
         : {
-              'Law rune': SLAYER_LAWS - LAWS_BEFORE_KILLS,
+              'Law rune': SLAYER_LAWS_WAITED,
               ...Object.fromEntries(
                   Object.entries(SLAYER_RUNES).map(([rune, n]) => [rune, Math.ceil(n * KEPT_AT_SLAYER_1)]),
               ),
