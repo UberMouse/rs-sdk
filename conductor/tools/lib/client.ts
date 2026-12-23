@@ -2,7 +2,17 @@
 // Only clients started here are tracked (pid file in conductor/runs/<bot>/); a client started by
 // hand or by tools/client.ts is not, and stopLiteClient leaves it alone.
 import { type ChildProcess, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    appendFileSync,
+    closeSync,
+    existsSync,
+    mkdirSync,
+    openSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { clientEnv, pairsPrayers } from '../../lib/client-settings';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
@@ -18,6 +28,8 @@ const STOP_GRACE_MS = 5_000;
 const PID_FILE = 'lite-client.pid';
 /** In conductor/runs/<bot>/: its output. */
 const LOG_FILE = 'lite-client.log';
+/** What earlier clients of the bot wrote: a lost line or a refused login says why only there. */
+export const OLD_LOG_FILE = 'lite-client.old.log';
 /** Printed by the runner right before the first byte of a login. */
 const LOGGING_IN = 'sending the login';
 /**
@@ -86,6 +98,15 @@ export async function stopLiteClient(botName: string): Promise<boolean> {
     return terminate(pid, () => isRunner(pid, botName));
 }
 
+/** Move the last client's output to the end of OLD_LOG_FILE, before the next client starts LOG_FILE afresh. */
+export function keepLastLog(runDir: string): void {
+    const log = join(runDir, LOG_FILE);
+    if (!existsSync(log)) return;
+    const text = readFileSync(log, 'utf8');
+    if (!text) return;
+    appendFileSync(join(runDir, OLD_LOG_FILE), `--- until ${statSync(log).mtime.toISOString()}\n${text.trimEnd()}\n`);
+}
+
 export interface LiteClient {
     pid: number;
     log: string;
@@ -110,6 +131,7 @@ export async function startLiteClient(
     const runDir = join(REPO_ROOT, 'conductor/runs', botName);
     mkdirSync(runDir, { recursive: true });
     const log = join(runDir, LOG_FILE);
+    keepLastLog(runDir);
     const fd = openSync(log, 'w');
     // On a fast stack (`up.sh --fast`) the same client runs on the stack's clock.
     const { server, raw } = loadBotEnv(botName);
