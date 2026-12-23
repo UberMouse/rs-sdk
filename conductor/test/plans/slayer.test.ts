@@ -235,7 +235,7 @@ function view(o: Opts = {}): PlanView {
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
         outpaced: (spec: PaceSpec) => {
-            const measured = o.crowd?.[`${spec.target}@${spec.area.x}`] ?? o.crowd?.[spec.target];
+            const measured = o.crowd?.[`${spec.target}@${spec.area.x}`] ?? o.crowd?.[spec.target!];
             if (measured === undefined) return undefined;
             return {
                 why: measured ? 'slow' : 'taken',
