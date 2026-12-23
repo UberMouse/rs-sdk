@@ -46,6 +46,7 @@ import { boots, bootsAtHut, toHut, climbed, pathNorth, pathSouth } from '@conduc
 import bankTask from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
+import { north as atTrolls } from '@conductor/plans/goutweed';
 import goutweed, { inRoom as storeroom } from '@conductor/tasks/goutweed';
 import herblore, { HERBS } from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
@@ -101,6 +102,11 @@ const inside = posZ.ge(10000);
 const prison = all(inside, floor(0));
 const kitchen = all(inside, floor(1));
 const cave = all(inside, floor(2), posX.ge(2880));
+/**
+ * Up on Trollheim or in the Stronghold with the quest begun, for the route's bankOnDemand: a restart goes on there. The
+ * errands, one of which asks the bank for its grain, are behind by then.
+ */
+export const midTrip = (v: PlanView) => v.questStarted(ID) && (atTrolls(v) || cave(v));
 const drawersOpen: Cond = v =>
     v.state.nearbyLocs.some(
         l =>

@@ -15,6 +15,7 @@ import {
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
+import { midTrip as eadgarMidTrip } from '@conductor/plans/eadgars-ruse';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -34,6 +35,8 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
+            // begun, the plan takes from the bank only after a death, and opens it itself
+            bankOnDemand: v => begun(v, 'death'),
             prep: [
                 {
                     name: 'clear-pack',
@@ -118,7 +121,13 @@ export default defineRoute({
             until: v => owned(v, PESTLE) > 0,
             maxTicks: 2_000,
         },
-        { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: v => v.questDone('eadgar'), maxTicks: 22_000 }, // measured ~2,400 with the errand items banked, ~4,500 without
+        {
+            name: 'eadgars-ruse',
+            plan: 'eadgars-ruse',
+            bankOnDemand: eadgarMidTrip,
+            until: v => v.questDone('eadgar'),
+            maxTicks: 22_000, // measured ~2,400 with the errand items banked, ~4,500 without
+        },
         // again after the quests, which ate from the stock
         {
             name: 'goutweed-food',
