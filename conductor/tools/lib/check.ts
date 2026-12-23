@@ -139,15 +139,20 @@ export interface Batch {
     files: string[];
 }
 
+/**
+ * The web client's files run alone: they share globals and import in a circle, so files side by side pass or fail by the
+ * order they are loaded in.
+ */
 export function batches(tests: readonly string[], size = FILES_PER_PROCESS): Batch[] {
     const byCwd = new Map<string, string[]>();
     for (const test of tests) byCwd.set(cwdOf(test), [...(byCwd.get(cwdOf(test)) ?? []), test]);
-    return [...byCwd].flatMap(([cwd, files]) =>
-        Array.from({ length: Math.ceil(files.length / size) }, (_, i) => ({
+    return [...byCwd].flatMap(([cwd, files]) => {
+        const each = cwd ? 1 : size;
+        return Array.from({ length: Math.ceil(files.length / each) }, (_, i) => ({
             cwd,
-            files: files.slice(i * size, (i + 1) * size),
-        })),
-    );
+            files: files.slice(i * each, (i + 1) * each),
+        }));
+    });
 }
 
 export interface Failure {

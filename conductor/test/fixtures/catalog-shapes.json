@@ -3041,6 +3041,11 @@
                     "required": ["item"]
                 }
             },
+            "maxGapTicks": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 225
+            },
             "maxWaitTicks": {
                 "default": 225,
                 "type": "integer",

@@ -341,7 +341,7 @@ describe('magic: a combat spell, 5 moss giants in Kandarin', () => {
         const m = kill(
             MOSS,
             { npc: 'mossgiant', style: 'normal', spell: 'magic_dart' },
-            profile({ ...levels, magic: 70 }, ['slayer_staff']),
+            profile({ ...levels, magic: 70, slayer: 55 }, ['slayer_staff']),
             2,
         );
         const swing: Swing = {

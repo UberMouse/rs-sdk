@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import '../lite/dom-shim.js';
+
 import IfType from '#/config/IfType.js';
 
 import { findSpecialBar, setSpecialAttack, specialAttackActive, specialEnergyPercent, SPECIAL_WEAPONS, VARP_SA_ATTACK, VARP_SA_ENERGY } from './SpecialAttack.js';

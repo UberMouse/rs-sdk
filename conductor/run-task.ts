@@ -1154,6 +1154,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     };
     try {
         r.result = await runRoute(r.def, {
+            keptCounts: () => new Map(Object.entries(paceKept(sdk).kept().counts ?? {})),
             bot: botName,
             get tickMs() {
                 return rate.get()?.tickMs;

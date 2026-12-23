@@ -158,7 +158,15 @@ describe('the build report', () => {
         // The Temple of Ikov dungeon's west ladder (2637, 9808) climbs out to the surface at (2637, 3407)
         // (ladder_from_cellar, ladders.rs2:94); the surface has no ladder down to it, the dungeon is entered by the
         // ladder at (2677, 3405) (ladders.rs2:85).
-        const ONE_WAY_BY_DESIGN = new Set(['0,2556,9844', '0,2637,9808']);
+        // The Zanaris entrance room's ladder (3222, 9588) climbs out beside the Lumbridge Swamp shed (ladders.rs2:91);
+        // the way in is the shed's door with a Dramen staff worn (oploc1,zanarisdoor, quest_zanaris.rs2:93), a gate row.
+        const ONE_WAY_BY_DESIGN = new Set(['0,2556,9844', '0,2637,9808', '0,3222,9588']);
+        const wayIn = world.gates.find(g => g.trigger === 'oploc1,zanarisdoor')!;
+        expect([show(wayIn.tile), show(wayIn.to!), wayIn.requires]).toEqual([
+            '(3202, 3169)',
+            '(3220, 9592)',
+            [['item:dramen_staff:worn', 'members']],
+        ]);
         const locs = [...OVERRIDES.keys()]
             .filter(k => !ONE_WAY_BY_DESIGN.has(k.split(' ')[0]!))
             .map(k => {

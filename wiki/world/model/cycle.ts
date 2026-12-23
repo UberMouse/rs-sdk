@@ -36,7 +36,8 @@
 //   kill), where each costs EAT_DELAY past the kill's free ticks; a stun's eats cost eatTicksPerFail. Only foods whose
 //   trigger adds EAT_DELAY (normal food) are modelled.
 //
-// The steps. A process step's `restart`, `start` and `perTick` (see ActionModel) add to its ticks over a trip, so
+// The steps. A cast (ActionModel.onWalk) goes on the walk that leaves its stand, so `process` holds only the casts' ticks
+// past that walk. A process step's `restart`, `start` and `perTick` (see ActionModel) add to its ticks over a trip, so
 // they need a trip that ends; `batch` is the inputs an action takes (the whole-batch rounding above). A gather with a
 // restart, a start or a perTick is not modelled.
 import { readFileSync } from 'fs';
@@ -453,13 +454,20 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
     const asItGoes = withdraw === undefined && inline.some(r => carried(suppliesOf(r)) > 0);
     const room = asItGoes ? free - 1 : free;
     if (room < 1) throw new ProfileError(`no free inventory slot to gather into beside the supplies`);
+    const end = sink.mode === 'process' ? sink.end : undefined;
+    // With a drop at the end, what no step takes of a rock that every success depletes goes out as it comes, ahead of
+    // the next click (as dropsAsItGoes below): a gem fills no slot.
+    const loose = new Set(
+        end === 'drop' && source.deplete?.chance === 1 && runs.length
+            ? source.products.map(x => x.obj).filter(o => !runs.some(r => r.m.consumes[0]!.obj === o))
+            : [],
+    );
     const slotsPerSuccess = asItGoes
         ? Math.max(
-              slots([...heldAtSite].map(([obj, count]) => ({ obj, count }))),
+              slots([...heldAtSite].filter(([o]) => !loose.has(o)).map(([obj, count]) => ({ obj, count }))),
               carried(inline.flatMap(suppliesOf)),
           ) + carried(away.flatMap(suppliesOf))
-        : slots(source.products) + carried(stepSupplies);
-    const end = sink.mode === 'process' ? sink.end : undefined;
+        : slots(source.products.filter(x => !loose.has(x.obj))) + carried(stepSupplies);
     if (end === 'keep') {
         // Profile-dependent: a step whose input the gather gives only at some levels is skipped below them.
         const left = [...held.keys()].filter(o => !items(o).stackable);
@@ -526,13 +534,31 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
         if (!trips) throw new ModelError('a process step with a perTick on a trip that never ends is not modelled');
         return Math.ceil((n * actions) / m.perTick - 1e-9) * ticksPerItem(m);
     };
-    const process = runs.reduce((t, r) => t + acts(r) + restarts(r) + starts(r), 0);
+    // The casts that end a stand's steps go on the walk that leaves it (ActionModel.onWalk), free while it lasts. The
+    // walks are the tour's legs: legs[k] leaves the k-th step away from the site, legs[0] the site itself. Last casts
+    // that make only stackables (alched coins) go on past the bank, on the walk home too.
+    const walked = (): number => {
+        if (!trips || sink.mode !== 'process') return 0;
+        const casts = new Map<number, number>();
+        let leg = 0;
+        stepModels.forEach((_, step) => {
+            if (!here[step]) leg++;
+            for (const r of runs.filter(x => x.step === step))
+                casts.set(leg, r.m.onWalk ? (casts.get(leg) ?? 0) + acts(r) : 0);
+        });
+        const last = runs.filter(r => r.m.onWalk && here.slice(r.step + 1).every(Boolean));
+        const pastBank =
+            sink.end === 'bank' && last.every(r => r.m.products.every(x => !held.has(x.obj) || items(x.obj).stackable));
+        const walk = (k: number) => (sink.legs[k] ?? 0) + (pastBank && k === leg ? (sink.legs[k + 1] ?? 0) : 0);
+        return [...casts].reduce((t, [k, ticks]) => t + Math.min(ticks, walk(k)), 0);
+    };
+    const process = runs.reduce((t, r) => t + acts(r) + restarts(r) + starts(r), 0) - walked();
     const bury = n * buryTicks;
     const travel = trips && sink.mode !== 'drop' ? sink.legs.reduce((a, b) => a + b, 0) : 0;
     const bank = trips && banks ? BANK_TICKS : 0;
     // A process sink that drops drops what is left that fills a slot, at the last step, with the click away.
-    const left = [...held].filter(([o]) => !items(o).stackable).reduce((t, [, c]) => t + c, 0);
-    const drop = !trips ? 0 : sink.mode === 'drop' ? dropTicks(free) : end === 'drop' ? dropTicks(n * left) : 0;
+    const left = [...held].filter(([o]) => !items(o).stackable && !loose.has(o)).reduce((t, [, c]) => t + c, 0);
+    const drop = !trips ? 0 : sink.mode === 'drop' ? dropTicks(free) : end === 'drop' && left ? dropTicks(n * left) : 0;
     // An eat has no p_delay (player/scripts/consumption/consume.rs2:116-132) but adds EAT_DELAY to %action_delay
     // (:129-131), so it costs ticks only where the next action waits on that. A stun's eats cost eatTicksPerFail. On a
     // kill (an attackRate) each food for `damage` holds the next swing EAT_DELAY ticks (player_melee.rs2:8-11), however

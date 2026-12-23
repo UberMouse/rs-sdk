@@ -1,6 +1,6 @@
 // Herblore to 99 on goutweed herbs, for an Iron Man: steal goutweed, swap it at Sanfew for herbs, clean them on the way to
 // the Falador West bank, and brew each into the best potion the level allows. The secondaries are gathered or bought: Snape
-// grass (Prayer 38, Fishing 50) at the two spawns west of the Crafting Guild, Blue dragon scales (Weapon poison 60, Antifire
+// grass (Prayer 38, Fishing 50) at the two spawns west of the Crafting Guild or the one inside, Blue dragon scales (Weapon poison 60, Antifire
 // 69) in Taverley Dungeon, ground on the walks, and from default shop stock Vials of water (Aemad, East Ardougne),
 // Chocolate (Energy potion, harralander: the Tree Gnome Stronghold grocers) and Eye of newt (Jatix). Wine of zamorak
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
@@ -36,6 +36,11 @@
 // crossings, largest hit 12) and 4 without (7 crossings, largest 10); a Troll General, who hits up to 38, hit in none.
 // A cadantine brewed instead of herbs stolen is worth about 170 ticks, so a trip pays from about 5. The run ends on the Wilderness's south edge, where `berries-out` takes it on to Edgeville.
 //
+// Snape grass among players (2026-12-23, instance 8): every blade has one taker, and beside two pickers the bot got 4 in
+// 2,134 ticks. So a trip leaves once a blade takes longer than it saves (`bladeTicks`), a trip after a poor one goes on to
+// the blade inside the Crafting Guild (28 in 1,077 ticks alone, the walk included), and after POOR_TRIPS poor ones the
+// leaves that lack grass stay banked and count for nothing: the goutweed goes on until the others reach 99.
+//
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
 import { exact, usable } from '@conductor/lib/intents';
@@ -62,6 +67,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
+import type { EndedRun } from '@conductor/lib/task';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import { TELEPORTS } from '@conductor/actions/teleport';
@@ -72,6 +78,14 @@ import wait from '@conductor/tasks/wait';
 const PRAYER = 'Protect from Magic' as const;
 const BANK = { x: 2945, z: 3368, radius: 6 };
 const SNAPE_SPAWNS = { x: 2907, z: 3296, radius: 3 };
+/** The third spawn, inside the Crafting Guild: its door asks for Crafting 40 and a Brown apron worn, going in only. */
+const GUILD_SPAWN = { x: 2917, z: 3274, radius: 3 };
+const GUILD = { x1: 2909, z1: 3270, x2: 2932, z2: 3293 };
+const GUILD_CRAFTING = 40;
+const APRON = 'Brown apron';
+const THESSALIA = { x: 3204, z: 3417 };
+/** Thessalia has one apron, at 2 coins. */
+const APRON_PRICE = 5;
 const DRAGONS = { x: 2906, z: 9803, radius: 9 };
 const FOUNTAIN = { x: 2891, z: 3438, radius: 3 };
 /** Sanfew's floor of the Taverley herblore house and the ground under it. */
@@ -89,6 +103,16 @@ const RUNE_COINS = 1000;
 
 const SCALE_TRIP = 22;
 const GRASS_TRIP = 27;
+/** XP a tick of goutweed pays with the potions that take no Snape grass (docs/route-joint.md's herb mix at 32.6 ticks a herb). */
+const GOUTWEED_RATE = 19.6;
+/** Ticks a potion takes besides its herb and secondary: 4 to brew, 7 for the Vial. */
+const POTION_TICKS = 11;
+/** Blades of a trip that pay for its walks (238 ticks) and the wait it ends on: with fewer it was a poor one. */
+const POOR_BLADES = 5;
+/** Poor trips after which the run does without grass; the leg after Slayer then looks once more. */
+const POOR_TRIPS = 2;
+/** Blades lacking that pay for the apron (up to 280 ticks on foot). */
+const APRON_PAYS = 6;
 /** Potions a bank trip brews, one slot each for the herb, the Vial of water and the secondary. */
 const BATCH = 9;
 /** HP of fish a scale trip takes: it cost about 27 HP with Protect from Magic, and each fish more is a scale less. */
@@ -251,6 +275,22 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
+/** Poor trips are counted apart before and after the Slayer block, and kept over a restart (`keptCounts`). */
+const POOR = 'poor-grass';
+const POOR_LATE = 'poor-grass-late';
+const lateLeg = (v: PlanView) => v.level('Slayer') >= 2;
+const poorTrips = (v: PlanView) => v.count(lateLeg(v) ? POOR_LATE : POOR);
+/** Others have the Snape grass: no more trips, and a leaf counts no further than the grass banked. */
+export const noGrass = (v: PlanView) =>
+    v.count(POOR) + v.count(POOR_LATE) > 0 &&
+    poorTrips(v) >= (lateLeg(v) && v.count(POOR) >= POOR_TRIPS ? 1 : POOR_TRIPS);
+/** Of the banked leaves, those the banked grass finishes: avantoe first, as a batch takes them. */
+const grassLeaves = (v: PlanView, p: Potion): number => {
+    const grass = Math.max(0, banked(v, SECONDARY.snape) - (v.questDone('elena') ? 0 : 1));
+    const before = POTIONS.slice(0, POTIONS.indexOf(p)).filter(q => q.secondary === 'snape' && able(v, q));
+    const taken = before.reduce((n, q) => n + banked(v, q.leaf), 0);
+    return Math.max(0, Math.min(banked(v, p.leaf), grass - taken));
+};
 const noBerries = (v: PlanView) => v.count('no-berries') >= NO_BERRIES;
 /**
  * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport: no more
@@ -260,11 +300,13 @@ const brewableLeaves = (v: PlanView, p: Potion): number =>
     // The Tarromin the roots take is not there for the Ashes.
     p.secondary === 'ashes'
         ? Math.max(0, Math.min(banked(v, p.leaf) - banked(v, SECONDARY.roots), banked(v, SECONDARY.ashes)))
-        : NOT_FETCHED.includes(p.secondary) ||
-            (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
-            (p.secondary === 'chocolate' && !ardougne(v))
-          ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
-          : banked(v, p.leaf);
+        : p.secondary === 'snape' && noGrass(v)
+          ? grassLeaves(v, p)
+          : NOT_FETCHED.includes(p.secondary) ||
+              (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
+              (p.secondary === 'chocolate' && !ardougne(v))
+            ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
+            : banked(v, p.leaf);
 /** The Apothecary takes the Diary once a serum is made (a banked one shows it), for two teleports. */
 const SERUM = 'Serum 207 (3)';
 const DIARY_XP = 8375;
@@ -387,7 +429,7 @@ const newtsToBuy = (v: PlanView, slots: number) =>
         : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
 
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP);
-const grassDue = (v: PlanView) => deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
+const grassDue = (v: PlanView) => !noGrass(v) && deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
 /**
  * The pack holds a scale trip's kit, nothing else and no scales: the walk in (and the room) is one pickup run. A pack
  * with other things in it (a Slayer restock's) goes to the bank first.
@@ -414,13 +456,82 @@ export const midTrip = (v: PlanView) =>
             v.inv('Law rune') > 0 &&
             v.inv('Water rune') > 0 &&
             (kitted(v) || (v.inv('Dusty key') > 0 && v.inv(RAW_SCALE) > 0))));
+/**
+ * The ticks one more blade is worth: what goutweed takes for its potion's XP, less the brewing. By the cheapest potion the
+ * trip is for, as those are brewed last.
+ */
+const bladeTicks = (v: PlanView): number => {
+    const snape = unlocked(v, 'snape');
+    const lacking = snape.filter(p => have(v, p.leaf) > 0);
+    const xp = Math.min(...(lacking.length ? lacking : snape).map(p => p.xp));
+    return Number.isFinite(xp) ? Math.floor(xp / GOUTWEED_RATE - POTION_TICKS) : 100;
+};
+/** What a trip still takes: a full pack, or once finishing (and in the Guild) what is lacking. */
+const grassRoom = (v: PlanView, all: boolean) =>
+    Math.max(1, all ? v.free : Math.min(v.free, deficit(v, 'snape') + (v.questDone('elena') ? 0 : 1)));
+const pickGrass = (v: PlanView, area: typeof SNAPE_SPAWNS, room: number) => ({
+    area,
+    items: [{ item: SECONDARY.snape, tiles: ITEM_SPAWNS['Snape grass'], count: v.inv(SECONDARY.snape) + room }],
+    ignoreAttackers: true,
+    maxGapTicks: bladeTicks(v),
+});
+/** The trip ended for want of blades, or failed, with too few held to have paid. */
+const poorTrip = (r: EndedRun, v: PlanView) =>
+    (r.status !== 'done' || r.code === 'slow') &&
+    v.inv(SECONDARY.snape) + (r.inventoryDelta[SECONDARY.snape] ?? 0) < POOR_BLADES;
+const countPoor = (r: EndedRun, v: PlanView): string[] => (poorTrip(r, v) ? [lateLeg(v) ? POOR_LATE : POOR] : []);
+
+/** The Guild's door lets the bot in once the apron is worn. The bot has failed to get in, or to get the apron, no time yet. */
+const NO_GUILD = 'no-guild';
+const guildOpen = (v: PlanView) => v.level('Crafting') >= GUILD_CRAFTING && v.count(NO_GUILD) === 0;
+const apronOn = (v: PlanView) => v.worn(APRON) > 0;
+const inGuild = (v: PlanView) =>
+    v.floor === 0 && px(v) >= GUILD.x1 && px(v) <= GUILD.x2 && pz(v) >= GUILD.z1 && pz(v) <= GUILD.z2;
+/** The apron goes along on a grass trip: only once one came back poor, as it takes the slot of a blade. */
+const apronTrip = (v: PlanView) => guildOpen(v) && poorTrips(v) > 0;
+/** Poor outside, none owned: Thessalia's, with coins the legs to come do not need. */
+const apronDue = (v: PlanView) =>
+    choosing(v) &&
+    grassDue(v) &&
+    apronTrip(v) &&
+    !apronOn(v) &&
+    have(v, APRON) === 0 &&
+    deficit(v, 'snape') >= APRON_PAYS &&
+    have(v, 'Coins') - APRON_PRICE >= v.purse.keep;
+/** Runes for the cast out and the one home, past what the storeroom trips take. */
+const canCastVarrock = (v: PlanView) =>
+    v.level('Magic') >= TELEPORTS.varrock.level &&
+    have(v, 'Law rune') >= SPARE_LAW &&
+    have(v, 'Fire rune') > 2 &&
+    have(v, 'Water rune') > SPARE_WATER;
+/** The spawns outside came back short with the apron along: on to the one inside. */
+const guildNext = (v: PlanView) =>
+    home(v) &&
+    v.lastDone('grass') &&
+    v.last?.code === 'slow' &&
+    guildOpen(v) &&
+    !v.full &&
+    deficit(v, 'snape') > 0 &&
+    (apronOn(v) || v.inv(APRON) > 0);
+/** In the Guild with a trip on, a restart that holds grass there included. */
+const onGuild = (v: PlanView) =>
+    home(v) &&
+    !v.full &&
+    apronOn(v) &&
+    (v.lastDone('guild-wear') ||
+        guildNext(v) ||
+        (v.last === null && inGuild(v) && v.inv(SECONDARY.snape) > 0 && !noGrass(v)));
+
 /** At the spawns with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds grass. */
 const onGrass = (v: PlanView) =>
     home(v) &&
     !v.full &&
+    !noGrass(v) &&
     (v.lastDone('grass-kit') ||
-        v.lastFailed('grass') ||
-        (!v.lastDone('grass') && v.within({ ...SNAPE_SPAWNS, radius: 8 }) && v.inv('Snape grass') > 0));
+        (!v.lastDone('grass', 'guild-wear') &&
+            !v.lastFailed('guild-wear') &&
+            v.within({ ...SNAPE_SPAWNS, radius: 8 }) &&
+            v.inv('Snape grass') > 0));
 
 /** At the bank, no safer trip due: the berries are next. */
 const berryTripNext = (v: PlanView) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && berriesDue(v);
@@ -434,7 +545,7 @@ const prayerDue = (v: PlanView) => {
 const missing = (v: PlanView, count: (item: string) => number) =>
     ARMOUR.filter(piece => v.worn(piece) === 0).flatMap(piece => usable(piece, v).find(n => count(n) > 0) ?? []);
 /** Stripped for the berries, or by a death: only then, so that better gear is left on. */
-const armourOff = (v: PlanView) => !overdressed(v) && missing(v, piece => banked(v, piece)).length > 0;
+const armourOff = (v: PlanView) => (!overdressed(v) || apronOn(v)) && missing(v, piece => banked(v, piece)).length > 0;
 /** Trips on which other players got the wine: after OUTRACED_TRIPS the Law runes are kept, and the wine is left for a later run. */
 const OUTRACED = 'outraced';
 const OUTRACED_TRIPS = 2;
@@ -503,6 +614,11 @@ export default definePlan({
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
     deadEnds: { 'shelf-short': jatixShort, 'no-laws': noLaws },
+    keptCounts: [POOR, POOR_LATE],
+    // Trips for grass pay no XP, and two that bring as many blades end alike: what they add shows in the bank and the counts.
+    progress: v => [xpInHand(v), v.bank(SECONDARY.snape) ?? '', v.count(POOR), v.count(POOR_LATE)].join('|'),
+    // A poor trip with the way to the Guild, where a phase failed: up to six phases that change none of it.
+    maxIdlePhases: 6,
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
@@ -778,25 +894,76 @@ export default definePlan({
             },
         ),
         phase(fill, { container: 'Vial', area: FOUNTAIN }, { name: 'fill', when: v => home(v) && v.inv('Vial') > 0 }),
+        phase(pickup, (v: PlanView) => pickGrass(v, SNAPE_SPAWNS, grassRoom(v, !finishing(v))), {
+            name: 'grass',
+            when: onGrass,
+            obtains: [SECONDARY.snape],
+            // with the apron along the trip is not over yet, unless it failed
+            counts: (r, v) =>
+                r.status === 'done' && (apronOn(v) || v.inv(APRON) > 0) && guildOpen(v) ? [] : countPoor(r, v),
+            onFail: 'continue',
+            // over POOR_TRIPS, so the run does without before the plan's own limit ends it
+            maxFails: POOR_TRIPS + 1,
+        }),
+        // On to the Guild: the body armour comes off for the apron and lies in its slot of the pack until the way back.
         phase(
-            pickup,
-            (v: PlanView) => {
-                const room = finishing(v)
-                    ? Math.max(1, Math.min(v.free, deficit(v, 'snape') + (v.questDone('elena') ? 0 : 1)))
-                    : v.free;
-                return {
-                    area: SNAPE_SPAWNS,
-                    items: [
-                        {
-                            item: 'Snape grass',
-                            tiles: ITEM_SPAWNS['Snape grass'],
-                            count: v.inv('Snape grass') + Math.max(1, room),
-                        },
-                    ],
-                    ignoreAttackers: true,
-                };
+            items,
+            { equip: [`^${APRON}$`] },
+            {
+                name: 'guild-wear',
+                when: v => guildNext(v) && !apronOn(v),
+                counts: r => (r.status === 'done' ? [] : [NO_GUILD]),
+                onFail: 'continue',
             },
-            { name: 'grass', when: onGrass, onFail: 'retry', maxFails: 3 },
+        ),
+        phase(pickup, (v: PlanView) => pickGrass(v, GUILD_SPAWN, grassRoom(v, v.bank('Coins') === undefined)), {
+            name: 'guild-grass',
+            when: onGuild,
+            obtains: [SECONDARY.snape],
+            counts: (r, v) => [...countPoor(r, v), ...(r.status === 'done' ? [] : [NO_GUILD])],
+            onFail: 'continue',
+        }),
+        phase(items, v => ({ equip: [exactName(missing(v, piece => v.inv(piece))[0]!).source] }), {
+            name: 'apron-off',
+            when: v =>
+                home(v) && apronOn(v) && missing(v, piece => v.inv(piece)).length > 0 && !v.lastFailed('apron-off'),
+            onFail: 'continue',
+        }),
+        // The apron: to Varrock by teleport where the runes are spare, else on foot; `diary-home` or `stash` comes back.
+        phase(
+            teleport,
+            { spell: 'varrock' },
+            {
+                name: 'to-thessalia',
+                when: v =>
+                    home(v) &&
+                    v.lastDone('apron-kit') &&
+                    v.inv(APRON) === 0 &&
+                    v.inv('Law rune') >= 2 &&
+                    v.inv('Water rune') >= 1 &&
+                    v.inv('Fire rune') >= 1,
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            shop,
+            {
+                npc: 'Thessalia',
+                at: THESSALIA,
+                buy: [{ item: APRON, count: 1, maxUnitPrice: APRON_PRICE }],
+                patience: 100,
+            },
+            {
+                name: 'apron',
+                when: v =>
+                    home(v) &&
+                    v.inv(APRON) === 0 &&
+                    v.inv('Coins') >= APRON_PRICE &&
+                    (v.lastDone('apron-kit', 'to-thessalia') || v.lastFailed('to-thessalia')),
+                counts: r => ((r.inventoryDelta[APRON] ?? 0) > 0 ? [] : [NO_GUILD]),
+                obtains: [APRON],
+                onFail: 'continue',
+            },
         ),
         phase(
             pickup,
@@ -1036,7 +1203,29 @@ export default definePlan({
         ),
         phase(
             bank,
-            { area: BANK, depositAllExcept: [] },
+            (v: PlanView) => ({
+                area: BANK,
+                depositAllExcept: ['Law rune', 'Water rune', 'Fire rune', 'Coins'],
+                withdraw: [
+                    { item: 'Coins', count: APRON_PRICE, upTo: true, fillTo: { items: ['Coins'], count: APRON_PRICE } },
+                    ...(canCastVarrock(v)
+                        ? [
+                              { item: 'Law rune', count: 2, upTo: true, fillTo: { items: ['Law rune'], count: 2 } },
+                              { item: 'Water rune', count: 2, upTo: true, fillTo: { items: ['Water rune'], count: 2 } },
+                              { item: 'Fire rune', count: 1, upTo: true, fillTo: { items: ['Fire rune'], count: 1 } },
+                          ]
+                        : []),
+                ],
+            }),
+            { name: 'apron-kit', when: v => apronDue(v) && !scaleDue(v) && !v.lastDone('apron-kit') },
+        ),
+        phase(
+            bank,
+            (v: PlanView) => ({
+                area: BANK,
+                depositAllExcept: [],
+                withdraw: apronTrip(v) && !apronOn(v) ? [{ item: APRON, count: 1, upTo: true }] : [],
+            }),
             {
                 name: 'grass-kit',
                 when: v => choosing(v) && !scaleDue(v) && grassDue(v) && !v.lastDone('grass-kit'),
