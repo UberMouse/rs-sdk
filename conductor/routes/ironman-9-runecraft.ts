@@ -2,6 +2,8 @@
 // talisman, then the teleport loop (its Ardougne Teleport is part 4's Plague City) to Runecraft 99 (plans/body-runecraft.ts), whose
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
+import { hammerCoins } from '@conductor/plans/furnace-platebodies';
+import { shopping } from '@conductor/plans/khazard-platebodies';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { stealHp } from '@conductor/plans/goutweed-food';
@@ -14,7 +16,7 @@ import {
     herbloreDone,
     LAW_TRIPS,
     magicSmithingDone,
-    naturesWanted,
+    naturesRest,
     owned,
     runecraftDone as done,
     runecraftLaws,
@@ -22,7 +24,7 @@ import {
     xpOf,
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { runesCost, runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
+import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
@@ -56,8 +58,13 @@ const LEFT = {
     ],
 };
 
-/** Logged-out waits of 15 minutes that bring all of part 6's Nature runes to an empty shelf: 1,142, one back in 300 ticks. */
-const NATURE_WAITS = 160;
+/** Nature runes one logged-out wait of 15 minutes brings back: one in 300 ticks. */
+const NATURES_A_WAIT = 7;
+/** A Nature rune's price at an emptied shelf: with fewer coins the visit may buy nothing, and with none its plan has no phase. */
+const NATURE_PRICE = 120;
+/** After the Slayer block: the last legs state their coins from here on. */
+const late = (v: PlanView) => v.level('Slayer') >= 99;
+const naturesShort = (v: PlanView) => naturesRest(v) - owned(v, 'Nature rune');
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -175,29 +182,42 @@ export default defineRoute({
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips
         },
-        // What a Guild shelf short of Nature runes left of part 6: met when it was not. The store has had the whole route to
-        // restock.
+        // What a Guild shelf short of Nature runes left of part 6: met when it was not. One visit buys what has come back since,
+        // those are cast, and the furnace makes the bars still missing: nothing here waits for the shelf or ends at it.
         {
             name: 'guild-natures',
             plan: 'guild-natures',
-            // the last plates cannot be made without them
-            coins: v => (v.level('Slayer') < 99 ? 0 : runesCost(v, { 'Nature rune': naturesWanted })),
+            // no coins are stolen for it: a bare shelf left part 6's unspent, and may be bare still
             spends: 72_000,
-            until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
-            // Nothing comes after it, so it waits for the lot, some 7 a wait; what a shelf others keep empty gives is cast.
-            enough: v => owned(v, 'Nature rune') > 0,
-            waitFor: v => owned(v, 'Nature rune') >= naturesWanted(v),
-            waits: NATURE_WAITS,
+            // only here at the end, or a process that starts the route with no coins would pass over it
+            until: v => magicSmithingDone(v) || naturesShort(v) <= 0 || (late(v) && owned(v, 'Coins') < NATURE_PRICE),
+            enough: () => true,
+            // A wait logged out is 2,250 ticks on the clock and some 50 in the world; the furnace takes about 500 for its first
+            // few bars and 28 for each after, in the world. So waited for only when one wait brings all that is missing.
+            waitFor: v => naturesShort(v) <= 0 || naturesShort(v) > NATURES_A_WAIT,
+            waits: 1,
+            // Magic has no furnace: short of it the shelf is asked again
+            once: { errand: 'last-natures', made: v => v.level('Magic') >= 99 },
             maxTicks: 3_000,
         },
         {
             name: 'magic-smithing-rest',
             plan: 'khazard-platebodies',
+            // its plan refuses to start without: the furnace after it would wait for ever
+            coins: v => (late(v) && !magicSmithingDone(v) && owned(v, 'Nature rune') > 0 ? shopping(v) : 0),
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
-            wants: ['no-natures'],
+            deadEnds: ['no-natures'],
             maxTicks: 15_000,
+        },
+        {
+            name: 'smithing-furnace',
+            plan: 'furnace-platebodies',
+            coins: v => (late(v) && v.level('Smithing') < 99 ? hammerCoins(v) : 0),
+            // Magic is 99 by the loop's teleports: were it not, this must not pass for the end of the route
+            until: magicSmithingDone,
+            maxTicks: 45_000, // 28 a bar, and 911 bars with no Nature rune bought all route
         },
         {
             name: 'mining-99',

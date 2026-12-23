@@ -3343,6 +3343,11 @@
                 "type": "number",
                 "enum": [1, 5, 10]
             },
+            "feed": {
+                "default": "menu",
+                "type": "string",
+                "enum": ["menu", "ore"]
+            },
             "onDone": {
                 "default": "keep",
                 "type": "string",

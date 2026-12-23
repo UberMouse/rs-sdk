@@ -93,6 +93,7 @@ const UNSEEN = [
     'rc-coins',
     'guild-natures',
     'magic-smithing-rest',
+    'smithing-furnace',
     'mining-99',
 ];
 
