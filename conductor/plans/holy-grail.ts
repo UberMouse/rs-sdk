@@ -57,6 +57,7 @@ import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
+import { EXCALIBUR, SWORDFISH } from '@conductor/plans/lib/named';
 
 const ID = 'grail';
 
@@ -65,7 +66,7 @@ const whistles = inv('Magic whistle');
 const bell = inv('Grail bell');
 const grail = inv('Holy grail');
 const coins = inv('Coins');
-const excTotal = tally(v => v.inv('Excalibur') + v.state.equipment.filter(i => /^excalibur$/i.test(i.name)).length);
+const excTotal = tally(v => v.inv(EXCALIBUR) + v.state.equipment.filter(i => /^excalibur$/i.test(i.name)).length);
 const excWorn = worn(/^excalibur$/i);
 
 // The phases that can move the quest's stage: the journal is read again after each.
@@ -178,7 +179,7 @@ const beaten = all(
 );
 
 const TITAN = {
-    weapon: 'Excalibur',
+    weapon: EXCALIBUR,
     food: fishHealing(12),
     // he is level 120, the Iron Man about 76 here
     maxLevelGap: 60,
@@ -233,7 +234,7 @@ export default questSteps(ID, {
     },
     // What the `gear` bank run withdraws before the Titan. No armour: Protect from Melee stops all his hits, and the
     // Iron Man's Defence is 1.
-    bankNeeds: [{ item: 'Excalibur' }],
+    bankNeeds: [{ item: EXCALIBUR }],
     // Begun, a death may have taken the sword: `lady` gives it back.
     needsUnless: begun(ID),
     fails: { max: 4 },
@@ -377,7 +378,7 @@ export default questSteps(ID, {
             'titan-food',
             { x: 2726, z: 3492, radius: 5 },
             // not `upTo`: a short bank fails naming the shortage instead of being chosen again
-            { take: [{ item: 'Swordfish', count: TITAN_FOOD }] },
+            { take: [{ item: SWORDFISH, count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
             { max: 3 },
         ),
@@ -417,14 +418,14 @@ export default questSteps(ID, {
         }),
 
         // --- gear from the Seers bank, then wear it ---
-        wear('wear', ['Excalibur'], ['Excalibur', stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')], {
+        wear('wear', [EXCALIBUR], [EXCALIBUR, stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')], {
             max: 3,
         }),
         bank(
             'gear',
             { x: 2726, z: 3492, radius: 5 },
             // up to: the sword a death took is not in the bank (`lady`)
-            { take: [upTo('Excalibur', 1), { fill: PLAIN_FOOD, count: 10 }] },
+            { take: [upTo(EXCALIBUR, 1), { fill: PLAIN_FOOD, count: 10 }] },
             [napkin.some, excTotal.none, mainland],
             { max: 3 },
         ),

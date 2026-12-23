@@ -12,14 +12,13 @@ import bank from '@conductor/tasks/bank';
 import { walk } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
 import ghasts, { herbsFillPack, noRoomForRefill } from '@conductor/tasks/ghasts';
+import { MAGIC_SHORTBOW } from '@conductor/plans/lib/named';
 
 /** Ghasts rot food only while the pouch is empty, during a refill; the food is for their weak hits over an hour. */
 const FOOD = foodOf(10);
 export const FOOD_HELD = 6;
 const BANK = { x: 3512, z: 3480 };
 
-/** Wielded from Ranged 50 on, so asked for by name at the start, when no bow of that tier is usable yet. */
-export const MAGIC_BOW = 'Magic shortbow';
 /** Taken a visit beyond those worn, the best first: three in ten shots are lost, and each kind is a slot less for Herbs. */
 export const ARROWS_HELD = 200;
 /** What a Magic shortbow shoots that is worth starting with. */
@@ -97,11 +96,12 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         bankNeeds: [
             { item: FOOD, count: FOOD_HELD },
             ...(name === RANGED_ONLY ? [] : [{ item: MELEE, count: 1, label: 'a melee weapon of Attack 60' }]),
-            { item: MAGIC_BOW, count: 1 },
+            // by name: below Ranged 50 no bow of its tier is usable yet
+            { item: MAGIC_SHORTBOW, count: 1 },
             { item: ARROWS, count: 600, label: 'arrows (Iron or better)' },
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
-        needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_BOW) > 0 && v.held(ARROWS) > 0),
+        needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_SHORTBOW) > 0 && v.held(ARROWS) > 0),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             walk('to-barrier', BARRIER.at, west, undefined, { met: DUNGEON_MET, tolerance: 2 }),

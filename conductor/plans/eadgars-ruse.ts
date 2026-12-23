@@ -52,6 +52,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pick from '@conductor/tasks/pick';
+import { PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const ID = 'eadgar';
 const FOOD = fishHealing(10);
@@ -84,7 +85,7 @@ const stageOf = tally(v => {
 const past = stageOf.ge;
 
 // --- items: each `got` holds for what was made of it too ---
-const chunks = inv('Pineapple chunks');
+const chunks = inv(PINEAPPLE_CHUNKS);
 const alco = inv('Alco-chunks');
 const ranarr = inv('Ranarr weed');
 const grain = inv('Grain');
@@ -153,7 +154,7 @@ const ERRAND_ITEMS = [
     'Grain',
     'Raw chicken',
     'Alco-chunks',
-    'Pineapple chunks',
+    PINEAPPLE_CHUNKS,
     'Vodka',
     'Pineapple',
 ];
@@ -285,7 +286,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         talk('pete', PETE, ran('pete').none, { ch: ['When did you add it'], retry: 3 }),
         talk('pete-b', PETE, ran('pete').some, { ch: ['What do you feed them'], retry: 3 }),
     ),
-    beat('alco', any(gotParrot, alco.some), undefined, mix('alco', 'Pineapple chunks', 'Vodka', 'Alco-chunks')),
+    beat('alco', any(gotParrot, alco.some), undefined, mix('alco', PINEAPPLE_CHUNKS, 'Vodka', 'Alco-chunks')),
     beat(
         'catch',
         gotParrot,

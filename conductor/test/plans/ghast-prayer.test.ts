@@ -5,7 +5,8 @@ import { shortBankNeeds } from '../../lib/plan/kit';
 import { against, STRONG } from '../../plans/lib/weapon';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
-import plan, { FOOD_HELD, MAGIC_BOW } from '../../plans/ghast-prayer';
+import plan, { FOOD_HELD } from '../../plans/ghast-prayer';
+import { MAGIC_SHORTBOW as MAGIC_BOW } from '../../plans/lib/named';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
 

@@ -21,6 +21,7 @@ import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
+import { IRON_PLATEBODY } from '@conductor/plans/lib/named';
 
 /** The fastest swing, a Rune pickaxe's: with one the loop was measured, and the route's own leg buys it again after a death. */
 const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 2 } } };
@@ -29,7 +30,7 @@ const STAFF = 'Staff of fire';
 const NATURE = 'Nature rune';
 const ORE = 'Iron ore';
 const BAR = 'Iron bar';
-const PLATE = 'Iron platebody';
+const PLATE = IRON_PLATEBODY;
 const PLATE_ID = 1115;
 
 /** West rocks (2628,3140), (2628,3141), (2627,3142); east (2634,3136), (2638,3138); four more to the north-west. */

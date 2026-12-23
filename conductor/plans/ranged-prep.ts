@@ -7,18 +7,18 @@ import combat from '@conductor/tasks/combat';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import type { PlanView } from '@conductor/lib/plan';
+import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 
 const chickens = { x: 3231, z: 3295, radius: 8 };
 const food: string[] = [...FOODS];
 const MIN_ARROWS = 30;
-export const STARTER_BOW = 'Shortbow';
 /** Iron arrows for the chickens (65 of 150 lost) and what the ghasts want of them below Ranged 50 (plans/ghast-arrows.ts). */
 export const STARTER_ARROWS = 250;
 
-const arrows = (v: PlanView): number => v.held('Iron arrow');
-const hasBow = (v: PlanView): boolean => v.held('Shortbow') > 0;
+const arrows = (v: PlanView): number => v.held(IRON_ARROW);
+const hasBow = (v: PlanView): boolean => v.held(STARTER_BOW) > 0;
 const starterBanked = (v: PlanView): boolean =>
-    (v.bank(STARTER_BOW) ?? 0) > 0 && (v.bank('Iron arrow') ?? 0) >= MIN_ARROWS && v.runs('fetch') === 0;
+    (v.bank(STARTER_BOW) ?? 0) > 0 && (v.bank(IRON_ARROW) ?? 0) >= MIN_ARROWS && v.runs('fetch') === 0;
 
 export default definePlan({
     name: 'ranged-prep',
@@ -34,11 +34,11 @@ export default definePlan({
             {
                 target: 'Chicken',
                 skill: 'Ranged',
-                weapon: 'Shortbow',
-                ammo: 'Iron arrow',
+                weapon: STARTER_BOW,
+                ammo: IRON_ARROW,
                 area: chickens,
                 food,
-                loot: ['Iron arrow'],
+                loot: [IRON_ARROW],
             },
             {
                 name: 'ranged',
@@ -51,7 +51,7 @@ export default definePlan({
             undefined,
             {
                 keep: ['Dusty key', 'Coins', ...FOODS],
-                take: [upTo(STARTER_BOW, 1), upTo('Iron arrow', STARTER_ARROWS)],
+                take: [upTo(STARTER_BOW, 1), upTo(IRON_ARROW, STARTER_ARROWS)],
             },
             v => v.level('Ranged') < 40 && !hasBow(v) && starterBanked(v),
         ),
@@ -60,7 +60,7 @@ export default definePlan({
             {
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
-                buy: [{ item: 'Iron arrow', count: 150, minCount: 30, maxUnitPrice: 40 }],
+                buy: [{ item: IRON_ARROW, count: 150, minCount: 30, maxUnitPrice: 40 }],
             },
             {
                 name: 'more-arrows',
@@ -73,13 +73,13 @@ export default definePlan({
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
                 buy: [
-                    { item: 'Shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Iron arrow', count: 150, minCount: 30, maxUnitPrice: 40 },
+                    { item: STARTER_BOW, count: 1, maxUnitPrice: 150 },
+                    { item: IRON_ARROW, count: 150, minCount: 30, maxUnitPrice: 40 },
                 ],
             },
             {
                 name: 'starter',
-                obtains: ['Shortbow', 'Iron arrow'],
+                obtains: [STARTER_BOW, IRON_ARROW],
                 when: v =>
                     v.level('Ranged') < 40 && !hasBow(v) && !starterBanked(v) && v.inv('Coins') >= 3100 && v.free >= 3,
             },
@@ -88,7 +88,7 @@ export default definePlan({
             bank,
             {
                 area: { x: 3254, z: 3420, radius: 3 },
-                depositAllExcept: ['Dusty key', 'Coins', ...FOODS, 'Shortbow', 'Iron arrow'],
+                depositAllExcept: ['Dusty key', 'Coins', ...FOODS, STARTER_BOW, IRON_ARROW],
             },
             {
                 name: 'tidy',

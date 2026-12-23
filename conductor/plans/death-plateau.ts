@@ -11,7 +11,7 @@
 // Restart-safe: progress is read from held items, position, the dialog and message history and the quest journal; run
 // counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -50,6 +50,7 @@ import mining from '@conductor/tasks/mining';
 import smithing from '@conductor/tasks/smithing';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
+import { BREAD, CLIMBING_BOOTS, TROUT } from '@conductor/plans/lib/named';
 
 const ID = 'death';
 const on = started(ID);
@@ -94,7 +95,7 @@ const unlocked = any(said(/equipment room door has unlocked/i), says(/unlocked t
 const sabaDone = any(
     said(/Where does this Sherpa live|it can't be far as he used/i),
     says(/there is a sherpa living|found the sherpa's house/),
-    'Climbing boots',
+    CLIMBING_BOOTS,
     'Spiked boots',
     'Certificate',
     'Secret way map',
@@ -118,17 +119,17 @@ const scouted = any(
 const askTenzing = all(
     on,
     sabaDone,
-    noItem('Climbing boots', 'Spiked boots', 'Certificate', 'Secret way map'),
+    noItem(CLIMBING_BOOTS, 'Spiked boots', 'Certificate', 'Secret way map'),
     not(smithyDeal),
     not(bootsGiven),
 );
 /** Tenzing has the three; he gives the map in the same talk, and again when that was cut short or a death took it. */
 const paid = any(said(/You give Tenzing the loaves/i), says(/gave Tenzing the ten loaves/));
-const payTenzing = all(on, any(all('Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10)), paid), '!Secret way map');
+const payTenzing = all(on, any(all('Spiked boots', inv(BREAD).ge(10), inv(TROUT).ge(10)), paid), '!Secret way map');
 /** What Tenzing wants is still to be brought. */
 const unpaid = all('!Secret way map', not(paid), not(scouted));
 /** He gives another pair, but only once Dunstan has the certificate. */
-const lostBoots = all(on, certGiven, unpaid, noItem('Climbing boots', 'Spiked boots'));
+const lostBoots = all(on, certGiven, unpaid, noItem(CLIMBING_BOOTS, 'Spiked boots'));
 
 const MISSILES = 'Protect from Missiles';
 const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
@@ -145,19 +146,19 @@ const supplied = any(
     all(on, ran('refit').some, unpaid, any('Combination', unlocked)),
 );
 const needIron = all(supplied, '!Iron bar', '!Spiked boots');
-const needTrout = all(supplied, inv('Trout').lt(10));
-const needRawTrout = all(needTrout, total(inv('Trout'), inv('Raw trout')).lt(10));
+const needTrout = all(supplied, inv(TROUT).lt(10));
+const needRawTrout = all(needTrout, total(inv(TROUT), inv('Raw trout')).lt(10));
 const LEFTOVERS = /^(Raw salmon|Salmon|Iron ore|Feather|Fly fishing rod)$|pickaxe$/i;
 const KEPT = [
     'Coins',
-    'Trout',
+    TROUT,
     'Iron bar',
-    'Bread',
+    BREAD,
     'Law rune',
     'Air rune',
     'Water rune',
     'Combination',
-    'Climbing boots',
+    CLIMBING_BOOTS,
     'Spiked boots',
     'Certificate',
 ];
@@ -234,15 +235,15 @@ export default questSteps(ID, {
             { x: 2946, z: 3369, radius: 5 },
             [
                 ['Coins', 5000],
-                ['Bread', 10],
-                ['Trout', 10],
+                [BREAD, 10],
+                [TROUT, 10],
                 ['Iron bar', 1],
             ],
             [
                 on,
                 unpaid,
                 any(
-                    inv('Trout').lt(10),
+                    inv(TROUT).lt(10),
                     all('!Iron bar', '!Spiked boots'),
                     all(not(toCombination), not(iouGiven), coins.lt(1000)),
                 ),
@@ -262,21 +263,13 @@ export default questSteps(ID, {
                     { item: '^Water rune$', count: 1, optional: true },
                     { item: PICKAXE, count: 1, optional: true },
                 ],
-                withdraw: [topUp('Trout', 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
+                withdraw: [topUp(TROUT, 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
             },
             // again only once nothing is left to buy or make: a shop trip must not send the bot back after each coin
-            [notStarted, any(ran('supplies').none, all(coins.lt(5000), 'Iron bar', inv('Trout').ge(10)))],
+            [notStarted, any(ran('supplies').none, all(coins.lt(5000), 'Iron bar', inv(TROUT).ge(10)))],
             // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
             {
-                optionalItems: [
-                    'Law rune',
-                    'Air rune',
-                    'Water rune',
-                    'Trout',
-                    'Iron bar',
-                    'Fly fishing rod',
-                    'Feather',
-                ],
+                optionalItems: ['Law rune', 'Air rune', 'Water rune', TROUT, 'Iron bar', 'Fly fishing rod', 'Feather'],
             },
         ),
         // No leg of the route guarantees Dunstan's Iron bar: one not banked is mined at Rimmington and smelted at
@@ -285,7 +278,7 @@ export default questSteps(ID, {
             'pickaxe',
             'Bob',
             { x: 3232, z: 3203, level: 0 },
-            [{ item: 'Bronze pickaxe', count: 1 }],
+            [{ item: exact('Bronze pickaxe', 'the cheapest Bob sells, for three ores'), count: 1 }],
             [needIron, inv('Iron ore').none, v => v.held(PICKAXE) === 0],
         ),
         task('mine-iron', mining, { rock: 'iron', onFull: 'stop', area: IRON_MINE }, [needIron, inv('Iron ore').none], {
@@ -306,7 +299,7 @@ export default questSteps(ID, {
             [needRawTrout, any(inv('Fly fishing rod').none, inv('Feather').none)],
         ),
         task('lure-trout', fishing, { method: 'lure', onFull: 'stop', area: TROUT_RIVER }, needRawTrout, {
-            until: total(inv('Trout'), inv('Raw trout')).ge(10),
+            until: total(inv(TROUT), inv('Raw trout')).ge(10),
         }),
         task('cook-trout', cooking, { food: 'Raw trout', area: COOKING_POT, dropBurnt: true }, [
             needTrout,
@@ -316,16 +309,16 @@ export default questSteps(ID, {
         task('clear-made', bank, { depositAllExcept: KEPT }, [
             supplied,
             any('Iron bar', 'Spiked boots'),
-            inv('Trout').ge(10),
+            inv(TROUT).ge(10),
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
         // The bread an earlier leg banked, when it is all there: from the bank stood in, before the walk north.
         task(
             'banked-bread',
             bank,
-            { withdraw: [{ item: 'Bread', count: 10 }] },
-            [notStarted, '!Bread', (v: PlanView) => (v.bank('Bread') ?? 0) >= 10],
-            { optionalItems: ['Bread'] },
+            { withdraw: [{ item: BREAD, count: 10 }] },
+            [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) >= 10],
+            { optionalItems: [BREAD] },
         ),
         // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
         go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
@@ -337,8 +330,8 @@ export default questSteps(ID, {
             'buy-bread',
             'Baker',
             { x: 2656, z: 3314, level: 0 },
-            [{ item: 'Bread', count: 10 }],
-            [on, any('Combination', unlocked), inv('Bread').lt(10), unpaid, coins.ge(120)],
+            [{ item: BREAD, count: 10 }],
+            [on, any('Combination', unlocked), inv(BREAD).lt(10), unpaid, coins.ge(120)],
         ),
         // From Lumbridge, after a death: the steps below walk from Burthorpe.
         go('back-to-burthorpe', { x: 2897, z: 3530, level: 0 }, [on, floor(0), not(cave), posX.ge(3000)], { tol: 5 }),
@@ -404,17 +397,17 @@ export default questSteps(ID, {
         op('hut-door', 'Door', 'Open', [2824, 3555, 1], [any(askTenzing, payTenzing, lostBoots), not(hut), not(cave)], {
             on: [2822, 3555],
         }),
-        talk('dunstan-spikes', DUNSTAN, [on, any('Certificate', all(certGiven, 'Climbing boots'))]),
+        talk('dunstan-spikes', DUNSTAN, [on, any('Certificate', all(certGiven, CLIMBING_BOOTS))]),
         talk('denulth-cert', DENULTH, [
             on,
             smithyDeal,
             not(certGiven),
             '!Certificate',
-            any('Climbing boots', bootsGiven),
+            any(CLIMBING_BOOTS, bootsGiven),
             '!Spiked boots',
             unpaid,
         ]),
-        talk('dunstan-deal', DUNSTAN, [on, any('Climbing boots', bootsGiven), not(smithyDeal)]),
+        talk('dunstan-deal', DUNSTAN, [on, any(CLIMBING_BOOTS, bootsGiven), not(smithyDeal)]),
         talk('tenzing-start', TENZING, [askTenzing, hut], { ch: ['get those for you'] }),
         op('cave-out', 'Cave Exit', '^Enter$|^Exit$|^Leave$', [2268, 4752, 2], [cave, sabaDone]),
         talk('saba', who('Saba', [2270, 4758, 2]), [cave, not(sabaDone)], { ch: ['another way up Death Plateau'] }),

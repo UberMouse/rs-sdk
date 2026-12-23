@@ -6,18 +6,20 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
-import { arrowsFor, BOW, toKeep } from '@conductor/lib/intents';
+import { exact, arrowsFor, BOW, toKeep } from '@conductor/lib/intents';
 import { inCombat } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
+import { EXCALIBUR, IRON_ARROW } from '@conductor/plans/lib/named';
 
 const food: string[] = [...FOODS];
 const foodN = (v: PlanView) => packFish(v);
 const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
 const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
 
+const OAK = exact('Oak shortbow', 'the best bow Lowe sells for so little');
 const FOOD_MIN = 8;
 const MIN_ARROWS = 50;
 const arrowsHeld = (v: PlanView) => v.held(arrowsFor(v));
@@ -61,7 +63,7 @@ export default definePlan({
             bank,
             v => ({
                 area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: ['Dusty key', 'Coins', 'Excalibur', 'Dragonfire shield', BOW, arrowsFor(v)],
+                depositAllExcept: ['Dusty key', 'Coins', EXCALIBUR, 'Dragonfire shield', BOW, arrowsFor(v)],
                 withdraw: [
                     // the Slayer block leaves it banked
                     { item: 'Dusty key', count: 1, upTo: true, fillTo: { items: ['Dusty key'], count: 1 } },
@@ -87,13 +89,13 @@ export default definePlan({
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
                 buy: [
-                    { item: 'Oak shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Iron arrow', count: 400, minCount: 100, maxUnitPrice: 40 },
+                    { item: OAK, count: 1, maxUnitPrice: 150 },
+                    { item: IRON_ARROW, count: 400, minCount: 100, maxUnitPrice: 40 },
                 ],
             },
             {
                 name: 'lowes',
-                obtains: ['Oak shortbow', 'Iron arrow'],
+                obtains: [OAK, IRON_ARROW],
                 when: v => !below(v) && !bowHeld(v) && v.runs('restock') > 0 && v.runs('lowes') === 0,
             },
         ),
@@ -103,7 +105,7 @@ export default definePlan({
             {
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
-                buy: [{ item: 'Iron arrow', count: 800, minCount: 200, maxUnitPrice: 40 }],
+                buy: [{ item: IRON_ARROW, count: 800, minCount: 200, maxUnitPrice: 40 }],
             },
             {
                 name: 'lowes-arrows',
@@ -117,7 +119,7 @@ export default definePlan({
                 target: 'Lesser demon',
                 skill: 'Strength',
                 allowMaxed: true,
-                weapon: 'Excalibur',
+                weapon: EXCALIBUR,
                 food,
                 eatBelow: 0.5,
                 area: { x: 2926, z: 9800, radius: 12 },
@@ -125,7 +127,7 @@ export default definePlan({
             },
             {
                 name: 'defend',
-                optionalItems: ['Excalibur'],
+                optionalItems: [EXCALIBUR],
                 when: v => below(v) && inCombat(v) && nearGate(v),
                 until: v => !inCombat(v),
                 onFail: 'continue',

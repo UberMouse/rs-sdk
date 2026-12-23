@@ -2,7 +2,7 @@
 // (a family, restrictions on item properties, an order), so it can stand in a task's params and in a plan's `kit`. Which
 // items it means comes from the game's own item data (lib/item-props.ts), and one pure function (`resolve`) reads it
 // against what the account holds, has banked and may use. No code here knows a family: a new kind of item is one entry
-// in FAMILIES. A plan that wants exactly one item goes on naming it.
+// in FAMILIES. A plan that wants one item and no other says why: `exact(item, reason)`.
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { Slot } from './combat-data';
@@ -140,6 +140,15 @@ export const IntentSchema = z
     }, "gear is asked for by slot: `where: { slot: 'neck' }`") as unknown as z.ZodType<Intent, Intent>;
 /** An item as plans name it: one exact name, a pattern, or an intent. */
 export type ItemSpec = string | RegExp | Intent;
+
+/** An item (or several) of a kind that a plan wants by name, and why no other does. The only way to name one (test/named-tiers.test.ts). */
+export function exact<const T extends string | readonly string[]>(
+    item: T,
+    reason: string,
+): { -readonly [K in keyof T]: T[K] } {
+    if (!reason.trim()) throw new Error(`exact ${String(item)}: say why no other item does`);
+    return item as { -readonly [K in keyof T]: T[K] };
+}
 
 export const AXE: Intent = { best: 'axe' };
 export const PICKAXE: Intent = { best: 'pickaxe' };

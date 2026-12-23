@@ -13,6 +13,7 @@ import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
 import mining from '@conductor/tasks/mining';
 import smithing from '@conductor/tasks/smithing';
+import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 
 const FURN = { x: 2975, z: 3368, radius: 5 };
 const WBANK = place('bank:falador-west-bank').area(4);
@@ -42,7 +43,7 @@ const SEWING_ROOM = 9;
 export default definePlan({
     name: 'ks-prep',
     description: "Knight's Sword prep: Smithing 15 via bronze, 2 iron bars, Redberry pie",
-    until: v => v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2,
+    until: v => v.inv(REDBERRY_PIE) > 0 && v.inv('Iron bar') >= 2,
     // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the food is for
     // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves).
     kit: [{ item: PICKAXE }, { item: 'Coins', count: 100 }, { item: PLAIN_FOOD, count: 8 }],
