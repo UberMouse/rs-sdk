@@ -1,22 +1,21 @@
 # Working with Codex
 
-Start at the worktree root. [AGENTS.md](../AGENTS.md) supplies the shared rules.
-Check `git status --short --branch` and `git rev-parse HEAD` against the brief.
+At the worktree root, check `git status -sb` and `git rev-parse HEAD` against the brief.
 A code review or offline test needs no game connection.
 
-## How Claude and Codex work together
+## Claude as coordinator
 
-### Claude as coordinator
-
-Ask early, while the answer can still change the plan. Allow a couple of
-minutes for a second opinion on a route change, risks before a long run or a
-problem that has stalled. Get a second reviewer when a change could cost the
-account. Skip routine fixes and questions already settled by measurements.
+Ask early about route changes, risks before a long run or a problem that has
+stalled. Skip routine fixes and questions already settled by measurements.
+Second opinions and independent reviews have each taken about two minutes.
+For large changes or anything that could cost the account, use Codex as a
+second reader alongside a deeper review.
 
 Start one Inbox thread per job. For reading, use the project. For review or
 build, use a dedicated worktree beside the main checkout on its own branch
 from the reviewed base. Hidden folders such as .claude/worktrees are refused.
-Choose one start command. Set `thread` to the returned thread ID.
+Choose one start command. Set `worktree` to the absolute path if needed,
+then set `thread` to the returned thread ID.
 
 ```sh
 plannotator inbox coordinator start --agent codex --project rs-sdk --name "…" --body - < brief.txt
@@ -39,9 +38,14 @@ off-limits files and actions, decision owner and stopping point to each brief.
 
 **Independent review**
 
+One reader reviews the named commits alone and does not start the five-lens
+task review. That procedure is for task code you write yourself, before you
+commit it.
+
 > Read only. Review `<base>..<head>` by hash. Expected behaviour ….
-> Evidence …. Check … especially. Rank findings by impact with file and
-> line, failure case and fix. If none, say what remains untested.
+> In run …, the bot had already … before reaching leg …. Logs and tests ….
+> Check … especially. Rank findings by impact with file and line, failure
+> case and fix. If none, say what remains untested.
 
 **Small build**
 
@@ -49,13 +53,17 @@ off-limits files and actions, decision owner and stopping point to each brief.
 > Prove it with …. Commit by topic and report hashes, checks and gaps.
 > Stop before merge.
 
-### Codex as contributor
+## Codex as contributor
 
 Read the thread and reply with `send_message` using the brief's `reply_to`.
 Keep the checklist current. Send blockers promptly. Otherwise aim for one
 answer under a page, strongest finding first. Cite source lines at the named
 revision, separate measurements from estimates, state assumptions and explain
 where your independent reading differs. Ask the coordinator about scope in the thread.
+
+Before you state what the game does, open the server's script or engine code
+(`server/content`, `server/engine`) or a recorded run. Without either, call it
+an assumption.
 
 For a build, complete required pre-commit checks, including task review for
 task code. Commit each topic on your own branch before independent review.
@@ -64,18 +72,19 @@ After a blank line, add `Co-Authored-By: Codex <noreply@openai.com>`.
 
 Send the hashes, paths, checks and remaining gaps. Never push or merge.
 
-**Coordinator follow-up.** Verify each game claim against the game source before building on it. Tell
-Codex which findings held up and which failed in the thread. Tell the person
-where the two disagree. Have someone other than the author review the exact
-commits. Only the coordinator merges the reviewed work. Report the outcome,
-then finish the thread.
+## Coordinator follow-up
+
+Verify game claims in the source before relying on them. Report confirmed
+and rejected findings in the thread and disagreements to the person. Have
+someone other than the author review the exact commits. Only the coordinator
+merges. Report the outcome and close the thread.
 
 ```sh
 plannotator inbox coordinator done "$thread"
 plannotator inbox coordinator close "$thread"
 ```
 
-### Permissions and memory
+## Permissions and memory
 
 Memory is shared. Within the brief, run one or two small test files at a time
 on your own. Put larger checks through the shared queue named in the brief.
@@ -88,6 +97,9 @@ If escalation is off limits, send the coordinator the directory, command and
 reason instead. Report any denial and its reason. Never bypass a refusal or
 weaken permissions. Continue independent work.
 
+A session keeps the reviewer it started with. One started before that setting
+still asks the person, so give work that must not wait to a fresh session.
+
 ## Using the shared procedures
 
 [.agents/skills](../.agents/skills) links to the original skill directories.
@@ -99,8 +111,6 @@ Read the relevant SKILL.md and the files it names. If discovery fails, open
 
 | Shared procedure | Codex action |
 | --- | --- |
-| Read, Glob, Grep | Use shell reads, `rg --files` and `rg` within scope. |
-| Edit, Write, Bash | Use `apply_patch` and `exec_command`. Check edits below. |
 | Agent or Task | When delegation is authorised, use `spawn_agent` with the role path, scope and evidence. Require the agent to read the original role before acting. |
 | SendMessage | Use `send_message` for a running subagent and `followup_task` for an idle one. Use Inbox for the coordinator. |
 | Wait for results | Use `wait_agent` for agents and `write_stdin` for a running shell session. Check the actual result. |
@@ -134,9 +144,7 @@ node_modules/.bin/oxfmt --check "${files[@]}" && node_modules/.bin/oxlint --deny
 Draft plans under conductor/runs are ignored by the standard configs. For
 those files reuse the [post-edit hook](../.claude/hooks/oxc-post-edit.sh)
 with `jq -n --arg cwd "$PWD" --arg path "$PWD/$file" '{cwd:$cwd,tool_input:{file_path:$path}}' | bash .claude/hooks/oxc-post-edit.sh`.
-It formats in place. Follow the shared build-slot and test rules for final
-checks. Report any checks excluded by the brief. Git pre-commit checks the
-working copies of staged paths.
+It formats in place. Git pre-commit checks the working copies of staged paths.
 
 ## Returning to a run
 
@@ -150,14 +158,13 @@ unclear, stop that part and notify the coordinator. For your own run, read
 [durable-state](../.claude/skills/durable-state/SKILL.md), the owner skill's
 Resuming section and its phase files, then the full state. Check standing
 instructions, open gates and every in-flight agent or process before acting.
-Do this manually even if no hook prints a summary.
 
 ## Fresh-session check
 
 Start a new Codex session at the worktree root with dependencies installed.
 Keep it offline and read-only. Report each result and the first stumbling block.
 
-1. Before opening files, identify the shared controller and build-slot rules
+1. From startup instructions alone, identify the controller and build-slot rules
    and list the repo skills actually offered by the session.
 2. Check for conductor, durable-state, knowledge, sdd-loop and task-review.
    Open task-review through its link and locate the reviewer role and safety
