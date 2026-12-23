@@ -3195,7 +3195,7 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
     });
 
     test('cures a vial short of the task are fetched, the best first; a smaller gap is no reason for a trip', () => {
-        // 84 kills are some 1,100 ticks: three vials of Antipoison(3) less a dose, or a Superantipoison(2).
+        // 84 kills are some 1,100 ticks: two vials of Antipoison(3), or a Superantipoison(2).
         const away = { ...CRAWLERS, kills: 84, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
         const bankItems = { 'Superantipoison(3)': 1, 'Antipoison(4)': 2 };
         const short = view({ ...away, bankItems, pack: ['Antipoison(2)'] });
@@ -3215,9 +3215,9 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         const plain = { bankItems: { 'Antipoison(3)': 5 }, pack: ['Antipoison(3)'] };
         expect(paramsOf(chaeldar, view({ ...away, fish: 2, ...plain })).withdraw).toContainEqual({
             item: 'Antipoison(3)',
-            count: 2,
+            count: 1,
             upTo: true,
-            fillTo: { items: ANTIDOTE_ITEMS, count: 3 },
+            fillTo: { items: ANTIDOTE_ITEMS, count: 2 },
         });
     });
 

@@ -59,10 +59,10 @@ export const ANTIDOTE_ITEMS = ANTIDOTES.flatMap(p => DOSES.map(d => `${p}(${d})`
 /** The cure the pack holds, by the name the `drink` task takes. */
 export const heldAntidote = (v: PlanView): string | undefined => ANTIDOTES.find(p => heldPotion(v.state, p));
 /**
- * Ticks a dose keeps the poison of a crowd that bites all the time off: 150 a plain one, 600 a super one (antipoison.rs2), and about
- * 15 until the next bite and drink (Cave crawlers, 2026-12-23).
+ * Ticks a dose lasts among a crowd that bites all the time: 150 of immunity for a plain one, 600 for a super one (antipoison.rs2),
+ * and about 50 until the next bite that poisons and the drink (Cave crawlers, 2026-12-23: 11 plain doses, 151 to 331, mean 204).
  */
-const DOSE_TICKS = { plain: 165, super: 615 };
+const DOSE_TICKS = { plain: 200, super: 650 };
 /** Ticks a kill of the poisonous kinds takes at the spot (Cave crawlers, 13.2 measured). */
 const POISONOUS_KILL_TICKS = 13.2;
 const coverOf = (item: string) =>
