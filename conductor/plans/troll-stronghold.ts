@@ -4,7 +4,7 @@
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
-import { attackers, isAttacked } from '@conductor/lib/interrupts';
+import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -37,6 +37,7 @@ import {
     wieldBest,
     who,
 } from '@conductor/plans/lib/quest-steps';
+import { fightsBot } from '@conductor/plans/lib/view';
 import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
@@ -101,18 +102,14 @@ const stronghold = any(dungeon, inBox(2830, 2870, 3650, 3700, 0));
 const GENERAL_HP_FLOOR = 72;
 
 // --- fights ---
-// A troll that is on the bot: facing a player and close, or at arm's length while the bot's own flag is up (the flag
-// lingers after a kill, so alone it does not count).
+// A troll that is on the bot: in a fight that is not another player's, or at arm's length while the bot's own flag is
+// up (the flag lingers after a kill, so alone it does not count).
 const trollOnMe = (v: PlanView) =>
-    attackers(v.state).some(n => TROLL.test(n.name)) ||
-    v.state.nearbyNpcs.some(
-        n => TROLL.test(n.name) && ((n.inCombat && n.distance <= 8) || (inCombat(v) && n.distance <= 2)),
-    );
+    fightsBot(v, TROLL) || (inCombat(v) && v.state.nearbyNpcs.some(n => TROLL.test(n.name) && n.distance <= 2));
 // Waits (the journal, the eating) are held off by an attacker or a fresh hit, never by the bare combat flag: it stays up
 // well after a fight, and nothing else may be left to run.
 const underAttack: Cond = v => isAttacked(v.state);
-const generalOnMe: Cond = v =>
-    v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
+const generalOnMe: Cond = v => fightsBot(v, /^Troll General$/);
 const FIGHT = {
     skill: 'Strength',
     allowMaxed: true,
@@ -179,7 +176,9 @@ const pickpocket = (guard: string, x: number, z: number) =>
         expect: 'find a key',
         at: { x, z, tolerance: 2 },
     }) as const;
-const cellDoor = (z: number) => ({ on: [2832, z] as const });
+// Another player's unlock keeps the door from anybody for 15 ticks ("already unlocked"), and a guard one of them woke has
+// no Pickpocket until he dozes off, or is back 100 ticks after his death: `lone`.
+const cellDoor = (z: number) => ({ on: [2832, z] as const, lone: true as const });
 
 export default questSteps(ID, {
     name: 'troll-stronghold',
@@ -278,6 +277,7 @@ export default questSteps(ID, {
             // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
             until: dadBeaten,
             skip: 2,
+            lone: true,
         }),
 
         // --- Godric is free: home to his father ---
@@ -298,6 +298,7 @@ export default questSteps(ID, {
         ),
         task('berry-key', interact, pickpocket('Berry', 2833, 10081), [prison, '!Cell key 2', not(freedEadgar), on], {
             skip: 4,
+            lone: true,
         }),
         op(
             'cell-godric',
@@ -307,12 +308,13 @@ export default questSteps(ID, {
             [prison, any('Cell key 1', lastDone('guard-key')), not(freedGodric)],
             cellDoor(10078),
         ),
-        task('guard-key', interact, pickpocket('Twig', 2834, 10080), [
-            prison,
-            '!Cell key 1',
-            not(lastDone('guard-key')),
-            not(freedGodric),
-        ]),
+        task(
+            'guard-key',
+            interact,
+            pickpocket('Twig', 2834, 10080),
+            [prison, '!Cell key 1', not(lastDone('guard-key')), not(freedGodric)],
+            { lone: true },
+        ),
         op('stairs-prison', 'Stone Staircase', 'Climb-down', undefined, inBox(2848, Infinity, 10100, 10112, 1), {
             on: [2852, 10107],
         }),

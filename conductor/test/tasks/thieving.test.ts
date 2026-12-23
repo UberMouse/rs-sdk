@@ -41,7 +41,7 @@ const say = (s: BotWorldState, at: number, t: string) =>
         ? [...s.gameMessages, { ...text(t), tick: at }]
         : s.gameMessages;
 
-type Outcome = 'success' | 'caught' | 'ignored' | 'combat';
+type Outcome = 'success' | 'caught' | 'ignored' | 'combat' | 'dead';
 
 /**
  * The server's side of a pickpocket: each interactNpc is answered by the next of `outcomes` (the last
@@ -62,6 +62,11 @@ function thief(outcomes: Outcome[], inner: (a: BotAction, s: BotWorldState) => E
         if (outcome === 'ignored') return undefined;
         if (outcome === 'combat')
             return st => ({ ...st, gameMessages: say(st, from + 1, "You can't pickpocket during combat.") });
+        if (outcome === 'dead')
+            return st => {
+                const s = { ...st, gameMessages: say(st, from + 1, "You attempt to pick the man's pocket.") };
+                return { ...s, gameMessages: say(s, from + 1, "Too late, they're dead.") };
+            };
         if (outcome === 'caught') stunnedUntil = from + 3 + STUN_TICKS;
         else total += 8;
         const mine = total;
@@ -82,6 +87,26 @@ function thief(outcomes: Outcome[], inner: (a: BotAction, s: BotWorldState) => E
     };
     return { react, sendTicks };
 }
+
+/** Caught once, then paid; the stun's hit is laid to no NPC. */
+const caughtIn = (w: World, food: number) => {
+    const t = thief(['caught', 'success']);
+    return simulate(thieving, {
+        params: { ...PARAMS, food: ['Shrimps'], eatBelow: 0.35 },
+        timeline: (food ? w.inv('Shrimps', food) : w).series(1),
+        react: (a, s) => {
+            const used = t.react(a, s);
+            if (a.type !== 'interactNpc' || !used) return used;
+            const from = s.tick;
+            return st => {
+                const n = used(st);
+                const combat = { ...n.player!.combat, inCombat: true, lastDamageTick: from + 3 };
+                return n.tick < from + 3 ? { ...n } : { ...n, player: { ...n.player!, combat } };
+            };
+        },
+        stops: xp(8),
+    });
+};
 
 describe('thieving: pickpocketing', () => {
     // the public server, 2026-12-23: in 41 of 257 looks every knight in view was fighting another thief, and the bot stood
@@ -153,6 +178,53 @@ describe('thieving: pickpocketing', () => {
         expect(t.sendTicks[1]! - t.sendTicks[0]!).toBeGreaterThanOrEqual(3 + STUN_TICKS);
         expect(r.steps).toEqual(['pickpocket', 'stunned', 'pickpocket']);
         expect(logged(r)).toEqual([]);
+    });
+
+    test('marks somebody else kills first do not end the run', async () => {
+        const t = thief([...Array<Outcome>(8).fill('dead'), 'success']);
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: castle.series(1),
+            react: t.react,
+            stops: xp(8),
+        });
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(t.sendTicks).toHaveLength(9);
+        expect(logged(r)[0]).toBe('pickpocket Man failed: Man died before the attempt');
+    });
+
+    describe('caught at 37 of 60 Hitpoints beside three men who fight another player', () => {
+        const DIRS = [
+            { x: 0, z: 1 },
+            { x: 0, z: -1 },
+            { x: -1, z: 0 },
+        ];
+        const crowd = DIRS.reduce(
+            (w, d, i) =>
+                w.npc('Man', SPOT.x + d.x, SPOT.z + d.z, {
+                    index: 20 + i,
+                    options: ['Talk-to', 'Attack', 'Pickpocket'],
+                    attacking: true,
+                }),
+            castle.player({ hp: 37, maxHp: 60 }),
+        );
+        const beside = crowd.otherPlayer('Rival', 1, { x: SPOT.x + 2, z: SPOT.z });
+
+        test('it goes on, with nothing to eat', async () => {
+            const r = await caughtIn(beside, 0);
+            expect(r.result.reason).toStartWith('reached +8 Thieving xp');
+        });
+
+        test('and eats nothing it has', async () => {
+            const r = await caughtIn(beside, 3);
+            expect(r.result.reason).toStartWith('reached +8 Thieving xp');
+            expect(r.sends).toEqual([PICK, PICK]);
+        });
+
+        test('with no other player in view they may be on the bot: it stops', async () => {
+            const r = await caughtIn(crowd, 0);
+            expect(r.result.code).toBe('low-hp');
+        });
     });
 
     test('a guard abort mid-stun (low HP, eat) resumes the stun wait, not an early send', async () => {

@@ -8,6 +8,7 @@ import { buy } from '@conductor/plans/lib/phases';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import bank from '@conductor/tasks/bank';
 import { BREAD, EXCALIBUR } from '@conductor/plans/lib/named';
+import { breadToHold } from '@conductor/plans/lib/stall-bread';
 
 const bread = (v: { inv(i: string): number }) => v.inv(BREAD);
 export default definePlan({
@@ -49,14 +50,7 @@ export default definePlan({
             },
             { name: 'bank-prep', when: v => v.runs('bank-prep') === 0, optionalItems: TELEPORT_KIT },
         ),
-        buy(
-            'buy-bread',
-            'Baker',
-            { x: 2656, z: 3314 },
-            [{ item: BREAD, count: 1 }],
-            v => bread(v) === 0 && v.runs('bank-prep') > 0,
-            { obtains: [BREAD] },
-        ),
+        ...breadToHold(1, v => v.runs('bank-prep') > 0),
         buy(
             'buy-tinderbox-bucket',
             'Shop keeper',

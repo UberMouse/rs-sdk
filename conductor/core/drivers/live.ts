@@ -82,6 +82,8 @@ export class LiveDriver implements Driver {
         private readonly recorder?: Recorder,
         /** Driver.noteBank: the process keeps the bank for the next one (lib/bank-record.ts). */
         readonly noteBank?: (note: BankNote) => void,
+        /** Driver.robbed: the thefts the process keeps (lib/theft-memory.ts). */
+        readonly robbed?: (owner: string) => boolean,
     ) {
         this.pin = pinOf(sdk);
         const raw = sdk.getState();

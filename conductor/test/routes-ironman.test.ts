@@ -842,6 +842,13 @@ describe('a restart with what the bot wears: it is not fetched again', async () 
         );
     });
 
+    test('a Steel scimitar worn counts as the Mithril one does', () => {
+        const fished = bare.skill('Fishing', 90, xpForLevel(90)).skill('Cooking', 70, xpForLevel(70));
+        const at = fished.player({ at: { x: 3200, z: 3400 } });
+        expect(pending(at.equipment({ name: 'Steel scimitar', id: 1325 }), 'fly-85', 'harpoon-99')).toBe('harpoon-99');
+        expect(pending(at, 'fly-85', 'harpoon-99')).toBe('fly-85');
+    });
+
     test('a staff lost when nothing needs it any more', () => {
         const done = bare
             .skill('Fletching', 99, xpForLevel(99))

@@ -166,6 +166,7 @@ describe('interact: failures', () => {
         'Maybe I should open it first.',
         'Nothing interesting happens.',
         "You can't do that.",
+        "You can't steal from the market stall during combat!",
         'You need a key.',
         "You don't see that being any help.",
         "It's a little far with that strong current.",

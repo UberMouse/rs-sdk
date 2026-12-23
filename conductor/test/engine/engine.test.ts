@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
 import { SMITHING_INTERFACE } from '../../actions/dismiss';
+import { beat } from '../../actions/tick3';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { TickStall } from '../../core/interpret';
 import { type Op, send, ticks, uninterruptible, wait } from '../../core/op';
@@ -61,6 +62,15 @@ function* spam(): Op<Outcome> {
     } finally {
         yield* send(act('cleanup'));
     }
+}
+
+/** An item in the pack. */
+const slot = (n: number, name: string) => ({ slot: n, id: n, name, count: 1, optionsWithIndex: [] });
+
+/** One 3-tick beat: the knife on the log, its menu, and the click. */
+function* oneBeat(): Op<Outcome> {
+    yield* beat({ knife: slot(0, 'Knife'), log: slot(1, 'Logs') }, () => act('fish'));
+    return { done: 'beaten' };
 }
 
 /** Waits for XP, then fails. */
@@ -785,6 +795,20 @@ describe('onTick during a generator step', () => {
         expect(r.result.status).toBe('error');
         expect(r.result.reason).toBe('boom threw: boom');
         expect(r.events).toContainEqual(expect.objectContaining({ type: 'exception', message: 'boom' }));
+    });
+
+    // 2026-12-23: the engine's own view of the driver left midTick out, and every beat went out on arrival of its state
+    test("a beat waits for the middle of the tick on the run's driver", async () => {
+        const sentAtHold: number[] = [];
+        class Holds extends TimelineDriver {
+            override async midTick() {
+                sentAtHold.push(this.commands.length);
+            }
+        }
+        const r = await runTask([step('beat', oneBeat)], [], { driver: new Holds(timeline(5)) });
+        expect(r.result.reason).toBe('beat: beaten');
+        expect(sentAtHold).toEqual([0]);
+        expect(r.sends).toHaveLength(4);
     });
 
     test('a client that stops publishing ticks ends the run stuck', async () => {

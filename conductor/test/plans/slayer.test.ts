@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
-import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
+import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
@@ -191,6 +191,7 @@ function view(o: Opts = {}): PlanView {
                     ? undefined
                     : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
+            nearbyPlayers: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             tick: 1,
             player: {
@@ -3461,6 +3462,18 @@ describe('a task over among monsters that respawn: the bot leaves, it does not f
         };
         expect(chosen(chaeldar, view(hill))).toBe('leave-cast');
         expect(chosen(chaeldar, view({ ...hill, fighting: undefined }))).not.toBe('leave-cast');
+    });
+
+    // c6fresh2, 2026-12-23: a Wild dog's hit landed on the tick of the jump, 2 tiles off the spell's own, and the plan ended.
+    test('landed by the cast with its last hit still fresh, it waits that out and goes on to the master', () => {
+        const last = { phase: 'leave-cast', status: 'done' as const };
+        const landed = view({ ...DOGS, at: [3219, 3219], pack: RUNES, last });
+        expect(chosen(chaeldar, landed)).toBe('settle');
+        const at = (ticks: number) =>
+            ({ ...landed, state: { ...landed.state, tick: landed.state.tick + ticks } }) as PlanView;
+        const { until } = phaseOf(chaeldar, 'settle');
+        expect([until!(at(RECENT_HIT_TICKS)), until!(at(RECENT_HIT_TICKS + 1))]).toEqual([false, true]);
+        expect(chosen(chaeldar, at(RECENT_HIT_TICKS + 1))).toBe('slayer-assign');
     });
 
     test('a failed cast is not tried again: the way out is walked', () => {

@@ -1,0 +1,137 @@
+// A counter as the server keeps it, for playing a purchase at a shelf others emptied: its own lines come back at the shop's
+// rate, the price climbs with every unit under stock, and the client is told the full-shelf price all the while.
+import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
+import { TimelineDriver } from '../core/drivers/timeline';
+import { orderCost, type Prices, type shopLayouts } from '../lib/shop-stock';
+import { TICK_MS } from '../lib/util';
+import { world } from './world';
+
+type Layout = ReturnType<typeof shopLayouts>[number];
+export interface Counter {
+    npc: string;
+    /** The option that opens it. */
+    trade: string;
+    layout: Layout;
+    title: string;
+    prices: Prices;
+    names: ReadonlyMap<number, { name: string; cost: number }>;
+}
+
+const COINS = { id: 995, name: 'Coins' };
+
+export class CounterDriver extends TimelineDriver {
+    private s: BotWorldState;
+    private readonly shelf: { id: number; count: number; base: number; rate: number }[];
+    private readonly queue: BotAction[] = [];
+    private next: Promise<BotWorldState> | null = null;
+    spent = 0;
+
+    /** `left`: what is on the shelf of a line, by its own stock. */
+    constructor(
+        private readonly at: { x: number; z: number; level?: number },
+        private readonly counter: Counter,
+        left: (stock: number) => number,
+        coins = 200_000,
+    ) {
+        const start = world()
+            .player({ at: { x: at.x, z: at.z }, ...(at.level && { level: at.level }) })
+            .npc(counter.npc, at.x, at.z + 1, { index: 4, options: ['Talk-to', counter.trade] })
+            .inv(COINS.name, coins)
+            .build();
+        super([start]);
+        this.s = start;
+        this.shelf = counter.layout.stock.map(l => ({ id: l.id, count: left(l.count), base: l.count, rate: l.rate }));
+    }
+
+    override state(): BotWorldState {
+        return this.s;
+    }
+    override now(): number {
+        return this.s.tick * TICK_MS;
+    }
+    override nextTick(): Promise<BotWorldState> {
+        this.next ??= Promise.resolve().then(() => {
+            this.next = null;
+            return this.step();
+        });
+        return this.next;
+    }
+    override async send(action: BotAction): Promise<ActionResult> {
+        this.commands.push({ type: 'send', action });
+        this.queue.push(action);
+        return { success: true, message: 'ok' };
+    }
+
+    private nameOf(id: number): string {
+        return this.counter.names.get(id)?.name ?? `obj ${id}`;
+    }
+    private costOf(id: number): number {
+        return this.counter.names.get(id)?.cost ?? 1;
+    }
+
+    private step(): BotWorldState {
+        const tick = this.s.tick + 1;
+        for (const l of this.shelf) if (l.rate > 0 && tick % l.rate === 0 && l.count < l.base) l.count++;
+        let { isOpen } = this.s.shop;
+        for (const a of this.queue.splice(0)) {
+            if (a.type === 'interactNpc') isOpen = true;
+            else if (a.type === 'closeShop' || a.type === 'closeModal') isOpen = false;
+            else if (a.type === 'shopBuy' && isOpen) this.sell(a.slot, a.amount, tick);
+        }
+        const base = world({ ...this.s, tick });
+        this.s = isOpen
+            ? base
+                  .shop(
+                      this.shelf.map(l => ({
+                          name: this.nameOf(l.id),
+                          id: l.id,
+                          count: l.count,
+                          buyPrice: orderCost(
+                              { count: l.base, baseCost: this.costOf(l.id) },
+                              l.base - 1,
+                              1,
+                              this.counter.prices,
+                          ),
+                      })),
+                      {},
+                      this.counter.title,
+                  )
+                  .build()
+            : base.shop(false).build();
+        return this.s;
+    }
+
+    private sell(slot: number, amount: number, tick: number): void {
+        const line = this.shelf[slot]!;
+        const count = (id: number) => this.s.inventory.find(i => i.id === id)?.count ?? 0;
+        let coins = count(COINS.id);
+        let sold = 0;
+        let refusal = '';
+        while (sold < amount) {
+            const price = orderCost(
+                { count: line.count, baseCost: this.costOf(line.id) },
+                line.base,
+                1,
+                this.counter.prices,
+            );
+            if (line.count <= 0) refusal = 'The shop has run out of stock.';
+            else if (coins < price) refusal = "You don't have enough coins.";
+            if (refusal) break;
+            coins -= price;
+            this.spent += price;
+            line.count--;
+            sold++;
+        }
+        const options = { optionsWithIndex: [{ text: 'Use', opIndex: 1 }] };
+        const rest = this.s.inventory.filter(i => i.id !== COINS.id && i.id !== line.id);
+        const inventory = [
+            ...rest,
+            ...(coins ? [{ slot: 0, ...COINS, count: coins, ...options }] : []),
+            ...(count(line.id) + sold
+                ? [{ slot: 0, id: line.id, name: this.nameOf(line.id), count: count(line.id) + sold, ...options }]
+                : []),
+        ].map((i, n) => ({ ...i, slot: n }));
+        const said = refusal ? [{ type: 0, text: refusal, sender: '', tick, fromSelf: false }] : [];
+        this.s = { ...this.s, inventory, gameMessages: [...this.s.gameMessages, ...said] };
+    }
+}

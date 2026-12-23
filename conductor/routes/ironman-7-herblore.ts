@@ -3,6 +3,7 @@
 // Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { defineRoute } from '@conductor/lib/route';
+import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
@@ -18,7 +19,6 @@ import {
     owned,
 } from '@conductor/plans/lib/ironman';
 import { midTrip } from '@conductor/plans/goutweed-potions';
-import { staffOwned } from '@conductor/plans/lib/zaff';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
@@ -43,6 +43,8 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
+            // the bets go by the coins held; most of them come back
+            coins: v => (begun(v, 'death') ? 0 : 5_000),
             spells: LEFT,
             prep: [
                 {
@@ -81,6 +83,7 @@ export default defineRoute({
         {
             name: 'troll-stronghold',
             plan: 'troll-stronghold',
+            coins: v => (begun(v, 'troll') ? 0 : 100),
             spells: LEFT,
             prep: [
                 {
@@ -108,6 +111,7 @@ export default defineRoute({
             name: 'buy-pestle',
             spells: LEFT,
             task: shop,
+            coins: 20,
             params: { npc: 'Jatix', at: { x: 2899, z: 3427 }, buy: [{ item: PESTLE, count: 1 }] },
             prep: [
                 {
@@ -124,6 +128,7 @@ export default defineRoute({
         {
             name: 'eadgars-ruse',
             plan: 'eadgars-ruse',
+            coins: v => (begun(v, 'eadgar') ? 0 : 300),
             spells: LEFT,
             until: v => v.questDone('eadgar'),
             maxTicks: 22_000, // measured ~2,400 with the errand items banked, ~4,500 without
@@ -160,6 +165,7 @@ export default defineRoute({
         {
             name: 'zaff-air',
             plan: 'zaff-air',
+            coins: STAFF_COINS,
             until: v => staffOwned(v, 'Staff of air') > 0 || leftToSlayer(v),
             maxTicks: 3_000,
         },
@@ -167,6 +173,8 @@ export default defineRoute({
         {
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
+            // the vials and what its own start asks
+            coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
             spells: false, // it counts its casts itself
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,

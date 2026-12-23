@@ -230,8 +230,8 @@ const GLASS_SPOTS = {
 const AT_SEAWEED = 10;
 /** A lap goes on to the range with this many seaweed once no spawn is up; fewer, and it waits. */
 const SHORT_LAP = 4;
-/** How long with no seaweed up at all before failing: a ground spawn comes back in about 100 ticks. */
-export const SEAWEED_GIVE_UP_TICKS = 300;
+/** How long with no seaweed up at all before failing: a ground spawn comes back in about 100 ticks, and others take it too. */
+export const SEAWEED_GIVE_UP_TICKS = 1500;
 /** One wait for a respawn, within the step's budget. */
 const SEAWEED_WAIT_CHUNK_TICKS = 50;
 

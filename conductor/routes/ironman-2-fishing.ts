@@ -7,6 +7,8 @@ import { defineRoute } from '@conductor/lib/route';
 import type { PlanView } from '@conductor/lib/plan';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
+import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -32,6 +34,7 @@ export default defineRoute({
         {
             name: 'harpoon-99',
             plan: 'harpoon-99',
+            coins: v => (owned(v, 'Harpoon') > 0 ? 0 : 100),
             // the banked fish feed every leg from Agility on: once it has begun they are being eaten
             until: v =>
                 v.level('Fishing') >= 99 &&
@@ -43,6 +46,7 @@ export default defineRoute({
         {
             name: 'entrana-buckets',
             plan: 'entrana-buckets',
+            coins: 100,
             until: v => bucketsOwned(v) >= BUCKET_STOCK || blown(v),
             maxTicks: 1_500,
         },
@@ -51,6 +55,8 @@ export default defineRoute({
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
+            // with a staff held part of it is paid
+            coins: v => (v.level('Magic') >= 66 || holdsStaff(v) ? 0 : MAGIC_COINS),
             prep: [
                 {
                     name: 'magic-coins',
@@ -100,6 +106,7 @@ export default defineRoute({
         {
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
+            coins: v => runesCostEmpty(v, TELEPORT_VISIT),
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
             // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
             until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1 || v.level('Magic') < 66,

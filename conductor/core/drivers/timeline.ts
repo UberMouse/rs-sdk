@@ -70,6 +70,8 @@ export class TimelineDriver implements Driver {
         return this.pending;
     }
 
+    async midTick(): Promise<void> {}
+
     private advance(): BotWorldState {
         this.index++;
         const scripted = this.states[this.index];

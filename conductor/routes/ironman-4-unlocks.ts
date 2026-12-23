@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
+import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -17,7 +18,6 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
-import { staffOwned } from '@conductor/plans/lib/zaff';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
@@ -93,6 +93,8 @@ export default defineRoute({
         {
             name: 'magic-to-66',
             plan: 'magic-blast-giants',
+            coins: v =>
+                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
             prep: [
                 {
                     name: 'magic-coins',
@@ -125,6 +127,7 @@ export default defineRoute({
         {
             name: 'knights-sword',
             plan: 'knights-sword',
+            coins: v => (begun(v, 'squire') ? 0 : 100),
             prep: [
                 {
                     name: 'clear-pack',
@@ -155,6 +158,7 @@ export default defineRoute({
         {
             name: 'elemental-workshop',
             plan: 'elemental-workshop',
+            coins: v => (begun(v, 'elemental_workshop') ? 0 : 20),
             prep: [
                 // its key is cut with a blade: only an account that comes without one goes for it here
                 ...weaponPreps('elemental_workshop', against('elemental_earth', { where: SLASHES })),
@@ -176,6 +180,7 @@ export default defineRoute({
         {
             name: 'merlins-crystal',
             plan: 'merlins-crystal',
+            coins: v => (v.held(EXCALIBUR) > 0 ? 0 : 30),
             prep: [
                 {
                     name: 'merlins-prep',
@@ -193,6 +198,10 @@ export default defineRoute({
         {
             name: 'holy-grail',
             plan: 'holy-grail',
+            // four fares, two once it has begun, and the Lady's price for a sword a death took
+            coins: v =>
+                (begun(v, 'grail') ? 60 : 300) +
+                (begun(v, 'grail') && owned(v, EXCALIBUR) + v.worn(EXCALIBUR) === 0 ? 500 : 0),
             prep: [
                 {
                     name: 'grail-prep',
@@ -243,6 +252,7 @@ export default defineRoute({
         {
             name: 'zaff-fire',
             plan: 'zaff-fire',
+            coins: STAFF_COINS,
             // met too once yew-alch, the last leg that needs the staff, has nothing left to do
             until: v =>
                 staffOwned(v, 'Staff of fire') > 0 || (yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99),
@@ -315,6 +325,7 @@ export default defineRoute({
         {
             name: 'silver-bar',
             plan: 'silver-bar',
+            coins: 200,
             until: v => sickleGot(v) || (owned(v, 'Silver bar') > 0 && owned(v, 'Sickle mould') === 0),
             // no sickle of it here: the quest's plan makes one
             enough: v => owned(v, 'Silver bar') > 0,
@@ -326,6 +337,7 @@ export default defineRoute({
         {
             name: 'plague-kit',
             plan: 'plague-kit',
+            coins: 200,
             until: v => begun(v, 'elena') || plagueKitHeld(v),
             maxTicks: 4_000,
         },
@@ -380,6 +392,7 @@ export default defineRoute({
         {
             name: 'buy-dragon-dagger',
             plan: 'buy-dragon-dagger',
+            coins: MELEE_WEAPON.coins,
             prep: [
                 {
                     // the way into Zanaris: a death on the way there takes those Lost City cut
