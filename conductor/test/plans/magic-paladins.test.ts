@@ -1,0 +1,305 @@
+// magic-paladins: what it casts with the runes held, how many Chaos runes it steals for that, and where it goes on from a
+// restart in the middle of any step.
+import { describe, expect, test } from 'bun:test';
+import { PRAYERS } from '../../actions/prayer';
+import { planView } from '../../lib/plan/view';
+import { xpForLevel } from '../../lib/xp';
+import plan, { boltsCertain, chaosNeeded, nextCast } from '../../plans/magic-paladins';
+import thieving, { PICKPOCKET_NPCS } from '../../tasks/thieving';
+import { simulatePlan } from '../simulate';
+import { type World, world } from '../world';
+
+const AIR = 'Staff of air' as const;
+const FIRE = 'Staff of fire' as const;
+type Held = Parameters<typeof nextCast>[0];
+const held = (h: Partial<Held>): Held => ({ mind: 0, chaos: 0, air: 0, fire: 0, staves: [AIR], ...h });
+
+const view = (w: World, last: string | null = null, ran: string[] = []) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])) as never,
+        last: (last === null ? null : { phase: last, status: 'done', reason: '' }) as never,
+        bank: null,
+        journal: { text: () => null, age: () => null } as never,
+        slayer: undefined,
+    });
+type Args = [World, (string | null)?, string[]?];
+const pick = (...a: Args) => plan.phases.find(p => !p.when || p.when(view(...a)))?.name;
+const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
+const paramsOf = (name: string, w: World) => {
+    const { params } = phaseOf(name);
+    return typeof params === 'function' ? params(view(w)) : params;
+};
+
+const HALL = { x: 2585, z: 3289, level: 1 };
+const BANK = { x: 2618, z: 3332 };
+const AUBURY = { x: 3253, z: 3402 };
+/** The public account: both staffs, the runes bought at Aubury's, 32 Hitpoints and Defence 1. */
+const kit = world()
+    .player({ at: BANK, hp: 32, maxHp: 32, combatLevel: 71 })
+    .skill('Thieving', 99)
+    .skill('Prayer', 47)
+    .skill('Magic', 1, 0)
+    .inv('Coins', 9_000)
+    .inv('Mind rune', 15)
+    .inv('Air rune', 330)
+    .inv('Fire rune', 300)
+    .inv(AIR, 1, { id: 1381 })
+    .inv(FIRE, 1, { id: 1387 });
+const fed = (w: World, n = 12) => w.inv('Salmon', n, { id: 329 });
+const inHall = (w: World) => w.player({ at: HALL });
+const magic = (w: World, level: number) => w.skill('Magic', level, xpForLevel(level));
+const chaos = (w: World, n: number) => w.inv('Chaos rune', n, { id: 562 });
+const points = (w: World, prayerPoints: number) => {
+    const s = w.build();
+    return world({ ...s, prayers: { ...s.prayers, prayerPoints } });
+};
+const on = (w: World) => {
+    const s = w.build();
+    const activePrayers = PRAYERS.map(p => p === 'Protect from Melee');
+    return world({ ...s, prayers: { ...s.prayers, activePrayers } });
+};
+const account = points(kit, 47);
+const boltEnds = (w: World) => phaseOf('fire-bolt-staff-air').until!(view(w.equipment({ name: AIR, id: 1381 })));
+const beside = (w: World, at: { x: number; z: number; level?: number }) => w.player({ at }).otherPlayer('Zezima');
+const hit = (w: World) => w.npcBeside('Paladin', { attacking: true, combatLevel: 62 }).player({ inCombat: true });
+
+describe('magic-paladins: the casts', () => {
+    test('the Mind runes first, then Wind Bolt, then Fire Bolt from 35', () => {
+        const all = held({ mind: 15, chaos: 99, air: 300, fire: 300 });
+        expect(nextCast(all, 1)?.spell).toBe('Wind Strike');
+        expect(nextCast(all, 13)?.spell).toBe('Fire Strike');
+        expect(nextCast({ ...all, mind: 0 }, 17)?.spell).toBe('Wind Bolt');
+        expect(nextCast(all, 35)?.spell).toBe('Fire Bolt');
+        expect(nextCast({ ...all, mind: 0 }, 16)).toBeUndefined();
+    });
+
+    test('a Fire Bolt takes whichever staff has the other rune, the worn one first', () => {
+        const both = held({ chaos: 9, staves: [AIR, FIRE] });
+        expect(nextCast({ ...both, fire: 4, air: 3 }, 35)).toEqual({ spell: 'Fire Bolt', staff: AIR });
+        expect(nextCast({ ...both, fire: 4, air: 3, staves: [FIRE, AIR] }, 35)?.staff).toBe(FIRE);
+        expect(nextCast({ ...both, fire: 3, air: 3 }, 35)).toEqual({ spell: 'Fire Bolt', staff: FIRE });
+        expect(nextCast({ ...both, fire: 3, air: 2 }, 35)).toEqual({ spell: 'Wind Bolt', staff: AIR });
+    });
+
+    test('a Wind spell takes the Staff of air, sparing the Air runes', () => {
+        const both = held({ mind: 1, air: 9, staves: [FIRE, AIR] });
+        expect(nextCast(both, 1)).toEqual({ spell: 'Wind Strike', staff: AIR });
+        expect(nextCast({ ...both, staves: [FIRE] }, 1)?.staff).toBe(FIRE);
+        expect(nextCast({ ...both, air: 0, staves: [FIRE] }, 1)).toBeUndefined();
+        expect(nextCast({ ...both, staves: [] }, 1)).toEqual({ spell: 'Wind Strike' });
+    });
+
+    test('the Chaos runes to steal follow from the runes held', () => {
+        const start = held({ mind: 15, air: 330, fire: 300, staves: [AIR, FIRE] });
+        const [full, bare] = [chaosNeeded(start, 0)!, chaosNeeded(held({ mind: 15 }), 0)!];
+        expect(full).toBeWithin(115, 135);
+        // no Fire runes: Wind Bolt all the way
+        expect(bare).toBeWithin(180, 205);
+        expect(chaosNeeded(held({ mind: 15, fire: 200 }), 0)).toBeWithin(full, bare);
+        expect(chaosNeeded(start, xpForLevel(66))).toBe(0);
+    });
+
+    test('no number of Chaos runes helps with nothing for the first levels, or no air', () => {
+        expect(chaosNeeded(held({ mind: 0 }), 0)).toBeNull();
+        expect(chaosNeeded(held({ mind: 15, air: 25, staves: [] }), 0)).toBeNull();
+    });
+});
+
+describe('magic-paladins: Magic 17 before the first pocket', () => {
+    test('15 Mind runes reach it though every strike splashes, with the Fire runes or a Staff of fire', () => {
+        const both: Held['staves'] = [AIR, FIRE];
+        expect(boltsCertain(held({ mind: 15, fire: 141, air: 31, staves: both }), 0)).toBe(true);
+        expect(boltsCertain(held({ mind: 14, fire: 9 }), 0)).toBe(true);
+        expect(boltsCertain(held({ mind: 13, fire: 141 }), 0)).toBe(false);
+        // Wind Strikes alone take 17
+        expect(boltsCertain(held({ mind: 15 }), 0)).toBe(false);
+        expect(boltsCertain(held({ mind: 17 }), 0)).toBe(true);
+        expect(boltsCertain(held({}), xpForLevel(17))).toBe(true);
+    });
+
+    test('not certain, the Mind runes are cast before a pocket is picked, and ending short it stops there', () => {
+        const few = fed(inHall(account)).inv('Mind rune', 10);
+        expect(pick(few)).toBe('wind-strike-staff-air');
+        const out = magic(few, 14).inv('Mind rune', 0);
+        expect(pick(out)).toBe('no-cast');
+        expect(plan.deadEnds!['no-cast']!(view(out))).toBe(true);
+        expect(pick(magic(few, 17).inv('Mind rune', 0))).toBe('steal');
+    });
+});
+
+describe('magic-paladins: the steps', () => {
+    test('from Aubury: food for the mountain, the walk, the pack, then the pockets', () => {
+        const at = account.player({ at: AUBURY });
+        expect(pick(at)).toBe('crossing-food');
+        // the Varrock bank had none: it walks all the same
+        expect(pick(at, 'crossing-food', ['crossing-food'])).toBe('to-ardougne');
+        expect(pick(fed(at))).toBe('to-ardougne');
+        expect(pick(account.player({ at: { x: 3094, z: 3492 } }))).toBe('crossing-food');
+        expect(pick(fed(account))).toBe('pack');
+        expect(pick(fed(account), 'pack', ['pack'])).toBe('steal');
+    });
+
+    // As agility-99 leaves the public account: nothing worn or held, the staffs, runes and fish in the bank.
+    test('started bare, both bank stops take the staffs and every rune, and the first cast wields the staff', () => {
+        const bare = world()
+            .player({ at: { x: 3094, z: 3492 }, hp: 32, maxHp: 32, combatLevel: 71 })
+            .skill('Thieving', 99)
+            .skill('Prayer', 47)
+            .skill('Magic', 1, 0);
+        expect(pick(bare)).toBe('crossing-food');
+        for (const stop of ['crossing-food', 'pack', 'restock']) {
+            const { withdraw } = paramsOf(stop, bare) as { withdraw: { item?: string; upTo?: boolean }[] };
+            const taken = withdraw.filter(x => x.upTo).map(x => x.item);
+            expect(taken).toEqual(['Mind rune', 'Chaos rune', 'Air rune', 'Fire rune', AIR, FIRE]);
+        }
+        expect(paramsOf('wind-strike-staff-air', bare)).toMatchObject({ weapon: AIR });
+    });
+
+    test('steals to the count and some over, then casts to the last rune before it steals again', () => {
+        const w = fed(inHall(account));
+        const need = chaosNeeded(held({ mind: 15, air: 330, fire: 300, staves: [AIR, FIRE] }), 0)!;
+        const until = (n: number) => phaseOf('steal').until!(view(chaos(w, n)));
+        expect([until(need), until(need + 6)]).toEqual([false, true]);
+        expect(pick(chaos(w, need - 1))).toBe('steal');
+        expect(pick(chaos(w, need))).toBe('wind-strike-staff-air');
+        // splashes: short of the count again in the middle of the casts
+        const bolts = magic(w.inv('Mind rune', 0), 40).inv('Chaos rune', 20, { id: 562 });
+        expect(pick(bolts, 'fire-bolt-staff-air')).toBe('fire-bolt-staff-air');
+        expect(pick(bolts, 'steal')).toBe('steal');
+    });
+
+    test('a spell or staff that stops being the best ends its phase', () => {
+        const w = magic(fed(inHall(account)).inv('Mind rune', 0).inv('Chaos rune', 90, { id: 562 }), 40);
+        expect(boltEnds(w)).toBe(false);
+        expect(boltEnds(w.inv('Fire rune', 3))).toBe(true);
+        expect(boltEnds(fed(w, 1))).toBe(true);
+    });
+
+    test('every cast is flicked, and with no points left the altar comes first, out of the fight before that', () => {
+        const w = chaos(fed(inHall(account)), 140);
+        for (const c of ['wind-strike-staff-air', 'fire-bolt-staff-fire'])
+            expect(paramsOf(c, w)).toMatchObject({ flick: 'Protect from Melee', keepPrayersOn: true });
+        expect(pick(points(w, 5))).toBe('wind-strike-staff-air');
+        expect(pick(points(w, 4))).toBe('pray');
+        expect(pick(points(fed(account), 0), 'pack', ['pack'])).toBe('pray');
+        expect(pick(points(hit(w), 0))).toBe('leave-hall');
+        const until = phaseOf('wind-strike-staff-air').until!;
+        expect([until(view(points(w, 5))), until(view(points(w, 4)))]).toEqual([false, true]);
+    });
+
+    test('the prayer stays up between casts, and goes off before a walk, a bank or a pocket, never in a fight', () => {
+        const w = chaos(fed(inHall(account)), 140);
+        expect(pick(on(w))).toBe('wind-strike-staff-air');
+        expect(pick(on(chaos(w, 3)))).toBe('prayer-off');
+        expect(pick(on(magic(w, 66)))).toBe('prayer-off');
+        expect(pick(on(fed(w, 1)))).toBe('prayer-off');
+        expect(pick(on(account))).toBe('prayer-off');
+        expect(pick(on(magic(hit(w), 66)))).toBe('leave-hall');
+    });
+
+    test('robs no stall and opens no shop, which is what turns a Paladin on a thief', () => {
+        expect(new Set(plan.phases.map(p => p.task.name))).toEqual(
+            new Set(['travel', 'prayer', 'interact', 'bank', 'combat', 'thieving', 'wait']),
+        );
+        expect(PICKPOCKET_NPCS.paladin).toEqual({ level: 70, damage: 3, stun: 8 });
+        expect(thieving.params.safeParse(phaseOf('steal').params).success).toBe(true);
+    });
+});
+
+describe('magic-paladins: in company', () => {
+    const GIANTS = { x: 3107, z: 9834 };
+    const NORTH = { x: 2584, z: 3304, level: 1 };
+    const ready = chaos(fed(account), 140);
+    /** The last cast phase failed. */
+    const stuck = (w: World, status = 'failed') =>
+        plan.phases.find(p => p.when!({ ...view(w), last: { phase: CAST, status, reason: '' } as never }))?.name;
+    const CAST = 'wind-strike-staff-air';
+
+    test('every Paladin in others\u2019 fights: the runes go to the next room, the giants, and round again', () => {
+        expect(stuck(beside(ready, HALL))).toBe('to-north');
+        expect(stuck(beside(ready, NORTH))).toBe('to-giants');
+        expect(stuck(beside(ready, GIANTS))).toBe('to-hall');
+    });
+
+    test('a cast that failed with nobody about, or ended done, is cast again where it stands', () => {
+        expect(stuck(ready.player({ at: HALL }))).toBe(CAST);
+        expect(stuck(beside(ready, HALL), 'done')).toBe(CAST);
+    });
+
+    test('casts to the last rune in each place, also after a restart there', () => {
+        const few = chaos(ready, 9);
+        const at = (spot: { x: number; z: number; level?: number }) => paramsOf(CAST, few.player({ at: spot }));
+        expect(at(NORTH)).toMatchObject({ target: 'Paladin', area: { z: 3304 }, lone: true });
+        expect(at(GIANTS)).toMatchObject({ target: 'Hill giant', area: { z: 9834 }, lone: true });
+        expect(pick(few.player({ at: NORTH }), 'to-north')).toBe(CAST);
+        expect(pick(few.player({ at: GIANTS }))).toBe(CAST);
+    });
+
+    test('out of runes or food among the giants it goes back to steal, by a bank for food', () => {
+        const spent = magic(ready, 40).inv('Mind rune', 0).inv('Chaos rune', 0).player({ at: GIANTS });
+        expect(pick(spent)).toBe('to-ardougne');
+        expect(pick(fed(hit(spent)))).toBe('leave-giants');
+        expect(pick(fed(ready, 1).player({ at: GIANTS }))).toBe('crossing-food');
+        expect(pick(fed(ready, 1).player({ at: GIANTS }), 'crossing-food', ['crossing-food'])).toBe('to-ardougne');
+    });
+
+    test('at 66 among the giants it banks at Edgeville and is done there', () => {
+        const done = magic(ready, 66).player({ at: GIANTS });
+        expect(pick(done)).toBe('end-bank-east');
+        const bare = world().player({ at: { x: 3094, z: 3492 }, hp: 32, maxHp: 32 });
+        expect(plan.until!(view(magic(bare, 66)))).toBe(true);
+    });
+});
+
+describe('magic-paladins: a restart, or a fight, in the middle', () => {
+    test('on the mountain it walks on, and in the hall it goes on with what is held', () => {
+        expect(pick(fed(account.player({ at: { x: 2870, z: 3480 } })))).toBe('to-ardougne');
+        const w = fed(inHall(account));
+        expect(pick(chaos(w, 40))).toBe('steal');
+        expect(pick(chaos(w, 140))).toBe('wind-strike-staff-air');
+        expect(pick(inHall(account))).toBe('pack');
+    });
+
+    test('attacked with runes to cast it casts, and leaves the fight before a bank or a pocket', () => {
+        const w = fed(hit(inHall(account)));
+        expect(pick(chaos(w, 3))).toBe('wind-strike-staff-air');
+        const spent = magic(w.inv('Mind rune', 0), 40);
+        expect(pick(spent)).toBe('leave-hall');
+        expect(paramsOf('leave-hall', w)).toMatchObject({ flee: true, to: { level: 0 } });
+        expect(pick(chaos(fed(hit(inHall(account)), 1), 140))).toBe('leave-hall');
+        expect(pick(magic(chaos(w, 9), 66))).toBe('leave-hall');
+    });
+
+    test('low on food it restocks', () => {
+        expect(pick(chaos(fed(account, 1), 50), 'steal', ['pack'])).toBe('restock');
+    });
+
+    test('at 66 it banks everything, and only then is it done', () => {
+        const at66 = magic(account, 66);
+        expect(pick(at66)).toBe('end-bank');
+        expect(plan.until!(view(at66))).toBe(false);
+        // no coins, but runes left over
+        expect(plan.until!(view(chaos(at66.inv('Coins', 0), 11)))).toBe(false);
+        const empty = magic(world().player({ at: BANK, hp: 32, maxHp: 32 }), 66);
+        expect(plan.until!(view(empty))).toBe(true);
+        expect(plan.until!(view(magic(world().player({ at: HALL }), 66)))).toBe(false);
+    });
+
+    test('with no way to a first spell it says so once the bank was looked in', async () => {
+        const w = fed(points(world(), 47).player({ at: BANK, hp: 32, maxHp: 32, combatLevel: 71 }))
+            .skill('Thieving', 99)
+            .skill('Prayer', 47)
+            .skill('Magic', 1, 0)
+            .inv(AIR, 1, { id: 1381 });
+        const dead = plan.deadEnds!['no-cast']!;
+        expect(dead(view(w))).toBe(false);
+        expect(dead(view(w, 'pack', ['pack']))).toBe(true);
+        const r = await simulatePlan(
+            { ...plan, phases: plan.phases.filter(p => p.name !== 'pack'), deadEnds: { 'no-cast': () => true } },
+            { timeline: [w.build()], stops: [{ kind: 'ticks', ticks: 50 }] },
+        );
+        expect(r.result.status).not.toBe('done');
+        expect(r.runs.map(x => x.phase)).not.toContain('steal');
+    });
+});
