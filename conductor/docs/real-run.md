@@ -69,6 +69,8 @@ the game: check `GATEWAY_URL` and the gateway.
 - It waits for a look (a message says so): see to the bot's gear and what killed it. Then change the code or
   `touch conductor/runs/<name>/route-reload`. Where it was stopped meanwhile: `run-host.ts start <name> --looked`.
 - `[run]` New code: commit, stop, pull into the clone, resume. `touch conductor/runs/<name>/route-reload` loads it at a leg's end.
+- `[local]` Before a reboot or a shutdown that is planned: `run-host.ts stop <name>`. A shutdown ends the gateway, the client and the
+  supervisor at once, so nothing logs the bot out and it is left standing where it is, in a fight too.
 - After a reboot: unlock the disk, log in, open a terminal, and
 
     ```bash
@@ -141,7 +143,20 @@ Drills of `run-host.ts` on our own server at 400 ms, stealing from knights, 2026
 | Every process killed and the timer gone, a minute's pause, the start command from an empty environment | 198, of them 150 the pause                           |
 | Server stopped for 403 s                                                                               | 1,085, of them 1,007 the stop                        |
 
-`[not run]`: the messages for no progress and for a bot nobody plays (unit tests alone), the real Inbox, and a real reboot.
+The same with a fresh account on route `ironman`, first legs, our own server at 400 ms, 2026-12-23 `[local]`:
+
+| Case                                                                    | Ticks without play                  |
+| ----------------------------------------------------------------------- | ----------------------------------- |
+| Client killed / supervisor killed / gateway killed                      | 13 / 1 / 12                         |
+| Line silent for 30 s / for 5 minutes                                    | 77 / 752, of them 75 / 750 the drop |
+| Game server down for 38 s                                               | 105, of them 95 the outage          |
+| All units stopped as by a shutdown, a minute's pause, the start command | 258, of them 150 the pause          |
+
+`stop` in a fight logged the bot out in 8 s, and `start` went on at the same leg and the same monster. On top of these comes what a
+new client costs: it does not trust the stored bank and walks to the nearest one first, 137 ticks after the server's restart.
+
+`[not run]`: the real Inbox, a full disk, a real reboot, and the messages for no progress, no gain and a bot that is not seen with a
+real client.
 
 **Logins.** Every login of a supervisor goes through one count (`LOGIN_WAIT_MS` in `lib/supervise.ts`): a dropped line is picked up
 at once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one `[simulated]`. A
