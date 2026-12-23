@@ -1740,6 +1740,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(paramsOf(chaeldar, view(inside))).toMatchObject({
             target: 'Fire giant',
             area: { x: 2661, z: 9490, radius: 18 },
+            prefer: { x: 2660, z: 9481, radius: 9 },
             fightBack: true,
             buryBones: true,
         });
@@ -1783,6 +1784,10 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         const first = spawnRows('fire-giant', 0);
         expect(first.length).toBe(3);
         for (const b of first) expect(spawnWithin(fire, b, 3), JSON.stringify(b)).toBe(true);
+        // The part fought in first holds the three southern giants whole, and neither of the others.
+        const { prefer } = spotOfKey('fire giants');
+        expect(first.map(b => spawnWithin(prefer!, b, 3)).filter(Boolean).length).toBe(1);
+        expect(spawnWithin(prefer!, { x: [2655, 2664], z: [9480, 9482] }, 3)).toBe(true);
         const demon = spotOfKey('greater demons').area;
         const second = spawnRows('greater-demon', 2);
         expect(second.length).toBe(5);

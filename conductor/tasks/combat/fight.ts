@@ -345,11 +345,20 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
                 ...(ctx.memory.kills === 0 && !ctx.memory.fought && { code: NOTHING_REACHED }),
             },
         };
+    // Other players have the preferred targets: from the centre of the area the others are in view too.
+    const { area, prefer } = ctx.params;
+    if (prefer && ctx.distanceTo(area.x, area.z) > LOOKOUT_TILES) {
+        const failure = yield* walkToArea(ctx, area);
+        return { outcome: failure ? { fail: failure } : undefined };
+    }
     observeGround(ctx, ctx.state());
     yield* trackIdle(ctx, ctx.memory.areaWatch, s => outsideTarget(s, ctx.params), ticks(NO_TARGET_WAIT_TICKS));
     observeGround(ctx, ctx.state());
     return { outcome: undefined };
 }
+
+/** How near the area's centre a bot with a `prefer` waits for a target: the walk there ends within 3 tiles (straight-line, so up to 4.3). */
+const LOOKOUT_TILES = 5;
 
 /** Drops the cast count once the NPC it counts is gone, so a respawn reusing its index starts afresh. */
 export function forgetGoneCastTarget(ctx: Ctx, state: BotWorldState) {
@@ -374,8 +383,8 @@ export const returnToArea: Step<CombatParams, CombatMemory> = {
     ...returnToAreaBase,
     // It may run mid-fight (`area` mode), where a flick's re-attack would turn the bot back.
     *run(ctx: Ctx) {
-        const { area, spells } = ctx.params;
-        const failure = yield* withoutReattack(ctx.params, walkToArea(ctx, area, undefined, { spells }));
+        const { area, prefer, spells } = ctx.params;
+        const failure = yield* withoutReattack(ctx.params, walkToArea(ctx, prefer ?? area, undefined, { spells }));
         return failure ? { fail: failure } : undefined;
     },
     when: (ctx: Ctx) =>

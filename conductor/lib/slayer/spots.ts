@@ -17,6 +17,8 @@ export interface SlayerSpot {
     bank: BankId;
     /** Combat level the spot is fought from (the master's own floor for the task, or a margin for hazards). */
     minCombat: number;
+    /** The part of `area` fought in while it has a free target (combat `prefer`). */
+    prefer?: { x: number; z: number; radius: number };
     /** Fish carried at the start of a fight and the least a fight carries on (a restock when fewer are left). */
     food: { take: number; min: number };
     /** Kebabs alone are not food enough here, whatever the monster's max hit (rules.ts, `kebabsEnough`). */
@@ -924,6 +926,8 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         key: 'fire giants',
         target: 'Fire giant',
         area: { x: 2661, z: 9490, radius: 18 },
+        // The southern three, which feed a lone bot (60 ticks to respawn, about 65 to a kill): a wild dog stands between the other two.
+        prefer: { x: 2660, z: 9481, radius: 9 },
         bank: 'ardougne-south-bank',
         minCombat: 90,
         food: HARD,

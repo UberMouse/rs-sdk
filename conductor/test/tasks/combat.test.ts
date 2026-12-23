@@ -2823,6 +2823,64 @@ describe('combat: level params', () => {
     });
 });
 
+/** The world of the `prefer` tests: the bot at `x` in the coop's row, its chickens, and what the bot then sent. */
+const henAt = (x: number) =>
+    world()
+        .player({ at: { x, z: COOP.z } })
+        .skill('Attack', 1, 0)
+        .combatStyle(0);
+const hen = (w: ReturnType<typeof world>, x: number, index: number, inCombat = false) =>
+    w.npc('Chicken', x, COOP.z, { index, options: ['Attack'], inCombat });
+type Sim = Awaited<ReturnType<typeof simulate>>;
+const picks = (r: Sim) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []));
+const walksOf = (r: Sim) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
+
+describe('combat: prefer', () => {
+    const PART = { x: COOP.x + 9, z: COOP.z, radius: 4 };
+    const params = { ...PARAMS, area: { ...AREA, radius: 14 }, prefer: PART };
+
+    test('a target in the preferred part comes before a nearer one outside it', async () => {
+        const w = hen(hen(henAt(COOP.x), COOP.x + 1, 5), PART.x, 6);
+        const r = await simulate(combat, { params, timeline: w.series(30), react: walking() });
+        expect(picks(r)[0]).toBe(6);
+        const plain = await simulate(combat, {
+            params: { ...params, prefer: undefined },
+            timeline: w.series(30),
+            react: walking(),
+        });
+        expect(picks(plain)[0]).toBe(5);
+    });
+
+    test('with those taken by other players, the nearest of the others is fought', async () => {
+        const w = hen(hen(henAt(COOP.x), COOP.x + 1, 5), PART.x, 6, true);
+        const r = await simulate(combat, { params, timeline: w.series(30), react: walking() });
+        expect(picks(r)[0]).toBe(5);
+    });
+
+    test('with no free target in view it goes to the centre of the area, once, and waits there', async () => {
+        const w = hen(henAt(PART.x), PART.x + 1, 6, true);
+        const r = await simulate(combat, { params, timeline: w.series(40), react: walking() });
+        expect(picks(r)).toEqual([]);
+        expect(walksOf(r).length).toBeGreaterThan(0);
+        for (const a of walksOf(r)) expect(Math.hypot(a.x - AREA.x, a.z - AREA.z)).toBeLessThanOrEqual(5);
+        const home = await simulate(combat, { params, timeline: hen(henAt(COOP.x), PART.x, 6, true).series(40) });
+        expect(walksOf(home)).toEqual([]);
+    });
+
+    test('from outside the area the walk goes to the preferred part', async () => {
+        const w = hen(henAt(COOP.x + 30), PART.x, 6);
+        const r = await simulate(combat, { params, timeline: w.series(10), react: walking() });
+        expect(walksOf(r)[0]!.x).toBeGreaterThanOrEqual(PART.x - 3);
+    });
+
+    test('a preferred part whose centre lies outside the area is refused', () => {
+        const far = combat.params.safeParse({ ...params, prefer: { ...PART, x: COOP.x + 40 } });
+        expect(far.success).toBe(false);
+    });
+});
+
 describe('combat: respawnWaitTicks', () => {
     test('by default a target that returns after 100 ticks (the server default respawn) is waited for', async () => {
         const r = await simulate(combat, { params: PARAMS, timeline: kills(100), stops: xp(25) });
