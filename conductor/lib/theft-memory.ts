@@ -22,6 +22,18 @@ export type StallOwner = keyof typeof OWNERS;
 const NAMES = Object.keys(OWNERS) as StallOwner[];
 /** The queue that forgets a theft runs a few ticks late behind a delay. */
 const SLACK = 20;
+/** login.rs2 says it at each login, which starts every owner's time anew; a line that only dropped brings none. */
+const LOGIN = 'Welcome to RuneScape.';
+/** How often the record is brought up to date while somebody is robbed: the client keeps its last 50 messages. */
+const WRITE_EVERY = 10;
+
+/** What a process leaves the next one. */
+export interface Thefts {
+    /** Owner -> the tick of the client's clock his time runs from. */
+    robbed: Partial<Record<StallOwner, number>>;
+    /** The last message seen: a client that still shows it is the same one, its clock too, and shows any login since. */
+    last: { tick: number; text: string } | null;
+}
 
 export interface TheftMemory {
     observe(s: BotWorldState): void;
@@ -29,51 +41,60 @@ export interface TheftMemory {
     robbed(owner: string): boolean;
 }
 
-/**
- * `before`: whom an earlier process left robbed. The server starts the time anew at each login, and a process cannot tell
- * whether there was one since: theirs runs in full from its first state.
- */
+const systemMessages = (s: BotWorldState) => s.gameMessages.filter(m => m.type === 0 && m.tick <= s.tick);
+
 export function theftMemory(
-    before: readonly StallOwner[] = [],
-    onChange: (robbed: StallOwner[]) => void = () => {},
+    before: Thefts = { robbed: {}, last: null },
+    onChange: (kept: Thefts) => void = () => {},
 ): TheftMemory {
-    /** Owner -> the tick his time runs from; null until the first state. */
-    const since = new Map<StallOwner, number | null>(before.map(o => [o, null]));
-    let last: BotWorldState | null = null;
-    let away = true;
+    const since = new Map(NAMES.flatMap(o => (before.robbed[o] === undefined ? [] : [[o, before.robbed[o]] as const])));
+    let seen: BotWorldState | null = null;
+    let writtenAt = 0;
     return {
         observe(s) {
-            if (s === last) return;
-            if (!s.inGame) {
-                away = true;
-                return;
-            }
-            const login = away || (last !== null && s.tick < last.tick);
-            last = s;
-            away = false;
-            const known = [...since.keys()].join();
-            if (login) for (const o of since.keys()) since.set(o, s.tick);
+            if (s === seen || !s.inGame) return;
+            const said = systemMessages(s);
+            const known = [...since].join();
+            const login = said.filter(m => m.text === LOGIN).reduce((t, m) => Math.max(t, m.tick), -1);
+            const sameClient = seen
+                ? s.tick >= seen.tick
+                : said.some(m => m.tick === before.last?.tick && m.text === before.last.text);
+            // another client: when it logged in, or now if that is not to be seen any more
+            for (const [o, from] of since)
+                since.set(o, sameClient ? Math.max(from, login) : login < 0 ? s.tick : login);
             for (const o of NAMES) {
                 const { loot, ticks } = OWNERS[o];
-                for (const m of s.gameMessages)
-                    if (m.type === 0 && m.tick <= s.tick && loot.test(m.text))
-                        since.set(o, Math.max(since.get(o) ?? m.tick, m.tick));
-                const from = since.get(o);
-                if (typeof from === 'number' && s.tick - from > ticks + SLACK) since.delete(o);
+                for (const m of said) if (loot.test(m.text)) since.set(o, Math.max(since.get(o) ?? 0, m.tick, login));
+                if (s.tick - (since.get(o) ?? s.tick) > ticks + SLACK) since.delete(o);
             }
-            if ([...since.keys()].join() !== known) onChange([...since.keys()]);
+            seen = s;
+            const changed = [...since].join() !== known;
+            if (!changed && (!since.size || Math.abs(s.tick - writtenAt) < WRITE_EVERY)) return;
+            writtenAt = s.tick;
+            const last = said.reduce<Thefts['last']>((a, m) => (a && a.tick >= m.tick ? a : m), null);
+            onChange({
+                robbed: Object.fromEntries(since),
+                last: last && { tick: last.tick, text: last.text },
+            });
         },
         robbed: owner => [...since.keys()].some(o => o.toLowerCase() === owner.trim().toLowerCase()),
     };
 }
 
-function readFile(path: string): Record<string, StallOwner[]> {
+type TheftFile = Record<string, Thefts | StallOwner[]>;
+
+function readFile(path: string): TheftFile {
     try {
         const file: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-        return file && typeof file === 'object' ? (file as Record<string, StallOwner[]>) : {};
+        return file && typeof file === 'object' ? (file as TheftFile) : {};
     } catch {
         return {};
     }
+}
+/** What `path` says of `server`; the first records were lists of names, whose time then starts anew. */
+function readThefts(path: string, server: string): Thefts | undefined {
+    const kept = readFile(path)[server];
+    return Array.isArray(kept) ? { robbed: Object.fromEntries(kept.map(o => [o, 0])), last: null } : kept;
 }
 
 const memories = new WeakMap<object, TheftMemory>();
@@ -85,19 +106,15 @@ export function recordThefts(
     sdk: { onStateUpdate(listener: (s: BotWorldState) => void): () => void },
     o: { path: string; server: string; warn(msg: string): void },
 ): void {
-    const before = readFile(o.path)[o.server] ?? [];
-    const memory = theftMemory(
-        NAMES.filter(n => before.includes(n)),
-        robbed => {
-            try {
-                mkdirSync(dirname(o.path), { recursive: true });
-                writeFileSync(`${o.path}.tmp`, JSON.stringify({ ...readFile(o.path), [o.server]: robbed }));
-                renameSync(`${o.path}.tmp`, o.path);
-            } catch (e) {
-                o.warn(`thefts not kept: ${errMessage(e)}`);
-            }
-        },
-    );
+    const memory = theftMemory(readThefts(o.path, o.server), kept => {
+        try {
+            mkdirSync(dirname(o.path), { recursive: true });
+            writeFileSync(`${o.path}.tmp`, JSON.stringify({ ...readFile(o.path), [o.server]: kept }));
+            renameSync(`${o.path}.tmp`, o.path);
+        } catch (e) {
+            o.warn(`thefts not kept: ${errMessage(e)}`);
+        }
+    });
     sdk.onStateUpdate(s => memory.observe(s));
     memories.set(sdk, memory);
 }

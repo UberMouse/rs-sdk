@@ -604,6 +604,17 @@ describe('stock plans', () => {
     });
 });
 
+describe('guild-runes-ironman', () => {
+    test('buys the Law and Fire runes the route stops without before any Nature rune', () => {
+        const { params } = guildIronman.phases.find(p => p.name === 'buy')!;
+        const { buy } = (params as (v: PlanView) => { buy: { item: string }[] })(
+            view(afterPart5().inv('Coins', 47_600, { id: 995 }), {}),
+        );
+        const order = [...new Set(buy.map(b => b.item))];
+        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+    });
+});
+
 describe('death-plateau', () => {
     test('takes what bread is banked, and the baker is asked for the rest only', () => {
         const w = afterPart5();

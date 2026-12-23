@@ -799,7 +799,7 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
 - **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;
   after 60 ticks of attack the run fails as sold out, for the plan's `onFail`.
 - **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
-  restarts (`conductor/runs/<bot>/thefts.json`, from the thefts' messages): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
+  restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
   is bread from the Baker or, once he is out or was robbed, from the stall beside him.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.

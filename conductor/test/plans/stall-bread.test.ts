@@ -21,7 +21,7 @@ interface Seen {
     sold?: number;
 }
 const view = (w: World, { robbed = [], sold = 0 }: Seen = {}): PlanView => {
-    const thefts = theftMemory(robbed);
+    const thefts = theftMemory({ robbed: Object.fromEntries(robbed.map(o => [o, 0])), last: null });
     return planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),

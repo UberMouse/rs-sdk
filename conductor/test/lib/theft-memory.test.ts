@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
@@ -15,7 +15,33 @@ const at = (tick: number, said: { text: string; tick: number }[] = [], inGame = 
     inGame,
     gameMessages: said.map(m => ({ type: 0, sender: '', fromSelf: false, ...m })),
 });
+const LOGIN = 'Welcome to RuneScape.';
 const stole = (tick: number, what = 'some bread') => [{ text: `You steal ${what}.`, tick }];
+
+const start = (path: string, server = 'a') => {
+    const listeners: ((s: BotWorldState) => void)[] = [];
+    const sdk = {
+        onStateUpdate: (l: (s: BotWorldState) => void) => {
+            listeners.push(l);
+            return () => {};
+        },
+    };
+    recordThefts(sdk, {
+        path,
+        server,
+        warn: m => {
+            throw new Error(m);
+        },
+    });
+    return { memory: theftsOf(sdk)!, publish: (s: BotWorldState) => listeners.forEach(l => l(s)) };
+};
+/** Whether a process that starts on `first` still knows him robbed at `tick`. */
+const robbedAt = (path: string, first: BotWorldState, tick: number) => {
+    const p = start(path);
+    p.publish(first);
+    p.publish(at(tick));
+    return p.memory.robbed('Baker');
+};
 
 describe('theft memory', () => {
     test('the Baker remembers a theft for 1,500 ticks from the last one', () => {
@@ -31,15 +57,20 @@ describe('theft memory', () => {
         expect(m.robbed('Baker')).toBe(false);
     });
 
-    test('a login starts his time anew', () => {
-        const m = theftMemory();
-        m.observe(at(10, stole(10)));
-        m.observe(at(1400, [], false));
-        m.observe(at(1450));
-        m.observe(at(2900));
-        expect(m.robbed('Baker')).toBe(true);
-        m.observe(at(3000));
-        expect(m.robbed('Baker')).toBe(false);
+    test('a login starts his time anew, a line that dropped does not', () => {
+        for (const [said, robbed] of [
+            [[{ text: LOGIN, tick: 1450 }], true],
+            [[], false],
+        ] as const) {
+            const m = theftMemory();
+            m.observe(at(10, stole(10)));
+            m.observe(at(1400, stole(10), false));
+            m.observe(at(1450, [...stole(10), ...said]));
+            m.observe(at(1600));
+            expect(m.robbed('Baker')).toBe(robbed);
+            m.observe(at(3000));
+            expect(m.robbed('Baker')).toBe(false);
+        }
     });
 
     test('another player saying it, or a pocket picked, is no theft', () => {
@@ -55,34 +86,48 @@ describe('theft memory', () => {
         expect(m.robbed('Baker')).toBe(false);
     });
 
-    test('the next process still knows, for the whole time from its own start; another server does not', () => {
-        const path = join(dir, 'thefts.json');
-        const start = (server: string) => {
-            const listeners: ((s: BotWorldState) => void)[] = [];
-            const sdk = {
-                onStateUpdate: (l: (s: BotWorldState) => void) => {
-                    listeners.push(l);
-                    return () => {};
-                },
-            };
-            recordThefts(sdk, {
-                path,
-                server,
-                warn: m => {
-                    throw new Error(m);
-                },
-            });
-            return { memory: theftsOf(sdk)!, publish: (s: BotWorldState) => listeners.forEach(l => l(s)) };
+    describe('the next process', () => {
+        let n = 0;
+        /** A record left at tick 1000 by a process that saw a theft at 500. */
+        const left = () => {
+            const path = join(dir, `thefts-${n++}.json`);
+            const first = start(path);
+            first.publish(at(500, stole(500)));
+            first.publish(at(1000, [...stole(500), { text: 'You eat the bread.', tick: 995 }]));
+            return path;
         };
-        start('a').publish(at(500, stole(500)));
-        const next = start('a');
-        expect(next.memory.robbed('Baker')).toBe(true);
-        next.publish(at(3));
-        next.publish(at(1500));
-        expect(next.memory.robbed('Baker')).toBe(true);
-        expect(start('b').memory.robbed('Baker')).toBe(false);
-        next.publish(at(1600));
-        expect(next.memory.robbed('Baker')).toBe(false);
-        expect(start('a').memory.robbed('Baker')).toBe(false);
+        const eaten = { text: 'You eat the bread.', tick: 995 };
+        test('on the same login goes on with his time', () => {
+            expect(robbedAt(left(), at(1010, [eaten]), 2000)).toBe(true);
+            expect(robbedAt(left(), at(1010, [eaten]), 2030)).toBe(false);
+        });
+
+        test('after a login in the same client counts from that', () => {
+            const s = at(1100, [eaten, { text: LOGIN, tick: 1050 }]);
+            expect(robbedAt(left(), s, 2500)).toBe(true);
+            expect(robbedAt(left(), s, 2600)).toBe(false);
+        });
+
+        test('at a new client counts from its login, or from now if that is out of sight, even at a later tick', () => {
+            const login = at(1200, [{ text: LOGIN, tick: 1150 }]);
+            expect(robbedAt(left(), login, 2600)).toBe(true);
+            expect(robbedAt(left(), login, 2700)).toBe(false);
+            expect(robbedAt(left(), at(5000), 6500)).toBe(true);
+            expect(robbedAt(left(), at(5000), 6530)).toBe(false);
+        });
+
+        test('forgets with the record, and knows nothing of another server', () => {
+            const path = left();
+            expect(start(path, 'b').memory.robbed('Baker')).toBe(false);
+            expect(robbedAt(path, at(1010, [eaten]), 2030)).toBe(false);
+            expect(start(path).memory.robbed('Baker')).toBe(false);
+        });
+
+        test('reads the first records, names alone', () => {
+            const path = join(dir, 'names.json');
+            writeFileSync(path, JSON.stringify({ a: ['Baker'] }));
+            expect(robbedAt(path, at(3000), 4500)).toBe(true);
+            expect(robbedAt(path, at(3000), 4530)).toBe(false);
+        });
     });
 });

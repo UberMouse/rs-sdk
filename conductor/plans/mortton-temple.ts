@@ -45,7 +45,7 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
-import { xpOf } from '@conductor/plans/lib/ironman';
+import { owned, xpOf } from '@conductor/plans/lib/ironman';
 import { nearNpc } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
@@ -77,6 +77,17 @@ const SMALL_COINS = 200;
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
 const PASTE_PER_SET = 5;
+/** What a lot of ten may cost apiece with no coins to spare: above a trip's own climb (79 and some 30) others drained the shelf, which is waited for. */
+const MAX_PASTE_PRICE = 100;
+const MAX_BRICK_PRICE = 60;
+const MAX_PLANK_PRICE = 10;
+/** What a set costs from an empty shelf. */
+const DEAR_SET_COINS = 1_040;
+/**
+ * Coins later legs need of those owned now: 32,000 for `buy-pickaxe` and 68,000 for `guild-runes`, which stops the route
+ * without its Law and Fire runes (routes/ironman-6-magic-smithing.ts).
+ */
+const LATER_COINS = 100_000;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -86,11 +97,18 @@ const PLANK = 'Plank';
 const BRICK = 'Limestone brick';
 const PASTE = 'Swamp paste';
 /**
- * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. It is paid: a set is
+ * A trip from an emptied shelf leaves the later legs their coins. Counted at the dearest, whatever the shelf held when last
+ * seen; a bank not seen yet counts as empty.
+ */
+export const paysDear = (v: PlanView): boolean => owned(v, 'Coins') - TRIP_SETS * DEAR_SET_COINS >= LATER_COINS;
+/**
+ * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. While the later legs
+ * keep theirs (`paysDear`) it is paid, else the shelf is waited for: a set is
  * 151 ticks of the glass that would make the XP else (64.7 XP a tick), at most 121 here (7,771 for 64 sets, the quest with
  * them), and the 700 coins more are some 40 ticks of the knights'. A wait for a cheaper shelf costs more than it saves.
  */
 export const setCoins = (v: PlanView): number => {
+    if (!paysDear(v)) return FULL_SET_COINS;
     const more = (item: string, count: number) => ({ item, count: v.inv(item) + count });
     const trip = supplyCost(
         v,
@@ -781,12 +799,19 @@ export default questSteps(ID, {
                     shop,
                     v => {
                         const n = tripSets(v);
-                        const short = (item: string, count: number) =>
-                            v.inv(item) >= count ? [] : [{ item, count: count - v.inv(item), minCount: 0 }];
+                        const dear = paysDear(v);
+                        const short = (item: string, count: number, maxUnitPrice: number) =>
+                            v.inv(item) >= count
+                                ? []
+                                : [{ item, count: count - v.inv(item), minCount: 0, ...(!dear && { maxUnitPrice }) }];
                         return {
                             npc: 'Razmire Keelgan',
                             trade: '^Trade-Builders-Store$',
-                            buy: [...short(PLANK, n), ...short(BRICK, n), ...short(PASTE, n * PASTE_PER_SET)],
+                            buy: [
+                                ...short(PLANK, n, MAX_PLANK_PRICE),
+                                ...short(BRICK, n, MAX_BRICK_PRICE),
+                                ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
+                            ],
                         };
                     },
                     {
@@ -797,7 +822,7 @@ export default questSteps(ID, {
                         counts: (r, v) => (setsOf(i => v.inv(i) + (r.inventoryDelta[i] ?? 0)) > 0 ? ['stocked'] : []),
                     },
                 ),
-                // The shelf held no whole set: others bought it empty. One of each comes back in 10 ticks.
+                // The shelf held no whole set, or only at a price the later legs' coins do not allow: others bought it empty. One of each comes back in 10 ticks.
                 phase(
                     wait,
                     { ticks: 100 },

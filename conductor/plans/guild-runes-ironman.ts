@@ -5,15 +5,16 @@
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { GUILD_LAWS, naturesWanted } from '@conductor/plans/lib/ironman';
 
+/** Law and Fire first: part 7's teleports, which nothing else buys, while the loop goes on with fewer natures. */
 export const FIRST_VISIT = {
-    'Nature rune': naturesWanted,
     'Law rune': () => GUILD_LAWS,
-    'Water rune': () => 300,
     'Fire rune': () => 130,
+    'Water rune': () => 300,
+    'Nature rune': naturesWanted,
 };
 
 export default guildRunes(
     'guild-runes-ironman',
-    'Nature, Law, Water and Fire runes at the Magic Guild store: what the Iron Man route still needs of each',
+    'Law, Fire, Water and Nature runes at the Magic Guild store: what the Iron Man route still needs of each',
     FIRST_VISIT,
 );
