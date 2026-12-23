@@ -42,7 +42,11 @@ export async function runPhase(
     // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
     const bank = bankRecord(run) ?? undefined;
     const walkSpells = walkSpellsOf(run, phase, state);
-    const phaseRun = run.opts.newPhaseRun(phase, index, { ...(bank && { bank }), ...(walkSpells && { walkSpells }) });
+    const phaseRun = run.opts.newPhaseRun(phase, index, {
+        ...(bank && { bank }),
+        ...(walkSpells && { walkSpells }),
+        ...(run.def.ways && { ways: run.def.ways }),
+    });
     // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
     run.emit({
         type: 'phase-start',
@@ -124,6 +128,7 @@ function executeOptions(
         ...extra,
         ...(pathfinder && { pathfinder }),
         ...inputs,
+        ...(run.def.ways && { ways: run.def.ways }),
     };
 }
 

@@ -15,6 +15,7 @@
 // (lossless; a third of the size gzipped). Lines are buffered and appended as separate gzip members
 // (every 256 KiB or RECORDING_FLUSH_MS, whichever first), synchronously, so memory stays bounded and `close()` can run in a signal handler. Sizes are in
 // conductor/docs/interruptible-tasks.md §Replay.
+import type { Way } from '../../lib/way';
 import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { constants, gunzipSync, gzipSync } from 'node:zlib';
@@ -60,6 +61,8 @@ export interface RunInputs {
     carry?: readonly HeldRecipe[];
     /** The run's walks may cast teleports (ExecuteOptions.walkSpells); `true` in recordings from before runes were kept. */
     walkSpells?: true | WalkSpells;
+    /** The plan's dangerous ways (ExecuteOptions.ways). */
+    ways?: readonly Way[];
     /** The first task run of its process, which switches off the prayers found on (ExecuteOptions.runStart). */
     runStart?: true;
 }

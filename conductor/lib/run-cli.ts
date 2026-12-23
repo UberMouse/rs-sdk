@@ -1,6 +1,7 @@
 // What run-task.ts shares between a task run and a plan's phase runs (the NDJSON log, the recording,
 // the live driver, the result of a run that never produced one) and its argument parsing, kept out of
 // the CLI's process handling so tests can reach them.
+import type { Way } from './way';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
@@ -491,6 +492,8 @@ export interface LiveRunOptions extends ResultBase {
     warn(msg: string): void;
     /** The leave the run's walks have to cast, recorded with its inputs (RunInputs.walkSpells). */
     walkSpells?: WalkSpells;
+    /** The plan's `ways`, recorded with the run's inputs (RunInputs.ways). */
+    ways?: readonly Way[];
     /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
     runStart?: boolean;
 }
@@ -524,6 +527,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
             ...(o.walkSpells && { walkSpells: o.walkSpells }),
+            ...(o.ways && { ways: o.ways }),
             ...(o.runStart && { runStart: true as const }),
         },
         o.warn,

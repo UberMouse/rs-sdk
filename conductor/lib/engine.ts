@@ -52,6 +52,7 @@ import {
 } from './task';
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
+import { type Way, wayGuards } from './way';
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
@@ -195,6 +196,8 @@ export interface ExecuteOptions {
     carry?: readonly HeldRecipe[];
     /** ActionContext.walkSpells; recorded with the run's inputs, as `bank` is. */
     walkSpells?: WalkSpells;
+    /** The plan's dangerous ways (PlanDef.ways): their guards run beside the task's; recorded with the run's inputs, as `bank` is. */
+    ways?: readonly Way[];
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -379,7 +382,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let stuckAfterMs = DEFAULT_STUCK_AFTER_MS;
     let badDeclaration: string | null = null;
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
-    const paramGuards = parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : [];
+    const ways = wayGuards(opts.ways ?? []);
+    const paramGuards = [...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []), ...ways.guards];
     try {
         stuckAfterMs = taskStuckWindowMs(def);
         checkOutcomes(`task "${def.name}"`, def.outcomes);
@@ -654,7 +658,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         if (shot && !urgent) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
-        const prayersLeftOn = (s && protection?.left(s)) ?? [];
+        const prayersLeftOn = s ? [...new Set([...(protection?.left(s) ?? []), ...ways.left(s)])] : [];
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {

@@ -1,0 +1,228 @@
+// The dangerous stretches a plan's walks go through (`PlanDef.ways`), in or out and whatever phase walks them: the
+// protection prayer goes on where the stretch begins and off behind it, and the bot eats up on the run before it. Plain
+// data, so that a run's recording holds them; the engine makes the guards (`wayGuards`) of every run it is given them for.
+import { type BotWorldState, type InventoryItem, PRAYER_LEVELS } from '../../sdk/types';
+import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft, sendEat } from '../actions/eat';
+import { prayerActive, prayerIndex, PRAYERS } from '../actions/prayer';
+import { UNDERGROUND_Z } from './connectors';
+import { log, type Op, send, ticks } from '../core/op';
+import { KEBAB } from './food';
+import { findFood, isFood, lowForAttackers, type TaskGuard } from './interrupts';
+import { FLICK_PRAYERS } from './prayer-flick';
+
+/** Tiles from corner to corner, both included, on floor `level` (0 when absent; a dungeon's z tells it from the surface). */
+export interface Box {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    level?: number;
+}
+
+/** Hitpoints, each at most what the bot's maximum allows (`cap`). */
+interface WayHp {
+    /** Eaten up to on the run through `approach`. */
+    to: number;
+    /** Under this the bot stops at the `gate` and eats first. */
+    least: number;
+    /** Food the run leaves for the fight behind the way, unless the bot is under `least`: a plan whose fight ends at that many would turn back for the bite. */
+    keep: number;
+}
+
+export interface Way {
+    /** For the guards' names. */
+    key: string;
+    name: string;
+    /** What hits there, and how hard with and without the prayer. */
+    hazard: string;
+    /** The protection prayer that stops or caps it. */
+    prayer: string;
+    /** Prayer points the stretch needs; with fewer it is walked as `bare`. */
+    points: number;
+    /** Any of these worn does the prayer's work. */
+    worn?: readonly string[];
+    zone: Box;
+    /** The walk before it, where a bite on the run costs nothing (no door or ladder is clicked in it: a bite would drop the click). */
+    approach: readonly Box[];
+    /** The last tiles before the zone, on the way in. */
+    gate: Box;
+    hp: WayHp;
+    /** The same without the prayer. */
+    bare: WayHp;
+}
+
+/**
+ * The three adults of the Taverley Dungeon's room behind the Dusty-key gate (2924,9803), on the only way to the Hellhounds,
+ * the baby blue dragons and the black demons (learnings/hazards.md). A pass is about 18 ticks.
+ */
+export const BLUE_DRAGONS_WAY: Way = {
+    key: 'blue-dragons',
+    name: 'the adult blue dragons',
+    hazard: 'Blue dragon (111, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 10',
+    prayer: 'Protect from Magic',
+    points: 5,
+    worn: ['Dragonfire shield'],
+    zone: { minX: 2892, maxX: 2922, minZ: 9789, maxZ: 9812 },
+    approach: [
+        { minX: 2912, maxX: 2960, minZ: 9750, maxZ: 9795 },
+        { minX: 2930, maxX: 2960, minZ: 9796, maxZ: 9812 },
+    ],
+    gate: { minX: 2924, maxX: 2929, minZ: 9797, maxZ: 9808 },
+    hp: { to: 80, least: 60, keep: 5 },
+    bare: { to: 95, least: 85, keep: 10 },
+};
+
+/** Ticks before a click or a bite that has not shown is sent again. */
+const RESEND_TICKS = 3;
+/** Clicks in a row that switched nothing before it stops: each drops what the bot was doing. */
+const MAX_UNSEEN_CLICKS = 3;
+/** Bites at the gate before the bot goes on as it is. */
+const MAX_GATE_BITES = 10;
+
+const inBox = (s: BotWorldState, b: Box): boolean => {
+    const p = s.player;
+    return (
+        !!p &&
+        p.level === (b.level ?? 0) &&
+        p.worldX >= b.minX &&
+        p.worldX <= b.maxX &&
+        p.worldZ >= b.minZ &&
+        p.worldZ <= b.maxZ
+    );
+};
+/** The highest share of the maximum asked for: a bite over it would be wasted. */
+const cap = (hp: number, max: number) => Math.min(hp, Math.floor(max * 0.95));
+const isWorn = (s: BotWorldState, way: Way) => s.equipment.some(i => way.worn?.includes(i.name));
+/** The bot can pray through it, or needs no prayer. */
+export const wayProtected = (s: BotWorldState, way: Way): boolean =>
+    isWorn(s, way) ||
+    ((s.prayers?.prayerPoints ?? 0) >= way.points &&
+        (s.prayers?.prayerLevel ?? 1) >= (PRAYER_LEVELS[prayerIndex(way.prayer) ?? -1] ?? 1));
+const hpOf = (s: BotWorldState, way: Way): WayHp => (wayProtected(s, way) ? way.hp : way.bare);
+/** The Hitpoints the bot eats up to before `way`. */
+export const wayHp = (s: BotWorldState, way: Way): number => cap(hpOf(s, way).to, s.player?.maxHp ?? 0);
+
+/** The Hitpoints still to be eaten before the bot may go in; 0 where the way is not ahead of it (on the surface, the approach or the gate). */
+export const wayShort = (s: BotWorldState, way: Way): number => {
+    const p = s.player;
+    if (!p || !(p.worldZ < UNDERGROUND_Z || inBox(s, way.gate) || way.approach.some(b => inBox(s, b)))) return 0;
+    return Math.max(0, cap(hpOf(s, way).least, p.maxHp) - p.hp);
+};
+
+const foodHeld = (s: BotWorldState) => s.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
+/** The food of a top-up: kebabs, while a bite that costs HP decides nothing, else as in an emergency (`findFood`). */
+export const topUpFood = (s: BotWorldState): InventoryItem | undefined =>
+    lowForAttackers(s)
+        ? findFood(s)
+        : (s.inventory.find(i => isFood(i) && i.name.toLowerCase() === KEBAB.toLowerCase()) ?? findFood(s));
+
+/** A click or a bite closes an open box. */
+const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
+
+export interface WayWatch {
+    guards: readonly TaskGuard[];
+    /** The ways' prayers still on in `s` with the bot out of the stretch. */
+    left(s: BotWorldState): string[];
+}
+
+/** The guards of one run over `ways`. */
+export function wayGuards(ways: readonly Way[]): WayWatch {
+    const each = ways.map(way => {
+        const index = prayerIndex(way.prayer);
+        if (index === undefined) throw new Error(`way ${way.name}: no prayer called ${way.prayer}`);
+        const group = FLICK_PRAYERS.map(n => prayerIndex(n)!);
+        /** The prayer is this way's: clicked here, or found on inside by a run that starts there. */
+        let ours = false;
+        let sentAt = -Infinity;
+        let unseen = 0;
+        let bitAt = -Infinity;
+        // Kept from each state the guards are asked about, however often: `when` changes nothing else.
+        /** The bot has been through in this run: at the gate it comes out. */
+        let through = false;
+        const due = (s: BotWorldState): 'on' | 'off' | null => {
+            const on = prayerActive(s, index);
+            const inside = inBox(s, way.zone);
+            if (inside) {
+                through = true;
+                if (on) {
+                    ours = true;
+                    unseen = 0;
+                }
+            } else if (!on && s.tick - sentAt >= RESEND_TICKS) ours = false;
+            if (s.tick - sentAt < RESEND_TICKS || unseen >= MAX_UNSEEN_CLICKS || boxOpen(s)) return null;
+            if (!inside) return ours && on ? 'off' : null;
+            // Another protection is the fight's or the epilogue's choice: they would switch each other off in turns.
+            const other = group.some(i => prayerActive(s, i));
+            return !other && !isWorn(s, way) && wayProtected(s, way) ? 'on' : null;
+        };
+        const pray: TaskGuard = {
+            name: `way-prayer:${way.key}`,
+            policy: 'suspend',
+            episode: () => ({}),
+            when: s => due(s) !== null,
+            *run(): Op<void> {
+                const s = yield* ticks(0);
+                const verb = due(s);
+                if (!verb) return;
+                sentAt = s.tick;
+                if (verb === 'on') {
+                    ours = true;
+                    unseen++;
+                }
+                yield* log(`way past ${way.name}: ${way.prayer} ${verb}`);
+                yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${way.prayer} ${verb}` });
+            },
+        };
+        const bite = (s: BotWorldState): InventoryItem | undefined =>
+            s.tick - bitAt >= RESEND_TICKS &&
+            !through &&
+            !boxOpen(s) &&
+            way.approach.some(b => inBox(s, b)) &&
+            (s.player?.hp ?? 0) < wayHp(s, way) &&
+            (foodHeld(s) > hpOf(s, way).keep || wayShort(s, way) > 0) &&
+            eatDelayLeft(s) === 0
+                ? topUpFood(s)
+                : undefined;
+        const topUp: TaskGuard = {
+            name: `way-food:${way.key}`,
+            policy: 'suspend',
+            yieldsToUrgent: true,
+            episode: () => ({}),
+            when: s => bite(s) !== undefined,
+            *run(): Op<void> {
+                const s = yield* ticks(0);
+                const food = bite(s);
+                if (!food) return;
+                bitAt = s.tick;
+                // Not waited for: the walk it runs in goes on.
+                yield* sendEat(food);
+            },
+        };
+        const short = (s: BotWorldState) =>
+            !through &&
+            inBox(s, way.gate) &&
+            (s.player?.hp ?? 0) < cap(hpOf(s, way).least, s.player?.maxHp ?? 0) &&
+            !!findFood(s);
+        const hold: TaskGuard<{ bites: number }> = {
+            name: `way-gate:${way.key}`,
+            policy: 'abort',
+            episode: () => ({ bites: 0 }),
+            when: s => !boxOpen(s) && short(s),
+            *run(_s, run, episode): Op<void> {
+                yield* log(`way past ${way.name}: hp ${run.state().player?.hp}, eating before it`);
+                for (; episode.bites < MAX_GATE_BITES && short(run.state()); episode.bites++) {
+                    const food = topUpFood(run.state());
+                    if (food) yield* eat(run, food, EAT_ATTEMPT_TICKS);
+                }
+                // Fed all it can be: on as it is, rather than stop here for good.
+                if (short(run.state())) through = true;
+            },
+        };
+        return {
+            guards: [pray, topUp, hold as TaskGuard],
+            left: (s: BotWorldState) =>
+                ours && prayerActive(s, index) && !inBox(s, way.zone) ? [PRAYERS[index]!] : [],
+        };
+    });
+    return { guards: each.flatMap(w => w.guards), left: s => each.flatMap(w => w.left(s)) };
+}

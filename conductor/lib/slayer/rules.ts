@@ -10,6 +10,7 @@ import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
+import { type Way, wayHp, wayShort } from '../way';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
@@ -525,12 +526,22 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
  * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
  * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
  */
-const minFood = (s: SlayerSpot, v: PlanView) => {
+const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve: the way out is eaten for.
     if (s.quest === undefined && s.toll === undefined && flickReady(s.attack, v))
         return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
     return s.food.min;
+};
+/**
+ * The least food the spot's fight goes on with. With a dangerous `way` ahead also what brings the bot to the Hitpoints the way
+ * asks for: too hurt and too short of food for it, the bot turns back for the restock instead of going in.
+ */
+const minFood = (s: SlayerSpot, v: PlanView) => {
+    const short = s.way ? wayShort(v.state, s.way) : 0;
+    if (short === 0) return baseFood(s, v);
+    const heal = foodHeal(FOODS.find(f => v.inv(f) > 0) ?? FISH.at(-1)!);
+    return Math.max(baseFood(s, v), Math.ceil(short / heal));
 };
 /**
  * A kebab's bite can heal nothing, so at some spots only sure food (the fish) may carry the fight: a monster whose hardest
@@ -626,6 +637,13 @@ const tripHp = (s: SlayerSpot, v: PlanView): number | undefined => {
     if (points < Math.max(FLICK_TRIP_POINTS, PRAYER_FLOOR_SHARE * v.level('Prayer'))) return undefined;
     return cost.reserve + cost.kill * v.slayer.left;
 };
+/** What a poison takes on the walk to a `way`: about 200 ticks from Falador, 5 or 6 HP every 30 (c6fresh1, 2026-12-23). */
+const POISON_ON_THE_WAY = 40;
+/** The HP the food must make up on the walk to the spot's `way`, nothing for a hale bot. */
+const wayFood = (s: SlayerSpot, v: PlanView) =>
+    s.way ? Math.max(0, wayHp(v.state, s.way) - v.hp.current) + (poisonedNow(v) ? POISON_ON_THE_WAY : 0) : 0;
+/** The dangerous ways of a spec's spots, for its plan (`PlanDef.ways`). */
+export const slayerWays = (spec: SlayerPlanSpec): Way[] => [...new Set(spec.spots.flatMap(s => s.way ?? []))];
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
@@ -1084,10 +1102,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     const foodTake = (v: PlanView, id: BankId) => fishRoom(v, id).fish;
     /** The fish a restock at `id` takes, at most `full`: at the task's own bank a flicked trip takes what its kills left can cost. */
+    // More to eat up for a dangerous way (`way`) for a bot that sets out hurt or poisoned.
     const restockTake = (v: PlanView, id: BankId, full: number) => {
         const task = spotOf(v);
         const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
-        return hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
+        return hp === undefined
+            ? full
+            : flickedFish(v, hp + wayFood(task!, v), baseFood(task!, v), full, fishOnly(task!, v));
     };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and the `carry` items of the spots banked there. */
     const restockParams = (v: PlanView) => {

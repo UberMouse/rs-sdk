@@ -1,5 +1,6 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
+import type { Way } from '../way';
 import type { RunStart } from '../engine';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
@@ -71,12 +72,12 @@ export interface RunPlanOptions {
     nextTick?(): Promise<BotWorldState>;
     /**
      * A new phase run; `index` counts the plan's phase runs from 0. `inputs.bank` is the bank record it starts with
-     * (ExecuteOptions.bank) and `walkSpells` the leave its walks have to cast, for the run's recorded inputs.
+     * (ExecuteOptions.bank), `walkSpells` the leave its walks have to cast, `ways` the plan's dangerous ways, for the run's recorded inputs.
      */
     newPhaseRun(
         phase: Phase,
         index: number,
-        inputs?: { bank?: Record<string, number>; walkSpells?: WalkSpells },
+        inputs?: { bank?: Record<string, number>; walkSpells?: WalkSpells; ways?: readonly Way[] },
     ): PhaseRun;
     /** Phases in a row that change nothing before the plan fails. Default in rails.ts. */
     maxIdlePhases?: number;

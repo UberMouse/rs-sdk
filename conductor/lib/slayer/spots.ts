@@ -2,6 +2,7 @@
 import { UNDERGROUND_Z } from '../connectors';
 import type { PlanView } from '../plan';
 import { place } from '../places';
+import { BLUE_DRAGONS_WAY, type Way } from '../way';
 
 /** A fight spot: one task's monster, where to meet it, and the bank to restock at. */
 export interface SlayerSpot {
@@ -29,6 +30,8 @@ export interface SlayerSpot {
      * more, eating first. `zone` holds the crossing and the spot: inside it the fight goes on whatever the HP.
      */
     toll?: { hp: number; zone: { x: number; z: number; radius: number } };
+    /** A dangerous stretch every walk to the spot goes through (lib/way.ts): prayed through and eaten up for. The restock takes the food. */
+    way?: Way;
     /** Other monsters hit the bot there and stop it attacking the task's ("I'm already under attack!"): they are fought back (combat `fightBack`). */
     fightBack?: boolean;
     /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum). */
@@ -435,6 +438,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         minCombat: 110,
         food: HARD,
         item: DUSTY_KEY,
+        way: BLUE_DRAGONS_WAY,
         shield: true,
         carry: [ANTI_DRAGON_SHIELD],
         bones: true,
@@ -449,6 +453,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         minCombat: 65,
         food: MEDIUM,
         item: DUSTY_KEY,
+        way: BLUE_DRAGONS_WAY,
         bones: true,
         respawn: 60,
         via: FALADOR_VIA,
@@ -461,6 +466,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         minCombat: 90,
         food: HARD,
         item: DUSTY_KEY,
+        way: BLUE_DRAGONS_WAY,
         gap: 50,
         respawn: 60,
         via: FALADOR_VIA,
@@ -806,6 +812,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         minCombat: BLACK_DEMON_COMBAT,
         food: DEEP_FOOD,
         item: DUSTY_KEY,
+        way: BLUE_DRAGONS_WAY,
         gap: 80,
         respawn: 60,
         via: FALADOR_VIA,
