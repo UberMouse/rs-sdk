@@ -31,6 +31,7 @@ import type { SlayerMaster } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
+import type { CrowdSeen } from '../crowd-feed';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
@@ -50,7 +51,16 @@ import {
     potionWithdrawals,
     strengthDue,
 } from './potions';
-import { KIND_YIELD, killXp, rerollPays, skipNote, skipVerdict, UNKNOWN_KIND_XP_PER_TICK } from './yield';
+import {
+    CROWD_MARGIN_TICKS,
+    KIND_YIELD,
+    killXp,
+    rerollPays,
+    sharedTaskTicks,
+    skipNote,
+    skipVerdict,
+    UNKNOWN_KIND_XP_PER_TICK,
+} from './yield';
 import {
     ANTI_DRAGON_SHIELD,
     type BankId,
@@ -729,7 +739,56 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
     const free = strong.find(s => !v.outpaced(paceOf(s)));
     if (!free) return strong[0] ?? own[0];
     const here = strong.find(s => v.within(s.area) && v.outpaced(paceOf(s)));
-    return here && !movePays(here, free, v) ? here : free;
+    if (here) return movePays(here, free, v) ? free : here;
+    // The task goes on in the room it was begun in: neither a count of far-off players nor a crowd forgotten calls the bot back.
+    const begun = strong.find(s => s.target === free.target && !v.outpaced(paceOf(s)) && v.workedAt(paceOf(s)));
+    return begun ?? lessCrowded(free, strong, v);
+};
+/** What the kills left cost at a spot not worked at yet, by the players the world feed counts there. */
+interface CrowdAhead {
+    crowd: CrowdSeen;
+    kills: number;
+    xp: number;
+    /** Ticks of the kills left and the way, among those players and with the spot to oneself. */
+    ticks: number;
+    alone: number;
+}
+/** Undefined without a count, for a kind with no row, and once the bot has worked there: then it goes by what it sees (`outpaced`). */
+const crowdAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
+    const row = KIND_YIELD[s.kind ?? s.key];
+    const xp = xpLeft(s, v);
+    if (!row || !s.spawns || xp === undefined || v.slayer?.key !== s.key || v.workedAt(paceOf(s))) return undefined;
+    const crowd = v.crowdAt(s.area);
+    if (!crowd) return undefined;
+    const kills = xp / row.xp;
+    const at = { spawns: s.spawns, prayerDone: v.level('Prayer') >= 99 };
+    return {
+        crowd,
+        kills: Math.ceil(kills),
+        xp,
+        ticks: sharedTaskTicks(row, kills, { ...at, players: crowd.players }),
+        alone: sharedTaskTicks(row, kills, { ...at, players: 0 }),
+    };
+};
+/**
+ * `first`, or another spot of the same monster when the players counted at `first` cost more than that one, its own players and the way
+ * there. Not another monster of the task: the Blue dragons' adults have one or two players for some minutes, and leaving them for the
+ * babies was the worse choice in four of five of the counts recorded 2026-12-23.
+ */
+const lessCrowded = (first: SlayerSpot, spots: readonly SlayerSpot[], v: PlanView): SlayerSpot => {
+    const there = crowdAhead(first, v);
+    if (!there || there.ticks <= there.alone) return first;
+    let best = first;
+    let least = there.ticks - CROWD_MARGIN_TICKS;
+    for (const s of spots) {
+        if (s === first || s.target !== first.target || v.outpaced(paceOf(s))) continue;
+        const c = crowdAhead(s, v);
+        const ticks = c && c.ticks + wayTicks(first, s);
+        if (ticks === undefined || ticks >= least) continue;
+        best = s;
+        least = ticks;
+    }
+    return best;
 };
 /** Ticks from one spot of a task to another, roughly: one a tile as the crow flies, twice what running takes. A dungeon lies under its surface. */
 const wayTicks = (a: SlayerSpot, b: SlayerSpot) =>
@@ -935,19 +994,36 @@ export function slayerRules(spec: SlayerPlanSpec) {
             xp !== undefined && crowd!.measured > 0 && !rerollPays(xp, xp / crowd!.measured, v.level('Prayer') >= 99);
         return stays ? undefined : crowd;
     };
+    /**
+     * The players counted at a spot the bot has yet to reach make the task there dearer than a reroll by the margin, and it would not be
+     * without them (a kind slow by itself is `skipSlow`'s). In the spot already, the bot fights and goes by what it sees.
+     */
+    const crowdedAhead = (s: SlayerSpot, v: PlanView): CrowdAhead | undefined => {
+        if (!rerolls(s) || v.within(s.area) || v.count(missedNowKey(s.key, v)) > 0) return undefined;
+        const c = crowdAhead(s, v);
+        const prayerDone = v.level('Prayer') >= 99;
+        return c && rerollPays(c.xp, c.ticks - CROWD_MARGIN_TICKS, prayerDone) && !rerollPays(c.xp, c.alone, prayerDone)
+            ? c
+            : undefined;
+    };
     /** The fight the bot stands in is to be left for the crowd: for another spot of the task, or for a reroll. */
     const crowdLeft = (v: PlanView) => {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
-    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since, or other players hold it. */
+    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since, or other players hold it, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) &&
-        (v.count(parkKey(s.key)) > v.count(rerollKey(s.key)) || crowdedOut(s, v) !== undefined);
+        (v.count(parkKey(s.key)) > v.count(rerollKey(s.key)) ||
+            crowdedOut(s, v) !== undefined ||
+            crowdedAhead(s, v) !== undefined);
     /** The log line of a reroll made for the crowd; `[slayer-crowded]` is the tag to grep. */
     const crowdNoteOf = (v: PlanView): string | undefined => {
         const s = spotOf(v);
         const c = s && crowdedOut(s, v);
+        const ahead = s && !c ? crowdedAhead(s, v) : undefined;
+        if (ahead)
+            return `[slayer-crowded] ${s!.key}: ${ahead.crowd.players.toFixed(1)} players at its ${s!.spawns!.count} spawns by the world feed (${Math.round(ahead.crowd.age / 1000)} s old), ${ahead.kills} kills in ${Math.round(ahead.ticks)} ticks against ${Math.round(ahead.alone)} alone: rerolled at Turael before the walk`;
         if (!c) return undefined;
         const paid = c.why === 'taken' ? 'every target taken, no XP' : `${c.measured.toFixed(1)} xp/tick`;
         return `[slayer-crowded] ${s.key}: ${paid} over ${c.ticks} ticks (planned ${c.planned?.toFixed(1)}), others there ${Math.round(100 * c.others)}% of them, last seen so at ${new Date(c.at).toISOString()}: rerolled at Turael`;

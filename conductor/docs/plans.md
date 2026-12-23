@@ -635,6 +635,13 @@ hours (wall clock), so the next task there is judged at once instead of being wa
 (`runs/<bot>/pace.json`). The Slayer plans take another spot of the same task first (`bestSpot`; a slow one only if the kills left
 cost more than the way), then a reroll if that beats the kills left; the reroll's log line has the tag `[slayer-crowded]`.
 
+**Players at a spot far off.** `v.crowdAt(area)` says how many other players stood in an area over the last half hour, and how old the
+last count is. It is there only on a server elsewhere, for the areas `tools/world-feed.ts` counts (`SLAYER_CROWD_AREAS`), and only while
+the last count is under five minutes old (`lib/crowd-feed.ts`); otherwise it is undefined, and a plan must then decide as if it had not
+asked. The Slayer plans read it before the walk alone: another room of the same monster (`bestSpot`), or a reroll, where the players
+there cost `CROWD_MARGIN_TICKS` more than it (`sharedTaskTicks` in `slayer/yield.ts`: the spawns shared out evenly). Once a phase has
+worked at the spot (`v.workedAt(spec)`) only `v.outpaced` counts. Another leg asks the same way: add its areas to those the program counts.
+
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.

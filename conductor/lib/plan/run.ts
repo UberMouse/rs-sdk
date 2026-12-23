@@ -13,6 +13,7 @@ import { type TheftMemory, theftMemory } from '../theft-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type PaceMemory, paceMemory } from '../pace';
+import type { CrowdFeed } from '../crowd-feed';
 import type { PaceStore } from '../pace-record';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
@@ -68,6 +69,8 @@ export interface RunPlanOptions {
     bank?: ReadonlyMap<string, number>;
     /** Where what the phases' `pace` measured is kept over a restart; without it each run starts anew. */
     pace?: PaceStore;
+    /** The players in the areas the world feed counts, on a server that has one. */
+    crowds?: CrowdFeed;
     /** The shelves the process has seen (shelf-memory.ts), which the plan's predicates read; default those of this run. */
     shelves?: ShelfMemory;
     /** The thefts the process knows of (theft-memory.ts), read the same way. */

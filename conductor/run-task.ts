@@ -86,6 +86,7 @@ import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { paceRecordPath, paceStore } from './lib/pace-record';
+import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
@@ -799,6 +800,30 @@ const paceKept = (sdk: BotSDK) =>
         warn,
     });
 
+/**
+ * The players at the spots far off, on a server elsewhere: conductor/tools/world-feed.ts counts them beside this process and ends when
+ * it does, whose exit closes the pipe. RS_WORLD_FEED=off runs without; RS_WORLD_FEED=<file> reads that file instead, on any server.
+ */
+const startWorldFeed = (): CrowdFeed | undefined => {
+    const given = process.env.RS_WORLD_FEED;
+    if (given === 'off') return undefined;
+    if (given) return crowdFeed({ path: given, server: env.server ?? '' });
+    if (isLocalServer(env.server)) return undefined;
+    try {
+        Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
+            stdin: 'pipe',
+            // stdout ends with the RESULT line
+            stdout: 'ignore',
+            stderr: 'inherit',
+        }).unref();
+    } catch (e) {
+        warn(`world feed not started: ${errMessage(e)}`);
+        return undefined;
+    }
+    return crowdFeed({ path: worldFeedPath(botName), server: env.server });
+};
+let crowds: CrowdFeed | undefined;
+
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
 
@@ -910,6 +935,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
         return;
     }
 
+    crowds = startWorldFeed();
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
     try {
@@ -927,6 +953,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 file: job.plan.path,
                 runStart,
                 pace: paceKept(sdk),
+                ...(crowds && { crowds }),
                 stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
@@ -1088,6 +1115,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 ...(loaded && { file: loaded.path }),
                 runStart,
                 pace: paceKept(sdk),
+                ...(crowds && { crowds }),
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
