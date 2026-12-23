@@ -3053,6 +3053,14 @@ const fullWithFood = (w: World, trout = 2) => {
     return f.inv('Trout', trout, { id: 333 });
 };
 
+/** A full-pack `eat` run with three Trout that keeps `roomFood` of them. */
+const keeping = (roomFood: number) =>
+    simulate(combat, {
+        params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'], roomFood },
+        timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(fullWithFood(w, 3)) : w)),
+        react: consume,
+    });
+
 /** A full-pack `eat` run whose first `ignored` eats the server drops. */
 const eatIgnoring = (ignored: number) => {
     let eats = 0;
@@ -3115,6 +3123,12 @@ describe('combat: loot with a full pack', () => {
         expect(junk.sends).toContain('take Feather');
     });
 
+    test('roomFood keeps that many: the loot is left and the fight goes on; one more is eaten for it', async () => {
+        const kept = await keeping(3);
+        expect(kept.sends.some(x => /trout/i.test(x))).toBe(false);
+        expect(kept.result.code).not.toBe('pack-full');
+        expect((await keeping(2)).sends.some(x => /trout/i.test(x))).toBe(true);
+    });
     test('lootMakeRoom eat keeps the last food: one Trout is never eaten', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },

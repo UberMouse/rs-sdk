@@ -503,6 +503,11 @@
                 "type": "string",
                 "enum": ["fail", "eat", "drop-junk", "ignore"]
             },
+            "roomFood": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            },
             "lootJunk": {
                 "default": [],
                 "type": "array",

@@ -262,6 +262,12 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
+/** The share of its Hitpoints a bot leaves the bank with for the locked part of the Taverley dungeon: 85 at 99. */
+const DEEP_WALK_HP_SHARE = 0.85;
+
+/** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
+const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
+
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
@@ -523,31 +529,37 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
-    // A spot whose way costs HP (`toll`) is walked to and from on full HP: the low-HP guard would otherwise eat in the middle
-    // of the crossing, standing under fire. Before every walk, restock and the way out included; the fight waits for it (`fightOn`).
-    if (spec.spots.some(s => s.toll)) {
+    // Eaten for before the walk, as the low-HP guard would otherwise eat in the middle of it, standing under fire.
+    if (hasKeys || spec.spots.some(s => s.toll)) {
         const tolled = (v: PlanView) => {
             const cur = r.spotOf(v);
             return cur?.toll ? cur : spec.spots.find(s => s.toll && v.within(s.toll.zone));
         };
+        /** The share of its Hitpoints the bot is to have here, if any. */
+        const eatTo = (v: PlanView): number | undefined => {
+            const s = tolled(v);
+            const cur = r.spotOf(v);
+            // A spot whose way costs HP is walked to and from on full HP: before every walk, restock and the way out included; the
+            // fight waits for it (`fightOn`). Across already, it is the way out that needs the HP: not between two fights.
+            if (s?.toll)
+                return v.within(s.toll.zone) && cur && r.fightOn(cur, v)
+                    ? undefined
+                    : Math.min(1, s.toll.hp / v.hp.max);
+            // The way to the locked part of the Taverley dungeon passes blue dragons, whose breath no prayer stops (losses of 17 and
+            // 23 in one crossing, c6fresh1). At the bank only: right after a restock, and the next one fills the pack up again.
+            return cur?.item === DUSTY_KEY && v.lastDone(RESTOCK_PHASE) ? DEEP_WALK_HP_SHARE : undefined;
+        };
         phases.push(
-            phase(
-                eat,
-                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, tolled(v)!.toll!.hp / v.hp.max) }),
-                {
-                    name: 'eat-up',
-                    when: v => {
-                        const s = tolled(v);
-                        if (!s?.toll || !r.outside(v) || inCombat(v) || !FOOD.some(f => v.inv(f) > 0)) return false;
-                        if (v.hp.current >= Math.min(s.toll.hp, v.hp.max)) return false;
-                        // Across already, it is the way out that needs the HP: not between two fights.
-                        const cur = r.spotOf(v);
-                        return !(v.within(s.toll.zone) && cur && r.fightOn(cur, v));
-                    },
-                    onFail: 'continue',
-                    maxFails: 3,
+            phase(eat, v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: eatTo(v)! }), {
+                name: 'eat-up',
+                when: v => {
+                    if (!r.outside(v) || inCombat(v) || !FOOD.some(f => v.inv(f) > 0)) return false;
+                    const to = eatTo(v);
+                    return to !== undefined && v.hp.current < Math.ceil(v.hp.max * to);
                 },
-            ),
+                onFail: 'continue',
+                maxFails: 3,
+            }),
         );
     }
     if (r.isles.length)
@@ -974,6 +986,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             skill: trainSkill(v),
             thenSkills: [...MELEE],
             ...slayerLoot(s, v.level('Herblore')),
+            // Eaten for loot down to what the fight is left at, never under it: that ended it with a bank trip at full Hitpoints.
+            roomFood: r.minFood(s, v),
             allowMaxed: true,
             special: true,
             food: FOOD,
@@ -1027,6 +1041,25 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             onFail: 'continue',
             counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
+        // A two-handed weapon wielded over a one-handed one and a shield needs a slot for the shield: refused with a full pack.
+        phase(
+            items,
+            (v: PlanView) => ({ drop: [{ item: `^${ROOM_FOR_SHIELD.find(i => v.inv(i) > 0)}$`, count: 1 }] }),
+            {
+                name: 'shield-room',
+                when: v => {
+                    const s = r.spotOf(v);
+                    return (
+                        s !== undefined &&
+                        fightHere(s, v) &&
+                        r.shieldInWay(s, v) &&
+                        ROOM_FOR_SHIELD.some(i => v.inv(i) > 0)
+                    );
+                },
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         phase(combat, fightParams, {
             name: 'fight',
             // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.

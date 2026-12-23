@@ -155,10 +155,21 @@ function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
 /** Food items the `eat` make-room mode must keep: the last one, or `minFood` of a Wilderness run. */
 const roomFoodReserve = (p: CombatParams) => (p.wilderness ? Math.max(p.minFood, 1) : 1);
 
+/** The held food items that `food` lists. */
+const listedFood = (s: BotWorldState, p: CombatParams) =>
+    s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name))).reduce((n, i) => n + i.count, 0);
+
+/** The food is down to what `roomFood` keeps: loot is left rather than eaten for. */
+const foodSpared = (ctx: Ctx) =>
+    ctx.params.lootMakeRoom === 'eat' &&
+    ctx.params.roomFood !== undefined &&
+    listedFood(ctx.state(), ctx.params) <= ctx.params.roomFood;
+
 /** The `make-room` and `no-room` steps' condition: wanted loot the full pack cannot take, `lootMakeRoom` set to one of `modes`. */
 const needsRoom = (ctx: Ctx, modes: readonly CombatParams['lootMakeRoom'][]) =>
     ctx.params.onFull === 'continue' &&
     modes.includes(ctx.params.lootMakeRoom) &&
+    !foodSpared(ctx) &&
     nothingFighting(ctx) &&
     unlootable(ctx).length > 0;
 
@@ -700,9 +711,7 @@ export default defineTask({
                 let none: string;
                 if (mode === 'eat') {
                     const reserve = roomFoodReserve(p);
-                    const have = state.inventory
-                        .filter(i => p.food.some(f => exactName(f).test(i.name)))
-                        .reduce((n, i) => n + i.count, 0);
+                    const have = listedFood(state, p);
                     give = have > reserve ? foodInInventory(state, p) : undefined;
                     none = `no spare food (reserve ${reserve}, ${have} held; food ${JSON.stringify(p.food)})`;
                 } else {

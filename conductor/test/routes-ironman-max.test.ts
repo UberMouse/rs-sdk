@@ -258,16 +258,17 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
-        // under way: nothing is bought or fished again until a trip's worth is out
+        // under way: nothing is bought or fished again until half of it is out
         const mid = at(afterPart5(), 'Slayer', 2);
         expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
-        expect(met('slayer-food', mid, { Tuna: 14 })).toBe(true);
-        expect(met('slayer-food', mid, { Tuna: 13 })).toBe(false);
+        expect(met('slayer-food', mid, { Tuna: 70 })).toBe(true);
+        expect(met('slayer-food', mid, { Tuna: 69 })).toBe(false);
+        expect(met('slayer-food', mid, { Trout: 6, Kebab: 56 })).toBe(false);
         // at the start the goutweed trips' 2,400 HP of fish are left to them
-        expect(met('slayer-food', afterPart5(), { Tuna: 320 })).toBe(true);
-        expect(met('slayer-food', afterPart5(), { Tuna: 319 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 75 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 380 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 379 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 130 })).toBe(true);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
@@ -384,6 +385,8 @@ test('the Law rune gate waits for the bank: a plan run that has not opened it go
 test('the sword already held still has its pack banked before the Slayer block', () => {
     const prep = legNamed('slayer-99').prep!;
     expect(prep.map(p => p.name)).toEqual([
+        'cure-herbs',
+        'cure-mix',
         'bank-pack',
         'fetch-weapon',
         'wield-weapon',
@@ -393,12 +396,38 @@ test('the sword already held still has its pack banked before the Slayer block',
     ]);
     // the armour part 4 left banked is fetched and worn again
     const armed = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
-    expect(prep[1]!.until(view(armed, { 'Mithril platebody': 1 }))).toBe(false);
-    expect(prep[1]!.until(view(armed))).toBe(true);
+    expect(prep[3]!.until(view(armed, { 'Mithril platebody': 1 }))).toBe(false);
+    expect(prep[3]!.until(view(armed))).toBe(true);
     const held = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
-    expect(prep[0]!.until(view(held))).toBe(true);
-    expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(false);
-    expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
+    expect(prep[2]!.until(view(held))).toBe(true);
+    expect(prep[2]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(false);
+    expect(prep[2]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
+});
+
+test('the banked parts of two Antipoisons are mixed before the Slayer block, and nothing is fetched for a missing part', () => {
+    const [herbs, mix] = legNamed('slayer-99').prep!;
+    const parts = { 'Unicorn horn dust': 2, Marrentill: 86, 'Vial of water': 5 };
+    const pack = (...held: string[]) => held.reduce((w, name, i) => w.inv(name, 2, { id: 900 + i }), afterPart5());
+    expect(herbs!.until(view(afterPart5(), parts))).toBe(false);
+    for (const gone of Object.keys(parts)) expect(herbs!.until(view(afterPart5(), { ...parts, [gone]: 0 }))).toBe(true);
+    const drawn = view(pack('Unicorn horn dust', 'Marrentill', 'Vial of water'));
+    expect([herbs!.until(drawn), mix!.until(drawn)]).toEqual([true, false]);
+    // stopped between the herb and the dust: finished, not begun again
+    const half = view(pack('Unicorn horn dust', 'Unfinished potion'), { Marrentill: 84, 'Vial of water': 3 });
+    expect([herbs!.until(half), mix!.until(half)]).toEqual([true, false]);
+    const mixed = view(pack('Antipoison(3)'), { Marrentill: 84, 'Vial of water': 3 });
+    expect([herbs!.until(mixed), mix!.until(mixed)]).toEqual([true, true]);
+});
+
+test('after a food trip in the middle of the block the spear and the gem come back with the weapon', () => {
+    const fetch = legNamed('slayer-99').prep!.find(p => p.name === 'fetch-weapon')!;
+    const armed = at(afterPart5(), 'Slayer', 94).inv('Dragon dagger', 1, { id: 1215 });
+    expect(fetch.until(view(armed, { 'Leaf-bladed spear': 1 }))).toBe(false);
+    expect(fetch.until(view(armed, { 'Enchanted gem': 1 }))).toBe(false);
+    expect(fetch.until(view(armed.inv('Leaf-bladed spear', 1, { id: 4158 }), { 'Leaf-bladed spear': 0 }))).toBe(true);
+    const kit = (fetch.params as { kit: { item: string; optional?: boolean }[] }).kit;
+    for (const item of ['Leaf-bladed spear', 'Mirror shield', 'Enchanted gem'])
+        expect(kit).toContainEqual({ item: `^${item}$`, optional: true });
 });
 
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {

@@ -13,7 +13,8 @@ import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
 import { bankInView } from '@conductor/actions/bank';
-import { HARD } from '@conductor/lib/slayer/spots';
+import { GEM_ITEM, TELEPORT_RUNES } from '@conductor/lib/slayer/rules';
+import { HARD, SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -21,6 +22,7 @@ import {
     goutweedHp,
     owned,
     ROPES,
+    SLAYER_FOOD_HP,
     SLAYER_LAWS,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
@@ -30,6 +32,7 @@ import {
 import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
+import herblore from '@conductor/tasks/herblore';
 import items from '@conductor/tasks/items';
 
 /** Law runes the block may have cast before its first kills take Slayer past 1. */
@@ -41,8 +44,8 @@ const wielded = (v: PlanView) => v.worn(DRAGON_WEAPON) > 0;
  * and a restart there must not walk back to the Guild for the few spent.
  */
 const KEPT_AT_SLAYER_1 = 0.75;
-/** A trip's least in HP: 14 Tuna, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
-const MID_BLOCK_HP = 140;
+/** Under half the block's food a restart buys it full again: what is left would not last to 99. */
+const MID_BLOCK_HP = SLAYER_FOOD_HP / 2;
 const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
 const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
 /** Among the baby blue dragons with their gate's key: a restart there goes on. */
@@ -54,6 +57,18 @@ const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) &&
 const YARD_HP = 400;
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
+
+/**
+ * What a food trip in the middle of the block banks and the plan would buy again (the gear) or fetch from Zanaris (the gem that
+ * names the task): its restock never withdraws them.
+ */
+const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.item), GEM_ITEM];
+
+const HORN = 'Unicorn horn dust';
+/** An Antipoison's parts. */
+const CURE = [HORN, 'Marrentill', 'Vial of water'];
+/** The herb is on the water and the dust still to go in. */
+const cureMixing = (v: PlanView) => v.inv(HORN) > 0 && v.inv('Unfinished potion') > 0;
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
@@ -72,12 +87,12 @@ export default defineRoute({
         {
             name: 'slayer-food',
             plan: 'slayer-food',
-            // Once the block is under way a resume buys again only with too little food for the dearest spot: the Slayer
+            // Once the block is under way a resume buys again only with under half the block's food: the Slayer
             // plan never gets more, it ends `plan requires`.
             until: v =>
                 slayerDone(v) ||
                 (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
-            maxTicks: 2_000, // 75 kebabs at most, about 2 ticks each and the trip
+            maxTicks: 2_000, // 130 kebabs at most, about 2 ticks each and the trips
         },
         {
             name: 'slayer-supplies',
@@ -143,6 +158,21 @@ export default defineRoute({
             },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [
+                // Two Antipoisons off the shelf: a poison brought Hitpoints to 13 (c6fresh1), and the restock takes a banked one.
+                {
+                    name: 'cure-herbs',
+                    task: bank,
+                    params: { depositAllExcept: [], withdraw: CURE.map(item => ({ item, count: 2, upTo: true })) },
+                    until: v => CURE.some(i => owned(v, i) === 0) || CURE.every(i => v.inv(i) > 0) || cureMixing(v),
+                    maxTicks: 1_000,
+                },
+                {
+                    name: 'cure-mix',
+                    task: herblore,
+                    params: { herbs: ['Marrentill'], pairs: [{ unf: 'Marrentill', secondary: HORN }] },
+                    until: v => !CURE.every(i => v.inv(i) > 0) && !cureMixing(v),
+                    maxTicks: 200,
+                },
                 {
                     // The sword may already be held, which skips fetch-weapon: the pack is banked here, so the gem
                     // purchase and the first task start with room. The coins too: a death with all of them in the
@@ -161,12 +191,17 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: [],
+                        // The plan's restock may be a teleport away.
+                        withdraw: TELEPORT_RUNES.map(({ item, count }) => ({ item, count, upTo: true })),
                         kit: [
                             { item: DRAGON_WEAPON_PATTERN },
-                            ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true })),
+                            ...[...ARMOUR, ...SLAYER_KIT].map(a => ({ item: `^${a}$`, optional: true })),
                         ],
                     },
-                    until: v => v.held(DRAGON_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
+                    until: v =>
+                        v.held(DRAGON_WEAPON) > 0 &&
+                        ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0) &&
+                        SLAYER_KIT.every(a => v.held(a) > 0 || (v.bank(a) ?? 0) === 0),
                     maxTicks: 3_000,
                 },
                 {

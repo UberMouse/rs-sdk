@@ -176,11 +176,10 @@ export const amuletWool = (v: PlanView) =>
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
- * Food HP for the whole Slayer block: c5time5 ate 3 fish from 1 to 80 and 29 from 80 to 99, 26 of them for the Cave
- * Crawlers' poison, and a hard spot's trip does not start under 14. This covers both at a Swordfish's heal: a block short
- * of food ends the route.
+ * Food HP for the whole Slayer block: c6fresh1 spent about 1,000 HP of it between Slayer 80 and 92, half of that eaten only
+ * to make room for loot. A block short of food ends the route.
  */
-export const SLAYER_FOOD_HP = 800;
+export const SLAYER_FOOD_HP = 1_400;
 export const slayerHp = (v: PlanView) => (slayerDone(v) ? 0 : SLAYER_FOOD_HP);
 
 // --- Runecraft: the teleport loop (plans/body-runecraft.ts) ---

@@ -608,6 +608,15 @@ export const Params = z
                     '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
                     'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',
             ),
+        roomFood: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                'With `lootMakeRoom` `eat`: the food items to keep. At that many or fewer the loot is left lying, as with `ignore`, and the run goes on. ' +
+                    'For a plan that ends the fight under a food minimum of its own. Unset, the last one is kept (or `minFood` with `wilderness`) and the run fails `pack-full`.',
+            ),
         lootJunk: z
             .array(z.string().trim().min(1))
             .default([])

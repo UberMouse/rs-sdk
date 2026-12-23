@@ -338,6 +338,8 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
     const early = def.legs
         .flatMap(l => l.prep ?? [])
         .filter(p => p.task?.name === 'bank')
+        // It only fetches the parts of an Antipoison: with none banked there is nothing to do, whatever the pack holds.
+        .filter(p => p.name !== 'cure-herbs')
         .filter(p => {
             const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
             if (!kept) return false;
