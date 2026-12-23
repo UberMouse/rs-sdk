@@ -169,14 +169,37 @@ function writeAtomic(file: string, data: string | Buffer): void {
     renameSync(tmp, file);
 }
 
-/** on: the feed answers; off: the engine runs without WORLD_FEED; else why it can't be used. */
-export type FeedStatus = 'on' | 'off' | 'token' | 'full' | 'unreachable';
+/** The engine a remote bot's item icons come from: the shared local one renders the same items. */
+export const LOCAL_ENGINE = 'http://localhost:8888';
+
+/**
+ * Feeds of servers that aren't ours which the person allowed the page to watch. The public server's
+ * is the one its own viewer (RS_WORLD_UPSTREAM) connects to.
+ */
+const ALLOWED_REMOTE_FEEDS = new Set(['https://rs-sdk.maxbittker.com']);
+
+/**
+ * Whether an engine is ours: on this machine. The viewer itself sends requests only to those; a
+ * remote server is never probed, whatever the page shows for it.
+ */
+export function isOwnEngine(webOrigin: string): boolean {
+    const host = new URL(webOrigin).hostname;
+    return host === 'localhost' || host === '[::1]' || /^127(\.\d+){3}$/.test(host);
+}
+
+/**
+ * on: the feed answers; off: the engine runs without WORLD_FEED; remote: another's server, not
+ * asked; else why it can't be used.
+ */
+export type FeedStatus = 'on' | 'off' | 'token' | 'full' | 'unreachable' | 'remote';
 
 export interface WorldInfo {
     /** The player rs-world follows: the bot's account name. */
     follow: string;
     /** The engine's world feed, as the browser connects to it. */
     feed: string;
+    /** The engine is another's: the page keeps its one connection only while it is looked at. */
+    remote: boolean;
     status: FeedStatus;
     message: string | null;
 }
@@ -231,9 +254,10 @@ const UPGRADE = {
 };
 
 /**
- * Whether an engine's world feed can be used. It answers only websocket handshakes (a plain GET of
- * its path is the web server's 404 either way): a feed that sends its hello is on; else the refused
- * handshake's status says why: 404 off, 403 without its token, 503 full.
+ * Whether an engine's world feed can be used. Only our own engines are asked (see isOwnEngine). One
+ * answers only websocket handshakes (a plain GET of its path is the web server's 404 either way): a
+ * feed that sends its hello is on; else the refused handshake's status says why: 404 off, 403
+ * without its token, 503 full.
  */
 export class FeedProbe {
     private cache = new Map<string, { at: number; status: Promise<Pick<WorldInfo, 'status' | 'message'>> }>();
@@ -244,12 +268,18 @@ export class FeedProbe {
     ) {}
 
     async info(world: { webOrigin: string; username: string }): Promise<WorldInfo> {
+        const of = { follow: world.username, feed: feedUrl(world.webOrigin) };
+        if (!isOwnEngine(world.webOrigin)) {
+            if (ALLOWED_REMOTE_FEEDS.has(world.webOrigin)) return { ...of, remote: true, status: 'on', message: null };
+            const message = `${world.webOrigin} is not our server, so its world feed is not asked for`;
+            return { ...of, remote: true, status: 'remote', message };
+        }
         let hit = this.cache.get(world.webOrigin);
         if (!hit || Date.now() - hit.at > PROBE_TTL_MS) {
             hit = { at: Date.now(), status: this.probe(world.webOrigin) };
             this.cache.set(world.webOrigin, hit);
         }
-        return { follow: world.username, feed: feedUrl(world.webOrigin), ...(await hit.status) };
+        return { ...of, remote: false, ...(await hit.status) };
     }
 
     private async probe(origin: string): Promise<Pick<WorldInfo, 'status' | 'message'>> {

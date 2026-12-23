@@ -222,6 +222,16 @@ main {
     min-width: 0;
     font-size: 13px;
 }
+@media (max-width: 900px) {
+    .world-head #world-status {
+        order: 1;
+        flex-basis: 100%;
+        overflow-wrap: anywhere;
+    }
+    .world-head a {
+        margin-left: auto;
+    }
+}
 .world-head a {
     color: var(--accent);
     font-size: 13px;
@@ -313,7 +323,9 @@ pre.params-json {
         height: auto;
         max-height: 40vh;
         border-right: none;
-        border-bottom: 1px solid var(--grid);
+        border-top: 1px solid var(--grid);
+        /* What runs now comes first; the past runs under it. */
+        order: 1;
     }
 }
 
