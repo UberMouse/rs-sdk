@@ -535,13 +535,13 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
 };
 /**
  * The least food the spot's fight goes on with. With a dangerous `way` ahead also what brings the bot to the Hitpoints the way
- * asks for: too hurt and too short of food for it, the bot turns back for the restock instead of going in.
+ * asks for, on top of the food the fight leaves at: too hurt and too short for it, the bot turns back for the restock.
  */
 const minFood = (s: SlayerSpot, v: PlanView) => {
     const short = s.way ? wayShort(v.state, s.way) : 0;
     if (short === 0) return baseFood(s, v);
     const heal = foodHeal(FOODS.find(f => v.inv(f) > 0) ?? FISH.at(-1)!);
-    return Math.max(baseFood(s, v), Math.ceil(short / heal));
+    return baseFood(s, v) + Math.ceil(short / heal);
 };
 /**
  * A kebab's bite can heal nothing, so at some spots only sure food (the fish) may carry the fight: a monster whose hardest

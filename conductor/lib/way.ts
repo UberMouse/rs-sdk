@@ -73,8 +73,13 @@ export const BLUE_DRAGONS_WAY: Way = {
     bare: { to: 95, least: 85, keep: 10 },
 };
 
+/** Every stretch, for what prays without a plan's `ways` at hand (`wayPrayerAt`). */
+const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY];
+
 /** Ticks before a click or a bite that has not shown is sent again. */
 const RESEND_TICKS = 3;
+/** Ticks a prayer click takes to show at most. */
+export const LANDING_TICKS = 2;
 /** Clicks in a row that switched nothing before it stops: each drops what the bot was doing. */
 const MAX_UNSEEN_CLICKS = 3;
 /** Bites at the gate before the bot goes on as it is. */
@@ -99,7 +104,21 @@ export const wayProtected = (s: BotWorldState, way: Way): boolean =>
     isWorn(s, way) ||
     ((s.prayers?.prayerPoints ?? 0) >= way.points &&
         (s.prayers?.prayerLevel ?? 1) >= (PRAYER_LEVELS[prayerIndex(way.prayer) ?? -1] ?? 1));
+/**
+ * The prayer (its index) of the stretch the bot stands in, whatever hits it there: the hazard outweighs the rest. Null outside
+ * one, with the worn item that does its work, or when it cannot be prayed.
+ */
+export function wayPrayerAt(s: BotWorldState): number | null {
+    const way = WAYS.find(w => inBox(s, w.zone));
+    if (!way || isWorn(s, way) || s.prayers.prayerPoints <= 0) return null;
+    const index = prayerIndex(way.prayer)!;
+    return s.prayers.prayerLevel >= (PRAYER_LEVELS[index] ?? 1) ? index : null;
+}
 const hpOf = (s: BotWorldState, way: Way): WayHp => (wayProtected(s, way) ? way.hp : way.bare);
+/** The fight behind the way flicks its protection from this Prayer level on, and leaves at fewer food for it. */
+const FLICK_LEVEL = PRAYER_LEVELS[prayerIndex('Protect from Melee')!] ?? 43;
+const keepOf = (s: BotWorldState, way: Way): number =>
+    (s.prayers?.prayerLevel ?? 1) >= FLICK_LEVEL ? hpOf(s, way).keep : way.bare.keep;
 /** The Hitpoints the bot eats up to before `way`. */
 export const wayHp = (s: BotWorldState, way: Way): number => cap(hpOf(s, way).to, s.player?.maxHp ?? 0);
 
@@ -120,10 +139,15 @@ export const topUpFood = (s: BotWorldState): InventoryItem | undefined =>
 /** A click or a bite closes an open box. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
 
+/** What the names of the guards that click a way's prayer begin with. */
+export const WAY_PRAYER = 'way-prayer:';
+
 export interface WayWatch {
     guards: readonly TaskGuard[];
-    /** The ways' prayers still on in `s` with the bot out of the stretch. */
+    /** The ways' prayers on in `s`: those switched on here, and any found on inside the stretch. */
     left(s: BotWorldState): string[];
+    /** The last prayer click may still be landing: a run waits for it, or the next clicker would undo it. */
+    landing(s: BotWorldState): boolean;
 }
 
 /** The guards of one run over `ways`. */
@@ -135,6 +159,8 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
         /** The prayer is this way's: clicked here, or found on inside by a run that starts there. */
         let ours = false;
         let sentAt = -Infinity;
+        /** What the last click made of it. */
+        let sentOn = false;
         let unseen = 0;
         let bitAt = -Infinity;
         // Kept from each state the guards are asked about, however often: `when` changes nothing else.
@@ -157,7 +183,7 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
             return !other && !isWorn(s, way) && wayProtected(s, way) ? 'on' : null;
         };
         const pray: TaskGuard = {
-            name: `way-prayer:${way.key}`,
+            name: `${WAY_PRAYER}${way.key}`,
             policy: 'suspend',
             episode: () => ({}),
             when: s => due(s) !== null,
@@ -166,7 +192,8 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
                 const verb = due(s);
                 if (!verb) return;
                 sentAt = s.tick;
-                if (verb === 'on') {
+                sentOn = verb === 'on';
+                if (sentOn) {
                     ours = true;
                     unseen++;
                 }
@@ -180,7 +207,7 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
             !boxOpen(s) &&
             way.approach.some(b => inBox(s, b)) &&
             (s.player?.hp ?? 0) < wayHp(s, way) &&
-            (foodHeld(s) > hpOf(s, way).keep || wayShort(s, way) > 0) &&
+            (foodHeld(s) > keepOf(s, way) || wayShort(s, way) > 0) &&
             eatDelayLeft(s) === 0
                 ? topUpFood(s)
                 : undefined;
@@ -213,7 +240,10 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
                 yield* log(`way past ${way.name}: hp ${run.state().player?.hp}, eating before it`);
                 for (; episode.bites < MAX_GATE_BITES && short(run.state()); episode.bites++) {
                     const food = topUpFood(run.state());
-                    if (food) yield* eat(run, food, EAT_ATTEMPT_TICKS);
+                    if (!food) break;
+                    const r = yield* eat(run, food, EAT_ATTEMPT_TICKS);
+                    // A send the client refused took no tick: the next try gets another state.
+                    if (!r.ok) yield* ticks(1);
                 }
                 // Fed all it can be: on as it is, rather than stop here for good.
                 if (short(run.state())) through = true;
@@ -222,8 +252,13 @@ export function wayGuards(ways: readonly Way[]): WayWatch {
         return {
             guards: [pray, topUp, hold as TaskGuard],
             left: (s: BotWorldState) =>
-                ours && prayerActive(s, index) && !inBox(s, way.zone) ? [PRAYERS[index]!] : [],
+                prayerActive(s, index) && (ours || (inBox(s, way.zone) && !isWorn(s, way))) ? [PRAYERS[index]!] : [],
+            landing: (s: BotWorldState) => s.tick - sentAt < LANDING_TICKS && prayerActive(s, index) !== sentOn,
         };
     });
-    return { guards: each.flatMap(w => w.guards), left: s => each.flatMap(w => w.left(s)) };
+    return {
+        guards: each.flatMap(w => w.guards),
+        left: s => each.flatMap(w => w.left(s)),
+        landing: s => each.some(w => w.landing(s)),
+    };
 }

@@ -14,7 +14,7 @@ import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../action
 import { eat } from '../actions/eat';
 import { closeModalUntil } from '../actions/modal';
 import { PRAYERS, setPrayer } from '../actions/prayer';
-import { type Command, log, type Op, wait } from '../core/op';
+import { type Command, log, type Op, ticks, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
 import {
@@ -52,7 +52,7 @@ import {
 } from './task';
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
-import { type Way, wayGuards } from './way';
+import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards } from './way';
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
@@ -563,15 +563,19 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         protection = settleProtection(
             driver.state(),
             paramGuards.some(g => g.name === PRAYER_FLICK),
+            opts.ways?.length ? ways.left(driver.state()) : null,
         );
         const { left: ours } = protection;
         // The run's own flick stands back for the protection's: two of them would click the same prayer.
-        const own = [...shared, ...paramGuards].map(g =>
+        const { guards: protecting } = protection;
+        // One clicker for the ways' prayer: with the protection at work it is that one, which flicks it.
+        const mine = protecting.length > 0 ? paramGuards.filter(g => !g.name.startsWith(WAY_PRAYER)) : paramGuards;
+        const own = [...shared, ...mine].map(g =>
             g.name === PRAYER_FLICK
                 ? { ...g, when: (s: BotWorldState, run: GuardRun) => ours(s).length === 0 && g.when(s, run) }
                 : g,
         );
-        const active = [...own, ...protection.guards].map(wrap);
+        const active = [...own, ...protecting].map(wrap);
         try {
             for (;;) {
                 const left = SETTLE_TICKS - (driver.state().tick - from);
@@ -594,6 +598,16 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         } catch (e) {
             if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
             return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
+        }
+    };
+
+    /** Waits for a way's prayer click still landing, best effort: whoever clicks next reads the state it makes. */
+    const landWayClick = async () => {
+        try {
+            for (let n = 0; n < LANDING_TICKS && ways.landing(driver.state()); n++)
+                await interpret(ticks(1), { driver: view });
+        } catch (e) {
+            say(`could not wait for the prayer: ${errMessage(e)}`);
         }
     };
 
@@ -623,6 +637,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         endBy?: string,
         endCode?: string,
     ): Promise<TaskResult> => {
+        await landWayClick();
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };

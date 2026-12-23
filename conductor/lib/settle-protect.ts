@@ -3,11 +3,12 @@
 // there is nothing left to protect it with.
 import type { BotWorldState } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
-import { prayerActive, PRAYERS, setPrayer } from '../actions/prayer';
+import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { npcMaxHit } from './combat-data';
 import { PRAYER_RESEND_TICKS, protectionAgainst, threats } from './epilogue';
 import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
+import { wayPrayerAt } from './way';
 import { fightTarget, FLICK_PRAYERS, FLICK_SETTLE_TICKS, flickInFlight, prayerFlickGuard } from './prayer-flick';
 
 /** An attacker that cannot hit this hard is not worth the ticks a prayer's switching off costs. */
@@ -43,14 +44,20 @@ export interface SettleProtection {
  * The protection of one wait that starts in `start`. None when any prayer is on there: it belongs to the task or its
  * plan, and a flick of ours beside another prayer would drain. A run that flicks its own (`flicks`) with none on (it ended
  * on the way to its fight) is protected like any other; a click of its own may still be landing then.
+ * `held` are the prayers the plan's ways have on (null: a run without ways): flicked as its own, and left on in their
+ * stretch, where the plan's next walk needs them.
  */
-export function settleProtection(start: BotWorldState, flicks: boolean): SettleProtection {
+export function settleProtection(
+    start: BotWorldState,
+    flicks: boolean,
+    held: readonly string[] | null = null,
+): SettleProtection {
     const key = {};
-    const ours = new Set<number>();
+    const ours = new Set<number>((held ?? []).map(name => prayerIndex(name)!));
     let sentAt = flicks ? start.tick : -Infinity;
     let unseen = 0;
     const left = (s: BotWorldState) => [...ours].filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!);
-    if (prayersOn(start).length > 0) return { guards: [], *off() {}, left };
+    if (prayersOn(start).some(name => !held?.includes(name))) return { guards: [], *off() {}, left };
 
     const due = (s: BotWorldState): number | null => {
         if (left(s).length > 0) unseen = 0;
@@ -93,6 +100,7 @@ export function settleProtection(start: BotWorldState, flicks: boolean): SettleP
             const now = ctx.state().tick;
             if (flickInFlight(key, now) || now - sentAt < FLICK_SETTLE_TICKS) yield* ticks(FLICK_SETTLE_TICKS);
             for (const name of left(ctx.state())) {
+                if (held && prayerIndex(name) === wayPrayerAt(ctx.state())) continue;
                 if (keepDialog && ctx.state().dialog.isOpen) {
                     yield* log(`dialog open, leaving ${name} on`);
                     return;

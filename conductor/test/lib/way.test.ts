@@ -31,6 +31,12 @@ interface Trip {
     count?: number;
     worn?: string;
     path?: { x: number; z: number }[];
+    /** The Prayer level. */
+    level?: number;
+    /** What a send does; default as the server. */
+    react?: React;
+    /** The ticks the client refuses a bite on. */
+    refused?: number[];
 }
 const trip = ({
     hp = 99,
@@ -40,6 +46,7 @@ const trip = ({
     count = 0,
     worn,
     path = IN,
+    level = 89,
 }: Trip): BotWorldState[] =>
     path.map((at, tick) => {
         let w = world()
@@ -53,7 +60,7 @@ const trip = ({
         if (worn) w = w.equipment({ name: worn, id: 1540 });
         return {
             ...w.build(),
-            prayers: { activePrayers: PRAYERS.map((_, i) => on.includes(i)), prayerPoints: points, prayerLevel: 89 },
+            prayers: { activePrayers: PRAYERS.map((_, i) => on.includes(i)), prayerPoints: points, prayerLevel: level },
         };
     });
 const react: React = (a, s) => {
@@ -76,6 +83,8 @@ const react: React = (a, s) => {
         return { ...st, prayers: { ...st.prayers, activePrayers } };
     };
 };
+/** A server that takes no prayer click. */
+const deaf: React = (a, s) => (a.type === 'togglePrayer' ? undefined : consume(a, s));
 const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
     const steps: number[] = [];
     const walk = defineTask({
@@ -94,7 +103,13 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
             },
         ],
     });
-    const driver = new TimelineDriver(trip(t), { react });
+    const driver: TimelineDriver = new TimelineDriver(trip(t), {
+        react: t.react ?? react,
+        respond: a =>
+            a.type === 'useInventoryItem' && t.refused?.includes(driver.state().tick)
+                ? { success: false, message: 'no such item' }
+                : undefined,
+    });
     const sent: { tick: number; what: string }[] = [];
     const send = driver.send.bind(driver);
     driver.send = a => {
@@ -157,14 +172,21 @@ describe('the prayer of a way', () => {
         expect(clicks(r).map(c => c.what)).toEqual(['Protect from Magic off']);
     });
 
+    test('a click that never lands is sent three times, no more', async () => {
+        const path = Array.from({ length: 40 }, () => ({ x: 2905, z: 9802 }));
+        expect(clicks(await go({ path, react: deaf })).map(c => c.tick)).toEqual([0, 3, 6]);
+    });
+
     test('one a phase keeps on elsewhere is left alone', async () => {
         expect(clicks(await go({ on: [MAGIC], path: IN.slice(26) }))).toEqual([]);
     });
 
-    test('a run that leaves by a teleport names it as left on', async () => {
-        const path = [...IN.slice(13, 18), { x: 2965, z: 3378 }];
-        const r = await go({ path }, 5);
-        expect(r.result.prayersLeftOn).toEqual(['Protect from Magic']);
+    test('a run that ends in the stretch names it as left on, one that ends just out of it has it off', async () => {
+        expect((await go({ path: IN.slice(13, 18) }, 4)).result.prayersLeftOn).toEqual(['Protect from Magic']);
+        // The click of the last tick is waited for.
+        const r = await go({ path: [...IN.slice(13, 18), { x: 2965, z: 3378 }] }, 5);
+        expect(r.prayers[MAGIC]).toBe(false);
+        expect(r.result.prayersLeftOn).toBeUndefined();
     });
 });
 
@@ -180,6 +202,17 @@ describe('the food of a way', () => {
         expect(await bites({ hp: 65, count: 6 })).toBe(1);
         expect(await bites({ hp: 65, count: 5 })).toBe(0);
         expect(await bites({ hp: 55, count: 5 })).toBe(1);
+    });
+
+    test('a bot that cannot flick its fight behind it keeps more: that fight leaves at more', async () => {
+        expect(await bites({ hp: 65, count: 8, level: 40 })).toBe(0);
+        expect(await bites({ hp: 65, count: 11, level: 40 })).toBe(1);
+    });
+
+    test('bites the client refuses at the gate are tried again in later ticks', async () => {
+        const gate = [{ x: 2970, z: 9800 }, { x: 2970, z: 9800 }, ...Array.from({ length: 20 }, () => IN[12]!)];
+        const r = await go({ hp: 55, count: 5, path: gate, refused: [2, 3] });
+        expect(r.sent.filter(s => s.what.startsWith('Eat')).map(s => s.tick)).toEqual([2, 3, 4]);
     });
 
     test('nothing is eaten by a hale bot', async () => {

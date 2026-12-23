@@ -110,7 +110,13 @@ async function disengage(run: PlanRun): Promise<TaskResult> {
         ...(prayed.length > 0 && { prayed }),
     };
     const escape: Phase = phase(disengageTask, params, { name: ESCAPE_PHASE });
-    const fled = await runPhase(run, escape, { params: () => params, state: run.seen ?? run.first }, { now: run.now });
+    // Without the plan's ways: it prays and eats by itself, and two clickers would switch one prayer on and off again.
+    const fled = await runPhase(
+        run,
+        escape,
+        { params: () => params, state: run.seen ?? run.first },
+        { now: run.now, ways: [] },
+    );
     run.inFlight = null;
     run.screenshots.push(...fled.result.screenshots);
     emitPhaseEnd(run, ESCAPE_PHASE, fled);

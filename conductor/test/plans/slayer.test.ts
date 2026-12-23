@@ -3949,13 +3949,12 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
     });
 
     test('too hurt and too short of fish for it, the bot turns back at the gate', () => {
-        // 60 HP asked for under the prayer: from 5 that is five Lobsters, over the flicked minimum of 4.
+        // 60 HP asked for under the prayer: from 5 that is five Lobsters, on top of the flicked minimum of 4.
         const weak = { ...trip, at: GATE, hp: [5, 99] as [number, number] };
-        expect(chosen(chaeldar, view({ ...weak, fish: 4 }))).toBe('restock');
-        expect(chosen(chaeldar, view({ ...weak, fish: 5 }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...weak, fish: 8 }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...weak, fish: 9 }))).toBe('fight-sparse');
         // Without the points it prays at an altar first.
-        const dry = { ...weak, prayer: { points: 0, level: 80 } };
-        expect(chosen(chaeldar, view({ ...dry, fish: 8 }))).toBe('altar');
+        expect(chosen(chaeldar, view({ ...trip, at: GATE, fish: 8, prayer: { points: 0, level: 80 } }))).toBe('altar');
     });
 
     test('behind it the fight goes on by the usual minimum', () => {
