@@ -55,15 +55,11 @@ export default defineRoute({
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            // with a staff held part of it is paid
-            coins: v => (v.level('Magic') >= 66 || holdsStaff(v) ? 0 : MAGIC_COINS),
+            // With a staff held part of it is paid. The runes' too: until Magic 66 guild-runes-teleport counts as done, and
+            // the knights of leg 6 would not hear of them.
+            coins: v =>
+                v.level('Magic') >= 66 ? 0 : (holdsStaff(v) ? 0 : MAGIC_COINS) + runesCostEmpty(v, TELEPORT_VISIT),
             prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v => v.level('Magic') >= 66 || holdsStaff(v) || owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
                 {
                     name: 'crossing-fish',
                     task: bank,
@@ -101,11 +97,12 @@ export default defineRoute({
             // Part 3 begun, the leg was put off: a restart there does not walk back to it, out of a quest or the course.
             until: v =>
                 (v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 })) || v.level('Agility') > 1,
-            maxTicks: 10_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
+            maxTicks: 14_000, // from Magic 1 about 2,400 with Death runes, 3,200 on Mind alone, 3,000 more of waiting
         },
         {
             name: 'guild-runes-teleport',
             plan: 'guild-runes-teleport',
+            onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
             // part 3 begun: the runes are being cast, and a second visit would walk back for them
             // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
