@@ -154,6 +154,21 @@ describe('prayerFlickGuard', () => {
             expect(g.when(withPrayer(55), run)).toBe(true);
         });
 
+        test('cut with the answer after the outage: put right one tick later', () => {
+            const g = prayerFlickGuard('Protect from Melee', {});
+            const back = withPrayer(50, false);
+            const op = g.run(withPrayer(10), run, g.episode()) as Op<GuardOutcome>;
+            let sends = 0;
+            const reply = (c: { type: string }) => {
+                if (c.type === 'wait') return { kind: 'timeout', state: sends < 2 ? withPrayer(10) : back };
+                if (c.type !== 'send' || ++sends < 2) return { success: true, message: 'ok' };
+                return { success: false, message: 'lost', reason: 'disconnected' };
+            };
+            for (let r = op.next(); !r.done;) r = op.next(reply(r.value) as never);
+            expect(g.when(back, run)).toBe(false);
+            expect(g.when(withPrayer(51, false), run)).toBe(true);
+        });
+
         test('of a set only what the state shows off is switched on', () => {
             const g = prayerFlickGuard(names, {});
             // both offs and the first on went out

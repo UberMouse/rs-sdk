@@ -10,8 +10,10 @@
 //
 // A death or a player seen on the tile always counts, with nobody else ever in view as well: who did the most damage to
 // what the bot finished may have left before it came. What was not seen counts only once there is a sign of anybody: a tick
-// the tile was out of view, on another floor, before the bot came or its process began, or that no state came for. That
-// leaves one gap: a player who killed or dropped there and left before the bot came, less than 99 ticks ago.
+// the tile was out of view, on another floor, before the bot came or its process began, or that no state came for. Ticks
+// the process knows nothing of (before its start, another login's clock, more than GAP_TICKS without a state) are such a
+// sign themselves: whoever was there is not known to have been. That leaves one gap: a player who killed or dropped there
+// and left before the bot came, less than 99 ticks ago, while its process watched elsewhere.
 //
 // A map spawn is the oldest of its id on its tile whenever it lies there: the world puts it in its zone at the start, and
 // one that is taken stays in its place in the list, only inactive, so back again it goes before every drop (Zone.removeObj
@@ -102,11 +104,13 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
             deaths.clear();
             last = null;
         }
-        const before = last?.player?.level === p.level && s.tick - last.tick <= GAP_TICKS ? last : null;
+        const blind = !last || s.tick - last.tick > GAP_TICKS;
+        const before = !blind && last!.player?.level === p.level ? last : null;
         // Published again within the tick: what is new in it joins what the tick had.
         const again = before?.tick === s.tick ? looks.get(s.tick) : undefined;
         const drops = new Set(again?.drops);
-        let company = !!again?.company || s.nearbyPlayers.length > 0 || s.groundItems.some(g => anothers(p.level, g));
+        let company =
+            blind || !!again?.company || s.nearbyPlayers.length > 0 || s.groundItems.some(g => anothers(p.level, g));
 
         for (const g of s.groundItems) if (g.origin === 'own') mine.set(itemKey(p.level, g), s.tick);
         for (const [key, tick] of mine) if (s.tick - tick > LIES_TICKS) mine.delete(key);
@@ -116,14 +120,20 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
             n => !listed.has(n.index) && chebyshev(me, npcTile(n)) <= WATCH_TILES,
         );
         // Every death marks its tile, the bot's own too: the drop goes to whoever did the most damage, and he may be out of
-        // view. That costs up to 9 ticks for a take on the same tile about 100 ticks later: 13 takes of 2,921 in a whole run alone.
+        // view. That costs a few ticks for a take on the same tile about 100 ticks later: 73 in a whole run alone.
+        // With no state for some ticks it may have died on any of them.
+        const unseen = Array.from(
+            { length: before ? Math.max(0, s.tick - before.tick - 1) : 0 },
+            (_, i) => s.tick - 1 - i,
+        );
+        const fell = new Set<string>();
         for (const n of died) {
             const key = tileKey(npcTile(n));
             const own =
                 s.tick - (fought.get(n.index) ?? -Infinity) <= FOUGHT_TICKS || ownOn(s, key) > ownOn(before!, key);
-            drops.add(key);
+            fell.add(key);
             const there = `${p.level},${key}`;
-            deaths.set(there, [...(deaths.get(there) ?? []), s.tick]);
+            deaths.set(there, [...(deaths.get(there) ?? []), ...unseen, s.tick]);
             // The bot's own kill is no sign of anybody, or one stranger would be remembered for as long as it fights on.
             if (!own) company = true;
         }
@@ -137,7 +147,8 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         for (const [index, tick] of fought) if (s.tick - tick > FOUGHT_TICKS) fought.delete(index);
 
         const whole = again ? again.whole : before?.tick === s.tick - 1;
-        looks.set(s.tick, { ...me, level: p.level, whole, company, drops });
+        looks.set(s.tick, { ...me, level: p.level, whole, company, drops: drops.union(fell) });
+        for (const tick of unseen) looks.set(tick, { ...me, level: p.level, whole: false, company, drops: fell });
         for (const tick of looks.keys()) if (tick < s.tick - HISTORY_TICKS) looks.delete(tick);
     };
 

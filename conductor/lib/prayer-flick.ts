@@ -139,6 +139,11 @@ const cuts = new WeakMap<object, Cut>();
 const MEND_TRIES = 3;
 
 const offOf = (c: Cut, s: BotWorldState) => c.held.filter(f => !prayerActive(s, f.index));
+/** The tick of the state now, when it is another than `s`: a lost send is answered after the outage, on its first good state. */
+function* newer(s: BotWorldState): Op<number | null> {
+    const now = (yield* ticks(0)).tick;
+    return now === s.tick ? null : now;
+}
 /** `c` can be put right on `s`: nothing sent for it can still be landing. */
 function mendDue(c: Cut, s: BotWorldState): boolean {
     if (c.sent !== null) {
@@ -272,7 +277,7 @@ export function prayerFlickGuard(
                 // The clicks are toggles, so the rest is wrong without this one.
                 if (r.reason === 'disconnected') {
                     lastFired.set(key, -Infinity);
-                    cuts.set(key, { held, at: (yield* ticks(0)).tick, seen: null, sent: null, tries: 0 });
+                    cuts.set(key, { held, at: s.tick, seen: yield* newer(s), sent: null, tries: 0 });
                     return;
                 }
             }
@@ -293,7 +298,7 @@ export function prayerFlickGuard(
             if (r.success) continue;
             yield* log(`prayer flick: ${f.name} on again send failed: ${r.message}`);
             if (r.reason === 'disconnected') {
-                Object.assign(c, { at: (yield* ticks(0)).tick, seen: null, sent: null });
+                Object.assign(c, { at: s.tick, seen: yield* newer(s), sent: null });
                 return;
             }
         }

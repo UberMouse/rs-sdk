@@ -33,6 +33,8 @@ function play(scene: (tick: number) => World, to: number, from = 0, watch = drop
     return s;
 }
 const at = { id: BONES, ...TILE };
+/** The slack of the watch: held for this long after the opening. */
+const SLACK = 2;
 const DIED = 120;
 const OPENS = DIED + OPENS_AFTER_TICKS;
 /** The first tick on which all that counts has been watched, from tick 0 on. */
@@ -234,8 +236,54 @@ describe('a drop that may open under the take', () => {
     });
 });
 
+/** The ticks the bones on TILE are refused on, of the states `scene` gives (null: none came). */
+const bonesRefused = (scene: (t: number) => World | null, to: number, watch = dropWatch()) => {
+    const out: number[] = [];
+    for (let t = 0; t <= to; t++) {
+        const w = scene(t);
+        if (w && takeRefusal(watch(w.tick(t).build()), at)) out.push(t);
+    }
+    return out;
+};
+
+describe('nobody ever in view, and a drop of his all the same', () => {
+    test('made before the process started: its first ticks count as company, until all that matters was watched', () => {
+        // his bones at 100, the start at 160, the bot's own at 198; his open at 199 and a click may be read at 200
+        const START = 160;
+        const held = bonesRefused(t => (t < START ? null : t < 198 ? here() : bones(here())), 300);
+        expect(held).toEqual(Array.from({ length: START + OPENS_AFTER_TICKS + SLACK + 1 - 198 }, (_, i) => 198 + i));
+        // as after a login with another clock, and after ticks nothing was heard for
+        const watch = dropWatch();
+        bonesRefused(() => here(), 400, watch);
+        expect(bonesRefused(t => (t < 60 ? here() : bones(here())), 140, watch)[0]).toBe(60);
+        const gap = bonesRefused(t => (t > 200 && t < 230 ? null : t < 260 ? here() : bones(here())), 400);
+        // what counts for the first of them was watched, before the gap
+        expect([gap[0], gap.at(-1)]).toEqual([201 + OPENS_AFTER_TICKS - LATE_TICKS, 230 + OPENS_AFTER_TICKS + SLACK]);
+    });
+
+    test('a death seen late may have been on any tick no state came for, on a map spawn too', () => {
+        const LAST = 219;
+        // no state from 220 to 223: his cow is gone at 224
+        const late = (w: World, tile: { x: number; z: number }) => (t: number) =>
+            t > LAST && t < LAST + 5 ? null : t <= LAST ? cow(w, tile) : w;
+        const opens = [LAST + 1 + OPENS_AFTER_TICKS, LAST + 5 + OPENS_AFTER_TICKS] as const;
+        const his = late(here(), TILE);
+        const held = bonesRefused(t => (t < 300 ? his(t) : bones(his(t)!)), 360);
+        expect([held[0], held.at(-1)]).toEqual([opens[0] - LATE_TICKS, opens[1] + 2]);
+        const byKnife = late(here({ x: 3226, z: 3204 }), KNIFE);
+        const watch = dropWatch();
+        const spawn: number[] = [];
+        for (let t = 0; t <= 360; t++) {
+            const w = byKnife(t);
+            if (w && takeRefusal(watch(knifeSpawn(w).tick(t).build()), KNIFE)) spawn.push(t);
+        }
+        expect([spawn[0], spawn.at(-1)]).toEqual([opens[0] - LATE_TICKS, opens[1] + 2]);
+    });
+});
+
 describe('a tile not watched when the drop would have been made', () => {
-    const ARRIVED = 20;
+    // past the first ticks of the process, which count as company
+    const ARRIVED = 130;
     const arrival =
         (company = true) =>
         (t: number) => {

@@ -325,8 +325,14 @@ describe('LiveDriver', () => {
         d.close();
         const alone = new FakeSdk();
         const own = driverOn(alone);
-        alone.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
-        expect(await own.send({ type: 'pickupItem', ...herb, itemId: 207, reason: 'test' })).toEqual(OK);
+        const weed = (t: number) =>
+            world().tick(t).ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
+        const takeOwn = () => own.send({ type: 'pickupItem', ...herb, itemId: 207, reason: 'test' });
+        for (let t = 0; t <= 101; t++) alone.publish(weed(t));
+        // who dropped what before this process began is not known
+        expect(await takeOwn()).toMatchObject({ success: false, message: expect.stringContaining('(unwatched)') });
+        for (let t = 102; t <= 110; t++) alone.publish(weed(t));
+        expect(await takeOwn()).toEqual(OK);
         expect(alone.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
         own.close();
     });
