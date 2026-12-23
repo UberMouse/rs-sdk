@@ -71,8 +71,9 @@ const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max /
 /**
  * Antipoison(3) for the Cave crawler tasks of Slayer 1 to 99: two a task (a dose lasts some 185 ticks, lib/slayer/potions.ts), 2.0 tasks
  * a block. The crawlers' own Unicorn horn dust is brewed first (`cureBrewable`), but it comes only with the crawlers. Of the 10.5 doses
- * a block wants, 6.1, 3.5, 1.4, 0.7 and 0.2 stay open with 0 to 4 bought (40,000 modelled blocks). A dose saves 60 ticks of food
- * and trips (360 a task, six doses), a vial costs 25 ticks of coins: the third pays, the fourth only just gets its price back. No other shop sells it.
+ * a block wants, 6.1, 3.5, 1.4, 0.7 and 0.2 stay open with 0 to 4 bought (40,000 modelled blocks). A dose saves some 66 ticks
+ * of food and trips (an 84-kill task with three vials against one, 2026-12-23), a vial costs 25 of coins: the third pays, the fourth only
+ * just gets its price back. No other shop sells it.
  */
 export const CURES = 3;
 /** What the last of them costs at most: 432 coins, 6 more for each one the stock is short. */
