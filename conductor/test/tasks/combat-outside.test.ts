@@ -5,7 +5,7 @@ import type { ActionResult, BotAction, BotWorldState } from '../../../sdk/types'
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { chebyshev } from '../../lib/util';
 import combat from '../../tasks/combat';
-import { noteOutside, OUTSIDE_STALL_TICKS } from '../../tasks/combat/outside';
+import { lookOutside, noteOutside, OUTSIDE_STALL_TICKS, withoutGivenUp } from '../../tasks/combat/outside';
 import type { Ctx } from '../../tasks/combat/params';
 import { simulate } from '../simulate';
 import { world, type World } from '../world';
@@ -33,6 +33,8 @@ interface Troll {
     level?: number;
     /** The bot's swings do no damage and give no XP. */
     tough?: true;
+    /** The tick it comes into the bot's view at (default: there from the start). */
+    comes?: number;
     /** The tick it is gone from the bot's view at. */
     gone?: number;
     /** Back this many ticks after its death, on a player the client does not list. */
@@ -46,6 +48,7 @@ class TrollDriver extends TimelineDriver {
     readonly swings: { tick: number; index: number }[] = [];
     readonly walksBack: number[] = [];
     readonly hits: number[] = [];
+    private hurt: Troll | null = null;
     private readonly died = new Map<number, number>();
     private readonly anothers = new Set<number>();
     private readonly spawns: Map<number, { x: number; z: number }>;
@@ -97,7 +100,19 @@ class TrollDriver extends TimelineDriver {
         return { success: true, message: 'ok' };
     }
 
+    /** The damage of the last swing shows a tick after its XP, as in every kill recorded (596 of 596, 2026-12-24). */
+    private land(t: number) {
+        const foe = this.hurt;
+        this.hurt = null;
+        if (!foe || foe.hp <= 0) return;
+        foe.hp -= 1;
+        if (foe.hp > 0) return;
+        if (this.target === foe.index) this.target = null;
+        this.died.set(foe.index, t);
+    }
+
     private step(t: number): BotWorldState {
+        this.land(t);
         for (const a of this.inbox.splice(0)) {
             if (a.type === 'interactNpc') [this.target, this.walk] = [a.npcIndex, null];
             if (a.type === 'walkTo') {
@@ -148,11 +163,8 @@ class TrollDriver extends TimelineDriver {
             this.swings.push({ tick: t, index: foe.index });
             this.ready = t + 4;
             if (foe.tough) return;
-            foe.hp -= 1;
             this.xp += 40;
-            if (foe.hp > 0) return;
-            this.target = null;
-            this.died.set(foe.index, t);
+            this.hurt = foe;
         }
     }
 
@@ -168,7 +180,7 @@ class TrollDriver extends TimelineDriver {
             .player({ at: this.at, inCombat: true, lastDamageTick: this.lastHit })
             .skill('Attack', 80, this.xp);
         for (const f of this.trolls) {
-            if (f.hp <= 0) continue;
+            if (f.hp <= 0 || (f.comes ?? 0) > t) continue;
             const attacking = f.faces === true || (f.from !== undefined && t >= f.from);
             w = w.npc(f.name, f.x, f.z, {
                 index: f.index,
@@ -246,6 +258,15 @@ async function run(
     const hit = (index: number) => driver.swings.filter(s => s.index === index);
     return { ...r, driver, hit };
 }
+
+/** A look at the bot with one thrower on it, at this fight XP. */
+const lookAt = (tick: number, xp: number, index: number, hp = 9) =>
+    world()
+        .tick(tick)
+        .player({ at: HOME })
+        .skill('Attack', 80, xp)
+        .npc('Thrower Troll', 2868, 3593, { index, options: ['Attack'], attacking: true, hp, maxHp: 95 })
+        .build();
 
 describe('combat: an attacker that can only be hit from outside the area', () => {
     test('the recorded trap: the thrower is killed out there, then the Mountain Trolls are fought', async () => {
@@ -386,6 +407,19 @@ describe('combat: an attacker that can only be hit from outside the area', () =>
             expect(driver.state().tick).toBeLessThan(END);
         });
 
+        test('gone before the second trip is over: the run does not end for an attacker that is not there', async () => {
+            const { result, driver } = await run([alone({ gone: 225 })], { ticks: 900 });
+            expect(result.code).not.toBe('losing-fight');
+            expect(driver.state().tick).toBeGreaterThan(END);
+        });
+
+        test('out of view for a moment as the second trip runs out: its clock is kept', async () => {
+            const back = alone({ index: SECOND, comes: 312, from: 312 });
+            const { result, driver } = await run([alone({ gone: 295 }), back], { ticks: 900 });
+            expect(result.code).toBe('losing-fight');
+            expect(driver.state().tick).toBeLessThan(END);
+        });
+
         test('XP of the fight between two trips: the count starts again', async () => {
             const { result, driver } = await run([alone()], {
                 ticks: 900,
@@ -394,6 +428,31 @@ describe('combat: an attacker that can only be hit from outside the area', () =>
             expect(result.code).toBe('losing-fight');
             expect(driver.state().tick).toBeGreaterThan(END);
         });
+    });
+
+    test('one killed, then a lull: a fresh one is gone for at once', async () => {
+        const late = { comes: 160, from: 160 };
+        const trolls = [thrower(), thrower({ index: SECOND, ...late }), mountain({ comes: 160 })];
+        const { driver, hit } = await run(trolls, { ticks: 400, params: { respawnWaitTicks: 200 } });
+        expect(hit(SECOND)).toHaveLength(5);
+        expect(hit(SECOND)[0]!.tick).toBeLessThan(180);
+        expect(hit(TROLL)).toHaveLength(30);
+        expect(driver.walksBack).toHaveLength(2);
+    });
+
+    test("a look on the tick between the kill's XP and the death leaves nothing given up", () => {
+        const ctx = {
+            params: { targetRange: 'area', area: AREA, fightBack: true, wilderness: false, skill: 'Attack' },
+            memory: { outside: null },
+        } as unknown as Ctx;
+        const first = lookAt(1, 0, THROWER);
+        noteOutside(ctx, first, first.nearbyNpcs[0]!, true);
+        lookOutside(ctx, lookAt(20, 40, THROWER));
+        lookOutside(ctx, lookAt(21, 40, THROWER, 0));
+        const fresh = lookAt(160, 40, SECOND);
+        expect(withoutGivenUp(ctx, fresh).nearbyNpcs).toHaveLength(1);
+        noteOutside(ctx, fresh, fresh.nearbyNpcs[0]!, true);
+        expect(ctx.memory.outside).toMatchObject({ index: SECOND, tick: 160, fruitless: 0 });
     });
 
     test('killed, it is forgotten: back on a player the client does not list, it is not gone for again', async () => {

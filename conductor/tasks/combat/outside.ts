@@ -22,7 +22,7 @@ export interface Outside {
     /** The fight's XP at the last look and the tick it was first seen: one clock for them all, so two taking turns do not restart it. */
     xp: number;
     tick: number;
-    /** The bot has been after one since `tick`. */
+    /** The bot has gone for one since `tick`. */
     out: boolean;
     /** Times in a row it was after them until the clock ran out. */
     fruitless: number;
@@ -33,15 +33,21 @@ const applies = (p: CombatParams) => p.targetRange === 'area' && p.fightBack && 
 
 const idleTicks = (o: Outside, s: BotWorldState) => (fightXp(s) === o.xp ? s.tick - o.tick : 0);
 
-/** The second trip in a row that gained nothing has run out. */
-const spent = (o: Outside, s: BotWorldState) => o.out && o.fruitless > 0 && idleTicks(o, s) > OUTSIDE_STALL_TICKS;
+/** The bot is, or was, after one with no XP since: not a lull after a kill, whose XP shows a tick before the death. */
+const trying = (o: Outside) => o.out || o.index !== null;
 
-/** No XP for a while: such attackers are not gone for now. */
+/** On the second trip in a row that gains nothing: its clock runs on through a gap or a change of attacker. */
+const lastTrip = (o: Outside) => o.out && o.fruitless > 0;
+
+/** The first trip gained nothing: such attackers are not gone for now. */
 const givenUp = (o: Outside | null, s: BotWorldState): boolean =>
-    !!o && !spent(o, s) && idleTicks(o, s) > OUTSIDE_STALL_TICKS && idleTicks(o, s) <= 2 * OUTSIDE_STALL_TICKS;
+    !!o &&
+    trying(o) &&
+    !lastTrip(o) &&
+    idleTicks(o, s) > OUTSIDE_STALL_TICKS &&
+    idleTicks(o, s) <= 2 * OUTSIDE_STALL_TICKS;
 
-/** Given up after a trip out, not after a mere lull. */
-export const triedInVain = ({ memory: { outside: o } }: Ctx, s: BotWorldState) => givenUp(o, s) && o?.out === true;
+export const triedInVain = (ctx: Ctx, s: BotWorldState): boolean => givenUp(ctx.memory.outside, s);
 
 /** The state as the pick sees it: without the attackers outside the area while they are given up. */
 export function withoutGivenUp(ctx: Ctx, s: BotWorldState): BotWorldState {
@@ -71,21 +77,22 @@ export function heldOutside(ctx: Ctx, s: BotWorldState): NearbyNpc | undefined {
 export function noteOutside(ctx: Ctx, s: BotWorldState, target: NearbyNpc, home: boolean) {
     const o = ctx.memory.outside;
     if (!applies(ctx.params) || !facingPlayer(s).includes(target)) return;
-    const running = !!o && idleTicks(o, s) <= OUTSIDE_STALL_TICKS;
+    const running = !!o && idleTicks(o, s) <= (lastTrip(o) ? 2 : 1) * OUTSIDE_STALL_TICKS;
     if (!home && !running) return;
     ctx.memory.outside = {
         index: target.index,
         xp: fightXp(s),
         tick: running && fightXp(s) === o.xp ? o.tick : s.tick,
         out: true,
-        fruitless: !o || fightXp(s) !== o.xp ? 0 : o.fruitless + (!running && o.out ? 1 : 0),
+        fruitless: !o || fightXp(s) !== o.xp ? 0 : o.fruitless + (!running && trying(o) ? 1 : 0),
     };
 }
 
 /**
  * Once a pass of the fight: lets go of an attacker that is no longer the bot's (its index may come back as a respawn or a
  * stranger), and starts the clock again on XP of the fight. Returns the run's end after the second trip in a row that gained
- * nothing: `losing-fight`, which a plan answers with a flee and a bank trip rather than with the same fight again.
+ * nothing, while an attacker is still there: `losing-fight`, which a plan answers with a flee and a bank trip rather than
+ * with the same fight again.
  */
 export function lookOutside(ctx: Ctx, s: BotWorldState): { fail: string; code: string } | undefined {
     const o = ctx.memory.outside;
@@ -93,9 +100,9 @@ export function lookOutside(ctx: Ctx, s: BotWorldState): { fail: string; code: s
     const index = ours(s, o.index)?.index ?? null;
     const gained = fightXp(s) !== o.xp;
     ctx.memory.outside = gained
-        ? { index, xp: fightXp(s), tick: s.tick, out: index !== null, fruitless: 0 }
-        : { ...o, index };
-    if (!spent(ctx.memory.outside, s)) return undefined;
+        ? { index, xp: fightXp(s), tick: s.tick, out: false, fruitless: 0 }
+        : { ...o, index, out: o.out || (o.index !== null && idleTicks(o, s) > OUTSIDE_STALL_TICKS) };
+    if (index === null || !lastTrip(o) || idleTicks(o, s) <= OUTSIDE_STALL_TICKS) return undefined;
     const p = s.player;
     const fail = `two trips out for attackers outside the area gained no XP, ${OUTSIDE_STALL_TICKS} ticks each, at (${p?.worldX},${p?.worldZ})`;
     return { fail, code: 'losing-fight' };
