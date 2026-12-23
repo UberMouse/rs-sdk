@@ -2,7 +2,7 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
-import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { TELEPORT_ERRAND, TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
@@ -112,6 +112,7 @@ export default defineRoute({
             until: v => teleportRunesDone(v) || owned(v, 'Coins') < RUNE_COST['Law rune'],
             enough: () => true,
             waitFor: v => owned(v, 'Law rune') > 0,
+            once: { errand: TELEPORT_ERRAND },
             maxTicks: 3_000,
         },
         // Only when the opening left less than part 4 spends before its yews pay.

@@ -7,7 +7,7 @@ import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { pastTeleportVisit, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS, magicBegun, magicPaid } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -110,6 +110,8 @@ export default defineRoute({
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
             enough: () => true, // a shelf others emptied for good: the walks are on foot
+            // an empty shelf leaves part 4's visit to try again
+            once: { errand: TELEPORT_ERRAND, made: v => owned(v, 'Law rune') > 0 },
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

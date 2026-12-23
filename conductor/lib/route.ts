@@ -110,6 +110,22 @@ export interface Leg extends LegSpec {
      */
     waitFor?: Predicate;
     /**
+     * Waits logged out this leg's shelves may have, in a row and in all, in place of RESTOCK_TRIES and RESTOCK_ALL: for a
+     * purchase no later visit makes. Two in a row that bring nothing end them all the same.
+     */
+    waits?: number;
+    /**
+     * The plan's dead ends that say a supply is short, not that the leg is at fault: it is put off, and no failure is
+     * recorded, so it is played again whenever the supply has come.
+     */
+    wants?: readonly string[];
+    /**
+     * An errand made once and no more (`--go-on`): when a leg of it ends with `made` (absent: however it ended), every leg of
+     * that errand stays closed in the processes after this one, whatever has been used up since. For a purchase whose `until`
+     * reads what the later legs spend.
+     */
+    once?: { errand: string; made?: Predicate };
+    /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
      * runs the leg again.
      */
@@ -1310,16 +1326,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             book.done(row);
             return null;
         }
-        const { enough, waitFor } = lr.leg as Leg;
+        const { enough, waitFor, waits: limit } = lr.leg as Leg;
         const lacks = r.soldOut ?? [];
         if (!lacks.length || capped(lr, r) || known(lr.leg.until, v) !== false) return null;
         const settled = enough && known(enough, v) === true && (!waitFor || known(waitFor, v) !== false);
         if (settled || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;
-        const nth = book.wait(row, { leg: leg.name, lacks, ...(r.bought && { bought: r.bought }) });
+        const nth = book.wait(row, { leg: leg.name, lacks, ...(r.bought && { bought: r.bought }) }, limit);
         if (nth === null) return null;
         const ms = refillMs(lacks, tickRateFields(deps).tickMs ?? BASE_TICK_MS);
-        return { ms, why: `sold out: ${lacksText(lacks)}; wait ${nth} of ${RESTOCK_TRIES} logged out` };
+        return { ms, why: `sold out: ${lacksText(lacks)}; wait ${nth} of ${limit ?? RESTOCK_TRIES} logged out` };
     }
 
     /**
@@ -1385,7 +1401,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
         // `--go-on`: the client's silence is no failure of the leg, and two bad lines are not a repeat
-        const faultless = refill || deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
+        const { waits: limit, wants } = lr.leg as Leg;
+        const forWant =
+            (limit !== undefined && !!r.soldOut?.length) || (r.deadEnd !== undefined && wants?.includes(r.deadEnd));
+        const faultless =
+            refill || (deps.goOn && forWant) || deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
         const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
@@ -1443,7 +1463,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             purse,
             ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
                 !deps.shadow && { handover: spec.until }),
-            ...(deps.goOn?.restocks?.left(rowName({ leg: spec, ...(prepFor && { prepFor }) })) && {
+            ...(deps.goOn?.restocks?.left(rowName({ leg: spec, ...(prepFor && { prepFor }) }), (spec as Leg).waits) && {
                 waitsOut: true as const,
             }),
         };
@@ -1747,8 +1767,17 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // The process before went past these: until a leg is done they would end where they did, each walk and wait again.
         const behind = (leg: Leg) =>
             deps.from === undefined && leg.skip === undefined && !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
-        const left = pending.filter(behind);
-        open.push(...pending.filter(leg => !left.includes(leg)));
+        const made = pending.filter(
+            leg =>
+                deps.from === undefined &&
+                leg.skip === undefined &&
+                leg.once !== undefined &&
+                !!goOn.restocks?.isMade(leg.once.errand),
+        );
+        if (made.length)
+            warnings.push(`not played, made once by an earlier process: ${made.map(l => l.name).join(', ')}`);
+        const left = pending.filter(leg => !made.includes(leg) && behind(leg));
+        open.push(...pending.filter(leg => !made.includes(leg) && !left.includes(leg)));
         if (left.length)
             warnings.push(
                 `not played, left behind by an earlier process with no leg done since: ${left.map(l => l.name).join(', ')}`,
@@ -1862,6 +1891,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     done++;
                     inARow = 0;
                     const v = readView();
+                    if (leg.once && (!leg.once.made || known(leg.once.made, v) === true))
+                        goOn.restocks?.made(leg.once.errand);
                     if (known(leg.until, v) !== false) goOn.restocks?.reached();
                     // one that has enough brings a supply, which the leg after it may use up
                     else if (leg.onlySaves || !leg.enough || known(leg.enough, v) !== true)

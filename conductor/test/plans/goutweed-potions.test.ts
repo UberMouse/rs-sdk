@@ -314,6 +314,11 @@ describe('goutweed-potions: trips', () => {
     });
 
     test('ends at the bank, naming the runes, when Law runes run out', () => {
+        for (const [laws, dead] of [
+            [2, true],
+            [3, false],
+        ] as const)
+            expect(plan.deadEnds!['no-laws']!(view({ bank: { ...SUPPLIES, 'Law rune': laws } }))).toBe(dead);
         const law =
             plan.requires![
                 'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
@@ -383,6 +388,18 @@ describe('goutweed-potions: trips', () => {
             expect(order(view({ bank: guam, held: { Coins: 60 } }))).toMatchObject([{ minCount: 3 }]);
             const some = view({ bank: { ...guam, 'Eye of newt': 4 }, held: { 'Eye of newt': 2, Coins: 500 } });
             expect(order(some)).toMatchObject([{ item: 'Eye of newt', minCount: 3 }]);
+        });
+
+        test('a restart at the counter counts what is held already', () => {
+            const back = { at: COUNTER, bank: guam };
+            // all nine: nothing to ask for
+            expect(next(view({ ...back, held: { Coins: 400, 'Eye of newt': 9 } }))).toBe('stash');
+            expect(next(view({ ...back, held: { Coins: 400, 'Eye of newt': 8 } }))).toBe('buy');
+            const noVials = { elena: false, at: COUNTER, bank: { 'Ranarr weed': 9, 'Snape grass': 10 } };
+            const five = view({ ...noVials, held: { Coins: 400, Vial: 5 } });
+            expect(next(five)).toBe('buy');
+            expect(order(five).at(-1)).toMatchObject({ item: 'Vial', minCount: 4 });
+            expect(next(view({ ...noVials, held: { Coins: 400, Vial: 9 } }))).toBe('fill');
         });
 
         test('short of it the plan ends by name, and only for want of stock', () => {

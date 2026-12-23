@@ -183,6 +183,8 @@ const waitBook = (left = 6, first: string | null = null) => {
             played: () => {},
             leave: () => {},
             isLeft: () => false,
+            made: () => {},
+            isMade: () => false,
             reached: () => {},
             idle: () => {},
         },

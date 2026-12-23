@@ -339,14 +339,16 @@ const nextBatch = (v: PlanView) => {
     const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
     return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
 };
+/** Vials the next batch has: the pack's empty ones are filled on the way to the bank. */
+const vialsHad = (v: PlanView) => have(v, 'Vial of water') + v.inv('Vial');
 /** The next batch is short of Vials and more are still wanted: near 99 it brews with those there are. */
 const vialsLack = (v: PlanView) => {
     const b = nextBatch(v);
-    return !!b && banked(v, 'Vial of water') < b.n && vialsWanted(v) > 0;
+    return !!b && vialsHad(v) < b.n && vialsWanted(v) > 0;
 };
 const newtsLack = (v: PlanView) => {
     const b = nextBatch(v);
-    return b?.s === 'newt' && banked(v, 'Eye of newt') < b.n;
+    return b?.s === 'newt' && have(v, 'Eye of newt') < b.n;
 };
 /** Vials (or newts) the next batch lacks. */
 const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
@@ -376,13 +378,13 @@ const DEAR_PRICE = 18;
  * A visit that brings fewer than this of an item is no use: the next batch would send the bot straight back. With coins
  * for fewer it takes those.
  */
-const batchLacks = (v: PlanView, item: string) =>
-    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - have(v, item), Math.floor(v.inv('Coins') / DEAR_PRICE)));
+const batchLacks = (v: PlanView, had: number) =>
+    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - had, Math.floor(v.inv('Coins') / DEAR_PRICE)));
 /** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
 const newtsToBuy = (v: PlanView, slots: number) =>
     canGoWest(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
         ? slots
-        : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
+        : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
 
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP);
 const grassDue = (v: PlanView) => deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
@@ -444,6 +446,8 @@ const wineDue = (v: PlanView) =>
     deficit(v, 'wine') >= atLeast(v, WINE_TRIP);
 /** At the bank with nothing it could brew as it is: running short of runes or Coins stops the run here. */
 const stuckWithout = (v: PlanView) => choosing(v) && (!batchGroup(v) || vialsDue(v));
+/** The Law runes are cast and the trips need more: a route goes on to what does not, and comes back with a Guild visit. */
+const noLaws = (v: PlanView) => stuckWithout(v) && have(v, 'Law rune') < 3;
 /** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
 const onWine = (v: PlanView) =>
     home(v) &&
@@ -498,12 +502,12 @@ export default definePlan({
     description:
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
-    deadEnds: { 'shelf-short': jatixShort },
+    deadEnds: { 'shelf-short': jatixShort, 'no-laws': noLaws },
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
         'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)': v =>
-            !stuckWithout(v) || have(v, 'Law rune') >= 3,
+            !noLaws(v),
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
         'Water runes, or Coins to buy them': v =>
             !stuckWithout(v) || have(v, 'Water rune') > 0 || have(v, 'Coins') >= WATER_PRICE,
@@ -734,7 +738,10 @@ export default definePlan({
                                   {
                                       item: 'Eye of newt',
                                       count: newts,
-                                      minCount: Math.min(newts, newtsLack(v) ? batchLacks(v, 'Eye of newt') : 0),
+                                      minCount: Math.min(
+                                          newts,
+                                          newtsLack(v) ? batchLacks(v, have(v, 'Eye of newt')) : 0,
+                                      ),
                                   },
                               ]
                             : []),
@@ -743,7 +750,7 @@ export default definePlan({
                                   {
                                       item: 'Vial',
                                       count: empties,
-                                      minCount: Math.min(empties, vialsLack(v) ? batchLacks(v, 'Vial of water') : 0),
+                                      minCount: Math.min(empties, vialsLack(v) ? batchLacks(v, vialsHad(v)) : 0),
                                       maxUnitPrice: 12,
                                   },
                               ]
