@@ -6,7 +6,7 @@ description: How the game knowledge base (learnings/ and wiki/) is laid out, whi
 # Knowledge base
 
 What every agent learns about the game goes into files the next run can read. The conductor
-keeps it current through the `knowledge-curator` agent after **every** task run; anyone may
+keeps it current through the `knowledge-curator` agent, once per runner report; anyone may
 read it at any time.
 
 ## Layout

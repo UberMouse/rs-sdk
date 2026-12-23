@@ -549,11 +549,12 @@ describe('an account under the goutweed levels', () => {
         const xp = xpForLevel(46);
         const after = weak().skill('Herblore', 46, xp).skill('Hitpoints', 99).skill('Runecraft', 1, 0);
         const laws = ['ironman-9-runecraft', 'herblore-99/herblore-laws'] as const;
-        expect(await met(...laws, after, { 'Law rune': 110 })).toBe(false);
+        // what is held is cast first: the shelf may be bare
+        expect(await met(...laws, after, { 'Law rune': 6 })).toBe(false);
+        expect(await met(...laws, after, { 'Law rune': 7 })).toBe(true);
         const { VISIT } = await import('../plans/guild-runes-rc');
         const wanted = VISIT['Law rune'](routeView(after.build(), new Map()));
         expect(wanted).toBeGreaterThanOrEqual(150);
-        expect(await met(...laws, after, { 'Law rune': wanted })).toBe(true);
         // leaves that lack Snape grass are none once the plan does without it, and a trip's herbs pay less
         const leaves = new Map([['Ranarr weed', 60]]);
         const given = new Map([['poor-grass-late', 2]]);

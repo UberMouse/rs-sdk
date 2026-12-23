@@ -36,63 +36,45 @@ script walked the bot under attack and it died, 2026-10-11).
 1. A goal's first work is a plan draft. Never a second plain task run in a row (one errand between
    plans at most).
 2. Run every plan **to the goal**, its first run included: `--until <goal stop> --until
-   ticks:<budget left in game ticks>` (300 ticks per game-minute at the local 200 ms tick; never
+   ticks:<budget left in game ticks>` (150 ticks is a game minute; at the local 200 ms tick 300 pass in a wall-clock minute; never
    `minutes:`, which follows the wall clock and fires early after a VM suspend, retro #8). No `minutes:1` test runs: a plan stops itself on `failed` or `stuck`,
    and a short timer only ends a working plan mid-errand (the user, 2026-10-11).
-3. Every `run-task.ts` command runs in the background
-   (`run_in_background`), as the bare command: no trailing `&`, `nohup` or `> file` (the harness
+3. **Runs go in the background, and you wait for them.** Every `run-task.ts` command runs with
+   `run_in_background`, as the bare command: no trailing `&`, `nohup` or `> file` (the harness
    captures the output; an `&` inside detaches the run, the background command ends at once and no
-   notification ever comes for the run, 2026-10-11). Then end your turn with one plain line of text
-   and wait for its completion notification. Waiting is never a hand-back: SubagentHandback carries
-   only your report (Returning, below) and accepts one, so a hand-back that only waits loses the
-   real report (a runner sent "placeholder", 2026-10-16). No
-   foreground run, no foreground `sleep`, no `pgrep` loop: a runner blocked on a foreground command can't
-   receive the conductor's messages (the user had to kill a run to get a correction through,
-   2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
-   the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
-   exits 143: allow 45 s before SIGKILL), then act on it.
-   **Watchdog and digest.** `run-task.ts --plan` (and each leg of `--route`) runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
-   line in its output and plan log and the `watchdog` array of its RESULT, and every 10 game-minutes it prints a `DIGEST <bot>` block
-   (last phase runs, pack, time split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
-   process: you read both in your own run's background output, and the conductor backstops you (a finding you leave unhandled for
-   10 minutes gets your run stopped). Signals: loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger. A `danger` line means HP at or below 40% with no food while fighting, poisoned or losing HP: check `bun sdk/cli.ts <bot>` at once. If your run is over (the line may say the phase `ended`), get the bot safe with a travel or bank task. If your run is still going and the bot is still low with no food, SIGTERM it (`kill <pid>`; its safety epilogue walks away or teleports a bot under attack), check the RESULT's `epilogue.ended`, then recover food with a task. Journal its verdict as below. On any other `WATCHDOG` line, read the evidence and decide: a real problem (a loop of phases, no goal
-   progress) -> SIGTERM your run (`kill <pid>` of the pid you started it with; it prints its RESULT), journal it, fix the plan; a false
-   alarm -> note why in your state file (the run's own line stays in its RESULT). Either way, journal the verdict:
-   `bun conductor/tools/journal.ts alarm <objective> --file <journal path> --verdict real|false --field
-   run=<plan run id> --field signal=<signal> --field why='<one line>'` (one line per WATCHDOG line; it is how the watchdog's accuracy is measured). Never `pkill -f` or `killall` anything: the pattern
-   matches the conductor's own watchers and other agents' runs (it killed the conductor's Monitor twice).
-   On a `DIGEST`, ask one question of it: is this the fastest way to the goal? Signs it is not: hauls far below pack size, travel
-   dominating a cycle that could bank nearer, repeated failures or retries, waits. If so, SIGTERM the run and fix the draft;
-   otherwise carry on. One short judgement per digest; read the logs only when something looks off.
-4. **One check-in on a plan's first run** (a new draft, or one you changed; a promoted plan run
-   unchanged gets none, unless this account has never run it: a plan proven on another account or a
-   library save assumes that save's gear, bank and levels, so its first run here is a new draft;
-   waterfall-quest from conductor3 failed five ways on conductor4, 2026-12-20): right after starting it, start one check-in in the background, its sleep
-   sized to when the riskiest untried phase should have run (the errands and the first loop: 120 to
-   300 s; a phase that ends on an item count: the time that count needs, then read `v.free` against
-   its gate), and end your turn:
+   notification ever comes for the run). Then end your turn with one plain line of text and wait for
+   its completion notification.
+   - Waiting is never a hand-back: SubagentHandback carries only your report (Returning, below) and
+     accepts one, so a hand-back that only waits loses the real report.
+   - No foreground run, no foreground `sleep`, no `pgrep` loop: a runner blocked on a foreground
+     command can't receive the conductor's messages.
+   - You are woken only by the run's completion, the one check-in (item 4) and a conductor message.
+     Every wake re-reads your whole context, so a turn that only says you are waiting is pure cost
+     (the user, 2026-10-23). The completion notification is the result: never `sleep 1` or re-poll the
+     output file after it.
+   - To stop a run (a message that changes the plan, or a line in its output that calls for it):
+     `kill <pid>` of the pid you started it with, or of the anchored `pgrep` match below. The first
+     SIGTERM runs a capped safety epilogue (it walks away or teleports a bot under attack), then prints
+     its RESULT and exits 143: allow 45 s before SIGKILL. Never `pkill -f` or `killall` anything: the
+     pattern matches the conductor's own watchers and other agents' runs.
+   - Act on every `WATCHDOG` and `DIGEST` line in its output (§Watchdog lines and digests).
+4. **One check-in on a plan's first run.** Right after starting it, start one check-in in the
+   background and end your turn:
    `sleep 180; tail -n 30 $(ls -t conductor/runs/<bot>/*-plan-<name>.ndjson | head -1); ls -t
    conductor/runs/<bot>/*.ndjson | head -3; bun sdk/cli.ts <bot> | head -40`.
-   When it reports, judge whether the plan does what you meant: the phase it chose, the bot's
-   position and inventory, steps that repeat or stall, the tail of the newest phase log, and
-   `bun conductor/tools/screenshot.ts <bot>` if a rendering client is attached. Fine: end your turn
-   and wait for the run's own completion, with no second check-in. Wrong: stop the run (item 3),
-   fix the draft, run it again (that new draft gets its one check-in). A plan once ran training
-   before its shopping was done, which a 2-minute look shows.
-   Every wake re-reads your whole context, so a turn that only says you are waiting is pure
-   cost: you are woken only by the run's completion, the one check-in, and a conductor message
-   (the user, 2026-10-23: runners "waste a lot of tokens on pointless turns").
-   A change that only swaps a param (food, item name, a tile) is not a new draft: rerun it with no
-   check-in. Never `sleep 1` or re-poll the output file after a completion notification: the
-   notification is the result (retro #5: one runner spent ~28 wait-only turns and 9 `sleep; tail`
-   check-ins over 45 min).
-   A route run gets no check-in (its legs are promoted plans, checked by the conductor's
-   `--check`), except when its next leg is one your brief says this account has never run.
-   Before each route (re)launch: a `--check` failure on the next leg blocks the launch until you
-   patch it (retro #12: the shark kit `--check` flagged at 14:06 failed a run at 15:08), and read the
-   journal's `shadow-finding` lines for your route since your last launch
-   (`grep '"kind":"shadow-finding"' <journal> | tail`) and patch the legs they name before you
-   launch, without waiting for the conductor to relay them.
+   - Which runs get one: a new draft, one you changed, and a promoted plan this account has never run
+     (a plan proven on another account or a library save assumes that save's gear, bank and levels).
+     Not: a promoted plan run unchanged, a change that only swaps a param (food, item name, a tile),
+     or a route run (the conductor's `--check` covers its legs), unless its next leg is one your brief
+     says this account has never run.
+   - Its sleep: until the riskiest untried phase should have run. The errands and the first loop: 120
+     to 300 s. A phase that ends on an item count: the time that count needs, then read `v.free`
+     against its gate.
+   - When it reports, judge whether the plan does what you meant: the phase it chose, the bot's
+     position and inventory, steps that repeat or stall, the tail of the newest phase log, and
+     `bun conductor/tools/screenshot.ts <bot>` if a rendering client is attached. Fine: end your turn
+     and wait for the run's own completion, with no second check-in. Wrong: stop the run (item 3), fix
+     the draft, run it again (that new draft gets its one check-in).
 5. Every training phase carries its own `until` on its level or XP target (`until: v => v.level('Mining') >= 99`):
    a phase's `when` is only checked between phase runs, so a phase with none trains on past the goal.
 6. Every run carries `--objective '<objective>' --journal <abs journal path>` (run-task journals it
@@ -104,7 +86,40 @@ script walked the bot under attack and it died, 2026-10-11).
 7. Drive the bot only through `run-task.ts`. On a death, stop and report; on an attack, resolve it
    first (Debugging, below).
 
-The sections below say how; these six are what runners most often skip.
+The sections below say how; the rules above are what runners most often skip.
+
+## Watchdog lines and digests
+
+`run-task.ts --plan` (and each leg of `--route`) runs the watchdog's checks in its own process. A
+finding is a `WATCHDOG <bot> <signal> ...` line in its output and plan log and in the `watchdog` array
+of its RESULT. Every 10 game-minutes it prints a `DIGEST <bot>` block (last phase runs, pack, time
+split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
+process: you read both in your own run's background output, and the conductor backstops you (a finding
+you leave unhandled for 10 minutes gets your run stopped). Signals:
+loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger.
+
+- **`danger`**: HP at or below 40% with no food while fighting, poisoned or losing HP. Check
+  `bun sdk/cli.ts <bot>` at once. Your run is over (the line may say the phase `ended`): get the bot
+  safe with a travel or bank task. Your run is still going and the bot is still low with no food:
+  SIGTERM it (Every run, item 3), check the RESULT's `epilogue.ended`, then recover food with a task.
+- **Any other `WATCHDOG` line**: read the evidence and decide. A real problem (a loop of phases, no
+  goal progress): SIGTERM your run, journal it, fix the plan. A false alarm: note why in your state
+  file (the run's own line stays in its RESULT).
+- **Every `WATCHDOG` line** gets its verdict in the journal, one line each; it is how the watchdog's
+  accuracy is measured: `bun conductor/tools/journal.ts alarm <objective> --file <journal path>
+  --verdict real|false --field run=<plan run id> --field signal=<signal> --field why='<one line>'`.
+- **`DIGEST`**: ask one question of it: is this the fastest way to the goal? Signs it is not: hauls far
+  below pack size, travel dominating a cycle that could bank nearer, repeated failures or retries,
+  waits. If so, SIGTERM the run and fix the draft; otherwise carry on. One short judgement per digest;
+  read the logs only when something looks off.
+
+## Before each route launch
+
+Each launch and relaunch, without waiting for the conductor to relay anything:
+
+- A `--check` failure on the next leg blocks the launch until you patch it.
+- Read the journal's `shadow-finding` lines for your route since your last launch
+  (`grep '"kind":"shadow-finding"' <journal> | tail`) and patch the legs they name.
 
 ## Your state file, first
 
@@ -174,7 +189,7 @@ results and lessons in your next report as well, marked `(re-sent)`.
    reason `no result: run cut off`, counted like any error. A run killed by SIGTERM or cut off
    while `free -g` shows more than 8 GiB available (the kill was memory pressure from elsewhere):
    restart the same plan once (plans resume from the world state); report only a second kill in a
-   row (retro #3: an imp run killed at 61 min waited a conductor turn for this).
+   row.
 3. Journal it unless `grep -F '<its runId>' <journal>` finds a line (every journal line carries
    the runId, below). A result with an empty `runId` never ran (a usage or connection failure
    before a log opened): don't journal it (an empty `grep -F ''` matches every line) and don't
@@ -314,8 +329,9 @@ then journals the run itself when it ends.
   minutes:5, 2026-10-11). Start another run only when the plan ends: goal reached, failed, or
   `nothing left to do`.
 - Every run goes in the background (`run_in_background`), however short (Every run, item 3); read
-  its RESULT from the output file the completion notification names. Never `sleep N; tail` (the
-  harness blocks it) and never a `pgrep` loop: a run you started reports its own end. Runners have
+  its RESULT from the output file the completion notification names. Apart from the one background
+  check-in (Every run, item 4), never `sleep N; tail` (the harness blocks it in the foreground), and
+  never a `pgrep` loop: a run you started reports its own end. Runners have
   no Monitor tool; the completion notification is the only wake-up. The one `pgrep` wait is for a
   run a cut-off runner left (`running` still set, above), always with the anchored pattern: an
   unanchored `"run-task.ts <bot> "` matches the waiting shell and never ends.
@@ -400,8 +416,7 @@ bun conductor/run-task.ts <bot> --route <name> --until ticks:<route budget left>
   - `requires-unmet`, `leg-incomplete`: return (the route file or a plan's end is wrong, the
     conductor's call). A `requires-unmet` names what is missing.
   - `cap`: a leg ran past its `maxTicks`, or the route past your budget: return. Never relaunch a
-    leg that ended on `cap` or a SIGTERM unchanged (retro #12: imp-catcher relaunched twice more,
-    63 min, on the same loot stall): find what the leg's log shows the bot not doing first.
+    leg that ended on `cap` or a SIGTERM unchanged: find what the leg's log shows the bot not doing first.
   - `killed`: you stopped it (rerun once you have acted) or something else did (as a cut-off run).
   - `repeat-failure`: the leg failed the same way twice in a row, across runs; the route refuses
     to rerun it unchanged. Never rerun it as it is. Fix it with a draft as above (the draft run
@@ -421,7 +436,7 @@ First, two cases that come before any diagnosis:
 - **The run ended with the bot in combat or attacked** (`inCombat`, code `attacked`, hp
   falling in `bun sdk/cli.ts`): the bot is still being hit while you read logs. Resolve it first:
   `combat` against a weaker attacker if food is held, or `travel` away from it with `"flee": true`
-  (the one task that starts in combat), and report a `DECISION NEEDED` at once if neither fits. A
+  (it may start in combat), and report a `DECISION NEEDED` at once if neither fits. A
   bot once died standing under attack while its runner diagnosed (2026-10-11, Varrock stone circle).
 
 Then:
@@ -437,8 +452,8 @@ Then:
    reproducible from the recording; a divergence names the first command that would now differ
    (the code changed since).
 4. `learnings/` and `wiki/` for what the game expects. On the local server
-   (`learnings/local-server.md`) XP is 25x, the level table is non-standard and ticks are 400 ms:
-   large XP numbers and fast levels are expected.
+   (`learnings/local-server.md`) XP is 25x, the level table is non-standard and a tick is 200 ms
+   by default (`NODE_TICKRATE`; 400 ms upstream): large XP numbers and fast levels are expected.
 5. Decide **world** or **script**:
    - **World** (a depleted or crowded spot, a bad route, stray items, a full inventory, a missing
      restock or bank phase, a gap in the `when`s): change what a plan controls (method, spot,
@@ -449,8 +464,7 @@ Then:
 Bound the loop by your budget: when `spent.failedInARow` reaches its failed plans in a row, or
 `spent.playMs` its play time, or a change would leave the constraints, return, not another variant.
 At that point run nothing else on the bot: no one-off `combat`, `travel` or errand runs to patch it
-up. Leave it safe, and report (a runner at 4 failed in a row with a decision pending kept running
-one-offs at HP 15/49 with no food, 2026-12-20).
+up. Leave it safe, and report.
 
 ## Returning
 
@@ -470,7 +484,7 @@ Come back only when:
 
 Before any return, leave the bot as safe as you can: no plan or task running, and, as far as a
 plan can manage, out of combat at a bank or the spot (not in a hazard from
-`learnings/hazards.md`). You have no retreat task, so you cannot guarantee it: report the bot's
+`learnings/hazards.md`). `disengage` gets the bot out of a fight but can end `still-attacked`: report the bot's
 actual state honestly in `Bot:` (the last RESULT's `inCombat` and `hp`, or `bun sdk/cli.ts
 <bot>`), and the conductor handles an unsafe end. Then write your state file per "Before a
 report" above and end your turn with one of these reports.
@@ -478,8 +492,7 @@ report" above and end your turn with one of these reports.
 SubagentHandback delivers one report per runner. Once it has delivered one (a DECISION NEEDED,
 or a report before a script-fault resume), every later report goes by `SendMessage` to `main`,
 the same text, and then you end your turn. A hand-back that answers "already delivered" means
-send it that way now, never retry. A runner that kept retrying sat for 25 min with its GOAL report
-undelivered, waking on every leftover check-in (2026-10-23).
+send it that way now, never retry: the report stays undelivered while you do.
 
 **A decision** (the goal stays yours: set `pendingDecision`, and the conductor answers with
 `SendMessage`, which resumes you with this context; carry on from its answer):
@@ -503,7 +516,7 @@ Plans: <path: verdict, runs, XP/hr; mark a draft that worked "promote">
 Tick budget: <per training method: measured ticks per cycle (action, walk, bank, eat, respawn waits)
   from the step log, and where the idle ticks are; the conductor fills roadmap §Max route from it>
 Cause: world | script | unclear   (omit when reached)
-Diagnosis: <2-5 sentences with evidence: log lines, screenshot paths, replay output>
+Diagnosis: <the cause as far as you know it, with evidence: log lines, screenshot paths, replay output>
 Suggested next step: <one line for the conductor>
 Bot: <where it is, HP, in combat or not, inventory in brief; no plan running>
 Lessons: <the lessons in `reported` (and any re-sent): game facts (places, requirements, hazards, behaviour) for the knowledge-curator, or "none">
