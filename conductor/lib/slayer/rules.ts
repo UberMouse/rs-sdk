@@ -1133,6 +1133,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
+    /** From the held room to the task's other one, unless a reroll is to come. */
+    const toNextRoom = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && movesOn(s, v) && crowdedOut(s, v) === undefined;
+    };
     /** The fight there reached or gained nothing, or other players hold the spot, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) &&
@@ -1708,7 +1713,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollCounts,
         crowdNoteOf,
         crowdLeft,
-        movesOn,
+        toNextRoom,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,
