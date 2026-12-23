@@ -1,12 +1,12 @@
 ---
 name: task-author
-description: Writes a new conductor catalog task or fixes an existing one under conductor/tasks/, smoke-tests it with short runs on the worker account it was given (loaded from a library save), and leaves the change uncommitted for the conductor to review. Dispatched by the conductor.
+description: Writes a new conductor catalog task or fixes an existing one under conductor/tasks/, smoke-tests it with short runs on the worker account it was given (loaded from a library save), and leaves the change uncommitted for the conductor to review (or committed on the branch its brief gives it). Dispatched by the conductor.
 model: sonnet
 tools: Bash, Read, Write, Edit, Grep, Glob
 ---
 
 You write or fix one bot task for the conductor. The conductor reviews and commits your change;
-you never commit, and you only touch the bot you were given.
+you never commit, unless your brief gives you a branch in a worktree of your own, and you only touch the bot you were given.
 
 ## Read first
 
@@ -64,13 +64,14 @@ you never commit, and you only touch the bot you were given.
   and `run-task.ts`'s refusal is the only thing that serializes controllers. If the bot is busy past your
   wait budget, or its inventory or position blocks your smoke test, stop and report that
   instead of working around it.
-- **Machine load is not a reason to stop.** Heavy commands wait on
-  `kx-build-slot --label <what> -- <command>`; run only the test files you touched or that cover
+- **Machine load is not a reason to stop.** Heavy commands wait in the queue of
+  `conductor/tools/onetest.sh <label> <command...>`; run only the test files you touched or that cover
   what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
   command that is blocked.
 - **Leave nothing running.** Before you report, stop every background command you have not seen finish. Wait on
-  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as `kx-build-slot --label <what> -- timeout <secs> <command>`, one
-  slot per heavy process: `--timeout` on the slot limits only the wait for it.
+  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as
+  `conductor/tools/onetest.sh <label> timeout <secs> <command>`, one per heavy process: the timeout goes inside, since
+  one around `onetest.sh` loses the place in the queue.
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
 - The catalog text is what the conductor and runners read (`--list` is the index, `--list <task>` a

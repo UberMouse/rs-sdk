@@ -15,13 +15,14 @@ plans, and reruns the route after a stop. Your tokens go on
 choosing goals and methods, judging what comes back, and making sure every goal leaves the system
 smarter: better knowledge, better tasks and plans, better stats.
 
-**The end goal is to max as fast as possible.** The run is in two stages:
+**The end goal is to max as fast as possible.** The run is in two stages; the
+state's `goal` says which one it is in:
 
-- **Explore (now):** build the catalog, the plans and the knowledge a fast route needs, and
+- **Explore:** build the catalog, the plans and the knowledge a fast route needs, and
   measure each method. First drafts of tasks and plans are assumed suboptimal; running them is
   fine. Every goal also leaves a measured method, its tick budget and its gap
   (§Optimizing a method), recorded in roadmap §Max route.
-- **Execute (later):** run §Max route as route files (`conductor/routes/`): every skill by its
+- **Execute:** run §Max route as route files (`conductor/routes/`): every skill by its
   fastest measured method, ordered by unlocks and dependencies (a quest before the skill it
   opens, a tool before the method that needs it), errands batched, no travel the route can avoid.
   A shadow copy of the account runs the route ahead on a faster tick, so a failing leg is fixed
@@ -115,10 +116,9 @@ Seed `invariants` with the list below on the first write.
   fact and its source already in hand: a review finding, a measured A/B, a curator's slip) it
   makes itself, per the knowledge skill; a curator dispatch for it costs more than the edit
   (user, 2026-10-16). Curators digest runner reports, where the facts still need extracting.
-- Runners get goals, not commands: end state, constraints, budget, knowledge. Goals stay a few
-  plans long (a couple of levels in one or two skills, one resource target), since a runner's
-  debugging is bounded to what a plan controls; lengthen them once runners handle these
-  reliably. A route may be long, since each leg's plan already exists (promoted, or a draft
+- Runners get goals, not commands: end state, constraints, budget, knowledge. A goal is
+  one unlock milestone (melee 40 + Prayer 60, or Thieving 99 + coins banked), not a couple of levels
+  (user, 2026-10-23): a runner costs up to millions of tokens even for a five-minute goal. A route may be long, since each leg's plan already exists (promoted, or a draft
   under debug) and the runner's work on it is a stop's fix, not a new plan. One runner owns
   the main bot's goal or route at a time.
 - A route run is in `inFlight` with its pid (the runner's entry names the route and the pid
@@ -274,7 +274,8 @@ so finding it is part of the loop and not only of the retrospective. Angles, tri
 - **On every runner report:** yield per trip and XP per tick, best trip against usual trip. What would make a watcher wince
   is a fix, also when the run says `done`.
 - **When the user points something out:** which routine question would have caught it? Add it to that file.
-- **While runs are going:** send an agent after an untried angle, or a new one of your own.
+- **While runs are going:** pick the untried angle, or a new one of your own, likely to save the most ticks, and send one
+  agent after it. None looks worth a dispatch: say so in the journal and send none.
 
 ### Optimizing a method
 
@@ -369,8 +370,8 @@ refuses it: move it, then add it.
 
 1. `mv conductor/runs/<bot>/plans/<name>.ts conductor/plans/<name>.ts` (a name already in
    `conductor/plans/` is a revision of that plan: diff it first, and keep the better one).
-2. `bun run verify:conductor` (the drafts were linted, but `tsc` checks `conductor/plans/` only
-   once it is there). A failure: move it back and leave it a draft; note it for the next runner.
+2. `conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` (the drafts were linted, but
+   the type check covers `conductor/plans/` only once it is there). A failure: move it back and leave it a draft; note it for the next runner.
 3. The plan names its method (`PlanDef.method`, `conductor/docs/plans.md`): the id of its record
    in `wiki/world/methods.ts`, which lists the plan back; no record fits and the plan's whole run
    is one method's cycle → add the record first. `bun test conductor/test/plans.test.ts` checks
@@ -426,8 +427,8 @@ a leg needs first (it runs only while the leg is pending and the prep's own `unt
 `maxTicks` about twice the leg's measured ticks; `shadow: {capTicks}` or `'skip'` for a leg whose
 timing a faster tick changes (prayer flicks, dodges); `skip: '<why>'` for a row with no plan yet,
 which the route reports and passes. After an edit:
-`kx-build-slot --label test -- bun test conductor/test/routes.test.ts` and
-`kx-build-slot --label verify -- bun run verify:conductor`, then
+`conductor/tools/onetest.sh routes bun test conductor/test/routes.test.ts`,
+`conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` and `bun run lint`, then
 `git commit -m "routes: <what>" -- conductor/routes/<name>.ts`.
 
 **A live run keeps what it loaded.** The route, its plans and task code are read when the run
@@ -535,8 +536,8 @@ plain task runs). A combat goal names the melee or ranged `skill` to train and i
 until 99, then Defence), never a 99 one. Bank coins and stock come from a read now (the runner's
 state file, a `bank` view, or tell the runner to read it first), never a remembered number.
 
-A goal is a few plans' worth, such as a couple of levels in one or two skills or one resource
-target, not hours of open-ended play. One that needs errands first (withdraw a tool, buy food)
+A goal is one unlock milestone with a clear end state (melee 40 + Prayer 60, or Thieving 99 + coins
+banked), not open-ended play. One that needs errands first (withdraw a tool, buy food)
 is still one goal: the runner's plan carries the errands as phases. State a resource target as
 items **banked** ("20 cooked fish in the bank"), never held: a goal that says "held" makes the
 runner carry the stock through every later trip, filling the slots its gathering needs.
@@ -566,7 +567,7 @@ Goal: fix <task "<name>" | plan "<name>">: leg <leg> stopped <stop>: <reason>.
 Evidence: <the shadow-finding line verbatim; its logFile and the leg's plan log; the shadow ran at
   <tickMs> ms a tick, the worker runs at 200>.
 Knowledge to use: <the learnings/wiki pages and spots that apply>.
-Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
+<Leave the change uncommitted | Commit on branch <branch> in worktree <path>>; report files changed and your smoke-test RESULT lines.
 ```
 
 **task-author**
@@ -579,7 +580,7 @@ Never drive <main bot>.
 Goal: <new task "<name>" that ... | fix task "<name>": <what went wrong>>.
 Evidence: <RESULT json, runner diagnosis, screenshot paths>.
 Knowledge to use: <the learnings/wiki pages and spots that apply>.
-Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
+<Leave the change uncommitted | Commit on branch <branch> in worktree <path>>; report files changed and your smoke-test RESULT lines.
 ```
 
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
