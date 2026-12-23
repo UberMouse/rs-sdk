@@ -59,6 +59,7 @@ import temple, { TEMPLE_MIN_CRAFTING } from '@conductor/tasks/temple';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 import { SWORDFISH } from '@conductor/plans/lib/named';
+import { supplyCost } from '@conductor/plans/lib/supply';
 
 const ID = 'mortton';
 const MET = ['quest:druidspirit>=1', 'quest:priestperil>=61'];
@@ -66,19 +67,16 @@ const MET = ['quest:druidspirit>=1', 'quest:priestperil>=61'];
 /** Coins the leg takes from Crafting 82: 13,000 the hammer, the rest some 64 sets. */
 export const MORTTON_COINS = 34_000;
 const HAMMER_PRICE = 13_000;
-/** What a trip's sets cost at most: 40 paste climb from 31 to 79 coins. */
+/** What a trip's sets cost at most from a full shelf: 40 paste climb from 31 to 79 coins. */
 const TRIP_COINS = 2_800;
+const BUILDERS = { title: 'Razmire Builders Merchants.' };
 /** What one set costs at most in such a trip. */
-const SET_COINS = 300;
+const FULL_SET_COINS = 300;
 const SMALL_COINS = 200;
 /** 800 units at 1 XP a 2 units and the 25x rate, less the halves each swing drops. */
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
 const PASTE_PER_SET = 5;
-/** What a lot of ten may cost apiece: above a trip's own climb (79 and some 30) others drained the shelf, which is waited for. */
-const MAX_PASTE_PRICE = 100;
-const MAX_BRICK_PRICE = 60;
-const MAX_PLANK_PRICE = 10;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -87,6 +85,20 @@ const HAMMER = 'Flamtaer hammer';
 const PLANK = 'Plank';
 const BRICK = 'Limestone brick';
 const PASTE = 'Swamp paste';
+/**
+ * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. It is paid: a set is
+ * 151 ticks of the glass that would make the XP else (64.7 XP a tick), at most 121 here (7,771 for 64 sets, the quest with
+ * them), and the 700 coins more are some 40 ticks of the knights'. A wait for a cheaper shelf costs more than it saves.
+ */
+export const setCoins = (v: PlanView): number => {
+    const more = (item: string, count: number) => ({ item, count: v.inv(item) + count });
+    const trip = supplyCost(
+        v,
+        [more(PLANK, TRIP_SETS), more(BRICK, TRIP_SETS), more(PASTE, TRIP_SETS * PASTE_PER_SET)],
+        BUILDERS,
+    );
+    return Math.max(FULL_SET_COINS, Math.ceil(trip / TRIP_SETS));
+};
 const REMAINS = 'Loar remains';
 const TOWN = { x: 3490, z: 3290 };
 /** Unidentified Tarromin and Rogue's purse share the name: told apart by id, in the order they are worked. */
@@ -205,7 +217,7 @@ const poolEmpty: Cond = v =>
         : v.count('pool-empty') >= v.count('stocked');
 const supplyDue = all(shopOpen, mayRepair, hammer.some, sets.none, poolEmpty, v => setsLeft(v) > 0);
 /** With no coins left, here or banked, nothing is due any more and the plan runs out of work: the route goes on. */
-const buyDue = all(supplyDue, v => v.coins >= SET_COINS);
+const buyDue = all(supplyDue, v => v.coins >= setCoins(v));
 const hammerDue = all(
     shopOpen,
     hammer.none,
@@ -261,9 +273,9 @@ const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
 const hammerCoins = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE);
 /** For all that is left: the hammer if it is gone, the sets, and the oil and vials. The rest stays banked for later legs. */
 export const coinsWanted = (v: PlanView) =>
-    Math.min(MORTTON_COINS, hammerCoins(v) + setsLeft(v) * SET_COINS + SMALL_COINS);
+    Math.min(MORTTON_COINS, hammerCoins(v) + setsLeft(v) * setCoins(v) + SMALL_COINS);
 const coinsDue: Cond = v =>
-    v.coins < hammerCoins(v) + Math.min(TRIP_COINS, setsLeft(v) * SET_COINS) &&
+    v.coins < hammerCoins(v) + Math.min(Math.max(TRIP_COINS, TRIP_SETS * setCoins(v)), setsLeft(v) * setCoins(v)) &&
     (v.inv(HAMMER) === 0 || supplyDue(v)) &&
     banked(v, 'Coins');
 // ---- Ashes of the bot's own fires, for an account with none: they lie 100 ticks, from 100-200 ticks after the light ----
@@ -347,7 +359,7 @@ const serumLost = all(
 );
 const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
-const nextBuy = (v: PlanView) => hammerCoins(v) + SET_COINS;
+const nextBuy = (v: PlanView) => hammerCoins(v) + setCoins(v);
 /** Nothing to work with and no coins, here or banked, to buy it. */
 const broke = all(
     any(hammer.none, all(sets.none, poolEmpty)),
@@ -769,18 +781,12 @@ export default questSteps(ID, {
                     shop,
                     v => {
                         const n = tripSets(v);
-                        const short = (item: string, count: number, maxUnitPrice: number) =>
-                            v.inv(item) >= count
-                                ? []
-                                : [{ item, count: count - v.inv(item), minCount: 0, maxUnitPrice }];
+                        const short = (item: string, count: number) =>
+                            v.inv(item) >= count ? [] : [{ item, count: count - v.inv(item), minCount: 0 }];
                         return {
                             npc: 'Razmire Keelgan',
                             trade: '^Trade-Builders-Store$',
-                            buy: [
-                                ...short(PLANK, n, MAX_PLANK_PRICE),
-                                ...short(BRICK, n, MAX_BRICK_PRICE),
-                                ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
-                            ],
+                            buy: [...short(PLANK, n), ...short(BRICK, n), ...short(PASTE, n * PASTE_PER_SET)],
                         };
                     },
                     {
@@ -791,7 +797,7 @@ export default questSteps(ID, {
                         counts: (r, v) => (setsOf(i => v.inv(i) + (r.inventoryDelta[i] ?? 0)) > 0 ? ['stocked'] : []),
                     },
                 ),
-                // The shelf held no whole set, or only at a price: others bought it empty. One of each comes back in 10 ticks.
+                // The shelf held no whole set: others bought it empty. One of each comes back in 10 ticks.
                 phase(
                     wait,
                     { ticks: 100 },
@@ -864,5 +870,5 @@ export default questSteps(ID, {
 /** Sets to buy: what is left, a trip's worth, what the coins and the free slots take (the paste is one stack). */
 export function tripSets(v: PlanView): number {
     const slots = v.free + v.inv(PLANK) + v.inv(BRICK) - (v.inv(PASTE) > 0 ? 0 : 1);
-    return Math.max(1, Math.min(TRIP_SETS, setsLeft(v), Math.floor(slots / 2), Math.floor(v.coins / SET_COINS)));
+    return Math.max(1, Math.min(TRIP_SETS, setsLeft(v), Math.floor(slots / 2), Math.floor(v.coins / setCoins(v))));
 }

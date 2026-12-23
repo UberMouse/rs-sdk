@@ -82,6 +82,7 @@ import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
+import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
@@ -803,6 +804,7 @@ const run = await runScript(
             warn,
             ticksFromBank,
         });
+        recordShelves(sdk, { path: shelfRecordPath(botName), server: env.server ?? '', warn });
         openShopLedger({
             path: shopLedgerPath(botName),
             server: env.server ?? '',

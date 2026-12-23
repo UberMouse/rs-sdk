@@ -12,6 +12,7 @@ import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
+import type { ShelfSeen } from './shelf-memory';
 import type { SlayerTask } from './slayer';
 import type { EndedRun, TaskDef, TaskResult, TaskStatus } from './task';
 import type { TimeShare, TimeShareResult } from './time-share';
@@ -26,6 +27,11 @@ export interface PlanView {
     free: number;
     /** Bank count as last seen open during this plan; undefined until the bank has been seen open. */
     bank(item: ItemSpec): number | undefined;
+    /**
+     * A shop's line as last seen with the shop open, in this run or an earlier one (lib/shelf-memory.ts); undefined until it
+     * has been, and always in a route's own predicates. `shop` is the title it opens under. Others buy too: for sizing coins and picking a shop.
+     */
+    shelf(shop: string, item: string): ShelfSeen | undefined;
     /** Base level; throws on an unknown skill. */
     level(skill: string): number;
     /**

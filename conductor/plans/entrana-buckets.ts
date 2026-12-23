@@ -39,7 +39,7 @@ export default definePlan({
                     ...(owned(v, 'Tinderbox') < 2 ? [{ item: 'Tinderbox', count: 1, minCount: 0 }] : []),
                 ],
             }),
-            { name: 'buy', when: v => v.bank('Coins') !== undefined && short(v) },
+            { name: 'buy', when: v => v.bank('Coins') !== undefined && short(v), onFail: 'retry', maxFails: 4 },
         ),
         bankAt('stash', bankArea, { keep: ['Coins'] }, v => !short(v) && v.inv('Bucket') > 0),
     ],

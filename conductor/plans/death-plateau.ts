@@ -12,8 +12,10 @@
 // counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { exact, PICKAXE } from '@conductor/lib/intents';
-import type { PlanView } from '@conductor/lib/plan';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import {
+    raw,
+    staged,
     all,
     any,
     buy,
@@ -312,12 +314,12 @@ export default questSteps(ID, {
             inv(TROUT).ge(10),
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
-        // The bread an earlier leg banked, when it is all there: from the bank stood in, before the walk north.
+        // The bread earlier legs banked: from the bank stood in, before the walk north.
         task(
             'banked-bread',
             bank,
-            { withdraw: [{ item: BREAD, count: 10 }] },
-            [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) >= 10],
+            { withdraw: [topUp(BREAD, 10)] },
+            [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) > 0],
             { optionalItems: [BREAD] },
         ),
         // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
@@ -325,13 +327,24 @@ export default questSteps(ID, {
             tol: 5,
             p: { spells: true },
         }),
-        // Else the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp, stock 10).
-        buy(
-            'buy-bread',
-            'Baker',
-            { x: 2656, z: 3314, level: 0 },
-            [{ item: BREAD, count: 10 }],
-            [on, any('Combination', unlocked), inv(BREAD).lt(10), unpaid, coins.ge(120)],
+        // What is short of the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp). It holds
+        // ten, one back in 100 ticks, and the square is full of players: each visit takes what is there, or waits for a loaf.
+        raw(c =>
+            phase(
+                shop,
+                v => ({
+                    npc: 'Baker',
+                    at: { x: 2656, z: 3314, level: 0 },
+                    buy: [{ item: BREAD, count: 10 - v.inv(BREAD), minCount: 1 }],
+                    patience: 400,
+                }),
+                {
+                    name: 'buy-bread',
+                    when: staged(c, all(on, any('Combination', unlocked), inv(BREAD).lt(10), unpaid, coins.ge(120))),
+                    onFail: 'retry',
+                    maxFails: 3,
+                },
+            ),
         ),
         // From Lumbridge, after a death: the steps below walk from Burthorpe.
         go('back-to-burthorpe', { x: 2897, z: 3530, level: 0 }, [on, floor(0), not(cave), posX.ge(3000)], { tol: 5 }),

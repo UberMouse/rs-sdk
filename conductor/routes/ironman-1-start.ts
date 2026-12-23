@@ -7,7 +7,7 @@ import { onTutorialIsland } from '@conductor/lib/route-bank';
 import { owned } from '@conductor/plans/lib/ironman';
 import opening from '@conductor/routes/ironman-opening';
 import talk from '@conductor/tasks/talk';
-import { EXCALIBUR, FLY_FISH, MITHRIL_SCIMITAR } from '@conductor/plans/lib/named';
+import { EXCALIBUR, FLY_FISH, EARLY_SCIMITARS } from '@conductor/plans/lib/named';
 
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 
@@ -35,7 +35,7 @@ export default defineRoute({
                 v.level('Fishing') >= 85 &&
                 v.level('Cooking') >= 60 &&
                 ((banked(v, FLY_FISH[0]) + banked(v, FLY_FISH[1]) >= 100 && banked(v, 'Logs') >= 10) ||
-                    owned(v, MITHRIL_SCIMITAR) > 0 ||
+                    EARLY_SCIMITARS.some(s => owned(v, s) > 0) ||
                     (owned(v, 'Harpoon') > 0 && v.x < MOUNTAIN_EAST) ||
                     v.level('Fishing') >= 99),
             maxTicks: 14_000,
@@ -45,7 +45,7 @@ export default defineRoute({
             name: 'mithril-scimitar',
             plan: 'mithril-scimitar',
             until: v =>
-                v.worn(MITHRIL_SCIMITAR) + (v.bank(MITHRIL_SCIMITAR) ?? 0) > 0 ||
+                EARLY_SCIMITARS.some(s => v.worn(s) + (v.bank(s) ?? 0) > 0) ||
                 v.questDone('arthur') ||
                 v.held(EXCALIBUR) > 0,
             maxTicks: 1_500,

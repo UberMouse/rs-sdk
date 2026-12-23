@@ -157,6 +157,45 @@ export function orderCost(
     return sum;
 }
 
+let costs: Map<number, { name: string; cost: number }> | undefined;
+/** The lines a shop of that title stocks by itself as `item`, with what a unit costs and the shop's prices. */
+function linesOf(title: string, item: string) {
+    costs ??= new Map(
+        [...readConfigs('obj')].map(([obj, c]) => [
+            configId('obj', obj) ?? -1,
+            { name: (c.name?.[0] ?? '').toLowerCase(), cost: Number(c.cost?.[0] ?? 1) },
+        ]),
+    );
+    const name = item.toLowerCase();
+    return shopLayouts().flatMap(l =>
+        l.stock.flatMap(s => {
+            const obj = costs!.get(s.id);
+            return obj?.name === name
+                ? (l.titles.get(title) ?? []).map(prices => ({ base: s.count, rate: s.rate, cost: obj.cost, prices }))
+                : [];
+        }),
+    );
+}
+
+/**
+ * What `amount` of `item` cost in the shop titled `title` with `count` on its shelf (default: full), at the dearest that
+ * fits. Units past the shelf are bought as they come back, one on it. Throws for an item that shop does not stock.
+ */
+export function costAt(title: string, item: string, amount: number, count = Infinity): number {
+    const lines = linesOf(title, item);
+    if (!lines.length) throw new Error(`"${title}" does not stock ${item}`);
+    return Math.max(
+        ...lines.map(({ base, cost, prices }) => {
+            const there = Math.min(count, base);
+            const now = Math.min(amount, there);
+            return (
+                orderCost({ count: there, baseCost: cost }, base, now, prices) +
+                (amount - now) * orderCost({ count: 1, baseCost: cost }, base, 1, prices)
+            );
+        }),
+    );
+}
+
 /** The coins `amount` of the open shop's own `line` cost less than normal; Infinity without prices to work it out from. */
 export function orderAdvantage(shop: BotWorldState['shop'], line: ShopItem, amount: number): number {
     const base = defaultStock(shop)?.get(line.id) ?? 0;

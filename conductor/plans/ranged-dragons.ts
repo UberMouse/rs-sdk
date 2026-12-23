@@ -101,6 +101,8 @@ export default definePlan({
                     { item: OAK, count: 1, maxUnitPrice: 150 },
                     { item: IRON_ARROW, count: 400, minCount: 100, maxUnitPrice: 40 },
                 ],
+                // the hundred arrows from an empty shelf
+                patience: 1_050,
             },
             {
                 name: 'lowes',
@@ -114,7 +116,8 @@ export default definePlan({
             {
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
-                buy: [{ item: IRON_ARROW, count: 800, minCount: 200, maxUnitPrice: 40 }],
+                buy: [{ item: IRON_ARROW, count: 800, minCount: 60, maxUnitPrice: 40 }],
+                patience: 1_050,
             },
             {
                 name: 'lowes-arrows',

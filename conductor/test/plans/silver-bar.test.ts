@@ -1,4 +1,4 @@
-// The silver-bar plan: coins from the bank, one buy a look, and a wait for the shared shelf's one bar.
+// The silver-bar plan: coins from the bank, and the shared shelf's one bar waited for.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/silver-bar';
@@ -9,7 +9,6 @@ function view({
     bar = 0,
     banked = 320_000,
     buys = 0,
-    waits = 0,
     bread = 10,
     looks = 0,
     death = false,
@@ -25,7 +24,7 @@ function view({
         questDone: () => death,
         worn: () => 0,
         lastFailed: (name: string) => name === failed,
-        runs: (name: string) => ({ buy: buys, restock: waits, bread: looks })[name] ?? 0,
+        runs: (name: string) => ({ buy: buys, bread: looks })[name] ?? 0,
     } as unknown as PlanView;
 }
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
@@ -36,10 +35,12 @@ describe('silver-bar', () => {
         expect(picked(view({ free: 0 }))).toBe('coins');
     });
 
-    test('looks at the shelf, waits, and looks again until the bar is held', () => {
+    test('waits at the counter for a bar that comes back in 1,000 ticks, and again if another player took it', () => {
         expect(picked(view())).toBe('buy');
-        expect(picked(view({ buys: 1 }))).toBe('restock');
-        expect(picked(view({ buys: 1, waits: 1 }))).toBe('buy');
+        expect(picked(view({ buys: 1 }))).toBe('buy');
+        const buy = plan.phases.find(p => p.name === 'buy')!;
+        expect(buy.params).toMatchObject({ patience: 1_050 });
+        expect(buy.onFail).toBe('retry');
         expect(plan.until?.(view({ bar: 1 }))).toBe(true);
         expect(plan.until?.(view())).toBe(false);
     });
@@ -74,9 +75,5 @@ describe('silver-bar', () => {
         expect(plan.until?.(view({ held: { ...mould, 'Silver sickle': 1 } }))).toBe(true);
         // a cast that will not go leaves the bar to the quest's plan
         expect(plan.until?.(view({ held: mould, bar: 1, failed: 'cast-sickle' }))).toBe(true);
-    });
-
-    test('neither the look nor the wait counts as a stall', () => {
-        expect(plan.phases.filter(p => p.follows).map(p => p.name)).toEqual(['buy', 'restock']);
     });
 });
