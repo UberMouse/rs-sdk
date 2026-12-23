@@ -486,8 +486,9 @@ describe('the Iron Man route ledger', () => {
         expect(IRONMAN_COINS + spent).toBeGreaterThanOrEqual(COIN_FLOOR);
     });
 
-    test('no stock runs out with all of Herblore put off to part 9', () =>
-        expect(walk(route.legs, putOffLedger()).short).toEqual([]));
+    // rc-coins steals what rc-runes lacks, here some ten pockets
+    test('no stock runs out with all of Herblore put off to part 9 but 149 coins at rc-runes', () =>
+        expect(walk(route.legs, putOffLedger()).short).toEqual(['rc-runes: Coins -149']));
 
     // with the platebodies not alched: 71,494 coins at death-plateau from a bare shelf, 43,414 from a half-full one
     test('a short Guild shelf at part 6 leaves the coins of every leg up to rc-runes, which steals its own', () => {

@@ -16,8 +16,9 @@ $(...) around git; a heredoc message is fine).
 Read `.claude/review-lenses/common.md`, then apply `.claude/review-lenses/code-quality.md` item
 by item, plus from `.claude/review-lenses/robustness.md` and `contract.md` whatever this change
 touches (engine, guards, stops, results, the task contract). Read every changed file in full and
-the code it calls; never judge from the diff alone. Report only real issues: skip nitpicks and
-anything oxlint/oxfmt/tsc catches.
+the code it calls; never judge from the diff alone. Report every real issue you find, minor ones
+included, each with its severity: the loop decides which to fix. Leave out anything oxlint/oxfmt/tsc
+catches.
 
 ## You never modify the tree
 

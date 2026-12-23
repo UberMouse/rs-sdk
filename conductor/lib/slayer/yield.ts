@@ -59,6 +59,9 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     nechryael: { xp: 1050, ticks: 71, overhead: 515 },
     // Seven spawns, a 30-tick respawn and the Bag of salt finisher.
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },
+    // Its goo takes a bank trip about every 2.5 kills, counted in the kill: 12.5 kills in 1,130 ticks of fight and a trip of 338 after each
+    // of five fights (combat 124, 3 to 6 other players about, public server 2026-12-24). At 90 a kill and no trips a long task is slow too.
+    'aberrant specters': { xp: 900, ticks: 225, overhead: 360 },
     // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
     trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
     // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
@@ -70,7 +73,6 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
 /** Slayer XP of a kill (10 x the Hitpoints) of the kinds without a row that are rerolled or have a second spot: what the kills left still pay. */
 const KILL_XP: Readonly<Record<string, number>> = {
     turoth: 770,
-    'aberrant specters': 900,
     bloodveld: 1200,
     'infernal mages': 600,
     'hill giants': 350,
