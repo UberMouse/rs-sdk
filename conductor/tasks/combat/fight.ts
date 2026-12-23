@@ -89,8 +89,9 @@ export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
     const spell = COMBAT_SPELLS[p.spell];
     const level = findSkill(s, 'Magic')?.level ?? 0;
     if (level < spell.level) return `${p.spell} needs Magic ${spell.level}, the bot has ${level}`;
-    // Only a worn staff counts, and only for its own element's rune.
-    const supplied = s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
+    // A staff stands in for its own element's rune: the one the run wields (`weapon`), else the one worn.
+    const named = typeof p.weapon === 'string' ? STAFF_RUNES[p.weapon] : undefined;
+    const supplied = named ?? s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
     for (const [rune, n] of Object.entries(spell.runes)) {
         if (rune === supplied) continue;
         const have = countItems(s, exactName(rune));

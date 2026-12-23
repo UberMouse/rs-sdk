@@ -154,7 +154,8 @@ export async function rehearse(
     const quest = { def: model(plan), until: undefined };
     const before = preps.map(p => ({ def: model(p.plan), until: p.until }));
     const ended = (status: string, reason: string): Rehearsal => ({ status, reason, phases, met: met() });
-    const now = () => routeView(driver.state(), new Map([...game.bank].map(([o, n]) => [objName(o), n])));
+    const banked = () => new Map([...game.bank].map(([o, n]) => [objName(o), n]));
+    const now = () => routeView(driver.state(), banked());
     const met = () => (goal ? goal(now()) : game.stage >= game.facts.complete);
     let cut = false;
     for (let first = true; ; first = false) {
@@ -202,6 +203,8 @@ export async function rehearse(
             stops: [{ kind: 'ticks', ticks: MAX_TICKS }],
             pathfinder: OPEN,
             state: driver.state,
+            // a route hands each leg the bank as it knows it
+            ...(goal && { bank: banked() }),
             nextTick: () => driver.nextTick(),
             newPhaseRun: () => ({
                 driver,

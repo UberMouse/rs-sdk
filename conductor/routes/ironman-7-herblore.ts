@@ -155,6 +155,13 @@ export default defineRoute({
             until: v => leftToSlayer(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)), // out of Velrak's cell
             maxTicks: 3_500, // est 1,200
         },
+        // Only for an account that got none at the Magic leg: the Troll trips' kit needs it.
+        {
+            name: 'zaff-air',
+            plan: 'zaff-air',
+            until: v => owned(v, 'Staff of air') > 0 || v.level('Herblore') >= 99,
+            maxTicks: 3_000,
+        },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
         {
             name: 'herblore-to-slayer',
