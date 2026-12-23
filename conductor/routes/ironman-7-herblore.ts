@@ -3,7 +3,7 @@
 // Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { defineRoute } from '@conductor/lib/route';
-import { STAFF_COINS } from '@conductor/plans/lib/zaff';
+import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
@@ -19,7 +19,6 @@ import {
     owned,
 } from '@conductor/plans/lib/ironman';
 import { midTrip } from '@conductor/plans/goutweed-potions';
-import { staffOwned } from '@conductor/plans/lib/zaff';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';

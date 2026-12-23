@@ -1,7 +1,7 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
-import { STAFF_COINS } from '@conductor/plans/lib/zaff';
+import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -18,7 +18,6 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
-import { staffOwned } from '@conductor/plans/lib/zaff';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
