@@ -470,6 +470,7 @@ describe('a loc that is away as the bot comes (a door somebody passes), in a ste
             { react: walking() },
         );
         const ctx = {
+            ...OP_ALONE,
             state: () => driver.state(),
             pathfinder: eastBlocked,
             walkWorld: island([logBalance]),

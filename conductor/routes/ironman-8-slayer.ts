@@ -25,11 +25,11 @@ import {
     forRunecraft,
     forSlayer,
     KEPT_AT_SLAYER_1,
-    LAWS_BEFORE_KILLS,
     owned,
     ROPES,
     SLAYER_FOOD_HP,
-    SLAYER_LAWS,
+    SLAYER_LAWS_LEAST,
+    SLAYER_LAWS_WAITED,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
     slayerDone,
@@ -115,11 +115,10 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // a short shelf: the block starts with what there is, down to what its own gate asks
+            // a short shelf: the block starts with a few, and walks where it has none left to cast
+            waitFor: v => owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
             enough: v =>
-                owned(v, 'Rope') >= 1 &&
-                owned(v, 'Shantay pass') >= 1 &&
-                owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
+                owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
             maxTicks: 4_000,
         },
         {
@@ -162,15 +161,6 @@ export default defineRoute({
             // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
             trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],
             spells: false, // its walks say themselves which cast
-            // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
-            // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
-            // as an unread bank changes this answer and makes the route open it.
-            requires: {
-                [`${SLAYER_LAWS - LAWS_BEFORE_KILLS} Law runes held or banked for teleports`]: v =>
-                    v.level('Slayer') >= 2 ||
-                    v.bank('Law rune') === undefined ||
-                    owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
-            },
             // the Magic and Herblore parts leave a staff wielded and the sword banked
             prep: [
                 {

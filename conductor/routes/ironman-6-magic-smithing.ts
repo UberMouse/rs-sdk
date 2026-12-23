@@ -16,6 +16,11 @@ import { exact } from '@conductor/lib/intents';
 
 const PICK = exact('Rune pickaxe', 'the best sold, bought here');
 const PICK_PRICE = 32_000;
+/**
+ * Law runes part 7 begins with once the waits for more are used up, no more than they bring from a bare shelf: some 13
+ * goutweed trips. What it then lacks of Herblore part 9 makes, with a Guild visit of its own.
+ */
+const LEAST_LAWS = 40;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
 const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;
 const hasPick = (v: PlanView) => owned(v, PICK) + v.worn(PICK) > 0;
@@ -94,7 +99,8 @@ export default defineRoute({
             until: v => over(v) || runesMet(v, FIRST_VISIT),
             // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. The Law and
             // Fire runes are part 7's teleports, which nothing else buys.
-            enough: v => owned(v, 'Law rune') >= GUILD_LAWS - 20 && owned(v, 'Fire rune') >= 100,
+            enough: v => owned(v, 'Law rune') >= LEAST_LAWS && owned(v, 'Fire rune') >= 100,
+            waitFor: v => owned(v, 'Law rune') >= GUILD_LAWS - 20,
             maxTicks: 2_000,
         },
         {
