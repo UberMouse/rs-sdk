@@ -6,10 +6,13 @@
 // not listed moves none of these.
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { hasItsCoins, type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
+import { hasItsCoins, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
+import { MAGIC_COINS } from '../plans/magic-blast-giants';
+import { runesCostEmpty } from '../plans/lib/guild-runes';
+import { TELEPORT_VISIT } from '../plans/guild-runes-teleport';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import { STARTER_ARROWS } from '../plans/ranged-prep';
 import {
@@ -374,18 +377,25 @@ describe('the Iron Man route ledger', () => {
             const view = { ...accountWith(900_000, { 'Staff of air': 1 }), bank: () => undefined };
             expect(waiting(zaff, view)).toMatchObject({ ...FIRE, 'eadgars-ruse': 'item Staff of air' });
         });
-        test('coins under what it pays itself hold back the legs that shop', () => {
-            const staff = { 'Staff of air': 1 };
-            expect(waiting(zaff, accountWith(3_999, staff))).toMatchObject({ 'silver-bar': 'Coins to spend' });
-            expect(waiting(zaff, accountWith(4_199, staff))).toMatchObject({ 'silver-bar': 'Coins to spend' });
-            expect(waiting(zaff, accountWith(4_200, staff))).not.toHaveProperty('silver-bar');
+        test('its coins hold back nobody, however few there are: it earns them before it starts', () => {
+            expect(waiting(zaff, accountWith(1, { 'Staff of air': 1 }))).toEqual(FIRE);
         });
         // Public server, 2026-12-23: Zeke had none, and with 19,665 coins held every later leg waited for his.
         test('mithril-scimitar put off holds back what needs the scimitar, and harpoon-99 plays', () => {
             const held = waiting(at('mithril-scimitar'), accountWith(19_665));
             expect(held).not.toHaveProperty('harpoon-99');
             expect(held).toMatchObject({ 'priest-in-peril': 'item Mithril scimitar' });
+            expect(Object.values(waiting(at('mithril-scimitar'), accountWith(1)))).not.toContain('Coins to spend');
         });
+    });
+
+    // guild-runes-teleport counts as done until Magic 66: its runes were missed at leg 6 and earned at leg 12, 559 ticks
+    test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {
+        const view = accountWith(1);
+        const { keep } = pursePlanned(route.legs, at('knights-99'), view);
+        expect(keep).toBeGreaterThanOrEqual(6_150 + 1_100 + MAGIC_COINS + runesCostEmpty(view, TELEPORT_VISIT));
+        // what comes off opening-coins, no more than that leg fills up to
+        expect(keep).toBeLessThan(OPENING_COINS);
     });
 
     test('knights-99 put off holds back only the legs whose coins are not there', () => {

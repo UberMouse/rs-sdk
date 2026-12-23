@@ -491,7 +491,7 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met(...leg, w, { 'Law rune': 0 })).toBe(true);
         expect(await met(...leg, held(w, 'Swordfish', 24), { 'Law rune': 12 })).toBe(true);
         const { def } = await loadRoute('ironman-4-unlocks', REPO_ROOT);
-        const prep = def.legs.find(l => l.name === 'knights-sword')!.prep![0]!;
+        const prep = def.legs.find(l => l.name === 'knights-sword')!.prep!.find(p => p.name === 'clear-pack')!;
         const r = await simulate(bank, {
             params: prep.params as Record<string, unknown>,
             timeline: w

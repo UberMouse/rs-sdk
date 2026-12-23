@@ -1,8 +1,9 @@
+import { FARE } from '@conductor/plans/lib/view';
 // Jungle Potion (quest id junglepotion; wiki/quests/jungle-potion.md): Port Sarim -> Karamja (Captain Tobias, 30 gp),
 // Trufitus in Tai Bwo Wannai (start), then five herbs in turn: Snake weed (vines SW), Ardrigal (palm NE), Sito foil
 // (scorched earth S), Volencia moss (rock SE), Rogues purse (cave wall in the pothole dungeon N). Each herb is searched
 // unidentified, identified (Herblore 3), and handed to Trufitus, who then names the next one.
-// Needs Druidic Ritual done, Herblore 3, 30+ coins and some food. The quest tab shows none/started/done only, so the
+// Needs Druidic Ritual done, Herblore 3, 60+ coins (the ferry there and back) and some food. The quest tab shows none/started/done only, so the
 // herb being fetched is read from Trufitus' clue text in the dialog history; after a restart (or with the history
 // rolled over) the "Not yet, what's the clue again?" talk puts it back. The server lets only the current stage's loc
 // give a counted herb, so each search phase is gated on its clue. Only the herb that clue asks for counts: an earlier
@@ -78,8 +79,10 @@ const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max /
 export const CURES = 3;
 /** What the last of them costs at most: 432 coins, 6 more for each one the stock is short. */
 const CURE_PRICE = 460;
-/** Coins the leg sets out with: the cures, and the ferries there and back. */
-export const JUNGLE_COINS = CURES * CURE_PRICE + 60;
+/** The ferries there and back: nothing on the island pays for the way home, so it is not left for without both. */
+export const FERRIES = 2 * FARE;
+/** Coins the leg sets out with: the cures, and the ferries. */
+export const JUNGLE_COINS = CURES * CURE_PRICE + FERRIES;
 const cures = inv(/^Antipoison\(3\)$/i);
 
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
@@ -101,7 +104,7 @@ export default questSteps(ID, {
                 ['Coins', 300],
                 [PLAIN_FOOD, 10],
             ],
-            [mainland, inv('Coins').lt(30)],
+            [mainland, inv('Coins').lt(FERRIES)],
         ),
         // Anywhere else on the mainland: walk to Captain Tobias at the Port Sarim quay first.
         go('to-port-sarim', { x: 3028, z: 3216, level: 0 }, [mainland, not(portSarim)], { tol: 3 }),
@@ -119,7 +122,7 @@ export default questSteps(ID, {
             'Jiminua',
             { x: 2767, z: 3122 },
             [{ item: 'Antipoison(3)', count: CURES, maxUnitPrice: CURE_PRICE }],
-            [karamja, inv('Rogues purse').some, cures.none, ran('cures').none, inv('Coins').ge(JUNGLE_COINS - 30)],
+            [karamja, inv('Rogues purse').some, cures.none, ran('cures').none, inv('Coins').ge(JUNGLE_COINS - FARE)],
             { skip: true },
         ),
         talk('hand-in', TRUFITUS, [on, holds, not(underground)], { ch: ['Of course'] }),
@@ -150,9 +153,14 @@ export default questSteps(ID, {
         }),
         // --- the boat ---
         op('disembark', 'Gangplank', /Cross/, undefined, onDeck, { on: [2956, 3144, 1] }),
-        talk('ship', who('Captain Tobias', [3028, 3216, 3]), [portSarim, inv('Coins').ge(30), v => !v.questDone(ID)], {
-            ch: ['Yes please'],
-            p: { travels: true },
-        }),
+        talk(
+            'ship',
+            who('Captain Tobias', [3028, 3216, 3]),
+            [portSarim, inv('Coins').ge(FERRIES), v => !v.questDone(ID)],
+            {
+                ch: ['Yes please'],
+                p: { travels: true },
+            },
+        ),
     ],
 });

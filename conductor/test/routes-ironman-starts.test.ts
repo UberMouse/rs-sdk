@@ -11,11 +11,11 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import grailPrep from '../plans/grail-prep';
 import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
-import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
+import { COINS_PREP, pursePlanned, routeView, taskLegPlan, type LegSpec } from '../lib/route';
 import { type Able, type Fill, type Intent, isIntent, pattern, toFill, toTake } from '../lib/intents';
 import { countOf } from './stock';
 import type { BotWorldState } from '../../sdk/types';
-import type { PlanDef, Phase } from '../lib/plan';
+import type { PlanDef, PlanView, Phase } from '../lib/plan';
 import { simulate } from './simulate';
 import { world } from './world';
 
@@ -69,7 +69,8 @@ function build(s: Start, h: Held, quests: readonly string[], begun: readonly str
     return state;
 }
 
-const view = (state: BotWorldState, h: Held) => routeView(state, new Map(h.bank.map(([n, c]) => [n, c])));
+const view = (state: BotWorldState, h: Held, purse?: PlanView['purse']) =>
+    routeView(state, new Map(h.bank.map(([n, c]) => [n, c])), purse);
 
 const matches = (spec: unknown, name: string) =>
     spec instanceof RegExp ? spec.test(name) : new RegExp(String(spec), 'i').test(name);
@@ -167,6 +168,7 @@ async function walk(
     start: Held,
     quests: readonly string[],
     begun: readonly string[] = [],
+    purse?: PlanView['purse'],
 ): Promise<string | undefined> {
     let h = start;
     const ran: string[] = [];
@@ -179,7 +181,7 @@ async function walk(
         }
         // a run just begun: only the phases walked here have run
         const fresh = {
-            ...view(w, h),
+            ...view(w, h, purse),
             runs: (name: string) => ran.filter(n => n === name).length,
             lastDone: () => false,
             lastFailed: () => false,
@@ -241,6 +243,87 @@ test('no leg stalls on its first phases from what the leg before really left', a
     // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
     expect(walked.length).toBeGreaterThanOrEqual(20);
     expect(stalls).toEqual([]);
+}, 120_000);
+
+/**
+ * The least each leg can start with, pack and bank, when every shelf before it was empty: the "worst purse" of the
+ * empty-shelves reading of 2026-12-23. fight-arena's 1 coin was seen on the public server.
+ */
+const WORST: Record<string, number> = {
+    'fight-arena': 1,
+    'fly-85': 22_440,
+    'mithril-scimitar': 16_350,
+    'harpoon-99': 15_310,
+    'entrana-buckets': 15_310,
+    'magic-to-66-blast': 15_280,
+    'guild-runes-teleport': 0,
+    'rune-mysteries': 0,
+    'shantay-shopping': 0,
+    'priest-in-peril': 0,
+    'druidic-ritual': 0,
+    'jungle-potion': 0,
+    crafting80: 0,
+    'gnome-errands': 0,
+    'knights-sword': 0,
+    'elemental-workshop': 0,
+    'merlins-crystal': 0,
+    'holy-grail': 0,
+    'magic-to-66': 0,
+    'zaff-staves': 0,
+    'silver-bar': 0,
+    'plague-kit': 0,
+    'buy-dragon-dagger': 0,
+    'ranged-prep': 0,
+    'nature-spirit': 0,
+    'buy-pickaxe': 14_300,
+    'guild-runes': 0,
+    'death-plateau': 0,
+    'troll-stronghold': 0,
+    'buy-pestle': 0,
+    'eadgars-ruse': 0,
+    'herblore-to-slayer': 0,
+    'power-amulet': 0,
+};
+
+test('every leg goes on from the worst purse: what it lacks is earned first, and nothing after that asks for coins', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const { plans } = await loadRoutePlans(def, REPO_ROOT);
+    expect(def.legs.filter(l => l.coins !== undefined).map(l => l.name)).toEqual(Object.keys(WORST));
+    const quests: string[] = [];
+    const wrong: string[] = [];
+    // a leg with no save of its own stands where the last one before it did
+    let s = STARTS['fight-arena']!;
+    for (const leg of def.legs) {
+        s = STARTS[leg.name] ?? s;
+        const worst = WORST[leg.name];
+        if (worst !== undefined) {
+            const bare = (stacks: Stack[]) => stacks.filter(i => i[0] !== 'Coins');
+            const holding = (n: number): Held => ({
+                ...s,
+                pack: [...bare(s.pack), ...(n ? [['Coins', n, 995, true] as Stack] : [])],
+                bank: bare(s.bank),
+            });
+            let h = holding(worst);
+            const on = () => build(s, h, quests);
+            const purse = pursePlanned(def.legs, leg, view(on(), h));
+            for (const spec of [...(leg.prep ?? []), leg]) {
+                if (spec.until(view(on(), h, purse))) continue;
+                const plan = spec.task ? taskLegPlan(spec) : plans.get(spec)!.def;
+                const stall = await walk(plan, s, h, quests, [], purse);
+                if (spec === COINS_PREP || spec.name === COINS_PREP.name) {
+                    if (stall) wrong.push(`${leg.name}/${spec.name}: ${stall}`);
+                    h = holding(purse.need + purse.keep);
+                    if (!spec.until(view(on(), h, purse))) wrong.push(`${leg.name}: not met by what it earns`);
+                } else if (stall && /coins/i.test(stall)) wrong.push(`${leg.name}/${spec.name}: ${stall}`);
+                if (spec.task?.name === 'bank')
+                    h = apply(plan.phases[0]!, spec.params as Params, h, view(on(), h, purse)) ?? h;
+            }
+            const owned = [...h.pack, ...h.bank].reduce((n, i) => n + (i[0] === 'Coins' ? i[1] : 0), 0);
+            if (owned < purse.need) wrong.push(`${leg.name}: starts with ${owned} of ${purse.need}`);
+        }
+        quests.push(...questsOf(leg));
+    }
+    expect(wrong).toEqual([]);
 }, 120_000);
 
 // nature-spirit's start is c6fresh1's save after ranged-prep: no Ashes, 18 Logs and the Tinderbox banked, Crafting 78.

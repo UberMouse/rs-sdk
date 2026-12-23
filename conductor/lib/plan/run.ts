@@ -62,6 +62,8 @@ export interface RunPlanOptions {
      * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
      */
     bank?: ReadonlyMap<string, number>;
+    /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
+    purse?: PlanView['purse'];
     /**
      * Another run follows this one at once (a route's next leg, LegRun.handover) and this holds when what this one was for
      * is done: a plan that ends done with it true reads no late reward XP (settle.ts `settleXp`), unless its last phase

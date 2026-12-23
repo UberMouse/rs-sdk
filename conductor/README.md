@@ -210,7 +210,7 @@ entry changes, or `--retry` (ledger: `conductor/runs/<bot>/route-failures.json`)
 of what later legs need).
 
 `--go-on` is for a run nobody watches: a leg that fails is put off (a `PUT-OFF <json>` line) and the route plays on with
-the later legs that need nothing it gives (an item owned in the count asked for is not needed) and draw on no stock it does (law and nature runes, the slayer and herblore fish; coins, unless pack and bank hold what both legs state as their `coins`), trying it again
+the later legs that need nothing it gives (an item owned in the count asked for is not needed) and draw on no stock it does (law and nature runes, the slayer and herblore fish; coins, unless the leg that failed states its `coins`, which it then earns itself, or it was to earn and the later one holds what it states), trying it again
 once, when nothing else can be played and a leg was done since. A new process runs the failed
 legs again in route order, as the ledger allows. The route ends at once when a failed leg
 leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client,

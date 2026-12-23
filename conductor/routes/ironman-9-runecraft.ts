@@ -22,7 +22,7 @@ import {
     xpOf,
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
+import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
@@ -127,9 +127,10 @@ export default defineRoute({
         {
             name: 'rc-coins',
             plan: 'knight-coins-rc',
-            // only when what the yews left is short of the runes
+            refills: true,
+            // only when what the yews left is short of the runes at an emptied shelf
             prep: outOfDungeonForRunes,
-            until: v => lawBought(v) || owned(v, 'Coins') >= runesCost(v, RC_VISIT),
+            until: v => lawBought(v) || owned(v, 'Coins') >= runesCostEmpty(v, RC_VISIT) + v.purse.keep,
             maxTicks: 20_000,
         },
         {

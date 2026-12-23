@@ -55,15 +55,11 @@ export default defineRoute({
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            // with a staff held part of it is paid
-            coins: v => (v.level('Magic') >= 66 || holdsStaff(v) ? 0 : MAGIC_COINS),
+            // With a staff held part of it is paid. The runes' too: until Magic 66 guild-runes-teleport counts as done, and
+            // the knights of leg 6 would not hear of them.
+            coins: v =>
+                v.level('Magic') >= 66 ? 0 : (holdsStaff(v) ? 0 : MAGIC_COINS) + runesCostEmpty(v, TELEPORT_VISIT),
             prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v => v.level('Magic') >= 66 || holdsStaff(v) || owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
                 {
                     name: 'crossing-fish',
                     task: bank,

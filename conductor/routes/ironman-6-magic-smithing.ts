@@ -3,7 +3,7 @@
 // (plans/khazard-platebodies.ts).
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute } from '@conductor/lib/route';
+import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { FIRST_VISIT, FIRST_VISIT_MUST } from '@conductor/plans/guild-runes-ironman';
@@ -36,10 +36,6 @@ export default defineRoute({
                 buy: [{ item: PICK, count: 1, maxUnitPrice: PICK_PRICE }],
             },
             coins: PICK_PRICE,
-            requires: {
-                [`${PICK_PRICE} coins for the Rune pickaxe`]: v =>
-                    done(v) || owned(v, PICK) + v.worn(PICK) > 0 || owned(v, 'Coins') >= PICK_PRICE,
-            },
             prep: [
                 {
                     // a run that ends underground (prayer's dungeon) is left fighting nothing on the way up
@@ -49,6 +45,7 @@ export default defineRoute({
                     until: v => done(v) || v.z < 6400 || owned(v, PICK) + v.worn(PICK) > 0,
                     maxTicks: 2_000,
                 },
+                COINS_PREP,
                 {
                     // out of Morytania, when no glass took it to Port Sarim: the nearest bank there, Canifis, is the wrong way
                     name: 'to-varrock',

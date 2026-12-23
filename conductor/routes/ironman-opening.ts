@@ -24,7 +24,14 @@ export default defineRoute({
             until: v => v.level('Attack') >= 83 && (v.state.player!.worldZ < 6400 || v.level('Thieving') >= 57),
             maxTicks: 3_600, // 1,800
         },
-        { name: 'fight-arena', plan: 'fight-arena', until: v => v.level('Thieving') >= 57, maxTicks: 2_200 }, // 1,021
-        { name: 'knights-99', plan: 'knights-99', until: v => v.level('Thieving') >= 99, maxTicks: 5_200 }, // 2,597
+        { name: 'fight-arena', plan: 'fight-arena', coins: 5, until: v => v.level('Thieving') >= 57, maxTicks: 2_200 }, // 1,021
+        {
+            name: 'knights-99',
+            plan: 'knights-99',
+            // past 99 it earns what the legs up to opening-coins state
+            refills: true,
+            until: v => v.level('Thieving') >= 99,
+            maxTicks: 9_500, // 2,597 to 99, about 2,000 for the coins
+        },
     ],
 });

@@ -5,7 +5,7 @@ import { PLAIN_FOOD } from '@conductor/lib/food';
 import { armourAt } from '@conductor/lib/intents';
 import { against, STRONG, wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute } from '@conductor/lib/route';
+import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
@@ -62,6 +62,7 @@ export default defineRoute({
                     until: v => v.z < 9000 || v.level('Ranged') >= 40,
                     maxTicks: 2_000,
                 },
+                COINS_PREP,
             ],
             until: v => v.level('Ranged') >= 40,
             maxTicks: 3_000, // est 995

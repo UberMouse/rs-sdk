@@ -696,14 +696,14 @@ describe('a blocked leg holds back what is not there', () => {
         const unseen = routeView(world().inv('Vial', 9, { id: 229 }).build(), null);
         expect(waitsFor(mine, shop, minePlan({}), { view: unseen, coins: true })).toBe('item Vial');
     });
-    test('coins: one that states no amount holds back whoever shops, for one that does they need only be there', () => {
+    test('coins: one that states no amount holds back whoever shops, one that does earns it before it starts', () => {
         const shops = { plan: (s: LegSpec) => planOf(s.plan!, { phases: [phase({ ...work, name: 'shop' }, {})] }) };
         const view = viewOf(world());
         const why = (coins: number | undefined, there: boolean) =>
             waitsFor(mine, { ...shop, coins }, shops, { view, coins: there });
         expect(why(undefined, true)).toBe('Coins to spend');
         expect(why(50, true)).toBeNull();
-        expect(why(50, false)).toBe('Coins to spend');
+        expect(why(50, false)).toBeNull();
     });
     test('its coins are there beside those of the legs before it still to be done', () => {
         const legs = [{ ...WOOD, coins: 30 }, shop, { ...mine, coins: 20 }];

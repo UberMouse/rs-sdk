@@ -92,6 +92,12 @@ export interface PlanView {
     combatLevel: number;
     /** Coins in the pack. */
     coins: number;
+    /**
+     * What the route says of the coins, pack and bank together (lib/purse.ts reads it): `need` is what the leg asks at
+     * its start, `keep` what the legs after it still need up to the next one that earns. Fixed for a leg run; both 0
+     * outside a route.
+     */
+    purse: { need: number; keep: number };
     /** Whether the quest tab shows the quest started (yellow); throws on an unknown id, as `quest` does. */
     questStarted(id: string): boolean;
     /**

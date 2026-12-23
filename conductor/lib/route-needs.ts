@@ -9,6 +9,7 @@ import type { PlanDef, PlanNeed, PlanView, Predicate } from './plan';
 import { produces } from './plan-supply';
 import { KIT_SHOPS } from './plan/kit-shops';
 import { predicateCalls } from './predicate-reads';
+import { ownSpecs } from './purse';
 import type { Leg, LegSpec } from './route';
 
 const COMBAT = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Ranged', 'Prayer', 'Magic'];
@@ -151,7 +152,7 @@ const SKILLS = new Set(['Herblore', 'Smithing', 'Crafting', 'Mining', 'Woodcutti
  */
 function draws(leg: Leg, from: LegSources): Set<string> {
     const out = new Set<string>(EATERS.has(leg.name) ? ['fish'] : []);
-    for (const spec of [leg, ...(leg.prep ?? [])] as LegSpec[]) {
+    for (const spec of ownSpecs(leg)) {
         const def = from.plan(spec);
         if (spec.task?.name === 'shop' || def.phases.some(p => p.task.name === 'shop')) out.add('Coins');
         const text = (from.source?.(spec) ?? '').replace(/\/\/.*$/gm, '');
@@ -180,7 +181,7 @@ const mentions = (text: string, word: string): boolean =>
 /** What a leg needs, as far as its predicates, plans, text and quests say; a string when that cannot be said. */
 function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; text: string } | string {
     const own = named([leg.until]);
-    const specs: LegSpec[] = [leg, ...(leg.prep ?? [])];
+    const specs = ownSpecs(leg);
     const defs = specs.map(s => from.plan(s));
     const items: PlanNeed[] = defs.flatMap(d => [...(d.kit ?? []), ...(d.needs ?? []), ...(d.bankNeeds ?? [])]);
     const needs = named([
@@ -224,8 +225,8 @@ function risky(leg: Leg, from: LegSources): boolean {
         return [...own.quests].some(
             q => QUEST_FACTS[q]?.asks.some(a => COMBAT.includes(a) || a in QUEST_FACTS) ?? true,
         );
-    return [leg, ...(leg.prep ?? [])].some(spec =>
-        from.plan(spec as LegSpec).phases.some(({ task, params }) => {
+    return ownSpecs(leg).some(spec =>
+        from.plan(spec).phases.some(({ task, params }) => {
             const p = (typeof params === 'object' ? params : {}) as { flee?: unknown; wilderness?: unknown };
             return FIGHTS.has(task.name) || !!p.flee || !!p.wilderness;
         }),
@@ -328,8 +329,8 @@ export function gains(leg: Leg, v: PlanView): string {
 /**
  * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
  * or may need, or a stock both draw on. Null when there is neither and it can be played now. With `now` an item is
- * waited for only while the leg lacks it (lacksNoneOf), and coins only while they are short, or while the amount of
- * neither can be told: of a leg that earns the other must state its own (`Leg.coins`), of one that only pays `blocked` must.
+ * waited for only while the leg lacks it (lacksNoneOf). Coins are waited for of a leg that earns, while this one is short of
+ * what it states (`Leg.coins`), and of one that pays an amount nobody states; what one states it earns before it starts.
  */
 export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holdings): string | null {
     const gives = given(blocked);
@@ -340,8 +341,8 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources, now?: Holding
 
     for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
     for (const s of gives.skills) if (needs.skills.has(s) || mentions(text, s)) return `${s} levels`;
-    const earns = gives.items.includes('Coins');
-    const paid = !!now?.coins && (earns ? leg : blocked).coins !== undefined;
+    const earns = blocked.refills || gives.items.includes('Coins');
+    const paid = earns ? !!now?.coins && leg.coins !== undefined : blocked.coins !== undefined;
     for (const i of gives.items) {
         if (i === 'Coins' ? paid : now && lacksNoneOf(i, leg, blocked, from, now.view)) continue;
         // what a leg eats in its fights is seldom said

@@ -92,6 +92,7 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
+            refills: true,
             // Once a later leg has begun the coins are being spent: a top-up on a restart in a later quest would bank that
             // quest's items.
             until: v =>
@@ -202,18 +203,6 @@ export default defineRoute({
             plan: 'magic-blast-giants',
             coins: v =>
                 v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
-            prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v =>
-                        v.level('Magic') >= 66 ||
-                        v.held('Staff of air') > 0 ||
-                        v.held('Staff of fire') > 0 ||
-                        owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
-            ],
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 10_000,
         },
@@ -308,6 +297,7 @@ export default defineRoute({
         {
             name: 'knight-coins',
             plan: 'knight-coins',
+            refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
             until: v =>

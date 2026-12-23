@@ -143,6 +143,7 @@ test('a plan handed the bank record opens the bank at its start only when the pa
                 inv: () => 0,
                 free: 28 - names.length,
                 coins: 0,
+                purse: { need: 0, keep: 0 },
             } as unknown as PlanView);
         expect([c.file, holding(c.kept)]).toEqual([c.file, false]);
         expect([c.file, holding(c.kept, 'Bones')]).toEqual([c.file, true]);
