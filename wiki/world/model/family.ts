@@ -80,7 +80,8 @@ export interface ActionModel {
     /**
      * On a process step: the action holds the player (`p_delay`) but not a walk already clicked, so ideal play does it
      * on the walk that leaves the step's stand, whose ticks its own overlap (a spell cast on an item: a delayed player
-     * keeps running, engine Player.updateMovement; learnings/walking.md).
+     * keeps running, engine Player.updateMovement; learnings/walking.md). Real play is slower than that: a cast sent in
+     * the tick of the walk click stops the walk, and a held player stands at a map square's edge.
      */
     onWalk?: true;
     /** A feature runs out: with `chance` (in (0, 1]) per success, then stays down `respawnTicks`. Absent: it never does. */

@@ -518,7 +518,7 @@ export const METHODS: MethodDef[] = [
         notes:
             'No Nature rune and no Ring of forging: half the ore is lost. The plan banks the bars until there are enough for ' +
             '99, then forges 25 a trip from the Yanille bank. The record is the mining loop alone; the measured hours hold ' +
-            'the forging too, which made 299,072 Smithing XP an hour of the whole run.',
+            'the forging too, which made 299,072 Smithing XP an hour of the whole run: paste only the Mining figure of a run.',
     },
     {
         id: 'agility-wilderness-course',

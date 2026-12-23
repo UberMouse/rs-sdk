@@ -558,6 +558,24 @@ describe('process sink, chained steps', () => {
         expect(r.gpPerHour).toBeCloseTo((ore / 5) * 500, 6);
     });
 
+    test('a gem no step takes is dropped as it comes: 25 free slots still hold 25 ore', () => {
+        // The hammer, the natures and the coins leave 25 slots; with 0.002 of a jug an ore they would hold 24.95, so 20
+        // in whole plates. 25 rolls of 4; 75 of casts less the walk's 15, 25 at the anvil, 25 of alchs less 15.
+        const heat = cast('ore', 'bar', 3);
+        const natures = { ...heat, consumes: [...heat.consumes, { obj: 'nature', count: 1 }] };
+        const gather: ActionModel = {
+            ...rock(30, 10),
+            products: [
+                { obj: 'ore', count: 1 },
+                { obj: 'jug', count: 0.002 },
+            ],
+        };
+        const steps = [[natures], [smith], [cast('plate', 'coins', 5)]];
+        const here = [true, false, true];
+        const r = run({ gather, sink: { mode: 'process', steps, end: 'drop', legs: [15, 15], here } });
+        expect(r.trip).toMatchObject({ successes: 25, gather: 100, process: 95, travel: 30, drop: 0 });
+    });
+
     describe('casts on the walk that leaves their stand (onWalk)', () => {
         // The withdrawal above: 25 ore, a cast of 3 ticks each (75), 5 plates of 5 (25), then an alch of 5 a plate (25).
         const heat = cast('ore', 'bar', 3);
@@ -580,6 +598,19 @@ describe('process sink, chained steps', () => {
             expect(
                 trip([{ ...smith, consumes: [{ obj: 'ore', count: 5 }] }, cast('plate', 'bar', 5)], 'bank', legs, here),
             ).toMatchObject({ process: 40 });
+        });
+
+        test('a stray product that is banked does not stop them there', () => {
+            // As above (30), with a jug in 200 beside the plates.
+            const plates = {
+                ...smith,
+                consumes: [{ obj: 'ore', count: 5 }],
+                products: [
+                    { obj: 'plate', count: 1 },
+                    { obj: 'jug', count: 0.005 },
+                ],
+            };
+            expect(trip([plates, cast('plate', 'coins', 5)], 'bank', [15, 10, 10], [false, true]).process).toBe(30);
         });
 
         test('one before another action at the same stand has no walk', () => {
