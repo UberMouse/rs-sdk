@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { PlanAbout } from '../../../lib/now/goals';
 import type { Now } from '../../../lib/now/now';
+import { KIND_YIELD } from '../../../lib/slayer/yield';
 import { NowReader, placeAt, shelfWait, taskBefore, waitingNow, walkedTicks } from '../../../tools/plan-view/now-logs';
 import { Recording } from '../../../tools/plan-view/recording';
 import { SplitsLogs } from '../../../tools/plan-view/splits-logs';
@@ -45,11 +46,12 @@ describe('a Slayer task', () => {
             next: 'Goes for food with fewer than 14 left',
         });
         expect(now.pace!.real).toBeCloseTo(3.63, 2);
-        expect(now.pace!.expected).toBeCloseTo(6.16, 2);
+        const row = KIND_YIELD['aberrant specters']!;
+        expect(now.pace!.expected).toBeCloseTo((80 * row.xp) / (row.overhead + 80 * row.ticks), 6);
         expect(fact(now, 'Food left')).toBe('17');
         expect(fact(now, 'Food trips')).toBe('7');
         expect(fact(now, 'Kills a trip')).toBe('2.7');
-        expect(now.pace).toMatchObject({ slow: false, behind: true });
+        expect(now.pace).toMatchObject({ slow: false, early: false });
         expect(now.alarms).toEqual(['Only 32% of the time goes on fighting: 7 food trips so far']);
     });
 
