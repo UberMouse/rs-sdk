@@ -262,15 +262,15 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     return null;
 }
 
-/**
- * How far a leg has got in what it is there for, to compare two moments by: the levels its `until` names, the XP of
- * Slayer, whose levels are far apart, and how its quests stand in the quest tab.
- */
+/** Whether the leg is there for a quest. */
+export const isQuest = (leg: Leg): boolean => named([leg.until]).quests.size > 0;
+
+/** The XP of the skills a leg's `until` names, and how its quests stand in the quest tab: two moments are compared by it. */
 export function gains(leg: Leg, v: PlanView): string {
     const own = named([leg.until]);
-    const xp = (skill: string) => v.state.skills.find(s => s.name === skill)?.experience;
+    const xp = (skill: string) => v.state.skills.find(s => s.name.toLowerCase() === skill.toLowerCase())?.experience;
     return [
-        ...[...own.skills].sort().map(s => `${s} ${s === 'Slayer' ? xp(s) : v.level(s)}`),
+        ...[...own.skills].sort().map(s => `${s} ${xp(s)}`),
         ...[...own.quests].sort().map(q => `${q} ${v.quest(q)}`),
     ].join(', ');
 }

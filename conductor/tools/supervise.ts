@@ -36,7 +36,7 @@ import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, routeOutput, type Run, supervise } from '../lib/supervise';
+import { type BotStatus, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
@@ -45,7 +45,7 @@ const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
 const { values: flags, positionals } = parseCli({ route: { type: 'string' }, hang: { type: 'string' } }, usage);
 const [bot, ...given] = positionals;
-const more = given.filter(a => a !== '--looked');
+const { more, looked } = withoutLooked(given);
 const hang = Number(flags.hang ?? 20);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
@@ -123,7 +123,7 @@ const codeChanged = (at: number): boolean =>
     );
 
 // for the start alone: a route started again after a death has not been looked at
-if (given.includes('--looked')) markLooked(deathsPath(bot));
+if (looked) markLooked(deathsPath(bot));
 ping(`supervising route ${flags.route}`);
 const how = await supervise(
     {

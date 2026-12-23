@@ -26,7 +26,7 @@ import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
-import { gains, type LegSources, needsLost, waitsFor } from './route-needs';
+import { gains, isQuest, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
@@ -997,12 +997,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         ...(deps.goOn?.source && { source: deps.goOn.source }),
     };
     const waits = new Map<string, string | null>();
-    /** The first leg before `leg` still to be played that it may need something of, and what. */
-    function waitingFor(leg: Leg): { for: string; why: string } | null {
+    /** The first leg before `leg` still to be played, and not `besides`, that it may need something of, and what. */
+    function waitingFor(leg: Leg, besides?: ReadonlySet<Leg>): { for: string; why: string } | null {
         for (const earlier of open) {
             if (earlier === leg) return null;
             // a placeholder is never played, so nothing is got from it to wait for
-            if (earlier.skip !== undefined) continue;
+            if (earlier.skip !== undefined || besides?.has(earlier)) continue;
             if (known(earlier.until, readView())) continue;
             const key = `${leg.name}\0${earlier.name}`;
             let why = waits.get(key);
@@ -1230,6 +1230,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         bankStale ||= r.epilogue?.actions.some(a => BANK_ACTION.test(a)) ?? false;
         // logged out, or still poisoned or under attack
         fatal ||= r.code === 'died' || r.epilogue?.ended === 'died';
+        if (book && isQuest(route.legs[index]!))
+            book.did(r.phases.filter(p => p.statuses.done).map(p => `${lr.leg.name}/${p.phase}`));
         unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
         return { r, v, failure, unjudged };
     };
@@ -1552,6 +1554,25 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const deathsOf = goOn.deaths ?? memoryDeaths();
         book = deathsOf;
         const tooMany = () => deathsOf.count >= ROUTE_DEATHS;
+        /** The legs whose `until` held when they were passed: a death may undo one. */
+        const passed = new Set(
+            deps.from === undefined ? skipped.map(s => s.leg).filter(l => l.skip === undefined) : [],
+        );
+        let undo = false;
+        /** After a death: puts the legs that it undid back in `open`, in route order, as a new process would find them. */
+        const reopen = () => {
+            const v = readView();
+            undo = false;
+            for (const leg of passed) {
+                const is = known(leg.until, v);
+                // hangs on a bank not read since: asked again
+                if (is === undefined) undo = true;
+                if (is !== false) continue;
+                passed.delete(leg);
+                open.push(leg);
+            }
+            open.sort((a, b) => route.legs.indexOf(a) - route.legs.indexOf(b));
+        };
         /** The ledger's block on a leg (or a prep of it) that would run now. */
         const blockOn = (leg: Leg) =>
             repeatFailureBlock({ ...route, legs: [leg] }, readView(), {
@@ -1577,8 +1598,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return was.at !== done || was.said.code === 'died';
         };
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk
-        const next = (): Leg | undefined =>
-            open.find(leg => !off.has(leg) && playable(leg)) ?? open.find(leg => retryable(leg) && playable(leg));
+        const next = (): Leg | undefined => {
+            if (undo) reopen();
+            return (
+                open.find(leg => !off.has(leg) && playable(leg)) ?? open.find(leg => retryable(leg) && playable(leg))
+            );
+        };
         const putOff = (leg: Leg, stop: RouteResult['stop'], ran: boolean) => {
             const said: PutOffLeg = {
                 leg: leg.name,
@@ -1613,10 +1638,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
             if (fatal) {
                 deaths++;
+                undo = true;
                 deathsOf.died(leg.name);
             }
             if (!stop) {
                 open.splice(open.indexOf(leg), 1);
+                if (leg.skip === undefined && known(leg.until, readView()) === true) passed.add(leg);
                 off.delete(leg);
                 if (legsRun > ranBefore) {
                     done++;
@@ -1668,10 +1695,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             : '';
         // told apart from nothing left to play: the bot is likelier at fault than the legs
         const more = next() !== undefined;
-        // a leg done here may get back what a death has taken since: the next process finds it undone
-        const reopens = deaths > 0 && undone.some(l => deathsOf.refuses(l.name) === null && barred(l) !== null);
+        // held back by deaths, or waiting for nothing but legs that are: another process would play none either
+        const stuck = new Set<Leg>();
+        for (const l of undone)
+            if (barred(l) !== null || (waitingFor(l) !== null && waitingFor(l, stuck) === null)) stuck.add(l);
+        const allStuck = deathsOf.count > 0 && undone.length > 0 && stuck.size === undone.length;
+        const unanswered = failed.some(p => p.code === STATUS_IN_DOUBT_CODE) ? STATUS_IN_DOUBT_CODE : undefined;
         const early =
-            over || (without.length > 0 && !more && !reopens)
+            over || (allStuck && !unanswered)
                 ? { code: DEATHS_CODE, say: `${deathsOf.count} deaths since somebody looked, look at the bot's gear; ` }
                 : more && inARow >= FAILED_IN_A_ROW
                   ? {
@@ -1679,12 +1710,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                         say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
                     }
                   : null;
-        const unanswered = failed.some(p => p.code === STATUS_IN_DOUBT_CODE) ? STATUS_IN_DOUBT_CODE : undefined;
         const ended = result(
             'put-off',
             'failed',
             worst?.leg ?? without[0]?.leg ?? undone[0]!.name,
-            `${early?.say ?? ''}not done: ${said}${held.length ? `; waiting: ${held.join(', ')}` : ''}${lacking}`,
+            `${early?.say ?? ''}not done: ${said || 'nothing put off'}${held.length ? `; waiting: ${held.join(', ')}` : ''}${lacking}`,
             early?.code ?? unanswered ?? worst?.code,
             PUT_OFF_RESUME,
         );

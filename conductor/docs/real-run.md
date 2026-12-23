@@ -100,7 +100,7 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 What the run remembers and the server does not is in `conductor/runs/<name>/`: `bank.json`, `bank-tick.json`, `deaths.json`,
 `route-failures.json`, `route-status.json`, `shop-advantage.json`. Keep the folder with the account.
 
-Every death is a ping: leg, tile, what hit last, what was lost. After the fourth, or once deaths hold back every leg left, the
+Every death is a ping: leg, tile, what hit last, what was lost; one that came while the line was down is found at the next login. After the fourth, or once deaths hold back every leg left, the
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
 then change the code or make `conductor/runs/<name>/route-reload`; a supervisor that was stopped is started with `-- --looked`.
 

@@ -327,9 +327,8 @@ export async function supervise(
         unanswered = 0;
         // the route's own count, over however many processes (lib/deaths.ts): there were too many, or nothing is left they do not hold back
         if (result?.stop.code === DEATHS_CODE) {
-            const endedAt = d.now();
             d.ping(`waiting for changed code or a route-reload: ${reason}`);
-            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
+            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
@@ -386,3 +385,9 @@ export function routeOutput(ping: (line: string) => void): {
         legsDone: () => legs,
     };
 }
+
+/** The run-task.ts arguments of every start, and whether `--looked` was among those given: it holds for the first alone. */
+export const withoutLooked = (given: readonly string[]): { more: string[]; looked: boolean } => ({
+    more: given.filter(a => a !== '--looked'),
+    looked: given.includes('--looked'),
+});

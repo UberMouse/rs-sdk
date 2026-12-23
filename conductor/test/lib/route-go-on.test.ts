@@ -57,7 +57,7 @@ const TROLL: Leg = { name: 'troll', plan: 'troll', until: v => v.questDone('trol
 const viewOf = (w: World): PlanView => routeView(w.build(), new Map([['Rope', 1]]));
 
 /** One with Slayer 20 at `xp`. */
-const bot = (xp: number) => viewOf(world().skill('Slayer', 20, xp).skill('Mining', 40));
+const bot = (xp: number) => viewOf(world().skill('Slayer', 20, xp).skill('Mining', 40, 7));
 
 /** A bot that has lost these for good: deaths are counted as told, none of them with a gain. */
 const bookOf = (lost: string[] = []) => Object.assign(memoryDeaths(), { lost });
@@ -67,6 +67,8 @@ const minePlan = (more: Partial<PlanDef>) => ({
     plan: (spec: LegSpec) => planOf(spec.plan!, spec.name === 'mine' ? more : {}),
     source: () => "'Bronze axe', 'Vial'",
 });
+
+const endOf = (code: string) => ({ code }) as unknown as Partial<PlanResult>;
 
 type Try = 'done' | 'fails' | 'capped';
 interface Setup {
@@ -270,7 +272,6 @@ describe('runRoute with goOn', () => {
     test('the fourth death ends the route, and the next process plays nothing until somebody looks', async () => {
         const deaths = bookOf();
         const over = { goOn: { deaths } };
-        const MINE = leg('mine', 'Mining');
         const tries: Record<string, Try[]> = { agility: ['fails', 'done'], wood: ['fails', 'done'] };
         // no leg failed for good: every death is one of two
         const first = await play([AGILITY, WOOD], { tries, end: DIED, over });
@@ -328,42 +329,73 @@ describe('runRoute with goOn', () => {
         expect(needsLost({ ...MINE, prep: [prep] }, ['Rune pickaxe'], from, viewOf(world()))).toBeNull();
     });
 
+    const KEYED = {
+        plan: (spec: LegSpec) => planOf(spec.plan!, spec.name === 'mine' ? { needs: [{ item: 'Rune pickaxe' }] } : {}),
+        bank: new Map([['Rope', 1]]),
+    };
+    const MINE = leg('mine', 'Mining');
+
     test('a leg barred for a lost thing is played once that is back', async () => {
-        const over = {
-            plan: (spec: LegSpec) =>
-                planOf(spec.plan!, spec.name === 'mine' ? { needs: [{ item: 'Rune pickaxe' }] } : {}),
-            goOn: { deaths: bookOf(['Rune pickaxe']) },
-            bank: new Map([['Rope', 1]]),
-        };
-        const MINE = leg('mine', 'Mining');
+        const over = { ...KEYED, goOn: { deaths: bookOf(['Rune pickaxe']) } };
         const without = await play([MINE, THIEF], { over });
         expect(without.ran).toEqual(['thief']);
-        expect(without.result.stop).toMatchObject({ kind: 'put-off', leg: 'mine', code: 'deaths' });
+        expect(without.result.stop).toMatchObject({ kind: 'put-off', leg: 'mine' });
         expect(without.result.stop.reason).toContain('mine (without Rune pickaxe)');
+        // no death since somebody looked: nothing to wait for him about
+        expect(without.result.stop.code).toBeUndefined();
         const start = world().skill('Mining', 1).skill('Thieving', 1).inv('Rune pickaxe', 1, { id: 1275 }).build();
         expect((await play([MINE, THIEF], { over, start })).ran).toEqual(['mine', 'thief']);
     });
 
-    test('what a leg done in this process may get back is left to the next one', async () => {
-        const deaths = Object.assign(memoryDeaths(), { lost: ['Dusty key'] });
-        const over = {
-            plan: (spec: LegSpec) => planOf(spec.plan!, spec.name === 'wood' ? { needs: [{ item: 'Dusty key' }] } : {}),
-            goOn: { deaths },
-            bank: new Map([['Rope', 1]]),
-        };
-        const died = await play([AGILITY, WOOD], { tries: { agility: ['fails', 'done'] }, end: DIED, over });
-        expect(died.ran).toEqual(['agility', 'agility']);
-        expect(died.result.stop).toMatchObject({ kind: 'put-off', leg: 'wood' });
-        expect(died.result.stop.code).not.toBe('deaths');
-        const next = await play([AGILITY, WOOD], {
+    test('a barred leg makes no wait of an ordinary failure beside it, nor hides a doubt of the status', async () => {
+        const deaths = bookOf(['Rune pickaxe']);
+        deaths.died('elsewhere');
+        const over = { ...KEYED, goOn: { deaths } };
+        const alone = await play([MINE], { over });
+        expect(alone.result.stop.code).toBe('deaths');
+        const beside = await play([MINE, WOOD], { over, tries: { wood: ['fails'] }, end: endOf('shelf-empty') });
+        expect(beside.result.stop).toMatchObject({ kind: 'put-off', leg: 'wood', code: 'shelf-empty' });
+        const doubt = await play([MINE, WOOD], {
             over,
-            start: world().skill('Agility', 10).skill('Woodcutting', 1).build(),
+            tries: { wood: ['fails'] },
+            end: endOf(STATUS_IN_DOUBT_CODE),
         });
-        expect(next.result.stop).toMatchObject({ kind: 'put-off', leg: 'wood', code: 'deaths' });
+        expect(doubt.result.stop.code).toBe(STATUS_IN_DOUBT_CODE);
     });
 
-    test('gains: levels, the XP of Slayer and how a quest stands', () => {
-        expect(gains(leg('mine', 'Mining'), bot(1))).toBe('Mining 40');
+    test('a leg that waits for nothing but refused ones is held back with them', async () => {
+        const deaths = memoryDeaths();
+        for (let i = 0; i < 2; i++) deaths.died('mine');
+        const ORE: Leg = { name: 'ore', plan: 'ore', until: v => v.level('Mining') >= 20 };
+        const { ran, result } = await play([MINE, ORE], { over: { ...KEYED, goOn: { deaths } } });
+        expect(ran).toEqual([]);
+        expect(result.stop).toMatchObject({ kind: 'put-off', code: 'deaths' });
+    });
+
+    test('a leg done before is played again when a death takes what it got', async () => {
+        const deaths = bookOf();
+        let key = false;
+        const KEY: Leg = { name: 'key', plan: 'key', until: () => key };
+        const over = {
+            plan: (spec: LegSpec) => planOf(spec.plan!, spec.name === 'mine' ? { needs: [{ item: 'Dusty key' }] } : {}),
+            bank: new Map([['Rope', 1]]),
+            goOn: { deaths },
+        };
+        const { ran, result } = await play([KEY, MINE], {
+            over,
+            tries: { mine: ['fails', 'done'] },
+            end: DIED,
+            onRun: name => {
+                key = name === 'key';
+                deaths.lost = key ? [] : ['Dusty key'];
+            },
+        });
+        expect(ran).toEqual(['key', 'mine', 'key', 'mine']);
+        expect(result.stop.kind).not.toBe('put-off');
+    });
+
+    test('gains: the XP of the skills named and how a quest stands', () => {
+        expect(gains(leg('mine', 'Mining'), bot(1))).toBe('Mining 7');
         expect(gains(TROLL, bot(1))).toBe('troll none');
         expect(gains(leg('slayer', 'Slayer'), bot(5_000))).not.toBe(gains(leg('slayer', 'Slayer'), bot(5_100)));
         expect(gains({ ...AGILITY, until: () => false }, bot(1))).toBe('');
@@ -421,7 +453,6 @@ describe('runRoute with goOn', () => {
 
     test('three legs failing with none done between end the route, saying so while others could play', async () => {
         const fails: Try[] = ['fails'];
-        const MINE = leg('mine', 'Mining');
         const tries = { agility: fails, wood: fails, thief: fails };
         const { ran, result } = await play([AGILITY, WOOD, THIEF, MINE], { tries });
         expect(ran).toEqual(['agility', 'wood', 'thief']);

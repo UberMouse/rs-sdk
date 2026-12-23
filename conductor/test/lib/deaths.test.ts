@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
-import { type Death, deathBook, dropDeaths, markLooked } from '../../lib/deaths';
+import { type Death, deathBook, dropDeaths, markLooked, takeReload } from '../../lib/deaths';
 import { type World, world } from '../world';
 
 const dir = mkdtempSync(join(tmpdir(), 'deaths-'));
@@ -59,7 +59,9 @@ test('what was carried at the death and is gone after it is lost; the next proce
     book.died('slayer');
     expect(book).toMatchObject({ count: 1, lost: ['Swordfish', 'Law rune'] });
     const tile = { x: 3200, z: 3400, level: 0 };
-    expect(said).toEqual([{ leg: 'slayer', gains: 'Slayer 5', tile, by: null, lost: ['Swordfish', 'Law rune'] }]);
+    expect(said).toEqual([
+        { leg: 'slayer', gains: 'Slayer 5', tile, by: null, said: true, lost: ['Swordfish', 'Law rune'] },
+    ]);
     expect(follow(world()).book).toMatchObject({ count: 1, lost: ['Swordfish', 'Law rune'] });
 });
 
@@ -106,6 +108,130 @@ test('a gain starts the count again, and a fourth death in the leg ends that', (
     next.dies('slayer', 'Slayer 400');
     expect(next.book.refuses('slayer')).toBe('4 deaths in it');
     expect(next.book.count).toBe(1);
+});
+
+test('a quest got further when a phase ended that had not before, whatever order they come in', () => {
+    const { book } = follow(GEAR);
+    const dies = (...phases: string[]) => {
+        book.playing('grail', () => 'grail started');
+        book.did(phases);
+        book.died('grail');
+    };
+    dies('bank', 'merlin');
+    dies('bank', 'merlin', 'titan');
+    expect(book.refuses('grail')).toBeNull();
+    // the start again, after a restart
+    const next = follow(GEAR);
+    next.book.playing('grail', () => 'grail started');
+    next.book.died('grail');
+    expect(next.book.refuses('grail')).toBe(TWICE);
+});
+
+test('phases told after the respawn was seen are of that death', () => {
+    const { book, see } = follow(GEAR.tick(100));
+    for (const [phases, tick] of [
+        [['bank'], 105],
+        [['bank', 'titan'], 205],
+    ] as const) {
+        book.playing('grail', () => '');
+        see(GEAR.tick(tick - 2), (tick - 105) / 100);
+        see(world().tick(tick), (tick - 5) / 100);
+        book.did(phases);
+        book.died('grail');
+    }
+    expect(book.count).toBe(2);
+    expect(book.refuses('grail')).toBeNull();
+});
+
+/** Far from Lumbridge, and home with the bare hands a death leaves. */
+const AWAY = GEAR.player({ at: { x: 3200, z: 3400 } });
+const HOME = world().inv('Rune scimitar', 1, { id: 1333 });
+
+test('a death nobody was connected for is told by the last moment alive, to the next process', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => 'Slayer 5');
+    see(AWAY.tick(101));
+    const next = follow(HOME.tick(3));
+    expect(next.book.count).toBe(0);
+    next.see(HOME.tick(7));
+    expect(next.said).toMatchObject([
+        { leg: 'slayer', gains: 'Slayer 5', tile: { x: 3200, z: 3400 }, lost: ['Swordfish', 'Coins'] },
+    ]);
+    expect(next.book).toMatchObject({ count: 1, lost: ['Swordfish', 'Coins'] });
+    // once
+    const third = follow(HOME.tick(3));
+    third.see(HOME.tick(7));
+    expect([third.book.count, third.said.length]).toEqual([1, 0]);
+});
+
+test('and to the same process when only the client is new', () => {
+    const { book, see, said } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    see(HOME.tick(2));
+    see(HOME.tick(6));
+    expect(said).toMatchObject([{ leg: 'slayer', lost: ['Swordfish', 'Coins'] }]);
+});
+
+test.each([
+    ['still there', AWAY],
+    ['in Lumbridge with its pack', GEAR],
+    ['in Lumbridge with other things', world().inv('Bronze axe', 1, { id: 1351 })],
+    ['somewhere else without its pack', HOME.player({ at: { x: 3200, z: 3440 } })],
+])('a bot found %s has not died', (_, found) => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    const next = follow(found.tick(3));
+    next.see(found.tick(7));
+    expect(next.book.count).toBe(0);
+});
+
+test('a respawn that was seen is not found again by the next process', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    see(HOME.tick(103), 1);
+    const next = follow(HOME.tick(3));
+    // it ended before saying it
+    expect(next.said).toHaveLength(1);
+    next.see(HOME.tick(7));
+    expect(next.book.count).toBe(1);
+    expect(follow(HOME.tick(9)).said).toEqual([]);
+});
+
+test('a death told of whose respawn no client saw is not found again either', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    book.died('slayer');
+    const next = follow(HOME.tick(3));
+    next.see(HOME.tick(7));
+    expect(next.book.count).toBe(1);
+});
+
+test('a process that starts before the login finds it too', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    const next = follow(world({ ...world().build(), player: null }));
+    next.see(HOME.tick(3));
+    next.see(HOME.tick(7));
+    expect(next.book.count).toBe(1);
+});
+
+test('a reload asked for while the route runs is a look at the bot', () => {
+    const { book, dies } = follow(GEAR);
+    dies('slayer', '');
+    dies('slayer', '');
+    const file = join(dir, 'route-reload');
+    expect(takeReload(file, book)).toBeNull();
+    expect(book.count).toBe(2);
+    writeFileSync(file, '');
+    expect(takeReload(file, book)).toContain('asked for');
+    expect(existsSync(file)).toBe(false);
+    const next = follow(GEAR).book;
+    expect([next.count, next.refuses('slayer')]).toEqual([0, null]);
 });
 
 test('gains that cannot be read are none', () => {

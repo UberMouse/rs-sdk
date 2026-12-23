@@ -216,8 +216,8 @@ legs again in route order, as the ledger allows. The route ends at once when a f
 leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client,
 and after 3 failed legs with none done between. Deaths are counted over the processes, in `conductor/runs/<bot>/deaths.json`
 (leg, tile, what hit last, what was lost; each is a `DEATH <json>` line, and a ping of the supervisor's). A leg is tried again
-after a death, but not after two in it with nothing gained between (its levels, Slayer XP, quest state) nor after four in
-all; a leg whose plan lists a lost thing that neither a kit shop nor its preps get back is not played either, and the others
+after a death, but not after two in it with nothing gained between (XP in the skills its goal names; for a quest, a phase ended that had not before) nor after four in
+all; a leg whose plan lists a lost thing that neither a kit shop nor its preps get back is not played either; a leg done before that got it is played again, and the others
 go on. The fourth death since somebody looked ends the route, `deaths`. Looked means: the code changed (that also gives the legs
 their tries back), a `route-reload` was made, or the route was started with `--looked`. What needs
 what is read in `lib/route-needs.ts`; anything it does not know counts as needed (a quest missing from its `QUEST_FACTS`, say), so add

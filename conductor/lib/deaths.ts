@@ -2,9 +2,10 @@
 // however many processes the route is started in. They say which leg is not played again (`refuses`) and when the route
 // ends for somebody to look at it (ROUTE_DEATHS). Playtime stands still while the bot is logged out, so waiting for that
 // costs nothing, where a series of deaths costs ticks and gear.
+// A death nobody was connected for is told by the last moment the bot was seen alive, kept beside them.
 // Somebody has looked when the code changed, a route-reload was made or the route was started with `--looked`; changed
 // code also gives the legs all their tries back. A loaded save starts the file afresh.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from './env';
@@ -19,6 +20,15 @@ export const ROUTE_DEATHS = 4;
 /** The deaths in one leg, with the same code, after which it is not played again whatever it gained between them. */
 export const LEG_DEATHS = 4;
 
+/** Where a death leaves the bot, in Lumbridge (death.rs2). */
+const RESPAWN = { x: 3221, z: 3218 };
+/** How far from there a bot that died a moment ago may stand, and how near one may have been that never left. */
+const NEAR_RESPAWN = 15;
+/** The most kinds of item a death leaves: the three dearest. */
+const KEPT_KINDS = 3;
+/** How often the last moment alive is written. */
+const ALIVE_TICKS = 10;
+
 /** How long before a respawn is seen what was carried still counts: the pack may be shown empty some ticks sooner. */
 const CARRIED_TICKS = 10;
 /** How long after a respawn the pack shows what was kept. */
@@ -29,13 +39,23 @@ const soonAfter = (then: number, now: number, ticks = CARRIED_TICKS) => now >= t
 export interface Death {
     /** The leg being played; null between two. */
     leg: string | null;
-    /** What the leg had got to (route-needs.ts `gains`); absent when it could not be read. */
+    /** The leg's XP (route-needs.ts `gains`); absent when it could not be read. */
     gains?: string;
+    /** For a quest: the phases of its plan that had ended done in that process. */
+    phases?: string[];
+    /** DeathBook's `onDeath` has had it. */
+    said?: true;
     tile: { x: number; z: number; level: number } | null;
     /** What hit last; null when nothing in view did (poison, or a state missed). */
     by: string | null;
     /** The names of what was carried or worn before it and gone after it. */
     lost: string[];
+}
+
+/** The bot as last seen alive: what a death would be told by. */
+interface Alive extends Pick<Death, 'leg' | 'gains' | 'phases' | 'by'> {
+    tile: NonNullable<Death['tile']>;
+    carried: string[];
 }
 
 interface DeathsFile {
@@ -46,6 +66,7 @@ interface DeathsFile {
     looked: number;
     /** The names of all that was lost since somebody looked, whether or not replaced since. */
     lost: string[];
+    alive?: Alive;
 }
 
 /** RouteDeps.goOn.deaths. */
@@ -57,8 +78,12 @@ export interface DeathBook {
     refuses(leg: string): string | null;
     /** The leg about to be played, and what reads how far it has got. */
     playing(leg: string, gains: () => string): void;
+    /** Phases of the quest being played that ended done: getting past them is a gain too. */
+    did(phases: readonly string[]): void;
     /** A death ended the leg just run, or came in it. */
     died(leg: string): void;
+    /** Somebody has looked at the bot (markLooked), while the route runs. */
+    looked(): void;
 }
 
 const none = (code: string): DeathsFile => ({ code, deaths: [], looked: 0, lost: [] });
@@ -67,9 +92,10 @@ function readDeaths(path: string, code: string): DeathsFile {
     try {
         const f = JSON.parse(readFileSync(path, 'utf8')) as Partial<DeathsFile> | null;
         const lost = Array.isArray(f?.lost) ? f.lost : [];
+        const alive = f?.alive && { alive: f.alive };
         // changed code brings no gear back
-        if (f?.code !== code || !Array.isArray(f.deaths)) return { ...none(code), lost };
-        return { code, deaths: f.deaths, looked: f.looked ?? 0, lost };
+        if (f?.code !== code || !Array.isArray(f.deaths)) return { ...none(code), lost, ...alive };
+        return { code, deaths: f.deaths, looked: f.looked ?? 0, lost, ...alive };
     } catch {
         return none(code);
     }
@@ -91,19 +117,31 @@ export function markLooked(path: string): void {
     }
     if (typeof code !== 'string') return dropDeaths(path);
     const file = readDeaths(path, code);
-    writeDeaths(path, { ...file, looked: file.deaths.length, lost: [] });
+    look(file);
+    writeDeaths(path, file);
+}
+
+function look(file: DeathsFile): void {
+    file.looked = file.deaths.length;
+    file.lost = [];
+}
+
+/** Whether the leg got anywhere between its last two deaths, `last` the later: XP, or a phase it had not ended before. */
+function gained(last: Death, before: Death[]): boolean {
+    const was = before.at(-1)!.gains;
+    if (last.gains !== undefined && was !== undefined && last.gains !== was) return true;
+    // one of which nothing is known (killed at it) says nothing
+    if (!last.phases || before.some(d => !d.phases)) return false;
+    const done = new Set(before.flatMap(d => d.phases!));
+    return last.phases.some(p => !done.has(p));
 }
 
 function refusal({ deaths, looked }: DeathsFile, leg: string): string | null {
     const all = deaths.filter(d => d.leg === leg);
     if (all.length >= LEG_DEATHS) return `${all.length} deaths in it`;
-    const [last, before] = deaths
-        .slice(looked)
-        .filter(d => d.leg === leg)
-        .toReversed();
-    if (!last || !before) return null;
-    const gained = last.gains !== undefined && before.gains !== undefined && last.gains !== before.gains;
-    return gained ? null : '2 deaths in it with nothing gained between';
+    const since = deaths.slice(looked).filter(d => d.leg === leg);
+    if (since.length < 2) return null;
+    return gained(since.at(-1)!, since.slice(0, -1)) ? null : '2 deaths in it with nothing gained between';
 }
 
 const carried = (s: BotWorldState) => [...s.inventory, ...s.equipment].map(i => i.name);
@@ -126,18 +164,35 @@ function lastAlive(states: BotWorldState[]): Pick<Death, 'tile' | 'by'> {
     return { tile, by: null };
 }
 
+const nearRespawn = (t: { x: number; z: number; level: number } | null): boolean =>
+    !!t && t.level === 0 && Math.max(Math.abs(t.x - RESPAWN.x), Math.abs(t.z - RESPAWN.z)) <= NEAR_RESPAWN;
+
 /** The deaths a route is told of, kept nowhere: for a route without a file. */
 export function memoryDeaths(): DeathBook {
     const file = none('');
     let gains: (() => string) | null = null;
+    let phases: string[] | undefined;
     return {
         get count() {
-            return file.deaths.length;
+            return file.deaths.length - file.looked;
         },
         lost: [],
         refuses: leg => refusal(file, leg),
-        playing: (_, read) => void (gains = read),
-        died: leg => void file.deaths.push({ leg, ...(gains && { gains: gains() }), tile: null, by: null, lost: [] }),
+        playing(_, read) {
+            gains = read;
+            phases = undefined;
+        },
+        did: names => void (phases = [...new Set([...(phases ?? []), ...names])]),
+        died: leg =>
+            void file.deaths.push({
+                leg,
+                ...(gains && { gains: gains() }),
+                ...(phases && { phases }),
+                tile: null,
+                by: null,
+                lost: [],
+            }),
+        looked: () => look(file),
     };
 }
 
@@ -150,9 +205,14 @@ export function deathBook(
     const start = sdk.getState();
     let respawns = start?.player?.respawnCount;
     let recent = start?.player ? [start] : [];
-    let now: { leg: string; gains: () => string } | null = null;
+    let now: { leg: string; gains: () => string; phases?: string[]; died?: Death } | null = null;
+    /** The bot as last seen alive by a client before this one, and when this one's first state came (null: not yet). */
+    let cut: { was: Alive; tick: number | null } | null = file.alive
+        ? { was: file.alive, tick: start?.player ? start.tick : null }
+        : null;
+    let aliveAt = Number.NEGATIVE_INFINITY;
     /** The death whose losses are still to be settled: the pack may not show yet what was kept. */
-    let open: { death: Death; tick: number; had: Set<string>; lostBefore: string[]; said: boolean } | null = null;
+    let open: { death: Death; tick: number; had: Set<string>; lostBefore: string[] } | null = null;
     /** Whether a respawn was seen that `died` has not been told of. */
     let untold = false;
     /** The death `died` counted before its respawn was seen, and when. */
@@ -164,27 +224,73 @@ export function deathBook(
             o.warn(`deaths not kept: ${errMessage(e)}`);
         }
     };
-    const add = (leg: string | null, lost: string[]): Death => {
-        let gains: string | undefined;
+    const say = (death: Death) => {
+        if (death.said) return;
+        death.said = true;
+        write();
+        o.onDeath?.(death);
+    };
+    /** How far `leg` has got, as far as can be read. */
+    const got = (leg: string | null): Pick<Death, 'gains' | 'phases'> => {
+        if (!now || now.leg !== leg) return {};
+        const phases = now.phases && { phases: now.phases };
         try {
-            if (now && now.leg === leg) gains = now.gains();
+            return { gains: now.gains(), ...phases };
         } catch {
             // a state without the skills: no gain can be told from it
+            return { ...phases };
         }
-        const death: Death = { leg, ...(gains !== undefined && { gains }), ...lastAlive(recent), lost };
+    };
+    const add = (leg: string | null, lost: string[]): Death => {
+        const death: Death = { leg, ...got(leg), ...lastAlive(recent), lost };
         file.deaths.push(death);
+        if (now?.leg === leg) now.died = death;
         return death;
+    };
+    /** A client left with the bot elsewhere, and this one finds it at the respawn point without its pack. */
+    const judgeCut = (s: BotWorldState) => {
+        if (!cut) return;
+        cut.tick ??= s.tick;
+        if (soonAfter(cut.tick, s.tick, KEPT_TICKS)) return;
+        const { carried: had, ...was } = cut.was;
+        cut = null;
+        const has = new Set(carried(s));
+        const lost = had.filter(i => !has.has(i));
+        const home = nearRespawn(s.player && { x: s.player.worldX, z: s.player.worldZ, level: s.player.level });
+        if (
+            !home ||
+            nearRespawn(was.tile) ||
+            !lost.length ||
+            has.size > KEPT_KINDS ||
+            ![...has].every(i => had.includes(i))
+        )
+            return;
+        const death: Death = { ...was, lost };
+        file.deaths.push(death);
+        file.lost = [...new Set([...file.lost, ...lost])];
+        delete file.alive;
+        say(death);
+    };
+    const keepAlive = (s: BotWorldState) => {
+        if (cut || open || !s.player?.hp || soonAfter(aliveAt, s.tick, ALIVE_TICKS - 1)) return;
+        aliveAt = s.tick;
+        const leg = now?.leg ?? null;
+        const { tile, by } = lastAlive(recent);
+        if (!tile) return;
+        file.alive = { leg, ...got(leg), tile, by, carried: [...new Set(carried(s))] };
+        write();
     };
     /** Takes what was kept out of the open death's losses, and says it. */
     const settle = () => {
         if (!open) return;
-        const { death, had, lostBefore, said } = open;
+        const { death, had, lostBefore } = open;
         open = null;
         death.lost = [...had.difference(new Set(recent.slice(-1).flatMap(carried)))];
         file.lost = [...new Set([...lostBefore, ...death.lost])];
         write();
-        if (!said) o.onDeath?.(death);
+        say(death);
     };
+    for (const d of file.deaths) say(d);
     sdk.onStateUpdate(s => {
         if (!s.player) return;
         // a new client counts its respawns from 0
@@ -193,18 +299,25 @@ export function deathBook(
             const had = new Set(recent.flatMap(carried));
             const known = told && soonAfter(told.tick, s.tick) ? told.death : null;
             told = null;
+            cut = null;
+            delete file.alive;
             untold = known === null;
             const lostBefore = file.lost;
             // written now, in case the process does not live to settle it
             const death = known ?? add(now?.leg ?? null, [...had]);
             file.lost = [...new Set([...lostBefore, ...had])];
             write();
-            open = { death, tick: s.tick, had, lostBefore, said: known !== null };
+            open = { death, tick: s.tick, had, lostBefore };
             recent = [];
         }
         respawns = s.player.respawnCount;
+        // a new client: whoever was there before it may have died since
+        const last = recent.at(-1);
+        if (last && s.tick < last.tick && file.alive) cut = { was: file.alive, tick: s.tick };
         recent = [...recent.filter(r => soonAfter(r.tick, s.tick)), s];
         if (open && !soonAfter(open.tick, s.tick, KEPT_TICKS)) settle();
+        judgeCut(s);
+        keepAlive(s);
     });
     return {
         get count() {
@@ -218,16 +331,40 @@ export function deathBook(
             now = { leg, gains };
             untold = false;
         },
+        did(phases) {
+            if (!now) return;
+            now.phases = [...new Set([...(now.phases ?? []), ...phases])];
+            if (!now.died) return;
+            now.died.phases = now.phases;
+            write();
+        },
+        looked() {
+            look(file);
+            write();
+        },
         died(leg) {
             // its respawn was not seen: it shows a tick or two later, or never (a client that left and came back)
             if (!untold) {
                 const death = add(leg, []);
                 told = { death, tick: recent.at(-1)?.tick ?? 0 };
+                // counted: the next client is not to find it again
+                delete file.alive;
                 write();
-                o.onDeath?.(death);
+                say(death);
             }
             untold = false;
             settle();
         },
     };
+}
+
+/**
+ * A reload asked for by hand (a fix in task or library code), `file` there and now taken away: whoever asked for it has
+ * seen to the bot. The reason for a new process to take over, or null.
+ */
+export function takeReload(file: string, deaths?: Pick<DeathBook, 'looked'>): string | null {
+    if (!existsSync(file)) return null;
+    rmSync(file, { force: true });
+    deaths?.looked();
+    return `asked for by ${file}`;
 }

@@ -14,6 +14,7 @@ import {
     routeOutput,
     type RunEnd,
     supervise,
+    withoutLooked,
 } from '../../lib/supervise';
 
 const end = (kind: string | null, legsDone = 0, reason = 'why'): RunEnd => ({
@@ -468,7 +469,7 @@ describe('supervise', () => {
         expect(gaps(back.starts).at(-1)).toBeLessThan(6 * MIN + UNANSWERED_BACKOFF_MS[1]);
     });
 
-    test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {
+    test('a route with nothing left to play after its deaths waits for code changed since it started', async () => {
         const asked: number[] = [];
         const r = await run({
             runs: [
@@ -481,8 +482,8 @@ describe('supervise', () => {
             },
         });
         expect(r.starts[1]).toBe(3_600_000);
-        // a change made while it ran says nothing
-        expect(asked.at(-1)).toBeGreaterThan(r.starts[0]!);
+        // a change made while it ran may be the fix already: its new process loads it
+        expect(asked.at(-1)).toBe(r.starts[0]!);
     });
 
     test('a route that ends by itself as its client leaves keeps its RESULT', async () => {
@@ -498,6 +499,11 @@ describe('supervise', () => {
         const r = await run({ runs: [{ ms: Infinity, end: end(null) }], stopAt: 10_000 });
         expect(r).toMatchObject({ how: 'stopped', starts: [0], clients: [] });
     });
+});
+
+test('--looked holds for the first start alone', () => {
+    expect(withoutLooked(['--from', 'a', '--looked'])).toEqual({ more: ['--from', 'a'], looked: true });
+    expect(withoutLooked(['--from', 'a'])).toEqual({ more: ['--from', 'a'], looked: false });
 });
 
 test('routeOutput reads the RESULT, counts the legs done and says what is put off', () => {
