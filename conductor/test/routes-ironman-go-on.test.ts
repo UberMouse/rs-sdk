@@ -22,7 +22,10 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting';
+import { consume, walking } from './react';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
+import { type PlanSimulation, simulatePlan } from './simulate';
+import { world } from './world';
 
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);
@@ -33,7 +36,7 @@ const dir = mkdtempSync(join(tmpdir(), 'go-on-'));
 afterAll(() => rmSync(dir, { recursive: true }));
 let files = 0;
 
-type End = 'done' | 'cut' | 'fails' | 'nowhere' | { deadEnd: string };
+type End = 'done' | 'cut' | 'fails' | 'nowhere' | { deadEnd: string } | { real: Promise<PlanResult> };
 interface Game {
     account: Account;
     /** The legs and `<leg>/<prep>`s whose end was brought about, and those that are to do whatever the account has. */
@@ -42,7 +45,7 @@ interface Game {
     book: string;
     records: Record<string, LegFailure>;
     /** How a leg or prep ends; what it changes of the account it changes here. */
-    how(name: string, game: Game): End;
+    how(name: string, game: Game, run: LegRun): End;
 }
 const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game => ({
     account,
@@ -75,9 +78,10 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
         const name = lr.prepFor ? `${lr.prepFor}/${lr.leg.name}` : lr.leg.name;
         ran.push(name);
         if (ran.length > 400) throw new Error(`no end: ${ran.slice(-20).join(' ')}`);
-        const end = g.how(name, g);
+        const end = g.how(name, g, lr);
+        if (typeof end === 'object' && 'real' in end) return end.real;
         if (end === 'cut') {
-            // a lost line or a kill
+            // by a signal: a crash or a lost line has the leg go last after three in a row
             restocks.said();
             cut.resolve(null);
             return new Promise<never>(() => {});
@@ -281,3 +285,85 @@ test('a leg with a stand-in names the one that is said to do the rest of it', ()
         expect(leg.deadEnds?.length).toBeGreaterThan(0);
     }
 });
+
+const WORN: Record<string, number> = {
+    'Amulet of power': 2,
+    'Dramen staff': 3,
+    'Mirror shield': 5,
+    'Climbing boots': 10,
+};
+
+test.each([2, 0])(
+    'cut off under attack at 30 Hitpoints with %i fish: the leg in hand comes first, and the bot eats and gets away before its plan goes on',
+    async fish => {
+        const at: Account['at'] = [3412, 3535, 0]; // the Slayer Tower
+        const middle = chain.find(a => a.leg === 'slayer-99' && a.when === 'middle')!;
+        let kept = 0;
+        const food = middle.pack.filter(i => i.name === 'Swordfish' && kept++ < fish);
+        const pack = [...middle.pack.filter(i => !/^(swordfish|tuna)$/i.test(i.name)), ...food];
+        const account = { ...middle, at, hp: 30, pack };
+        const base = stateOf(account);
+        const equipment = base.equipment.map(i => ({ ...i, slot: WORN[i.name] ?? i.slot }));
+        // a demon that hits for 2 every 4 ticks
+        const timeline = Array.from({ length: 200 }, (_, t) =>
+            world({ ...base, equipment })
+                .tick(100 + t)
+                .player({
+                    hp: 30 - Math.floor(t / 8),
+                    maxHp: 99,
+                    combatLevel: 110,
+                    inCombat: true,
+                    lastDamageTick: 100 + t - (t % 4),
+                })
+                .npc('Abyssal demon', at[0] + 1, at[1], { attacking: true, combatLevel: 124 })
+                .build(),
+        );
+        const react = walking((action, state) => {
+            if (/Lumbridge Teleport/.test(action.reason)) {
+                let landed: { hp: number; tick: number } | undefined;
+                return s => {
+                    landed ??= { hp: s.player!.hp, tick: s.tick };
+                    // out of the fight the Hitpoints come back by themselves
+                    const hp = landed.hp + Math.floor((s.tick - landed.tick) / 10);
+                    const calm = world(s).player({ at: { x: 3222, z: 3218 }, hp, inCombat: false, lastDamageTick: -1 });
+                    return { ...calm.build(), nearbyNpcs: [] };
+                };
+            }
+            const eaten = consume(action, state);
+            if (!eaten) return undefined;
+            return s => {
+                const after = eaten(s);
+                return after === s
+                    ? s
+                    : world(after)
+                          .player({ hp: after.player!.hp + 14 })
+                          .build();
+            };
+        });
+        let sim: PlanSimulation | undefined;
+        const g = gameOf(
+            account,
+            (name, _, lr) => {
+                if (name !== 'slayer-99' || sim) return 'done';
+                const bank = viewBank(account);
+                const real = simulatePlan(lr.def, { timeline, react, bank, stops: [{ kind: 'ticks', ticks: 150 }] });
+                return { real: real.then(r => ((sim = r), r.result)) };
+            },
+            ['magic-smithing-99'],
+        );
+        restockBook({ path: g.book, warn: () => {} }).playing('slayer-99');
+        expect((await start(g)).ran[0]).toBe('slayer-99');
+
+        const sent = sim!.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        const away = sent.findIndex(r => /Lumbridge Teleport/.test(r));
+        expect(sent.slice(0, away).filter(r => r.startsWith('Eat '))).toHaveLength(fish);
+        expect(sent[0]).toMatch(fish ? /^Eat Swordfish/ : /^Protect from Melee on|Lumbridge Teleport/);
+        expect(sent.slice(0, away).filter(r => !/^Eat |^Protect from Melee on|^walk to/.test(r))).toEqual([]);
+        const phases = sim!.runs.map(r => r.phase);
+        expect(phases.slice(0, 2)).toEqual(['slayer-check', 'escape-attack']);
+        expect(sim!.runs[1]!.result.status).toBe('done');
+        // then the plan goes on, and first waits for its Hitpoints
+        expect(phases.length).toBeGreaterThan(2);
+        expect(sim!.result.reason).toBe('reached 150 ticks');
+    },
+);

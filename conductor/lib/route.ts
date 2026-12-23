@@ -906,6 +906,12 @@ const noWay = (reason: string) =>
     (NO_WAY.test(reason) && !reason.includes(BLOCKED)) || reason.includes(NO_BANK_REACHED);
 /** How far a run that found none may have moved the bot: one that got further away than that found a way, and failed on it. */
 const SAME_PLACE = 16;
+/**
+ * How long such a run may have taken, preps apart. Of the recorded ones with no phase done, those that found none at once took 1 to 61
+ * ticks, on Entrana 1 to 5; from 103 on they had walked or waited. A long one that costs no failure is asked again in every
+ * process, and passes for work done in the supervisor's eyes, which then never pauses.
+ */
+const NO_WAY_TICKS = 100;
 const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
 /** The resume of a `--go-on` route with nothing left to play. */
 export const PUT_OFF_RESUME = 'fix the legs named (a changed plan is tried again), then rerun the same command';
@@ -1524,6 +1530,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         misplaced =
             r.status !== 'done' &&
             noWay(r.reason) &&
+            lastEnd - before <= NO_WAY_TICKS &&
             !r.phases.some(p => p.statuses.done) &&
             !!from &&
             !!to &&
@@ -1683,12 +1690,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let book: DeathBook | undefined;
     try {
         const ended = await legs();
-        deps.goOn?.restocks?.said();
+        // a client that went, or an error thrown (below), is a crash in the leg for all the RESULT says
+        if (ended.stop.code !== CLIENT_GONE_CODE) deps.goOn?.restocks?.said();
         return ended;
     } catch (e) {
-        // what a leg threw is a crash in it, though the driver may still print a RESULT
         if (!(e instanceof StateReadFailed)) throw e;
-        deps.goOn?.restocks?.said();
         return result('failed', 'failed', current, `state read failed: ${e.message}`);
     }
 
@@ -1989,19 +1995,20 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return was.at !== done || was.said.code === 'died';
         };
         /** Come back for its shelf: before the legs in front of it, which this route has passed already. */
-        let waited = goOn.restocks?.waiting() ?? null;
+        const resume = [goOn.restocks?.waiting()];
         // Or cut off in it with the process before: nothing says the legs in front of it can be played from there. After a
         // death it takes its turn again, behind those that get back what was lost.
-        if (deps.from === undefined && !asAfterDeath(readState())) waited ??= goOn.restocks?.cutOff() ?? null;
+        if (deps.from === undefined && !asAfterDeath(readState())) resume.push(goOn.restocks?.cutOff());
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk. Then only a leg
         // is left that stands in for one put off, and then one that goes down with its process.
         const next = (): Leg | undefined => {
             if (undo) reopen();
-            const back = waited === null ? undefined : open.find(l => l.name === waited);
-            waited = null;
-            if (back && back.skip === undefined && !last(back) && !known(back.until, readView()) && !barred(back))
-                return back;
+            const back = resume
+                .splice(0)
+                .map(name => open.find(l => l.name === name))
+                .find(l => l && l.skip === undefined && !last(l) && !known(l.until, readView()) && !barred(l));
             return (
+                back ??
                 open.find(leg => !off.has(leg) && playable(leg) && !last(leg)) ??
                 open.find(leg => retryable(leg) && playable(leg)) ??
                 open.find(leg => !off.has(leg) && instead(leg) && !last(leg)) ??

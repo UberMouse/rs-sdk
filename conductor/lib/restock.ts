@@ -74,7 +74,7 @@ export interface RestockBook {
     playing(leg: string | null, as?: string, tick?: number): void;
     /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS). */
     seen(tick: number): void;
-    /** The process ends and says so (a kill, a lost client, a new login, any RESULT of the route's): it was not the leg's doing. */
+    /** The process ends for a reason of its own (a kill, a new login, the route's end): not one that took it or its client away. */
     said(): void;
     /** Whether `leg`, as it is now, took CRASHES processes or more in a row down: it is played after all the others. */
     isLast(leg: string, as: string): boolean;
@@ -129,7 +129,7 @@ interface Kept {
     made: string[];
 }
 
-/** So many processes in a row down in one leg, and it goes last. */
+/** So many processes in a row down in one leg, themselves or their client, and it goes last. */
 export const CRASHES = 3;
 /**
  * A leg played for this long is well under way: a crash after it is not one of those that keep the route on one spot. The way to

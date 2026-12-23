@@ -873,8 +873,6 @@ const run = await runScript(
         // A dropped gateway line leaves the bot in the game: the run goes on once it is back, up to a limit. The control
         // lease comes back only if it is free, and nothing chosen before the drop is sent (lib/outage.ts).
         const outage = outageLimit(sdk, GATEWAY_WAIT_MS);
-        // it cuts a route off in the middle of a leg: the line's doing
-        outage.reached.catch(() => routeBook?.said());
         try {
             await Promise.race([runJob(sdk), outage.reached]);
         } finally {
@@ -1256,8 +1254,6 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         });
     } catch (e) {
         if (stopping()) return;
-        // thrown for want of a line or a client, it is no crash of the leg's
-        if (sdk.getConnectionState() !== 'connected' || !readPinned(sdk)) restocks?.said();
         r.result = routeEnd(errMessage(e), false);
     }
 }

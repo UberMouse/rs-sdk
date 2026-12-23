@@ -1188,15 +1188,20 @@ describe('a new process after one that was cut off', () => {
             p.clean();
         });
 
-        test('kills, lost lines and new logins never count, nor does a changed plan carry the count on', async () => {
+        test('a client that goes each time counts as a crash does', async () => {
             const p = processes();
-            const ends: Partial<PlanResult>[] = [
-                { status: 'stuck', reason: 'client stopped publishing ticks for 30s' },
-                { status: 'stuck', code: 'no-gain', reason: 'no gain for 3000 ticks' },
-            ];
-            for (const end of ends)
-                for (let i = 0; i < 4; i++)
-                    expect((await p.start(four, { tries: { wood: fails }, end, records: {} })).ran[0]).toBe('wood');
+            const end: Partial<PlanResult> = { status: 'stuck', reason: 'client stopped publishing ticks for 30s' };
+            const start = () => p.start(four, { tries: { wood: fails }, end });
+            for (let i = 0; i < 3; i++) expect((await start()).ran).toEqual(['wood']);
+            for (let i = 0; i < 2; i++) expect((await start()).ran).toEqual(['agility', 'thief', 'mine', 'wood']);
+            p.clean();
+        });
+
+        test('kills and new logins never count, nor does a changed plan carry the count on', async () => {
+            const p = processes();
+            const relog = { status: 'stuck', code: 'no-gain', reason: 'no gain for 3000 ticks' } as Partial<PlanResult>;
+            for (let i = 0; i < 4; i++)
+                expect((await p.start(four, { tries: { wood: fails }, end: relog, records: {} })).ran[0]).toBe('wood');
             for (let i = 0; i < 4; i++) {
                 const book = p.book();
                 const onRun = () => {
@@ -1224,6 +1229,17 @@ describe('a new process after one that was cut off', () => {
             expect((await p.start(four)).ran[0]).toBe('agility');
             p.clean();
         });
+    });
+
+    test('a wait for a shelf that is over hides it not', async () => {
+        const p = processes();
+        await crash(p, 'wood', { tries: { mine: fails } });
+        p.book().wait('agility', { leg: 'agility', lacks: [lack], bought: {} });
+        const start = world(standing(3000, 3000, 9))
+            .skill('Agility', 10)
+            .build();
+        expect((await p.start(LEGS, { start })).ran[0]).toBe('wood');
+        p.clean();
     });
 
     test('one ended for a new login is gone on with', async () => {
@@ -1359,6 +1375,17 @@ describe('a leg that finds no way from where the bot stands', () => {
             expect(r.result.stop.kind).toBe('put-off');
             expect(r.records).toEqual({});
         }
+    });
+
+    test('one that took long over it is none: it would be asked again in every process, and none of them pause', async () => {
+        let tick = 100;
+        const after = async (ticks: number) => {
+            const over = { readState: () => ({ ...ISLAND, tick }) };
+            const { records } = await play(four, { tries, end: nowhere, onRun: () => void (tick += ticks), over });
+            return records.agility?.count;
+        };
+        expect(await after(100)).toBeUndefined();
+        expect(await after(101)).toBe(1);
     });
 
     test('a destination that is itself blocked is a wrong target, and the leg has failed as any', async () => {
