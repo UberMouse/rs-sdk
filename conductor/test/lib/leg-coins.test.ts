@@ -26,6 +26,7 @@ import knights99 from '../../plans/knights-99';
 import legCoins, { FROM_A_MAN, nearestMan } from '../../plans/leg-coins';
 import shantay, { shantayCoins } from '../../plans/shantay-shopping';
 import wait from '../../tasks/wait';
+import { ended } from '../view';
 import { type World, world } from '../world';
 
 const level = (skill: string, n: number) => (v: PlanView) => v.level(skill) >= n;
@@ -328,7 +329,7 @@ function picked(
 ) {
     const view = planView(state, {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran[p.name] ?? 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, ended(ran[p.name] ?? 0)])),
         last: null,
         bank: banked(bank),
         journal: { text: () => undefined, age: () => undefined },
