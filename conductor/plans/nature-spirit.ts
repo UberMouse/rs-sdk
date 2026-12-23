@@ -114,7 +114,9 @@ const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
 const pouchFilled: Cond = v => v.state.inventory.some(i => i.id === POUCH_ID);
 // Ghasts walk unseen: listed by name without a level or an Attack option until the pouch makes one visible.
-const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.reachable !== false);
+/** `ghast_invis`: the pouch does nothing to one that another player has made visible. */
+const UNSEEN_GHAST = 1052;
+const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.id === UNSEEN_GHAST && n.reachable !== false);
 // One that fights another player is not the bot's.
 const ghastVisible: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Ghast' && attackable(n) && (!n.inCombat || fightsBot(v, /^Ghast$/)));
@@ -303,6 +305,7 @@ export default questSteps(ID, {
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
             give('reveal', 'Ghast', 'Druid pouch', undefined, [pouchFilled, not(ghastVisible), ghastNear, roam], {
                 skip: 8,
+                npcId: UNSEEN_GHAST,
             }),
             item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3)], {
                 expect: 'natures harvests',

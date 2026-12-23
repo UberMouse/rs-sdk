@@ -554,8 +554,8 @@ export const give = (
     npc: string,
     it: string,
     spot: Spot | undefined,
-    w?: If | (O & { ch?: string[] }),
-    o?: O & { ch?: string[] },
+    w?: If | (O & { ch?: string[]; npcId?: number }),
+    o?: O & { ch?: string[]; npcId?: number },
 ): Step =>
     st(w, o, (x, when, opts) =>
         phase(
@@ -564,6 +564,7 @@ export const give = (
                 target: 'npc',
                 name: rx(npc),
                 use: { item: rx(it) },
+                ...(x.npcId === undefined ? {} : { npcId: x.npcId }),
                 ...(spot ? { at: sp(spot) as At } : {}),
                 ...(x.ch ? { choices: x.ch } : {}),
             },

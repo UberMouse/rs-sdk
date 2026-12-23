@@ -176,7 +176,9 @@ describe('Nature Spirit at the logs', () => {
             .otherPlayer('Rival', FACED, { x: 3442, z: 3360 });
         const seen = { journal: 'x' };
         expect(applies(natureSpirit, 'ghasts', theirs, seen)).toBe(false);
-        expect(applies(natureSpirit, 'reveal', theirs.npc('Ghast', 3437, 3362), seen)).toBe(true);
+        expect(applies(natureSpirit, 'reveal', theirs.npc('Ghast', 3437, 3362, { id: 1052 }), seen)).toBe(true);
+        expect(applies(natureSpirit, 'reveal', theirs, seen)).toBe(false);
+        expect(phaseOf(natureSpirit, 'reveal').params).toMatchObject({ npcId: 1052 });
         const mine = swamp.npc('Ghast', 3437, 3360, { attacking: true });
         expect(applies(natureSpirit, 'ghasts', mine, seen)).toBe(true);
     });
