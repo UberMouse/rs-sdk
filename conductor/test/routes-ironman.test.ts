@@ -774,6 +774,9 @@ const mage = (level: number, at: { x: number; z: number; level?: number }) =>
         .player({ at })
         .skill('Magic', level, level === 1 ? 0 : xpForLevel(level))
         .skill('Agility', 1, 0)
+        .skill('Firemaking', 1, 0)
+        .skill('Fletching', 1, 0)
+        .quests({})
         .skill('Thieving', 99, xpForLevel(99))
         .skill('Fishing', 99, xpForLevel(99))
         .skill('Cooking', 99, xpForLevel(99));

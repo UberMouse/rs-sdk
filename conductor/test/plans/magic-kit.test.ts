@@ -48,7 +48,7 @@ describe('magic-kit', () => {
     });
 
     test('without a Staff of air: the Air runes for every bolt, and those do', () => {
-        for (const staffs of [{ [FIRE]: 1 }, {}]) {
+        for (const staffs of [{ [FIRE]: 1 }, {}] as Record<string, number>[]) {
             const { 'Air rune': air, 'Fire rune': fire = 0 } = short(staffs);
             expect(Object.keys(short(staffs))[0]).toBe('Air rune');
             expect(kitReady(view({ ...staffs, 'Air rune': 19 + air!, 'Fire rune': fire }))).toBe(true);
