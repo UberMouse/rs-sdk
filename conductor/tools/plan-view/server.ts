@@ -19,7 +19,16 @@ import {
 import { errMessage } from '../../lib/util';
 import { Observers } from './observer';
 import { BOT_NAME, isTestBot, RUN_ID, RunsStore, type SessionOwner, Tail } from './store';
-import { botWorld, FeedProbe, ISOLATION_HEADERS, RS_WORLD_PATH, RsWorldProxy, type WorldInfo } from './world';
+import {
+    botWorld,
+    FeedProbe,
+    ISOLATION_HEADERS,
+    isOwnEngine,
+    LOCAL_ENGINE,
+    RS_WORLD_PATH,
+    RsWorldProxy,
+    type WorldInfo,
+} from './world';
 
 /** How often a live stream reads its logs, and re-lists the bot's runs. */
 const TAIL_MS = 500;
@@ -303,7 +312,8 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
 
     /**
      * An item icon, as the bot's engine renders it (`/sprite/item`), served from the page's own
-     * origin: the page is cross-origin isolated, so it can't show the engine's images directly.
+     * origin: the page is cross-origin isolated, so it can't show the engine's images directly. A bot
+     * on a server that isn't ours gets them from the shared local engine.
      */
     const icons = new Map<string, Promise<{ body: ArrayBuffer; type: string } | null>>();
     const fetchIcon = opts.fetchIcon ?? ((url: string) => fetch(url));
@@ -318,6 +328,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
         let origin: string;
         try {
             origin = botWorld(bot, root).webOrigin;
+            if (!isOwnEngine(origin)) origin = LOCAL_ENGINE;
         } catch (e) {
             return json({ error: errMessage(e) }, 404);
         }

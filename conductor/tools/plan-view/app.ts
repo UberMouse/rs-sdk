@@ -1362,6 +1362,10 @@ function tint(line: string): Child[] {
 const WORLD_OPEN_KEY = 'plan-view:world-open';
 /** How often a feed that is not on is asked about again: an engine restart turns it on. */
 const WORLD_RECHECK_MS = 15_000;
+/** How long a hidden page keeps its connection to a server that isn't ours. */
+const REMOTE_HIDDEN_MS = 30_000;
+/** The page has been hidden that long: a remote feed is let go until it is looked at again. */
+let worldUnwatched = false;
 let worldOpen = true;
 /** The world panel's bot, and what /api/world says of it. */
 let worldBot: string | null = null;
@@ -1476,7 +1480,8 @@ async function loadWorld(name: string) {
         if (worldBot !== name) return;
         worldError = String(e);
     }
-    if (world?.status !== 'on') worldTimer = setTimeout(() => void loadWorld(name), WORLD_RECHECK_MS);
+    // A remote server's answer is a rule of ours, not a probe: asking again changes nothing.
+    if (world?.status !== 'on' && !world?.remote) worldTimer = setTimeout(() => void loadWorld(name), WORLD_RECHECK_MS);
     renderWorld();
 }
 
@@ -1492,6 +1497,24 @@ function worldStatus(isolated: boolean): string {
     if (botSnap && botSnap.status !== 'live')
         return `Not in the game now (${botSnap.status}): the view follows ${world.follow} once a client logs in`;
     return `Following ${world.follow} over ${world.feed}`;
+}
+
+function setWorldUnwatched(unwatched: boolean) {
+    if (worldUnwatched === unwatched) return;
+    worldUnwatched = unwatched;
+    renderWorld();
+}
+
+/** Lets a remote feed go while nobody looks at the page. */
+function initWorldWatch() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = () => {
+        clearTimeout(timer);
+        if (document.hidden) timer = setTimeout(() => setWorldUnwatched(true), REMOTE_HIDDEN_MS);
+        else setWorldUnwatched(false);
+    };
+    document.addEventListener('visibilitychange', watch);
+    watch();
 }
 
 function renderWorld() {
@@ -1510,7 +1533,7 @@ function renderWorld() {
     if (world) tab.href = worldSrc(world);
     // With the frame shown the bot panel sits beside it; without, it runs down beside the plan.
     $('content').classList.toggle('world-shown', worldOpen && !!ready);
-    if (!worldOpen || !ready) {
+    if (!worldOpen || !ready || (ready.remote && worldUnwatched)) {
         // Unloading it stops the renderer and closes its feed connection.
         frame.replaceChildren();
         frame.hidden = true;
@@ -1561,6 +1584,7 @@ async function init() {
     worldOpen = readWorldOpen();
     $('world-toggle').addEventListener('click', () => setWorldOpen(!worldOpen));
     initWorldResize();
+    initWorldWatch();
     const select = $<HTMLSelectElement>('bot');
     let bots: BotInfo[] = [];
     try {

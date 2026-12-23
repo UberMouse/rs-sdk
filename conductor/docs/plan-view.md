@@ -106,6 +106,19 @@ another machine (`--host`) the panel says it can't, and the feed URL is the engi
 sees it. `GET /api/world?bot=` tells whether the feed is on: it opens the feed and waits for its
 hello, else reads the refused handshake's status (404 off, 403 needs `WORLD_FEED_TOKEN`, 503 full).
 
+**A bot on a server that isn't ours** (its `SERVER` is not on this machine). The viewer process sends
+that server nothing: its feed is never probed, and the bot's item icons come from the shared local
+engine. The one remote feed the page may watch is the public server's, listed in `world.ts`
+(`ALLOWED_REMOTE_FEEDS`); it is the feed the published rs-world connects to by default. The browser
+opens that one connection per open page and lets it go 30 seconds after the page is hidden ("Open in
+a new tab" is rs-world itself, and keeps its connection while that tab is open). Never frame
+`/rs-world/` without `live=`: it would connect to that default. To watch a run that plays from
+another checkout through a gateway here:
+
+```bash
+bun conductor/tools/plan-view.ts --root <checkout>   # then http://127.0.0.1:7790/#bot=<bot>
+```
+
 ## How it is built
 
 `conductor/tools/plan-view/`:

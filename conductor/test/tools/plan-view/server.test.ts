@@ -316,6 +316,14 @@ describe('server', () => {
         await get('/api/item-icon?bot=conductor2&id=-1', 400);
         await get('/api/item-icon?bot=conductor2&id=1&count=0', 400);
         await get('/api/item-icon?bot=nobody&id=1', 404);
+        // A bot on a server that isn't ours: the icon is the local engine's, that server is not asked.
+        writeFileSync(
+            join(root, 'bots/conductor2/bot.env'),
+            'BOT_USERNAME=conductor2\nPASSWORD=pw\nSERVER=rs.example\n',
+        );
+        await fetch(new URL('/api/item-icon?bot=conductor2&id=1351', srv.url));
+        expect(iconFetches.at(-1)).toBe('http://localhost:8888/sprite/item/1351.png');
+        expect(iconFetches.some(u => u.includes('rs.example'))).toBe(false);
     });
 
     test('the live stream follows the newest plan, then its events and its open phase', async () => {
