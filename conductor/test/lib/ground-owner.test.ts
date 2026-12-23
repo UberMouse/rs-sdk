@@ -97,4 +97,55 @@ describe('combat loot', () => {
         expect(shown('public')).toEqual([]);
         expect(shown('unseen')).toEqual([]);
     });
+
+    describe("on a tile where another player's of the kind lay", () => {
+        const ARROW = 882;
+        let before = 0;
+        type Drop = { origin: GroundItem['origin']; count?: number };
+        /** The looks of a fight beside FIELD, each with what lies on its tile; what the bot holds for its own at the last. */
+        const after = (looks: Drop[][], id = HERB, more = {}) => {
+            const ctx = { params: { ...params, ...more }, memory: combat.memory!() };
+            const name = id === HERB ? 'Herb' : 'Bronze arrow';
+            let now = world().build();
+            looks.forEach((drops, i) => {
+                let w = world()
+                    .player({ at: { x: FIELD.x - 1, z: FIELD.z } })
+                    .npc('Goblin', FIELD.x, FIELD.z, { index: GOBLIN })
+                    .fighting(GOBLIN)
+                    .tick(i + 1);
+                for (const l of drops) w = w.ground(name, FIELD.x, FIELD.z, l.count ?? 1, { id, origin: l.origin });
+                now = w.build();
+                // the last state is read before it is observed as well: a wait may ask on one newer than the last look
+                if (i === looks.length - 1) before = ownGroundItems(ctx as never, now).length;
+                observeGround(ctx as never, now);
+            });
+            expect(ownGroundItems(ctx as never, now).length).toBe(before);
+            return before;
+        };
+        const his: Drop = { origin: 'revealed' };
+        const own: Drop = { origin: 'own' };
+
+        test('a single item sent to the bot alone is its own once his is gone, not while his lies there', () => {
+            expect(after([[his], [], [own]])).toBe(1);
+            expect(after([[{ origin: 'unseen' }], [], [own]])).toBe(1);
+            expect(after([[his], [], [own, { origin: 'unseen' }]])).toBe(0);
+            expect(after([[his], [], [his, his]])).toBe(0);
+        });
+
+        test("a second one of the bot's own beside the first keeps both", () => {
+            expect(after([[], [own], [own, own]])).toBe(2);
+        });
+
+        test('a stack is not: after its zone was out of range it is known only by its size', () => {
+            expect(after([[his], [], [{ origin: 'own', count: 15 }]])).toBe(0);
+        });
+
+        test('nor is a single arrow of the kind the bot fires', () => {
+            expect(after([[his], [], [own]], ARROW, { skill: 'Ranged', ammo: 'Bronze arrow' })).toBe(0);
+        });
+
+        test('nor an item whose client does not say where it came from', () => {
+            expect(after([[his], [], [{ origin: undefined }]])).toBe(0);
+        });
+    });
 });

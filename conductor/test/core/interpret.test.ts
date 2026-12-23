@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActionResult, BotWorldState, NearbyLoc } from '../../../sdk/types';
+import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
-import { type Guard, interpret, MAX_SUSPEND_STREAK } from '../../core/interpret';
+import { type Guard, interpret, LOST_ROW, MAX_SUSPEND_STREAK } from '../../core/interpret';
 import {
     type Command,
     log,
@@ -9,6 +9,7 @@ import {
     scan,
     screenshot,
     send,
+    sendAll,
     ticks,
     uninterruptible,
     wait,
@@ -38,6 +39,36 @@ function* usesEveryCommand(): Op<[NearbyLoc[], string | null]> {
     yield* log('hello', { n: locs.length });
     const shot = yield* screenshot('end');
     return [locs, shot];
+}
+
+/** A driver whose sends of the reasons in `lost` go down with the connection. */
+class LosingSends extends TimelineDriver {
+    constructor(
+        states: BotWorldState[],
+        private readonly lost: string[],
+    ) {
+        super(states);
+    }
+    override async send(a: BotAction): Promise<ActionResult> {
+        const r = await super.send(a);
+        return this.lost.includes(a.reason) ? { success: false, message: 'lost', reason: 'disconnected' } : r;
+    }
+}
+
+function* swapsGear(): Op<boolean[]> {
+    const both = yield* sendAll([act('helm'), act('shield')]);
+    const weapon = yield* send(act('weapon'));
+    yield* ticks(0);
+    const attack = yield* send(act('attack'));
+    yield* ticks(1);
+    const again = yield* send(act('again'));
+    return [...both, weapon, attack, again].map(r => r.success);
+}
+
+function* neverWaits(): Op<number> {
+    let tries = 1;
+    while (!(yield* send(act(tries === 1 ? 'first' : 'next'))).success) tries++;
+    return tries;
 }
 
 function* catchesSendError(): Op<string> {
@@ -551,5 +582,19 @@ describe('TimelineDriver', () => {
             await interpret(send(act('settles')), { driver: d, onTick });
             expect({ hops, seen: seen.length }).toEqual({ hops, seen: d.ticksElapsed });
         }
+    });
+});
+
+describe('a send lost with the connection', () => {
+    test('the rest of its row is not sent; after a tick the op sends again', async () => {
+        const driver = new LosingSends(timeline(5), ['shield']);
+        const r = await interpret(swapsGear(), { driver });
+        expect(r).toEqual({ kind: 'returned', value: [true, false, false, false, true] });
+        expect(trace(driver)).toEqual(['send helm', 'send shield', 'send again']);
+    });
+
+    test('an op that never waits is let go on in the end', async () => {
+        const driver = new LosingSends(timeline(5), ['first']);
+        expect(await interpret(neverWaits(), { driver })).toEqual({ kind: 'returned', value: LOST_ROW + 2 });
     });
 });

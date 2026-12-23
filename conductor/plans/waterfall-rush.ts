@@ -3,7 +3,7 @@
 // cellar, Glarial's tomb and the falls' dungeon. Everything there but the level 16 Skeleton Mages hits in melee
 // (wiki/quests/waterfall-quest.md), so the runs go straight on under attack (`escape`).
 // Starts anywhere on the mainland with the tutorial's Air and Water runes and 12 coins held, its 25 coins banked.
-// The tomb refuses runes, so they are dropped at the tombstone and taken back within the 200 ticks a drop lies there.
+// The tomb refuses runes, so they are dropped at the tombstone and taken back within the 300 ticks a drop lies there.
 // Runes that are gone (a start more than that after the drop, or any death) are bought again, with coins from Lumbridge's
 // Men: the `again` steps. A death keeps the quest's stage and the runes already on the pillars.
 import {
@@ -46,6 +46,8 @@ import {
     type If,
 } from '@conductor/plans/lib/quest-steps';
 import { phase, type PlanView } from '@conductor/lib/plan';
+import { inArea } from '@conductor/lib/area';
+import { mayTake } from '@conductor/lib/ground-owner';
 import { place } from '@conductor/lib/places';
 import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
@@ -59,7 +61,7 @@ import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { supplyCost } from '@conductor/plans/lib/supply';
 
 const ID = 'waterfall';
-const PROTECT = 'Protect from Melee';
+const PROTECT = 'Protect from Melee' as const;
 /** Going on under attack with the prayer flicked, so that it costs no points. */
 const RUN = { escape: true, flick: PROTECT, handOver: true } as const;
 const PROTECT_INDEX = 14;
@@ -110,8 +112,36 @@ const kitCost = (v: PlanView) =>
 const poor: Cond = v => v.inv('Coins') < kitCost(v) && !(scarce(v) && v.inv('Rope') > 0);
 /** With the 5 coins of the next leg's Khali brew (fight-arena), which a full shelf's prices leave over. */
 const shortOfRunes: Cond = v => scarce(v) && v.inv('Coins') < kitCost(v) + 5;
-/** Two looks for the dropped runes and they are not there. */
-const runesGone = all(ran('take-runes').ge(2), not(runes(6)));
+const TOMBSTONE = [2560, 3444] as const;
+const atTombstone = { x: TOMBSTONE[0], z: TOMBSTONE[1], radius: 4 };
+const runesLying = (v: PlanView) => v.state.groundItems.filter(g => RUNES.includes(g.name) && inArea(atTombstone, g));
+/** Looks for the dropped runes in all, of up to 110 ticks each: they lie there for 300. */
+const RUNE_LOOKS = 6;
+/**
+ * Two looks for the dropped runes and they are not there; or three, and none lying there may be taken: a player stands on
+ * them, a rune is his, or the bot logged in again and cannot tell its own (`unseen`), which no wait clears.
+ */
+const runesGone = all(not(runes(6)), v => {
+    const looks = v.runs('take-runes');
+    const lying = runesLying(v);
+    if (looks >= RUNE_LOOKS) return true;
+    return looks >= 3 ? !lying.some(g => mayTake(v.state, g)) : looks === 2 && lying.length === 0;
+});
+/**
+ * With another player about, a take is refused until the tile has been watched for 101 ticks (lib/hidden-drops.ts):
+ * the runes outlast that. The giants there hit through a prayer run dry, so it is flicked for as long.
+ */
+const takeRunes = (v: PlanView) => {
+    const lying = runesLying(v);
+    return {
+        area: atTombstone,
+        items: RUNES.map(r => ({ item: r, count: 6 })),
+        // the tomb's last attacker still reads as one for a few ticks up here
+        ignoreAttackers: true,
+        maxWaitTicks: lying.length > 0 ? 110 : 5,
+        ...(praying(v) && lying.some(g => !mayTake(v.state, g)) ? { protect: PROTECT } : {}),
+    } as const;
+};
 /**
  * Pillar `i` has its `rune`: it took or refused one in this run, or enough of the six are spent (the pillars fill in
  * order, so each rune spent is a pillar full from the first on, more when some were full before a death).
@@ -128,7 +158,6 @@ const readBook = any(
     written(ID, /I found a book in the tourist office/),
 );
 
-const TOMBSTONE = [2560, 3444] as const;
 /** Coins for a scarce shelf's prices from the Man 22 tiles south of Betty. */
 const runeCoins = (name: string, when: Cond) =>
     task(
@@ -309,18 +338,14 @@ export default questSteps(ID, {
                 // another player's rope hangs there for 8 ticks
                 lone: true,
             }),
-            task(
-                'take-runes',
-                pickup,
-                {
-                    area: { x: TOMBSTONE[0], z: TOMBSTONE[1], radius: 4 },
-                    items: RUNES.map(r => ({ item: r, count: 6 })),
-                    // the tomb's last attacker still reads as one for a few ticks up here
-                    ignoreAttackers: true,
-                    maxWaitTicks: 5,
-                },
-                [surface, not(east), not(runes(6)), not(runesGone)],
-                { retry: 3 },
+            raw(c =>
+                phase(pickup, takeRunes, {
+                    name: 'take-runes',
+                    when: staged(c, surface, not(east), not(runes(6)), not(runesGone)),
+                    onFail: 'retry',
+                    // `runesGone` ends it first
+                    maxFails: RUNE_LOOKS + 1,
+                }),
             ),
             go('back-for-runes', { x: 3222, z: 3218, level: 0 }, [surface, not(east), runesGone], {
                 tol: 4,

@@ -33,11 +33,12 @@ export function* pickup(ctx: ActionContext, item: GroundItem, telegrab = false):
     const before = ctx.state();
     const others = takeRefusal(before, item);
     if (others) return { ok: false, reason: 'not-ours', message: others };
+    const onGround = (s: BotWorldState) =>
+        s.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id);
+    if (!onGround(before)) return { ok: false, reason: 'taken-by-other', message: `${item.name} is no longer there` };
     const cursor = messageCursor(before);
     const held = countItemId(before, item.id);
     const gained = (s: BotWorldState) => countItemId(s, item.id) > held;
-    const onGround = (s: BotWorldState) =>
-        s.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id);
     const refusal = (s: BotWorldState) =>
         messageSince(s, cursor, CANT_REACH) ?? messageSince(s, cursor, NO_SPACE) ?? messageSince(s, cursor, NO_CAST);
 
