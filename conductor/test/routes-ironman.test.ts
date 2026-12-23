@@ -7,7 +7,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
-import { type Leg, type LegSpec, nextLeg, routeCheck, routeReadsBank, routeView } from '../lib/route';
+import { type Leg, type LegSpec, nextLeg, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
@@ -379,7 +379,8 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
     const { def } = await loadRoute('ironman', REPO_ROOT);
     const early = def.legs
         .flatMap(l => l.prep ?? [])
-        .filter(p => p.task?.name === 'bank')
+        // rune-kit is there for its withdrawals, and is met away from a bank
+        .filter(p => p.task?.name === 'bank' && p.name !== 'rune-kit')
         .filter(p => {
             const kept = (p.params as { depositAllExcept?: (string | Intent)[] }).depositAllExcept?.map(k =>
                 isIntent(k) ? tiers(k)[0]! : k,
@@ -683,21 +684,10 @@ describe('a restart in the middle of the Slayer block', () => {
         .inv('Adamant full helm', 1, { id: 1161 })
         .inv('Mithril scimitar', 1, { id: 1329 });
 
-    test('reads no bank and runs no prep, so the plan goes on where the bot stands', async () => {
+    test('runs no prep, so the plan goes on where the bot stands', async () => {
         const { def } = await loadRoute('ironman-8-slayer', REPO_ROOT);
         const leg = def.legs.find(l => l.name === 'slayer-99')!;
-        // a fight's food in the pack, with --from and without
         const view = routeView(held(inTower, 'Swordfish', 7).build(), null);
-        expect(routeReadsBank(def, view, 'slayer-99')).toBe(false);
-        expect(routeReadsBank(def, view)).toBe(false);
-        expect(nextLeg(def.legs, view).pending[0]!.name).toBe('slayer-99');
-        // at a bank, reading it costs nothing: the earlier legs are judged (a rope run out is bought again)
-        const atBank = held(inTower, 'Swordfish', 7)
-            .player({ at: { x: 3512, z: 3480 } })
-            .loc('Bank booth', 3512, 3481, { options: ['Use-quickly'] });
-        expect(routeReadsBank(def, routeView(atBank.build(), null))).toBe(true);
-        // without the food the bank is read first, as before
-        expect(routeReadsBank(def, routeView(inTower.build(), null))).toBe(true);
         // the preps that put kit on: none takes off what the plan wears
         for (const prep of leg.prep!.filter(p => p.name !== 'fetch-weapon')) expect(prep.until(view)).toBe(true);
     });

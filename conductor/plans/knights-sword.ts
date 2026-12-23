@@ -84,7 +84,6 @@ const midLeg = all(started(ID), 'Blurite ore', '!Redberry pie', '!Portrait', bar
 
 export default questSteps(ID, {
     name: 'knights-sword',
-    spells: true,
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
     // The pickaxe mines the blurite ore; the sharks or swordfish are the dungeon's food (the Ice dungeon hits through HP 50).

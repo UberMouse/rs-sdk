@@ -1,6 +1,8 @@
 // A phase refused because the bot is under attack (lib/plan/escape.ts): the runner disengages and chooses again.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
+import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
+import { TickStall } from '../../core/interpret';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { ESCAPE_PHASE, MAX_ESCAPES } from '../../lib/plan/escape';
 import { isAttacked } from '../../lib/interrupts';
@@ -31,6 +33,23 @@ const sim = (def: PlanDef, timeline: BotWorldState[], opts: Partial<SimulatePlan
 const ran = (r: Awaited<ReturnType<typeof simulatePlan>>) => r.runs.map(x => x.phase);
 
 const fishy = attacked.player({ hp: 8 }).inv('Lobster', 1, { id: 379 });
+
+/** A client that publishes nothing for one stall, at `at` ticks in. */
+class QuietOnce extends TimelineDriver {
+    private quiet = true;
+    constructor(
+        states: BotWorldState[],
+        options: TimelineOptions,
+        private readonly at: number,
+    ) {
+        super(states, options);
+    }
+    override nextTick(): Promise<BotWorldState> {
+        if (!this.quiet || this.ticksElapsed < this.at) return super.nextTick();
+        this.quiet = false;
+        return Promise.reject(new TickStall('client stopped publishing ticks for 30s'));
+    }
+}
 
 describe('a phase refused under attack', () => {
     test('is run again once disengaged, and the refusal counts as nothing', async () => {
@@ -95,6 +114,14 @@ describe('a phase refused under attack', () => {
         expect(r.result.reason).toStartWith(
             `work: refused under attack ${MAX_ESCAPES + 1} times (disengaged ${MAX_ESCAPES} times): in combat at (`,
         );
+    });
+
+    test('an escape the client went quiet in is not one of the tries', async () => {
+        const forever = attacked.series(1500, (w, i) => w.player({ lastDamageTick: i }));
+        const driver = new QuietOnce(forever, { react: walking(undefined, () => true) }, 5);
+        const r = await sim(once(), forever, { driver });
+        expect(ran(r).filter(p => p === ESCAPE_PHASE)).toHaveLength(MAX_ESCAPES + 1);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack' });
     });
 
     test('a poisoned bot the escape cannot cure ends the plan at once', async () => {

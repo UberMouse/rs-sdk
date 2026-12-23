@@ -200,7 +200,14 @@ export interface Phase {
      * named here, and on an entry that no longer names one. The runner does not read it.
      */
     leftOut?: readonly { site: string; reason: string }[];
+    /** This phase's walks stay on foot although the plan's may cast (PlanDef.spells): leaving undoes the step. */
+    spells?: false;
 }
+
+/** Runes a later leg casts (name -> count), counted at each phase's start. */
+export type RunesKept = (v: PlanView) => Record<string, number>;
+/** Whether a plan's walks may cast teleports, and what for a cast must leave runes, held or banked. */
+export type SpellLeave = false | { keep?: readonly RunesKept[] };
 
 /** A phase's optional fields, as `phase()` takes them. */
 export type PhaseOptions = Partial<
@@ -220,6 +227,7 @@ export type PhaseOptions = Partial<
         | 'keeps'
         | 'carry'
         | 'leftOut'
+        | 'spells'
     >
 >;
 
@@ -307,10 +315,11 @@ export interface PlanDef {
      */
     maxIdlePhases?: number;
     /**
-     * Whether every walk of every phase may cast a spellbook teleport (WalkOptions.spells), for a plan whose account
-     * carries teleport runes for that (lib/teleport-kit.ts). Without the runes nothing is cast. Default false.
+     * Set, every walk of every phase may cast a spellbook teleport with runes the pack holds (lib/teleport-kit.ts), but
+     * for a phase that says `spells: false`. A route sets it on its legs' plans (RouteDef.spells), so a plan says it only to
+     * refuse: `false` where a cast would undo the work. Absent, a plan run by itself walks.
      */
-    spells?: boolean;
+    spells?: SpellLeave;
     /**
      * Items the plan expects held when it starts and does not fetch itself (pack plus worn). Checked once, before any
      * phase: a short one ends the plan `failed` with `plan needs 1 Pot (held 0), 12 Nails (held 0)`. Not `requires`,

@@ -143,7 +143,7 @@ export const ROPES = 20;
 /**
  * Law runes held after each Magic Guild visit. The store's price rises 1% of base for each rune it is short, and one rune
  * comes back in 300 ticks, so the route's purchases are spread about evenly over its visits
- * (test/routes-ironman-ledger.test.ts). Herblore casts about 110 of them, the Slayer block SLAYER_LAWS and Runecraft
+ * (test/routes-ironman-ledger.test.ts). Herblore casts HERBLORE_LAWS of them, the Slayer block SLAYER_LAWS and Runecraft
  * RC_LAWS_WITH_ALTAR. A visit earlier than the runes are needed buys for the later ones.
  */
 export const YEW_KIT_LAWS = 100;
@@ -154,7 +154,10 @@ export const YEW_KIT_LAWS = 100;
 export const LAW_TRIPS: number = 24;
 /** Law runes bought for Runecraft with the altar: enough to reach its trips. */
 const RC_LAWS_WITH_ALTAR = 40;
-export const GUILD_LAWS = LAW_TRIPS ? 150 : 350;
+/** Law runes Herblore casts up to Slayer, with room (c6fresh1: 80, with 40 Water and 40 Fire). */
+const HERBLORE_LAWS = 110;
+/** Herblore's, and the walks of the troll quests before it. */
+export const GUILD_LAWS = HERBLORE_LAWS + (LAW_TRIPS ? 40 : 240);
 /**
  * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
@@ -167,6 +170,13 @@ export const ARMOUR = armourFor('troll_champion');
  * 80). Without any, a walk is taken instead.
  */
 export const SLAYER_LAWS = 80;
+/** Law runes the block may have cast before its first kills take Slayer past 1. */
+export const LAWS_BEFORE_KILLS = 20;
+/**
+ * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
+ * and a restart there must not walk back to the Guild for the few spent.
+ */
+export const KEPT_AT_SLAYER_1 = 0.75;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
 /**
@@ -202,3 +212,22 @@ export const runecraftRunes = (v: PlanView) =>
 /** The Law runes of the Runecraft loop still to buy: all of them, or with the altar's trips only the way to them. */
 export const runecraftLaws = (v: PlanView) =>
     LAW_TRIPS ? Math.min(RC_LAWS_WITH_ALTAR, runecraftRunes(v)) : runecraftRunes(v);
+
+// --- What a leg's walks leave of the teleport runes for the later legs' casts (lib/route.ts LegSpec.spells) ---
+/** Herblore's: a storeroom trip is a Trollheim (2 Law, 2 Fire) and two Falador casts (1 Law, 1 Water each). */
+export const forHerblore = (v: PlanView): Record<string, number> =>
+    herbloreDone(v)
+        ? {}
+        : { 'Law rune': HERBLORE_LAWS, 'Water rune': HERBLORE_LAWS / 2, 'Fire rune': HERBLORE_LAWS / 2 };
+/** The Slayer block's, down to what its own gate asks. */
+export const forSlayer = (v: PlanView): Record<string, number> =>
+    slayerDone(v)
+        ? {}
+        : {
+              'Law rune': SLAYER_LAWS - LAWS_BEFORE_KILLS,
+              ...Object.fromEntries(
+                  Object.entries(SLAYER_RUNES).map(([rune, n]) => [rune, Math.ceil(n * KEPT_AT_SLAYER_1)]),
+              ),
+          };
+/** The Law runes of the Runecraft loop, bought with Slayer's. */
+export const forRunecraft = (v: PlanView): Record<string, number> => ({ 'Law rune': runecraftLaws(v) });

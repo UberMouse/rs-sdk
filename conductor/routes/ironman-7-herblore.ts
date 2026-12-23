@@ -9,13 +9,13 @@ import { fishPattern, ownedHp } from '@conductor/lib/food';
 import {
     ARMOUR,
     belowGoutweed,
+    forHerblore,
     GOUTWEED_EATEN,
     goutweedFish,
     goutweedHp,
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
-import { midTrip as eadgarMidTrip } from '@conductor/plans/eadgars-ruse';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -30,14 +30,17 @@ const potionsBegun = (v: PlanView) => owned(v, 'Vial of water') + owned(v, 'Vial
 /** The fish the Troll Stronghold fights and climb are given (plans/troll-stronghold.ts `supplies`). */
 const TROLL_FISH = 23;
 
+/** What the troll quests' walks leave of the runes part 6 bought. */
+const LEFT = { keep: [forHerblore] };
+
 export default defineRoute({
     name: 'ironman-7-herblore',
+    spells: true,
     legs: [
         {
             name: 'death-plateau',
             plan: 'death-plateau',
-            // begun, the plan takes from the bank only after a death, and opens it itself
-            bankOnDemand: v => begun(v, 'death'),
+            spells: LEFT,
             prep: [
                 {
                     name: 'clear-pack',
@@ -64,6 +67,7 @@ export default defineRoute({
         {
             name: 'quest-food',
             plan: 'goutweed-food',
+            spells: LEFT,
             // Not mid-quest: the fishing plan would bank what the quest holds. Eadgar's Ruse takes 3 fish.
             until: v =>
                 begun(v, 'eadgar') ||
@@ -74,6 +78,7 @@ export default defineRoute({
         {
             name: 'troll-stronghold',
             plan: 'troll-stronghold',
+            spells: LEFT,
             prep: [
                 {
                     name: 'troll-food',
@@ -103,6 +108,7 @@ export default defineRoute({
         },
         {
             name: 'buy-pestle',
+            spells: LEFT,
             task: shop,
             params: { npc: 'Jatix', at: { x: 2899, z: 3427 }, buy: [{ item: PESTLE, count: 1 }] },
             prep: [
@@ -120,7 +126,7 @@ export default defineRoute({
         {
             name: 'eadgars-ruse',
             plan: 'eadgars-ruse',
-            bankOnDemand: eadgarMidTrip,
+            spells: LEFT,
             until: v => v.questDone('eadgar'),
             maxTicks: 22_000, // measured ~2,400 with the errand items banked, ~4,500 without
         },
@@ -128,9 +134,11 @@ export default defineRoute({
         {
             name: 'goutweed-food',
             plan: 'goutweed-food',
-            // once the block is under way, a resume fishes again only with less than a trip's fish
+            spells: LEFT,
+            // once the block is under way, a resume fishes again only with less than a trip's fish, and never on a trip
             until: v =>
                 leftToSlayer(v) ||
+                midTrip(v) ||
                 (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
             maxTicks: 20_000,
         },
@@ -138,6 +146,7 @@ export default defineRoute({
         {
             name: 'dusty-key',
             plan: 'dusty-key',
+            spells: LEFT,
             prep: [
                 {
                     name: 'dk-prep',
@@ -153,7 +162,7 @@ export default defineRoute({
         {
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
-            bankOnDemand: midTrip,
+            spells: false, // it counts its casts itself
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,
         },

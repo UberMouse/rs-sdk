@@ -37,6 +37,7 @@ const sickleKit = (v: PlanView) => v.inv('Silver bar') > 0 || v.inv('Silver sick
 
 export default defineRoute({
     name: 'ironman-5-ranged-prayer',
+    spells: true,
     legs: [
         {
             name: 'ranged-prep',

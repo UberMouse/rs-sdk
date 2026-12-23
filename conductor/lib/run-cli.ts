@@ -4,6 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
+import type { WalkSpells } from '../actions/context';
 import type { HeldRecipe } from '../actions/held-queue';
 import { LiveDriver } from '../core/drivers/live';
 import { Recorder, recordingFile } from '../core/drivers/recording';
@@ -488,8 +489,8 @@ export interface LiveRunOptions extends ResultBase {
     tickRate?: TickRateSource;
     print(line: string): void;
     warn(msg: string): void;
-    /** The plan's `spells`, recorded with the run's inputs (RunInputs.walkSpells). */
-    walkSpells?: boolean;
+    /** The leave the run's walks have to cast, recorded with its inputs (RunInputs.walkSpells). */
+    walkSpells?: WalkSpells;
     /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
     runStart?: boolean;
 }
@@ -522,13 +523,13 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd }),
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
-            ...(o.walkSpells && { walkSpells: true as const }),
+            ...(o.walkSpells && { walkSpells: o.walkSpells }),
             ...(o.runStart && { runStart: true as const }),
         },
         o.warn,
     );
     const sinks = recorder ? recorder.wrap(logSinks) : logSinks;
-    const driver = new LiveDriver(sdk, sinks, TICK_STALL_MS, recorder ?? undefined, counts => noteBank(sdk, counts));
+    const driver = new LiveDriver(sdk, sinks, TICK_STALL_MS, recorder ?? undefined, note => noteBank(sdk, note));
     return {
         runId,
         logFile,

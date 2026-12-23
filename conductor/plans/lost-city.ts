@@ -257,7 +257,6 @@ export const boatOut = (due: Cond[], least = MIN_FOOD): Step =>
 
 export default questSteps(ID, {
     name: 'lost-city',
-    spells: true,
     description:
         'Lost City to done: Warrior at the swamp camp, leprechaun tree, Shamus, bank the axe and gear, ship to Entrana, cave monk ladder, zombie axe, Dramen tree and Tree Spirit, branch, staff, out by the Magic door and south through the Wilderness, wear the staff, shed door.',
     requires: {

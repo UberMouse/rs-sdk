@@ -31,6 +31,7 @@ const store = (name: string, npc: string, at: { x: number; z: number }) =>
 
 export default definePlan({
     name: 'plague-kit',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description: 'Rope, 4 Buckets, Bucket of milk, Chocolate dust and Snape grass into the pack for Plague City',
     until: plagueKitHeld,
     progress: v =>

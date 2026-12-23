@@ -3,12 +3,12 @@
 // %action_delay to map_clock + 2 when it has run out (skill_fletching/scripts/cut_logs.rs2) and queue the cut for
 // when it runs out again; a gathering click on the tick the clock equals map_clock rolls. A closeModal before then
 // drops the queued cut (CloseModalHandler -> closeModal -> weakQueue.clear), also when the click that follows is
-// refused (a felled tree, a moving spot). The sends go out one after another, the menu unseen: the server handles
-// them in order, 3 or 4 of them under its 5 packets a tick. Sends that reach the server bunched up or late (a
-// loaded machine) can still let a cut land, so carry spare logs. `beat` sends and waits for nothing; `timedBeat`
+// refused (a felled tree, a moving spot). The sends go out together, the menu unseen: the server handles them in
+// order, 3 or 4 of them under its 5 packets a tick. A beat that reaches the server late or split over two ticks (a
+// loaded machine, a slow link) can still let a cut land, so carry spare logs. `beat` waits for no tick; `timedBeat`
 // waits out the beat and gives the beats up after a run of dry ones.
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
-import { log, type Op, send, wait } from '../core/op';
+import { log, type Op, sendAll, wait } from '../core/op';
 import { findSkill } from '../lib/util';
 import type { ActionContext } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -112,33 +112,30 @@ export function beatIsDry(memory: { beats: BeatProgress | null }, xp: number, ti
 const BEAT_GAP_TICKS = 10;
 
 /**
- * Sets the skill clock, drops the cut, then sends `click` when it returns an action: it is asked after the
- * knife's sends, so it sees what arrived meanwhile (a tree's stump can trail the tick it fell on). Returns why
- * the client refused a send, or null when it took them all.
+ * Sets the skill clock, drops the cut, then sends `click` when it returns an action, all in one `sendAll` so the
+ * packets leave together: sent one by one each waited for the client's result, which spread a beat over 66 to 89 ms
+ * of the server's tick and left the last of them late on a slow link. `click` is therefore asked before the knife goes
+ * out. A refused send holds none of the others back. Returns why the client refused one, or null when it took them all.
  */
 export function* beat(
     items: { knife: InventoryItem; log: InventoryItem },
     click: () => BotAction | null,
 ): Op<string | null> {
-    let refused: string | null = null;
-    const used = yield* send({
-        type: 'useItemOnItem',
-        sourceSlot: items.knife.slot,
-        targetSlot: items.log.slot,
-        reason: 'tick3: knife on log',
-    });
-    if (used.success) {
-        const made = yield* send({ type: 'clickComponent', componentId: SHAFTS_MAKE_ONE, reason: 'tick3: make 1' });
-        const closed = yield* send({ type: 'closeModal', reason: 'tick3: drop the cut' });
-        if (!made.success) refused = made.message;
-        if (!closed.success) refused = closed.message;
-    } else refused = used.message;
     const then = click();
-    if (then) {
-        const clicked = yield* send(then);
-        if (!clicked.success) refused = clicked.message;
-    }
-    return refused;
+    const [used, made, closed, clicked] = yield* sendAll([
+        {
+            type: 'useItemOnItem',
+            sourceSlot: items.knife.slot,
+            targetSlot: items.log.slot,
+            reason: 'tick3: knife on log',
+        },
+        { type: 'clickComponent', componentId: SHAFTS_MAKE_ONE, reason: 'tick3: make 1' },
+        { type: 'closeModal', reason: 'tick3: drop the cut' },
+        ...(then ? [then] : []),
+    ]);
+    // the click says most about a beat that did nothing; with no knife on the log the menu's sends say nothing
+    const told = [clicked, ...(used!.success ? [closed, made] : [used])];
+    return told.find(r => r && !r.success)?.message ?? null;
 }
 
 /**

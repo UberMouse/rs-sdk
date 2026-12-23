@@ -122,7 +122,6 @@ const puzzleLoc = (
 
 export default questSteps(ID, {
     name: 'elemental-workshop',
-    spells: true,
     description:
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the

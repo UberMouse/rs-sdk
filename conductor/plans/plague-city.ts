@@ -90,6 +90,7 @@ const BRAVEK = who('Bravek', [2536, 3314, 2]);
 
 export default questSteps(ID, {
     name: 'plague-city',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Plague City: Edmond, dwellberries, Alrena (gas mask), buckets and spade on the mud patch, rope on the grill, the pipe to West Ardougne, Jethick, Rehnisons, the Clerk, Bravek (hangover cure), the plague house, Elena, Edmond.',
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.

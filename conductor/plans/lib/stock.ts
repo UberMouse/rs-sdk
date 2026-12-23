@@ -1,6 +1,7 @@
 // A plan that buys what the bank is short of from default shop stock and banks it: each item from its own shop, the
 // coins from the bank. A count already banked is never bought again.
 import { definePlan, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
@@ -21,6 +22,9 @@ export interface Want {
     via?: { x: number; z: number };
 }
 
+/** The teleport runes, bought or not, stay with the bot, whose next walk may cast them: in the pack they are where they belong. */
+const KEEP = ['Coins', ...TELEPORT_KIT];
+
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 
 export function stockPlan(
@@ -38,7 +42,7 @@ export function stockPlan(
         v.runs(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
     const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w));
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
-    const holding = (v: PlanView) => wants.some(w => v.inv(w.item) > 0);
+    const holding = (v: PlanView) => wants.some(w => !KEEP.includes(w.item) && v.inv(w.item) > 0);
     const met: Predicate = v => known(v) && settled(v) && !holding(v);
     const stash = (v: PlanView) => holding(v) && (settled(v) || v.free === 0);
     const needCoins = (v: PlanView) => v.coins < budget(v) && (v.bank('Coins') ?? 0) > 0;
@@ -59,11 +63,11 @@ export function stockPlan(
             bankAt(
                 'open',
                 area,
-                { keep: ['Coins'] },
-                v => !known(v) || (v.runs('open') === 0 && v.state.inventory.some(i => i.name !== 'Coins')),
+                { keep: KEEP },
+                v => !known(v) || (v.runs('open') === 0 && v.state.inventory.some(i => !KEEP.includes(i.name))),
             ),
-            bankAt('stash', area, { keep: ['Coins'] }, stash),
-            bankAt('coins', area, { keep: ['Coins'], take: [upTo('Coins', 1_000_000)] }, v => {
+            bankAt('stash', area, { keep: KEEP }, stash),
+            bankAt('coins', area, { keep: KEEP, take: [upTo('Coins', 1_000_000)] }, v => {
                 return known(v) && !allOwned(v) && needCoins(v);
             }),
             ...wants.flatMap(w => {

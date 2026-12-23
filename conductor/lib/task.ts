@@ -11,6 +11,7 @@
 // the SDK: it reads the state and acts through ops, which the engine's driver carries out.
 import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
+import type { BankNote } from '../actions/context';
 import type { HeldQueue } from '../actions/held-queue';
 import type { Pathfinder } from '../actions/paths';
 import type { WalkWorld } from './walk-graph';
@@ -74,8 +75,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
      * open.
      */
     bank?(item: string): number;
-    /** Records the bank's contents as an op worked them out (ActionContext.noteBank). */
-    noteBank?(counts: ReadonlyMap<string, number>): void;
+    /** What an op says of the moves it makes in the bank (ActionContext.noteBank). */
+    noteBank?(note: BankNote): void;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
     readonly carry?: HeldQueue;
     /**

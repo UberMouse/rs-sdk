@@ -111,9 +111,8 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
    if it answers the same for an empty bank and for one holding a huge count of everything. One that does not is never
    guessed: the route opens the bank before it runs, skips or ends anything on it (after a leg or prep run too), and
    when that cannot be done stops `failed`, naming why the bank was not read and the predicate. `--from` does not
-   override this. A leg with `bankOnDemand` (a predicate that reads no bank, holding while the leg is mid-way and the
-   bot fit for it) is the exception: while it holds no bank is opened for that leg unless an answer hangs on it, and
-   earlier legs that only the unread bank leaves open are passed over, so a restart goes on where the bot stands.
+   override this. A restart, after a kill too, seldom needs the open: the bank of the last process is kept on disk and
+   holds until somebody can have been at a bank since (`lib/bank-record.ts`).
 3. **Resume rule (idempotent restart):** the next leg is the first whose `until` is unmet on the current state.
    Legs before it are reported `skipped: until met`. `--from` forces a start leg (conductor override).
 4. For each pending leg: check route `requires` (unmet -> stop `requires-unmet`, bot untouched), run `prep`, run

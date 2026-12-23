@@ -16,7 +16,11 @@ import { emitPhaseEnd, type FinishedRun, runPhase } from './phase-run';
 import { ownPrayersOn } from './own-prayers';
 import { type PlanEnd, type PlanRun, stateOrNull } from './run';
 
-/** Escapes made for one phase before its next refusal fails the plan; a run of the phase that starts clears the count. */
+/**
+ * Escapes made for one phase before its next refusal fails the plan; a run of the phase that starts clears the count.
+ * One the client went quiet in (no state for the driver's stall) is not counted: what refused the phase was the last
+ * state from before the silence.
+ */
 export const MAX_ESCAPES = 3;
 /** The name its runs have in the plan's log; no summary, as the kit fetch has none. */
 export const ESCAPE_PHASE = 'escape-attack';
@@ -61,6 +65,7 @@ export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedR
     run.emit({ type: 'under-attack', phase: name, attempt: escapes + 1 });
 
     const r = await disengage(run);
+    if (r.code === 'tick-stall') run.escapes.set(name, escapes);
     const over = escapeEnd(name, r);
     if (over) return over;
     // Nothing left that another try would mend. Still attacked is tried again, up to the bound.

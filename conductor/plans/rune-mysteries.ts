@@ -28,7 +28,6 @@ const nearAubury = (v: PlanView) => v.within({ x: 3252, z: 3402, radius: 10 });
 
 export default questSteps('runemysteries', {
     name: 'rune-mysteries',
-    spells: true,
     description:
         'Rune Mysteries: Duke Horacio -> Sedridor -> Aubury (package, then notes) -> Sedridor, buying the Waterfall runes there; resumes from the inventory.',
     // The quest tab and the item handed on: talisman, package, notes.

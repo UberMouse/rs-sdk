@@ -166,8 +166,8 @@ export interface WalkOptions {
      * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
      * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
      * decide, and it spends the runes (law runes above all, which a plan may carry for something else, such as a
-     * teleport out of a quest area). Default false: opt in with `true` only when no rune is carried for another purpose. A plan's `spells`
-     * (lib/plan.ts PlanDef) turns casting on for all its walks, whatever this says.
+     * teleport out of a quest area). Default false: opt in with `true` for a cast the plan counts on, which keeps no runes
+     * back for later legs. A route's `spells` (lib/route.ts RouteDef) lets every walk cast besides, whatever this says.
      */
     spells?: boolean;
 }

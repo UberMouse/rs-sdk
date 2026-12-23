@@ -129,7 +129,6 @@ const sweepDue = (v: PlanView) => {
 
 export default definePlan({
     name: 'fm-wc-99',
-    spells: true,
     description:
         'Firemaking 1-99 on willows, at Seers with an Adamant axe, else Draynor; Woodcutting ends near 95, the yews finish it.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },

@@ -62,6 +62,11 @@ Smelting levels checked against `server/content/scripts/skill_smithing/configs/s
 | Superheat Item on banked iron ore (Magic 66+): 25 ore per trip, Varrock West bank to Varrock West anvil (plan `superheat-banked-west`); 811 ore took Smithing 87 -> 99 with Magic 66 -> 99 | Varrock West bank / anvil (3188, 3421) | 87 | see [magic](magic.md) (Superheat Item); no furnace, no failure roll | 1,301,714 per game hour (stats.ts, 0.45 h; a later run to 99/99 took 3,636 ticks) | 2026-12-21 conductor5 local |
 | Port Khazard iron with no bank: 25 ore superheated between the rocks and on the run, 5 Iron platebodies at the Yanille anvil (2613, 3080), alched on the run back (plan `khazard-platebodies`) | rocks (2631, 3142) / anvil (2613, 3081) | 87 | see [magic](magic.md) (Superheat Item); 261-268 ticks a loop of 25 ore; Smithing 87 -> 99 with Magic 90 -> 99 and Mining 54 up took 6,228 ticks, ore mined and coins (336 a platebody) included | 23,438 a loop | 2026-12-23 conductor4w5 local |
 
+The coins that loop leaves at the rocks (plan `khazard-platebodies`) are all it has earned so far, up to 36,960 in one pile:
+
+- The pile was taken 92 to 98 ticks after its first drop (22 piles, median 94), which leaves 2 to 8 ticks before every player sees it at 100. Coins dropped on it later do not restart the 100. A slower loop leaves it open to others. [v 2026-12-22 c6fresh1 local]
+- A client restart while the pile lies loses it: the new client cannot tell whose it is, so the plan leaves it ([Iron Man accounts](../../learnings/ironman.md)). From the code, not played.
+
 XP per action on this server (25x): iron smelt 312 xp per bar made (~190 per ore after failures); bronze scimitar 312 xp per bar (625 per scimitar, 2 bars); iron kiteshield 625 xp per bar (1,875 each, 3 bars). Bronze run: 4 scimitars = 2,500 xp. [v 2026-10-11 conductor2 local]
 
 ## Special Items

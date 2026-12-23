@@ -52,6 +52,26 @@ async function walk(first: BotWorldState, react: ReturnType<typeof game>, opts?:
     return { result: run.value as WalkResult, casts, logs, leftOut, ticks: driver.state().tick - first.tick, driver };
 }
 
+/** The casts of a walk that does not opt in itself (or does: `own`), the pack holding `laws` Law runes. */
+async function leaveCasts(
+    laws: number,
+    keep: Record<string, number>,
+    { banked, own, fight = false }: { banked?: number; own?: true; fight?: boolean } = {},
+) {
+    const first = equipped.inv('Law rune', laws);
+    const start = fight ? first.player({ inCombat: true, lastDamageTick: first.build().tick }) : first;
+    const driver = new TimelineDriver([start.build()], { react: game() });
+    const ctx = {
+        state: () => driver.state(),
+        pathfinder: straightPaths(),
+        walkSpells: { keep },
+        ...(banked !== undefined && { bank: (name: string) => (name === 'Law rune' ? banked : 0) }),
+    };
+    const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, own && { spells: own }), { driver });
+    expect(run.kind === 'returned' && (run.value as WalkResult).ok).toBe(true);
+    return driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent').length;
+}
+
 describe('walkTo by spell teleport', () => {
     test('with the runes and the level it casts, then walks on from the landing', async () => {
         const w = await walk(equipped.build(), game());
@@ -102,7 +122,7 @@ describe('walkTo by spell teleport', () => {
 
     test("a plan's spells (ctx.walkSpells) casts for a walk that does not opt in", async () => {
         const driver = new TimelineDriver([equipped.build()], { react: game() });
-        const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkSpells: true };
+        const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkSpells: { keep: {} } };
         await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: false }), { driver });
         const casts = driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent');
         expect(casts).toHaveLength(1);
@@ -115,7 +135,18 @@ describe('walkTo by spell teleport', () => {
     });
 
     // teleport.rs2 deletes (or, for the barrel, refuses on) these: a cast would lose them.
-    test.each(['Plague sample', 'Karamjan rum', 'Monkey', 'Ana in a barrel'])('holding %s it walks', async item => {
+    test.each([
+        'Plague sample',
+        'Karamjan rum',
+        'Monkey',
+        'Ana in a barrel',
+        'Glowing fungus',
+        'Frozen key',
+        "Seers' key",
+        '3/5ths full bucket',
+        'Empty jug',
+        'Red disk',
+    ])('holding %s it walks', async item => {
         const w = await walk(equipped.inv(item, 1, { id: 60_000 }).build(), game());
         expect(w.casts).toEqual([]);
         expect(w.result.ok).toBe(true);
@@ -148,5 +179,25 @@ describe('walkTo by spell teleport', () => {
     test('in the Wilderness above level 20 it is not planned', async () => {
         const w = await walk(equipped.player({ at: { x: 3200, z: 3700 } }).build(), game());
         expect(w.casts).toEqual([]);
+    });
+
+    describe("on the route's leave (ctx.walkSpells)", () => {
+        test('it casts while what a later leg needs stays, and not one rune further', async () => {
+            expect(await leaveCasts(6, { 'Law rune': 5 })).toBe(1);
+            expect(await leaveCasts(5, { 'Law rune': 5 })).toBe(0);
+        });
+        test('banked runes count to what must stay; with no bank record only the pack does', async () => {
+            expect(await leaveCasts(1, { 'Law rune': 5 }, { banked: 5 })).toBe(1);
+            expect(await leaveCasts(1, { 'Law rune': 5 }, { banked: 4 })).toBe(0);
+            expect(await leaveCasts(1, { 'Law rune': 5 })).toBe(0);
+        });
+        test("a walk's own cast takes the kept runes, and without runes walks", async () => {
+            expect(await leaveCasts(1, { 'Law rune': 5 }, { own: true })).toBe(1);
+            expect(await leaveCasts(0, {}, { own: true })).toBe(0);
+        });
+        test("a bot in a fight starts no cast on it; the walk's own still does", async () => {
+            expect(await leaveCasts(1, {}, { fight: true })).toBe(0);
+            expect(await leaveCasts(1, {}, { fight: true, own: true })).toBe(1);
+        });
     });
 });

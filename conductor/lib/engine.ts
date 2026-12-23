@@ -6,7 +6,7 @@
 // All I/O goes through the injected driver and sinks, so tests run a task on a TimelineDriver.
 import type { BotWorldState } from '../../sdk/types';
 import { type Driver, type Guard, guardsUnder, interpret, type Interpretation, TickStall } from '../core/interpret';
-import type { ActionContext } from '../actions/context';
+import type { ActionContext, WalkSpells } from '../actions/context';
 import { HeldQueue, type HeldRecipe } from '../actions/held-queue';
 import type { Pathfinder } from '../actions/paths';
 import type { WalkWorld } from './walk-graph';
@@ -191,8 +191,8 @@ export interface ExecuteOptions {
     bank?: Readonly<Record<string, number>>;
     /** Item actions the run does while it walks (TaskContext.carry); recorded with the run's inputs, as `bank` is. */
     carry?: readonly HeldRecipe[];
-    /** The plan's `spells` (ActionContext.walkSpells); recorded with the run's inputs, as `bank` is. */
-    walkSpells?: boolean;
+    /** ActionContext.walkSpells; recorded with the run's inputs, as `bank` is. */
+    walkSpells?: WalkSpells;
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -448,9 +448,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         },
         ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
-        ...(opts.walkSpells && { walkSpells: true }),
+        ...(opts.walkSpells && { walkSpells: opts.walkSpells }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
-        noteBank: counts => driver.noteBank?.(counts),
+        noteBank: note => driver.noteBank?.(note),
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
         inventoryFull: () => driver.state().inventory.length >= INVENTORY_SLOTS,
@@ -474,7 +474,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         scan: radius => driver.scan(radius),
         log: ctx.log,
         screenshot: takeScreenshot,
-        noteBank: counts => driver.noteBank?.(counts),
+        noteBank: note => driver.noteBank?.(note),
         now: () => driver.now(),
     };
 
