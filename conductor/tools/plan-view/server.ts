@@ -18,6 +18,7 @@ import {
 } from './model';
 import { errMessage } from '../../lib/util';
 import { Observers } from './observer';
+import { SplitsLogs } from './splits-logs';
 import { BOT_NAME, isTestBot, RUN_ID, RunsStore, type SessionOwner, Tail } from './store';
 import {
     botWorld,
@@ -127,6 +128,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
     const observers = opts.observe === false ? null : new Observers(bot => store.botRoot(bot));
     const rsWorld = opts.rsWorld ?? new RsWorldProxy();
     const feeds = opts.feeds ?? new FeedProbe();
+    const splitsLogs = new SplitsLogs();
     let page: Promise<Map<string, Blob>> | null = null;
 
     const bots = (): BotInfo[] => {
@@ -390,6 +392,12 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
             '/api/live': loopback(req => {
                 const bot = botParam(new URL(req.url));
                 return bot ? live(req, bot) : bad('need bot');
+            }),
+            '/api/splits': loopback(async req => {
+                const bot = botParam(new URL(req.url));
+                if (!bot) return bad('need bot');
+                const dir = store.routeDir(bot);
+                return json(dir && (await splitsLogs.read(bot, dir)));
             }),
             '/api/world': loopback(req => {
                 const bot = botParam(new URL(req.url));

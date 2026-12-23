@@ -31,6 +31,7 @@ control, so it is safe beside a running plan or task-runner. It binds to 127.0.0
   "3D view" turns it off (remembered per browser); "Open in a new tab" opens it full size.
   The bot panel sits to its right, as tall as the view (drag the handle under it to resize both);
   with the view off it runs down beside the plan.
+- **Path to max.** The route's legs against the best run, as a speedrunner's split timer (below).
 - **Run header.** State (running, ended with its status, or "no result" for a run whose process
   is gone without one), duration, the run's stops (`run until`), the plan's own `until` as its
   source writes it with what it read at the latest choice, `requires`, session, and on the end,
@@ -54,6 +55,48 @@ control, so it is safe beside a running plan or task-runner. It binds to 127.0.0
   an observe-mode connection. It is the bot now, not at the time of a past run.
 - **Plan source** (plans). The copy of the plan file that ran; clicking a phase name highlights
   its line.
+
+## Path to max
+
+The panel on the left of the World shows, for a bot that has played a leg of the Iron Man route, how far it is and how it
+does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the unit; the hours beside them are at 400 ms.
+
+- On top, **how far behind or ahead** the run is: its forecast against the best run's end.
+- One line per leg, folded by route part (click a part to open it; the one being played is open). A done leg shows its ticks
+  and the difference to the same leg of the best run, wherever either run played it. A leg to come shows the best run's
+  ticks. The leg being played stays in view, ticks on by itself, and shows red once it is over the best run's.
+- **Gold** (★): fewer ticks than that leg took in any reference run. A reference run is itself shown against the others.
+- Below, the ticks so far, the **forecast** (ticks so far + the best run's ticks for what is left), the room it leaves
+  under 342,000, and the skills at 99.
+- `…` marks a leg put off, or left in a dead end the route goes on after. What it has not used of the best run's ticks stays
+  in the forecast. A leg the best run never played shows once it is played, all of it as extra. A leg the route passed by as
+  met counts as saved; behind a leg left open it stays in the forecast, as it may only be waiting for that one.
+
+**How ticks are counted** (`countRun`). The plan logs' `tick` is the client's own count: it starts at 0 with each login and
+goes on between plans, so nothing is missed that the `LEG` lines miss (killed plans, gaps, waits logged in). Every tick up to
+a leg's start is the leg's before it.
+
+- With saves (our own servers) each `before-<leg>` save's playtime sets the count right: exact at every leg's start, within
+  4 ticks in between.
+- Without (a remote server) the end of each login is taken from `supervise.log`, at the tick length the session has shown.
+  Logged out nothing counts. A login can hide up to 6 ticks (measured against c6fresh1's saves), so the panel marks the
+  count `≈` and says how far too low it can be. The public run's 28,264 ticks after 18 logins were 2 off its logged-in wall
+  time.
+- On a fast clock the wall clock says nothing: the figures move only as the logs do (every 30 game seconds).
+- A run is taken as stopped when its processes are gone, or its logs have been silent for 5 minutes.
+
+**The reference runs** are `reference-runs.json`, written by a script from a finished run's directory. Add one with:
+
+```bash
+bun conductor/tools/split-reference.ts <runs directory> --name <run>   # --dry only prints
+```
+
+`c6fresh1`'s legs include what it stood logged in between its parts. The preps of a leg are the leg's: `slayer-99`'s
+bank-pack after `slayer-air-runes` is in `slayer-99`.
+
+`splits.ts` holds the folds, which the page runs too, `splits-logs.ts` reads the files, `splits-panel.ts` and `splits.css`
+draw. `route-legs.ts` lists the legs in a process of its own (importing the route takes 450 MB), from the checkout the run
+plays in, again when its routes change.
 
 ## Where the data comes from
 
@@ -140,11 +183,12 @@ bun conductor/tools/plan-view.ts --root <checkout>   # then http://127.0.0.1:779
 - `world.ts`: the rs-world proxy and its cache, and the world feed probe.
 - `server.ts`: `Bun.serve`: the page (built once, served cross-origin isolated), `GET /api/bots`,
   `/api/sessions?bot=`, `/api/run?bot=&runId=`, `/api/phase?bot=&runId=`, `/api/world?bot=`,
-  `/rs-world/*`, and `/api/live?bot=`, a Server-Sent Events stream: `runs` when the list changes,
-  `run` (a snapshot) when the followed run changes, `run-events` as its log grows, `run-state`
-  when its process is found gone, `phase` and `phase-events` for its open phase run (a task run's
-  own log), and `bot` snapshots.
+  `/api/splits?bot=` (Path to max, asked for every 2 seconds), `/rs-world/*`, and `/api/live?bot=`,
+  a Server-Sent Events stream: `runs` when the list changes, `run` (a snapshot) when the followed
+  run changes, `run-events` as its log grows, `run-state` when its process is found gone, `phase`
+  and `phase-events` for its open phase run (a task run's own log), and `bot` snapshots.
 - `app.ts`, `page.html`, `style.css`: the page, plain DOM, light and dark.
+- `splits*.ts`, `splits.css`, `route-legs.ts`: Path to max (above).
 
 Tests: `conductor/test/tools/plan-view/` (folds over a real plan log in
 `conductor/test/fixtures/plan-view/`, task runs and how they are told from phases, liveness, the

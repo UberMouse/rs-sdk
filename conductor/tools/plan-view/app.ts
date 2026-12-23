@@ -26,6 +26,7 @@ import statIcons2 from '../../../server/content/sprites/staticons2.png';
 import sideIcons from '../../../server/content/sprites/sideicons.png';
 import wornIcons from '../../../server/content/sprites/wornicons.png';
 import type { BotInfo, LiveEvents, RunReply, SessionsReply } from './server';
+import { initSplits, showSplits } from './splits-panel';
 import type { WorldInfo } from './world';
 
 // ---- state ----
@@ -166,6 +167,7 @@ function writeHash() {
 }
 
 function connect(name: string) {
+    showSplits(name);
     es?.close();
     connected = false;
     live = null;
@@ -1592,6 +1594,7 @@ const botOption = (b: BotInfo) =>
 
 async function init() {
     initTip();
+    initSplits();
     loadSprites();
     $('follow').addEventListener('click', () => setFollow(!follow));
     worldOpen = readWorldOpen();

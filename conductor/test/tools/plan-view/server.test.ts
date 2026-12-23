@@ -303,6 +303,9 @@ describe('server', () => {
         expect(w.message).toContain('WORLD_FEED=true');
         await get('/api/world?bot=nobody', 404);
         await get('/api/world', 400);
+        // it has played no leg of the route
+        expect(await get<unknown>('/api/splits?bot=conductor2')).toBeNull();
+        await get('/api/splits', 400);
         const rw = await fetch(new URL('/rs-world/', srv.url));
         expect(await rw.text()).toBe('<html>rs-world</html>');
         expect(rw.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
