@@ -437,14 +437,22 @@ function* retaliate(run: GuardRun, on: boolean, why: string): Op<void> {
 /** The click closes whatever is open. */
 const nothingOpen = (s: BotWorldState) => !s.dialog.isOpen && !s.interface.isOpen && !s.modalOpen;
 
-/** The calls (of RETALIATE_WAIT_TICKS each) that may fail before a run that would enter the Wilderness ends instead. */
+/** What `nothingOpen` found, for a reason. */
+const whatIsOpen = (s: BotWorldState) =>
+    s.dialog.isOpen
+        ? `an open dialog (${s.dialog.options.map(o => o.text).join(' | ') || (s.dialog.text ?? '')})`
+        : `an open interface (${s.interface.interfaceId})`;
+
+/** The tries, a click or a look at what is open over it, before a run that would enter the Wilderness ends instead. */
 export const RETALIATE_OFF_CALLS = 5;
 
 /**
  * Keeps auto-retaliate off wherever the Wilderness is within a run's reach: a bot that hits a player back earns PvP XP,
  * which ends an Iron Man account's status past a limit for life (learnings/ironman.md). The server does the hitting, with
  * or without a client, so it must be off before anything can go wrong there: a run that may enter turns it off before its
- * first action, wherever it starts (a door may put it there at once), and does not go on until it is.
+ * first action, wherever it starts (a door may put it there at once), and does not go on until it is. Not even with
+ * something open that keeps the click away: a level-up box is closed first, and anything else the guards above leave
+ * open (a dialog the task answers itself, a trade) is somebody's, so the run ends.
  */
 export const playerFightGuard: TaskGuard<{ failed: number }, GuardName> = {
     name: 'player-fight',
@@ -454,14 +462,20 @@ export const playerFightGuard: TaskGuard<{ failed: number }, GuardName> = {
         s.autoRetaliateEnabled === true &&
         (s.player?.hp ?? 0) > 0 &&
         // in there already: leaving goes before the setting
-        (standsInWilderness(s) ? mayClick(s, run) : !!run.entersWilderness && nothingOpen(s)),
+        (standsInWilderness(s) ? mayClick(s, run) : !!run.entersWilderness),
     *run(_s, run, episode) {
-        yield* retaliate(run, false, 'the Wilderness');
+        const before = run.state();
+        const blocked = !standsInWilderness(before) && !nothingOpen(before);
+        if (!blocked) yield* retaliate(run, false, 'the Wilderness');
+        else if (isLevelUp(before)) yield* dismiss(run, { modals: false, page: isLevelUp });
         const s = run.state();
+        if (blocked && nothingOpen(s)) return;
         if (s.autoRetaliateEnabled !== true || standsInWilderness(s)) return;
         if (++episode.failed >= RETALIATE_OFF_CALLS)
-            return { fail: 'auto-retaliate does not turn off: not entering the Wilderness with it on' };
-        // a refused send waited for nothing
+            return {
+                fail: `auto-retaliate does not turn off${blocked ? ` under ${whatIsOpen(s)}` : ''}: not entering the Wilderness with it on`,
+            };
+        // a refused send, or a look, waited for nothing
         yield* ticks(1);
     },
 };
