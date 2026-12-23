@@ -16,7 +16,10 @@ second reader alongside a deeper review.
 
 Start one Inbox thread per job. For reading, use the project. For review or
 build, use a dedicated worktree beside the main checkout on its own branch
-from the reviewed base. Hidden folders such as .claude/worktrees are refused.
+from the reviewed base: `git worktree add -b <branch> ../rs-sdk-codex-<job> <base>`,
+then `bun install` there. Hidden folders such as .claude/worktrees are refused.
+These commands need a chat that the person made an Inbox coordinator. In any
+other chat, ask the person.
 Choose one start command. Set `worktree` to the absolute path if needed,
 then set `thread` to the returned thread ID.
 
@@ -41,9 +44,8 @@ off-limits files and actions, decision owner and stopping point to each brief.
 
 **Independent review**
 
-One reader reviews the named commits alone and does not start the five-lens
-task review. That procedure is for task code you write yourself, before you
-commit it.
+One reader reviews the named commits alone. This does not replace the
+five-lens task review, which task code still gets before its author commits it.
 
 > Read only. Review `<base>..<head>` by hash. Expected behaviour ….
 > In run …, the bot had already … before reaching leg …. Logs and tests ….
@@ -55,11 +57,12 @@ commit it.
 
 > On branch … from commit … implement … within paths …. Preserve ….
 > Prove it with …. Commit by topic and report hashes, checks and gaps.
-> Stop before merge.
+> Subagents for the task review: yes / no. Smoke test: worker … and save … /
+> none. Report what was left out. Stop before merge.
 
 ## Codex as contributor
 
-Read the thread and reply with `send_message` using the brief's `reply_to`.
+Read the thread and reply there with the Inbox `send_message`.
 Keep the checklist current. Send blockers promptly. Otherwise aim for one
 answer under a page, strongest finding first. Cite source lines at the named
 revision, separate measurements from estimates, state assumptions and explain
@@ -70,7 +73,10 @@ Before you state what the game does, open the server's script or engine code
 an assumption.
 
 For a build, complete required pre-commit checks, including task review for
-task code. Commit each topic on your own branch before independent review.
+task code. Run its five readers as subagents and fix what they confirm
+yourself. If the brief allows no subagents or no smoke test, commit on your
+branch and say what is unreviewed or untested. Commit each topic before the
+independent review.
 Name the same paths in `git add -- <paths>` and `git commit -- <paths>`.
 Write the subject the way the log does, for example `fix(plan-view): …`.
 After a blank line, add `Co-Authored-By: Codex <noreply@openai.com>`.
@@ -91,9 +97,9 @@ plannotator inbox coordinator close "$thread"
 
 ## Permissions and memory
 
-Memory is shared. Within the brief, run one or two small test files at a time
+The machine's RAM is shared. Within the brief, run one or two small test files at a time
 on your own. Put larger checks through the shared queue named in the brief.
-Follow the [build-slot rules](../AGENTS.md) for heavy commands. `kx-build-slot`
+Follow the [build-slot rules](../CLAUDE.md) for heavy commands. `kx-build-slot`
 and `git commit` write outside the sandbox and need escalation. If the brief
 forbids a check, report the gap.
 
@@ -118,7 +124,7 @@ Read the relevant SKILL.md and the files it names. If discovery fails, open
 | Shared procedure | Codex action |
 | --- | --- |
 | Agent or Task | When delegation is authorised, use `spawn_agent` with the role path, scope and evidence. Require the agent to read the original role before acting. |
-| SendMessage | Use `send_message` for a running subagent and `followup_task` for an idle one. Use Inbox for the coordinator. |
+| SendMessage | Use the collaboration `send_message` for a running subagent and `followup_task` for an idle one. The Inbox `send_message` is for the coordinator. |
 | Wait for results | Use `wait_agent` for agents and `write_stdin` for a running shell session. Check the actual result. |
 
 Use [.claude/agents](../.claude/agents) for role instructions and respect
@@ -148,8 +154,8 @@ node_modules/.bin/oxfmt --check "${files[@]}" && node_modules/.bin/oxlint --deny
 ```
 
 Draft plans under conductor/runs are ignored by the standard configs. For
-those files reuse the [post-edit hook](../.claude/hooks/oxc-post-edit.sh)
-with `jq -n --arg cwd "$PWD" --arg path "$PWD/$file" '{cwd:$cwd,tool_input:{file_path:$path}}' | bash .claude/hooks/oxc-post-edit.sh`.
+those files set `file=conductor/runs/<bot>/plans/<name>.ts` and reuse the
+[post-edit hook](../.claude/hooks/oxc-post-edit.sh) with `jq -n --arg cwd "$PWD" --arg path "$PWD/$file" '{cwd:$cwd,tool_input:{file_path:$path}}' | bash .claude/hooks/oxc-post-edit.sh`.
 It formats in place. Git pre-commit checks the working copies of staged paths.
 
 ## Returning to a run
@@ -159,8 +165,9 @@ checkout's `.durable-state/state.json` belongs to the Claude coordinator.
 Do not run the Claude reclaim command or use a bot takeover flag.
 
 After compaction or resume, check the worktree and confirm the recorded
-`sessionId` matches your own session before continuing. If ownership is
-unclear, stop that part and notify the coordinator. For your own run, read
+`sessionId` matches your own session (your run records its Codex thread id)
+before continuing. If ownership is unclear, or you cannot read your id, stop
+that part and notify the coordinator. For your own run, read
 [durable-state](../.claude/skills/durable-state/SKILL.md), the owner skill's
 Resuming section and its phase files, then the full state. Check standing
 instructions, open gates and every in-flight agent or process before acting.
