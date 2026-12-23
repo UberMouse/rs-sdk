@@ -148,7 +148,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     },
     'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
     'buy-dragon-dagger': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
-    'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
+    // and Death Plateau's ten Bread
+    'silver-bar': { flow: { Coins: -300 }, run: 'model: the shop prices' },
     'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
     // 13,000 the hammer, the rest 64 sets, from Crafting 82
     // 150 Iron at most, 3 to 8 coins each

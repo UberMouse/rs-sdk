@@ -85,9 +85,13 @@ Planned and not in the route yet (modelled):
 | On `next`: Zanaris once, with Lost City after the yews, and Hickton's bow and Iron arrows for the chickens (measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save; ranged-bow 82 for 454, silver-bar 66 for 109, buy-dragon-dagger 104 for 342, ranged-prep 834 for 1,019, ghast-arrows met for 150) | -988 |
 | On `next`: elemental-workshop with its 10 coal at the mean, 440 ticks for the 386 c6fresh1 took (Bronze pickaxe, Mining 38: 427 ± 122 by the server's roll, and the walks) | +54 |
 | On `next`: eadgars-ruse with the spare Tinderbox, not yet played, not in the total | about -500 |
+| On `next`: Merlin's Bread bought in opening-coins and Death Plateau's ten in silver-bar, and Camelot Teleport for get-shears and for guild-runes' way to Yanille, not in the total (measured leg by leg from c6fresh1's saves, conductor4w9 and c5quest2 live on a fast server, 2026-12-23: get-shears 136 ticks for 354, the way to Yanille 222 for 477, death-plateau 1,239 for 1,654, Merlin's bread and start 98 for 169, less 40 at the baker) | about -920 |
 | **Total with these** | **242,841** |
 
 Against 342,000: 244,658 leaves 97,342 (28%) for failures and idle, 242,841 leaves 99,159 (29%). At conductor5's 11% overhead they are 271,600 and 269,600.
+
+Measured and not taken:
+- Fire altar trips by Ring of dueling for the body trips (prototype on branch `fire-trip`): 138 ticks a trip (8 trips in 1,105 ticks by play time, conductor4w9), 24 essence, 4,200 XP, 2 Law and 2 Water runes, against the body trip's 177.5 ticks and 4,500 XP. That saves about 229 ticks a ring of 8. A Fire talisman (2 in 128 from dark wizards and skeletons, 64 kills) costs about 1,000 to 1,700 ticks (estimate), the saving of 5 to 8 rings, and each ring takes an Emerald, a Gold bar and a Cosmic rune. Reopen only if a Fire talisman drops during Slayer.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

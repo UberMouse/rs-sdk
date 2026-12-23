@@ -306,7 +306,7 @@ const SPELL_MAX_WILDERNESS = 20;
 /** The quests a spell asks of the account beyond its level (teleport.rs2), by their ids in lib/quests.ts. */
 // Ardougne and Watchtower also need the read-scroll stage in teleport.rs2 (30 and 14), one past the quest tab's complete
 // (29 and 13): an account between them is planned a cast the game refuses, which spellHop gives up on at no runes lost.
-const SPELL_QUESTS: Partial<Record<TeleportName, string>> = {
+export const SPELL_QUESTS: Partial<Record<TeleportName, string>> = {
     ardougne: 'elena',
     watchtower: 'itwatchtower',
     trollheim: 'eadgar',

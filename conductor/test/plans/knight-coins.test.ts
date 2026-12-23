@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { KNIGHT_AREA } from '../../plans/lib/knights';
+import opening, { OPENING_COINS } from '../../plans/knight-coins-opening';
 import defaultPlan, { IRONMAN_COINS, knightCoins } from '../../plans/knight-coins';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
@@ -56,6 +57,35 @@ describe('knight-coins target', () => {
     });
     test('restock still runs when food is out and under target', () => {
         expect(names(plan, view({ bank: 10, coins: 100, food: 0 }))).toContain('restock');
+    });
+});
+
+const carrying = (o: { bank: number; coins: number; bread?: number; looks?: number; free?: number }) =>
+    ({
+        ...view({ ...o, food: 5 }),
+        coins: o.coins,
+        free: o.free ?? 1,
+        bank: (n: string) => ({ Coins: o.bank, Bread: o.bread ?? 0 })[n] ?? 0,
+        runs: (n: string) => (n === 'bread' ? (o.looks ?? 0) : 0),
+    }) as unknown as PlanView;
+const firstPick = (v: PlanView) => names(opening, v)[0];
+
+describe("knight-coins-opening: a loaf for Merlin's Crystal", () => {
+    test('it picks for the loaf on top, buys it, then banks the coins', () => {
+        const t = thieving(opening);
+        expect(t.until!(carrying({ bank: 0, coins: OPENING_COINS }))).toBe(false);
+        expect(t.until!(carrying({ bank: 0, coins: OPENING_COINS + 20 }))).toBe(true);
+        expect(firstPick(carrying({ bank: 0, coins: OPENING_COINS + 20 }))).toBe('bread');
+        expect(firstPick(carrying({ bank: 0, coins: OPENING_COINS + 8, looks: 1 }))).toBe('bank-coins');
+    });
+    test('a loaf owned, a full pack or an empty stall holds nothing up', () => {
+        expect(thieving(opening).until!(carrying({ bank: 0, coins: OPENING_COINS, bread: 1 }))).toBe(true);
+        expect(firstPick(carrying({ bank: 0, coins: OPENING_COINS + 20, bread: 1 }))).toBe('bank-coins');
+        expect(firstPick(carrying({ bank: 0, coins: OPENING_COINS + 20, free: 0 }))).toBe('bank-coins');
+        expect(firstPick(carrying({ bank: 0, coins: OPENING_COINS + 20, looks: 1 }))).toBe('bank-coins');
+    });
+    test('the part 5 plan buys none', () => {
+        expect(defaultPlan.phases.map(p => p.name)).not.toContain('bread');
     });
 });
 

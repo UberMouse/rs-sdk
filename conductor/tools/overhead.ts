@@ -9,8 +9,8 @@
 //
 // Work played twice (a save rolled back) counts each time. Runs are ordered by when their log was made: a fast stack's
 // names run on its own clock. A run with no recording is left out, and said. Read-only; never connects to a bot.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { parseRecording, type Recording, recordingFile } from '../core/drivers/recording';
 import { REPO_ROOT } from '../lib/env';
@@ -27,9 +27,8 @@ import {
     SHOP_OPEN,
     XP,
 } from '../lib/overhead';
-import { PLAN_LOG } from '../lib/run-logs';
-import { parseNdjson } from '../lib/run-watchdog';
 import { fail, parseCli, totalXp } from '../lib/util';
+import { type LogRow, phasesOf, pidOf, readLogs, type RunLog } from './lib/run-files';
 
 const usage =
     'usage: bun conductor/tools/overhead.ts <bot | log.ndjson> [--since <ISO>] [--until <ISO>] [--top <n>] [--legs] [--json] [--root <checkout>]';
@@ -60,45 +59,11 @@ const one = what.endsWith('.ndjson') ? resolve(what) : null;
 const dir = one ? dirname(one) : join(values.root ?? REPO_ROOT, 'conductor/runs', what);
 if (!existsSync(one ?? dir)) fail(`no ${one ?? dir}`, 2);
 
-type Event = Record<string, unknown>;
-interface Log {
-    id: string;
-    file: string;
-    isPlan: boolean;
-    /** When the file was made. */
-    made: number;
-    events: Event[];
-}
-const logs: Log[] = readdirSync(dir)
-    .filter(f => /^\d{4}-.*\.ndjson$/.test(f))
-    .map(f => ({
-        id: basename(f, '.ndjson'),
-        file: join(dir, f),
-        isPlan: PLAN_LOG.test(f),
-        made: statSync(join(dir, f)).birthtimeMs,
-    }))
-    .filter(l => l.made >= since && l.made <= until)
-    .map(l => ({ ...l, events: parseNdjson(readFileSync(l.file, 'utf8')) as unknown as Event[] }))
-    .sort((a, b) => a.made - b.made);
-
-const sourceOf = (l: Log): Event | undefined => l.events.find(e => e.type === 'source');
-const pidOf = (l: Log): number | null => {
-    const pid = sourceOf(l)?.pid;
-    return typeof pid === 'number' ? pid : null;
-};
-
-/** Phase run id -> the plan run it is of, and its process. */
-const phases = new Map<string, { plan: NonNullable<OverheadRun['plan']>; pid: number | null }>();
-for (const l of logs.filter(p => p.isPlan)) {
-    const route = sourceOf(l)?.route as { leg?: string } | undefined;
-    const leg = route?.leg ?? l.id.replace(/^.*?-plan-/, '');
-    for (const e of l.events)
-        if (e.type === 'phase-start' && typeof e.runId === 'string')
-            phases.set(e.runId, { plan: { id: l.id, phase: String(e.phase), leg }, pid: pidOf(l) });
-}
+const logs = readLogs(dir, since, until);
+const phases = phasesOf(logs);
 
 /** What the recording shows tick by tick, or null when there is none to read. */
-function ticksOf(l: Log): Pick<OverheadRun, 'from' | 'to' | 'shows'> | null {
+function ticksOf(l: RunLog): Pick<OverheadRun, 'from' | 'to' | 'shows'> | null {
     let records: Recording['records'];
     try {
         ({ records } = parseRecording(readFileSync(recordingFile(l.file))));
@@ -106,7 +71,7 @@ function ticksOf(l: Log): Pick<OverheadRun, 'from' | 'to' | 'shows'> | null {
         return null;
     }
     const seen: { tick: number; at: string; xp: number; sent: boolean; bits: number }[] = [];
-    const state: Event = {};
+    const state: LogRow = {};
     for (const r of records) {
         const last = seen.at(-1);
         if (r.k === 'c' && r.cmd.type === 'send' && last) last.sent = true;
@@ -144,7 +109,7 @@ function ticksOf(l: Log): Pick<OverheadRun, 'from' | 'to' | 'shows'> | null {
 const asked = one ? logs.find(l => l.file === one) : undefined;
 if (one && !asked) fail(`${one} is not a run's log`, 2);
 /** The runs asked about: all, or the asked plan's process (its own phases where the log names none), or the one run. */
-const wanted = (l: Log): boolean => {
+const wanted = (l: RunLog): boolean => {
     if (!asked || l.id === asked.id) return true;
     if (!asked.isPlan) return false;
     const phase = phases.get(l.id);

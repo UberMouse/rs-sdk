@@ -608,10 +608,14 @@ describe('stock plans', () => {
 });
 
 describe('death-plateau', () => {
-    test("takes Thieving 99's banked bread when all ten are there, else it goes to the baker", () => {
+    test('takes the banked bread when all ten are there, else it goes to the baker', () => {
         const w = afterPart5();
         expect(picks(deathPlateau, w, { Bread: 10 })).toContain('banked-bread');
         expect(picks(deathPlateau, w, { Bread: 9 })).not.toContain('banked-bread');
+    });
+    test('the banked bread is taken before the walk north, from the bank the supplies came from', () => {
+        const names = picks(deathPlateau, afterPart5(), { Bread: 10 });
+        expect(names.indexOf('banked-bread')).toBeLessThan(names.indexOf('to-denulth'));
     });
 });
 

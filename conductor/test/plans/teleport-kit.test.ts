@@ -1,17 +1,21 @@
 // The teleport runes stay in the pack through the quest legs' bank phases, and do not count as arms or junk.
 import { describe, expect, test } from 'bun:test';
 import { planParams, type PlanDef, type PlanView } from '../../lib/plan';
+import { TELEPORTS } from '../../actions/teleport';
 import { TELEPORT_KIT } from '../../lib/teleport-kit';
 import agility from '../../plans/agility-99';
+import crafting from '../../plans/crafting80';
 import druidic from '../../plans/druidic-ritual';
 import ewPrep from '../../plans/ew-prep';
 import fm from '../../plans/fm-wc-99';
 import prep from '../../plans/grail-prep';
+import guildIronman from '../../plans/guild-runes-ironman';
 import grail from '../../plans/holy-grail';
 import lost from '../../plans/lost-city';
 import magic from '../../plans/magic-blast-giants';
 import merlins from '../../plans/merlins-prep';
 import priest from '../../plans/priest-in-peril';
+import part6 from '../../routes/ironman-6-magic-smithing';
 
 const keeps = (plan: PlanDef, name: string) => {
     const i = plan.phases.findIndex(p => p.name === name);
@@ -30,6 +34,22 @@ const coalPack = (free: number, inventory = ['Pot']) =>
 describe('teleport kit', () => {
     test('the plans that keep the kit let their walks cast with it', () => {
         for (const plan of [agility, druidic, fm, prep, grail, lost, merlins, priest]) expect(plan.spells).toBe(true);
+    });
+
+    test("get-shears and the walk to the Magic Guild may cast too, the Guild's Camelot runes from part 6's coin stop", () => {
+        expect(crafting.spells).toBe(true);
+        expect(guildIronman.spells).toBe(true);
+        const prepLeg = part6.legs[0]!.prep!.find(p => p.name === 'pickaxe-coins')!;
+        const { depositAllExcept, withdraw } = prepLeg.params as {
+            depositAllExcept: string[];
+            withdraw: { item: string; count: number; upTo?: boolean }[];
+        };
+        for (const { name, count } of TELEPORTS.camelot.runes) {
+            expect(depositAllExcept).toContain(name);
+            expect(withdraw.find(w => w.item === name)).toMatchObject({ count, upTo: true });
+        }
+        // the coins end the stop
+        expect(withdraw.at(-1)!.item).toBe('Coins');
     });
 
     test.each([

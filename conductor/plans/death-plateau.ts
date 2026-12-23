@@ -318,12 +318,7 @@ export default questSteps(ID, {
             inv('Trout').ge(10),
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
-        // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
-        go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
-            tol: 5,
-            p: { spells: true },
-        }),
-        // The bread Thieving 99 banked, when it is all there.
+        // The bread an earlier leg banked, when it is all there: from the bank stood in, before the walk north.
         task(
             'banked-bread',
             bank,
@@ -331,6 +326,11 @@ export default questSteps(ID, {
             [notStarted, '!Bread', (v: PlanView) => (v.bank('Bread') ?? 0) >= 10],
             { optionalItems: ['Bread'] },
         ),
+        // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
+        go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
+            tol: 5,
+            p: { spells: true },
+        }),
         // Else the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp, stock 10).
         buy(
             'buy-bread',
