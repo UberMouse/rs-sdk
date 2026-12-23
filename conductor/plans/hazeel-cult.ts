@@ -23,6 +23,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     search,
     stage,
@@ -38,8 +39,8 @@ const underground = posZ.ge(9000);
 const surface = not(underground);
 const hasArmour = held('Carnillean armour');
 const valvesSet = ran('valve5').some;
-const gaveArmour = ran('give-armour').some;
-const clivetDone = any(ran('clivet').some, ran('stairs-up-valves').some);
+const gaveArmour = did('give-armour').some;
+const clivetDone = any(did('clivet').some, did('stairs-up-valves').some);
 const clivetNear: Cond = v => nearNpc(v, /^Clivet$/i);
 const atHideout = all(underground, posX.ge(2595), posZ.lt(9700));
 const alomoneNear: Cond = v => nearNpc(v, /^Alomone$/i);
@@ -74,7 +75,7 @@ export default questSteps(ID, {
         valves: valvesSet,
         armour: hasArmour,
         gave: gaveArmour,
-        cupboard: ran('open-cupboard').some,
+        cupboard: did('open-cupboard').some,
     },
     steps: [
         // --- the end: Jones exposed in the cupboard upstairs ---
@@ -84,19 +85,19 @@ export default questSteps(ID, {
                 'search-cupboard-wait',
                 'Cupboard',
                 AT_CUPBOARD,
-                [ran('open-cupboard').some, ran('search-cupboard-wait').none],
+                [did('open-cupboard').some, ran('search-cupboard-wait').none],
                 { on: CUPBOARD, skip: 4 },
             ),
             search(
                 'search-cupboard',
                 'Cupboard',
                 AT_CUPBOARD,
-                [ran('open-cupboard').some, ran('search-cupboard-wait').some],
+                [did('open-cupboard').some, ran('search-cupboard-wait').some],
                 {
                     on: CUPBOARD,
                 },
             ),
-            open('open-cupboard', 'Cupboard', AT_CUPBOARD, ran('open-cupboard').none, { on: CUPBOARD }),
+            open('open-cupboard', 'Cupboard', AT_CUPBOARD, did('open-cupboard').none, { on: CUPBOARD }),
         ),
         talk('give-armour', who('Ceril Carnillean', [2573, 3268, 2, 1]), [hasArmour, surface, not(gaveArmour)], {
             ch: [],

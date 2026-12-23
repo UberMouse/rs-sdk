@@ -73,6 +73,7 @@ export default questSteps(ID, {
             stage(
                 [MSG, ran('read').some],
                 fight(`gardener${sfx}`, '^Gardener$', [2999, 3383, 10], gardenerNear, {
+                    skip: 6,
                     p: { skill: 'Strength', allowMaxed: true, food: ['Swordfish'], maxLevelGap: 10 },
                     until: not(gardenerNear),
                 }),

@@ -10,7 +10,9 @@ import { type World, world } from '../world';
 const view = (w: World, bank: Record<string, number> = {}) => routeView(w.build(), new Map(Object.entries(bank)));
 const at = (x: number, z: number) => world().skill('Magic', 66).player({ at: { x, z } });
 const picks = (plan: PlanDef, w: World, bank?: Record<string, number>) =>
-    plan.phases.filter(p => !p.when || p.when({ ...view(w, bank), runs: () => 0 })).map(p => p.name);
+    plan.phases
+        .filter(p => !p.when || p.when({ ...view(w, bank), runs: () => 0, timesDone: () => 0 }))
+        .map(p => p.name);
 const next = (...args: Parameters<typeof picks>) => picks(...args)[0];
 
 describe("crafting80 picks the quest's Snape grass", () => {

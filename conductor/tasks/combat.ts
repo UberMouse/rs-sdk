@@ -279,6 +279,9 @@ export default defineTask({
             'No free reachable target stood in the area for the whole run, and nothing was attacked or killed (failed).',
         'out-of-prayer':
             'The unprotected hits are not survivable and either the prayer points are spent with no prayer potion held, or a protection prayer click does not take twice (failed).',
+        'fight-too-long': 'One fight ran past `fightTicks`, or its casts past their limit, without a kill (failed).',
+        'out-of-ammo': 'The `ammo` is used up, with none left to pick up (failed).',
+        'out-of-runes': 'The runes for `spell` are used up (failed).',
         'loot-failing': `${LOOT_FAIL_LIMIT} pickups in a row failed and none has succeeded since the run began or the last give-up (failed).`,
         'pack-full':
             'Wanted loot lies in reach, the pack has no room for it and `lootMakeRoom` cannot make any (failed).',
@@ -927,7 +930,7 @@ export default defineTask({
                 if (ctx.state().player?.combat.inCombat) return !loot.some(n => exactName(n).test(ammo));
                 return wantedGroundItems(ctx).length === 0;
             },
-            run: ctx => ({ fail: `out of ${ctx.params.ammo}` }),
+            run: ctx => ({ fail: `out of ${ctx.params.ammo}`, code: 'out-of-ammo' }),
         },
         {
             name: 'cast',
@@ -979,11 +982,15 @@ export default defineTask({
                 if (r.ok) {
                     const casts = countCast(ctx, target);
                     if (casts >= CASTS_PER_TARGET_LIMIT)
-                        return { fail: `${casts} casts did not kill ${target.name} at (${target.x},${target.z})` };
+                        return {
+                            fail: `${casts} casts did not kill ${target.name} at (${target.x},${target.z})`,
+                            code: 'fight-too-long',
+                        };
                     ctx.memory.lastCast = { tick: ctx.state().tick, index: target.index };
                     return;
                 }
-                if (r.reason === 'no-runes') return { fail: `out of runes for ${name}: ${r.message}` };
+                if (r.reason === 'no-runes')
+                    return { fail: `out of runes for ${name}: ${r.message}`, code: 'out-of-runes' };
                 if (r.reason === 'level') return { fail: r.message };
                 yield* log(`cast ${name} on ${target.name} failed: ${r.message}`);
                 const failed = attackFailed(ctx, othersDoing(r.reason), r.message);

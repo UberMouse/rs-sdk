@@ -17,6 +17,7 @@ import {
     posX,
     posZ,
     questSteps,
+    did,
     ran,
     stage,
     stairs,
@@ -73,7 +74,7 @@ export default questSteps(ID, {
         }),
         stage(
             not(totem),
-            go('to-chest', { x: 2638, z: 3323, level: 1 }, [upstairs, ran('to-chest').none], { tol: 1, p: noFood }),
+            go('to-chest', { x: 2638, z: 3323, level: 1 }, [upstairs, did('to-chest').none], { tol: 1, p: noFood }),
             // The chest: Open turns it into the open chest, whose Search lags the Open (a failing Search first).
             op('search-chest', 'Chest', 'Search', undefined, ran('step-back').some, { skip: 6 }),
             // A step away and back lets the open chest's Search show (it lags the Open by more than 10 s standing still).
@@ -82,26 +83,26 @@ export default questSteps(ID, {
                 tol: 1,
                 p: noFood,
             }),
-            open('open-chest', 'Chest', undefined, [ran('to-chest').some, ran('open-chest').none], { skip: 6 }),
-            stairs('climb', 'Stairs', 'Climb-up', AT_STAIRS, [ran('trap').some, ran('climb').none, floor(0)]),
+            open('open-chest', 'Chest', undefined, [did('to-chest').some, ran('open-chest').none], { skip: 6 }),
+            stairs('climb', 'Stairs', 'Climb-up', AT_STAIRS, [did('trap').some, did('climb').none, floor(0)]),
         ),
-        op('trap', 'Stairs', 'Investigate', AT_STAIRS, [ran('door').some, ran('trap').none]),
-        task('door', combolock, { door: 'tribal' }, [inMansion, ran('approach').some, ran('door').none]),
-        go('approach', { x: 2634, z: 3322, level: 0 }, [inMansion, ran('approach').none], { tol: 1, p: noFood }),
-        talk('teleport', who('Wizard Cromperty', [2683, 3326, 3]), [ran('employee').some, ran('teleport').none], {
+        op('trap', 'Stairs', 'Investigate', AT_STAIRS, [did('door').some, did('trap').none]),
+        task('door', combolock, { door: 'tribal' }, [inMansion, did('approach').some, did('door').none]),
+        go('approach', { x: 2634, z: 3322, level: 0 }, [inMansion, did('approach').none], { tol: 1, p: noFood }),
+        talk('teleport', who('Wizard Cromperty', [2683, 3326, 3]), [did('employee').some, did('teleport').none], {
             ch: ['So what have you invented', 'Can I be teleported', 'Yes, that sounds good'],
         }),
-        talk('employee', who('RPDT employee', [2645, 3274, 4]), [ran('mark').some, ran('employee').none], {
+        talk('employee', who('RPDT employee', [2645, 3274, 4]), [did('mark').some, did('employee').none], {
             retry: 4,
             ch: ['when are you going to deliver'],
         }),
-        use('mark', { id: LABEL }, 'Crate', undefined, [label, ran('mark').none], { on: [2650, 3271, 0] }),
+        use('mark', { id: LABEL }, 'Crate', undefined, [label, did('mark').none], { on: [2650, 3271, 0] }),
         op(
             'label',
             'Crate',
             'Investigate',
             [2649, 3273, 2],
-            [started(ID), ardougne, floor(0), not(label), ran('mark').none],
+            [started(ID), ardougne, floor(0), not(label), did('mark').none],
             {
                 on: [2650, 3273, 0],
             },

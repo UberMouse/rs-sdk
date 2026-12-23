@@ -160,7 +160,12 @@ function towerPhases(r: SlayerRules): Phase[] {
         phase(
             travel,
             { to: { x: 3405, z: 3504 }, tolerance: 2, met: DUNGEON_MET },
-            { name: 'leave-paterdomus', when: v => inPaterdomusDungeon(v) && !r.towerEntry(v), maxFails: 3 },
+            {
+                name: 'leave-paterdomus',
+                when: v => inPaterdomusDungeon(v) && !r.towerEntry(v),
+                onFail: 'retry',
+                maxFails: 3,
+            },
         ),
     ];
 }
@@ -273,6 +278,7 @@ const toFalador = (due: (v: PlanView) => boolean) =>
                 due(v) &&
                 v.x < VANNAKA_WEST_X &&
                 !v.within({ x: FALADOR_VIA.x, z: FALADOR_VIA.z, radius: 12, level: 0 }),
+            onFail: 'retry',
             maxFails: 3,
         },
     );
@@ -948,6 +954,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 const wear = s?.via?.wear;
                 return s !== undefined && wear !== undefined && r.fightOn(s, v) && s.via!.pending(v) && !worn(v, wear);
             },
+            onFail: 'retry',
             maxFails: 2,
         }),
         // The way in that the walker cannot plan: a tile to go to first, by `travel`, while the spot's `via.pending` holds.
@@ -970,6 +977,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 },
                 // A via that says it is close enough ends there: the walk to its tile would double back from a teleport.
                 until: v => r.spotOf(v)?.via?.near?.(v) === true,
+                onFail: 'retry',
                 maxFails: 3,
             },
         ),
@@ -1131,6 +1139,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                                       : []),
                               ]
                             : [],
+                    onFail: 'retry',
                     maxFails: 2,
                 },
             ),

@@ -16,6 +16,7 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { locOp, tile, unequipAll } from '@conductor/plans/lib/phases';
 import {
+    type O,
     all,
     any,
     bank,
@@ -38,7 +39,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     raw,
     saidLine,
     stage,
@@ -121,14 +122,16 @@ const armed = all(
 );
 
 /** The bank has been looked in for the sword the Titan falls to, and it was not there. */
-const swordLost = all(toKing, napkin.some, excTotal.none, ran('gear').some);
+const swordLost = all(toKing, napkin.some, excTotal.none, did('gear').some);
 /** Short of the next fare, or of the sword's price and the fares after it. */
 const short = all(any(toCrone, toKing, toPercival, percivalSent), any(coins.lt(30), all(swordLost, coins.lt(620))));
 
 const ARTHUR = who('King Arthur', [2764, 3515, 3]);
 // Step off a ship's deck (level 1) by its gangplank.
 const gang = (name: string, x: number, z: number, when: Cond) =>
-    raw(locOp(name, '^Gangplank$', 'Cross', undefined, when, { maxFails: 4 }, { tile: tile(x, z, 1) }));
+    raw(
+        locOp(name, '^Gangplank$', 'Cross', undefined, when, { onFail: 'retry', maxFails: 3 }, { tile: tile(x, z, 1) }),
+    );
 const customs = (name: string, x: number, z: number, when: If) =>
     talk(name, who('Customs officer', [x, z, 3]), when, {
         ch: ['Can I journey', 'Search away', '^Ok'],
@@ -142,7 +145,7 @@ const upstairs = (
     it: string,
     count: number,
     when: If,
-    o?: { skip: number },
+    o?: Pick<O, 'skip' | 'retry'>,
 ) => task(name, pickup, { area: { x, z, level: 2, radius: 2 }, items: [{ item: it, count }] }, when, o);
 // What the Titan fight starts with. Flicked, the prayers cost no points but need one to switch on: a few spare. Without
 // them plain melee eats through 10 swordfish (seen: a low-HP failure at 27% of the Titan).
@@ -237,7 +240,7 @@ export default questSteps(ID, {
     bankNeeds: [{ item: EXCALIBUR }],
     // Begun, a death may have taken the sword: `lady` gives it back.
     needsUnless: begun(ID),
-    fails: { max: 4 },
+    fails: { retry: 3 },
     // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
     flags: {
         stage: any(toMerlin, toKing, percivalSent),
@@ -258,16 +261,18 @@ export default questSteps(ID, {
         stage(
             whistles.ge(2),
             // The whistle room (south of the door) has no walk out: pass back through the door, which swings the player north.
-            open('leave-whistle-room', 'Door', undefined, [topManor, posZ.le(3360)], { max: 3, on: [3106, 3361, 2] }),
+            open('leave-whistle-room', 'Door', undefined, [topManor, posZ.le(3360)], { retry: 3, on: [3106, 3361, 2] }),
             // The walk down from the manor's top floor is not planned: take the stairs by hand.
-            stairs('manor-down', 'Staircase', 'Climb-down', [3106, 3363, 2, 2], [topManor, posZ.ge(3361)], { max: 3 }),
+            stairs('manor-down', 'Staircase', 'Climb-down', [3106, 3363, 2, 2], [topManor, posZ.ge(3361)], {
+                retry: 3,
+            }),
             stairs('manor-down-1', 'Staircase', 'Walk-down', [3108, 3365, 2, 1], inBox(3095, 3125, 3352, 3377, 1), {
-                max: 3,
+                retry: 3,
             }),
         ),
         // The workshop door only lets the walk out with the quest token (talk's own walk does not carry it).
         go('leave-workshop', { x: 2760, z: 3512, level: 0 }, inBox(2762, 2772, 3494, 3503, 1), {
-            max: 3,
+            retry: 3,
             tol: 3,
             p: { met: ['quest:grail>=1'] },
         }),
@@ -290,7 +295,7 @@ export default questSteps(ID, {
         // --- the restored realm: the grail on the castle's top floor ---
         stage(
             [restored, grail.none],
-            upstairs('take-grail', [2649, 4684], 'Holy grail', 1, floor(2)),
+            upstairs('take-grail', [2649, 4684], 'Holy grail', 1, floor(2), { retry: 2 }),
             go('to-grail', { x: 2650, z: 4684, level: 2 }, not(floor(2)), { tol: 1 }),
         ),
 
@@ -327,7 +332,9 @@ export default questSteps(ID, {
                 expect: 'inside the castle|Welcome to the Grail castle',
                 retry: 8,
             }),
-            get('bell', [2762, 4694, 2], [{ item: 'Grail bell', count: 1 }], [bell.none, fishSeen, toKing], { max: 3 }),
+            get('bell', [2762, 4694, 2], [{ item: 'Grail bell', count: 1 }], [bell.none, fishSeen, toKing], {
+                retry: 2,
+            }),
             talk(
                 'fisherman',
                 who('Fisherman', [2802, 4706, 2]),
@@ -354,7 +361,7 @@ export default questSteps(ID, {
         fight('titan-melee', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.is(0)], {
             p: TITAN,
             until: any(all(blighted, west), beaten),
-            max: 3,
+            once: true,
             lone: true,
         }),
 
@@ -382,7 +389,7 @@ export default questSteps(ID, {
             // not `upTo`: a short bank fails naming the shortage instead of being chosen again
             { take: [{ item: SWORDFISH, count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
-            { max: 3 },
+            { retry: 3 },
         ),
         op('titan-altar', 'Altar', 'Pray-at', [2694, 3462, 2, 0], [mainland, titanAhead, not(topManor), prayerSpent]),
 
@@ -412,7 +419,7 @@ export default questSteps(ID, {
 
         // --- after a death: the coins and the sword are gone, the coins banked are not ---
         bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, v => v.free > 0], {
-            max: 2,
+            retry: 2,
         }),
         // She gives back an Excalibur that is neither held nor banked, for 500 coins.
         talk('lady', who(/Lady of the Lake/, [2924, 3405, 3]), [swordLost, mainland, coins.ge(500)], {
@@ -421,7 +428,7 @@ export default questSteps(ID, {
 
         // --- gear from the Seers bank, then wear it ---
         wear('wear', [EXCALIBUR], [EXCALIBUR, stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')], {
-            max: 3,
+            retry: 3,
         }),
         bank(
             'gear',
@@ -429,7 +436,7 @@ export default questSteps(ID, {
             // up to: the sword a death took is not in the bank (`lady`)
             { take: [upTo(EXCALIBUR, 1), { fill: PLAIN_FOOD, count: 10 }] },
             [napkin.some, excTotal.none, mainland],
-            { max: 3 },
+            { retry: 3 },
         ),
 
         // --- Entrana: High Priest (Crone), then back and Galahad ---
@@ -455,7 +462,7 @@ export default questSteps(ID, {
                     all(armed, v => v.state.equipment.length > 0 && v.free >= v.state.equipment.length),
                 ),
             ),
-            bank('bank-arms', undefined, { keep: ['Coins', ...TELEPORT_KIT] }, armed, { max: 3 }),
+            bank('bank-arms', undefined, { keep: ['Coins', ...TELEPORT_KIT] }, armed, { retry: 3 }),
             talk('entrana-out', who('Monk of Entrana', [3047, 3236, 2]), toCrone, {
                 ch: ['Yes, okay'],
                 p: { travels: true },

@@ -13,6 +13,8 @@ interface Opts {
     messages?: string[];
     inv?: Record<string, number>;
     runs?: Record<string, number>;
+    /** Those runs failed. */
+    failed?: boolean;
     at?: [number, number];
     /** Names worn, the weapon in slot 3. */
     wielding?: string;
@@ -42,6 +44,7 @@ const view = (o: Opts = {}): PlanView => {
         worn: (n: string) => (n === o.wielding ? 1 : 0),
         level: () => 85,
         runs: (n: string) => o.runs?.[n] ?? 0,
+        timesDone: (n: string) => (o.failed ? 0 : (o.runs?.[n] ?? 0)),
         free: o.free ?? 10,
         hp: { current: 90, max: 90 },
         quest: () => o.questState ?? 'started',
@@ -101,6 +104,13 @@ describe('elemental-workshop: puzzle state from the messages', () => {
         expect(applies('bellows', v)).toBe(false);
         expect(applies('air-lever', v)).toBe(false);
         expect(applies('leather', v)).toBe(true);
+    });
+    test('a try at the bellows that failed says nothing about them: they are asked again', () => {
+        const messages = ['You hear the sound of a water wheel starting up.'];
+        for (const failed of [true, false]) {
+            const v = view({ messages, runs: { bellows: 1 }, failed });
+            expect([failed, applies('bellows', v), applies('air-lever', v)]).toEqual([failed, failed, !failed]);
+        }
     });
 
     test('with air, water and a lit furnace the ore goes in', () => {

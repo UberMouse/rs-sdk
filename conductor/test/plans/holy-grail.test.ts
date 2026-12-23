@@ -34,6 +34,8 @@ interface World {
     ran?: string[];
     prayer?: number;
     hp?: number;
+    /** Those of `ran` that failed. */
+    failed?: string[];
 }
 const view = (w: World): PlanView => {
     const { tab = 'started', text, age = 0, last, pack = {}, worn = [], at = [2757, 3500] } = w;
@@ -52,6 +54,7 @@ const view = (w: World): PlanView => {
         journalAge: () => (text === undefined ? undefined : age),
         last: last ? { phase: last, status: 'done' } : undefined,
         runs: (p: string) => (ran.includes(p) ? 1 : 0),
+        timesDone: (p: string) => (ran.includes(p) && !w.failed?.includes(p) ? 1 : 0),
         x: at[0],
         z: at[1],
         floor: at[2] ?? 0,
@@ -146,6 +149,7 @@ describe('holy-grail', () => {
         const napkin = { ...armour, 'Holy table napkin': 1 };
         expect(next({ text, pack: { ...napkin, Coins: 800 } })).toBe('gear');
         expect(next({ text, pack: { ...napkin, Coins: 800 }, ran: ['gear'] })).toBe('lady');
+        expect(next({ text, pack: { ...napkin, Coins: 800 }, ran: ['gear'], failed: ['gear'] })).toBe('gear');
         expect(next({ text, pack: { ...napkin, Coins: 230 }, ran: ['gear'] })).toBe('fares');
         expect(next({ text, pack: { ...napkin, Coins: 300, Excalibur: 1 }, ran: ['gear'] })).toBe('wear');
     });

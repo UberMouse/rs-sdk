@@ -69,7 +69,10 @@ export default definePlan({
             v => v.runs('kit') === 0,
             { optionalItems: ['Knife'] },
         ),
-        walk('to-funch', FUNCH, v => groceries(v).length > 0 && !v.within({ ...FUNCH, radius: 5 }), { maxFails: 3 }),
+        walk('to-funch', FUNCH, v => groceries(v).length > 0 && !v.within({ ...FUNCH, radius: 5 }), {
+            onFail: 'retry',
+            maxFails: 3,
+        }),
         phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
@@ -81,24 +84,25 @@ export default definePlan({
             'chunks',
             { use: '^Knife$', on: '^Pineapple$', choice: 'Dice', product: '^Pineapple chunks$' },
             v => noAlco(v) && v.inv(CHUNKS) === 0,
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
         ),
         // Each of Pete's two questions sets one dialog bit the Alco-chunks need ("It's very nice" sets neither).
         talkTo(
             'pete',
             PETE,
-            v => noAlco(v) && v.runs('pete') === 0,
-            { maxFails: 3 },
+            v => noAlco(v) && v.timesDone('pete') === 0,
+            { onFail: 'retry', maxFails: 3 },
             { choices: ['When did you add it'] },
         ),
         talkTo(
             'pete-b',
             PETE,
-            v => noAlco(v) && v.runs('pete-b') === 0,
-            { maxFails: 3 },
+            v => noAlco(v) && v.timesDone('pete-b') === 0,
+            { onFail: 'retry', maxFails: 3 },
             { choices: ['What do you feed them'] },
         ),
         combine('alco', { use: '^Pineapple chunks$', on: '^Vodka$', product: '^Alco-chunks$' }, noAlco, {
+            onFail: 'retry',
             maxFails: 3,
         }),
         interactUse(
@@ -107,7 +111,7 @@ export default definePlan({
             '^Aviary Hatch$',
             at(2611, 3285, 2),
             v => !parrot(v),
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
             {
                 tile: { x: 2611, z: 3287 },
             },
@@ -117,7 +121,7 @@ export default definePlan({
             'wheat-in',
             { x: 2649, z: 3347 },
             v => owned(v, 'Grain') < GRAIN && !v.within({ ...FARM, radius: 6 }),
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
             { tolerance: 2 },
         ),
         phase(
@@ -128,7 +132,7 @@ export default definePlan({
                 count: GRAIN - (v.bank('Grain') ?? 0),
                 area: { ...FARM, radius: 10 },
             }),
-            { name: 'wheat', when: v => owned(v, 'Grain') < GRAIN, maxFails: 4 },
+            { name: 'wheat', when: v => owned(v, 'Grain') < GRAIN, onFail: 'retry', maxFails: 3 },
         ),
         // Leave the visit to Aemad until the grain is in hand.
         phase(

@@ -24,7 +24,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     talk,
     task,
     use,
@@ -86,11 +86,11 @@ export default questSteps(ID, {
                 tile: { x: 2637, z: 3444 },
                 at: { x: 2637, z: 3443, tolerance: 1 },
             },
-            [inside, any(ran('garlic').some, '!Garlic'), worms.some, trophy.none],
+            [inside, any(did('garlic').some, '!Garlic'), worms.some, trophy.none],
             { skip: 4 },
         ),
-        use('garlic', 'Garlic', 'Wall Pipe', [2637, 3444], [inside, 'Garlic', ran('bonzo').some, ran('garlic').none]),
-        talk('bonzo', who('Bonzo', [2640, 3439]), [inside, 'Garlic', ran('bonzo').none], {
+        use('garlic', 'Garlic', 'Wall Pipe', [2637, 3444], [inside, 'Garlic', did('bonzo').some, did('garlic').none]),
+        talk('bonzo', who('Bonzo', [2640, 3439]), [inside, 'Garlic', did('bonzo').none], {
             ch: ["I'll enter the competition"],
         }),
         open(

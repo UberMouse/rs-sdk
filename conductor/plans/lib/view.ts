@@ -68,7 +68,7 @@ export const heardPage = (v: PlanView, re: RegExp) =>
 export const lastIs = (v: PlanView, ...names: string[]) => v.last !== null && names.includes(v.last.phase);
 /** The previous phase run was `name` and ended done. An unknown name reads false, not a throw. */
 export const lastDone = (v: PlanView, name: string) => v.last?.phase === name && v.last.status === 'done';
-/** The phase has finished at least one run; throws on an unknown name, as `v.runs` does. */
+/** The phase was tried, done or failed; throws on an unknown name, as `v.runs` does. */
 export const ran = (v: PlanView, name: string) => v.runs(name) > 0;
 
 /** Hit points as a fraction of the maximum; 0 with no player. */

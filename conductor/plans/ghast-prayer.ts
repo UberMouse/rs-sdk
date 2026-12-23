@@ -105,7 +105,12 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             walk('to-barrier', BARRIER.at, west, undefined, { met: DUNGEON_MET, tolerance: 2 }),
-            phase(interact, BARRIER, { name: 'barrier', when: v => inPaterdomusDungeon(v), maxFails: 3 }),
+            phase(interact, BARRIER, {
+                name: 'barrier',
+                when: v => inPaterdomusDungeon(v),
+                onFail: 'retry',
+                maxFails: 3,
+            }),
             walk('to-bank', BANK, v => needsBank(v) && !atBank(v), undefined, {
                 flee: true,
                 met: ['quest:druidspirit>=1'],

@@ -95,7 +95,7 @@ export default questSteps(ID, {
     description:
         'Plague City: Edmond, dwellberries, Alrena (gas mask), buckets and spade on the mud patch, rope on the grill, the pipe to West Ardougne, Jethick, Rehnisons, the Clerk, Bravek (hangover cure), the plague house, Elena, Edmond.',
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
-    fails: { max: 3 },
+    fails: { retry: 3 },
     steps: [
         readJournal(ID, 'start'),
         // --- the finish: Elena freed, back through the manhole and the sewer to the garden ---
@@ -140,7 +140,7 @@ export default questSteps(ID, {
                 search('barrel', 'Barrel', [2535, 3268], insideHouse, { expect: 'small key' }),
                 open('enter-house', 'Door', [2533, 3274], [west, not(insideHouse)], {
                     on: [2533, 3272],
-                    max: 4,
+                    retry: 3,
                     lone: true,
                 }),
             ),
@@ -263,6 +263,7 @@ export default questSteps(ID, {
                     [any(east, inWood), '!Dwellberries'],
                     {
                         wait: 300,
+                        once: true,
                     },
                 ),
             ),
@@ -276,6 +277,7 @@ export default questSteps(ID, {
                 { item: 'Picture', count: 1 },
             ],
             [not(done), east, any('!Spade', '!Picture')],
+            { retry: 2 },
         ),
         talk('start', EDMOND, not(begun(ID)), { ch: ["What's happened", 'Can I help find her'] }),
     ],

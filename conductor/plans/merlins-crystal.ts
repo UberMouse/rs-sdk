@@ -34,7 +34,7 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
+    did,
     readJournal,
     raw,
     saidLine,
@@ -110,7 +110,7 @@ export default questSteps(ID, {
             all(BREAD, 'Tinderbox', bucket.some),
         ),
     },
-    fails: { max: 4 },
+    fails: { retry: 3 },
     // The quest tab, the story markers and the quest items held; the walking and fetching cycles do not count.
     flags: {
         gawain: gawainDone,
@@ -178,14 +178,14 @@ export default questSteps(ID, {
                 allowMaxed: true,
             },
             until: bones.some,
-            max: 6,
+            once: true,
         }),
 
         // --- candle chain ---
         mix('light', 'Tinderbox', 'Black candle', 'Lit black candle', [candle.some, lit.none]),
         // He forgets that he was asked once he has handed a candle over, so a candle lost to a death is asked for again.
         // When he still remembers he takes the wax at once and offers no choice: the talk fails with the candle in hand.
-        talk('candle-again', CANDLE_MAKER, [wax.some, ran('candle-ask').none, not(askedSeen)], {
+        talk('candle-again', CANDLE_MAKER, [wax.some, did('candle-ask').none, not(askedSeen)], {
             skip: true,
             ch: ['black candles'],
         }),
@@ -210,11 +210,11 @@ export default questSteps(ID, {
                 '^Check$',
                 at(3239, 3606, 2),
                 all(needAltar, nearAltar),
-                { maxFails: 3 },
+                { onFail: 'retry', maxFails: 3 },
                 WILD,
             ),
         ),
-        go('altar-go', [3239, 3606], [needAltar, not(nearAltar)], { max: 3, tol: 2, p: WILD }),
+        go('altar-go', [3239, 3606], [needAltar, not(nearAltar)], { retry: 3, tol: 2, p: WILD }),
         talk('candle-ask', CANDLE_MAKER, [waxChain, not(askedSeen)], { ch: ['black candles'] }),
 
         // --- Catherby: repellent, right after Morgan (the stage 4 marker) ---
@@ -223,6 +223,7 @@ export default questSteps(ID, {
             [2807, 3450, 2],
             [{ item: 'Insect repellent', count: 1 }],
             [started, repel.none, total(wax, candle, lit, exc).none, not(inKeep), morganSeen],
+            { retry: 2 },
         ),
 
         // --- Keep Le Faye ---
@@ -244,6 +245,7 @@ export default questSteps(ID, {
                 allowMaxed: true,
             },
             lone: true,
+            once: true,
         }),
 
         // --- Camelot: Arthur, Gawain, Lancelot, then the crate ---
@@ -251,11 +253,14 @@ export default questSteps(ID, {
             camelot,
             // A walk planned from Lancelot's floor finds no route to Catherby: step down to the courtyard first.
             go('leave-floor', { x: 2762, z: 3508, level: 0 }, [lancelotDone, level.gt(0), not(inKeep)], { tol: 2 }),
-            op('crate-in', 'Crate', 'Hide-in', { x: 2801, z: 3443, level: 0 }, [
-                lancelotDone,
-                not(inKeep),
-                not(dialogOpen),
-            ]),
+            op(
+                'crate-in',
+                'Crate',
+                'Hide-in',
+                { x: 2801, z: 3443, level: 0 },
+                [lancelotDone, not(inKeep), not(dialogOpen)],
+                { once: true },
+            ),
             talk('lancelot', who('Sir Lancelot', [2759, 3515, 2, 1]), [gawainDone, not(lancelotDone)], {
                 ch: ['get into Morgan Le Faye'],
             }),

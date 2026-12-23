@@ -39,14 +39,15 @@ export default definePlan({
         phase(items, v => ({ equip: toPutOn(v) }), {
             name: 'wear-armour',
             when: v => toPutOn(v).length > 0,
+            onFail: 'retry',
             maxFails: 2,
         }),
-        wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { maxFails: 2 }),
+        wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { onFail: 'retry', maxFails: 2 }),
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
             v => !inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PURSE && v.inv('Diamond') > 0 && !wornDagger(v),
-            { maxFails: 2 },
+            { onFail: 'retry', maxFails: 2 },
             { tolerance: 3 },
         ),
         locOp(
@@ -54,8 +55,15 @@ export default definePlan({
             '^Sturdy door$',
             '^Open$',
             at(3236, 9558),
-            v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PURSE && !wornDagger(v),
-            { maxFails: 3 },
+            // With one Diamond only: a try that failed with it still held has not paid, so the next cannot pay twice.
+            v =>
+                inZanaris(v) &&
+                !pastDoor(v) &&
+                v.inv('Diamond') === 1 &&
+                wornStaff(v) &&
+                v.inv('Coins') >= PURSE &&
+                !wornDagger(v),
+            { onFail: 'retry', maxFails: 3 },
             { tile: DOOR, choices: ['Okay'] },
         ),
         buy(
@@ -73,6 +81,7 @@ export default definePlan({
             ['Dramen staff'],
             v => v.inv('Dramen staff') > 0 && !wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             {
+                onFail: 'retry',
                 maxFails: 2,
             },
         ),
@@ -97,8 +106,10 @@ export default definePlan({
                     !wornDagger(v) &&
                     v.inv(DAGGER) === 0 &&
                     (v.inv('Coins') < (pastDoor(v) ? PRICE : PURSE) ||
-                        (!pastDoor(v) && v.inv('Diamond') === 0) ||
+                        // paid and not let through: the plan ends rather than pay again
+                        (!pastDoor(v) && v.inv('Diamond') !== 1 && v.last?.phase !== 'pay-door') ||
                         (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
+                onFail: 'retry',
                 maxFails: 2,
             },
         ),

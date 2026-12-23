@@ -387,6 +387,8 @@ describe('combat: fighting', () => {
                 .concat(coop.fighting(CHICKEN).series(300, (w, i) => w.tick(10 + i).player({ hp: 10 - (i % 2) }))),
         });
         expect(r.result.reason).toBe('fight: fight lasted over 225 ticks at (3231,3295)');
+        // a code of its own: a `lone` phase must not take it for a target somebody else had
+        expect(r.result.code).toBe('fight-too-long');
         // The fight is first seen on tick 2, and checked every 15-tick slice until past 225 ticks.
         expect(r.driver.state().tick).toBe(2 + 16 * 15);
         expect(r.sends).toEqual([ATTACK]);
@@ -1853,6 +1855,7 @@ describe('combat: Magic', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(`cast: out of runes for ${SPELL}: ${NO_AIR}`);
+        expect(r.result.code).toBe('out-of-runes');
         expect(r.sends).toEqual([CAST]);
     });
 
@@ -1892,6 +1895,7 @@ describe('combat: Magic', () => {
             },
         });
         expect(r.result.reason).toBe('cast: 40 casts did not kill Chicken at (3232,3295)');
+        expect(r.result.code).toBe('fight-too-long');
     });
 
     test('is refused without a spell, below its level, or without its runes', async () => {

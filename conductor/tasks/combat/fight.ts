@@ -191,11 +191,14 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
         // `out-of-ammo`'s `when` is false mid-fight with the arrow on the loot list, so this is its bound.
         const since = ctx.memory.noAmmoSinceTick ?? now;
         ctx.memory.noAmmoSinceTick = since;
-        if (now - since > NO_AMMO_GRACE_TICKS) return { fail: `out of ${ammo}` };
+        if (now - since > NO_AMMO_GRACE_TICKS) return { fail: `out of ${ammo}`, code: 'out-of-ammo' };
     } else ctx.memory.noAmmoSinceTick = null;
     if (now - startedAt > ctx.params.fightTicks) {
         const p = state.player;
-        return { fail: `fight lasted over ${ctx.params.fightTicks} ticks at (${p?.worldX},${p?.worldZ})` };
+        return {
+            fail: `fight lasted over ${ctx.params.fightTicks} ticks at (${p?.worldX},${p?.worldZ})`,
+            code: 'fight-too-long',
+        };
     }
     ctx.memory.fought = true;
     noteEngaged(ctx, state);

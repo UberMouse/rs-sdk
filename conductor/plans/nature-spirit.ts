@@ -236,7 +236,7 @@ export default questSteps(ID, {
     until: any(finished(ID), pouchLost),
     steps: [
         readJournal(ID, 'start'),
-        wear('wear-amulet', [GHOSTSPEAK], [GHOSTSPEAK, not(worn(/ghostspeak/i))], { max: 2 }),
+        wear('wear-amulet', [GHOSTSPEAK], [GHOSTSPEAK, not(worn(/ghostspeak/i))], { retry: 2 }),
         // ---- after a death, here or in an earlier quest: what it dropped, then the way back over the Salve ----
         refit(
             undefined,
@@ -304,7 +304,7 @@ export default questSteps(ID, {
         stage(
             blessed.some,
             // `reveal` starts the fight, which the bot answers with what it wields
-            wieldBest('wield', WEAPON, undefined, { max: 2 }),
+            wieldBest('wield', WEAPON, undefined, { retry: 2 }),
             // as far as `reveal` follows one: outside its area the fight walks off, and the ghast heals and is unseen again
             fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, roam], {
                 p: {
@@ -465,7 +465,7 @@ export default questSteps(ID, {
         // ---- the sickle errand (Al Kharid) ----
         use('craft-sickle', 'Silver bar', 'Furnace', [3274, 3184, 3], [anySickle.none, 'Silver bar', 'Sickle mould'], {
             ch: ['Silver sickle'],
-            max: 3,
+            retry: 3,
         }),
         buy(
             'mould',
@@ -487,7 +487,7 @@ export default questSteps(ID, {
         go('to-altar', ALTAR, [prayDue, not(atAltar)], { tol: 2, p: { met: PP }, skip: 2 }),
         talk('start', drezel, [not(begun(ID)), anySickle.some], {
             ch: ['anything else interesting', 'what is it', 'go and look for him', "I'm sure"],
-            max: 3,
+            retry: 3,
         }),
     ],
     // The quest tab and the key items and events of the quest in order; the food and the fungi picked are not progress.
