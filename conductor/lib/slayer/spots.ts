@@ -1251,8 +1251,9 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  */
 export const RUNECRAFT_LOOT: string[] = ['Uncut emerald', 'Emerald', 'Emerald ring', 'Fire talisman'];
 /**
- * The loot of a kind at this Herblore level. Below 99 a herb is worth the 42 ticks a goutweed one costs (wiki/skills/herblore.md), so
- * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
+ * The loot of a kind at this Herblore level. Below 99 a herb is worth 32.6 ticks (docs/route-joint.md) and its pickup takes 3.5, so a
+ * full pack eats a Kebab for it (2 ticks to buy), and a fish (about 25) down to the fight's minimum: under it the bank trip
+ * costs some 300. At 99 nothing brews during the block and the pickup is a loss.
  */
 export const slayerLoot = (
     { key: task, kind, area }: { key: string; kind?: string; area: { z: number } },

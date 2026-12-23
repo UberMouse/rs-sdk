@@ -995,6 +995,9 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             skill: trainSkill(v),
             thenSkills: [...MELEE],
             ...slayerLoot(s, v.level('Herblore')),
+            // Eaten for loot down to what the fight starts with, never under it: that ended it with a bank trip at full Hitpoints.
+            roomFood: r.minFood(s, v),
+            lootJunk: ['Vial'],
             allowMaxed: true,
             special: true,
             food: FOOD,

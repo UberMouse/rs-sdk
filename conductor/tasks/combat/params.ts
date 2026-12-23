@@ -615,15 +615,24 @@ export const Params = z
                 'With `onFull` `continue`, when a wanted `loot` item lies in reach and the pack has no free slot and no held ' +
                     'stack to add it to (bones for `buryBones` never count): `ignore` (default) fights on, leaving it (a plan sets `eat` or `fail` for loot it is after); ' +
                     '`fail` ends the run `failed` (code `pack-full`) once the fight is over; ' +
-                    '`eat` eats one `food` item, keeping the last one (or `minFood` with `wilderness`); ' +
+                    '`eat` drops a `lootJunk` item if one is held, else eats one `food` item (a Kebab before any fish), keeping `roomFood`; ' +
                     '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
                     'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',
+            ),
+        roomFood: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                'With `lootMakeRoom` `eat`: the food items to keep. At that many or fewer the loot is left lying, as with `ignore`, and the run goes on. ' +
+                    'For a plan that ends the fight under a food minimum of its own. Unset, the last one is kept (or `minFood` with `wilderness`) and the run fails `pack-full`.',
             ),
         lootJunk: z
             .array(z.string().trim().min(1))
             .default([])
             .describe(
-                'Items `lootMakeRoom: "drop-junk"` may drop to take wanted loot, by exact name (case-insensitive, not a regex). ' +
+                'Items `lootMakeRoom` `drop-junk` or `eat` may drop to take wanted loot, by exact name (case-insensitive, not a regex). ' +
                     'Drops the whole slot (a stack goes whole, not one item); must not name `loot`, `food`, `weapon`, `shield`, `ammo` or `wear` items.',
             ),
     })

@@ -881,6 +881,38 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
     });
 });
 
+test('a fight eats for loot down to the fish it starts with, not under, and drops empty vials first', () => {
+    for (const task of ['Hellhounds', 'Kurask', 'Goblins']) {
+        const v = view({ task, combat: 126, key: true, slayer: 94, prayer: { points: 80, level: 89 } });
+        const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number; lootJunk: string[] };
+        const { roomFood, lootJunk } = params(v);
+        expect(roomFood, task).toBeGreaterThanOrEqual(4);
+        expect(lootJunk).toEqual(['Vial']);
+    }
+});
+
+test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {
+    const at = {
+        task: 'Basilisks',
+        combat: 126,
+        slayer: 90,
+        worn: ['Mirror shield'],
+        prayer: { points: 80, level: 89 },
+        at: [2742, 10010] as [number, number],
+        bankFish: 40,
+    };
+    const fights = (o: Opts) => chosen(chaeldar, view({ ...at, ...o }))?.startsWith('fight') === true;
+    expect(fights({ fish: 2, hp: [99, 99] })).toBe(true);
+    expect(fights({ fish: 1, hp: [99, 99] })).toBe(false);
+    expect(fights({ fish: 3, hp: [70, 99] })).toBe(false);
+    expect(fights({ fish: 4, hp: [70, 99] })).toBe(true);
+    // Set out with the full minimum.
+    expect(chosen(chaeldar, view({ ...at, fish: 3, hp: [99, 99], at: [2722, 3493] }))).toBe('restock');
+    // With no prayer to stop the hits the minimum stands.
+    expect(fights({ fish: 3, hp: [99, 99], prayer: { points: 0, level: 89 } })).toBe(false);
+    expect(chosen(chaeldar, stung(view({ ...at, fish: 3, hp: [99, 99] })))).toBe('restock');
+});
+
 describe('Taverley: the Dusty key', () => {
     // The bank seen and holding no key: unread, a restock looks there first.
     const task = {

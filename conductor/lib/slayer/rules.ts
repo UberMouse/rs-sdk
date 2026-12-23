@@ -535,6 +535,16 @@ const minFood = (s: SlayerSpot, v: PlanView) => {
         return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
     return s.food.min;
 };
+/** The Hitpoints a bot is hale at, as a share, and the fish such a one fights on with: more to spare than with `FLICK_MIN_FOOD` at the eat line. */
+const HALE_HP_SHARE = 0.75;
+const HALE_FOOD = 2;
+/** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
+const leaveFood = (s: SlayerSpot, v: PlanView) => {
+    const min = minFood(s, v);
+    const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
+    const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
+    return spared && hale ? Math.min(min, HALE_FOOD) : min;
+};
 /**
  * A kebab's bite can heal nothing, so at some spots only sure food (the fish) may carry the fight: a monster whose hardest
  * hit is over a fifth of the account's Hitpoints level, or a `sureFood` spot. A Turael kind is exempt: it cannot be
@@ -641,8 +651,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodN = (v: PlanView) => foodKinds(v).reduce((n, f) => n + v.inv(f), 0);
     /** The food the bank is known to hold (0 until it was seen open: a top-up needs it seen, a restock does not). */
     const bankFood = (v: PlanView) => foodKinds(v).reduce((n, f) => n + (v.bank(f) ?? 0), 0);
-    /** A fight is left: the food is under the spot's minimum, or the fish are too few and only kebabs make it up. */
-    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < minFood(s, v) || !kebabsEnough(s, v);
+    /** A fight is left: the food is under what it goes on with, or the fish are too few and only kebabs make it up. */
+    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveFood(s, v) || !kebabsEnough(s, v);
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
@@ -858,7 +868,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         entryGettable(s, v) &&
         kebabsEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
-        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
+        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveFood(s, v) && !recovering(v);
     /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
     const fightOn = (s: SlayerSpot, v: PlanView) =>
         fightReady(s, v) && !tollShort(s, v) && (s.quest === undefined || inMorytania(v));
@@ -990,7 +1000,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
-        return foodN(v) < (s && ready(s, v) ? minFood(s, v) : REROLL_FOOD);
+        return foodN(v) < (s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD);
     };
     /**
      * The bot is bound for a fightable spot, carries the fish to enter it but not its target, and the bank is known to hold some: it tops
