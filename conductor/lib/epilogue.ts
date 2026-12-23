@@ -62,8 +62,7 @@ import {
     lowForAttackers,
     onlyOwnFight,
     ownFight,
-    PLAYER_TARGET_OFFSET,
-    RECENT_HIT_TICKS,
+    recentHitters,
     recentlyHit,
 } from './interrupts';
 import { type HitStyle, npcAttack } from './combat-data';
@@ -84,7 +83,7 @@ import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import { wayPrayerAt } from './way';
 import type { WalkWorld } from './walk-graph';
-import { facingFoes, hpBelow, isLowHp } from './threat';
+import { facesListedPlayer, facingFoes, hpBelow, isLowHp } from './threat';
 import { standsInWilderness, wildernessLevel } from './wilderness';
 
 /**
@@ -344,15 +343,9 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
 
 /** The NPCs that may be hitting the bot: those of its recent hits, then those facing it, ranged reach included. */
 export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
-    const hitters = s.combatEvents
-        .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
-        .sort((a, b) => b.tick - a.tick)
-        .flatMap(hit => s.nearbyNpcs.filter(n => n.index === hit.sourceIndex));
     // One that faces another listed player is that player's fight, unless it has hit this bot.
-    const facing = facingPlayer(s).filter(
-        n => n.distance <= RANGED_REACH && !s.nearbyPlayers.some(p => n.targetIndex === PLAYER_TARGET_OFFSET + p.index),
-    );
-    return [...hitters, ...facing];
+    const facing = facingPlayer(s).filter(n => n.distance <= RANGED_REACH && !facesListedPlayer(s, n));
+    return [...recentHitters(s), ...facing];
 }
 
 /**
