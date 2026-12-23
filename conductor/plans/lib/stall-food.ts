@@ -58,10 +58,11 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
                 until: v => v.hp.current >= SAFE_HP,
             },
         ),
-        // A theft shows on the next tick or two. With the stall's Baker looking on nothing happens and no message comes.
+        // A theft shows within 3 ticks (44 of 44 in three runs). With the stall's Baker looking on nothing happens and no
+        // message comes, so the click is made again soon: he looks away as he wanders.
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 6 },
+            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 4 },
             {
                 name: 'steal',
                 when: v => hungry(v) && (starving(v) || (stallFull(v) && !underAttack(v))),

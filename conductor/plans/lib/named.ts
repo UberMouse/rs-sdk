@@ -9,6 +9,11 @@ export const GHOSTSPEAK = exact(
     'Ghostspeak amulet',
     'the ghosts of Lumbridge and Mort Myre are understood with no other',
 );
+/** Worn from the Fight Arena to Holy Grail; the Wilderness laps in between bank it. */
+export const EARLY_ARMOUR = exact(
+    ['Khazard helmet', 'Khazard armour'],
+    'what the Fight Arena leaves worn: nothing better is owned before Holy Grail',
+);
 export const CLIMBING_BOOTS = exact(
     'Climbing boots',
     'the rocks past Death Plateau want them worn, and Dunstan spikes them',
