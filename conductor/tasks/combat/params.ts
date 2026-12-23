@@ -560,7 +560,7 @@ export const Params = z
             .boolean()
             .default(false)
             .describe(
-                `The server has one of the target (a quest's boss): with none free, one that shows as busy is attacked anyway, every ${LONE_RETRY_TICKS} ticks. ` +
+                `The server has one of the target (a quest's boss), or a few: with none free, one that shows as busy is attacked anyway, every ${LONE_RETRY_TICKS} ticks. ` +
                     'It also shows so while it only faces a player who talks beside it, and the server refuses the attack for as long as it is really fought.',
             ),
         prayers: z
@@ -603,7 +603,7 @@ export const Params = z
                     '(Dragon dagger, longsword and mace: 25% each, one every 125 ticks). Any other weapon fights on without.',
             ),
         keepPrayersOn: z
-            .boolean()
+            .union([z.boolean(), z.literal('next-fight')])
             .default(false)
             .describe(
                 "Leave the prayers this run turned on when it ends, for a plan's following non-combat phases (walk, pick " +
@@ -611,7 +611,9 @@ export const Params = z
                     "stay on when `stopOnDialog`'s kept dialog is still open at the end (a prayer click would close it), and the " +
                     "run's `done` reason then names them. A prayer " +
                     "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
-                    'turns it off, only the `prayer` task does.',
+                    'turns it off, only the `prayer` task does. ' +
+                    "`'next-fight'`: only when the run ends in a fight that the plan's next phase goes on with; at a stop " +
+                    "or the plan's end they go off, and also after a next phase that did not fight after all.",
             ),
         fightBack: z
             .boolean()
@@ -673,6 +675,11 @@ export const Params = z
     .refine(p => p.flick === undefined || p.prayers.some(n => prayerIndex(n) === prayerIndex(p.flick!)), {
         message: '`flick` must also be named in `prayers`',
         path: ['flick'],
+    })
+    .refine(p => p.keepPrayersOn !== 'next-fight' || !p.stopOnDialog, {
+        message:
+            "`keepPrayersOn: 'next-fight'` cannot be combined with `stopOnDialog`: switching a prayer off closes the kept dialog",
+        path: ['keepPrayersOn'],
     })
     .refine(p => p.level === undefined || (p.minLevel === undefined && p.maxLevel === undefined), {
         message: '`level` cannot be combined with minLevel / maxLevel',

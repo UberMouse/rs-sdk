@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
 import { xpForLevel } from '../../lib/xp';
 import { levelForXp } from '../../lib/xp';
-import plan, { arrows, shopCost, STEEL_ARROWS } from '../../plans/fletch-arrows';
+import plan, { arrows, shopCost, STEEL_ARROWS, tipsBought } from '../../plans/fletch-arrows';
 import { STARTER_ARROWS } from '../../plans/ranged-prep';
 import { world } from '../world';
 
@@ -256,6 +256,22 @@ describe('fletch-arrows: the run', () => {
         expect(done).toContain('iron');
         expect(levelForXp(s.xp)).toBe(40);
         expect(WILLOWS).toContain(done.at(-1)!);
+    });
+
+    test('Hickton is paid once, whichever tips he had: Iron ones say so too, as tips and as arrows', () => {
+        const paid = (inv: Record<string, number>, ranged = 1) => {
+            const v = view(fresh({ inv }));
+            return tipsBought({ ...v, level: s => (s === 'Ranged' ? ranged : v.level(s)) });
+        };
+        expect(paid({ Coins: 900, Knife: 1 })).toBe(false);
+        for (const item of ['Steel arrowtips', 'Mithril arrow', 'Iron arrowtips', 'Iron arrow'])
+            expect([item, paid({ [item]: 40 })]).toEqual([item, true]);
+        // Lowe sells Iron arrows too, to an account that has begun Ranged
+        expect(paid({ 'Iron arrow': 40 }, 40)).toBe(false);
+        // over a whole run on Iron alone, at every step after the counter
+        const s = fresh({ stock: { ...SHELF, 'Steel arrowtips': 0, 'Mithril arrowtips': 0 } });
+        play(s);
+        expect(tipsBought(view(s))).toBe(true);
     });
 
     test('tips held above the level wait for shafts, not for ever', () => {

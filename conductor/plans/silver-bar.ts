@@ -1,9 +1,10 @@
 // Nature Spirit's Silver bar from the East Ardougne silver merchant, the coins from the bank. The shop is every player's
 // and holds one bar, one back in 1,000 ticks (area_ardougne_east/configs/ardougne_east.inv). Whoever waits at the counter
 // and comes earlier in the server's player order gets every one of them, so a sold-out shelf is not waited for: one ore is
-// mined west of Varrock and smelted at the Ardougne furnace. Only a bot that cannot mine waits. The baker stands beside him: Death Plateau's ten Bread are bought first. With the
-// mould in the bank (shantay-shopping buys it) the sickle is cast at the furnace west of the shop, 36 ticks off, and the quest
-// skips Al Kharid; the runes for the cast to Lumbridge after it come along.
+// mined west of Varrock and smelted at the Ardougne furnace. Only a bot that cannot mine waits. The baker stands beside
+// him: Death Plateau's ten Bread are bought first. With the mould in the bank (shantay-shopping buys it) the sickle is
+// cast at the furnace west of the shop, 36 ticks off, and the quest skips Al Kharid; the runes for the cast to Lumbridge
+// after it come along.
 import { definePlan, phase, type PhaseOptions, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';

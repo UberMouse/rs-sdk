@@ -39,6 +39,13 @@ const LOGS = 'Logs';
 const TIP_XP = { [STEEL_TIPS]: 125, [MITHRIL_TIPS]: 187.5, [IRON_TIPS]: 62.5 };
 type Tips = keyof typeof TIP_XP;
 const TIPS = Object.keys(TIP_XP) as Tips[];
+/**
+ * Hickton has been paid: some of his tips, or arrows made of them, are in the pack or the bank. Iron arrows say so only
+ * before the first Ranged level: Lowe sells them to ranged-prep.
+ */
+export const tipsBought = (v: PlanView) =>
+    [...TIPS, STEEL_ARROW, MITHRIL_ARROW].some(item => owned(v, item) > 0) ||
+    (v.level('Ranged') === 1 && owned(v, IRON_ARROW) > 0);
 /** What makes up the XP left over, by how often the counter was visited: other players empty its shelves too. */
 const FILLERS = [MITHRIL_TIPS, MITHRIL_TIPS, IRON_TIPS] as const;
 const TIP_VISITS = FILLERS.length;

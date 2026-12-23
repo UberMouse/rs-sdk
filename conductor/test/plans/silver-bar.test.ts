@@ -1,7 +1,12 @@
 // The silver-bar plan: coins from the bank, and the shared shelf's one bar waited for.
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
+import { ticks } from '../../core/op';
 import type { PlanView } from '../../lib/plan';
+import { defineTask } from '../../lib/task';
 import plan from '../../plans/silver-bar';
+import { simulatePlan } from '../simulate';
+import { world } from '../world';
 
 function view({
     coins = 1_000,
@@ -47,6 +52,18 @@ const looked = (more: Parameters<typeof view>[0] = {}) => view({ buys: 1, failed
 /** A run started again: nothing remembered, the bank not opened. */
 const again = (held: Record<string, number>) => view({ held, unseen: true });
 
+/** At the counter, with `inv` beside the coins. */
+const standing = (inv: string[]) => {
+    const w = world()
+        .player({ at: { x: 2658, z: 3316 } })
+        .skill('Mining', 54)
+        .skill('Smithing', 71)
+        .inv('Coins', 1_000);
+    return inv.reduce((x, name) => x.inv(name, 1, { id: 2000 + name.length }), w).build();
+};
+/** Thirty ticks of it. */
+const span = (...inv: string[]) => Array.from({ length: 30 }, () => standing(inv));
+
 describe('silver-bar', () => {
     test('fetches coins when the route has banked them all, and with no pack room', () => {
         expect(picked(view({ coins: 0 }))).toBe('coins');
@@ -63,6 +80,57 @@ describe('silver-bar', () => {
         expect(picked(looked({ held: { pickaxe: 1, 'Silver ore': 1 } }))).toBe('smelt');
         expect(plan.until?.(view({ bar: 1 }))).toBe(true);
         expect(plan.until?.(view())).toBe(false);
+    });
+
+    test('an empty shelf leaves the leg nothing to wait for: the plan ends done, its bar smelted', async () => {
+        const lack = { shop: 'Silver merchant', item: 'Silver bar', short: 1, each: 1_000 };
+        /** What each phase brings, as the timeline has it in time; the shelf has nothing. */
+        const brings: Record<string, string> = { pickaxe: 'Bronze pickaxe', mine: 'Silver ore', smelt: 'Silver bar' };
+        const stub = (name: string) =>
+            defineTask({
+                name,
+                description: 'silver-bar test stub',
+                params: z.object({}),
+                diagnostics: () => (name === 'buy' ? { diagnostics: { soldOut: [lack] } } : {}),
+                steps: [
+                    {
+                        name,
+                        when: () => true,
+                        run: function* (ctx) {
+                            yield* ticks(3);
+                            if (name === 'buy') return { fail: 'sold out' };
+                            while (!ctx.state().inventory.some(i => i.name === brings[name])) yield* ticks(1);
+                            return { done: name };
+                        },
+                    },
+                ],
+            });
+        const phases = plan.phases.map(p => ({ ...p, task: stub(p.name!), params: {} }) as unknown as typeof p);
+        const r = await simulatePlan(
+            { ...plan, phases, bankNeeds: undefined },
+            {
+                timeline: [
+                    ...span(),
+                    ...span('Bronze pickaxe'),
+                    ...span('Bronze pickaxe', 'Silver ore'),
+                    ...span('Bronze pickaxe', 'Silver bar'),
+                ].map((state, tick) => ({ ...state, tick })),
+                bank: new Map([
+                    ['Coins', 1_000],
+                    ['Bread', 10],
+                    ['Bronze pickaxe', 1],
+                ]),
+                waitsOut: true,
+            },
+        );
+        // the shelf is still told of, but the leg's end holds, and the route waits for none that is done
+        expect(r.result).toMatchObject({ status: 'done', soldOut: [lack] });
+        expect(r.events.filter(e => e.type === 'select').map(e => e.phase)).toEqual([
+            'buy',
+            'pickaxe',
+            'mine',
+            'smelt',
+        ]);
     });
 
     test('started again on the mining trip, it goes on from what the pack holds', () => {

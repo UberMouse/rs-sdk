@@ -17,8 +17,18 @@ interface Opts {
     /** The castle chest as seen from beside it: its object's id. */
     chest?: number;
     lost?: boolean;
+    firemaking?: number;
 }
-const view = ({ inv = {}, worn = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 }, chest, lost }: Opts): PlanView => {
+const view = ({
+    inv = {},
+    worn = {},
+    bank = {},
+    at = 'elsewhere',
+    runs = { kit: 1 },
+    chest,
+    lost,
+    firemaking = 1,
+}: Opts): PlanView => {
     return {
         state: {
             inventory: Object.entries(inv).map(([name, c]) => ({ name, count: c })),
@@ -33,7 +43,7 @@ const view = ({ inv = {}, worn = {}, bank = {}, at = 'elsewhere', runs = { kit: 
         bank: (name: string) => bank[name] ?? 0,
         worn: () => 0,
         within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
-        level: () => 66,
+        level: (skill: string) => (skill === 'Firemaking' ? firemaking : 66),
         runs: (name: string) => runs[name] ?? 0,
         count: (name: string) => (lost && name === 'chest-lost' ? 1 : 0),
     } as unknown as PlanView;
@@ -75,6 +85,20 @@ describe('yew-kit', () => {
         expect([first(left), camped(left)]).toEqual(['to-store', false]);
         const bought = view({ inv: kit, at: 'store', runs: { ...runs, buy: 1 }, lost: true });
         expect([first(bought), camped(bought), plan.until!(bought)]).toEqual(['dead-end', true, false]);
+    });
+    test('camped, it is not logged out for a short rune shelf: that would cost the waits at the chest again', () => {
+        expect(plan.mayLogOut!(view({ inv: kit, lost: true }))).toBe(false);
+        expect(plan.mayLogOut!(view({ inv: { 'Adamant axe': 1 }, lost: true }))).toBe(true);
+    });
+    test('the willows burnt with a Steel axe, it does not go back to the chest', () => {
+        const steel = { bank: { 'Steel axe': 1 }, inv: { ...kit, ...natures, 'Law rune': YEW_KIT_LAWS } };
+        expect([plan.until!(view(steel)), first(view(steel))]).toEqual([false, 'castle-chest']);
+        expect(plan.until!(view({ ...steel, firemaking: 99 }))).toBe(true);
+        // runes lost since are still bought
+        const short = view({ ...steel, inv: kit, firemaking: 99 });
+        expect([plan.until!(short), first(short)]).toEqual([false, 'to-store']);
+        // with no axe at all, the chest it is
+        expect(first(view({ inv: kit, firemaking: 99 }))).toBe('castle-chest');
     });
     test('smelts the ore', () => expect(first(view({ inv: { 'Adamantite ore': 1, Coal: 6 } }))).toBe('smelt'));
     test('takes the bar to the store', () =>

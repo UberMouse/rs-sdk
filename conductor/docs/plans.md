@@ -825,6 +825,15 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
 - **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
   restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
   is bread from the Baker or, once he is out or was robbed, from the stall beside him.
+- **The wait logged out** (`lib/restock.ts`, routes run by `tools/supervise.ts`): a leg or prep that ends with its `until` unmet, done, out of work or by the
+  purchase that failed, while a shop line it wanted was empty or above its `maxUnitPrice`, ends the route `restock`. The supervisor logs the bot out for the time the shop takes
+  to put back what was short (5 to 15 minutes) and starts the route again at that leg. It is no failure in the ledger. The next process plays the leg that waited first, before those the route had passed in front of it.
+  The row (`conductor/runs/<bot>/restocks.json`) ends after the second wait in a row that brought nothing or the sixth in all, and begins anew once one brought a sixth of what was short;
+  24 is the most for a leg until it is done. Then the leg goes its own way: `deadEnds`, put off, and a later run of it only looks. None where `enough` holds, in the Wilderness, or with the leg's quest
+  under way unless the plan ended at the counter. Playtime stands still meanwhile, so while a leg has waits left (`v.waitsOut`) the runner holds a shop phase's `patience` to 100 ticks.
+  With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
+  bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
+  A leg passed at a dead end, or one that `onlySaves`, is kept there too: the next process does not play it again (the RESULT warns which) until a leg has reached its goal, a whole process did nothing, its plan's text changes, or `--from` is given. One with `enough` is played again: the next leg may have used it up.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.
 

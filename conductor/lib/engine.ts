@@ -534,11 +534,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * The task's `onEnd` cleanup, once, best effort: under no guards and no stops (the stop that ended the run
      * would fire again). Skipped when the params never parsed. Never throws; a failure is logged.
      */
-    const runCleanup = async (hook: 'beforeSettle' | 'onEnd') => {
+    const runCleanup = async (hook: 'beforeSettle' | 'onEnd', fightTaken = false) => {
         const cleanup = def[hook];
         if (!cleanup || !parsed.success) return;
         try {
-            await interpret(cleanup(ctx), { driver: view });
+            await interpret(cleanup(ctx, { fightTaken }), { driver: view });
         } catch (e) {
             say(`${hook} failed: ${errMessage(e)}`);
         }
@@ -646,16 +646,18 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
-        const settles =
+        const ownHandOver = fightOn && !!def.handsOver?.(ctx);
+        const fightTaken =
             fightOn &&
-            !def.handsOver?.(ctx) &&
-            !opts.handsOver?.({
+            !ownHandOver &&
+            !!opts.handsOver?.({
                 status: 'done',
                 reason: endReason,
                 ...(endCode !== undefined && { code: endCode }),
                 ...(endBy !== undefined && { endedBy: endBy }),
                 ...gainsSince(ledger, atStop),
             });
+        const settles = fightOn && !ownHandOver && !fightTaken;
         if (settles) await runCleanup('beforeSettle');
         const { status, reason, by, code } = settles ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
@@ -667,7 +669,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         // out (`prayersLeftOn`).
         const danger = status !== 'done' && !!stateOrNull() && isAttacked(driver.state());
         if (protection && !danger) await dropProtection(protection);
-        await runCleanup('onEnd');
+        await runCleanup('onEnd', fightTaken);
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
         const urgent = status !== 'done' && !!left && inDanger(left);

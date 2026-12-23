@@ -26,6 +26,7 @@ import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 
 const AXE = exact('Adamant axe', 'the best the account can make for the yews');
+const STEEL = exact('Steel axe', 'what fm-wc-99 buys without the Adamant one');
 const NATURE = 'Nature rune';
 const LAW = 'Law rune';
 const ORE = 'Adamantite ore';
@@ -40,6 +41,12 @@ const bar = (v: PlanView) => v.inv(BAR) > 0;
 const ore = (v: PlanView) => v.inv(ORE) > 0;
 const coal = (v: PlanView) => v.inv('Coal') >= AXE_COAL;
 export const axeOwned = (v: PlanView) => owned(v, AXE) + v.worn(AXE) > 0;
+/**
+ * The axe is had, or no longer worth the chest: fm-wc-99 has been played with the Steel axe it bought when others kept
+ * the chest, and what is left, the yews, gains 1,700 ticks at most for some 900 to 2,000.
+ */
+export const axeSettled = (v: PlanView) =>
+    axeOwned(v) || (v.level('Firemaking') >= 99 && owned(v, STEEL) + v.worn(STEEL) > 0);
 export const naturesBought = (v: PlanView) => owned(v, NATURE) >= yewNaturesAffordable(v);
 /** Law runes the teleport back may have taken from the share bought here. */
 const LAW_SLACK = 5;
@@ -72,7 +79,7 @@ function toBuy(v: PlanView): [string, number][] {
     wants[LAW] = Math.max(wants[LAW] ?? 0, lawsShort(v));
     return Object.entries(wants).filter(([, count]) => count > 0);
 }
-const axeToGet = (v: PlanView) => !axeOwned(v) && !bar(v);
+const axeToGet = (v: PlanView) => !axeSettled(v) && !bar(v);
 const CHEST = { x: 2587, z: 3291, level: 1 };
 /** The chest's objects: full, and as a looter leaves it (same name and options; trapped_chest.rs2). */
 const FULL_CHEST = 2570;
@@ -106,10 +113,12 @@ export default definePlan({
     },
     bankNeeds: [{ item: 'Hammer' }],
     // the Hammer is the axe's
-    needsUnless: axeOwned,
+    needsUnless: axeSettled,
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
-    until: v => v.bank('Coins') !== undefined && axeOwned(v) && shopped(v),
+    until: v => v.bank('Coins') !== undefined && axeSettled(v) && shopped(v),
     deadEnds: { 'chest-camped': givenUp },
+    // a rune shelf sold short is not worth another round of waits at the chest
+    mayLogOut: v => !chestLost(v),
     // the waits at the chest change nothing
     maxIdlePhases: 12,
     phases: [
@@ -148,7 +157,7 @@ export default definePlan({
             { to: GUILD_STORE, tolerance: 3 },
             {
                 name: 'to-store',
-                when: v => !visited(v) && (bar(v) || axeOwned(v) || chestLost(v)) && toBuy(v).length > 0,
+                when: v => !visited(v) && (bar(v) || axeSettled(v) || chestLost(v)) && toBuy(v).length > 0,
             },
         ),
         // the store had no teleport runes left: the anvil is walked to

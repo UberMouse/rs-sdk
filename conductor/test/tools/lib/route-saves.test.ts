@@ -1,4 +1,5 @@
 // The library's route-before-<leg> saves, and what load.ts --leg-diff says of another save.
+import { TAKEN_OVER } from '../../../tools/plan-view/splits';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,4 +127,10 @@ test('viewOfSave reads the bank, the levels and the quest tab', () => {
     expect(v.questDone('runemysteries')).toBe(true);
     expect(v.questDone('waterfall')).toBe(false);
     expect(v.bank('Coins')).toBe(59_766);
+});
+
+test("the split timer knows which leg does the rest of each leg's dead ends", () => {
+    const inRoute = new Set(route.legs.map(l => l.name));
+    expect(route.legs.filter(l => l.deadEnds?.length).map(l => l.name)).toEqual(Object.keys(TAKEN_OVER));
+    expect(Object.values(TAKEN_OVER).filter(l => !inRoute.has(l))).toEqual([]);
 });

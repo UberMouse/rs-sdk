@@ -180,7 +180,7 @@ describe('teleport: failures', () => {
                 .inv('Law rune', 2)
                 .series(12, (w, i) => (i >= 3 ? w.message(msg) : w)),
         });
-        expect(r.result.reason).toBe(`cast: refused: ${msg}`);
+        expect(r.result.reason).toBe(`cast: not-learnt: ${msg}`);
     });
 
     test('a Tutorial Island message box is a refusal, not a silent no-teleport', async () => {
