@@ -23,7 +23,7 @@ const run = async (
         driver,
         stops: [{ kind: 'ticks', amount: ticks } as never],
     });
-    return { driver, ...r };
+    return { ...r, driver };
 };
 /** The gaps between the bot's swings at one NPC, in ticks. */
 const pace = (d: FightDriver, index: number) => {
@@ -161,6 +161,12 @@ describe('combat: lootInGap', () => {
             more: (w, t) => (t >= 7 ? w.message(done) : w),
         });
         expect(result.code).toBe('task-complete');
+        expect(driver.taken).toHaveLength(1);
+    });
+
+    test('the last of `kills` waits for its drop', async () => {
+        const { driver, result } = await run([first({ drop: ['Feather'] }), next(3)], { params: { kills: 1 } });
+        expect(result.code).toBe('kills');
         expect(driver.taken).toHaveLength(1);
     });
 

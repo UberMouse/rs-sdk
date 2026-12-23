@@ -50,10 +50,11 @@ export const paysOwed = (ctx: Ctx, s: BotWorldState): boolean => inGaps(ctx.para
 
 /**
  * The kill just made is not waited out: the next target stands near, no earlier drop is still owed (one at a time, so none is
- * forgotten), and it was not the task's last. Once the bot fights on, its drop is the gap's.
+ * forgotten), and it was not the last of the task or of `kills`. Once the bot fights on, its drop is the gap's.
  */
 export function goesOn(ctx: Ctx, s: BotWorldState): boolean {
     if (!inGaps(ctx.params) || taskCompleted(s, ctx.startTick)) return false;
+    if (ctx.params.kills !== undefined && ctx.memory.kills >= ctx.params.kills) return false;
     if (fighting(s)) return true;
     // Low on HP the next fight waits, and the drop is waited for as without `lootInGap`.
     if (wantsToEat(s, ctx.params) || lowForAttackers(s)) return false;
