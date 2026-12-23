@@ -36,8 +36,8 @@ const COMBAT_FAILS = 5;
 /**
  * Coins for the leg. `MAGIC_COINS` covers the dearest way, the rare runes gone and every shelf at six times its base:
  * one staff 1,500, 231 Mind runes at 18, 453 Air runes at 24. `MAGIC_COINS_FULL` is a full shelf with both staves and
- * Death runes (measured 10,700
- * and 11,600). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
+ * Death runes (measured 7,900 on
+ * a fresh shelf, 10,700 and 11,600 after a few runs' buying). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
  */
 export const MAGIC_COINS = 17_000;
 export const MAGIC_COINS_FULL = 12_000;
