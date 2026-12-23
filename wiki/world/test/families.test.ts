@@ -578,6 +578,7 @@ describe('superheat', () => {
                 { obj: 'iron_ore', count: 1 },
                 { obj: 'naturerune', count: 1 },
             ],
+            onWalk: true,
         });
     });
 
@@ -634,6 +635,40 @@ describe('superheat', () => {
         );
         fails('superheat', rocks, { ore: 'coal' }, profile(99), /coal has no smeltsto/);
         fails('superheat', rocks, {}, profile(99), /needs an ore param/);
+    });
+});
+
+describe('alchemy', () => {
+    const rocks = at('rock', [['ironrock1', 'iron']]);
+
+    test('an iron platebody at Magic 55, with a staff of fire and without', () => {
+        // alchemy.rs2 [label,magic_spell_high_alch]: p_delay(3), so a cast every 5 ticks; the item's cost 560 gives
+        // scale(6, 10, 560) = 336 coins. magic_spells.dbrow magic_spell_high_alch: 1 nature + 5 fire, 650 tenths.
+        const plate = { item: 'iron_platebody' };
+        const staff = profile(55, { worn: ['staff_of_fire'] });
+        expect(family('alchemy').model(rocks.site, plate, staff, rocks.world)).toEqual({
+            ticksPerAttempt: 5,
+            success: 1,
+            xpTenths: { magic: 650 },
+            products: [{ obj: 'coins', count: 336 }],
+            consumes: [
+                { obj: 'iron_platebody', count: 1 },
+                { obj: 'naturerune', count: 1 },
+            ],
+            onWalk: true,
+        });
+        expect(family('alchemy').model(rocks.site, plate, profile(55), rocks.world).consumes).toContainEqual({
+            obj: 'firerune',
+            count: 5,
+        });
+    });
+
+    test('fails with a reason', () => {
+        refuses('alchemy', rocks, { item: 'iron_platebody' }, profile(54), /needs magic 55/);
+        fails('alchemy', rocks, {}, profile(99), /needs an item param/);
+        fails('alchemy', rocks, { item: 'coins' }, profile(99), /coins can't be alched/);
+        // quest_runemysteries.obj: no_alchemy.
+        fails('alchemy', rocks, { item: 'research_package' }, profile(99), /can't be alched/);
     });
 });
 
@@ -991,6 +1026,7 @@ describe('registry', () => {
     test('the kinds of site each family acts at', () => {
         expect(Object.fromEntries([...families].map(([id, f]) => [id, f.kinds]))).toEqual({
             agility: ['agility-course'],
+            alchemy: [],
             combat: ['npc'],
             cooking: ['range', 'fire'],
             firemaking: [],

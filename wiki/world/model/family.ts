@@ -77,6 +77,12 @@ export interface ActionModel {
      * ticksPerItem each.
      */
     perTick?: number;
+    /**
+     * On a process step: the action holds the player (`p_delay`) but not a walk already clicked, so ideal play does it
+     * on the walk that leaves the step's stand, whose ticks its own overlap (a spell cast on an item: a delayed player
+     * keeps running, engine Player.updateMovement; learnings/walking.md).
+     */
+    onWalk?: true;
     /** A feature runs out: with `chance` (in (0, 1]) per success, then stays down `respawnTicks`. Absent: it never does. */
     deplete?: { chance: number; respawnTicks: number };
     /** With `deplete`: the site's features of the target, which the player works in turn (the resource cap's k). */

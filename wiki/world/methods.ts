@@ -365,6 +365,7 @@ export const METHODS: MethodDef[] = [
             steps: [
                 { family: 'superheat', at: 'here', params: { ore: 'iron_ore' } },
                 { family: 'smithing', at: { level: 0, x: 2613, z: 3080 }, params: { product: 'iron_platebody' } },
+                { family: 'alchemy', at: 'here', params: { item: 'iron_platebody' } },
             ],
             end: 'drop',
         },
@@ -382,8 +383,8 @@ export const METHODS: MethodDef[] = [
             },
         ],
         notes:
-            'The floor model has no High Alchemy step and no casts on the walks: the plan alchs the platebodies on the ' +
-            'run back (Magic XP and 336 coins each), so nothing is in fact dropped.',
+            'The plan superheats on the run to the anvil and alchs the platebodies on the run back (336 coins each), as the ' +
+            'floor does. What drops is the odd gem. The floor keeps the coins in a slot; the plan banks them for a spare bar.',
     },
     {
         id: 'superheat-iron-varrock-east-platebody',
@@ -671,14 +672,15 @@ export const METHODS: MethodDef[] = [
             steps: [
                 { family: 'fletching', at: 'here', params: { product: 'unstrung_yew_longbow' } },
                 { family: 'fletching', at: 'here', params: { product: 'yew_longbow' } },
+                { family: 'alchemy', at: 'here', params: { item: 'yew_longbow' } },
             ],
             end: 'bank',
             bank: { level: 0, x: 2809, z: 3443 },
         },
         plans: ['yew-alch'],
         notes:
-            'The floor model has no High Alchemy step: the plan casts it on each bow (Magic XP and 768 coins a bow) on ' +
-            'its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks at Seers on conductor4w2, ' +
+            'The plan casts High Alchemy on each bow (768 coins) on its walks and at the bank; the bank gives the bow ' +
+            'strings and takes the coins. Two runs of 2804 ticks at Seers on conductor4w2, ' +
             'adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the ' +
             'chopping rolls).',
     },

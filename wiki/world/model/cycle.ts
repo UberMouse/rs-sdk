@@ -36,7 +36,8 @@
 //   kill), where each costs EAT_DELAY past the kill's free ticks; a stun's eats cost eatTicksPerFail. Only foods whose
 //   trigger adds EAT_DELAY (normal food) are modelled.
 //
-// The steps. A process step's `restart`, `start` and `perTick` (see ActionModel) add to its ticks over a trip, so
+// The steps. A cast (ActionModel.onWalk) goes on the walk that leaves its stand, so `process` holds only the casts' ticks
+// past that walk. A process step's `restart`, `start` and `perTick` (see ActionModel) add to its ticks over a trip, so
 // they need a trip that ends; `batch` is the inputs an action takes (the whole-batch rounding above). A gather with a
 // restart, a start or a perTick is not modelled.
 import { readFileSync } from 'fs';
@@ -526,7 +527,23 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
         if (!trips) throw new ModelError('a process step with a perTick on a trip that never ends is not modelled');
         return Math.ceil((n * actions) / m.perTick - 1e-9) * ticksPerItem(m);
     };
-    const process = runs.reduce((t, r) => t + acts(r) + restarts(r) + starts(r), 0);
+    // The casts that end a stand's steps go on the walk that leaves it (ActionModel.onWalk), free while it lasts. The
+    // walks are the tour's legs: legs[k] leaves the k-th step away from the site, legs[0] the site itself. Casts that
+    // leave nothing to bank but stackables (alched coins) go on past the bank, on the walk home too.
+    const walked = (): number => {
+        if (!trips || sink.mode !== 'process') return 0;
+        const casts = new Map<number, number>();
+        let leg = 0;
+        stepModels.forEach((_, step) => {
+            if (!here[step]) leg++;
+            for (const r of runs.filter(x => x.step === step))
+                casts.set(leg, r.m.onWalk ? (casts.get(leg) ?? 0) + acts(r) : 0);
+        });
+        const pastBank = sink.end === 'bank' && ![...held.keys()].some(o => !items(o).stackable);
+        const walk = (k: number) => (sink.legs[k] ?? 0) + (pastBank && k === leg ? (sink.legs[k + 1] ?? 0) : 0);
+        return [...casts].reduce((t, [k, ticks]) => t + Math.min(ticks, walk(k)), 0);
+    };
+    const process = runs.reduce((t, r) => t + acts(r) + restarts(r) + starts(r), 0) - walked();
     const bury = n * buryTicks;
     const travel = trips && sink.mode !== 'drop' ? sink.legs.reduce((a, b) => a + b, 0) : 0;
     const bank = trips && banks ? BANK_TICKS : 0;
