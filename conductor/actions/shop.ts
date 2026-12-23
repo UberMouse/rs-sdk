@@ -25,6 +25,7 @@ import {
     lifeSettled,
     mayRisk,
     stopBuying,
+    strayMayLand,
 } from '../lib/shop-ledger';
 import {
     type BuyRefusal,
@@ -401,6 +402,8 @@ export function buyPackets(
     return full && buying.some(b => !b.refusal && asked(b) < b.requested) ? out.slice(0, full) : out;
 }
 
+/** Ticks for the server to say the price asked for behind an earlier purchase: one, unless it is slow. */
+const STRAY_WAIT_TICKS = 10;
 /** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is
  * asked, and twice more should it not answer. */
 const DOUBT_WAIT_TICKS = 130;
@@ -474,6 +477,9 @@ function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
  */
 export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyOptions = {}): Op<BuyResult[]> {
     yield* waitOutSurplus(ctx, orders);
+    // what lands of an earlier purchase now would be taken for these, and they for still under way (lib/shop-audit.ts)
+    if (strayMayLand() && ctx.state().shop.isOpen)
+        yield* wait('what was sent before', st => !strayMayLand() || !st.shop.isOpen, STRAY_WAIT_TICKS);
     let s = ctx.state();
     const lines = orders.map(o => prepareOrder(s, o));
     const buying = lines.filter((l): l is Buying => 'id' in l);

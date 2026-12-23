@@ -62,6 +62,8 @@ class Guild {
     loses = false;
     ironman = true;
     source: IronmanStatus['source'] = 'live';
+    /** The ticks of the last order. */
+    took = 0;
     /** Prices asked for, and what the server has said of them. */
     prices = 0;
     private said: GameMessage[] = [];
@@ -200,12 +202,14 @@ class Guild {
             orders.map(([obj, amount]) => ({ target: new RegExp(`^${obj}$`, 'i'), amount })),
         );
         void interpret(op, { driver }).then(r => (done = r.kind === 'returned' ? r.value : []));
+        const from = this.tick;
         for (let i = 0; i < 400; i++) {
             await new Promise(r => setImmediate(r));
             await new Promise(r => setImmediate(r));
             if (done) break;
             this.step();
         }
+        this.took = this.tick - from;
         // whatever is under way lands
         for (let i = 0; i < 12; i++) this.step();
         await new Promise(r => setImmediate(r));
@@ -489,6 +493,21 @@ describe('what a purchase really saved', () => {
         await g.pass(120);
         expect(savedSoFar()).toBe(g.saved);
         expect(g.saved).toBeLessThanOrEqual(1000);
+    });
+
+    test('with coins in doubt on file an order asks for the price first, a tick, and is as fast as ever then', async () => {
+        const took: number[] = [];
+        for (const doubt of [0, 300, 504, 900]) {
+            resetShopLedger();
+            const account = { sum: 0, visits: {}, doubt, underWay: 0, seen: true };
+            writeFileSync(join(dir, 'l.json'), JSON.stringify({ game: account }));
+            start();
+            const g = new Guild();
+            expect(await g.buy(['naturerune', 200])).toMatchObject([{ ok: true }]);
+            expect(leftInLife()).toBe(1000);
+            took.push(g.took);
+        }
+        expect(Math.max(...took)).toBeLessThanOrEqual(took[0]! + 3);
     });
 
     test('late packets of an item bought again are not taken for the new ones, which stay held back', async () => {
