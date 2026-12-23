@@ -5,6 +5,7 @@
 import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { log, type Op, send, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
+import { isAttacked } from '../../lib/interrupts';
 import { TICK_MS } from '../../lib/util';
 import { isInWilderness } from '../../lib/wilderness';
 import type { ActionContext } from '../context';
@@ -416,7 +417,8 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
  * What the state after a click says of a bot that a move has put on `w.landing`. The move's script may go on holding it
  * there (rocks climbed: 3 ticks), and the server drops each click in that time, which only a refusal tells: `again`, up
  * to LANDING_REPEATS times. A bot with no way of its own is then walked back to whoever hits it (auto-retaliate), and its
- * first step does not tell whose it is: `moved`, for a new plan from there.
+ * first step does not tell whose it is: `moved`, for a new plan from there. Under attack also with no refusal seen: the
+ * client shows none on a tick the bot moves, so a hold of one tick can end in a step back that hides its dropped click.
  */
 function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'moved' | undefined {
     const l = w.landing;
@@ -424,7 +426,7 @@ function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'mov
     const refused = (s.opFeedback?.opRejectedCount ?? 0) > rejected;
     if (chebyshev(posOf(s.player), l.at) > 0) {
         w.landing = undefined;
-        return l.refused ? 'moved' : undefined;
+        return l.refused || isAttacked(s) ? 'moved' : undefined;
     }
     if (!refused) return undefined;
     l.refused = true;

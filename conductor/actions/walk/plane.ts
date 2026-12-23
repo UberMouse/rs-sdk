@@ -290,7 +290,6 @@ export function* walkOnPlane(
 
     let budgeted = false;
     let poorProgress = 0;
-    let waitedOut = false;
     // Where the last partial route stopped: walking the same dead end twice cannot succeed.
     let lastPartialEnd: Point | null = null;
     // Progress is closing on the destination, not distance walked: an oscillating route moves every
@@ -489,9 +488,7 @@ export function* walkOnPlane(
             bestRemaining = remaining;
             poorProgress = 0;
         } else if (++poorProgress >= POOR_PROGRESS_LIMIT) {
-            // Held on a landing, not blocked: as many routes again, once.
-            if (w.landing?.refused && !waitedOut) waitedOut = true;
-            else if (!(yield* tryOpenDoor(w))) {
+            if (!(yield* tryOpenDoor(w))) {
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
                 return { ok: false, reason: 'stuck', message: `Stuck at (${pos.x}, ${pos.z})` };
             }

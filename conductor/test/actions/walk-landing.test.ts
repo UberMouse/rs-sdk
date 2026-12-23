@@ -60,6 +60,8 @@ interface Hold {
     turns?: number;
     /** Its first step back is this many tiles east as well as one south: an attacker to the south-east. */
     aslant?: number;
+    /** Hit on the tick after the landing. */
+    hit?: boolean;
     refuse?: boolean;
     /** The bot is held where it stands from the start. */
     heldAt?: number;
@@ -100,7 +102,8 @@ function server(opts: Hold) {
         // the client counts a dropped click only when the bot did not move
         if (dropped && from.x === here.x && from.z === here.z) rejected++;
         tiles.set(s.tick, here);
-        const w = world(s).player({ at: here });
+        const hit = opts.hit && s.tick === landed + 1 && { inCombat: true, lastDamageTick: s.tick };
+        const w = world(s).player({ at: here, ...hit });
         if (said) w.message('Nothing interesting happens.');
         return {
             ...w.build(),
@@ -155,17 +158,11 @@ describe('the first click after a move of the walk', () => {
         expect(game.since().clicks).toEqual([0, 1, 2, 3, 4]);
     });
 
-    test('a hold longer than any known: four quick repeats, then a click a leg, and the walk goes on', async () => {
-        const { result, game } = await walk({ hold: 12 });
-        expect(result.ok).toBe(true);
-        expect(game.since().clicks.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 6, 8]);
-        expect(game.since().moved).toBeLessThanOrEqual(14);
-    });
-
-    test('a refusal that lasts ends the walk stuck, after a dozen clicks', async () => {
+    test('a refusal that lasts: four quick repeats, then a click a leg, and the walk ends stuck', async () => {
         const { result, game } = await walk({ hold: Infinity });
         expect(result).toMatchObject({ ok: false, reason: 'stuck' });
-        expect(game.since().clicks.length).toBeLessThanOrEqual(12);
+        expect(game.since().clicks.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 6, 8]);
+        expect(game.since().clicks.length).toBeLessThanOrEqual(8);
     });
 
     test('a hit in the hold: the bot is on its way before auto-retaliate turns it', async () => {
@@ -186,6 +183,20 @@ describe('the first click after a move of the walk', () => {
         expect(result.ok).toBe(true);
         expect(game.since().clicks.slice(0, 4)).toEqual([0, 1, 2, 3]);
         expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
+    });
+
+    test('turned back as a hold of one tick ends, which shows no refusal: called on from the first step', async () => {
+        const { result, game } = await walk({ hold: 1, turns: 1, aslant: 1, hit: true });
+        expect(result.ok).toBe(true);
+        expect(game.since().clicks.slice(0, 2)).toEqual([0, 1]);
+        expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
+    });
+
+    test('a quiet hold of one tick: one repeat and the click from the first step', async () => {
+        const { result, game } = await walk({ hold: 1 });
+        expect(result.ok).toBe(true);
+        expect(game.since().clicks).toEqual([0, 1, 2]);
+        expect(game.since().moved).toBe(2);
     });
 
     test('the click from the first step is planned from there: it keeps to the way round what lies between', async () => {
