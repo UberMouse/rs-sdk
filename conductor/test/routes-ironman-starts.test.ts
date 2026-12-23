@@ -109,6 +109,7 @@ const WORST: Record<string, number> = {
     'elemental-workshop': 0,
     'merlins-crystal': 0,
     'holy-grail': 0,
+    'fm-wc-99': 0,
     'fletch-arrows': 0,
     'zaff-fire': 0,
     'silver-bar': 0,

@@ -3,6 +3,8 @@
 // over, then plain logs from the trees north of Catherby into Arrow shafts, Feathers on them and the tips on those.
 // 70 takes about 760 arrows from 51 logs. The first logs are cut a few at a time: a level gained while cutting stops the
 // knife, one gained on a Feather or a tip costs nothing.
+// Other players buy from the same shelves: what Steel and Mithril are short of is made up in
+// willow longbows (146 XP a tick, Iron arrows 140 and more Feathers), with Iron tips only to the level those start at.
 // Coins: about 19,000 for the tips and 5,000 for some 600 Feathers past the 146 the chickens leave; with less, the shops
 // sell what the coins reach and willow longbows (plans/fletch-99.ts) make up the rest, as they do when a shop is short.
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
@@ -27,16 +29,28 @@ export const TARGET = 70;
 export const STEEL_ARROWS = 600;
 const STEEL_TIPS = 'Steel arrowtips';
 const MITHRIL_TIPS = 'Mithril arrowtips';
-/** Hickton has been paid: some of his tips, or arrows made of them, are in the pack or the bank. */
-export const tipsBought = (v: PlanView) =>
-    [STEEL_TIPS, MITHRIL_TIPS, STEEL_ARROW, MITHRIL_ARROW].some(item => owned(v, item) > 0);
+const IRON_TIPS = 'Iron arrowtips';
 const SHAFT = 'Arrow shaft';
 const HEADLESS = 'Headless arrow';
 const FEATHER = 'Feather';
 const LOGS = 'Logs';
 
 /** XP a finished arrow still gives, by how far its parts have got (skill_fletching's dbrows, at 25x). */
-const TIP_XP = { steel: 125, mithril: 187.5 };
+const TIP_XP = { [STEEL_TIPS]: 125, [MITHRIL_TIPS]: 187.5, [IRON_TIPS]: 62.5 };
+type Tips = keyof typeof TIP_XP;
+const TIPS = Object.keys(TIP_XP) as Tips[];
+/**
+ * Hickton has been paid: some of his tips, or arrows made of them, are in the pack or the bank. Iron arrows say so only
+ * before the first Ranged level: Lowe sells them to ranged-prep.
+ */
+export const tipsBought = (v: PlanView) =>
+    [...TIPS, STEEL_ARROW, MITHRIL_ARROW].some(item => owned(v, item) > 0) ||
+    (v.level('Ranged') === 1 && owned(v, IRON_ARROW) > 0);
+/** What makes up the XP left over, by how often the counter was visited: other players empty its shelves too. */
+const FILLERS = [MITHRIL_TIPS, MITHRIL_TIPS, IRON_TIPS] as const;
+const TIP_VISITS = FILLERS.length;
+const TIP_LEVEL: Record<Tips, number> = { [STEEL_TIPS]: 30, [MITHRIL_TIPS]: 45, [IRON_TIPS]: 15 };
+const TIP_BASE: Record<Tips, number> = { [STEEL_TIPS]: 6, [MITHRIL_TIPS]: 16, [IRON_TIPS]: 2 };
 const HEADLESS_XP = 25;
 const SHAFT_XP = 12.5;
 const SHAFTS_PER_LOG = 15;
@@ -59,8 +73,7 @@ const KEEP = [
     LOGS,
     SHAFT,
     HEADLESS,
-    STEEL_TIPS,
-    MITHRIL_TIPS,
+    ...TIPS,
     STEEL_ARROW,
     MITHRIL_ARROW,
     STARTER_BOW,
@@ -76,39 +89,61 @@ export const shopCost = (base: number, count: number) => {
     return coins;
 };
 
+/**
+ * No coin in the pack nor the bank, as a run started again after the shops may find it: a shop turns that bot away, so
+ * what it holds is all there is to fletch.
+ */
+const broke = (v: PlanView) => v.inv('Coins') === 0 && v.bank('Coins') === 0;
+
 /** The arrows still to tip to reach the target, and what is short of them. */
 export function arrows(v: PlanView) {
     const headless = v.inv(HEADLESS);
     const shafts = v.inv(SHAFT);
     const feathers = v.inv(FEATHER);
-    const steelTips = v.inv(STEEL_TIPS);
-    const mithrilTips = v.inv(MITHRIL_TIPS);
+    const visits = broke(v) ? TIP_VISITS : v.runs('buy-tips');
     const steelToMake = Math.max(0, STEEL_ARROWS - owned(v, STEEL_ARROW));
-    // a second visit does not ask for Steel again: what the shop was short of is made up in Mithril
-    const steel = v.runs('buy-tips') === 0 ? steelToMake : Math.min(steelToMake, steelTips);
+    // a later visit does not ask for Steel again: what the shop was short of is made up in the next metal
+    const steel = visits === 0 ? steelToMake : Math.min(steelToMake, v.inv(STEEL_TIPS));
+    const filler = FILLERS[visits];
+    // the tips to use, in this order: the Steel, what is held of the others, then the visit's metal without end
+    const plan: [Tips, number][] = [
+        [STEEL_TIPS, steel],
+        ...TIPS.filter(t => t !== STEEL_TIPS && t !== filler).map((t): [Tips, number] => [t, v.inv(t)]),
+        ...(filler ? [[filler, Infinity] as [Tips, number]] : []),
+    ];
+    // the Guild visited twice and still short, or no coins for it: only the Feathers held, or banked, can be used
+    const most = broke(v) || v.runs('buy-feathers') >= 2 ? headless + feathers + (v.bank(FEATHER) ?? 0) : Infinity;
     let xp = Math.max(0, xpForLevel(TARGET) - xpOf(v, 'Fletching'));
     let count = 0;
-    // the XP a tip gives changes at `steel`, the XP its parts still give at the headless and shafts held
-    for (const end of [steel, headless, headless + shafts, Infinity].sort((a, b) => a - b)) {
-        if (end <= count || xp <= 0) continue;
-        const parts = count < headless ? 0 : count < headless + shafts ? HEADLESS_XP : HEADLESS_XP + SHAFT_XP;
-        const each = parts + (count < steel ? TIP_XP.steel : TIP_XP.mithril);
-        const take = Math.min(end - count, Math.ceil(xp / each));
-        count += take;
-        xp -= take * each;
+    const short: Partial<Record<Tips, number>> = {};
+    for (const [tips, have] of plan) {
+        let left = Math.min(have, most - count);
+        let used = 0;
+        // Iron only as far as the willows' level
+        const beyond = tips === IRON_TIPS ? xpForLevel(TARGET) - xpForLevel(WILLOW_LEVEL) : 0;
+        while (left > 0 && xp > beyond) {
+            // the XP the parts still give changes at the headless and the shafts held
+            const [parts, end] =
+                count < headless
+                    ? [0, headless]
+                    : count < headless + shafts
+                      ? [HEADLESS_XP, headless + shafts]
+                      : [HEADLESS_XP + SHAFT_XP, Infinity];
+            const take = Math.min(left, end - count, Math.ceil((xp - beyond) / (parts + TIP_XP[tips])));
+            count += take;
+            used += take;
+            left -= take;
+            xp -= take * (parts + TIP_XP[tips]);
+        }
+        const lacking = used - v.inv(tips);
+        if (lacking > 0) short[tips] = lacking;
     }
-    // shops visited twice and still short: only what is held can be made
-    if (v.runs('buy-tips') >= 2) count = Math.min(count, steelTips + mithrilTips);
-    if (v.runs('buy-feathers') >= 2) count = Math.min(count, headless + feathers);
-    const steelShort = Math.max(0, Math.min(count, steel) - steelTips);
-    const mithrilShort = Math.max(0, count - steel - mithrilTips);
     return {
         count,
         logs: Math.max(0, Math.ceil(Math.max(0, count - headless - shafts) / SHAFTS_PER_LOG) - v.inv(LOGS)),
         feathers: Math.max(0, count - headless - feathers),
-        steelTips: steelShort,
-        mithrilTips: mithrilShort,
-        tips: steelShort + mithrilShort,
+        short,
+        tips: Object.values(short).reduce((a, b) => a + b, 0),
     };
 }
 
@@ -132,7 +167,9 @@ const coinsWanted = (v: PlanView) => {
     const a = arrows(v);
     const feathers = Math.max(0, a.feathers - (v.bank(FEATHER) ?? 0));
     const bow = v.runs('buy-starter') === 0 && starter(v).length > 0 ? STARTER_COST : 0;
-    return Math.ceil(1.1 * (shopCost(2, feathers) + shopCost(6, a.steelTips) + shopCost(16, a.mithrilTips) + bow));
+    return Math.ceil(
+        1.1 * (shopCost(2, feathers) + TIPS.reduce((sum, t) => sum + shopCost(TIP_BASE[t], a.short[t] ?? 0), 0) + bow),
+    );
 };
 /** Little room, and something in it the run has no use for: the shops and the grove need the slots. */
 const cluttered = (v: PlanView) => v.free < 6 && v.state.inventory.some(i => !KEEP.includes(i.name));
@@ -142,9 +179,13 @@ const bankShort = (v: PlanView) =>
     (v.inv('Coins') < coinsWanted(v) && v.bank('Coins')! > 0) ||
     (arrows(v).feathers > 0 && (v.bank(FEATHER) ?? 0) > 0);
 const canHead = (v: PlanView) => v.inv(FEATHER) > 0 && v.inv(SHAFT) > 0;
-const canTip = (v: PlanView, tips: string) => v.inv(HEADLESS) > 0 && v.inv(tips) > 0;
-/** No arrows to be had and too low for willows: the shafts alone make up the levels. */
-const shaftsOnly = (v: PlanView) => stalled(v) && v.level('fletching') < WILLOW_LEVEL;
+const canTip = (v: PlanView, tips: Tips) =>
+    v.inv(HEADLESS) > 0 && v.inv(tips) > 0 && v.level('fletching') >= TIP_LEVEL[tips];
+/** Every part is made and the level is under the tips held: more shafts give it. */
+const underTips = (v: PlanView) =>
+    arrows(v).count > 0 && v.inv(HEADLESS) >= arrows(v).count && !TIPS.some(t => canTip(v, t));
+/** No arrows to be had and too low for willows, or for the tips: the shafts alone make up the levels. */
+const shaftsOnly = (v: PlanView) => (stalled(v) && v.level('fletching') < WILLOW_LEVEL) || underTips(v);
 /** Logs enough to stop chopping and cut them. */
 const loaded = (v: PlanView) =>
     v.full ||
@@ -181,51 +222,58 @@ export default definePlan({
                 when: v => below(v) && !stalled(v) && bankShort(v),
             },
         ),
-        phase(shop, v => ({ npc: 'Roachey', at: GUILD, buy: buyEntries(FEATHER, arrows(v).feathers).map(sometimes) }), {
-            name: 'buy-feathers',
-            when: v => below(v) && arrows(v).feathers > 0 && v.runs('buy-feathers') < 2,
-            ...F(3),
-        }),
-        phase(
-            shop,
-            v => {
-                const a = arrows(v);
-                const wares = [...buyEntries(STEEL_TIPS, a.steelTips), ...buyEntries(MITHRIL_TIPS, a.mithrilTips)];
-                return { npc: 'Hickton', at: HICKTON, buy: wares.map(sometimes) };
-            },
-            {
-                name: 'buy-tips',
-                when: v => below(v) && arrows(v).tips > 0 && v.runs('buy-tips') < 2,
-                obtains: [STEEL_TIPS, MITHRIL_TIPS],
-                ...F(3),
-            },
-        ),
         phase(shop, v => ({ npc: 'Hickton', at: HICKTON, buy: starter(v).map(sometimes) }), {
             name: 'buy-starter',
             // after the tips, which the coins are for first
             when: v =>
                 below(v) &&
-                (arrows(v).tips === 0 || v.runs('buy-tips') >= 2) &&
+                !broke(v) &&
+                (arrows(v).tips === 0 || v.runs('buy-tips') >= TIP_VISITS) &&
                 v.runs('buy-starter') === 0 &&
                 starter(v).length > 0,
-            ...F(1),
+            // asked once; ranged-prep buys what is not there. One failure allowed would end the plan with it.
+            ...F(2),
         }),
+        phase(shop, v => ({ npc: 'Roachey', at: GUILD, buy: buyEntries(FEATHER, arrows(v).feathers).map(sometimes) }), {
+            name: 'buy-feathers',
+            when: v => below(v) && arrows(v).feathers > 0 && v.runs('buy-feathers') < 2,
+            // 'continue' would pass over it, and a bot with its tips and shafts has nothing else to do at an empty shelf
+            onFail: 'retry',
+            maxFails: 3,
+        }),
+        phase(
+            shop,
+            v => {
+                const a = arrows(v);
+                const wares = TIPS.flatMap(t => buyEntries(t, a.short[t] ?? 0));
+                return { npc: 'Hickton', at: HICKTON, buy: wares.map(sometimes), patience: 0 };
+            },
+            {
+                // an empty row is not waited for: the next metal is on the same counter
+                name: 'buy-tips',
+                when: v => below(v) && arrows(v).tips > 0 && v.runs('buy-tips') < TIP_VISITS,
+                obtains: TIPS,
+                // each visit may find its row empty: that is no reason to end the leg
+                ...F(TIP_VISITS + 1),
+            },
+        ),
         // instant uses first: the levels they give are levels the knife does not stop for
         phase(fletching, { product: 'headless arrow' }, { name: 'headless', when: v => below(v) && canHead(v) }),
-        phase(
-            fletching,
-            { product: 'steel arrow' },
-            { name: 'steel', when: v => below(v) && canTip(v, STEEL_TIPS) && v.level('fletching') >= 30 },
-        ),
-        phase(
-            fletching,
-            { product: 'mithril arrow' },
-            { name: 'mithril', when: v => below(v) && canTip(v, MITHRIL_TIPS) && v.level('fletching') >= 45 },
+        ...(['steel', 'mithril', 'iron'] as const).map((metal, i) =>
+            phase(
+                fletching,
+                { product: `${metal} arrow` },
+                { name: metal, when: v => below(v) && canTip(v, TIPS[i]!) },
+            ),
         ),
         phase(
             fletching,
             { product: 'arrow shaft', batch: 10 },
-            { name: 'cut-shafts', when: v => below(v) && v.inv(LOGS) > 0 && loaded(v) },
+            {
+                name: 'cut-shafts',
+                // with nothing left to tip, the log in the pack is the willows' (tick3)
+                when: v => below(v) && v.inv(LOGS) > 0 && loaded(v) && (!stalled(v) || shaftsOnly(v)),
+            },
         ),
         phase(
             woodcutting,

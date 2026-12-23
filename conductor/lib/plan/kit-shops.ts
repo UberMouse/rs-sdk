@@ -19,6 +19,8 @@ const ZAFF = { npc: 'Zaff', at: { x: 3203, z: 3433 } };
 export const KIT_SHOPS: readonly KitShop[] = [
     { item: 'Bronze pickaxe', ...BOB, price: 5 },
     { item: 'Bronze axe', ...BOB, price: 30 },
+    // for the yews, which want no worse; the last of his shelf
+    { item: 'Steel axe', ...BOB, price: 212 },
     { item: 'Knife', npc: 'Shantay', at: { x: 3304, z: 3123 }, price: 10, toll: 20 },
     { item: 'Hammer', ...GENERAL_STORE, price: 5 },
     { item: 'Tinderbox', ...GENERAL_STORE, price: 5 },

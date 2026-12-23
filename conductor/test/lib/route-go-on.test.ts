@@ -95,13 +95,18 @@ interface Setup {
     start?: BotWorldState;
     /** Fields a failed run's result carries too. */
     end?: Partial<PlanResult>;
+    /** Fields a done run's result carries. */
+    doneEnd?: Partial<PlanResult>;
     /** Called as a leg is run. */
     onRun?(leg: string): void;
     onLeg?(run: LegRun): void;
 }
 
 /** One process of the route on a mutable state, with what it ran and put off. */
-async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, end, onRun, onLeg }: Setup = {}) {
+async function play(
+    legs: Leg[],
+    { tries = {}, over = {}, records = {}, start, end, doneEnd, onRun, onLeg }: Setup = {},
+) {
     let state =
         start ??
         world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 1).skill('Mining', 1).build();
@@ -146,7 +151,7 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
             logFile: '',
             phases: [],
             recent: [],
-            ...(how !== 'done' && end),
+            ...(how === 'done' ? doneEnd : end),
         } satisfies PlanResult;
     };
     const result: RouteResult = await runRoute(defineRoute({ name: 'r', legs }), {
@@ -367,6 +372,12 @@ describe('runRoute with goOn', () => {
         test("a leg's plan is told while it has waits left", async () => {
             expect(await toldWith(6)).toEqual([true]);
             expect(await toldWith(0)).toEqual([undefined]);
+        });
+
+        test('a leg that did without the shelf is done: no wait, and nothing put off', async () => {
+            const b = waitBook();
+            const { result, ran, putOff } = await short(b, { tries: {}, doneEnd: soldOut });
+            expect([result.stop.kind, ran, putOff, b.waited]).toEqual(['complete', ['agility', 'wood'], [], []]);
         });
 
         test('the count is cleared when the leg is done', async () => {
