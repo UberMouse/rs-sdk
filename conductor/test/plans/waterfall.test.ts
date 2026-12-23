@@ -124,5 +124,9 @@ describe('waterfall-quest', () => {
         expect(next(outside)).toBe('bank-gear-off');
         expect(next(outside.inv('Salmon', 22, { id: 329 }))).toBe('surface-eat');
         expect(next(outside.inv('Salmon', 22, { id: 329 }).player({ hp: 50 }))).toBe('tombstone');
+        // with the amulet found, the urn is still to be had
+        const half = outside.inv("Glarial's amulet", 1, { id: 295 });
+        expect(next(half)).toBe('bank-gear-off');
+        expect(next(half.inv('Salmon', 22, { id: 329 }).player({ hp: 50 }))).toBe('tombstone');
     });
 });

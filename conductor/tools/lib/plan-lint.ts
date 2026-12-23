@@ -145,6 +145,7 @@ export function oneTryProblems(def: PlanDef, reasons = ONE_TRY[def.name] ?? {}):
 }
 
 const CHECKED = 'its `when` asks for food above a floor';
+const REFUSED = 'without food the task itself refuses it (NO_FOOD_MAX_NPC_LEVEL)';
 
 /**
  * Why a fight is tried again though 'retry' itself looks at nothing, by plan and phase (`*`: each fight of the plan). A new one
@@ -162,15 +163,14 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'lost-city-law-rune': { hunt: CHECKED },
     'magic-blast-giants': { '*': CHECKED },
     'magic-paladins': { '*': CHECKED },
-    'power-amulet': { beings: 'waits for a respawn; played so on the route, and its `when` does not look at food' },
+    'power-amulet': { beings: `waits for a respawn; ${REFUSED}` },
     'prayer-99': { '*': `${CHECKED} and prayer points for the way out` },
     'ranged-dragons': { fight: `${CHECKED}, the bow and arrows` },
     'slayer-chaeldar': { finish: CHECKED },
     'slayer-turael': { finish: CHECKED },
     'slayer-vannaka': { finish: CHECKED },
     'troll-stronghold': {
-        general:
-            'waits for a General that is busy or between respawns, under Protect from Melee; its `when` does not look at food',
+        general: `waits for a General that is busy or between respawns; ${REFUSED}`,
     },
 };
 

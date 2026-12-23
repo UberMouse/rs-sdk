@@ -422,10 +422,10 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             bankAt(
                 'bank-gear-off',
                 northBank,
-                { keep: ['Coins', 'Rope', BOOK, PEBBLE, ...FOODS], take: foodTake(22) },
+                { keep: ['Coins', 'Rope', BOOK, PEBBLE, AMULET, ...FOODS], take: foodTake(22) },
+                // also with the amulet: the urn is still in the tomb
                 v =>
                     has(v, PEBBLE) &&
-                    !has(v, AMULET) &&
                     !has(v, URN) &&
                     surface(v) &&
                     v.state.equipment.length === 0 &&
