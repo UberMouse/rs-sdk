@@ -129,6 +129,7 @@ describe('catalogEntry', () => {
         expect(await codes('combat')).toEqual([
             'dialog',
             'died',
+            'fight-too-long',
             'kills',
             'loot-failing',
             'losing-fight',
@@ -136,7 +137,9 @@ describe('catalogEntry', () => {
             'no-attackers',
             'no-finisher',
             'nothing-reached',
+            'out-of-ammo',
             'out-of-prayer',
+            'out-of-runes',
             'pack-full',
             'task-complete',
             'time-up',

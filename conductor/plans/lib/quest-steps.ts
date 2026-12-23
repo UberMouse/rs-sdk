@@ -299,6 +299,14 @@ function failsOf(f: Fails): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
     return f.bare ? {} : undefined;
 }
 
+/** A fight is never tried again unnoticed: under a plan's own `fails` it says its tries itself. */
+function fightSaysItsTries(c: Ctx, name: string, o?: O): void {
+    if (c.fails && !failsOf(o ?? {}))
+        throw new Error(
+            `fight ${name}: the plan's \`fails\` would try it again; say once, retryUnhurt, retry, skip or bare`,
+        );
+}
+
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
 function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     const fails = failsOf(o) ?? c.fails;
@@ -633,23 +641,27 @@ export const flee = (
 type CombatIn = z.input<typeof combat.params>;
 type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
-export const fight = (
-    name: string,
-    target: string,
-    area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
-    w?: If | FightO,
-    o?: FightO,
-): Step =>
-    st(w, o, (x, when, opts) => {
-        const a = Array.isArray(area)
-            ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
-            : area;
-        return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
-            ...opts,
-            name,
-            ...(when ? { when } : {}),
-        });
-    });
+export const fight =
+    (
+        name: string,
+        target: string,
+        area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
+        w?: If | FightO,
+        o?: FightO,
+    ): Step =>
+    c => {
+        fightSaysItsTries(c, name, opt(w, o));
+        return st(w, o, (x, when, opts) => {
+            const a = Array.isArray(area)
+                ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
+                : area;
+            return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
+                ...opts,
+                name,
+                ...(when ? { when } : {}),
+            });
+        })(c);
+    };
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>
     wanted.map(i => {
@@ -721,6 +733,7 @@ export const task =
         o?: O,
     ): Step =>
     c => {
+        if (def.name === combat.name) fightSaysItsTries(c, name, opt(w, o));
         const r = resolve(c, opt(w, o));
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };

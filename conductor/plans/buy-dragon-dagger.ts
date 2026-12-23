@@ -55,7 +55,14 @@ export default definePlan({
             '^Sturdy door$',
             '^Open$',
             at(3236, 9558),
-            v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PURSE && !wornDagger(v),
+            // With one Diamond only: a try that failed with it still held has not paid, so the next cannot pay twice.
+            v =>
+                inZanaris(v) &&
+                !pastDoor(v) &&
+                v.inv('Diamond') === 1 &&
+                wornStaff(v) &&
+                v.inv('Coins') >= PURSE &&
+                !wornDagger(v),
             { onFail: 'retry', maxFails: 3 },
             { tile: DOOR, choices: ['Okay'] },
         ),
@@ -99,7 +106,8 @@ export default definePlan({
                     !wornDagger(v) &&
                     v.inv(DAGGER) === 0 &&
                     (v.inv('Coins') < (pastDoor(v) ? PRICE : PURSE) ||
-                        (!pastDoor(v) && v.inv('Diamond') === 0) ||
+                        // paid and not let through: the plan ends rather than pay again
+                        (!pastDoor(v) && v.inv('Diamond') !== 1 && v.last?.phase !== 'pay-door') ||
                         (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
                 onFail: 'retry',
                 maxFails: 2,

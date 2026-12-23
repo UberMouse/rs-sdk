@@ -1393,6 +1393,8 @@ describe('onFail', () => {
 
             const own = { ...failed, code: 'too-strong' } as TaskResult;
             expect(rails().waitsForLone(run(0, 60, { result: own }))).toBe(false);
+            const fought = { ...failed, code: 'fight-too-long' } as TaskResult;
+            expect(rails().waitsForLone(run(0, 60, { result: fought }))).toBe(false);
             expect(rails().waitsForLone(run(0, 60, { after: 'b' }))).toBe(false);
         });
 

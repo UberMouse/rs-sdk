@@ -341,7 +341,12 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             ladderUp(
                 'tomb-bail',
                 at(2555, 9844),
-                v => inTomb(v) && !inCombat(v) && hpFrac(v) < 0.5 && box(v, 2550, 2557, 9840, 9848),
+                // with nothing to eat it goes back for food as soon as the way in would refuse it
+                v =>
+                    inTomb(v) &&
+                    !inCombat(v) &&
+                    hpFrac(v) < (food(v) > 0 ? 0.5 : 0.8) &&
+                    box(v, 2550, 2557, 9840, 9848),
                 { onFail: 'retry', maxFails: 3 },
             ),
             flee('tomb-flee', { x: 2555, z: 9844, level: 0 }, v => inTomb(v) && inCombat(v), F(4), { tolerance: 1 }),
@@ -424,7 +429,8 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !has(v, URN) &&
                     surface(v) &&
                     v.state.equipment.length === 0 &&
-                    gearHeld(v) &&
+                    // or the tomb was left with too little to eat to go in again
+                    (gearHeld(v) || food(v) < 8) &&
                     !lastIs(v, 'bank-gear-off'),
             ),
             // ---- Golrie's cellar ----

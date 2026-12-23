@@ -291,7 +291,8 @@ A phase that fails `continue` with no fallback phase whose `when` holds leaves n
 `'retry'` leaves the phase eligible at once, so it is the one to use for a slip-prone action (a rock
 climb, a key pickup) that should simply be tried again: its failure stays out of the idle rail, and
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
-`'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
+`'continue'` and `'retry'` alike. Only the phase's own success clears its count, so two phases that fail in turn end the
+plan at the first one's limit. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
 failure ends the plan. The plan lint refuses that. A phase meant to stop at its first failure says
 `onFail: 'fail'` (`once` in quest-steps) and has its reason in `ONE_TRY` (`tools/lib/plan-lint.ts`): a fight whose `when` does
 not look at food, Hitpoints and gear again, or a try that costs hundreds of ticks to fail again.

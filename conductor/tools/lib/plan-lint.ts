@@ -232,6 +232,12 @@ export function untriedPhases(def: PlanDef): string[] {
     return def.phases.filter(p => p.onFail === undefined && (p.maxFails ?? (every ? 2 : 1)) > 1).map(p => p.name);
 }
 
+/** The fights that get their tries from the plan's `defaults`, unsaid (quest-steps refuses its own as the plan loads). */
+export function unsaidFights(def: PlanDef): string[] {
+    if (!def.defaults?.onFail || def.defaults.onFail === 'fail') return [];
+    return def.phases.filter(p => p.task.name === 'combat' && p.onFail === undefined).map(p => p.name);
+}
+
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
@@ -244,6 +250,11 @@ export function lintPlan(def: PlanDef, source: string): string[] {
     if (untried.length)
         problems.push(
             `maxFails without onFail: the first failure of ${untried.join(', ')} ends the plan; say onFail: 'retry' or 'continue', or drop maxFails`,
+        );
+    const unsaid = unsaidFights(def);
+    if (unsaid.length)
+        problems.push(
+            `the plan's defaults would try the fight ${unsaid.join(', ')} again: say \`onFail\` on it ('fail', retryUnhurt, or 'retry' where its \`when\` looks at food, Hitpoints and gear)`,
         );
     return [...problems, ...oneTryProblems(def), ...lintSource(def, source)];
 }

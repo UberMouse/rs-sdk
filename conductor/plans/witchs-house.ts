@@ -116,6 +116,7 @@ const FIGHT = (form: string, i: number) =>
         SHED,
         v => nearNpc(v, new RegExp(`^${form}$`)) || (i === 0 ? lastDone('shed')(v) : v.last?.phase === `form${i}`),
         {
+            skip: 6,
             p: {
                 skill: 'Strength',
                 weapon: 'Dragon longsword',
