@@ -18,6 +18,11 @@ export const RESTOCK_TRIES = 6;
 export const RESTOCK_BARE = 2;
 /** All waits for one leg until it is done, whatever they brought. */
 export const RESTOCK_ALL = 24;
+/**
+ * How long a leg stays left behind while nothing gets done. Shorter, it would take turns with a leg blocked for good, and
+ * the supervisor, which sees a leg done each time, would never pause nor say that nothing is left to play.
+ */
+export const LEFT_MS = 60 * 60_000;
 /** While a leg may wait logged out, its plan waits this long at a counter at most (RunPlanOptions.waitsOut). */
 export const COUNTER_TICKS = 100;
 
@@ -54,10 +59,10 @@ export interface Look {
 }
 
 export interface RestockBook {
-    /** Counts one more wait for `row` (a leg's or prep's), and which it is; null once they are used up. */
-    wait(row: string, look: Look): number | null;
+    /** Counts one more wait for `row` (a leg's or prep's), and which it is; null once they are used up. `limit`: Leg.waits. */
+    wait(row: string, look: Look, limit?: number): number | null;
     /** Whether `row` may still wait: its plan then waits next to nothing at the counter itself. */
-    left(row: string): boolean;
+    left(row: string, limit?: number): boolean;
     /** It is done: its next wait is a first one. */
     done(row: string): void;
     /** The leg the last wait was for: a new process plays it first. */
@@ -68,8 +73,13 @@ export interface RestockBook {
     leave(leg: string, as: string): void;
     /** Whether `leg` was left behind as it is now, and no leg has been done since. */
     isLeft(leg: string, as: string): boolean;
+    /** An errand of the kind made once (Leg.once) was made: for good. */
+    made(errand: string): void;
+    isMade(errand: string): boolean;
     /** A leg reached its goal: what the others lacked may be there now. */
     reached(): void;
+    /** A whole process did nothing: what was left behind over LEFT_MS ago may be what is missing. */
+    idle(): void;
 }
 
 interface Row {
@@ -85,12 +95,15 @@ interface Row {
 interface Kept {
     waiting: string | null;
     rows: Record<string, Row>;
-    /** The legs left behind, each with its fingerprint. */
-    behind: Record<string, string>;
+    /** The legs left behind, each with its fingerprint and when. */
+    behind: Record<string, { as: string; at: number }>;
+    /** The errands made once. */
+    made: string[];
 }
 
 const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
-const mayWait = (r: Row) => r.bare < RESTOCK_BARE && r.tries < RESTOCK_TRIES && r.all < RESTOCK_ALL;
+const mayWait = (r: Row, limit?: number) =>
+    r.bare < RESTOCK_BARE && r.tries < (limit ?? RESTOCK_TRIES) && r.all < (limit ?? RESTOCK_ALL);
 
 /** `was` with what the look after its last wait shows. */
 function after(was: Row, { lacks, bought = {} }: Look): Row {
@@ -109,12 +122,18 @@ export const restocksPath = (bot: string): string => join(REPO_ROOT, 'conductor/
 /** A loaded save is another account's past. */
 export const dropRestocks = (path: string): void => rmSync(path, { force: true });
 
-export function restockBook(o: { path: string; warn(msg: string): void }): RestockBook {
-    let kept: Kept = { waiting: null, rows: {}, behind: {} };
+export function restockBook(o: { path: string; warn(msg: string): void; now?(): number }): RestockBook {
+    const now = o.now ?? Date.now;
+    let kept: Kept = { waiting: null, rows: {}, behind: {}, made: [] };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
         if (file?.rows) {
-            kept = { waiting: file.waiting ?? null, rows: file.rows, behind: file.behind ?? {} };
+            kept = {
+                waiting: file.waiting ?? null,
+                rows: file.rows,
+                behind: file.behind ?? {},
+                made: file.made ?? [],
+            };
         }
     } catch (e) {
         o.warn(`restocks not read: ${errMessage(e)}`);
@@ -131,10 +150,18 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
             return false;
         }
     };
+    /** Drops the legs left behind at a time `which` holds for. */
+    const forget = (which: (at: number) => boolean) => {
+        const legs = Object.entries(kept.behind);
+        const still = legs.filter(([, l]) => !which(l.at));
+        if (still.length === legs.length) return;
+        kept.behind = Object.fromEntries(still);
+        keep();
+    };
     return {
-        wait(row, look) {
+        wait(row, look, limit) {
             const seen = after(kept.rows[row] ?? NO_WAITS, look);
-            const waits = mayWait(seen);
+            const waits = mayWait(seen, limit);
             kept.rows[row] = waits
                 ? {
                       ...seen,
@@ -146,7 +173,7 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
             if (waits) kept.waiting = look.leg;
             return keep() && waits ? seen.tries + 1 : null;
         },
-        left: row => mayWait(kept.rows[row] ?? NO_WAITS),
+        left: (row, limit) => mayWait(kept.rows[row] ?? NO_WAITS, limit),
         done(row) {
             if (!kept.rows[row]) return;
             delete kept.rows[row];
@@ -159,14 +186,17 @@ export function restockBook(o: { path: string; warn(msg: string): void }): Resto
             keep();
         },
         leave(leg, as) {
-            kept.behind[leg] = as;
+            kept.behind[leg] = { as, at: now() };
             keep();
         },
-        isLeft: (leg, as) => kept.behind[leg] === as,
-        reached() {
-            if (!Object.keys(kept.behind).length) return;
-            kept.behind = {};
+        isLeft: (leg, as) => kept.behind[leg]?.as === as,
+        made(errand) {
+            if (kept.made.includes(errand)) return;
+            kept.made.push(errand);
             keep();
         },
+        isMade: errand => kept.made.includes(errand),
+        reached: () => forget(() => true),
+        idle: () => forget(at => now() - at >= LEFT_MS),
     };
 }

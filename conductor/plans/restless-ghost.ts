@@ -89,9 +89,12 @@ export default questSteps('priest', {
         // A death takes the amulet; he gives a spare for as long as the account has none.
         talk('urhney-again', urhney, [written('priest', /I found Father Urhney/), lacks(AMULET), not(wearing)], {
             ch: ["I've lost the amulet"],
+            obtains: ['Ghostspeak amulet'],
         }),
         talk('urhney', urhney, sent, {
             ch: ['Father Aereck sent me', 'ghost haunting his graveyard'],
+            // with a full pack he drops it: a slot is freed first
+            obtains: ['Ghostspeak amulet'],
         }),
         talk('aerick', aereck, { skip: true, ch: ["I'm looking for a quest"] }),
     ],

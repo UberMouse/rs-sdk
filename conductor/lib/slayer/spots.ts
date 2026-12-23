@@ -1315,6 +1315,11 @@ export const HERBLORE_LOOT: readonly string[] = [
     'Eye of newt',
 ];
 /**
+ * The drops a full pack eats a fish for: Herblore's, the horn dust of the cures and the talisman of the Nature altar. Not the runes and
+ * coins: c6fresh1 maxed with thousands left (`SPARE_LOOT_KINDS`), and one Chaos rune cost a fish at the Fire giants (2026-12-23).
+ */
+export const ROOM_LOOT: string[] = [...HERBLORE_LOOT, 'Unicorn horn dust', 'Nature talisman'];
+/**
  * Kinds that drop only coins and runes the route has no later use for (test/routes-ironman-ledger.test.ts counts on none of the
  * block's; c6fresh1 maxed with 48,525 coins and 4,907 Fire runes left): taken as `lootNear`, so no kill is waited out for them.
  */
