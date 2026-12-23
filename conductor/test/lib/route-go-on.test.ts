@@ -17,6 +17,7 @@ import {
 } from '../../lib/route';
 import { defineTask } from '../../lib/task';
 import { z } from 'zod/v4';
+import { checkStops } from '../../lib/stop';
 import { world } from '../world';
 
 const work = defineTask({
@@ -413,6 +414,37 @@ describe("runRoute and the account's Iron Man status", () => {
         const { result } = await play([WOOD, THIEF], { over: { ironman: kept.ironman } });
         expect(result.stop.kind).toBe('complete');
         expect(kept.asked()).toBe(3);
+    });
+});
+
+describe("runRoute and the server's XP rate", () => {
+    const WRONG = 'the server pays Woodcutting XP at about 10x';
+
+    test('found wrong in a leg: the route ends there for good, the leg done or not, with --go-on as without', async () => {
+        for (const goOn of [undefined, {}]) {
+            const { result, ran, putOff } = await play([WOOD, THIEF], {
+                over: { xpRate: { wrong: () => WRONG }, goOn },
+            });
+            expect(result).toMatchObject({ status: 'failed', stop: { kind: 'xp-rate', leg: 'wood', reason: WRONG } });
+            expect(ran).toEqual(['wood']);
+            expect(putOff).toEqual([]);
+        }
+    });
+
+    test('a leg is given it as a stop, asked as it runs', () => {
+        let why: string | null = null;
+        const stops = [{ kind: 'halt' as const, why: () => why }];
+        const s = world().build();
+        expect(checkStops(stops, s, {}, 0, 0)).toBeNull();
+        why = WRONG;
+        expect(checkStops(stops, s, {}, 0, 0)).toBe(WRONG);
+        // as a recording has it
+        expect(checkStops([{ kind: 'halt' }], s, {}, 0, 0)).toBeNull();
+    });
+
+    test('right or not known yet: the route completes', async () => {
+        const { result } = await play([WOOD, THIEF], { over: { xpRate: { wrong: () => null } } });
+        expect(result.stop.kind).toBe('complete');
     });
 });
 

@@ -231,7 +231,7 @@ At that price several pens a leg cost more than the 1,250 ticks of walking they 
 ## Fixes, by how much of the route they touch
 
 1. **Run the real attempt with a gateway on the bot's own machine** (`GATEWAY_URL`, no code). Every click of the
-   route. See "Real server".
+   route. See "Real server". `run-task.ts --route` refuses to start on a server elsewhere without it (`--any-gateway`).
 2. **Publish the state after the whole tick's packets.** Every op that waits on the inventory, XP or an NPC:
    cooking, banking, shops, item spells, item-on-item work, and walking to NPCs. 088ffe828, which landed during
    these runs, adds this as `LITE_PUBLISH=tick-end` (off by default, lite client only). Every run here used the

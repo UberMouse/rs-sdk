@@ -26,6 +26,8 @@ describe('which endings may log out', () => {
         expect(routeEndLeaves('repeat-failure', false)).toBe(true);
         expect(routeEndLeaves('shadow-leg', false)).toBe(false);
         expect(routeEndLeaves('client-settings', false)).toBe(false);
+        expect(routeEndLeaves('gateway', false)).toBe(false);
+        expect(routeEndLeaves('xp-rate', false)).toBe(true);
         expect(routeEndLeaves('complete', true)).toBe(false);
     });
 });

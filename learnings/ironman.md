@@ -18,7 +18,7 @@ Every new account starts as an Iron Man and loses it silently and for good: one 
 | `shop_unstocked` | buying one unit of what the shop's default stock lacks **or lists as 0** (Hickton's mithril arrows; anything sold to a general store) | `conductor/lib/shop-stock.ts`: outcome `unstocked` |
 | `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save more than 5 coins, or anything once the server's total is at 500 |
 | the same reason and the same 1,000 | each unit **sold** at 1.1x or more of the price at default stock, which a shelf sold down below its default stock pays: the part of it above the normal price counts [server data 2026-12-23] | none: the only plan that sells is `cooks-assistant` (3 Salmon to a general store that stocks none, so never above normal) |
-| `pvp_xp` | over 10,000 XP from fighting players in all | auto-retaliate off while a player who may attack is in view (`playerFightGuard`, `conductor/lib/interrupts.ts`); no task attacks a player |
+| `pvp_xp` | over 10,000 XP from fighting players in all | auto-retaliate off for the whole of any run that may enter the Wilderness, from before its first action (`playerFightGuard`, `conductor/lib/interrupts.ts`; on again in the next run that stays out); no task attacks a player |
 | `trade`, `duel_stake`, `grand_exchange` | completing a trade or a staked duel, placing an offer | no task does |
 | `legacy` | a save older than the status | not for a new account |
 
@@ -32,7 +32,8 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 - An item that lay there when its area came into view says nothing of whose it is: it is taken only where the map spawns that very item and count.
 - PvP is possible only in the Wilderness, between players whose combat levels differ by no more than the lower Wilderness level of the two. The XP is the server's 25x: one swing at a player counted 712 XP, one fight of about 300 ticks 23,220, so **a single fight ends the status**. A cast counts even when it splashes. [v 2026-12-23 conductor4w1 local]
 - The server retaliates against a player only while the bot is not busy with something else: a bot in the middle of a monster fight got none. [v 2026-12-23 conductor4w1 local]
-- Setting auto-retaliate also stops what the bot is doing. Outside the Wilderness the click comes before a run's first action. One that takes in the middle of a chop or a mine leaves the step waiting for its item: 75 ticks standing still, once. **Simulated, not seen**: in 1,365 recorded gathering runs of six bots (2026-12-23) it never went off or started off. A refused click (the bot is busy) stops nothing.
+- The server does the hitting back (`pvp_retaliate`, a script queue), so it goes on with no client: a bot whose line drops stays in the world 500 ticks (`World.ts` TIMEOUT_NO_CONNECTION), and only the setting stops it. The setting is saved with the account. [server data 2026-12-23]
+- Setting auto-retaliate costs one tick and also stops what the bot is doing [v 2026-12-23 hxc4w10 local]. The click comes before a run's first action. One that takes in the middle of a chop or a mine leaves the step waiting for its item: 75 ticks standing still, once. **Simulated, not seen**: in 1,365 recorded gathering runs of six bots (2026-12-23) it never went off or started off. A refused click (the bot is busy) stops nothing.
 
 ## Refused though the server would allow it
 
@@ -48,7 +49,7 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 
 - Another player's item on the map spawn tile of the same item and count, lying there alone when the area loads or while the spawn is taken: it looks exactly like the spawn.
 - The tick between the server's change (a reveal, a sale to the shop) and the client seeing it.
-- A bot in the Wilderness that nothing drives, with auto-retaliate on: the guards run inside a task or its epilogue. It hit back once in the ticks before a run began. [v 2026-12-23 conductor4w1 local]
+- A bot put into the Wilderness by anything but a conductor task (a script, a save loaded there) has auto-retaliate as the account left it until a run begins: it hit back once in those ticks. [v 2026-12-23 conductor4w1 local]
 - Ad-hoc scripts: `bot.pickupItem` takes an item it cannot place (a dead player's pile), and `bot.buyFromShop` and the raw `sdk.send*` calls check nothing.
 - A client started before `GroundItem.origin` existed: conductor tasks take nothing from the ground until it is restarted.
 - Workers can still harm the main account: none trains, drops or sells where the Iron Man loots or shops.

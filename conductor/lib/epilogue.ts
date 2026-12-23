@@ -85,7 +85,7 @@ import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './ut
 import { wayPrayerAt } from './way';
 import type { WalkWorld } from './walk-graph';
 import { facingFoes, hpBelow, isLowHp } from './threat';
-import { playerCanAttack, wildernessLevel } from './wilderness';
+import { standsInWilderness, wildernessLevel } from './wilderness';
 
 /**
  * The whole epilogue's budget: 60 s of game time (a run that did not finish, or any run whose bot is to be left). A
@@ -627,8 +627,8 @@ export function* epilogue(
             ended = 'safe';
             break;
         }
-        // A fight with a player is never held: hitting back counts against an Iron Man (interrupts.ts playerFightGuard).
-        if (s.autoRetaliateEnabled && playerCanAttack(s) && retaliateClicks++ < RETALIATE_TRIES) {
+        // Never on in the Wilderness: hitting a player back counts against an Iron Man (interrupts.ts playerFightGuard).
+        if (s.autoRetaliateEnabled && standsInWilderness(s) && retaliateClicks++ < RETALIATE_TRIES) {
             yield* setAutoRetaliate(false);
             continue;
         }
