@@ -42,6 +42,19 @@ const low = (w: World, points = 10): World => {
     });
 };
 
+/** At the holy barrier in Drezel's dungeon, the sickle blessed. */
+const atBarrier = (pouchId: number) =>
+    dead
+        .player({ at: { x: 3440, z: 9889 } })
+        .equipment(AMULET, { name: 'Dragon dagger', id: 1215 })
+        .inv('Silver sickle(b)', 1, { id: 2963 })
+        .inv('Druid pouch', 1, { id: pouchId });
+/** Which of the walks to the logs its `when` lets it take. */
+const walks = (w: World) => {
+    const v = viewOf(w, ['refit', 'arm']);
+    return plan.phases.filter(p => ['to-logs', 'to-logs-2'].includes(p.name) && p.when!(v)).map(p => p.name);
+};
+
 describe('nature-spirit after a death', () => {
     test('the bank, the amulet, a new sickle, and back to the holy barrier', () => {
         expect(picks(dead)).toBe('refit');
@@ -108,6 +121,33 @@ describe('nature-spirit after a death', () => {
             .inv('Druid pouch', 1, { id: 2957 })
             .inv('Silver sickle(b)', 1, { id: 2963 });
         expect(picks(back, ['refit'])).toBe('back-to-barrier');
+    });
+
+    test('back with the blessed sickle, it passes the holy barrier before it walks to the logs', () => {
+        // empty, and filled
+        expect(picks(atBarrier(2957), ['refit'])).toBe('pass');
+        expect(picks(atBarrier(2958), ['refit'])).toBe('pass');
+        const over = atBarrier(2957).player({ at: { x: 3440, z: 3400 } });
+        expect(picks(over, ['refit'])).toBe('to-logs-2');
+    });
+
+    test('no walk to the logs is open to it from the dungeon or from across the Salve, whatever failed before', () => {
+        const kit = dead.equipment(AMULET, { name: 'Dragon dagger', id: 1215 });
+        const blessed = kit.inv('Silver sickle(b)', 1, { id: 2963 }).inv('Druid pouch', 1, { id: 2957 });
+        // the spell, with Drezel's blessing had
+        const spell = kit
+            .inv(...SICKLE)
+            .inv('Druidic spell', 1, { id: 2968 })
+            .recentDialog(["There you go, you're now blessed."]);
+        for (const [w, walk] of [
+            [blessed, 'to-logs-2'],
+            [spell, 'to-logs'],
+        ] as const) {
+            expect(walks(w.player({ at: { x: 3440, z: 9889 } }))).toEqual([]);
+            // Varrock East bank
+            expect(walks(w.player({ at: { x: 3253, z: 3420 } }))).toEqual([]);
+            expect(walks(w.player({ at: { x: 3440, z: 3400 } }))).toEqual([walk]);
+        }
     });
 
     test('all of what was banked is fetched, so that a later start with the pack used up does not go back to the bank', () => {

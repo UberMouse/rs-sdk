@@ -289,7 +289,12 @@ export default questSteps(ID, {
             // one on the shelf, one back in 1,000 ticks
             { patience: 1_050 },
         ),
-        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], { tol: 2, p: { met: DUNGEON_MET } }),
+        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], {
+            tol: 2,
+            p: { met: DUNGEON_MET },
+            // nothing else is open to it on this side of the river
+            retry: 3,
+        }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
         cont('menu', menuOpen, { ch: ['^Ok,? thanks'] }),
         cont('dialog', [dialogOpen, not(menuOpen)]),
@@ -376,11 +381,16 @@ export default questSteps(ID, {
                 ],
                 { skip: 6 },
             ),
-            go('to-logs-2', [3440, 3349], [not(allThree), not(atLogs), not(onIsland), not(inGrotto)], {
-                tol: 2,
-                p: { met: MET },
-                bare: true,
-            }),
+            go(
+                'to-logs-2',
+                [3440, 3349],
+                [not(allThree), not(atLogs), not(onIsland), not(inGrotto), not(dungeon), not(west)],
+                {
+                    tol: 2,
+                    p: { met: MET },
+                    bare: true,
+                },
+            ),
         ),
         // ---- the ritual and the grotto entrance (on the island) ----
         stage(
@@ -478,7 +488,7 @@ export default questSteps(ID, {
             p: { met: MET },
             bare: true,
         }),
-        go('to-logs', [3440, 3349], [spell.some, blessEv, not(atLogs), not(onIsland), not(dungeon)], {
+        go('to-logs', [3440, 3349], [spell.some, blessEv, not(atLogs), not(onIsland), not(dungeon), not(west)], {
             tol: 2,
             p: { met: MET },
             bare: true,
