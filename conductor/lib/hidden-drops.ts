@@ -7,6 +7,10 @@
 //
 // `dropWatch` keeps those tiles, and marks a ground item (`hidden`) while a drop on its tile may be about to open.
 // takeRefusal (./ground-owner.ts) refuses a marked one: a bot's own drop is private for as long, so it is taken later.
+//
+// What was not seen counts as a drop, once there is a sign of anybody: a tick the tile was out of view, on another floor,
+// before the bot came or its process began, or that no state came for. With no such sign it does not, which leaves one
+// gap: a player who killed or dropped there and left before the bot came, less than 99 ticks ago.
 import type { BotWorldState, GroundItem, NearbyNpc } from '../../sdk/types';
 import { mapSpawn, staysHidden, type WatchedItem } from './ground-owner';
 import { chebyshev } from './util';
@@ -22,83 +26,84 @@ const FLIGHT_TICKS = 4;
 const HISTORY_TICKS = OPENS_AFTER_TICKS + SLACK_TICKS + FLIGHT_TICKS;
 /** The client is sent NPCs within 15 tiles; within this many one cannot have left the list by its distance. */
 export const WATCH_TILES = 13;
-/** States at most this far apart are one watch: what left between them did so on any of those ticks. */
+/** Between states further apart than this, what left the list may have done anything. */
 const GAP_TICKS = 5;
+/** The bot fought a monster it had as its target this recently: a dying one drops the target a few ticks before it goes. */
+const FOUGHT_TICKS = 10;
 
-const AMMO = /arrow|bolt|dart|knife|javelin|thrownaxe/i;
+/** What a bow or a throw leaves on the ground, wherever the target stood. The Knife that cuts logs is none. */
+const isAmmo = (g: { name: string }) => /arrow|bolt|dart|knife|javelin|thrownaxe/i.test(g.name) && g.name !== 'Knife';
 
 interface Look {
     x: number;
     z: number;
     level: number;
-    /** Another player is in view. */
+    /** The state of the tick before was seen as well, so a death on this one shows. */
+    whole: boolean;
+    /** A sign of another player: one in view, his drop open on the ground, or a monster gone that the bot did not kill. */
     company: boolean;
     /** Tiles another player's drop may have been made on. */
     drops: Set<string>;
-    /** Tiles of what other players fight: their arrows fall there. */
-    shots: Set<string>;
-    /** Ids of other players' items lying open, and those that may be. */
-    theirs: Set<number>;
-    maybeTheirs: Set<number>;
 }
 
-const tileKey = (x: number, z: number) => `${x},${z}`;
+const tileKey = (t: { x: number; z: number }) => `${t.x},${t.z}`;
 /** What the server calls the NPC's coordinate, where it drops. */
 const npcTile = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
+/** The bot's own items on a tile, but for its arrows: one may land there as another player's kill dies. */
 const ownOn = (s: BotWorldState, key: string) =>
-    s.groundItems.reduce((n, g) => n + (g.origin === 'own' && tileKey(g.x, g.z) === key ? g.count : 0), 0);
-
-/** The tiles a monster died on between two states, but for one whose drop came to the bot. */
-function deaths(before: BotWorldState, now: BotWorldState, me: { x: number; z: number }): string[] {
-    const listed = new Set(now.nearbyNpcs.map(n => n.index));
-    const gone = before.nearbyNpcs
-        .filter(n => !listed.has(n.index))
-        .map(npcTile)
-        .filter(t => chebyshev(me, t) <= WATCH_TILES)
-        .map(t => tileKey(t.x, t.z));
-    return gone.filter(key => gone.filter(other => other === key).length > 1 || ownOn(now, key) <= ownOn(before, key));
-}
+    s.groundItems.reduce((n, g) => n + (g.origin === 'own' && !isAmmo(g) && tileKey(g) === key ? g.count : 0), 0);
 
 /**
  * Marks the ground items of one bot's states, fed in order, that must not be taken now: a drop another player made on the
- * tile is due to open. Where the bot was not watching the tile when it would have been made (it had not arrived, or its
- * process began since), that is taken as so only for an id of which other players' items lie about: they leave it lying.
- * Alone it marks nothing, and returns the state as it is.
+ * tile is, or may be, due to open. With nobody about it marks nothing, and returns the state as it is.
  */
 export function dropWatch(): (s: BotWorldState) => BotWorldState {
     const looks = new Map<number, Look>();
+    /** Monsters the bot has fought, by index, and when last. */
+    const fought = new Map<number, number>();
     let last: BotWorldState | null = null;
     let marked: BotWorldState | null = null;
 
+    const inCompany = () => looks.values().some(l => l.company);
+
     const look = (s: BotWorldState): void => {
         const p = s.player!;
-        const level = p.level;
         const me = { x: p.worldX, z: p.worldZ };
         // Another login's clock.
         if (last && s.tick < last.tick) {
             looks.clear();
+            fought.clear();
             last = null;
         }
-        const joined = last !== null && s.tick - last.tick <= GAP_TICKS && last.player?.level === level;
-        const drops = new Set(joined ? deaths(last!, s, me) : []);
-        const shots = new Set<string>();
-        for (const o of s.nearbyPlayers) {
-            drops.add(tileKey(o.x, o.z));
-            const foe = o.combatTargetType === 'npc' && s.nearbyNpcs.find(n => n.index === o.combatTargetIndex);
-            if (foe) shots.add(tileKey(npcTile(foe).x, npcTile(foe).z));
-        }
-        const theirs = new Set<number>();
-        const maybeTheirs = new Set<number>();
-        for (const g of s.groundItems) {
-            if (g.origin === 'revealed') theirs.add(g.id);
-            else if (g.origin !== 'own' && mapSpawn(level, g) === undefined) maybeTheirs.add(g.id);
-        }
+        const before = last?.player?.level === p.level && s.tick - last.tick <= GAP_TICKS ? last : null;
         // Published again within the tick: what is new in it joins what the tick had.
-        const again = joined && last!.tick === s.tick;
-        if (again) for (const key of looks.get(s.tick)?.drops ?? []) drops.add(key);
-        // The ticks no state came for are watched as well as this one.
-        for (let tick = joined && !again ? last!.tick + 1 : s.tick; tick <= s.tick; tick++)
-            looks.set(tick, { ...me, level, company: s.nearbyPlayers.length > 0, drops, shots, theirs, maybeTheirs });
+        const again = before?.tick === s.tick ? looks.get(s.tick) : undefined;
+        const drops = new Set(again?.drops);
+        let company =
+            !!again?.company || s.nearbyPlayers.length > 0 || s.groundItems.some(g => g.origin === 'revealed');
+
+        const listed = new Set(s.nearbyNpcs.map(n => n.index));
+        const died = (before?.nearbyNpcs ?? []).filter(
+            n => !listed.has(n.index) && chebyshev(me, npcTile(n)) <= WATCH_TILES,
+        );
+        // Whose kill it was is certain only with nobody about: in company every death marks its tile, the bot's own too.
+        // That costs a few ticks, and only for a take on the same tile about 100 ticks later.
+        const alone = !company && !inCompany();
+        for (const n of died) {
+            const key = tileKey(npcTile(n));
+            const mine =
+                s.tick - (fought.get(n.index) ?? -Infinity) <= FOUGHT_TICKS || ownOn(s, key) > ownOn(before!, key);
+            if (alone && mine) continue;
+            drops.add(key);
+            // The bot's own kills are no sign of anybody, or one stranger would be remembered for as long as it fights on.
+            if (!mine) company = true;
+        }
+        for (const o of s.nearbyPlayers) drops.add(tileKey(o));
+        if (p.combat.targetType === 'npc') fought.set(p.combat.targetIndex, s.tick);
+        for (const [index, tick] of fought) if (s.tick - tick > FOUGHT_TICKS) fought.delete(index);
+
+        const whole = again ? again.whole : before?.tick === s.tick - 1;
+        looks.set(s.tick, { ...me, level: p.level, whole, company, drops });
         for (const tick of looks.keys()) if (tick < s.tick - HISTORY_TICKS) looks.delete(tick);
     };
 
@@ -106,19 +111,17 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         const level = s.player!.level;
         // The spawn is the oldest of its id on its tile (Zone.objs), so a take gets it whatever opens.
         if (g.origin !== 'own' && mapSpawn(level, g) !== undefined) return undefined;
-        const key = tileKey(g.x, g.z);
-        const ammo = AMMO.test(g.name);
-        const first = s.tick - OPENS_AFTER_TICKS - SLACK_TICKS;
-        let blind = false;
-        for (let made = first - (ammo ? FLIGHT_TICKS : 0); made <= s.tick - OPENS_AFTER_TICKS + LATE_TICKS; made++) {
+        const key = tileKey(g);
+        // Another player's arrows fall under what he shoots at, and nothing shows what that is until he is hit himself.
+        const ammo = isAmmo(g);
+        let unwatched = false;
+        const from = s.tick - OPENS_AFTER_TICKS - SLACK_TICKS - (ammo ? FLIGHT_TICKS : 0);
+        for (let made = from; made <= s.tick - OPENS_AFTER_TICKS + LATE_TICKS; made++) {
             const l = looks.get(made);
-            if (l?.drops.has(key) || (ammo && l?.shots.has(key))) return 'made';
-            if (made >= first && (!l || l.level !== level || chebyshev(l, g) > WATCH_TILES)) blind = true;
+            if (l && ((l.level === level && l.drops.has(key)) || (ammo && l.company))) return 'made';
+            if (!l?.whole || l.level !== level || chebyshev(l, g) > WATCH_TILES) unwatched = true;
         }
-        if (!blind) return undefined;
-        const all = [...looks.values()];
-        const company = all.some(l => l.company);
-        return all.some(l => l.theirs.has(g.id) || (company && l.maybeTheirs.has(g.id))) ? 'unwatched' : undefined;
+        return unwatched ? 'unwatched' : undefined;
     };
 
     return s => {
@@ -127,8 +130,7 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         look(s);
         last = s;
         marked = s;
-        const known = [...looks.values()];
-        if (!known.some(l => l.company || l.theirs.size > 0)) return s;
+        if (!inCompany()) return s;
         let any = false;
         const groundItems = s.groundItems.map((g): WatchedItem => {
             if (g.origin !== 'own' && g.origin !== 'public') return g;

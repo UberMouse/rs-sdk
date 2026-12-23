@@ -212,11 +212,11 @@ describe('LiveDriver', () => {
     test('close rejects a pending caller and stops listening to the SDK', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);
-        expect(fake.listeners).toEqual({ state: 1, connection: 1 });
+        expect(fake.listeners).toEqual({ state: 2, connection: 1 });
         const pending = d.nextTick();
         d.close();
         await expect(pending).rejects.toThrow('driver closed');
-        expect(fake.listeners).toEqual({ state: 0, connection: 0 });
+        expect(fake.listeners).toEqual({ state: 1, connection: 0 });
     });
 
     test('a closed driver refuses send and scan without reaching the SDK', async () => {
@@ -305,10 +305,13 @@ describe('LiveDriver', () => {
             ).toMatchObject({ success: false });
         }
         expect(fake.calls).toEqual([]);
-        fake.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
-        expect(await take(207)).toEqual(OK);
-        expect(fake.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
         d.close();
+        const alone = new FakeSdk();
+        const own = driverOn(alone);
+        alone.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
+        expect(await own.send({ type: 'pickupItem', ...herb, itemId: 207, reason: 'test' })).toEqual(OK);
+        expect(alone.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
+        own.close();
     });
 
     test("send refuses the bot's own bones while another's hidden drop on the tile is due to open, over two runs", async () => {
@@ -316,16 +319,24 @@ describe('LiveDriver', () => {
         const tile = { x: 3205, z: 3205 };
         const own = () => near().ground('Bones', tile.x, tile.z, 1, { id: 526, origin: 'own' });
         const take = (d: LiveDriver) => d.send({ type: 'pickupItem', ...tile, itemId: 526, reason: 'test' });
+        // Bob's cow dies on tick 111, and what it leaves opens on 210
+        const show = (from: number, to: number) => {
+            for (let t = from; t <= to; t++) {
+                const w = t < 111 ? near().npc('Cow', tile.x, tile.z, { index: 7 }) : t < 180 ? near() : own();
+                fake.publish(w.tick(t).build());
+            }
+        };
         const first = driverOn(fake);
-        fake.publish(near().npc('Cow', tile.x, tile.z, { index: 7 }).tick(1).build());
-        for (let t = 2; t < 60; t++) fake.publish(near().tick(t).build());
+        show(1, 105);
         first.close();
+        // no driver listens, and the watch goes on
+        show(106, 150);
         const d = driverOn(fake);
-        for (let t = 60; t < 90; t++) fake.publish(own().tick(t).build());
+        show(151, 203);
         expect(await take(d)).toEqual(OK);
-        for (let t = 90; t < 101; t++) fake.publish(own().tick(t).build());
-        expect(await take(d)).toMatchObject({ success: false, message: expect.stringContaining('may open') });
-        for (let t = 101; t < 105; t++) fake.publish(own().tick(t).build());
+        show(204, 209);
+        expect(await take(d)).toMatchObject({ success: false, message: expect.stringContaining('(made)') });
+        show(210, 213);
         expect(await take(d)).toEqual(OK);
         expect(fake.calls).toHaveLength(2);
         d.close();

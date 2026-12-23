@@ -4,12 +4,15 @@ import { mayTake, takeRefusal, type WatchedItem } from '../../lib/ground-owner';
 import { dropWatch, LATE_TICKS, OPENS_AFTER_TICKS } from '../../lib/hidden-drops';
 import { observeGround, wantedGroundItems } from '../../tasks/combat/loot';
 import combat from '../../tasks/combat';
+import pickup from '../../tasks/pickup';
+import { simulate } from '../simulate';
 import { world, type World } from '../world';
 
 const ME = { x: 3228, z: 3228 };
 const TILE = { x: 3230, z: 3230 };
 const FAR = { x: 3228, z: 3260 };
 const BONES = 526;
+const IRON_ARROW = 884;
 /** The Knife the map spawns south-east of Lumbridge castle. */
 const KNIFE = { id: 946, x: 3224, z: 3202 };
 const BOB = { x: 3231, z: 3231 };
@@ -28,15 +31,17 @@ function play(scene: (tick: number) => World, to: number, from = 0, watch = drop
     return s;
 }
 const at = { id: BONES, ...TILE };
-/** The ticks up to `to` on which the item on TILE is refused. */
-function refusedTicks(scene: (tick: number) => World, to = 130): number[] {
+const DIED = 120;
+const OPENS = DIED + OPENS_AFTER_TICKS;
+/** The first tick on which all that counts has been watched, from tick 0 on. */
+const WATCHED = OPENS_AFTER_TICKS + 3;
+/** The ticks `from` to `to` on which the item on TILE is refused; the scene plays from tick 0. */
+function refusedTicks(scene: (tick: number) => World, from = WATCHED, to = OPENS + 20): number[] {
     const watch = dropWatch();
     const out: number[] = [];
-    for (let t = 0; t <= to; t++) if (takeRefusal(watch(scene(t).tick(t).build()), at)) out.push(t);
+    for (let t = 0; t <= to; t++) if (takeRefusal(watch(scene(t).tick(t).build()), at) && t >= from) out.push(t);
     return out;
 }
-const DIED = 10;
-const OPENS = DIED + OPENS_AFTER_TICKS;
 const WINDOW = Array.from({ length: LATE_TICKS + 3 }, (_, i) => OPENS - LATE_TICKS + i);
 
 /** Bob's cow dies on TILE; the bot's own dies there 80 ticks later. */
@@ -47,7 +52,8 @@ const twoKills = (t: number) => {
     return w;
 };
 
-const ownKill = (t: number) => (t < DIED ? cow(bob(here())) : bones(bob(here())));
+/** The bot's own kill: it fights the cow, and the bones come to it. */
+const ownKill = (t: number) => (t < DIED ? cow(bob(here())).fighting(7) : bones(bob(here())));
 
 const beside = (t: number) => {
     const w = bones(bob(here()));
@@ -63,21 +69,57 @@ const big = (t: number) => {
     return put(w, { nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, x: n.x + 1, z: n.z + 1, size: 3 })) });
 };
 
+/** Nobody in view: Bob kills out of sight. */
+const unseen = (t: number) => put(twoKills(t), { nearbyPlayers: [] });
+
+/** One cow after another, and a pause between two. */
+const cows = (t: number) => (t % 20 < 15 ? cow(here(), ME).fighting(7) : here());
+
+const impGone = (t: number) => bones(t < DIED ? cows(t).npc('Imp', TILE.x, TILE.z, { index: 9 }) : cows(t), 'own', ME);
+
+const quiet = () => bones(bob(here()));
+
+const fromAbove = (t: number) => (t < 5 ? bob(world().player({ at: { ...ME, level: 1 } }), TILE) : quiet());
+
+const watched = (states: BotWorldState[]) => states.map(dropWatch());
+
 describe('a drop that may open under the take', () => {
     test("the bot's bones on the tile of another's kill are left from 6 ticks before its drop opens to 2 after", () => {
         expect(refusedTicks(twoKills)).toEqual(WINDOW);
     });
 
-    test('alone nothing is marked, and the state comes back as it is', () => {
-        const watch = dropWatch();
-        for (let t = 0; t <= 130; t++) {
-            const s = put(twoKills(t), { nearbyPlayers: [] }).tick(t).build();
-            expect(watch(s)).toBe(s);
+    test('alone nothing is marked, and the state comes back as it is, kill after kill', () => {
+        for (const scene of [ownKill, cows]) {
+            const watch = dropWatch();
+            for (let t = 0; t <= 300; t++) {
+                const s = put(scene(t), { nearbyPlayers: [] }).tick(t).build();
+                expect(watch(s)).toBe(s);
+            }
         }
     });
 
-    test("the bot's own kill leaves none, though Bob stands by", () => {
-        expect(refusedTicks(ownKill)).toEqual([]);
+    test("in company the bot's own kill marks its tile too: whose it was is not certain", () => {
+        expect(refusedTicks(ownKill)).toEqual(WINDOW);
+    });
+
+    test("another's cow dies on the tick the bot's own arrow lands there", () => {
+        for (const company of [true, false]) {
+            const scene = (t: number) => {
+                let w = twoKills(t);
+                if (t >= DIED) w = w.ground('Iron arrow', TILE.x, TILE.z, 1, { id: IRON_ARROW, origin: 'own' });
+                return company ? w : put(w, { nearbyPlayers: [] });
+            };
+            expect(refusedTicks(scene)).toEqual(expect.arrayContaining(WINDOW));
+        }
+    });
+
+    test('a monster gone that the bot did not fight is a sign of a player out of view', () => {
+        expect(refusedTicks(unseen)).toEqual(expect.arrayContaining(WINDOW));
+    });
+
+    test('one such sign is forgotten, though the bot goes on killing', () => {
+        const s = play(impGone, 400);
+        expect(s.groundItems.some(g => (g as WatchedItem).hidden)).toBe(false);
     });
 
     test('a kill beside the tile leaves it alone; where Bob stood he may have dropped something', () => {
@@ -92,41 +134,43 @@ describe('a drop that may open under the take', () => {
     test('a monster that leaves the list by its distance did not die', () => {
         const edge = { x: ME.x + 15, z: ME.z };
         const s = play(t => bones(t < DIED ? cow(bob(here()), edge) : bob(here()), 'own', edge), OPENS - 1);
-        // out of what is watched, but no bones of others lie about
-        expect(mayTake(s, { id: BONES, ...edge })).toBe(true);
+        // in company a tile that far off is not watched, and that is all there is against it
+        expect(takeRefusal(s, { id: BONES, ...edge })).toContain('(unwatched)');
     });
 
-    test('a death between two looks, or in a second state of one tick, counts', () => {
+    test('ticks no state came for are not watched, and a second state of one tick adds to the first', () => {
+        expect(mayTake(play(quiet, OPENS - 5), at)).toBe(true);
         const watch = dropWatch();
-        const feed = (t: number, w: World) => watch(w.tick(t).build());
-        for (let t = 0; t < DIED - 2; t++) feed(t, cow(bob(here())));
-        for (let t = DIED + 1; t < 50; t++) feed(t, bob(here()));
-        for (let t = 50; t <= OPENS - 6; t++) feed(t, bones(bob(here())));
-        expect(mayTake(feed(OPENS - 5, bones(bob(here()))), at)).toBe(false);
+        let s!: BotWorldState;
+        for (let t = 0; t <= OPENS - 5; t++) if (t !== DIED) s = watch(quiet().tick(t).build());
+        expect(mayTake(s, at)).toBe(false);
 
         const twice = dropWatch();
-        twice(cow(bob(here())).tick(DIED).build());
-        twice(bob(here()).tick(DIED).build());
-        const later = play(() => bones(bob(here())), OPENS - 1, DIED + 1, twice);
-        expect(mayTake(later, at)).toBe(false);
+        play(quiet, DIED - 1, 0, twice);
+        twice(bob(bones(here()), TILE).tick(DIED).build());
+        twice(quiet().tick(DIED).build());
+        expect(mayTake(play(quiet, OPENS - 1, DIED + 1, twice), at)).toBe(false);
     });
 
-    test('arrows fall under the monster another player shoots at, and only those are left', () => {
-        const shot = (t: number) => {
-            const w = put(cow(here()), {
-                nearbyPlayers: bob(here())
-                    .build()
-                    .nearbyPlayers.map(o => ({
-                        ...o,
-                        combatTargetType: t === DIED ? ('npc' as const) : ('none' as const),
-                        combatTargetIndex: 7,
-                    })),
-            });
-            return bones(w).ground('Iron arrow', TILE.x, TILE.z, 3, { id: 884, origin: 'own' });
-        };
-        const s = play(shot, OPENS + 3);
-        expect(mayTake(s, { id: 884, ...TILE })).toBe(false);
+    test('arrows are left while anybody was about when they would have been shot, whatever he faces', () => {
+        const archer = (t: number) =>
+            bones(t >= DIED && t <= DIED + 2 ? bob(here(), { x: 3228, z: 3236 }) : here()).ground(
+                'Iron arrow',
+                TILE.x,
+                TILE.z,
+                3,
+                { id: IRON_ARROW, origin: 'own' },
+            );
+        const s = play(archer, OPENS + 3);
+        expect(mayTake(s, { id: IRON_ARROW, ...TILE })).toBe(false);
         expect(mayTake(s, at)).toBe(true);
+    });
+
+    test('where Bob stood on another floor he dropped nothing on this one', () => {
+        const watch = dropWatch();
+        const s = play(fromAbove, 4 + OPENS_AFTER_TICKS, 0, watch);
+        expect(takeRefusal(s, at)).toContain('(unwatched)');
+        expect(mayTake(play(fromAbove, 5 + OPENS_AFTER_TICKS + 3, 5 + OPENS_AFTER_TICKS, watch), at)).toBe(true);
     });
 
     test('a map spawn is the oldest on its tile, and what cannot be traded never opens: both are taken', () => {
@@ -144,38 +188,38 @@ describe('a drop that may open under the take', () => {
 
 describe('a tile not watched when the drop would have been made', () => {
     const ARRIVED = 20;
-    const LITTER = { x: 3225, z: 3226 };
-    /** The bot arrives; `litter` lies there, and its own bones on TILE. */
     const arrival =
-        (litter?: 'revealed' | 'unseen', company = true) =>
+        (company = true) =>
         (t: number) => {
-            let w = here(t < ARRIVED ? FAR : ME);
-            if (t < ARRIVED) return w;
-            if (company) w = bob(w);
-            if (litter) w = bones(w, litter, LITTER);
-            return bones(w);
+            if (t < ARRIVED) return here(FAR);
+            return bones(company ? bob(here()) : here());
         };
-    const until = ARRIVED + OPENS_AFTER_TICKS + 2;
 
-    test("the bot's bones wait while others' lie about, until the tile has been watched long enough", () => {
-        const refused = refusedTicks(arrival('unseen'), until + 20);
+    test("in company the bot's bones wait until the tile has been watched for long enough", () => {
+        const refused = refusedTicks(arrival(), 0);
         expect(refused[0]).toBe(ARRIVED);
-        expect(refused.at(-1)).toBe(until - 1);
-        expect(refusedTicks(arrival('revealed', false), until)).not.toEqual([]);
+        expect(refused).toHaveLength(OPENS_AFTER_TICKS + 2);
     });
 
-    test('nobody there, or nobody who leaves bones lying: taken at once', () => {
-        expect(refusedTicks(arrival())).toEqual([]);
-        // the bot's own leavings read as unseen when it comes back
-        expect(refusedTicks(arrival('unseen', false))).toEqual([]);
+    test('a player seen for one tick is company; his open drop is too', () => {
+        const passed = (t: number) => arrival(t === ARRIVED + 3)(t);
+        expect(refusedTicks(passed, 0, ARRIVED + 60)).toHaveLength(58);
+        const litter = (t: number) => {
+            const w = arrival(false)(t);
+            return t < ARRIVED ? w : bones(w, 'revealed', { x: 3225, z: 3226 });
+        };
+        expect(refusedTicks(litter, 0, ARRIVED + 60)).toHaveLength(61);
+    });
+
+    test('nobody there: taken at once', () => {
+        expect(refusedTicks(arrival(false), 0)).toEqual([]);
     });
 
     test('a restart, and a login with another clock, know nothing of before', () => {
-        const scene = arrival('unseen');
-        expect(mayTake(play(scene, 500, 500), at)).toBe(false);
+        expect(mayTake(play(quiet, 500, 500), at)).toBe(false);
         const watch = dropWatch();
-        expect(mayTake(play(scene, 400, 200, watch), at)).toBe(true);
-        expect(mayTake(watch(scene(ARRIVED).tick(ARRIVED).build()), at)).toBe(false);
+        expect(mayTake(play(quiet, 400, 200, watch), at)).toBe(true);
+        expect(mayTake(watch(quiet().tick(20).build()), at)).toBe(false);
     });
 });
 
@@ -198,6 +242,42 @@ test('the combat loot leaves a marked drop and comes back for it', () => {
     expect(wanted[0]).toBe(DIED + 80);
     expect(wanted.filter(t => WINDOW.includes(t))).toEqual([]);
     expect(wanted.slice(-3)).toEqual([OPENS + 3, OPENS + 4, OPENS + 5]);
+});
+
+describe('Bob stands on the drop for good', () => {
+    test('the fight goes on without it', async () => {
+        const timeline = watched(
+            here()
+                .skill('Attack', 1, 0)
+                .combatStyle(0)
+                .series(260, (w, t) => {
+                    // a cow every 20 ticks; the first leaves the bones Bob stands on
+                    const index = 10 + Math.floor(t / 20);
+                    let s = bob(w, TILE).skill('Attack', 1, 25 * Math.floor((t + 6) / 20));
+                    if (t % 20 < 14) s = s.npc('Cow', 3229, 3229, { index, options: ['Attack'] });
+                    s = s.fighting(t % 20 >= 2 && t % 20 < 14 ? index : false);
+                    return t >= 14 ? bones(s) : s;
+                }),
+        );
+        const r = await simulate(combat, {
+            params: { target: 'Cow', loot: ['Bones'], area: { ...TILE, radius: 8 } },
+            timeline,
+            stops: [{ kind: 'xp', skill: 'Attack', amount: 275 }],
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.filter(x => x === 'Attack Cow').length).toBeGreaterThanOrEqual(10);
+        expect(r.sends.filter(x => /take/i.test(x))).toEqual([]);
+    });
+
+    test('a pickup ends after its wait, and says why', async () => {
+        const r = await simulate(pickup, {
+            params: { area: { ...TILE, radius: 4 }, items: [{ item: 'Bones', count: 1 }], maxWaitTicks: 200 },
+            timeline: watched(here().series(300, w => bones(bob(w, TILE)))),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain("another player's drop may open on its tile now");
+        expect(r.sends).toEqual([]);
+    });
 });
 
 test('the mark names its reason', () => {

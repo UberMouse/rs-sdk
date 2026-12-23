@@ -41,6 +41,8 @@ export const pinOf = (sdk: BotSDK) => {
         const poison = poisonPin();
         const drops = dropWatch();
         pins.set(sdk, (pin = s => settleCombatFlags(poison(drops(s)))));
+        // Also between two runs, when no driver listens: a tick not seen counts against a take (lib/hidden-drops.ts).
+        sdk.onStateUpdate(pin);
     }
     return pin;
 };
