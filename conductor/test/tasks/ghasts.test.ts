@@ -3,7 +3,9 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import { dropWatch } from '../../lib/hidden-drops';
 import ghasts, { NO_GHAST_GIVE_UP_TICKS, OUTSIDE } from '../../tasks/ghasts';
-import { simulate, logged } from '../simulate';
+import { definePlan, phase } from '../../lib/plan';
+import travel from '../../tasks/travel';
+import { simulate, simulatePlan, logged } from '../simulate';
 import { type World, world } from '../world';
 import emptyQuiver from '../fixtures/ghast-empty-quiver.json';
 
@@ -58,6 +60,10 @@ interface SwampSpec {
     arrows?: number;
     /** Steel arrows in the pack at the start. */
     packed?: number;
+    /** Iron arrows in the pack at the start. */
+    iron?: number;
+    /** A ghast that shows attacks the bot until one of them is dead, whatever the bot does. */
+    fightsBack?: boolean;
     /** Every wield of the arrows is ignored. */
     noRearm?: boolean;
     /** Another player's: a Herb and arrows lying by the bot before it fights anything. */
@@ -79,6 +85,7 @@ const STYLES = [
 const BOW = { id: 861, options: [{ text: 'Wield', opIndex: 2 }] };
 const RANGED = { skill: 'Ranged', weapon: 'Magic shortbow', ammo: 'Steel arrow' };
 const RANGED_STYLES = [{ index: 1, name: 'Rapid', type: 'Rapid', damageType: 'Ranged', trainsSkills: ['Ranged'] }];
+const IRON = { id: 884, options: [{ text: 'Wield', opIndex: 2 }] };
 const ARROWS = { id: 886, options: [{ text: 'Wield', opIndex: 2 }] };
 const POUCH = { id: 2958, options: [{ text: 'Fill', opIndex: 1 }] };
 const EMPTY = { id: 2957, options: [{ text: 'Fill', opIndex: 1 }] };
@@ -120,6 +127,9 @@ function swamp(spec: SwampSpec = {}) {
               ]
             : []) as (Tile & { name: string; count: number })[],
         quiver: spec.arrows ?? 0,
+        /** What the quiver holds. */
+        kind: 'Steel arrow',
+        iron: spec.iron ?? 0,
         picked: spec.packed ?? 0,
         rot: spec.rot ?? 0,
         bow: false,
@@ -161,7 +171,7 @@ function swamp(spec: SwampSpec = {}) {
                 id: g.visible ? 1053 : 1052,
                 index: g.index,
                 options: g.visible ? ['Attack'] : [],
-                attacking: g.attacking,
+                attacking: g.attacking ?? (spec.fightsBack && g.visible),
                 ...(g.hp < 45 && { hp: g.hp, maxHp: 45, healthPercent: (g.hp / 45) * 100 }),
             });
         for (const l of sim.bloomed) w = w.loc('A golden pear bush', l.x, l.z, { options: ['Pick'] });
@@ -184,9 +194,12 @@ function swamp(spec: SwampSpec = {}) {
         if (spec.arrows !== undefined) {
             if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
             if (sim.picked) w = w.inv('Steel arrow', sim.picked, ARROWS);
+            if (sim.iron) w = w.inv('Iron arrow', sim.iron, IRON);
             const worn = [
                 ...(sim.bow ? [{ name: 'Magic shortbow', id: 861 }] : []),
-                ...(sim.quiver ? [{ name: 'Steel arrow', id: 886, count: sim.quiver }] : []),
+                ...(sim.quiver
+                    ? [{ name: sim.kind, id: sim.kind === 'Iron arrow' ? 884 : 886, count: sim.quiver }]
+                    : []),
             ];
             w = w.equipment(...worn);
         }
@@ -206,6 +219,8 @@ function swamp(spec: SwampSpec = {}) {
             sim.target === null
                 ? { ...c, inCombat: false, targetType: 'none', targetIndex: -1 }
                 : { ...c, inCombat: true, targetType: 'npc', targetIndex: sim.target };
+        if (spec.fightsBack && sim.ghasts.some(g => g.visible))
+            state.player!.combat = { ...state.player!.combat, inCombat: true, lastDamageTick: tick - (tick % 4) };
         return spec.stranger ? guard(state) : state;
     };
     const queue: BotAction[] = [];
@@ -266,6 +281,9 @@ function swamp(spec: SwampSpec = {}) {
                 sim.picked = 0;
             }
         }
+        if (a.type === 'useInventoryItem' && a.reason === 'Wield Iron arrow') {
+            [sim.kind, sim.quiver, sim.iron, sim.target] = ['Iron arrow', sim.iron, 0, null];
+        }
         if (a.type === 'dropItem' && !ignored('drop')) sim.rot--;
         if (a.type === 'pickupItem') {
             const here = (g: (typeof sim.ground)[number]) => g.x === a.x && g.z === a.z && a.reason.endsWith(g.name);
@@ -285,9 +303,9 @@ function swamp(spec: SwampSpec = {}) {
         if (fought && (!shoots || sim.quiver > 0)) {
             if (shoots) {
                 sim.quiver--;
-                const pile = sim.ground.find(g => g.name === 'Steel arrow' && g.x === fought.x && g.z === fought.z);
+                const pile = sim.ground.find(g => g.name === sim.kind && g.x === fought.x && g.z === fought.z);
                 if (pile) pile.count++;
-                else sim.ground.push({ name: 'Steel arrow', x: fought.x, z: fought.z, count: 1 });
+                else sim.ground.push({ name: sim.kind, x: fought.x, z: fought.z, count: 1 });
             }
             fought.hp -= Math.ceil(45 / (spec.swings ?? 3));
             if (fought.hp <= 0) {
@@ -713,6 +731,58 @@ describe('ghasts: by bow', () => {
             expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
             expect(r.sim.history.length).toBeLessThan(140);
         }
+    });
+});
+
+const hunt = (name: string, ammo: string) =>
+    phase(
+        ghasts,
+        { ...PARAMS, ...RANGED, skill: 'Ranged', ammo, leave: false, banking: true },
+        { name, when: v => v.held(ammo) > 0, onFail: 'retry', maxFails: 3 },
+    );
+
+describe('ghasts: the last arrow shot with the ghast still on the bot, in a plan', () => {
+    const NOT_DEAD = { arrows: 40, swings: 60, fightsBack: true, arrowsGone: true, food: 5 };
+    const away = phase(travel, { to: { x: HERE.x, z: HERE.z + 30 }, flee: true }, { name: 'away' });
+    const played = async (spec: SwampSpec) => {
+        const s = swamp({ ...NOT_DEAD, ...spec });
+        const plan = definePlan({
+            name: 'test-dry-hunt',
+            phases: [hunt('steel', 'Steel arrow'), hunt('iron', 'Iron arrow'), away],
+            until: v => v.runs('away') > 0 || v.state.tick > 260,
+        });
+        const { runs } = await simulatePlan(plan, { timeline: s.timeline, react: s.react });
+        return { runs, sim: s.sim };
+    };
+
+    test('with another kind in the pack the next hunt wields it and kills the same ghast, with no wait', async () => {
+        const { runs, sim } = await played({ iron: 100 });
+        expect(runs[0]).toMatchObject({ phase: 'steel', result: { status: 'done', code: 'out-of-ammo' } });
+        expect(runs[0]!.result.reason).toBe('out-of-ammo: no Steel arrow left');
+        expect(runs[1]!.phase).toBe('iron');
+        expect(runs[1]!.result.code).not.toBe('under-attack');
+        expect(sim.kills).toBe(1);
+        // one reveal: it is the ghast it left, not a new one
+        expect(sim.uses).toHaveLength(1);
+    });
+
+    test('with no other kind the bot leaves at once', async () => {
+        const { runs } = await played({});
+        expect(runs.map(r => r.phase)).toEqual(['steel', 'away']);
+        expect(runs[0]!.result.reason).toBe('out-of-ammo: no Steel arrow left');
+    });
+});
+
+const fighting = (w: World) => w.player({ at: HERE, inCombat: true, lastDamageTick: 0 }).tick(1);
+const starts = (w: World) => ghasts.startInCombat!({} as never, w.build());
+const foe = (name: string, id: number) => (w: World) => w.npcBeside(name, { id, attacking: true });
+
+describe('ghasts: starting in a fight', () => {
+    test('only ghasts on the bot, in the swamp', () => {
+        const on = foe('Ghast', 1053)(fighting(world()));
+        expect(starts(on)).toBe(true);
+        expect(starts(foe('Mort Myre snail', 1227)(on))).toBe(false);
+        expect(starts(on.player({ at: { x: 3500, z: 3480 } }))).toBe(false);
     });
 });
 

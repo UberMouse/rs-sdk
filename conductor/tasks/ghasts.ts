@@ -21,7 +21,7 @@ import { walkTo } from '../actions/walk';
 import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
-import { findFood } from '../lib/interrupts';
+import { attackers, findFood } from '../lib/interrupts';
 import type { WatchedItem } from '../lib/ground-owner';
 import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
@@ -662,6 +662,7 @@ export default defineTask({
     rules: [
         'Needs Nature Spirit done, a Silver sickle(b) and a Druid pouch in the inventory, and a weapon worn or named as `weapon`.',
         'Ghasts rot food in the pack when the pouch is empty; a filled pouch is used up instead.',
+        'It starts in a fight only in the swamp, and only when nothing but ghasts attacks the bot.',
         "A drop is taken only if it first showed beside the bot's own fight; with another player in view no arrows are taken.",
     ],
     outcomes: {
@@ -688,6 +689,9 @@ export default defineTask({
     },
     // Out of food a ghast's weak hits are no emergency: the out-of-food step leaves in good time.
     keepGoingWithoutFood: () => true,
+    // The hunt before it may end with a ghast still on the bot (its last arrow shot): the engage step takes that one on.
+    startInCombat: (_params, s) =>
+        inSwamp(s) && attackers(s).every(n => n.id === GHAST_VISIBLE_ID || n.id === GHAST_INVISIBLE_ID),
     memory: (): GhastMemory => ({
         fight: null,
         refilling: false,

@@ -47,6 +47,12 @@ const fight = ({ hp = 30, own = false, npc = true, food = 0 } = {}) =>
         const beside = hit.npcBeside('Goblin', { index: 3, options: ['Attack'], attacking: true });
         return own ? beside.fighting(3) : beside;
     });
+const wearing = (...worn: { name: string; id: number }[]) =>
+    fight({ own: true }).map(s =>
+        world(s)
+            .equipment(...worn)
+            .build(),
+    );
 const play = (def: PlanDef, timeline = fight()) => simulatePlan(def, { timeline, react: walking() });
 const first = async (def: PlanDef, timeline = fight()) => (await play(def, timeline)).runs[0]!.result.reason;
 const plan = (...phases: PlanDef['phases']) =>
@@ -107,6 +113,14 @@ describe('a phase that ends done in a fight', () => {
         // the last hit lingers (a guard's knockout, a dead monster): nothing is being won
         expect(await first(def, fight({ npc: false }))).toBe('go: went');
         expect(await first(def, fight({ own: true, hp: 8, food: 0 }))).toBe('go: went');
+    });
+
+    test('before a walk away: not waited out with a bow that has nothing to shoot', async () => {
+        const def = plan(phase(work, {}, once('work')), away());
+        const bow = { name: 'Magic shortbow', id: 861 };
+        expect(await first(def, wearing(bow))).toBe('go: went');
+        expect(await first(def, wearing(bow, { name: 'Iron arrow', id: 884 }))).toContain(WAITED);
+        expect(await first(def, wearing({ name: 'Rune scimitar', id: 1333 }))).toContain(WAITED);
     });
 
     test('the next phase is chosen on the view its selection will read: runs, last, its code and the counts', async () => {
