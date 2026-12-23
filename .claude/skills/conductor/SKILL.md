@@ -218,14 +218,15 @@ Seed `invariants` with the list below on the first write.
    handing it that worker and replay, plus a second free worker if parallel fixes should be
    possible. It ends in a commit or a revert; clear the gate.
    **Landing lane:** the reviewed commit goes to one lander, which rebases it in the `landing` worktree,
-   runs `verify:conductor` and `bun test conductor` once per batch and reports the head to merge ff-only.
-   Briefs never ask anyone else for the full pair, and never say to wait for free memory (retro #16).
+   runs `verify:conductor` and `bun test conductor` once per batch, in one queue place (`task-review` §5), and
+   reports the head to merge ff-only. Briefs never ask anyone else for the full pair, and never say to wait for free memory.
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
    `retrospective`. It reads the game outcomes and the agents' transcripts
    (`.claude/skills/session-forensics`). On its report: review the roadmap diff and commit
    `roadmap: <summary>`; act on its proposals — queue objectives, dispatch authors or the
    curator, and make agent-prompt or tool fixes it names with transcript evidence (small,
-   reviewed, committed as `agents: <what and why>`). Reset `runsSinceRetro`, set `lastRetroAt`.
+   reviewed, committed as `agents: <what and why>`). Each proposal is done, queued or refused with a reason
+   in the journal: one left without an answer is lost. Reset `runsSinceRetro`, set `lastRetroAt`.
 
 ### Looking for what we missed
 
@@ -236,6 +237,8 @@ so finding it is part of the loop and not only of the retrospective. Angles, tri
 - **Choosing or approving a method:** what do the scripts in `server/content` allow here that we don't do, and how would a
   strong player set it up (gear per slot, stand tile, what else the errand buys)?
 - **Before spending over 20k coins:** price it in ticks. A payoff marked unproven is proven first.
+- **Before dispatching work that saves on something used up** (food, runes, coins): read the amount used from
+  a recording and put its run in the brief. A guessed amount makes work that saves nothing.
 - **On every runner report:** yield per trip and XP per tick, best trip against usual trip. What would make a watcher wince
   is a fix, also when the run says `done`.
 - **When the user points something out:** which routine question would have caught it? Add it to that file.
@@ -306,8 +309,19 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
 
 **Machine load.** Keep at most 3 heavy agents (authors, implementers, reviews running suites)
-at once, and repeat `kx-build-slot --label <what> -- <command>` in every brief (retro #7: load
-31 on 16 cores with 5+ at once; an author stopped PARTIAL on it).
+at once, and repeat `kx-build-slot --label <what> -- <command>` in every brief.
+
+**Many agents at once.**
+- Unrelated work goes to a new agent with a short brief: waking one with a full memory pays for all of it again.
+- One owner at a time per file group (routes with `lib/route*`; Slayer; shops and their plans); others send
+  the owner the change they want.
+- An agent that runs a whole review sends the findings straight to the author, and you the verdict in five lines.
+- Hold a message to a working agent until it reports, since it cancels the call in flight; only danger to a bot
+  or work that is now wrong goes at once.
+
+**Telling the user.** Say built, reviewed or played. "Works" always names the server, the number of runs and whether
+other players were there: what holds alone on ours fails among others. A figure names its run and starting save, a
+saving is against the best way the bot already has, and an unplayed idea gets no figure.
 
 Mining iron went 924k to 1.155M XP/h by dropping each ore in the click's tick (02b861cd5); a
 stand tile reaching several rocks removes the walking left in it.
@@ -537,8 +551,9 @@ Leave the change uncommitted; report files changed and your smoke-test RESULT li
 ```
 
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
-on main and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
-checkout (retro #9: 3 of 3 general-purpose agents were refused). The conductor lands it:
+on the branch it lands on, running the tests it touched there (before the review, so the reviewer reads what
+will land) and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
+checkout. The conductor lands it:
 `git merge --ff-only <branch>`, `git worktree remove <path>`, `git branch -d <branch>`, journal line.
 
 **knowledge-curator**

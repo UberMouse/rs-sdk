@@ -25,10 +25,10 @@ import { tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { emitPhaseEnd, runPhase } from './phase-run';
-import { dropOwnPrayers, noteOwnPrayers } from './own-prayers';
+import { dropHandedPrayers, dropOwnPrayers, noteOwnPrayers, noteHandedPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
-import { addRun, finish, killedResult } from './result';
+import { addRun, finish as finishPlan, killedResult } from './result';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
@@ -49,6 +49,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     const { nextTick, state } = opts;
     if (result.code === 'died' && nextTick && diedSince(state(), state().tick)) await nextTick().catch(() => null);
     return result;
+}
+
+/** Every end of a plan: no prayer handed to a phase that never came stays on. */
+async function finish(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
+    await dropHandedPrayers(run, true);
+    return finishPlan(run, end);
 }
 
 async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
@@ -81,6 +87,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     let roomFor: Selection | null = null;
     try {
         for (;;) {
+            await dropHandedPrayers(run);
             await dropOwnPrayers(run);
             const s = observe(run, opts.state());
             run.rateLog.note();
@@ -156,6 +163,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             );
             const { result } = ended;
             noteOwnPrayers(run, result);
+            noteHandedPrayers(run, result);
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {

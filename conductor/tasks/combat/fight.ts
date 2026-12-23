@@ -47,7 +47,7 @@ import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops,
 import {
     attackingTarget,
     busyInRange,
-    busyTarget,
+    busyTargets,
     cappedWithoutFood,
     cutOffTargets,
     finishDue,
@@ -316,8 +316,9 @@ export function* walkAndAttack(
 }
 
 /**
- * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends both the fail
- * streaks and the losses to other players; nothing else does, as an attack that has begun may yet be refused.
+ * Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. XP gained ends the fail
+ * streaks, the losses to other players and the looks for a target; nothing else does, as an attack that has begun may yet
+ * be refused.
  */
 export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     const verdict = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
@@ -328,6 +329,7 @@ export function* judgeRefusals(ctx: Ctx, failed = false): Op<Verdict | null> {
     if (verdict?.kind === 'gained') {
         attackFails(ctx).clear(ctx);
         gainedOne(ctx);
+        ctx.streak('noTarget').reset();
     }
     return verdict;
 }
@@ -403,7 +405,7 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const picked = kept ? undefined : others?.target ? others : pickTarget(ctx.state(), params);
     const target = kept ?? (locked(ctx) ? attackerNow(ctx) : undefined) ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
-    if (!kept && busyInRange(ctx.state(), ctx.params)) ctx.tally('busy skipped');
+    if (!kept && busyInRange(ctx.state(), ctx.params).length) ctx.tally('busy skipped');
     if (target) {
         noTarget.reset();
         return { target };
@@ -420,11 +422,14 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
         };
     }
     const { tick } = ctx.state();
-    const busy = busyTarget(ctx.state(), ctx.params);
+    // The only one there is attacked for as long as it takes. Of several, one that refused is passed over as above, and with
+    // every one of them in another's fight the wait below runs out.
+    const all = busyTargets(ctx.state(), ctx.params);
+    const busy = all.length > 1 ? busyTargets(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params)[0] : all[0];
     if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
         ctx.memory.loneTriedAt = tick;
         ctx.tally('busy tried');
-        noTarget.reset();
+        if (all.length === 1) noTarget.reset();
         return { target: busy };
     }
     const cutOff = needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;

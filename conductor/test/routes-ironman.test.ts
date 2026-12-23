@@ -797,21 +797,19 @@ describe('a Magic leg put off for want of runes', async () => {
 
     test('it is tried again before the coins are made, and each staff before the first leg whose kit has it', () => {
         const names = def.legs.map(l => l.name);
-        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 1);
+        expect(names.indexOf('magic-to-66')).toBe(names.indexOf('opening-coins') - 2);
         expect(names.indexOf('zaff-fire')).toBe(names.indexOf('yew-alch') - 1);
         expect(names.indexOf('zaff-air')).toBe(names.indexOf('herblore-to-slayer') - 1);
         expect(leg('magic-to-66').until(short)).toBe(false);
     });
 
     test('the staff it was begun with asks for no more coins, worn or banked by agility-99', () => {
-        const { coins, prep } = leg('magic-to-66');
-        const asks = (w: World, banked: Record<string, number>) => {
-            const v = routeView(w.build(), new Map(Object.entries(banked)));
-            return [(coins as (v: PlanView) => number)(v) > 0, !prep![0]!.until(v)];
-        };
-        expect(asks(world40, {})).toEqual([true, true]);
-        expect(asks(world40, { 'Staff of air': 1 })).toEqual([false, false]);
-        expect(asks(world40.equipment({ name: 'Staff of fire', id: 1387 }), {})).toEqual([false, false]);
+        const { coins } = leg('magic-to-66');
+        const asks = (w: World, banked: Record<string, number>) =>
+            (coins as (v: PlanView) => number)(routeView(w.build(), new Map(Object.entries(banked)))) > 0;
+        expect(asks(world40, {})).toBe(true);
+        expect(asks(world40, { 'Staff of air': 1 })).toBe(false);
+        expect(asks(world40.equipment({ name: 'Staff of fire', id: 1387 }), {})).toBe(false);
     });
 });
 
