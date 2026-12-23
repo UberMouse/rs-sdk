@@ -102,14 +102,15 @@ describe('the Tree Spirit', () => {
                 .quests({ zanaris: quest })
                 .recentDialog(['The leprechaun magically disappears.']),
         );
+    const READ = { journal: 'x' };
     const rivals = (w: World, inCombat: boolean) =>
         w
             .otherPlayer('Rival', 7, { x: TREE.x + 1, z: TREE.z + 1 })
             .npc('Tree spirit', TREE.x + 2, TREE.z, { options: ['Attack'], inCombat });
 
     test("another player's spirit is fought for, free or not; with none the tree is chopped for one", () => {
-        for (const busy of [true, false]) expect(next(lostCity, rivals(atTree(), busy))).toBe('spirit');
-        expect(next(lostCity, atTree())).toBe('chop-dramen');
+        for (const busy of [true, false]) expect(next(lostCity, rivals(atTree(), busy), READ)).toBe('spirit');
+        expect(next(lostCity, atTree(), READ)).toBe('chop-dramen');
     });
 
     test('the chop ends as a spirit comes, and the fight as it is gone', () => {
@@ -117,6 +118,14 @@ describe('the Tree Spirit', () => {
         expect(ends('chop-dramen', rivals(atTree(), true))).toBe(true);
         expect(ends('spirit', rivals(atTree(), true))).toBe(false);
         expect(ends('spirit', atTree())).toBe(true);
+    });
+
+    test("a restart whose own is beaten chops beside another player's: the journal says so", () => {
+        const w = rivals(atTree(), true);
+        expect(next(lostCity, w)).toBe('journal-read');
+        expect(next(lostCity, w, { journal: 'I can find a Dramen Tree in a cave on Entrana' })).toBe('spirit');
+        const beaten = 'With the Spirit defeated I can cut a branch from the tree';
+        expect(next(lostCity, w, { journal: beaten })).toBe('chop-dramen');
     });
 
     test('it is nothing to a bot that is past it: with the quest done, or a branch in the pack', () => {
@@ -162,6 +171,30 @@ describe('Nature Spirit at the logs', () => {
         expect(next(natureSpirit, island.npc('Filliman Tarlock', 3440, 3336), ran)).toBe('spell-again');
         // With the fungus on its stone the used spell goes on the other.
         expect(next(natureSpirit, island.message('The stone seems to absorb the fungus.'), ran)).toBe('spirit-stone');
+    });
+
+    test('restarted in the swamp with the used scroll and no fungus, it goes for another scroll', () => {
+        expect(next(natureSpirit, used, JOURNAL)).toBe('to-bank');
+        const island = used.player({ at: { x: 3440, z: 3335 } });
+        expect(next(natureSpirit, island, { ...JOURNAL, ran: ['jump-in'] })).toBe('summon-spell');
+        // Started there, the fungus may be on its stone.
+        expect(next(natureSpirit, island, JOURNAL)).toBe('spirit-stone');
+    });
+
+    test("three of another player's fungi and a pouch that refuses them: one more cast, one more pick, then the pouch", () => {
+        const full = logs()
+            .inv('Silver sickle(b)', 1, { id: 2963 })
+            .inv('Mort myre fungi', 3, { id: 2970 })
+            .inv('Druid pouch', 1, { id: 2957 });
+        expect(next(natureSpirit, full, JOURNAL)).toBe('fill');
+        const refused = full.tick(100).recentDialog(["You've not been told how to use this item yet."]).tick(110);
+        expect(next(natureSpirit, refused, { ...JOURNAL, last: 'fill', lastStatus: 'failed' })).toBe('cast-sickle');
+        const cast = { ...JOURNAL, ran: ['cast-sickle'], last: 'cast-sickle' };
+        expect(next(natureSpirit, bloom(refused), cast)).toBe('pick-fungi');
+        // Not from a bloom that is not the bot's.
+        expect(next(natureSpirit, bloom(refused), { ...cast, last: 'ghasts' })).toBe('bloom-over');
+        const picked = refused.message('You pick a mushroom from the log.');
+        expect(next(natureSpirit, picked, { ...cast, last: 'pick-fungi' })).toBe('fill');
     });
 
     test("another player's Ghast is left to them, and one unseen is made visible", () => {

@@ -180,17 +180,18 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   stops at the gate to eat only under the least Hitpoints. The Slayer plans take theirs from the spots' `way`.
 - Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
   spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
-  - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
-    counts its own casts. In doubt refuse, and open it once a cast there has been played;
-  - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
-  - a leg's `spells: { keep: [forHerblore] }`: the runes a later leg casts, computed from that leg's own needs
-    (`plans/lib/ironman.ts`). A walk casts only while pack and bank hold that much after it; with no bank record the pack alone
-    counts.
+    - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
+      counts its own casts. In doubt refuse, and open it once a cast there has been played;
+    - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
+    - a leg's `spells: { keep: [forHerblore] }`: the runes a later leg casts, computed from that leg's own needs
+      (`plans/lib/ironman.ts`). A walk casts only while pack and bank hold that much after it; with no bank record the pack alone
+      counts.
 
-  A phase param `spells: true` and the `teleport` task are the plan's own casts: no refusal and no `keep` holds them back, and
-  the walk goes on foot without the runes. Bank phases of a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`) or take the banked
-  runes along (`takeRunes`, `runeKit` in `plans/lib/rune-kit.ts`), except before a stretch they must not be carried into (a tomb
-  that refuses runes, the Wilderness, where a death drops them). `test/route-casts.test.ts` lists every cast of the route.
+    A phase param `spells: true` and the `teleport` task are the plan's own casts: no refusal and no `keep` holds them back, and
+    the walk goes on foot without the runes. Bank phases of a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`) or take the banked
+    runes along (`takeRunes`, `runeKit` in `plans/lib/rune-kit.ts`), except before a stretch they must not be carried into (a tomb
+    that refuses runes, the Wilderness, where a death drops them). `test/route-casts.test.ts` lists every cast of the route.
+
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)
@@ -305,7 +306,10 @@ or ended by its `until`, with no XP and the plan's `progress` unmoved) is no str
 chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
 `LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
 `repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
-ticks of other phases start the wait anew. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
+ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the last real gain
+or progress. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
+failure that does not name another player ("You need a key") lets the phases below go first when the phase `'continue'`s;
+with none that applies, it is tried again. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
 target that only shows as busy, every 4 ticks. What the server does at each such place:
 [`learnings/shared-quest-state.md`](../../learnings/shared-quest-state.md).
 

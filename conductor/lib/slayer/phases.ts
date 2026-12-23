@@ -242,7 +242,6 @@ function keyPhases(r: SlayerRules): Phase[] {
             }),
             {
                 name: 'key-jailer',
-                lone: true,
                 when: v => r.keyDue(v) && jail(v) === 0 && r.foodN(v) >= 4,
                 until: v => jail(v) > 0,
                 onFail: 'continue',

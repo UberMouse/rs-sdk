@@ -3,7 +3,8 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, recentlyHit } from '../../lib/interrupts';
+import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
 import {
@@ -145,11 +146,8 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
     // heuristic). Whatever the hit, an NPC facing a listed player, or one a listed player targets, is that player's fight.
     if (!recentlyHit(state) && state.nearbyPlayers.length > 0) return undefined;
     const othersFight = (n: NearbyNpc) =>
-        state.nearbyPlayers.some(
-            pl =>
-                n.targetIndex - PLAYER_TARGET_OFFSET === pl.index ||
-                (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
-        );
+        facesListedPlayer(state, n) ||
+        state.nearbyPlayers.some(pl => pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index);
     const limit = levelLimit(state, p);
     // With `fightBack`, a stray that is hitting the bot comes before a nearer target: a Thrower Troll beside the Mountain
     // Trolls stands tiles away, and once it has hit the bot every other attack is refused.

@@ -92,7 +92,10 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             if (over) return await endPlan(run, over);
 
             const chosen: Selection | null =
-                unlessMet(roomFor, v) ?? selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
+                unlessMet(roomFor, v) ??
+                selectPhase(run, s, v, rails.skip, planReads) ??
+                (rails.skipYields ? selectPhase(run, s, v, null, planReads) : null) ??
+                stillWanted(fled, s, v);
             const escaped: Refused | null = fled;
             fled = null;
             roomFor = null;
@@ -199,6 +202,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                     rails.waitsForLone({
                         phase,
                         result,
+                        decision,
                         phaseUntil: stop.phaseUntil,
                         before: s,
                         now: now.state,

@@ -134,7 +134,9 @@ const castOk: Cond = v => {
 const inBloom = nearLoc(/^Fungi on log$/);
 /** The bot's cast is behind and it has no fungus of it: Filliman has another scroll. */
 const bloomLost = all(
-    v => v.runs('cast-spell') > 0 && !castOk(v),
+    // A restart has no cast of its own to go by. On the island the fungus may lie on its stone already.
+    any(ran('cast-spell').some, ran('jump-in').some, all(not(onIsland), not(inBloom))),
+    not(castOk),
     used.some,
     spell.none,
     fungi.none,
@@ -186,11 +188,23 @@ const prayDue = all(
 const drezel = who('Drezel', { x: 3438, z: 9895, tolerance: 3, met: MET });
 // The island's Grotto door: Enter summons Filliman (with his talk's choices) or leads below.
 const door = (name: string, when: If, ch?: string[]) => op(name, 'Grotto', 'Enter', [3440, 3336], when, { ch });
+/**
+ * The pouch refused, as no plant was picked after a cast of the bot's own that grew something (three from another player's
+ * bloom are held): it takes one more cast and one more pick.
+ */
+const untold: Cond = v => {
+    const refused = v.state.recentDialogs.filter(d => /not been told how/i.test(d.text.join(' '))).at(-1);
+    const picked = v.state.gameMessages.filter(m => /You (pick a|take a cutting)/i.test(m.text)).at(-1);
+    return !!refused && (!picked || picked.tick <= refused.tick);
+};
+const PICKS = ['pick-fungi', 'pick-stem', 'pick-pear'];
+/** The bloom is the bot's own: nothing but its pick has run since the cast. */
+const ownBloom = just('cast-sickle', 'settle-a', 'settle-b', ...PICKS);
 const pick = (name: string, loc: string, option: string) =>
     op(name, loc, option, undefined, [
         blessed.some,
         ran('cast-sickle').some,
-        plants.lt(3),
+        any(plants.lt(3), all(untold, ownBloom)),
         nearLoc(new RegExp(`^${loc}$`)),
     ]);
 
@@ -307,7 +321,7 @@ export default questSteps(ID, {
                 skip: 8,
                 npcId: UNSEEN_GHAST,
             }),
-            item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3)], {
+            item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3), not(untold)], {
                 expect: 'natures harvests',
             }),
             pick('pick-fungi', 'Fungi on log', 'Pick'),
@@ -317,7 +331,15 @@ export default questSteps(ID, {
                 'cast-sickle',
                 'Silver sickle(b)',
                 'Cast Bloom',
-                [pouch.some, not(pouchFilled), plants.lt(3), atLogs, not(inBloom), not(allThree), not(sickleSettle)],
+                [
+                    pouch.some,
+                    not(pouchFilled),
+                    any(plants.lt(3), untold),
+                    atLogs,
+                    not(inBloom),
+                    not(allThree),
+                    not(sickleSettle),
+                ],
                 { skip: 6 },
             ),
             go('to-logs-2', [3440, 3349], [not(allThree), not(atLogs), not(onIsland), not(inGrotto)], {

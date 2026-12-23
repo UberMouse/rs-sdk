@@ -28,6 +28,8 @@ import { F, locOp, unequipAll } from '@conductor/plans/lib/phases';
 import {
     all,
     any,
+    readJournal,
+    written,
     bank,
     type Cond,
     eat,
@@ -81,7 +83,11 @@ export const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
 // Dialog markers.
 // Shamus' last page, the only one that shows after the server has saved that he told the way.
 const spoken = saidLine(/leprechaun magically disappears/i);
-const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
+// A restart has lost the line, and the journal still knows.
+const spiritDead = any(
+    saidLine(/Tree Spirit defeated|now chop the tree/i),
+    written(ID, /Spirit defeated|I cut a branch/i),
+);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
 const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
@@ -107,7 +113,7 @@ const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black
  * A Tree spirit in the bot's way to its first branch, raised by it or by another player (quest_zanaris.rs2 raises none
  * beside another). Past the quest it is somebody else's.
  */
-const spiritToFight = all(spiritNear, not(spiritDead), not(finished(ID)), `!${BRANCH}`, `!${STAFF}`);
+const spiritToFight = all(spiritNear, not(finished(ID)), not(spiritDead), `!${BRANCH}`, `!${STAFF}`);
 const fightsSpirit = (v: PlanView) =>
     v.state.nearbyNpcs.some(n => /^Tree spirit$/i.test(n.name) && n.index === v.state.player?.combat.targetIndex);
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
@@ -287,6 +293,7 @@ export default questSteps(ID, {
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
+        readJournal(ID, 'start'),
         ...caveSteps,
         stage(
             mainland,

@@ -7,6 +7,7 @@ import { isAttacked } from '../interrupts';
 import { NOTHING_REACHED } from '../../tasks/combat/params';
 import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../lost';
 import type { OnFailDecision, Phase, PlanDef } from '../plan';
+import { isTaken } from '../refused';
 import type { TaskResult, TaskStatus } from '../task';
 import { totalXp } from '../util';
 import type { PlanEnd, RunPlanOptions } from './run';
@@ -45,8 +46,22 @@ export const REAL_GAIN_XP_PER_LEVEL = 4 * XP_RATE;
  */
 export const LONE_WAIT_TICKS = 1500;
 export const LONE_RESPAWN_TICKS = 200;
+/**
+ * The most ticks of `lone` runs that came to nothing since the last real gain or progress, however often a few hits or
+ * another phase started the wait above anew.
+ */
+export const LONE_TOTAL_TICKS = 2 * LONE_WAIT_TICKS;
 /** A `lone` run that starts this long after the last one's end is a wait of its own: the plan did other things between. */
 const LONE_GAP_TICKS = 100;
+
+const realGain = (xp: Record<string, number>, skills: BotWorldState['skills']): boolean =>
+    Object.entries(xp).some(
+        ([skill, n]) => n >= REAL_GAIN_XP_PER_LEVEL * (skills.find(k => k.name === skill)?.baseLevel ?? 1),
+    );
+
+/** A run that says another player had what it was after. */
+const othersHad = ({ status, code, reason }: TaskResult): boolean =>
+    status === 'failed' && (reason.endsWith(OTHERS_THERE) || (code === 'refused' && isTaken(reason)));
 
 /** A phase's failures in a row for want of what other players had. */
 interface Crowded {
@@ -86,7 +101,7 @@ export interface EndedRun {
 }
 
 /** A run as `waitsForLone` judges it: the states and the plan's `progress` at its choice and at its end. */
-export interface LoneRun extends Pick<EndedRun, 'phase' | 'result' | 'phaseUntil' | 'before'> {
+export interface LoneRun extends Pick<EndedRun, 'phase' | 'result' | 'decision' | 'phaseUntil' | 'before'> {
     now: BotWorldState;
     progress: { before: string; after: string };
 }
@@ -103,6 +118,10 @@ export class Rails {
     private readonly crowded = new Map<string, Crowded>();
     /** The wait of the `lone` phases: what the plan had got to, since when, and when a player was last seen about. */
     private lone: { mark: string; since: number; until: number; playersAt: number | null } | null = null;
+    /** Of the `lone` runs since the last real gain or progress: their ticks and those between, the last end, the XP. */
+    private loneTotal: { ticks: number; until: number; xp: Record<string, number> } | null = null;
+    /** The `lone` phase `skip` names: it is chosen all the same when no other phase applies. */
+    private loneSkip: string | null = null;
     /** The reason of each phase's last preflight refusal, cleared by its next run of any other end. */
     private readonly refused = new Map<string, string>();
     /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
@@ -205,8 +224,7 @@ export class Rails {
             c.quietSince = tick;
             c.xp[skill] = (c.xp[skill] ?? 0) + xp;
         }
-        const level = (skill: string) => skills.find(k => k.name === skill)?.baseLevel ?? 1;
-        if (Object.entries(c.xp).some(([skill, xp]) => xp >= REAL_GAIN_XP_PER_LEVEL * level(skill))) c = fresh();
+        if (realGain(c.xp, skills)) c = fresh();
         this.crowded.set(name, c);
         if (tick - c.quietSince >= LOST_GIVE_UP_TICKS) return false;
         if (c.retries >= CROWDED_RETRIES && tick - c.since >= CROWDED_TICKS) return false;
@@ -219,32 +237,38 @@ export class Rails {
      * every rail below, until the wait is over, which ends it.
      */
     waitsForLone(run: LoneRun): boolean | PlanEnd {
-        const { phase, result, phaseUntil, before, now, progress } = run;
+        const { phase, result, decision, phaseUntil, before, now, progress } = run;
         if (!phase.lone) return false;
+        const theirs = othersHad(result) || result.code === NOTHING_REACHED;
         // A failure with a code of its own (no food, too strong) is not for want of the target.
         const wanting =
             result.status === 'done'
                 ? phaseUntil
-                : result.status === 'failed' &&
-                  (result.code === undefined || result.code === NOTHING_REACHED || result.code === 'unreachable');
-        const mark = `${totalXp(now)}|${progress.after}`;
-        if (!wanting) {
+                : result.status === 'failed' && (theirs || result.code === undefined || result.code === 'unreachable');
+        if (!wanting || progress.after !== progress.before) {
             this.lone = null;
-            return false;
+            this.loneTotal = null;
+            return wanting && theirs;
         }
-        if (mark !== `${totalXp(before)}|${progress.before}`) {
+        const total = this.addLone(run);
+        if (total >= LONE_TOTAL_TICKS)
+            return {
+                status: 'failed',
+                reason: `${phase.name}: it came to nothing for ${total} ticks (last: ${result.reason})`,
+                code: 'repeat-fail',
+            };
+        if (totalXp(now) !== totalXp(before)) {
             this.lone = null;
             // It got somewhere (hits on a boss) and then the target was somebody else's: no failure either.
-            return (
-                result.status === 'failed' && (result.code === NOTHING_REACHED || result.reason.endsWith(OTHERS_THERE))
-            );
+            return theirs;
         }
+        const mark = `${totalXp(now)}|${progress.after}`;
         // Another phase got on since the last wait, or was at something else for a while: a new one.
         if (this.lone?.mark !== mark || before.tick - this.lone.until > LONE_GAP_TICKS)
             this.lone = { mark, since: before.tick, until: now.tick, playersAt: null };
         const wait = this.lone;
         wait.until = now.tick;
-        if (now.nearbyPlayers.length > 0 || result.reason.endsWith(OTHERS_THERE)) wait.playersAt = now.tick;
+        if (now.nearbyPlayers.length > 0 || othersHad(result)) wait.playersAt = now.tick;
         const crowded = wait.playersAt !== null && now.tick - wait.playersAt <= LONE_RESPAWN_TICKS;
         const waited = now.tick - wait.since;
         if (waited < (crowded ? LONE_WAIT_TICKS : LONE_RESPAWN_TICKS)) {
@@ -252,6 +276,8 @@ export class Rails {
             this.idle = [];
             this.noProgress = null;
             this.prevDone = null;
+            // It may have failed for a reason of its own ("You need a key"), which another phase puts right.
+            if (decision === 'continue' && !theirs) this.skip = this.loneSkip = phase.name;
             return true;
         }
         return {
@@ -259,6 +285,21 @@ export class Rails {
             reason: `${phase.name}: ${crowded ? 'other players had it' : 'it was gone'} for ${waited} ticks (last: ${result.reason})`,
             code: 'repeat-fail',
         };
+    }
+
+    /** Whether the phase `skip` names may be chosen after all, as no other applies. */
+    get skipYields(): boolean {
+        return this.skip !== null && this.skip === this.loneSkip;
+    }
+
+    /** Adds a run to `loneTotal`, afresh once its XP comes to a real gain. A long time at other phases counts little. */
+    private addLone({ result, before, now }: LoneRun): number {
+        const t = (this.loneTotal ??= { ticks: 0, until: before.tick, xp: {} });
+        t.ticks += now.tick - before.tick + Math.min(before.tick - t.until, LONE_GAP_TICKS);
+        t.until = now.tick;
+        for (const [skill, xp] of Object.entries(result.xpGained)) if (xp > 0) t.xp[skill] = (t.xp[skill] ?? 0) + xp;
+        if (realGain(t.xp, now.skills)) this.loneTotal = { ticks: 0, until: now.tick, xp: {} };
+        return this.loneTotal?.ticks ?? 0;
     }
 
     /** A failure ends the plan when `onFail` says so, or once the phase has failed `maxFails` times in a row. */
@@ -279,7 +320,10 @@ export class Rails {
                 code: 'repeat-fail',
             };
         // A look leaves the skip as the acting run before it set it (TaskDef.observes).
-        if (decision === 'continue' && !phase.task.observes) this.skip = name;
+        if (decision === 'continue' && !phase.task.observes) {
+            this.skip = name;
+            this.loneSkip = null;
+        }
         return null;
     }
 
