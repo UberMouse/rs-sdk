@@ -17,6 +17,8 @@ import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import { bankAt, F, flee, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import prayer from '@conductor/tasks/prayer';
+import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { TROUT } from '@conductor/plans/lib/named';
 
 const giants = { x: 3107, z: 9834, radius: 12 };
@@ -235,12 +237,15 @@ const fighting = {
 /**
  * From Prayer 43 the giants' blows are all turned (they only hit in melee), flicked at no points: an account with the
  * opening's Defence 1 and 32 Hitpoints otherwise runs out of food and walks out to restock.
+ * It stays on from one spell's phase to the next: switched off by the one and on by the other it was off for 5 ticks,
+ * 4 times a leg, with the giant still hitting (up to 8 Hitpoints lost of 32, 2026-12-23).
  */
 const protect = (v: PlanView) =>
     // combat refuses a prayer with no points left, though the flick spends none
     v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
-        ? { prayers: [PROTECT], flick: PROTECT }
+        ? { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: true }
         : ({} as const);
+const protectedNow = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 const canCast = (v: PlanView) => !trained(v) && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
 /** The staff the next spell is cast with lies in the pack: wielded before the fight. */
@@ -298,6 +303,11 @@ export default definePlan({
                 option: '^wield',
             }),
             { name: 'wield-staff', when: v => !below(v) && wantsStaff(v) },
+        ),
+        phase(
+            prayer,
+            { off: [PROTECT] },
+            { name: 'protect-off', when: v => protectedNow(v) && !(spellFor(v) && canCast(v)) },
         ),
         casting('strike', 'Wind Strike'),
         casting('fire-strike', 'Fire Strike'),

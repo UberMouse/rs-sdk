@@ -23,6 +23,7 @@ const view = (
         counted = [] as string[],
         combat = 47,
         coins = 10_000,
+        protect = false,
     } = {},
 ): PlanView => {
     const state = {
@@ -30,6 +31,7 @@ const view = (
         equipment: staff ? [{ name: staff }] : [],
         inventory: Object.entries(items).map(([name, n], slot) => ({ slot, name, count: n, optionsWithIndex: [] })),
         skills: [{ name: 'Magic', experience: xpForLevel(magic), baseLevel: magic, level: magic }],
+        prayers: { activePrayers: Array.from({ length: 15 }, (_, i) => protect && i === 14), prayerPoints: 0 },
     };
     return {
         state,
@@ -127,6 +129,16 @@ describe('magic-blast-giants', () => {
         expect(protectAt(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
         expect(protectAt(42)).not.toHaveProperty('prayers');
         expect(protectAt(43, 0)).not.toHaveProperty('prayers');
+    });
+
+    test('Protect from Melee stays on from one spell to the next, and goes off once nothing more is cast', () => {
+        const bolts = { 'Death rune': 100, 'Chaos rune': 100, 'Mind rune': 100, Salmon: 8 };
+        expect(first(view(bolts, 20, { protect: true }))).toBe('wind-bolt');
+        expect(first(view(bolts, 45, { protect: true }))).toBe('cast');
+        expect(first(view(bolts, 66, { protect: true }))).toBe('protect-off');
+        expect(first(view({ ...bolts, Salmon: 1 }, 40, { protect: true }))).toBe('protect-off');
+        expect(first(view(bolts, 66))).toBe('leave-giants');
+        expect(first(view(bolts, 40, { ...east, protect: true }))).toBe('protect-off');
     });
 
     test('at 66 it walks out, and the plan is met only once out', () => {
