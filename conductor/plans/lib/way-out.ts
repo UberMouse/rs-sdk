@@ -22,6 +22,9 @@ export const DECKS = [
 ] as const;
 export const onDeck = (v: PlanView, [x0, x1, z0, z1]: (typeof DECKS)[number]['box']) => box(v, x0, x1, z0, z1, 1);
 
+/** Three floors of it (wiki/world/areas.ts); Rantz's cave is south of it. */
+const inBrimhavenDungeon = (v: PlanView) => box(v, 2624, 2767, 9408, 9599);
+
 const PLACES = {
     wilderness: v => isInWilderness(v.floor, v.x, v.z),
     deck: v => DECKS.some(d => onDeck(v, d.box)),
@@ -31,7 +34,10 @@ const PLACES = {
     'entrana-dungeon': v =>
         box(v, 2818, 2878, 9728, 9760, 0) || box(v, 2818, 2849, 9761, 9770, 0) || box(v, 2818, 2846, 9771, 9783, 0),
     // with Brimhaven and the caves under both; the way between them goes west of x 2720
-    karamja: v => (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) || box(v, 2690, 2880, 9450, 9660, 0),
+    karamja: v =>
+        (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) ||
+        box(v, 2690, 2880, 9450, 9660, 0) ||
+        inBrimhavenDungeon(v),
     grail: v => box(v, 2600, 2850, 4601, 4800),
     // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>
@@ -88,7 +94,7 @@ const dramen = (v: PlanView) => v.held('Dramen staff') + (v.bank('Dramen staff')
  * place belongs here; the kit it goes with tells it from another leg's bot, which has to come out.
  */
 export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
-    'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000),
+    'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000) && !inBrimhavenDungeon(v),
     crafting80: (at, v) => at === 'karamja' && onKaramja(v),
     'waterfall-rush': (at, v) => at === 'falls' || (at === 'chalice-room' && !v.questDone('waterfall')),
     'fight-arena': at => at === 'arena-block' || at === 'arena-ring' || at === 'arena-cell',
@@ -137,17 +143,20 @@ const earns = (leg: Leg, at: Stranded, v: PlanView) =>
  * The coins it lacks are earned after both.
  */
 export function withWayOut(leg: Leg): Leg {
+    const prep = leg.prep ?? [];
     const out: PrepLeg = {
         name: WAY_OUT_PREP_NAME,
         plan: 'way-out',
         until: v => {
             const at = stranded(v);
-            return at === undefined || (OWN[leg.name]?.(at, v) === true && !earns(leg, at, v));
+            if (at === undefined) return true;
+            // no prep may play in the Wilderness: one that is due would fail there and put the leg off
+            const due = at === 'wilderness' && prep.some(p => !p.until(v));
+            return OWN[leg.name]?.(at, v) === true && !earns(leg, at, v) && !due;
         },
         // the two waits for Hitpoints on the trolls' side, a point every 100 ticks, and the walks after them
         maxTicks: 14_000,
     };
-    const prep = leg.prep ?? [];
     const teleport = prep.findIndex(p => p.name === 'teleport-out');
     if (teleport < 0) return { ...leg, prep: [out, ...prep] };
     const before = prep.slice(0, teleport);
