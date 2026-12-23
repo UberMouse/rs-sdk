@@ -653,7 +653,10 @@ export interface LegFailure {
      * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
      */
     unmet?: { state: string; detail: string };
-    /** The leg has ended for want of a gain and had its new login for it: the next such end puts it off. Till it is done. */
+    /**
+     * The leg or a prep of it has ended for want of a gain and had its new login for it: the next such end puts it off. Till the
+     * leg is done or its plan changed. On the leg's own row, whatever ended.
+     */
     relogged?: true;
     /** It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it. */
     waitsUsed?: true;
@@ -1292,6 +1295,19 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /** LegFailure.refusedTill of a failure of `r`. */
     const lapseOf = (r: PlanResult): number | undefined =>
         deps.goOn && r.soldOut?.length ? wallNow() + LEFT_MS : undefined;
+    const legNamed = (name: string) => route.legs.find(l => l.name === name)!;
+    /** Whether the leg `lr` is or prepares has had its one new login (LegFailure.relogged), with its plan as it is now. */
+    const loginSpent = (lr: LegRun): boolean => {
+        const leg = lr.prepFor === undefined ? lr.leg : legNamed(lr.prepFor);
+        const rec = records.get(leg.name);
+        return rec?.relogged === true && rec.planFingerprint === fingerprintOf(leg, leg.name);
+    };
+    /** Notes on the leg's own row the login that its prep asked for: the prep's row goes when it is done. */
+    const spendLogin = async (leg: string, lastRunId: string) => {
+        const none = { leg, phase: 'plan', reason: 'none yet', count: 0, lastRunId };
+        const planFingerprint = fingerprintOf(legNamed(leg), leg);
+        await setRecord(leg, { ...none, ...records.get(leg), planFingerprint, relogged: true });
+    };
     /**
      * Records a run's end in the ledger and returns the failure record it leaves (null for none). A `done` run clears
      * its row. A failed, stuck or error run of the same signature and plan as the record adds 1 to `count`, or when it
@@ -1310,6 +1326,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const reason = failureReason(r.reason);
         const planFingerprint = fingerprintOf(lr.leg, row);
         const prev = records.get(row);
+        const spent = loginSpent(lr);
         // what held it up (a crowd, a trap) may be gone by then, and nobody be there to look
         const refusedTill = lapseOf(r) ?? (deps.goOn && r.code === NO_GAIN_CODE ? wallNow() + LEFT_MS : undefined);
         const same =
@@ -1322,9 +1339,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // a run that gained XP made progress: not the unproductive loop the cap is for
         const progressed = Object.values(r.xpGained).some(xp => xp > 0);
         // after its new login it is put off, whatever it gained: here, as a run that logged the bot out never reaches putOff
-        const count =
-            r.code === NO_GAIN_CODE && prev?.relogged ? REPEAT_FAILURES : same && !progressed ? prev.count + 1 : 1;
-        relogs = r.code === NO_GAIN_CODE && !prev?.relogged;
+        const again = same && !progressed ? prev.count + 1 : 1;
+        const count = r.code !== NO_GAIN_CODE ? again : spent ? REPEAT_FAILURES : 1;
+        relogs = r.code === NO_GAIN_CODE && !spent;
         const progressedRuns = (same ? (prev.progressedRuns ?? 0) : 0) + (progressed ? 1 : 0);
         const rec: LegFailure = {
             leg: row,
@@ -1333,12 +1350,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             count,
             progressedRuns,
             ...(waitsUsed && { waitsUsed }),
-            ...((relogs || prev?.relogged) && { relogged: true as const }),
+            ...((relogs || spent) && !lr.prepFor && { relogged: true as const }),
             ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
         };
         await setRecord(row, rec);
+        if (relogs && lr.prepFor) await spendLogin(lr.prepFor, r.runId);
         return rec;
     };
     /**
@@ -1365,7 +1383,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             unmet,
             count: same && !progressed ? same.count + 1 : 1,
             progressedRuns: (same?.progressedRuns ?? 0) + (progressed ? 1 : 0),
-            ...(prev?.relogged && { relogged: true as const }),
             ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,

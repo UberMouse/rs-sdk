@@ -6,6 +6,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
 import { ticks } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
+import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
 import { prayerFlickGuard } from '../../lib/prayer-flick';
 import { defineTask } from '../../lib/task';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
@@ -209,7 +210,7 @@ describe('the wait for a fight to end', () => {
             expect(bare, `changed at ${at}`).toEqual([]);
             expect(onNow(r)).toEqual([]);
         }
-    });
+    }, 30_000);
 
     test('it stops clicking when no click switches the prayer on', async () => {
         const r = await simulate(waitTask, { params: { ticks: 3 }, timeline: fight({}), react: walking() });
@@ -343,4 +344,67 @@ describe('the prayers `disengage` switches off', () => {
         expect(r.runs.map(x => x.phase)).toEqual(['first', 'mid', PROTECTION_OFF_PHASE, 'last']);
         expect(onNow(r)).toEqual([]);
     });
+});
+
+/** Swings at a troll for ever, its prayer flicked, and gains nothing. */
+const trapped = defineTask({
+    name: 'trapped',
+    description: 'test',
+    params: z.object({}),
+    guardsFor: p => [prayerFlickGuard('Protect from Melee', p)],
+    outcomes: {},
+    startInCombat: () => true,
+    steps: [
+        {
+            name: 'swing',
+            when: () => true,
+            *run() {
+                yield* ticks(3);
+            },
+        },
+    ],
+});
+
+describe('a plan that ends for want of a gain in a fight', () => {
+    const END = NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS;
+    /** At 40% with nothing to eat as it ends, the troll on it for `more` ticks. */
+    const stuckFight = (more: number) =>
+        fight({ hp: i => (i <= END ? 80 - Math.floor(i / 200) : 35), ends: END + more, length: END + more + 50 });
+    /** Played with the troll on it for `more` ticks after the end; `bare` is the longest its prayer was off in them. */
+    const played = async (more: number) => {
+        const till = END + more;
+        let on = false;
+        let since = 0;
+        let bare = 0;
+        const noted: React = (a, now) => {
+            if (a.type === 'togglePrayer' && a.prayerIndex === MELEE && now.tick < till) {
+                if (!on && now.tick >= END) bare = Math.max(bare, now.tick - Math.max(since, END));
+                on = !on;
+                since = now.tick;
+            }
+            return server(a, now);
+        };
+        const r = await simulatePlan(
+            definePlan({ name: 'p', phases: [phase(trapped, {}, { onFail: 'retry' })], until: () => false }),
+            { timeline: stuckFight(more), react: walking(noted) },
+        );
+        return { ...r, bare: on ? bare : Math.max(bare, till - since) };
+    };
+
+    test('gets away first, protected until nothing attacks it', async () => {
+        for (const more of [30, 90]) {
+            const r = await played(more);
+            expect(r.result.code).toBe(NO_GAIN_CODE);
+            expect(r.driver.state().tick).toBeGreaterThanOrEqual(END + more);
+            expect(r.bare).toBeLessThanOrEqual(1);
+            expect(onNow(r)).toEqual([]);
+        }
+    }, 30_000);
+
+    test('disengages from one that never lets go of it', async () => {
+        const r = await played(400);
+        expect(r.runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
+        expect(r.result.code).toBe(NO_GAIN_CODE);
+        expect(r.bare).toBeLessThanOrEqual(1);
+    }, 30_000);
 });

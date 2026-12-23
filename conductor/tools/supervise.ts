@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { ROUTE_CODE_DIRS } from '../lib/route-failures';
+import { giveLoginBack, ROUTE_CODE_DIRS, routeFailuresPath } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
@@ -142,6 +142,13 @@ const how = await supervise(
         },
         // a fast stack stands still while no run is on
         logOut: () => whileTimePasses(env.server, () => logOutBot(env, log)),
+        keepLogin: (route, leg) => {
+            try {
+                giveLoginBack(routeFailuresPath(bot!), route, leg);
+            } catch (e) {
+                log(`the login of ${leg} stays spent: ${errMessage(e)}`);
+            }
+        },
         startRun,
         codeChanged,
         ping,

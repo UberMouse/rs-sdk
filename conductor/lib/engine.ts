@@ -18,6 +18,7 @@ import { PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, ticks, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
+import { NO_GAIN_CODE } from './gain-watch';
 import {
     deathGuard,
     findFood,
@@ -575,7 +576,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const firedAt = new Map<string, number>();
 
     /**
-     * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`, nor one a plan's next phase takes) waits up to SETTLE_TICKS for it to end,
+     * A run that ends `done`, or for want of a gain (NO_GAIN_CODE), in a fight (`inFight`; not one of a task that `handsOver`, nor one a plan's next phase takes) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
@@ -672,13 +673,15 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
-        const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
+        // one ended for want of a gain is as fit to see its fight out as one that is done
+        const settling = endStatus === 'done' || endCode === NO_GAIN_CODE;
+        const fightOn = settling && !!atStop && inFight(atStop) && !keepsDialog;
         const ownHandOver = fightOn && !!def.handsOver?.(ctx);
         const fightTaken =
             fightOn &&
             !ownHandOver &&
             !!opts.handsOver?.({
-                status: 'done',
+                status: endStatus,
                 reason: endReason,
                 ...(endCode !== undefined && { code: endCode }),
                 ...(endBy !== undefined && { endedBy: endBy }),

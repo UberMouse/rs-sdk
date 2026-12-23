@@ -61,6 +61,9 @@ const every6 = (m: number) =>
 const after = (...said: string[]) =>
     watch(1, 9, () => ({ log: [...START, ...said.map((t, i) => line(i + 1, t))] })).state.noGainTicks;
 
+const slowAfter = (...said: string[]) =>
+    watch(1, 9, () => ({ log: [...START, ...said.map((t, i) => line(i + 1, t))] })).state.slow;
+
 describe('the messages of a run', () => {
     test('a run that plays says nothing', () => {
         expect(watch(1, 300, () => ({})).texts).toEqual([]);
@@ -73,6 +76,13 @@ describe('the messages of a run', () => {
         expect(after(...quiet, 'put off slayer (try 1): stuck: x')).toBe(2000);
         expect(after(...quiet, 'gaining again at slayer/fight')).toBe(0);
         expect(after(...quiet, 'route started')).toBe(0);
+    });
+
+    test('holds that a leg gains next to nothing, until it is back at its pace or a new route starts', () => {
+        const slow = 'hardly any gain for 10000 ticks at slayer/fight: 1 XP a 1,000 ticks, 900 before';
+        expect(slowAfter(slow, 'gaining again at slayer/fight')).toBe(slow);
+        expect(slowAfter(slow, 'back at its pace at slayer/fight')).toBeUndefined();
+        expect(slowAfter(slow, 'route started')).toBeUndefined();
     });
 
     test('each end for good is said once, and tells the check it is over', () => {

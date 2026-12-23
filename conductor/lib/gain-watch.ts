@@ -27,6 +27,10 @@ export const NO_GAIN_ENDS = 3;
 export const MAX_EXCUSED_TICKS = 3000;
 /** What one Hitpoint that comes back by itself takes (server/content: `health_regen`). */
 export const REST_POINT_TICKS = 100;
+/** More than this between two states is an outage or another client's count (the server lets a lost player go after 500): not all of it was played. */
+export const MAX_STEP_TICKS = 500;
+/** A leg that makes under a tenth of its own XP a tick so far, over this long, is said to, and no more: it still gains. */
+export const SLOW_TICKS = 10_000;
 /** How often a stretch without a gain is said. */
 export const SAY_EVERY_TICKS = 1000;
 /** The code of a task run, a plan and a route's leg that ended for want of a gain. */
@@ -37,6 +41,8 @@ export interface QuietLine {
     ticks: number;
     at: string;
     step?: string;
+    /** Another matter: the leg gains next to nothing beside what it made before, and how little; empty once it does not. */
+    slow?: string;
 }
 
 /** What eating and drinking leave behind. */
@@ -76,6 +82,10 @@ export class GainWatch {
     /** The Hitpoints rested back since the last gain. */
     private rested = 0;
     private said = false;
+    /** The XP at each 1,000 ticks of the leg, the first at its start. */
+    private marks1k: number[] = [];
+    private played = 0;
+    private slow = false;
     private seen: BotWorldState | null = null;
     private tick: number | null = null;
     private xp: number | null = null;
@@ -104,6 +114,9 @@ export class GainWatch {
         this.from = this.quiet;
         this.excused = this.rested = 0;
         this.struck = false;
+        this.marks1k = [];
+        this.played = 0;
+        this.slow = false;
     }
 
     /** It is `over`: true when the plan is to end, by `last` or as it has chosen again already. What comes next has the whole time. */
@@ -129,6 +142,26 @@ export class GainWatch {
         this.say({ ticks: n * SAY_EVERY_TICKS, at: this.at });
     }
 
+    /** Says when the leg has slowed to a crawl beside its own pace before, and when it no longer does. */
+    private pace(s: BotWorldState, ticks: number): void {
+        const xp = totalXp(s);
+        if (xp === 0) return;
+        this.played += ticks;
+        const marks = this.marks1k;
+        if (marks.length > 0 && this.played < marks.length * SAY_EVERY_TICKS) return;
+        marks.push(xp);
+        const from = marks.length - 1 - SLOW_TICKS / SAY_EVERY_TICKS;
+        // as long before it to measure by
+        if (from < SLOW_TICKS / SAY_EVERY_TICKS) return;
+        const before = (marks[from]! - marks[0]!) / from;
+        const now = ((xp - marks[from]!) * SAY_EVERY_TICKS) / SLOW_TICKS;
+        const slow = now < before / 10;
+        if (slow === this.slow) return;
+        this.slow = slow;
+        const text = `${Math.round(now)} XP a 1,000 ticks, ${Math.round(before)} before`;
+        this.say({ ticks: slow ? SLOW_TICKS : 0, at: this.at, slow: slow ? text : '' });
+    }
+
     /** Leaves the ticks it took to rest a Hitpoint back out of the limit. */
     private rest({ player: p }: BotWorldState): void {
         if (!p) return;
@@ -147,8 +180,10 @@ export class GainWatch {
         const before = this.seen;
         if (s === before) return null;
         this.seen = s;
-        if (this.tick !== null) this.passed(Math.max(0, s.tick - this.tick));
+        const step = this.tick === null ? 0 : Math.min(MAX_STEP_TICKS, Math.max(0, s.tick - this.tick));
+        this.passed(step);
         this.tick = s.tick;
+        this.pace(s, step);
         this.rest(s);
         this.bank.observe(s);
         this.journals.observe(s);

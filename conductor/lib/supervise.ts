@@ -12,6 +12,8 @@ import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } fro
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
+    /** `route:<name>`. */
+    task?: string;
     status: string;
     stop: { kind: string; leg: string | null; reason: string; code?: string; waitMs?: number };
 }
@@ -57,6 +59,8 @@ export interface SuperviseDeps {
     startClient(): Promise<void>;
     /** Gets the bot safe and logs it out (tools/lib/logout.ts); false, or a throw, when it is still in the world. */
     logOut(): Promise<boolean>;
+    /** The login that `leg` of `route` was to have did not come: the route may ask for it once more. */
+    keepLogin(route: string, leg: string): void;
     startRun(): Run;
     /** Whether code a route loads has changed since `at`, or a reload was asked for. */
     codeChanged(at: number): boolean;
@@ -375,14 +379,19 @@ export async function supervise(
             await pause(Math.min(LOGOUT_RETRY_MS, end - d.now()), early);
         }
     };
-    /** The route is over, or the supervisor is told to stop: the bot is not left standing. */
-    const over = async <T>(how: T): Promise<T> => {
+    /** Whether the bot is out of the world, after as many tries as that takes. */
+    const surelyOut = async (): Promise<boolean> => {
         let why = await getOut();
         for (let tries = 1; why !== null && tries < LOGOUT_TRIES; tries++) {
             await d.sleep(LOGOUT_AGAIN_MS);
             why = await getOut();
         }
         if (why !== null) d.ping(stuck(why));
+        return why === null;
+    };
+    /** The route is over, or the supervisor is told to stop: the bot is not left standing. */
+    const over = async <T>(how: T): Promise<T> => {
+        await surelyOut();
         return how;
     };
 
@@ -393,6 +402,8 @@ export async function supervise(
     /** The ends for want of the server's answer (NO_ANSWER_CODES) with no other end between. */
     let unanswered = 0;
     let lastEnd = '';
+    /** The legs whose new login could not be had and was not counted. */
+    const keptLogin = new Set<string>();
     let repeats = 0;
     while (!d.stopped()) {
         const refused = await ensureClient();
@@ -452,8 +463,12 @@ export async function supervise(
         // the leg gained nothing for too long: a new login is the one thing not tried yet, and the route grants one a leg
         if (kind === 'relog') {
             d.ping(`logging the bot out and in again (${reason})`);
-            const why = await getOut();
-            if (why !== null) d.ping(stuck(why));
+            const { leg } = result!.stop;
+            // once a leg: one that can never be logged out is put off in the end all the same
+            if (!(await surelyOut()) && leg !== null && !keptLogin.has(leg)) {
+                keptLogin.add(leg);
+                d.keepLogin((result!.task ?? '').replace(/^route:/, ''), leg);
+            }
             continue;
         }
         // no failure of any kind, and the route has counted it
@@ -528,8 +543,14 @@ const parse = (json: string): Record<string, unknown> | null => {
 const deathLine = ({ leg, tile, by, lost }: Death): string =>
     `died in ${leg ?? 'no leg'}${tile ? ` at (${tile.x},${tile.z},${tile.level})` : ''}, last hit by ${by ?? 'nothing seen'}: lost ${lost.join(', ') || 'nothing seen'}`;
 
-const quietLine = ({ ticks, at, step }: QuietLine): string =>
-    ticks > 0 ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}` : `gaining again at ${at}`;
+const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
+    slow !== undefined
+        ? slow
+            ? `hardly any gain for ${ticks} ticks at ${at}: ${slow}`
+            : `back at its pace at ${at}`
+        : ticks > 0
+          ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}`
+          : `gaining again at ${at}`;
 
 /** Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. */
 export function routeOutput(ping: (line: string) => void): {

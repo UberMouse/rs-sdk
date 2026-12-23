@@ -29,6 +29,7 @@ import {
     runRoute,
     STATUS_IN_DOUBT_CODE,
 } from '../../lib/route';
+import { giveLoginBack, routeFailureLedger } from '../../lib/route-failures';
 import { routeOutput } from '../../lib/supervise';
 import { defineTask } from '../../lib/task';
 import { z } from 'zod/v4';
@@ -301,7 +302,7 @@ describe('a leg that gained nothing for too long', () => {
     });
 
     test('is not refused for good: once what held it up may be gone it is played again', async () => {
-        for (const xpGained of [{}, { Agility: 5 }]) {
+        for (const xpGained of [{}, { Agility: 5 }] as Record<string, number>[]) {
             const p = processes();
             const records: Record<string, LegFailure> = {};
             const lost = setup({ records, end: { ...NO_GAIN, xpGained } });
@@ -320,6 +321,36 @@ describe('a leg that gained nothing for too long', () => {
         const end = { ...NO_GAIN, xpGained: { Agility: 5 }, epilogue: { ended: 'logged out', actions: [] } };
         const { runs } = await logins(end as unknown as Partial<PlanResult>);
         expect(runs.slice(0, 3).map(r => r.ran[0])).toEqual(['agility', 'agility', 'wood']);
+    });
+
+    test('has one login with its preps, whichever of them asks for it', async () => {
+        const records: Record<string, LegFailure> = {};
+        const runes = { name: 'runes', plan: 'runes', until: (v: PlanView) => v.level('Mining') >= 10 };
+        const legs = [leg('agility', 'Agility', { prep: [runes] }), WOOD];
+        const first = await play(legs, { records, tries: { runes: ['fails'] }, end: NO_GAIN });
+        expect(first.result.stop.kind).toBe('relog');
+        expect(records.agility).toMatchObject({ relogged: true, count: 0 });
+        // the prep is done now, and its row with it
+        const start = world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Mining', 10).build();
+        const second = await play(legs, { records, start, tries: { agility: ['fails'] }, end: NO_GAIN });
+        expect(second.ran.slice(0, 2)).toEqual(['agility', 'wood']);
+        expect(second.result.stop.kind).toBe('put-off');
+    });
+
+    test('has it still when it never came, or its plan was changed', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'login-'));
+        const path = join(dir, 'route-failures.json');
+        const once = (print = 'same') =>
+            play(
+                [AGILITY, WOOD],
+                setup({ over: { failures: routeFailureLedger(path, 'r'), fingerprintOf: () => print } }),
+            );
+        expect((await once()).result.stop.kind).toBe('relog');
+        giveLoginBack(path, 'r', 'agility');
+        expect((await once()).result.stop.kind).toBe('relog');
+        expect((await once('fixed')).result.stop.kind).toBe('relog');
+        expect((await once('fixed')).result.stop.kind).toBe('put-off');
+        rmSync(dir, { recursive: true });
     });
 
     test('has it again once it has been done, and none where the ledger cannot be written', async () => {

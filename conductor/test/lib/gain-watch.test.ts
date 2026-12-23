@@ -10,6 +10,7 @@ import {
     NO_GAIN_CODE,
     NO_GAIN_ENDS,
     NO_GAIN_TICKS,
+    MAX_STEP_TICKS,
     type QuietLine,
     REST_POINT_TICKS,
 } from '../../lib/gain-watch';
@@ -17,6 +18,7 @@ import { definePlan, phase, type Phase, type PhaseOptions, type PlanDef, type Pl
 import { defineTask } from '../../lib/task';
 import waitTask from '../../tasks/wait';
 import { act } from '../core/fixtures';
+import { withQuestJournal } from '../journal';
 import { consume } from '../react';
 import { simulatePlan } from '../simulate';
 import { attackedFrom, LUMBRIDGE, world, type World } from '../world';
@@ -56,6 +58,9 @@ const fight = (tick: number) => ({ hp: 40 + Math.floor(tick / REST_POINT_TICKS),
 const healing = (tick: number) => Math.min(80, 20 + Math.floor(tick / REST_POINT_TICKS));
 const healed = (v: PlanView) => v.hp.current >= v.hp.max;
 
+/** Eadgar's Ruse as its journal says it, by what is in the pack. */
+const read = (i: number) => withQuestJournal(at(BASE(), i * 100), 'eadgar', [i % 2 ? 'I have it' : 'I need it']);
+
 describe('GainWatch', () => {
     test('XP and more of an item than was held since the last XP are gains', () => {
         expect(quietAfter([BASE(), BASE().skill('Slayer', 20, 5001)])).toBe(0);
@@ -81,8 +86,8 @@ describe('GainWatch', () => {
 
     test('a client that counts from 0 again takes nothing off the count', () => {
         const w = new GainWatch();
-        for (const tick of [1000, 1900, 0, 50]) w.observe(at(BASE(), tick));
-        expect(w.quiet).toBe(950);
+        for (const tick of [1000, 1400, 0, 50]) w.observe(at(BASE(), tick));
+        expect(w.quiet).toBe(450);
     });
 
     test('resting from a quarter of the Hitpoints to all of them is not too long, and nothing after it is let off', () => {
@@ -97,6 +102,45 @@ describe('GainWatch', () => {
         const loop = ticksTillOver(tick => ({ hp: 50 + (Math.floor(tick / REST_POINT_TICKS) % 11) }));
         expect(loop).toBeLessThan(110 * REST_POINT_TICKS + NO_GAIN_TICKS + 200);
         expect(ticksTillOver(fight)).toBe(NO_GAIN_TICKS);
+    });
+
+    test('a journal that goes to and fro between two texts is a gain once', () => {
+        const w = new GainWatch();
+        for (let i = 0; i < 40; i++) w.observe(read(i));
+        expect(w.last).toMatchObject({ gain: 'journal' });
+        expect(w.quiet).toBe(3800);
+    });
+
+    test("another client's count, or an outage, is no long time without a gain", () => {
+        const w = new GainWatch();
+        for (const tick of [8000, 0, 8001, 8002]) w.observe(at(BASE(), tick));
+        expect(w.quiet).toBe(MAX_STEP_TICKS + 1);
+    });
+
+    test('a plan that begins has the whole time, whatever the one before it did not gain', () => {
+        const w = new GainWatch();
+        for (let t = 0; t <= 10_000; t += 100) w.observe(at(BASE(), t));
+        w.strike(false);
+        w.begin();
+        expect(w.over(1)).toBe(false);
+        for (let t = 10_100; t < 10_000 + NO_GAIN_TICKS; t += 100) w.observe(at(BASE(), t));
+        expect(w.over()).toBe(false);
+        w.observe(at(BASE(), 10_000 + NO_GAIN_TICKS));
+        expect(w.over()).toBe(true);
+    });
+
+    test('a leg that slows to a crawl beside its own pace is said once, and that it is back', () => {
+        const said: QuietLine[] = [];
+        const w = new GainWatch(l => l.slow !== undefined && said.push(l));
+        w.begin();
+        let xp = 5000;
+        for (let t = 0; t <= 60_000; t += 100) {
+            const crawls = t > 15_000 && t <= 40_000;
+            xp += crawls ? (t % 2900 === 0 ? 1 : 0) : 100;
+            w.observe(at(BASE().skill('Slayer', 20, xp), t));
+        }
+        expect(said.map(l => !!l.slow)).toEqual([true, false]);
+        expect(said[0]!.slow).toMatch(/ XP a 1,000 ticks, 1000 before$/);
     });
 
     test('says it each 1,000 ticks and once it gains again', () => {
@@ -282,6 +326,12 @@ describe('a plan whose runs gain nothing', () => {
         expect(r.runs.at(-1)!.phase).toBe('gain');
         expect(r.runs.every(x => x.result.status === 'done')).toBe(true);
         expect(r.ticks).toBeGreaterThanOrEqual(6000);
+    });
+
+    test('a phase alone in its plan is chosen again though it `continue`s', async () => {
+        const r = await play([trapped({ onFail: 'continue' })]);
+        expect(r.ran).toEqual(['trap', 'trap']);
+        expect(r.result.code).toBe(NO_GAIN_CODE);
     });
 
     test('a plan may state a longer limit with its reason, not a shorter one or none', async () => {
