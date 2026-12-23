@@ -31,6 +31,36 @@ export function settleCut(cut: TaskResult, state: BotWorldState | null, safe: Sa
     return withEpilogueResult(cut, settled, state);
 }
 
+/**
+ * No state from the client for this long and a killed run's epilogue has nothing to act with: its client has exited or its link is
+ * silent, and waiting for ticks (the driver's stall, or the kill's wall) only holds up the client that replaces it.
+ */
+export const EPILOGUE_SILENT_MS = 5_000;
+const SILENCE_POLL_MS = 500;
+
+/**
+ * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking at once and then
+ * every SILENCE_POLL_MS. Not while the bot logs out (`loggingOut`): a client that has left publishes nothing, and the
+ * logout has its own watch. Returns the stop.
+ */
+export function closeWhenSilent(o: {
+    stateAge(): number;
+    loggingOut(): boolean;
+    close(silentMs: number): void;
+}): () => void {
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const stop = () => clearInterval(watch);
+    const look = () => {
+        const age = o.stateAge();
+        if (o.loggingOut() || age < EPILOGUE_SILENT_MS) return;
+        stop();
+        o.close(age);
+    };
+    watch = setInterval(look, SILENCE_POLL_MS);
+    look();
+    return stop;
+}
+
 /** How long an epilogue closed by the wall is given to hand back what it did. */
 export const WALL_SETTLE_MS = 1000;
 
