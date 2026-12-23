@@ -3,7 +3,7 @@
 // supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
 import type { RouteBankOpen } from './route-bank';
 import type { BotWorldState } from '../../sdk/types';
-import type { DeathBook } from './deaths';
+import { type DeathBook, memoryDeaths, ROUTE_DEATHS } from './deaths';
 import { type Epilogue, needsEpilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
 import {
@@ -26,7 +26,7 @@ import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
-import { type LegSources, needsLost, waitsFor } from './route-needs';
+import { gains, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
@@ -596,7 +596,7 @@ export interface RouteDeps extends TickRate {
         onPutOff?(leg: PutOffLeg): void;
         /** Asked before each leg, with what the put-off ones run: why a new process has to take over now, else null. */
         reload?(putOff: LegSpec[]): string | null;
-        /** The route's deaths, those of the processes before included; none: it ends at the second of its own. */
+        /** The route's deaths, those of the processes before included; none: only its own count. */
         deaths?: DeathBook;
     };
     /**
@@ -683,10 +683,11 @@ export const RESUME = 'rerun the same command';
 const FAILED_IN_A_ROW = 3;
 /** How often a `--go-on` process runs one leg: the first run and one retry. */
 const GO_ON_TRIES = 2;
-/** From the second death a `--go-on` route plays only the legs that need nothing lost: playing on replaces no gear. */
-const DEATHS_END = 2;
-/** The stop code of a `--go-on` route with DEATHS_END deaths and no leg left that needs nothing lost. */
-export const DIED_TWICE_CODE = 'died-twice';
+/**
+ * The stop code of a `--go-on` route that deaths ended: ROUTE_DEATHS of them since somebody looked, or fewer and no leg
+ * left that they do not hold back.
+ */
+export const DEATHS_CODE = 'deaths';
 /** The stop code of a `--go-on` route ended by FAILED_IN_A_ROW with legs still to play. */
 export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
 /** The stop code of a `--go-on` route ended because the client stopped or left. */
@@ -1340,6 +1341,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let unfit = false;
     /** The bot died in the last run, or in its epilogue. */
     let fatal = false;
+    /** The deaths of a `--go-on` route. */
+    let book: DeathBook | undefined;
     try {
         return await legs();
     } catch (e) {
@@ -1475,6 +1478,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
         let ran = await run(lr, index);
         for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
+            if (book && (book.count >= ROUTE_DEATHS || book.refuses(leg.name))) break;
             const again = prepare(leg);
             if (typeof again === 'string') break;
             lr = again;
@@ -1545,6 +1549,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         /** The legs that failed with none done since. */
         let inARow = 0;
         let deaths = 0;
+        const deathsOf = goOn.deaths ?? memoryDeaths();
+        book = deathsOf;
+        const tooMany = () => deathsOf.count >= ROUTE_DEATHS;
         /** The ledger's block on a leg (or a prep of it) that would run now. */
         const blockOn = (leg: Leg) =>
             repeatFailureBlock({ ...route, legs: [leg] }, readView(), {
@@ -1553,24 +1560,21 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             });
         const spent = (leg: Leg) =>
             blockOn(leg)?.rows.some(({ rec }) => rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING) ?? false;
-        /** Why a leg is not to be played after DEATHS_END deaths, or null. */
+        /** Why deaths keep a leg from being played, or null. */
         const barred = (leg: Leg): string | null => {
-            const book = goOn.deaths;
-            if ((book?.count ?? deaths) < DEATHS_END) return null;
-            if (!book) return 'what was lost is not known';
-            if (book.legs.includes(leg.name)) return 'the bot died in it';
             const v = readView();
-            const lost = book.lost.filter(i => v.held(i) + (v.bank(i) ?? 0) === 0);
-            return needsLost(leg, lost, legSources);
+            return deathsOf.refuses(leg.name) ?? needsLost(leg, deathsOf.lost, legSources, v);
         };
         const playable = (leg: Leg) =>
             leg.skip !== undefined ||
             known(leg.until, readView()) === true ||
             (barred(leg) === null && waitingFor(leg) === null);
-        // once, and never after a death: a capped leg costs its whole cap again, a fatal one another death
+        // once: a capped leg costs its whole cap again. A death is no fault of the leg's, so it waits for no other to be
+        // done first: `barred` counts those.
         const retryable = (leg: Leg) => {
             const was = off.get(leg);
-            return !!was && was.at !== done && was.said.tries < GO_ON_TRIES && was.said.code !== 'died' && !spent(leg);
+            if (!was || was.said.tries >= GO_ON_TRIES || spent(leg)) return false;
+            return was.at !== done || was.said.code === 'died';
         };
         // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk
         const next = (): Leg | undefined =>
@@ -1586,7 +1590,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             off.set(leg, { said, at: done });
             goOn.onPutOff?.(said);
         };
-        for (let leg = next(); leg && inARow < FAILED_IN_A_ROW; leg = next()) {
+        for (let leg = next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = next()) {
             const why = goOn.reload?.([...off.keys()].flatMap(l => [l, ...(l.prep ?? [])]));
             if (why) return result('reload', 'stopped', leg.name, why);
             if (!off.has(leg)) {
@@ -1603,11 +1607,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const ranBefore = legsRun;
             unfit = false;
             fatal = false;
+            const playing = leg;
+            deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
             // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
             if (fatal) {
                 deaths++;
-                goOn.deaths?.died(leg.name);
+                deathsOf.died(leg.name);
             }
             if (!stop) {
                 open.splice(open.indexOf(leg), 1);
@@ -1646,24 +1652,25 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const failed = [...off.values()].map(p => p.said);
         const worst = failed[0];
         // a leg barred since an earlier process died in it was not even put off
-        const without = open.flatMap(l => {
-            const why = known(l.until, readView()) === true || l.skip !== undefined ? null : barred(l);
-            return why && !off.has(l) ? [{ leg: l.name, why }] : [];
+        const undone = open.filter(l => l.skip === undefined && known(l.until, readView()) !== true);
+        const without = undone.flatMap(l => {
+            const why = barred(l);
+            return why ? [{ leg: l.name, why }] : [];
         });
-        if (!worst && !without.length) return allDone();
+        const over = tooMany() && undone.length > 0;
+        if (!worst && !without.length && !over) return allDone();
         current = null;
         lastTick = readView().state.tick;
         const said = failed.map(p => `${p.leg} (${p.kind}: ${p.reason})`).join('; ');
         const held = heldUp().waiting?.map(w => `${w.leg} (${w.why} of ${w.for})`) ?? [];
         const lacking = without.length
-            ? `; not without the lost gear: ${without.map(w => `${w.leg} (${w.why})`).join(', ')}`
+            ? `; held back by deaths: ${without.map(w => `${w.leg} (${w.why})`).join(', ')}`
             : '';
         // told apart from nothing left to play: the bot is likelier at fault than the legs
         const more = next() !== undefined;
-        const died = goOn.deaths?.count ?? deaths;
         const early =
-            died >= DEATHS_END && !more
-                ? { code: DIED_TWICE_CODE, say: `${died} deaths, look at the bot's gear; ` }
+            over || (without.length > 0 && !more)
+                ? { code: DEATHS_CODE, say: `${deathsOf.count} deaths since somebody looked, look at the bot's gear; ` }
                 : more && inARow >= FAILED_IN_A_ROW
                   ? {
                         code: FAILED_IN_A_ROW_CODE,
@@ -1674,7 +1681,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const ended = result(
             'put-off',
             'failed',
-            worst?.leg ?? without[0]!.leg,
+            worst?.leg ?? without[0]?.leg ?? undone[0]!.name,
             `${early?.say ?? ''}not done: ${said}${held.length ? `; waiting: ${held.join(', ')}` : ''}${lacking}`,
             early?.code ?? unanswered ?? worst?.code,
             PUT_OFF_RESUME,

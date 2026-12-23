@@ -83,7 +83,7 @@ import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
-import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
+import { deathBook, deathsPath, markLooked } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
 import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
@@ -990,11 +990,17 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     // a reload asked for before this process loaded the code is answered by its start
-    if (args.goOn && existsSync(reloadFile(botName))) {
-        rmSync(reloadFile(botName), { force: true });
-        dropDeaths(deathsPath(botName));
-    }
-    const deaths = args.goOn && deathBook(sdk, { path: deathsPath(botName), code: codeHash(ROUTE_CODE_DIRS), warn });
+    const reloaded = args.goOn && existsSync(reloadFile(botName));
+    if (reloaded) rmSync(reloadFile(botName), { force: true });
+    if (reloaded || args.looked) markLooked(deathsPath(botName));
+    const deaths =
+        args.goOn &&
+        deathBook(sdk, {
+            path: deathsPath(botName),
+            code: codeHash(ROUTE_CODE_DIRS),
+            warn,
+            onDeath: death => print(`DEATH ${JSON.stringify(death)}`),
+        });
     if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),

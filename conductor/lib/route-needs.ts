@@ -5,7 +5,9 @@
 // flag.
 import { type ItemSpec, pattern } from './intents';
 import { FOODS } from './food';
-import type { PlanDef, PlanNeed, Predicate } from './plan';
+import type { PlanDef, PlanNeed, PlanView, Predicate } from './plan';
+import { produces } from './plan-supply';
+import { KIT_SHOPS } from './plan/kit-shops';
 import { predicateCalls } from './predicate-reads';
 import type { Leg, LegSpec } from './route';
 
@@ -36,6 +38,10 @@ export const QUEST_FACTS: Readonly<Record<string, QuestFacts>> = {
     arthur: { asks: COMBAT, gives: ['Excalibur'] },
     grail: { asks: ['arthur', ...COMBAT], gives: ['Prayer', 'Defence'] },
     zanaris: { asks: ['Crafting', 'Woodcutting', ...COMBAT], gives: ['Dramen staff', 'Dragon longsword'] },
+    druidspirit: {
+        asks: ['priestperil', 'Crafting', ...COMBAT],
+        gives: ['Defence', 'Hitpoints', 'Crafting', 'Druid pouch', 'Silver sickle(b)'],
+    },
     death: { asks: ['Fishing', 'Cooking', 'Smithing', ...COMBAT], gives: ['Attack', 'Climbing boots'] },
     troll: { asks: ['death', 'Agility', ...COMBAT], gives: ['Law talisman'] },
     eadgar: { asks: ['troll', 'Herblore', 'Firemaking', ...COMBAT], gives: ['Goutweed'] },
@@ -67,6 +73,11 @@ export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: st
     'slayer-99': { skills: ['Herblore', 'Prayer'], items: ['Coins'] },
     // its essence is what ends Mining: iron mined in its place would be ticks thrown away
     'body-runecraft-99': { skills: ['Mining'] },
+    // errands whose `until` counts through a helper, which predicateCalls does not look into
+    'entrana-buckets': { items: ['Bucket'] },
+    'silver-bar': { items: ['Silver bar', 'Sickle mould', 'Silver sickle(b)'] },
+    'buy-dragon-dagger': { items: ['Dragon dagger'] },
+    'ghast-arrows': { items: ['Iron arrow'] },
 };
 
 /** What the needs of a leg are read from: a spec's own plan, and its file's text where it has one. */
@@ -116,7 +127,7 @@ const matches = (a: Name, b: Name): boolean => {
 /** Everything a leg is there for, or null when it cannot be said (no level, quest or item in its `until`). */
 function given(leg: Leg): Facts | null {
     const facts = named([leg.until]);
-    if (!facts.quests.size && !facts.skills.size && !facts.items.length) return null;
+    if (!facts.quests.size && !facts.skills.size && !facts.items.length && !ALSO_GIVES[leg.name]) return null;
     for (const q of facts.quests) {
         const known = QUEST_FACTS[q];
         if (!known) return null;
@@ -183,8 +194,10 @@ function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; tex
         ]),
     ]);
     needs.items.push(...items.map(n => n.item));
-    const fights = !peaceful(own);
+    const fights = risky(leg, from);
     if (fights) for (const s of COMBAT) needs.skills.add(s);
+    // its teleports are seldom said
+    else if (!peaceful(own)) needs.skills.add('Magic');
     for (const q of own.quests) {
         const known = QUEST_FACTS[q];
         if (!known) return `what quest ${q} asks for is not known`;
@@ -200,8 +213,8 @@ function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; tex
 const FIGHTS = new Set(['combat', 'ghasts', 'bone-route', 'goutweed', 'slayer-master']);
 
 /**
- * Whether the leg may be a fight, for one that has lost its gear: a quest with one or after one, or a plan that runs or
- * flees one, unless what it trains is peaceful.
+ * Whether the leg may be a fight: a quest with one or after one, or a plan that runs or flees one, unless what it trains
+ * is peaceful.
  */
 function risky(leg: Leg, from: LegSources): boolean {
     const own = named([leg.until]);
@@ -220,16 +233,42 @@ function risky(leg: Leg, from: LegSources): boolean {
 }
 
 /**
- * Why `leg` cannot be played without what deaths took (`lost`: names neither held nor banked now), or null when it can:
- * it may be a fight, which the gear was for, or it names something lost.
+ * What of `lost` (the names deaths took) `leg` cannot be started without, or null: something its plan or a prep's lists
+ * as a need, a kit or a bank need, that is held and banked no more, that no shop of KIT_SHOPS sells and no prep before
+ * it gets. What the plan's text only mentions is left to the plan: it may fetch or do without it, and a leg that ends for
+ * want of it costs less than one never tried. Coins are not looked at: a leg waits for those by `draws`.
  */
-export function needsLost(leg: Leg, lost: readonly string[], from: LegSources): string | null {
-    if (!lost.length) return null;
-    if (risky(leg, from)) return `may be a fight, without ${lost.join(', ')}`;
-    const a = asked(leg, from);
-    if (typeof a === 'string') return a;
-    const item = lost.find(i => a.needs.items.some(n => matches(n, i)) || saysItem(a.text, i));
-    return item === undefined ? null : `item ${item}`;
+export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v: PlanView): string | null {
+    const names = lost.filter(i => i !== 'Coins');
+    // no telling what is banked: the leg finds out
+    if (!names.length || v.bank('Coins') === undefined) return null;
+    const has = (item: ItemSpec) => v.held(item) + (v.bank(item) ?? 0) > 0;
+    const before: PlanDef['phases'] = [];
+    for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
+        const def = from.plan(spec);
+        const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
+        const needs = def.needsUnless?.(v) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
+        for (const n of [...kit, ...needs]) {
+            if (n.optional || has(n.item)) continue;
+            const item = names.find(i => pattern(n.item).test(i));
+            if (item && !before.some(p => produces(p, item.toLowerCase()))) return `without ${item}`;
+        }
+        before.push(...def.phases);
+    }
+    return null;
+}
+
+/**
+ * How far a leg has got in what it is there for, to compare two moments by: the levels its `until` names, the XP of
+ * Slayer, whose levels are far apart, and how its quests stand in the quest tab.
+ */
+export function gains(leg: Leg, v: PlanView): string {
+    const own = named([leg.until]);
+    const xp = (skill: string) => v.state.skills.find(s => s.name === skill)?.experience;
+    return [
+        ...[...own.skills].sort().map(s => `${s} ${s === 'Slayer' ? xp(s) : v.level(s)}`),
+        ...[...own.quests].sort().map(q => `${q} ${v.quest(q)}`),
+    ].join(', ');
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
+import { DEATHS_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
@@ -278,7 +278,7 @@ describe('supervise', () => {
 
     const died: RunEnd = {
         ...end('put-off', 1),
-        result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DIED_TWICE_CODE } },
+        result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DEATHS_CODE } },
     };
 
     test('a long wait is sat out of the world, and the client logs in again when it ends', async () => {
@@ -507,11 +507,17 @@ test('routeOutput reads the RESULT, counts the legs done and says what is put of
         'LEG {"leg":"a","status":"done"}',
         'LEG {"leg":"b","status":"failed"}',
         'PUT-OFF {"leg":"b","kind":"failed","reason":"no axe","tries":2}',
+        'DEATH {"leg":"b","tile":{"x":1,"z":2,"level":0},"by":"Kurask","lost":["Shark","Rope"]}',
+        'DEATH {"leg":null,"tile":null,"by":null,"lost":[]}',
         'LEG {broken',
         'RESULT {"task":"route:r","status":"failed","stop":{"kind":"put-off","leg":"b","reason":"x"}}',
     ])
         out.line(l);
     expect(out.legsDone()).toBe(1);
     expect(out.result()?.stop.kind).toBe('put-off');
-    expect(pings).toEqual(['put off b (try 2): failed: no axe']);
+    expect(pings).toEqual([
+        'put off b (try 2): failed: no axe',
+        'died in b at (1,2,0), last hit by Kurask: lost Shark, Rope',
+        'died in no leg, last hit by nothing seen: lost nothing seen',
+    ]);
 });

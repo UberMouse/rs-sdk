@@ -211,12 +211,15 @@ of what later legs need).
 
 `--go-on` is for a run nobody watches: a leg that fails is put off (a `PUT-OFF <json>` line) and the route plays on with
 the later legs that need nothing it gives and draw on no stock it does (coins, law and nature runes, the slayer and herblore fish), trying it again
-once, when nothing else can be played and a leg was done since (not one that died). A new process runs the failed
+once, when nothing else can be played and a leg was done since. A new process runs the failed
 legs again in route order, as the ledger allows. The route ends at once when a failed leg
 leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client,
-and after 3 failed legs with none done between. From the second death on (`conductor/runs/<bot>/deaths.json` counts them
-over the processes) it plays only the legs that are no fight, were not died in and name nothing lost, and ends `died-twice` when none is left; a
-`route-reload` or a loaded save clears the count, and changed code only lets the legs it died in be tried again. What needs
+and after 3 failed legs with none done between. Deaths are counted over the processes, in `conductor/runs/<bot>/deaths.json`
+(leg, tile, what hit last, what was lost; each is a `DEATH <json>` line, and a ping of the supervisor's). A leg is tried again
+after a death, but not after two in it with nothing gained between (its levels, Slayer XP, quest state) nor after four in
+all; a leg whose plan lists a lost thing that neither a kit shop nor its preps get back is not played either, and the others
+go on. The fourth death since somebody looked ends the route, `deaths`. Looked means: the code changed (that also gives the legs
+their tries back), a `route-reload` was made, or the route was started with `--looked`. What needs
 what is read in `lib/route-needs.ts`; anything it does not know counts as needed (a quest missing from its `QUEST_FACTS`, say), so add
 a new quest of the route there. The route ends `put-off` naming what is not done and what waits for it. It ends `reload`,
 to be started again at once, when a put-off leg's plan file has changed or someone made
