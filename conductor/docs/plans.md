@@ -409,7 +409,7 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   refusal. The fight is not settled when the plan's next phase can start in it (`lib/plan/fight-on.ts`: chosen on the view
   the next selection will read, its task's `startInCombat` asked with its params), but the wait stays when that phase is a
   `travel`, `teleport` or `disengage` and the bot, above the eat line, fights nothing but its own target (unless the ended phase was
-  a `combat` with a `spell`: the bot no longer hits back), and when it is a
+  a `combat` with a `spell`: the bot no longer hits back; or the bow it wears has nothing left to shoot), and when it is a
   `prayer`, `drink` or `wait`. So give a phase that must follow a fight at once a task that can start in combat; no
   parameter asks for it. The predicates, `params` and `counts` are therefore read once more at such an end (`counts` without `diagnostics` and
   `tickMs`): keep them free of side effects. A task
