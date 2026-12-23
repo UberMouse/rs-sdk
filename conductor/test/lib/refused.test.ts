@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import type { TimelineOptions } from '../../core/drivers/timeline';
+import { LOST_GIVE_UP_TICKS } from '../../lib/lost';
 import { isRefusal, REFUSED_LIMIT, refusedRail } from '../../lib/refused';
 import combat from '../../tasks/combat';
 import { said } from '../react';
@@ -38,8 +39,14 @@ describe('refusedRail', () => {
     });
 
     test('counts each message by itself', () => {
-        const two = ["I can't reach that!", 'Someone else is fighting that.'];
+        const two = ["I can't reach that!", 'The door is locked.'];
         expect(tripsAt(60, i => saying(i, ...two))).toBe(2 * REFUSED_LIMIT - 1);
+    });
+
+    test("somebody else's fight counts only once it has lasted", () => {
+        const theirs = 'Someone else is fighting that.';
+        expect(tripsAt(REFUSED_LIMIT + 5, i => saying(i, theirs))).toBe(-1);
+        expect(tripsAt(LOST_GIVE_UP_TICKS + 20, i => saying(i, theirs))).toBeGreaterThanOrEqual(LOST_GIVE_UP_TICKS);
     });
 
     test('XP or an inventory change starts the count over', () => {

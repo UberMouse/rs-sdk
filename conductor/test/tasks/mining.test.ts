@@ -19,6 +19,8 @@ const rocks = (w: World, id: number, x = ROCK.x, z = ROCK.z) =>
     w.loc('Rocks', x, z, { id, options: ['Mine', 'Prospect'] });
 const quarry = rocks(base, COPPER);
 const mined = rocks(base, DEPLETED);
+/** There for 4 ticks, then somebody else has it for 2, over and over. */
+const contested = (w: World, i: number) => (i % 6 < 4 ? w : mined.tick(i));
 const PARAMS = { rock: 'copper' };
 /** `n` copper ore mined since the start: the ore, and 25 xp each. */
 const ore = (w: World, n: number) => w.inv('Copper ore', n).skill('Mining', 1, 25 * n);
@@ -103,7 +105,7 @@ describe('mining: mining', () => {
         expect(r.sends).toEqual([MINE]);
     });
 
-    test('a rock mined out by another player is a failed attempt; the bot waits for the respawn', async () => {
+    test('a rock mined out by another player is logged; the bot waits for the respawn', async () => {
         const r = await simulate(mining, {
             params: PARAMS,
             timeline: quarry.series(20, (w, i) => ore(i >= 3 && i < 10 ? mined.tick(i) : w, i >= 14 ? 1 : 0)),
@@ -115,6 +117,26 @@ describe('mining: mining', () => {
             'no copper rock available, waiting for a respawn',
         ]);
         expect(r.sends).toEqual([MINE, MINE]);
+    });
+
+    test('rocks lost to others are no failure: 12 in a row, then an ore', async () => {
+        const r = await simulate(mining, {
+            params: PARAMS,
+            timeline: quarry.series(100, (w, i) => ore(i >= 74 ? w : contested(w, i), i >= 78 ? 1 : 0)),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Mining xp');
+        expect(logged(r).filter(l => l.includes('someone else')).length).toBeGreaterThan(8);
+    });
+
+    test('with every rock lost for 500 ticks the run fails, saying so', async () => {
+        const r = await simulate(mining, { params: PARAMS, timeline: quarry.series(700, contested) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toMatch(
+            /^mine: \d+ in a row went to others or were gone, over 5\d\d ticks \(last: rock at \(3224,3220\)/,
+        );
+        expect(r.driver.state().tick).toBeGreaterThanOrEqual(500);
+        expect(r.driver.state().tick).toBeLessThan(520);
     });
 
     test('eight timed-out attempts in a row fail the run with the last reason, before the watchdog', async () => {

@@ -32,6 +32,7 @@ import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask, type Outcome } from '../lib/task';
 import { ableOf, describe, isIntent, toWield } from '../lib/intents';
 import { carried, findEquippable, held, heldCount, isUnwearableTwin, worn } from '../lib/items';
+import { gainedOne, lostOne } from '../lib/lost';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
@@ -983,10 +984,13 @@ export default defineTask({
                 const result = yield* walkAndAttack(ctx, target);
                 if (result.ok) {
                     ATTACK_FAILS.clear(ctx);
+                    gainedOne(ctx);
                     return;
                 }
                 yield* log(`attack ${target.name} failed: ${result.message}`);
-                const failed = ATTACK_FAILS.miss(ctx, result.message);
+                // Another player's kill, or his fight.
+                const lost = result.reason === 'target-gone' || result.reason === 'already-in-combat';
+                const failed = lost ? lostOne(ctx, result.message) : ATTACK_FAILS.miss(ctx, result.message);
                 if (failed) return failed;
                 yield* ticks(ATTACK_RETRY_TICKS);
             },

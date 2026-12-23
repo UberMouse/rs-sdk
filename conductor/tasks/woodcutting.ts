@@ -85,7 +85,7 @@ function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatWith>>): O
         period: BEAT_PERIOD,
         items,
         click: () => {
-            const tree = nearestTarget(ctx.state().nearbyLocs, choppable(ctx.params), ctx.params.area);
+            const tree = nearestTarget(ctx.state(), choppable(ctx.params), ctx.params.area);
             const op = tree?.optionsWithIndex.find(o => CHOP_OPTION.test(o.text));
             if (!tree || !op) return null;
             const reason = `tick3: ${op.text} ${tree.name}`;
@@ -106,7 +106,8 @@ const trees = gathering<WoodcuttingParams>({
         const items = ctx.params.tick3 ? beatWith(ctx.memory, ctx.state()) : null;
         if (items) return yield* beatTree(ctx, items);
         if (ctx.params.tick3) yield* noteBeatsOver(ctx.memory);
-        return yield* counted(ctx, CHOP_FAILS, 'chop', yield* chop(ctx, tree, TREES[ctx.params.tree].logs));
+        const chopped = yield* chop(ctx, tree, TREES[ctx.params.tree].logs);
+        return yield* counted(ctx, CHOP_FAILS, 'chop', chopped, 'felled-by-other');
     },
 });
 

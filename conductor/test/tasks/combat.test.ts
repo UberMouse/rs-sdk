@@ -297,6 +297,17 @@ describe('combat: fighting', () => {
         expect(logged(r)).toEqual(Array<string>(6).fill(`attack Chicken failed: ${walk}`));
     });
 
+    test("attacks on monsters that are somebody else's are no failures of the bot", async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: coop.series(1),
+            react: () => s => world(s).tick(s.tick).message('Someone else is fighting that.').build(),
+            stops: [{ kind: 'ticks', ticks: 60 }],
+        });
+        expect(r.result.reason).toBe('reached 60 ticks');
+        expect(logged(r).filter(l => l.includes('already in combat')).length).toBeGreaterThan(6);
+    });
+
     test('six failed attacks in a row fail the run with the last reason, before the watchdog', async () => {
         const r = await simulate(combat, { params: PARAMS, timeline: coop.series(1) });
         expect(r.result.status).toBe('failed');
