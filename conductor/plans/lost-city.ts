@@ -18,7 +18,7 @@
 // The dungeon's Greater demons (L92, hunt range 3, they hunt every player) took 22 sharks from an unarmed combat-108 bot in two
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
 import { exactName } from '@conductor/lib/util';
-import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
+import { FOODS, fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { exact, AXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
@@ -93,15 +93,15 @@ const STOCK_FOOD = 22;
 // The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
 // door, and the dungeon's ladder is one way.
 const MIN_FOOD = 15;
-const junk = (v: PlanView) => v.state.inventory.some(i => !KIT_NAMES.includes(i.name));
 const geared = (v: PlanView) => v.state.equipment.length > 0;
-const foodHeld = (v: PlanView) => v.inv(foodOf(14));
 // Short of STOCK_FOOD after a run, the bank has no more: board from MIN_FOOD. Below it `stock` stays chosen, changes nothing
 // and ends the plan as idle, on the mainland.
 const stocked =
-    (least: number): Cond =>
-    v =>
-        foodHeld(v) >= STOCK_FOOD || (v.runs('stock') > 0 && foodHeld(v) >= least);
+    (least: number, heals: number): Cond =>
+    v => {
+        const food = v.inv(foodOf(heals));
+        return food >= STOCK_FOOD || (v.runs('stock') > 0 && food >= least);
+    };
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
@@ -116,7 +116,7 @@ const extras = (v: PlanView): { item: string; count: number }[] => {
     let spare = EXIT_FOOD;
     const out: { item: string; count: number }[] = [];
     for (const [name, count] of slots) {
-        const keep = FOOD.includes(name) ? Math.min(spare, count) : 0;
+        const keep = FOODS.includes(name) ? Math.min(spare, count) : 0;
         spare -= keep;
         if (count > keep) out.push({ item: exactName(name).source, count: count - keep });
     }
@@ -152,7 +152,10 @@ export const caveSteps: Step[] = [
         [inDungeon, held(STAFF), not(cutsSpare)],
         // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
         flee('door-run', [DOOR_STAND.x, DOOR_STAND.z], demonOnMe, { tol: 1, skip: 4 }),
-        eat('door-eat', fishPattern(FOOD).source, [hurt, v => extras(v).some(e => FOOD.includes(e.item.slice(1, -1)))]),
+        eat('door-eat', fishPattern(FOODS).source, [
+            hurt,
+            v => extras(v).some(e => FOODS.includes(e.item.slice(1, -1))),
+        ]),
         raw(c =>
             phase(items, v => ({ drop: extras(v) }), {
                 name: 'door-trim',
@@ -212,7 +215,7 @@ export const caveSteps: Step[] = [
             p: {
                 skill: 'Strength',
                 allowMaxed: true,
-                food: FOOD,
+                food: [...FOODS],
                 loot: exact(['Bronze axe', 'Iron axe'], 'what the Entrana zombies drop'),
                 maxLevelGap: 60,
             },
@@ -227,29 +230,32 @@ export const caveSteps: Step[] = [
     op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
 ];
 
-/** The mainland while `due` and with no staff: ship out bare of axe and gear, with `least` food at the least. */
-export const boatOut = (due: Cond[], least = MIN_FOOD): Step =>
-    stage(
+/** The mainland while `due` and with no staff: ship out bare of axe and gear, with `least` food at the least, each sure to heal `heals`. */
+export const boatOut = (due: Cond[], least = MIN_FOOD, heals = 14): Step => {
+    const keep = ['Knife', ...fishHealing(heals)];
+    const junk = (v: PlanView) => v.state.inventory.some(i => !keep.includes(i.name));
+    return stage(
         [...due, `!${STAFF}`, `!${BRANCH}`],
         // The axe and the worn gear stay in the Draynor bank: the monk refuses them, and a dropped rune axe would be lost.
-        bank('stash', DRAYNOR_BANK, { keep: KIT_NAMES }, junk, { max: 2 }),
+        bank('stash', DRAYNOR_BANK, { keep }, junk, { max: 2 }),
         raw(c => unequipAll('strip', staged(c, not(junk), geared), { maxFails: 2 })),
         // Bare, the pack has room for the Tree spirit fight (11 to 13 sharks unarmed) and a margin: fill it with food.
         bank(
             'stock',
             DRAYNOR_BANK,
             {
-                keep: KIT_NAMES,
-                take: [{ fill: foodOf(14), count: STOCK_FOOD }],
+                keep,
+                take: [{ fill: foodOf(heals), count: STOCK_FOOD }],
             },
-            [not(junk), not(geared), not(stocked(least))],
+            [not(junk), not(geared), not(stocked(least, heals))],
             { max: 2 },
         ),
-        talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(least)], {
+        talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(least, heals)], {
             ch: ['Yes, okay'],
             p: { travels: true },
         }),
     );
+};
 
 export default questSteps(ID, {
     name: 'lost-city',
