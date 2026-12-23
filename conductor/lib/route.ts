@@ -612,11 +612,12 @@ export interface RouteDeps extends TickRate {
     saveBefore?(leg: string, index: number): void | Promise<void>;
 }
 
-/** The ends no leg caused and no new start mends: nothing is played on. */
+/** The ends no leg caused and no new start mends (a gateway: only an edit of bot.env does): nothing is played on. */
 export const ENDS_FOR_GOOD: readonly string[] = [
     'ironman-lost',
     'ironman-at-risk',
     'xp-rate',
+    'gateway',
 ] satisfies RouteStopKind[];
 
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */

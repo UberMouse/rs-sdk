@@ -101,6 +101,22 @@ The total depends on:
 - The Law altar lowers the knights' target by 70,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
 - The account has Defence 1 and no armour until Slayer: no run has played parts 3 and 4 that way.
 
+### Law and Nature runes: which leg needs how many, and what covers a miss
+
+The Magic Guild store in Yanille is the only shop of the route that sells them: 1,000 of each on a full shelf, one back in 300 ticks. An order takes what is there, never from a shelf over 1,000 that would save too much (`learnings/ironman.md`), and a leg ends once its `enough` holds. "Bought" is c6fresh1's order at each visit. All amounts are what the account should own after the visit, not what it buys there. [src `conductor/plans/lib/ironman.ts`, `conductor/routes/ironman-*.ts`; bought: v 2026-12-23 c6fresh1's shop logs]
+
+| Visit (part) | Law wanted | Nature wanted | Least the leg goes on with | Bought | For | A miss is covered by |
+|---|---|---|---|---|---|---|
+| `guild-runes-teleport` (2) | 50 | - | 1 Law | 35 Law | the quest legs' teleports, 23 casts | walks instead; `yew-kit` tops Law up |
+| `yew-kit` (4) | 100 | one a Yew longbow still to make (231 at most) and 200 of part 6's | the Adamant axe alone | 431 Nature, 91 Law | alching the bows; the rest for part 6 | Law and part 6's Natures: `guild-runes`. Bows without a Nature are not alched: `knight-coins` earns the coins |
+| `guild-runes` (6) | 150 | one a cast to Magic and Smithing 99 (749 for c6fresh1) | 130 Law and 100 Fire | 549 Nature, 51 Law | superheating and alching; the walks to Trollheim and Herblore's trips (110) | Nature: the loop stops at what there is, and `guild-natures` buys the rest. Law: under 130 the leg is put off and visited again; Herblore starts with 3 |
+| `slayer-supplies` (8) | 120 | - | 60 Law | 52 Law | Slayer's teleports (80), and 40 of Runecraft's | under 60 the leg is put off and visited again, and `slayer-99` waits for it; Runecraft's share: `rc-runes` |
+| `herblore-laws`, before `herblore-99` (9) | 1 a 6,500 Herblore XP still to steal, and 6 | - | all of them | not needed | what is left of Herblore | nothing later: put off and visited again |
+| `rc-runes` (9) | 40 | - | 31 Law | 12 Law | the way to the Law altar; the loop's 24 trips there make the rest | nothing later: put off and visited again |
+| `guild-natures` (9) | - | what part 6 lacked | 1 Nature | not needed | `magic-smithing-rest` | the last visit: what it lacks takes a rerun |
+
+So a short shelf of Natures costs nothing before part 9, and only an empty one there holds the route up. Laws matter twice: 130 before Herblore and 60 before Slayer. To wait for either is 300 ticks a rune, so the route plays its other legs first (`--go-on`).
+
 ## 0. Verdict first
 
 | | Clean ticks (no failures or idle) | Meaning |

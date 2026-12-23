@@ -6,7 +6,8 @@ import { interactLoc } from '../actions/interact';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
 import { log, type Op, send, ticks, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
-import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
+import { lastLoss } from '../lib/lost';
+import { counted, gathering, type GatherMemory, nearestTarget, uncontestedTarget } from '../lib/gather';
 import { ableOf, PICKAXE, resolve } from '../lib/intents';
 import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { heldCount } from '../lib/items';
@@ -77,7 +78,7 @@ const Params = z.object({
     rock: z
         .union([z.enum(ROCK_NAMES), z.array(z.enum(ROCK_NAMES)).min(1)])
         .describe(
-            'The rock type to mine, or a list of types: the nearest minable rock of any listed type is mined. `essence` is the Rune Essence Mine rock (reach it with the essence-mine task) and never depletes.',
+            'The rock type to mine, or a list of types: the nearest minable rock of any listed type is mined, those another player reaches first come last. `essence` is the Rune Essence Mine rock (reach it with the essence-mine task) and never depletes.',
         ),
     area: AreaSchema.optional().describe(
         "Where to mine: only rocks inside it are worked, and the bot walks back when further than `radius`. Without it the bot mines wherever it stands; for `essence` inside the Rune Essence Mine it walks to the nearest of the mine's four rock clusters when none is in view (teleport landings can be far from every rock).",
@@ -165,6 +166,14 @@ const roomToMake = (ctx: Ctx) => {
     return ctx.inventoryFull() ? ctx.state().inventory.filter(i => patterns.some(p => p.test(i.name))) : [];
 };
 
+/** The first to finish gets a rock's ore, but essence is there for everybody. */
+const nextRock = (ctx: Ctx, s: BotWorldState) => {
+    const { area } = ctx.params;
+    return derive(ctx.params).rocks.includes('essence')
+        ? nearestTarget(s, isRock(ctx.params), area)
+        : uncontestedTarget(s, isRock(ctx.params), area, lastLoss(ctx));
+};
+
 /** Ticks the click on the rock gets to show the bot running. */
 const MOVE_TICKS = 2;
 /**
@@ -181,7 +190,7 @@ const SWING_TICKS = 5;
 function castOnTheWay(ctx: Ctx): { rock: NearbyLoc | null; maxHold: number } | undefined {
     const s = ctx.state();
     if (!ctx.carry || !s.player) return undefined;
-    const rock = nearestTarget(s.nearbyLocs, isRock(ctx.params), ctx.params.area) ?? null;
+    const rock = nextRock(ctx, s) ?? null;
     const maxHold = rock ? rock.distance - 1 : Infinity;
     const cast = ctx.carry.castReady(s, maxHold);
     const at = { x: s.player.worldX, z: s.player.worldZ };
@@ -194,6 +203,7 @@ const rocks = gathering<MiningParams>({
     isTarget: isRock,
     target: params => `${derive(params).rocks.join('/')} rock`,
     giveUpTicks: params => derive(params).giveUpTicks,
+    choose: nextRock,
     waitLabel: 'rock respawn',
     maxGiveUpTicks: giveUpTicksFor(ROCKS.adamantite.respawnTicks),
     chunkTicks: RESPAWN_CHUNK_TICKS,
@@ -221,7 +231,7 @@ const rocks = gathering<MiningParams>({
             yield* log(got.message);
             return undefined;
         }
-        return yield* counted(ctx, MINE_FAILS, 'mine', got);
+        return yield* counted(ctx, MINE_FAILS, 'mine', got, 'rock-gone');
     },
 });
 

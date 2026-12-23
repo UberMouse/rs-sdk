@@ -259,8 +259,26 @@ function* leave(ctx: Ctx): Op<void> {
     else if (inWilderness(ctx.state())) ctx.memory.leftBehind = `left in the Wilderness: ${why}`;
 }
 
-/** Runs toward (x, z) until within SEEN_REACH of it, or no longer moving. */
-function* approach(ctx: Ctx, to: { x: number; z: number }): Op<void> {
+/** Goes round what is between the bot and `spawn` (the berries' wall), until its item is in view and can be reached. */
+function* goRound(ctx: Ctx, spawn: P['route'][number]): Op<void> {
+    // on the way round it may go out of view
+    const reachable = () => {
+        const item = takeable(ctx, spawn);
+        return !!item && item.reachable !== false;
+    };
+    const before = chebyshev(pos(ctx.state()), spawn);
+    const walked = yield* walkTo(ctx, spawn.x, spawn.z, 0, { done: reachable });
+    if (walked.ok && takeable(ctx, spawn)?.reachable !== false) return;
+    if (!walked.ok && timedOutAdvancing(walked, before, chebyshev(pos(ctx.state()), spawn))) return;
+    ctx.memory.lastFailure = `way to ${spawn.item} at (${spawn.x},${spawn.z}): ${walked.ok ? 'still out of reach' : walked.message}`;
+    yield* log(ctx.memory.lastFailure);
+    ctx.memory.at = (ctx.memory.at + 1) % ctx.params.route.length;
+    // a walk refused takes no time by itself
+    yield* ticks(1);
+}
+
+/** Runs toward a spawn until within SEEN_REACH of it; round what stops it on the way. */
+function* approach(ctx: Ctx, to: P['route'][number]): Op<void> {
     const { x: tx, z: tz } = to;
     if (chebyshev(pos(ctx.state()), to) > LONG_WALK) {
         const walked = yield* walkTo(ctx, tx, tz, SEEN_REACH);
@@ -280,10 +298,9 @@ function* approach(ctx: Ctx, to: { x: number; z: number }): Op<void> {
         still = chebyshev(now, last) === 0 ? still + 1 : 0;
         last = now;
     }
-    // Stopped short: go on to the next spawn rather than click at this one for the rest of the run.
-    ctx.memory.lastFailure = `walk to (${tx},${tz}): stopped at (${last.x},${last.z})`;
-    yield* log(ctx.memory.lastFailure);
-    ctx.memory.at = (ctx.memory.at + 1) % ctx.params.route.length;
+    // Stopped short: something is in the way that a click does not go round.
+    yield* log(`walk to (${tx},${tz}): stopped at (${last.x},${last.z}), going round`);
+    yield* goRound(ctx, to);
 }
 
 export default defineTask({
@@ -442,6 +459,11 @@ export default defineTask({
                 const item = takeable(ctx, spawn);
                 if (!item) {
                     yield* ticks(1);
+                    return;
+                }
+                // In view over a wall: a click would only be refused.
+                if (item.reachable === false) {
+                    yield* goRound(ctx, spawn);
                     return;
                 }
                 // Held from before the click, so the emptying of the tile is no news to the watch; taken or lost,

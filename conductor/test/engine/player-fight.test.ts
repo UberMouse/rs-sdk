@@ -80,6 +80,19 @@ const DEAF = () => undefined;
 /** The timeline steps into the Wilderness at tick `i`, wherever it began. */
 const inAt = (from: World, i: number, n = 20) => from.series(n, (w, k) => (k < i ? w : w.player({ at: WILD })));
 
+const LEVEL_UP = 'Congratulations, you just advanced an attack level.';
+const lever = (timeline: BotWorldState[]) =>
+    simulate(interact, {
+        params: { target: 'loc', name: '^Lever$', option: '^Pull$', choices: ['^Yes'], wilderness: true },
+        timeline,
+        react: (a: BotAction, s: BotWorldState) =>
+            a.type === 'clickDialogOption' ? n => world(n).dialog(false).build() : (buttons(a) ?? walking()(a, s)),
+        stops: [{ kind: 'ticks', ticks: 40 }],
+    });
+const beside = at({ x: 2561, z: 3311 })
+    .inv('Lobster', 5, { id: 379, options: [{ text: 'Eat', opIndex: 1 }] })
+    .loc('Lever', 2561, 3312, { options: ['Pull'] });
+
 describe('player-fight guard', () => {
     test('a run that may enter turns it off before its first action, with nobody in view and far outside', async () => {
         const r = await run(at({ x: 3222, z: 3222 }).series(20));
@@ -124,6 +137,34 @@ describe('player-fight guard', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toContain('not entering the Wilderness');
         expect(new Set(r.sends)).toEqual(new Set([OFF]));
+    });
+
+    describe('something open over the button, in a task that keeps the dialog guard away', () => {
+        test('a level-up box is closed, the setting goes off, and only then the lever is pulled', async () => {
+            const r = await lever(beside.dialog({ text: LEVEL_UP, options: ['Click here to continue'] }).series(60));
+            expect(r.sends.slice(0, 2)).toEqual(['continue dialog', OFF]);
+            expect(r.sends[2]).toMatch(/pull/i);
+        });
+
+        test('nothing open: the lever is pulled after the click', async () => {
+            const r = await lever(beside.series(60));
+            expect(r.sends[0]).toBe(OFF);
+            expect(r.sends[1]).toMatch(/pull/i);
+        });
+
+        test("somebody's dialog is left open and the run ends, saying so, with nothing sent", async () => {
+            const r = await lever(beside.dialog({ text: 'Pull it?', options: ['Yes', 'No'] }).series(60));
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('an open dialog (Yes | No): not entering the Wilderness');
+            expect(r.sends).toEqual([]);
+        });
+
+        test('and so with a trade screen', async () => {
+            const r = await run(at(EDGE).modal(3323).series(60));
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('an open interface (3323): not entering the Wilderness');
+            expect(r.sends).toEqual([]);
+        });
     });
 
     test('that will not turn off inside, the work goes on between the tries', async () => {

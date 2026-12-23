@@ -18,6 +18,7 @@ import { walkToArea, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { findFood, foodCount } from '../lib/interrupts';
 import { eatStep } from '../lib/eat-step';
 import { refuseSkillLevel } from '../lib/preflight';
+import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
 import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -34,6 +35,7 @@ const FALL_LIMIT = 10;
  * Wilderness ridge's door is taken out of the map for 3 ticks after a crossing from its north side.
  */
 const RETRY_TICKS = 3;
+const OBSTACLE_BUSY = /being used/i;
 // worstTicks is one failed obstacle attempt: its wait and settle, and a refusal's retry pause. The walks toward a stand
 // tile or a loc that count a miss are not in it: a walk that closes in moves the bot (visible), one that cannot ends
 // `stuck` within tens of ticks (its legs stop after STOPPED_TICKS without a move), so the failed walks of one streak
@@ -220,6 +222,7 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
     }
     if (r.ok) {
         OBSTACLE_FAILS.clear(ctx);
+        gainedOne(ctx);
         ctx.streak('falls').reset();
         // A ladder out of a pit is the way back to the obstacle that fell, not the retry itself.
         if (!o.ladder) ctx.memory.retry = undefined;
@@ -240,9 +243,9 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
             return { fail: `${FALL_LIMIT} falls or displacements in a row (last: ${r.message})` };
         return;
     }
-    const failed = OBSTACLE_FAILS.miss(ctx, r.message);
+    // "Being used": another player is on the obstacle, one at a time. The pause gives him time to leave.
+    const failed = OBSTACLE_BUSY.test(r.message) ? lostOne(ctx, r.message) : OBSTACLE_FAILS.miss(ctx, r.message);
     if (failed) return failed;
-    // Refused at once: another player may be on the obstacle ("being used"); give them time to leave.
     if (r.reason === 'refused') yield* ticks(RETRY_TICKS);
 }
 

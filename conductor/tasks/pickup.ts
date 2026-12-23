@@ -19,6 +19,7 @@ import { mayTake, takeRefusal } from '../lib/ground-owner';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { foodCount, inFight, isAttacked, type TaskGuard } from '../lib/interrupts';
+import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
@@ -478,6 +479,7 @@ export default defineTask({
                 const fails = ctx.streak('pickupFails');
                 if (picked.ok) {
                     fails.reset();
+                    gainedOne(ctx);
                     ctx.memory.standTries = 0;
                     return;
                 }
@@ -485,6 +487,7 @@ export default defineTask({
                 // A take refused from this side (a wall between) is tried from the next side.
                 if (blocked && picked.reason === 'cant-reach') ctx.memory.standTries += 1;
                 if (picked.reason === 'inventory-full') return { fail: picked.message, code: 'pack-full' };
+                if (picked.reason === 'taken-by-other') return lostOne(ctx, picked.message);
                 const limit = failLimit(blocked, ctx.params.telegrab);
                 if (fails.add() >= limit) return { fail: `${limit} pickups in a row failed (last: ${picked.message})` };
             },

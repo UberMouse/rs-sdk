@@ -411,14 +411,11 @@ export class World {
         return this.with({ autoRetaliateEnabled: on });
     }
 
-    /** Another player in view, beside the bot. */
-    otherPlayer(name: string, index = 2): World {
-        const { x, z } = this.at;
+    /** Another player in view: beside the bot, or `at`. */
+    otherPlayer(name: string, index = 2, at = { x: this.at.x + 1, z: this.at.z }): World {
+        const distance = Math.max(Math.abs(at.x - this.at.x), Math.abs(at.z - this.at.z));
         return this.with({
-            nearbyPlayers: [
-                ...this.s.nearbyPlayers,
-                { kind: 'player', index, name, combatLevel: 3, x: x + 1, z, distance: 1 },
-            ],
+            nearbyPlayers: [...this.s.nearbyPlayers, { kind: 'player', index, name, combatLevel: 3, ...at, distance }],
         });
     }
 

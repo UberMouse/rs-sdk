@@ -135,12 +135,38 @@ describe('supervise', () => {
         });
         expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
         // for good: not started again
-        for (const kind of ['ironman-lost', 'ironman-at-risk', 'xp-rate']) {
+        for (const kind of ['ironman-lost', 'ironman-at-risk', 'xp-rate', 'gateway']) {
             const lost = await run({ runs: [{ ms: 5000, end: end(kind) }] });
             expect(lost.how).toBe('for-good');
             expect(lost.starts).toHaveLength(1);
+            expect(lost.pings).toEqual(['stopped for good (leg: why)']);
             expect(lost.logouts).toHaveLength(1);
         }
+    });
+
+    describe("a route refused for its client's settings", () => {
+        const refused = { ms: 1000, end: end('client-settings') };
+
+        test('by a client found running is mended by one started here: logged out, started, played on', async () => {
+            const r = await run({
+                runs: [refused, refused, { ms: MIN, end: end('complete', 1) }],
+                client: (_, w) => (w.clients > 0 ? 'running' : 'none'),
+            });
+            expect(r.how).toBe('complete');
+            expect(r.clients).toHaveLength(1);
+        });
+
+        test('by one started here ends for good, said once: the next would have the same', async () => {
+            const r = await run({
+                runs: [refused],
+                status: (_, w) => ({ ...FINE, inGame: w.clients > 0 }),
+                client: (_, w) => (w.clients > 0 ? 'running' : 'gone'),
+            });
+            expect(r.how).toBe('for-good');
+            expect(r.clients).toHaveLength(1);
+            expect(r.pings.filter(l => l.includes('stopped for good'))).toHaveLength(1);
+            expect(r.out).toBe(true);
+        });
     });
 
     test('a route killed after a leg is started again at once', async () => {
