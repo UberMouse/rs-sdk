@@ -34,8 +34,9 @@ const BUY_FAILS = 1000;
 // low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
 const COMBAT_FAILS = 5;
 /**
- * Coins for the leg. `MAGIC_COINS` covers the dearest way, the rare runes gone and every shelf at six times its base:
- * one staff 1,500, 231 Mind runes at 18, 453 Air runes at 24. `MAGIC_COINS_FULL` is a full shelf with both staves and
+ * Coins for the leg. `MAGIC_COINS` covers Mind alone with a staff and every shelf at six times its base: one staff
+ * 1,500, 231 Mind runes at 18, 453 Air runes at 24. With no staff to be had it is about 18,600, and the leg may end
+ * short. `MAGIC_COINS_FULL` is a full shelf with both staves and
  * Death runes (measured 7,900 on
  * a fresh shelf, 10,700 and 11,600 after a few runs' buying). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
  */
@@ -125,6 +126,12 @@ function mindCasts(v: PlanView): number {
     return casts + (xp(v) < FIRE_XP ? STRIKE_SPARE : 0);
 }
 const mindShort = (v: PlanView) => Math.max(0, mindCasts(v) - v.inv('Mind rune'));
+/** The fire runes for those Fire Strikes and Fire Bolts, as far as the air held goes. */
+function fireFor(v: PlanView, strikes: number, bolts: number, airStaff: boolean): number {
+    if (airStaff) return strikes * 3 + bolts * 4;
+    const struck = Math.min(strikes, Math.floor(v.inv('Air rune') / 2));
+    return struck * 3 + Math.min(bolts, Math.floor((v.inv('Air rune') - struck * 2) / 3)) * 4;
+}
 /** Air and fire runes the casts the pack holds rare runes for still need, with the staves held. */
 export function elementShort(v: PlanView): { air: number; fire: number } {
     const strikes = Math.min(v.inv('Mind rune'), mindCasts(v));
@@ -133,7 +140,8 @@ export function elementShort(v: PlanView): { air: number; fire: number } {
     const bolts = v.inv('Chaos rune');
     return {
         air: Math.max(0, (fire || !air ? strikes * 2 + bolts * 3 : 0) + (air ? 0 : blasts * 3) - v.inv('Air rune')),
-        fire: Math.max(0, (fire ? 0 : strikes * 3 + bolts * 4) - v.inv('Fire rune')),
+        // Only for the casts the air held pays for: with no air staff and a bare shelf, fire alone casts nothing.
+        fire: Math.max(0, (fire ? 0 : fireFor(v, strikes, bolts, air)) - v.inv('Fire rune')),
     };
 }
 

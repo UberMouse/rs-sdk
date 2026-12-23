@@ -7,7 +7,7 @@ import type { PlanView } from '../../lib/plan';
 import type { EndedRun } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
-import plan, { AWAIT_LIMIT, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
+import plan, { AWAIT_LIMIT, elementShort, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -66,6 +66,9 @@ const protectAt = (prayer: number, points = prayer) =>
             state: { ...view({}, 41).state, prayers: { prayerPoints: points } },
         }),
     );
+
+const fireShort = (air: number, staff: string | null = null) =>
+    elementShort(view({ 'Mind rune': 100, 'Air rune': air }, 13, { staff })).fire;
 
 describe('magic-blast-giants', () => {
     test('the spell is the strongest the runes and level allow, Mind to fall back on', () => {
@@ -160,6 +163,12 @@ describe('magic-blast-giants', () => {
         );
         const later = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 3 }, counted };
         expect(first(view({ Salmon: 8 }, 1, later))).toBe('buy-chaos');
+    });
+
+    test('Fire runes are bought only for the casts the air held pays for', () => {
+        expect(fireShort(0)).toBe(0);
+        expect(fireShort(20)).toBe(30);
+        expect(fireShort(0, 'Staff of air')).toBe(300);
     });
 
     test('a rune is asked for once a round', () => {
