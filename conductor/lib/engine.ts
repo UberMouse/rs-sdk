@@ -474,6 +474,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const view: Driver = {
         state: () => driver.state(),
         nextTick: () => driver.nextTick(),
+        midTick: () => driver.midTick(),
         send: action => {
             if (TARGETED_SEND.test(action.type)) lastTarget = action.reason;
             return driver.send(action);

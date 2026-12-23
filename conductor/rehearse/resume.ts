@@ -95,6 +95,7 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
     let pending: Promise<BotWorldState> | null = null;
     const driver: Driver = {
         state: () => at(shown),
+        midTick: async () => {},
         nextTick: () =>
             (pending ??= Promise.resolve().then(() => {
                 pending = null;
