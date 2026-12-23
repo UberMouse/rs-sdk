@@ -488,6 +488,7 @@ describe('mortton-temple: the training', () => {
         const dry = { ...after, pack: holy, counts: DRY, at: STAND };
         expect(next(dry)).toBe('to-razmire');
         expect(next({ ...dry, at: [3488, 3296] })).toBe('razmire-cure-holy');
+        expect(next({ ...dry, at: [3488, 3296], counts: { ...DRY, 'razmire-holy': 1 } })).toBe('razmire-wake');
         expect(next({ ...dry, at: [3488, 3296], npcs: ['Razmire Keelgan'] })).toBe('supplies');
         const pack = { ...holy, Plank: 8, 'Limestone brick': 8, 'Swamp paste': 40 };
         expect(next({ ...dry, pack })).toBe('repair');

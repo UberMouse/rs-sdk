@@ -933,8 +933,10 @@ export default questSteps(ID, {
             when: v =>
                 shopDue(v) &&
                 !razmireUp(v) &&
-                holySerum(v) === 0 &&
-                (razmireHoly(v) || (v.count('razmire-sick') === 0 && (toTell(v) || oiled(v) || v.questDone(ID)))),
+                (razmireHoly(v) ||
+                    (holySerum(v) === 0 &&
+                        v.count('razmire-sick') === 0 &&
+                        (toTell(v) || oiled(v) || v.questDone(ID)))),
             counts: r => [r.status === 'done' ? 'razmire-holy' : 'razmire-sick'],
         })),
         raw(c => ({
@@ -942,7 +944,8 @@ export default questSteps(ID, {
                 ch: [THANKS],
                 skip: 4,
             })(c)[0]!,
-            when: v => (shopDue(v) || (toTell(v) && lastHoly(v))) && !razmireUp(v) && holySerum(v) > 0,
+            when: v =>
+                !razmireHoly(v) && (shopDue(v) || (toTell(v) && lastHoly(v))) && !razmireUp(v) && holySerum(v) > 0,
             counts: r => (r.status === 'done' ? ['razmire-holy'] : []),
         })),
         give(
