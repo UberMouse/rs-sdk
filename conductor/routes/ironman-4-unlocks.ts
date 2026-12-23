@@ -2,7 +2,7 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS } from '@conductor/plans/lib/zaff';
-import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
+import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
@@ -93,17 +93,12 @@ export default defineRoute({
         {
             name: 'magic-to-66',
             plan: 'magic-blast-giants',
-            coins: v =>
-                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
+            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS),
             prep: [
                 {
                     name: 'magic-coins',
                     plan: 'knight-coins-magic',
-                    until: v =>
-                        v.level('Magic') >= 66 ||
-                        v.held('Staff of air') > 0 ||
-                        v.held('Staff of fire') > 0 ||
-                        owned(v, 'Coins') >= MAGIC_COINS,
+                    until: v => v.level('Magic') >= 66 || magicPaid(v) || owned(v, 'Coins') >= MAGIC_COINS,
                     maxTicks: 5_000,
                 },
             ],

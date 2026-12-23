@@ -1,4 +1,4 @@
-// The magic-blast-giants phase choice: what to cast with the runes held, what to buy, when to wait and when to give up.
+// The magic-blast-giants phase choice: what to cast with the runes held, what to buy, and when to give up.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { leastFood } from '../../lib/food';
@@ -7,7 +7,7 @@ import type { PlanView } from '../../lib/plan';
 import type { EndedRun } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
-import plan, { AWAIT_LIMIT, elementShort, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
+import plan, { elementShort, MAGIC_COINS, magicPaid, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -171,23 +171,23 @@ describe('magic-blast-giants', () => {
     test('a rune is asked for once a round', () => {
         const at = { ...counter, ran: { 'bank-east': 1, zaff: 1 } };
         expect(first(view({ Salmon: 8 }, 1, { ...at, counted: ['buy-death@0'] }))).toBe('buy-chaos');
-        const again = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 1 } };
+        const again = { ...counter, ran: { 'bank-east': 1, zaff: 1, 'to-giants': 1 } };
         expect(first(view({ Salmon: 8 }, 1, { ...again, counted: ['buy-death@0'] }))).toBe('buy-death');
     });
 
     const asked = ['buy-death@0', 'buy-chaos@0', 'buy-mind@0', 'buy-air@0', 'buy-fire@0'];
     const at = { ...counter, ran: { 'bank-east': 1, zaff: 1 }, counted: asked };
 
-    test('too few runes to be worth the walk: it waits at the counter for more', () => {
-        expect(first(view({ Salmon: 8 }, 1, at))).toBe('await');
-        expect(first(view({ 'Mind rune': 10, Salmon: 8 }, 1, at))).toBe('await');
+    test('too few runes to be worth the walk: it ends at the counter, one round asked', () => {
+        expect(first(view({ Salmon: 8 }, 1, at))).toBe('runes-short');
+        expect(first(view({ 'Mind rune': 10, Salmon: 8 }, 1, at))).toBe('runes-short');
         expect(first(view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 8 }, 13, at))).toBe('to-giants');
     });
 
     test('the runes held count only for the casts their elements and staffs allow', () => {
         const pack = { 'Mind rune': 300, 'Air rune': 3, Salmon: 8 };
-        expect(first(view(pack, 13, { ...at, staff: 'Staff of fire' }))).toBe('await');
-        expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('await');
+        expect(first(view(pack, 13, { ...at, staff: 'Staff of fire' }))).toBe('runes-short');
+        expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('runes-short');
     });
 
     test('a trip is at hand at the counter and food is short: it restocks, though the shelf is still short', () => {
@@ -196,32 +196,56 @@ describe('magic-blast-giants', () => {
 
     test('a rare rune counts only once the Mind casts reach its level', () => {
         const hoard = { 'Death rune': 94, 'Mind rune': 1, Salmon: 8 };
-        expect(first(view(hoard, 30, at))).toBe('await');
+        expect(first(view(hoard, 30, at))).toBe('runes-short');
         expect(first(view(hoard, 41, at))).toBe('to-giants');
         const enough = { 'Death rune': 94, 'Mind rune': 80, 'Fire rune': 240, Salmon: 8 };
         expect(first(view(enough, 30, at))).toBe('to-giants');
     });
 
     test('a Fire Strike is paid for with the one staff worn: both staffs held do not make it free', () => {
-        const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
         const pack = { 'Mind rune': 60, 'Staff of fire': 1, 'Air rune': 3, Salmon: 8 };
-        expect(plan.deadEnds!['runes-short']!(view(pack, 13, spent))).toBe(true);
-        expect(plan.deadEnds!['runes-short']!(view({ ...pack, 'Mind rune': 300 }, 13, spent))).toBe(false);
+        expect(plan.deadEnds!['runes-short']!(view(pack, 13, at))).toBe(true);
+        expect(plan.deadEnds!['runes-short']!(view({ ...pack, 'Mind rune': 300 }, 13, at))).toBe(false);
     });
 
-    test("after the last wait it walks only for a trip's worth, else it is at its dead end", () => {
-        const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
-        const counted = asked.map(a => a.replace('@0', `@${AWAIT_LIMIT}`));
-        expect(first(view({ 'Mind rune': 200, Salmon: 8 }, 1, { ...spent, counted }))).toBe('to-giants');
+    test("it walks only for a trip's worth, else it is at its dead end", () => {
+        expect(first(view({ 'Mind rune': 200, Salmon: 8 }, 1, at))).toBe('to-giants');
         for (const n of [1, 10]) {
-            const few = view({ 'Mind rune': n, Salmon: 8 }, 1, { ...spent, counted });
+            const few = view({ 'Mind rune': n, Salmon: 8 }, 1, at);
             expect(first(few)).toBe('runes-short');
             expect(plan.deadEnds!['runes-short']!(few)).toBe(true);
         }
-        const none = view({ Salmon: 8 }, 1, { ...spent, counted });
+        const none = view({ Salmon: 8 }, 1, at);
         expect(first(none)).toBe('runes-short');
         expect(plan.deadEnds!['runes-short']!(none)).toBe(true);
-        expect(plan.deadEnds!['runes-short']!(view({ 'Mind rune': 200 }, 1, spent))).toBe(false);
+        expect(plan.deadEnds!['runes-short']!(view({ 'Mind rune': 200 }, 1, at))).toBe(false);
+    });
+
+    // mPfVqXgFu, 2026-12-23: Mind, Chaos and Death all bare on the public server, asked for again after every wait there.
+    test('a restart at the counter buys before anything else, one round, and ends again when all is bare', () => {
+        const back = { ...counter, ran: {}, coins: 16_057 };
+        const order = asked.slice(0, 3).map((_, n) => {
+            const v = view({ Salmon: 8 }, 1, { ...back, counted: asked.slice(0, n) });
+            return first(v);
+        });
+        expect(order).toEqual(['buy-death', 'buy-chaos', 'buy-mind']);
+        expect(first(view({ Salmon: 8 }, 1, { ...back, counted: asked }))).toBe('runes-short');
+        expect(first(view({ Salmon: 8 }, 1, { ...back, counted: asked, staff: null }))).toBe('runes-short');
+        // what came in while it was away is enough for a trip
+        const some = view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 8 }, 13, { ...back, counted: asked });
+        expect(first(some)).toBe('to-giants');
+        // without its food, or anywhere else, the bank comes first
+        expect(first(view({}, 1, back))).toBe('bank-east');
+        expect(first(view({ Salmon: 8 }, 1, { ran: {}, at: { x: 3253, z: 3420 } }))).toBe('bank-east');
+    });
+
+    test('a restart with the coins partly spent does not go to make them up again', () => {
+        const away = { at: { x: 2660, z: 3300 }, staff: null };
+        expect(magicPaid(view({}, 1, { ...counter, staff: null }))).toBe(true);
+        expect(magicPaid(view({ 'Mind rune': 3 }, 1, away))).toBe(true);
+        expect(magicPaid(view({}, 1, { ...away, staff: 'Staff of air' }))).toBe(true);
+        expect(magicPaid(view({ 'Air rune': 30 }, 1, away))).toBe(false);
+        expect(magicPaid(view({}, 1, { ...counter, staff: null, coins: 0 }))).toBe(false);
     });
 
     test('with no coins and no runes it is at its dead end at once', () => {

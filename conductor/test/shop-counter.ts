@@ -32,8 +32,9 @@ export class CounterDriver extends TimelineDriver {
         private readonly counter: Counter,
         left: (stock: number) => number,
         coins = 200_000,
+        carrying = world(),
     ) {
-        const start = world()
+        const start = carrying
             .player({ at: { x: at.x, z: at.z }, ...(at.level && { level: at.level }) })
             .npc(counter.npc, at.x, at.z + 1, { index: 4, options: ['Talk-to', counter.trade] })
             .inv(COINS.name, coins)

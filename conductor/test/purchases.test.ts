@@ -12,7 +12,8 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { shopLayouts } from '../lib/shop-stock';
 import shop from '../tasks/shop';
 import { type Counter, CounterDriver } from './shop-counter';
-import { simulate } from './simulate';
+import magic from '../plans/magic-blast-giants';
+import { simulate, simulatePlan } from './simulate';
 import { world } from './world';
 
 const PARTS = [
@@ -217,4 +218,22 @@ describe('every purchase of the route', async () => {
             if (before.ok) expect([p.id, now.ticks]).toEqual([p.id, before.ticks]);
         }
     }, 60_000);
+});
+
+// mPfVqXgFu, 2026-12-23: it asked and waited at this counter on play time, round after round.
+test('Magic at a counter others emptied asks once and ends with what was sold out, for the route to wait logged out', async () => {
+    const AUBURY = { x: 3253, z: 3402 };
+    const lines = ['Death rune', 'Chaos rune', 'Mind rune'];
+    const counter = counterOf({ npc: 'Aubury', buy: lines.map(item => ({ item, count: 1 })) });
+    const carrying = world()
+        .player({ combatLevel: 47 })
+        .skill('Magic', 1, 0)
+        .skill('Prayer', 1, 0)
+        .inv('Swordfish', 8, { id: configId('obj', 'swordfish') })
+        .inv('Staff of fire', 1, { id: configId('obj', 'staff_of_fire') });
+    const driver = new CounterDriver(AUBURY, counter, () => 0, 16_057, carrying);
+    const { result } = await simulatePlan(magic, { driver });
+    expect(result.reason).toContain('runes-short');
+    expect(result.soldOut?.map(l => l.item)).toEqual(expect.arrayContaining(lines));
+    expect(driver.state().tick).toBeLessThan(40);
 });

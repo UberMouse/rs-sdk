@@ -1,8 +1,8 @@
 // Magic 66 on the Edgeville Dungeon giants with whatever runes can be had: Varrock East bank (coins, food), Zaff (the
 // staves, if any are on the shelf), Aubury, walk to Edgeville and down. Wind Strike to 13, then the strongest spell the
 // pack has runes for: Wind Blast (Death, from 41), Fire Bolt (Chaos, from 35), else Fire Strike (Mind). No rune is
-// required: other players empty the shelves. Mind comes back in 10 ticks, so it can always finish; the plan waits at
-// Aubury's counter for it, and after AWAIT_LIMIT waits gives up (dead end `runes-short`), for a later leg to finish.
+// required: other players empty the shelves. Mind comes back in 10 ticks, so it can always finish. The plan asks
+// once and ends `runes-short`: the route sits the refill out logged out (lib/restock.ts) and starts it again at the counter.
 import { DEATH_TROUT, fishHealing, leastFood } from '@conductor/lib/food';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
@@ -49,12 +49,9 @@ const PER_CHAOS = 30;
 /** The coins a second staff, then a first, are bought from. */
 const BOTH_STAVES_COINS = 10_000;
 const STAFF_COINS = 4_000;
-/** A wait at the counter, and how many the plan takes before it gives up. Few: the route has the longer wait, logged out (lib/restock.ts). */
-export const AWAIT_TICKS = 50;
-export const AWAIT_LIMIT = 6;
 /** Under this nothing is worth a visit. */
 const MIN_COINS = 20;
-/** Some 45 Fire Strikes: under this the bot stays at the counter rather than walk the 230 ticks to the giants and back. */
+/** Some 45 Fire Strikes: under this the bot asks again later rather than walk the 230 ticks to the giants and back. */
 const TRIP_XP = 20_000;
 const AUBURY = { x: 3253, z: 3402 };
 /**
@@ -148,7 +145,15 @@ export function elementShort(v: PlanView): { air: number; fire: number } {
 }
 
 const atCounter = (v: PlanView) => nearSpot(v, AUBURY, 8);
-const spent = (v: PlanView) => v.runs('await') >= AWAIT_LIMIT;
+/** The leg's coins are on their way into runes: a restart buys on, it does not make them up to the full sum again. */
+export const magicPaid = (v: PlanView) =>
+    STAVES.some(s => has(v, s)) ||
+    ['Mind rune', 'Chaos rune', 'Death rune'].some(r => v.inv(r) > 0) ||
+    (atCounter(v) && v.coins >= MIN_COINS);
+/** Ready to buy: from the bank, or a restart at the counter itself, which buys before anything else. */
+const ready = (v: PlanView) =>
+    v.runs('bank-east') + v.runs('to-giants') + v.runs('restock') > 0 ||
+    (atCounter(v) && v.coins >= MIN_COINS && v.free >= 1 && foodN(v) >= MIN_FOOD);
 /** The rare runes held finish the job. */
 const covered = (v: PlanView) => mindShort(v) === 0;
 /** Nothing left to ask Aubury for. */
@@ -186,19 +191,16 @@ function heldXp(v: PlanView): number {
 }
 /** Enough held to be worth the walk to the giants: all that is left, or a trip's worth. */
 const worthATrip = (v: PlanView) => spellFor(v) !== null && heldXp(v) >= Math.min(TRIP_XP, GOAL_XP - xp(v));
-/** A shopping round begins with the plan, each wait at the counter and each trip to the giants. */
-const round = (v: PlanView) => v.runs('await') + v.runs('to-giants');
+/** A shopping round begins with the plan and with each trip to the giants. */
+const round = (v: PlanView) => v.runs('to-giants');
 /** Time for the shop: nothing to cast, the first trip, or at the counter and still short. */
 const shopping = (v: PlanView) =>
     !trained(v) &&
     !below(v) &&
-    v.runs('bank-east') > 0 &&
+    ready(v) &&
     (v.runs('to-giants') === 0 || spellFor(v) === null || (atCounter(v) && !stocked(v)));
-/** At the counter for the shelf to refill: nothing to cast, or back for more and still short. */
-const waiting = (v: PlanView) => shopping(v) && !spent(v) && v.coins >= MIN_COINS && !worthATrip(v);
-/** Too few runes to be worth the walk and no more waiting: the dead end. */
-const stranded = (v: PlanView) =>
-    !trained(v) && !below(v) && v.runs('bank-east') > 0 && (spent(v) || v.coins < MIN_COINS) && !worthATrip(v);
+/** Too few runes to be worth the walk, asked once the buys are through: the dead end. */
+const stranded = (v: PlanView) => !trained(v) && !below(v) && ready(v) && !worthATrip(v);
 
 /** One line of Aubury's shelf, once a round, taking what there is. */
 const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: number) => {
@@ -284,10 +286,9 @@ export default definePlan({
     // Not met among the giants: a run that ended there would leave the bot standing in the fight.
     until: v => trained(v) && !below(v),
     deadEnds: { 'runes-short': stranded },
-    // A round of waiting is a few phases that may change nothing.
+    // A round at a bare shelf is a few phases that may change nothing.
     maxIdlePhases: 12,
-    progress: v =>
-        [Math.floor(xp(v) / 1000), ...RUNES.map(r => v.inv(r)), v.runs('await'), foodN(v), below(v)].join('|'),
+    progress: v => [Math.floor(xp(v) / 1000), ...RUNES.map(r => v.inv(r)), foodN(v), below(v)].join('|'),
     phases: [
         // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
         phase(
@@ -327,7 +328,12 @@ export default definePlan({
             {
                 name: 'zaff',
                 when: v =>
-                    shopping(v) && v.runs('zaff') === 0 && v.coins >= STAFF_COINS && !STAVES.some(s => has(v, s)),
+                    shopping(v) &&
+                    // a restart at Aubury's counter asks him first
+                    v.runs('bank-east') > 0 &&
+                    v.runs('zaff') === 0 &&
+                    v.coins >= STAFF_COINS &&
+                    !STAVES.some(s => has(v, s)),
                 ...F(2),
             },
         ),
@@ -336,23 +342,20 @@ export default definePlan({
         rune('buy-mind', 'Mind rune', mindShort),
         rune('buy-air', 'Air rune', v => elementShort(v).air),
         rune('buy-fire', 'Fire rune', v => elementShort(v).fire),
-        // Below the buys: one still short at the counter with enough for a trip restocks and goes.
+        // Below the buys: one still short with enough for a trip restocks and goes.
         bankAt(
             'restock',
             edgeBank,
             { keep: KEEP, take: fish },
-            v => !below(v) && spellFor(v) !== null && !waiting(v) && (foodN(v) < MIN_FOOD || v.free < 1),
+            v => !below(v) && worthATrip(v) && (foodN(v) < MIN_FOOD || v.free < 1),
         ),
-        phase(wait, { ticks: AWAIT_TICKS }, { name: 'await', when: v => waiting(v) && atCounter(v) }),
-        walk('to-counter', AUBURY, v => waiting(v) && !atCounter(v), undefined, { tolerance: 3 }),
         walk(
             'to-giants',
             { x: 3107, z: 9834 },
             v =>
-                v.runs('bank-east') > 0 &&
-                // once the waits are spent, only for a trip's worth: a few runes would walk it there without end
-                (spent(v) ? worthATrip(v) : spellFor(v) !== null) &&
-                !waiting(v) &&
+                ready(v) &&
+                // only for a trip's worth: a few runes would walk it there without end
+                worthATrip(v) &&
                 !trained(v) &&
                 foodN(v) >= MIN_FOOD &&
                 !below(v),
@@ -379,9 +382,9 @@ export default definePlan({
                     ...fish,
                 ],
             },
-            v => v.runs('bank-east') === 0 && !farFromEast(v),
+            v => !ready(v) && !farFromEast(v),
         ),
-        walk('to-varrock', { x: 3254, z: 3418 }, v => v.runs('bank-east') === 0 && farFromEast(v), undefined, {
+        walk('to-varrock', { x: 3254, z: 3418 }, v => !ready(v) && farFromEast(v), undefined, {
             tolerance: 3,
             waypoints: [
                 { x: 3253, z: 3290 },
