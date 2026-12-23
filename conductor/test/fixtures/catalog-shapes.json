@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -103,6 +103,7 @@
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -120,6 +121,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -177,6 +179,7 @@
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -209,6 +212,7 @@
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -264,7 +268,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -284,6 +288,7 @@
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -301,6 +306,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -358,6 +364,7 @@
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -390,6 +397,7 @@
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -436,7 +444,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -456,6 +464,7 @@
                                                             "chop",
                                                             "mineDelay",
                                                             "guard",
+                                                            "aim",
                                                             "stab",
                                                             "slash",
                                                             "crush",
@@ -473,6 +482,7 @@
                                                             "category",
                                                             "styles",
                                                             "tool",
+                                                            "shoots",
                                                             "members",
                                                             "tradeable",
                                                             "stackable",
@@ -530,6 +540,7 @@
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -562,6 +573,7 @@
                                                                 "chop",
                                                                 "mineDelay",
                                                                 "guard",
+                                                                "aim",
                                                                 "stab",
                                                                 "slash",
                                                                 "crush",
@@ -697,7 +709,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -717,6 +729,7 @@
                                                             "chop",
                                                             "mineDelay",
                                                             "guard",
+                                                            "aim",
                                                             "stab",
                                                             "slash",
                                                             "crush",
@@ -734,6 +747,7 @@
                                                             "category",
                                                             "styles",
                                                             "tool",
+                                                            "shoots",
                                                             "members",
                                                             "tradeable",
                                                             "stackable",
@@ -791,6 +805,7 @@
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -823,6 +838,7 @@
                                                                 "chop",
                                                                 "mineDelay",
                                                                 "guard",
+                                                                "aim",
                                                                 "stab",
                                                                 "slash",
                                                                 "crush",
@@ -1053,7 +1069,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                             },
                             "where": {
                                 "type": "object",
@@ -1073,6 +1089,7 @@
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -1090,6 +1107,7 @@
                                                 "category",
                                                 "styles",
                                                 "tool",
+                                                "shoots",
                                                 "members",
                                                 "tradeable",
                                                 "stackable",
@@ -1147,6 +1165,7 @@
                                             "chop",
                                             "mineDelay",
                                             "guard",
+                                            "aim",
                                             "stab",
                                             "slash",
                                             "crush",
@@ -1179,6 +1198,7 @@
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2250,7 +2270,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear", "food"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -2270,6 +2290,7 @@
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2287,6 +2308,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -2344,6 +2366,7 @@
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -2376,6 +2399,7 @@
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",

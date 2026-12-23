@@ -3,22 +3,19 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { shortBankNeeds } from '../../lib/plan/kit';
 import { against, STRONG } from '../../plans/lib/weapon';
-import plan, {
-    BRONZE,
-    FOOD_HELD,
-    FOODS,
-    IRON,
-    MAGIC_BOW,
-    MITHRIL,
-    STARTER_BOW,
-    STEEL,
-    SWORD,
-} from '../../plans/ghast-prayer';
+import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
+import { MELEE_WEAPON } from '../../plans/lib/ironman';
+import plan, { FOOD_HELD, MAGIC_BOW } from '../../plans/ghast-prayer';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
 
 const SWAMP = { x: 3462, z: 3382 };
 const BANK = { x: 3512, z: 3480 };
+const SWORD = MELEE_WEAPON.name;
+const STARTER_BOW = 'Shortbow';
+const [BRONZE, IRON, STEEL, MITHRIL] = ['Bronze arrow', 'Iron arrow', 'Steel arrow', 'Mithril arrow'] as const;
+/** A bank seen, and what it holds. */
+const SEEN = { Coins: 1 };
 
 /** A view with only what the plan reads. `items` are held, `banked` is what the bank is known to hold. */
 function view({
@@ -29,9 +26,16 @@ function view({
     level = 60,
     ranged = 99,
     items = [SWORD] as string[],
-    banked = {} as Record<string, number>,
+    banked = undefined as Record<string, number> | undefined,
+    worn = [] as string[],
     quests = ['druidspirit', 'zanaris'],
 } = {}): PlanView {
+    const able = {
+        level: (skill: string) => (skill.toLowerCase() === 'ranged' ? ranged : level),
+        questDone: (id: string) => quests.includes(id),
+    };
+    const sum = (of: Record<string, number>, item: ItemSpec) =>
+        Object.entries(of).reduce((n, [name, count]) => n + (pattern(item, able).test(name) ? count : 0), 0);
     return {
         free,
         floor: 0,
@@ -41,15 +45,27 @@ function view({
             player: { worldX: at.x, worldZ: at.z, level: 0 },
             inventory: Array.from({ length: 28 - free }, (_, i) => ({ id: 199, name: i < herbs ? 'Herb' : 'Junk' })),
         },
-        inv: (name: string) => ({ Herb: herbs, ...food })[name] ?? 0,
-        held: (re: RegExp | string) => items.filter(i => (typeof re === 'string' ? i === re : re.test(i))).length,
-        bank: (name: string) => banked[name],
-        level: (skill: string) => (skill === 'Ranged' ? ranged : level),
-        questDone: (id: string) => quests.includes(id),
+        inv: (item: ItemSpec) => sum({ Herb: herbs, ...food }, item),
+        held: (item: ItemSpec) => [...items, ...worn].filter(i => pattern(item, able).test(i)).length + sum(food, item),
+        worn: (item: ItemSpec) => worn.filter(i => pattern(item, able).test(i)).length,
+        bank: (item: ItemSpec) => banked && sum(banked, item),
+        ...able,
     } as unknown as PlanView;
 }
 
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
+/** What the bank visit keeps and takes. */
+const visit = (v: PlanView) => {
+    const { params } = plan.phases.find(p => p.name === 'restock')!;
+    const p = (params as (v: PlanView) => { depositAllExcept: unknown[]; withdraw: unknown[] })(v);
+    const fills = p.withdraw.filter((w): w is Fill => typeof w === 'object' && w !== null && 'fill' in w);
+    return { ...p, takes: fills.flatMap(f => toFill(f, v)) };
+};
+const huntParams = (v: PlanView) => {
+    const { params } = plan.phases.find(p => p.name === picked(v))!;
+    return (params as (v: PlanView) => { weapon: string; ammo?: string })(v);
+};
+const arrows = (v: PlanView) => visit(v).takes.filter(t => t.item.endsWith('arrow'));
 const unmet = (v: PlanView) =>
     Object.entries(plan.requires ?? {})
         .filter(([, holds]) => !holds(v))
@@ -72,25 +88,22 @@ describe('ghast-prayer', () => {
 
     test('walks to the bank when the Herbs fill the pack, and banks there', () => {
         expect(picked(view({ free: PLANT_SLOTS, herbs: 18 }))).toBe('to-bank');
-        expect(picked(view({ at: BANK, free: PLANT_SLOTS, herbs: 18 }))).toBe('bank-dragon');
+        expect(picked(view({ at: BANK, free: PLANT_SLOTS, herbs: 18 }))).toBe('restock');
     });
 
     test("a pack with no room for a refill's plants is a bank trip, whatever fills it", () => {
         expect(picked(view({ free: 3 }))).toBe('hunt');
         expect(picked(view({ free: 2 }))).toBe('to-bank');
-        expect(picked(view({ at: BANK, free: 0 }))).toBe('bank-dragon');
+        expect(picked(view({ at: BANK, free: 0 }))).toBe('restock');
     });
 
-    test('the bank visit deposits the food too and takes FOOD_HELD', () => {
-        const banks = plan.phases.filter(q => q.name.startsWith('bank-'));
-        expect(banks).toHaveLength(7);
-        const fillTo = { items: FOODS, count: FOOD_HELD };
-        for (const p of banks) {
-            const { depositAllExcept, withdraw } = p.params as { depositAllExcept: string[]; withdraw: unknown[] };
-            expect(FOODS.filter(f => depositAllExcept.includes(f))).toEqual([]);
-            // Best first, one shared total.
-            expect(withdraw.slice(0, 3)).toEqual(FOODS.map(item => ({ item, count: FOOD_HELD, upTo: true, fillTo })));
-        }
+    test('the bank visit deposits the food too and takes FOOD_HELD, the best first', () => {
+        const v = view({ food: {}, banked: { Tuna: 50, Swordfish: 4 } });
+        expect(visit(v).depositAllExcept).toHaveLength(3);
+        expect(visit(v).takes).toEqual([
+            { item: 'Swordfish', count: 4 },
+            { item: 'Tuna', count: FOOD_HELD - 4 },
+        ]);
     });
 
     test('needs Lost City and Attack 60 for the Dragon longsword', () => {
@@ -100,12 +113,12 @@ describe('ghast-prayer', () => {
     });
 
     test('out of arrows with none banked walks to the bank and ends the plan there', () => {
-        const spent = { ranged: 40, items: [STARTER_BOW], banked: { [IRON]: 0, [BRONZE]: 0, [STARTER_BOW]: 0 } };
+        const spent = { ranged: 40, items: [STARTER_BOW], banked: SEEN };
         expect(unmet(view(spent))).toEqual([]);
         expect(picked(view(spent))).toBe('to-bank');
-        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining(BRONZE)]);
+        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('arrows it shoots')]);
         // A bank not seen yet may hold them: the visit goes ahead.
-        expect(unmet(view({ ...spent, at: BANK, banked: {} }))).toEqual([]);
+        expect(unmet(view({ ...spent, at: BANK, banked: undefined }))).toEqual([]);
     });
 
     test('west of the Salve, where a death leaves it, goes back by the holy barrier', () => {
@@ -128,56 +141,56 @@ describe('ghast-prayer', () => {
     test('Swordfish or Tuna are food: hunted on, and a bank of only those is accepted', () => {
         for (const fish of ['Swordfish', 'Tuna']) {
             expect(picked(view({ food: { [fish]: 1 } }))).toBe('hunt');
-            const at = view({ at: BANK, food: {}, banked: { Shark: 0, Swordfish: 0, Tuna: 0, [fish]: 95 } });
+            const at = view({ at: BANK, food: {}, banked: { [fish]: 95 } });
             expect(unmet(at)).toEqual([]);
-            expect(picked(at)).toBe('bank-dragon');
+            expect(picked(at)).toBe('restock');
         }
     });
 
     test('no food held or banked ends at the bank, saying so', () => {
-        const none = { food: {}, banked: { Shark: 0, Swordfish: 0, Tuna: 0 } };
+        const none = { food: {}, banked: SEEN };
         expect(unmet(view(none))).toEqual([]);
         expect(picked(view(none))).toBe('to-bank');
-        expect(unmet(view({ ...none, at: BANK }))).toEqual(['food held or banked (Shark, Swordfish, Tuna)']);
+        expect(unmet(view({ ...none, at: BANK }))).toEqual(['food healing 10 or more held or banked']);
     });
 
-    test('each arrow gone passes the bow to the next: Steel, Mithril, Iron, Bronze', () => {
-        const at = { at: BANK, ranged: 70, items: [MAGIC_BOW] };
-        const bank = { [STEEL]: 550, [MITHRIL]: 159, [IRON]: 85, [BRONZE]: 25 };
-        const spent: Record<string, number> = {};
-        for (const [arrow, suffix] of [
-            [STEEL, ''],
-            [MITHRIL, '-mithril'],
-            [IRON, '-iron'],
-            [BRONZE, '-bronze'],
-        ] as const) {
-            const banked = { ...bank, ...spent };
-            expect(picked(view({ ...at, banked }))).toBe(`bank-magic${suffix}`);
-            expect(unmet(view({ ...at, banked }))).toEqual([]);
-            expect(picked(view({ ...at, at: SWAMP, items: [MAGIC_BOW, arrow], banked }))).toBe(`hunt-bow${suffix}`);
-            spent[arrow] = 0;
+    test('the bank gives the best arrows the bow shoots, made up with the next best', () => {
+        const banked = { [STEEL]: 550, [MITHRIL]: 159, [IRON]: 85, [BRONZE]: 25, 'Rune arrow': 0 };
+        const at = { at: BANK, ranged: 70, items: [MAGIC_BOW], banked };
+        expect(picked(view(at))).toBe('restock');
+        expect(arrows(view(at))).toEqual([
+            { item: MITHRIL, count: 159 },
+            { item: STEEL, count: 41 },
+        ]);
+        // those of the bow before, still worn, are none of the 200
+        expect(arrows(view({ ...at, worn: [IRON] })).reduce((n, t) => n + t.count, 0)).toBe(200);
+        // a Shortbow shoots nothing over Iron
+        const below = view({ ...at, ranged: 45, items: [STARTER_BOW] });
+        expect(arrows(below).map(t => t.item)).toEqual([IRON, BRONZE]);
+        expect(unmet(below)).toEqual([]);
+    });
+
+    test('each kind of arrow gone, the next hunt shoots the best that is left, with no trip', () => {
+        const items: string[] = [MAGIC_BOW, BRONZE, IRON, STEEL, MITHRIL];
+        for (const ammo of [MITHRIL, STEEL, IRON, BRONZE]) {
+            const v = view({ ranged: 70, items, banked: { [MITHRIL]: 100 } });
+            expect(picked(v)).toBe('hunt-bow');
+            expect(huntParams(v)).toMatchObject({ weapon: MAGIC_BOW, ammo });
+            items.splice(items.indexOf(ammo), 1);
         }
-        // Steel still banked comes first, whatever else is held.
-        expect(picked(view({ ...at, items: [MAGIC_BOW, IRON], banked: { [STEEL]: 550 } }))).toBe('bank-magic');
+        expect(picked(view({ ranged: 70, items, banked: { [MITHRIL]: 100 } }))).toBe('to-bank');
     });
 
-    test('below 50 the Shortbow goes on with Bronze once the Iron is gone, never with Steel or Mithril', () => {
-        const banked = { [IRON]: 0, [BRONZE]: 25, [STEEL]: 600, [MITHRIL]: 159 };
-        const at = { at: BANK, ranged: 45, items: [STARTER_BOW], banked };
-        expect(picked(view(at))).toBe('bank-shortbow-bronze');
-        expect(unmet(view(at))).toEqual([]);
-        expect(picked(view({ ...at, at: SWAMP, items: [STARTER_BOW, BRONZE] }))).toBe('hunt-starter-bronze');
-    });
-
-    test('a Steel hunt is left to pick its arrows up: only a change of weapon stops it', () => {
-        const spent = view({ ranged: 70, items: [MAGIC_BOW], banked: { [STEEL]: 0 } });
-        const steel = plan.phases.find(p => p.name === 'hunt-bow')!;
-        expect(steel.until?.(spent)).toBe(false);
-        expect(steel.until?.(view({ ranged: 99 }))).toBe(true);
+    test('a hunt is left to pick its arrows up: only a better bow or Ranged 99 stops it', () => {
+        const hunt = plan.phases.find(p => p.name === 'hunt-bow')!;
+        expect(hunt.until?.(view({ ranged: 70, items: [MAGIC_BOW], banked: SEEN }))).toBe(false);
+        expect(hunt.until?.(view({ ranged: 50, items: [STARTER_BOW], banked: { [MAGIC_BOW]: 1 } }))).toBe(true);
+        expect(hunt.until?.(view({ ranged: 49, items: [STARTER_BOW], banked: { [MAGIC_BOW]: 1 } }))).toBe(false);
+        expect(hunt.until?.(view({ ranged: 99 }))).toBe(true);
     });
 
     test('every arrow gone ends at the bank, saying what was looked for', () => {
-        const spent = { ranged: 70, items: [MAGIC_BOW], banked: { [STEEL]: 0, [MITHRIL]: 0, [IRON]: 0, [BRONZE]: 0 } };
+        const spent = { ranged: 70, items: [MAGIC_BOW], banked: SEEN };
         expect(picked(view(spent))).toBe('to-bank');
         expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('Lowe in Varrock sells arrows')]);
     });
@@ -204,21 +217,14 @@ describe('ghast-prayer', () => {
 
     test('below Ranged 99 the kills are by bow: the Shortbow to 50, then the Magic shortbow', () => {
         const items = [STARTER_BOW, IRON, MAGIC_BOW, STEEL];
-        expect(picked(view({ ranged: 40, items }))).toBe('hunt-starter');
-        expect(picked(view({ ranged: 50, items }))).toBe('hunt-bow');
+        expect(huntParams(view({ ranged: 40, items }))).toMatchObject({ weapon: STARTER_BOW, ammo: IRON });
+        expect(huntParams(view({ ranged: 50, items }))).toMatchObject({ weapon: MAGIC_BOW, ammo: STEEL });
         expect(picked(view({ ranged: 99, items: [...items, SWORD] }))).toBe('hunt');
-    });
-
-    test('from Ranged 50 the Magic shortbow is required, the Shortbow no longer', () => {
-        const at = { at: BANK, ranged: 70, items: [STARTER_BOW, IRON], banked: { [MAGIC_BOW]: 0 } };
-        expect(picked(view(at))).toBe('bank-magic');
-        expect(unmet(view(at))).toEqual([expect.stringContaining(MAGIC_BOW)]);
-        expect(unmet(view({ at: BANK, ranged: 99, items: [SWORD], banked: { [STARTER_BOW]: 0 } }))).toEqual([]);
     });
 
     test('a weapon or arrows the bank may hold are a bank trip', () => {
         expect(picked(view({ ranged: 99, items: [MAGIC_BOW] }))).toBe('to-bank');
-        expect(picked(view({ ranged: 60, items: [MAGIC_BOW], banked: { [MAGIC_BOW]: 0 } }))).toBe('to-bank');
+        expect(picked(view({ ranged: 60, items: [MAGIC_BOW], banked: SEEN }))).toBe('to-bank');
         expect(picked(view({ ranged: 60, items: [MAGIC_BOW], banked: { [STEEL]: 900, [MAGIC_BOW]: 1 } }))).toBe(
             'to-bank',
         );

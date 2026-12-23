@@ -13,11 +13,24 @@ import { questProgress } from './quests';
 import { exactName, findSkill } from './util';
 
 const NUMBERS = [
-    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'sure', 'fills', 'chop', 'mineDelay', 'guard'] as const),
+    ...([
+        'hands',
+        'speed',
+        'tier',
+        'level',
+        'value',
+        'heals',
+        'sure',
+        'fills',
+        'chop',
+        'mineDelay',
+        'guard',
+        'aim',
+    ] as const),
     ...(['stab', 'slash', 'crush', 'magic', 'range', 'strength', 'rangeStrength', 'prayer'] as const),
     ...(['stabDef', 'slashDef', 'crushDef', 'magicDef', 'rangeDef'] as const),
 ] satisfies readonly (keyof Item)[];
-const WORDS = ['slot', 'category', 'styles', 'tool'] as const satisfies readonly (keyof Item)[];
+const WORDS = ['slot', 'category', 'styles', 'tool', 'shoots'] as const satisfies readonly (keyof Item)[];
 const FLAGS = [
     ...(['members', 'tradeable', 'stackable', 'poisoned', 'special', 'melee', 'slashes', 'armour'] as const),
 ] satisfies readonly (keyof Item)[];
@@ -54,6 +67,9 @@ export const FAMILIES = {
     // what is worn beside the weapon, in the slot the intent names
     gear: { where: {}, by: 'guard', gate: 'wield', per: 'slot' },
     // see lib/food.ts
+    bow: { where: { shoots: 'arrows' }, by: 'aim', gate: 'wield' },
+    // for a bow: `arrowsFor`
+    arrow: { where: { category: 'arrows' }, by: 'rangeStrength', gate: 'wield' },
     food: { where: { heals: { min: 1 } }, by: 'fills', gate: 'use' },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
@@ -127,6 +143,13 @@ export type ItemSpec = string | RegExp | Intent;
 
 export const AXE: Intent = { best: 'axe' };
 export const PICKAXE: Intent = { best: 'pickaxe' };
+export const BOW: Intent = { best: 'bow' };
+/** What the bow of the account shoots: that of the best one it owns, or could use when it is not known to own any. */
+export function arrowsFor(stock: Stock): Intent {
+    const name = toTake(BOW, stock) ?? toKeep(BOW, stock) ?? usable(BOW, stock)[0]!;
+    const max = candidates(BOW).find(r => r.item.name === name)!.item.tier;
+    return { best: 'arrow', where: { tier: { max } } };
+}
 /** What helps most in a fight by hand with that npc (its config name), of all that goes in the slot. */
 export const wornAt = (slot: Slot, foe: string): Intent => ({ best: 'gear', where: { slot }, by: { against: foe } });
 /** The same of the armour alone: no masks, quest clothes or Slayer gear. */

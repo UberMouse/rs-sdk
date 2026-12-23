@@ -4,6 +4,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+    arrowsFor,
+    BOW,
     armourAt,
     AXE,
     type Catalogue,
@@ -62,6 +64,35 @@ describe('a fill: so many of what an intent means', () => {
     });
     test('nothing from a bank not seen', () => {
         expect(toFill({ fill: FOOD, count: 5 }, stock({}, undefined))).toEqual([]);
+    });
+});
+
+/** An archer, by Ranged level. */
+const archer = (ranged: number, held: Record<string, number>, bank: Record<string, number> = {}) => ({
+    ...stock(held, bank),
+    level: () => ranged,
+});
+
+const shot = (v: ReturnType<typeof archer>) => toFill({ fill: arrowsFor(v), count: 100 }, v)[0]?.item;
+describe('bows and their arrows', () => {
+    const ALL = { 'Iron arrow': 100, 'Mithril arrow': 100, 'Rune arrow': 100 };
+    test('the bow is the one that hits most in the time: a short one before a longer of the same wood', () => {
+        const bows = { Shortbow: 1, 'Yew shortbow': 1, 'Yew longbow': 1, 'Magic shortbow': 1, 'Ogre bow': 1 };
+        expect(toTake(BOW, archer(50, {}, bows))).toBe('Magic shortbow');
+        expect(toTake(BOW, archer(49, {}, bows))).toBe('Yew shortbow');
+        expect(toTake(BOW, archer(39, {}, bows))).toBe('Shortbow');
+    });
+    test('the arrow depends on the bow meant: the best it is strong enough for', () => {
+        expect(shot(archer(99, { Shortbow: 1 }, ALL))).toBe('Iron arrow');
+        expect(shot(archer(99, { 'Willow shortbow': 1 }, ALL))).toBe('Mithril arrow');
+        // the bank's bow is taken on the same visit
+        expect(shot(archer(99, { Shortbow: 1 }, { ...ALL, 'Magic shortbow': 1 }))).toBe('Rune arrow');
+        // and at a level that cannot draw it yet it changes nothing
+        expect(shot(archer(49, { Shortbow: 1 }, { ...ALL, 'Magic shortbow': 1 }))).toBe('Iron arrow');
+    });
+    test('the Ogre bow, a crossbow and their shots are no bow and arrows', () => {
+        for (const n of ['Ogre bow', 'Crossbow']) expect(tiers(BOW)).not.toContain(n);
+        for (const n of ['Ogre arrow', 'Bolts']) expect(tiers({ best: 'arrow' })).not.toContain(n);
     });
 });
 
