@@ -102,7 +102,10 @@ What the run remembers and the server does not is in `conductor/runs/<name>/`: `
 
 ## What differs from our own server
 
-- **Shelves are emptied.** Betty in Port Sarim held 0-1 of 1,000 Earth runes. Under half stock a shop like hers asks six times
-  the price (24 coins, not 4). Coins budgeted at the full shelf's price buy nothing.
-- The round trip is about 235 ms from here (the client socket's `rtt`), against the 215 ms the relay was set to.
+- **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
+  Death rune; the Ardougne Baker had nothing at all. Under half stock a shop like Betty's asks six times the price (24 coins a
+  rune, not 4), and the coins that go there are missing in a later leg: the Khali brew of Fight Arena could not be paid.
+- The Baker's east stall, which can be stolen from, stood full all the time.
+- The round trip is about 235 ms from here (the client socket's `rtt`), against the 215 ms the relay was set to. About 3 ticks in
+  100 arrive more than 110 ms late, none of 1,700 more than 330 ms.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
