@@ -146,6 +146,12 @@ export const othersFight = (state: BotWorldState, n: NearbyNpc): boolean =>
     facesListedPlayer(state, n) ||
     state.nearbyPlayers.some(pl => pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index);
 
+/**
+ * A bow (named by `ammo`, whatever skill it trains) and Magic need no reach: they never walk to a cut-off NPC, so a
+ * safespot is held.
+ */
+export const needsReach = ({ skill, ammo }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic' && !ammo;
+
 /** The bot may fight it where it stands: a route, a level in the limit and an Attack option. */
 export const fightable = (state: BotWorldState, p: CombatParams, n: NearbyNpc): boolean =>
     n.reachable !== false && n.combatLevel <= levelLimit(state, p) && n.options.some(o => ATTACK_OPTION.test(o));

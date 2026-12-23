@@ -281,6 +281,8 @@ export default defineTask({
         'out-of-prayer':
             'The unprotected hits are not survivable and either the prayer points are spent with no prayer potion held, or a protection prayer click does not take twice (failed).',
         'fight-too-long': 'One fight ran past `fightTicks`, or its casts past their limit, without a kill (failed).',
+        'losing-fight':
+            'With `fightBack`, an attacker outside the area holds the bot in single combat and the trips out for it gain no XP (failed); a plan may flee on it.',
         'out-of-ammo': 'The `ammo` is used up, with none left to pick up (failed).',
         'out-of-runes': 'The runes for `spell` are used up (failed).',
         'loot-failing': `${LOOT_FAIL_LIMIT} pickups in a row failed and none has succeeded since the run began or the last give-up (failed).`,
@@ -949,7 +951,6 @@ export default defineTask({
                 }
                 observeGround(ctx, state);
                 settleKill(ctx, state);
-                lookOutside(ctx, state);
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
                 forgetGoneCastTarget(ctx, state);
@@ -1012,7 +1013,8 @@ export default defineTask({
                     return;
                 }
                 settleKill(ctx, state);
-                lookOutside(ctx, state);
+                const fruitless = lookOutside(ctx, state);
+                if (fruitless) return fruitless;
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
                 if (fighting(state) && !attackLost(ctx, state)) return yield* waitForKill(ctx);

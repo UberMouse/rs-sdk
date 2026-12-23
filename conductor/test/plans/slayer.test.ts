@@ -2479,6 +2479,10 @@ const besideTroll = (attacking: boolean, o: Parameters<typeof view>[0]) => {
     return { ...base, state: { ...base.state, tick: 500, player, nearbyNpcs: npcs } } as unknown as PlanView;
 };
 
+/** On a trolls trip with fish and HP enough, with these counts. */
+const trollTrip = (at: [number, number], counts: Record<string, number>, o: object = {}) =>
+    view({ ...TROLL_TRIP, at, hp: [95, 99], ...o, counts: { ...TROLL_TRIP.counts, ...counts } });
+
 describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () => {
     const trolls = spotOfKey('trolls');
     const area = trolls.area;
@@ -2591,6 +2595,23 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(paramsOf(chaeldar, fight)).toMatchObject({ flick: 'Protect from Missiles' });
         const short = view({ ...TROLL_TRIP, at: TROLL_POCKET, fish: 9, prayer, hp: [90, 99] });
         expect(pickPhase(chaeldar, short)?.name).not.toBe('fight-sparse');
+    });
+
+    // tasks/combat/outside.ts ends so after two trips in a row out for a Thrower that gained nothing.
+    test('a fight ended on `losing-fight` with fish and HP left: out to the bank and back, and the second time a reroll', () => {
+        const last = { phase: 'fight-sparse', status: 'failed' as const, code: 'losing-fight' };
+        const lost = { lost: 1, 'lost:trolls': 1 };
+        const fight = phaseOf(chaeldar, 'fight-sparse');
+        expect(fight.counts!(result('losing-fight'), trollTrip(TROLL_POCKET, {}))).toEqual(['lost', 'lost:trolls']);
+        const onFail = fight.onFail as (r: unknown, v: PlanView) => string;
+        expect(onFail(result('losing-fight'), trollTrip(TROLL_POCKET, {}))).toBe('retry');
+        expect(chosen(chaeldar, trollTrip(TROLL_POCKET, lost, { last, fighting: 'Thrower Troll' }))).toBe('flee');
+        expect(chosen(chaeldar, trollTrip(TROLL_POCKET, { ...lost, fled: 1 }))).toBe('restock');
+        expect(chosen(chaeldar, trollTrip(TROLL_BANK, { ...lost, fled: 1, recovered: 1 }, { fish: 24 }))).toBe(
+            'fight-sparse',
+        );
+        const twice = { lost: 2, 'lost:trolls': 2, fled: 2, recovered: 2 };
+        expect(chosen(chaeldar, trollTrip(TROLL_BANK, twice))).toBe('reroll');
     });
 
     test('with the fight over and the combat flag up, the pocket is walked out of, not fought or waited in', () => {

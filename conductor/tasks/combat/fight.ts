@@ -43,7 +43,7 @@ import {
     sameNpc,
 } from './params';
 import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
-import { heldOutside, noteOutside, withoutGivenUp } from './outside';
+import { heldOutside, noteOutside, triedInVain, withoutGivenUp } from './outside';
 import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
@@ -53,6 +53,7 @@ import {
     cutOffTargets,
     finishDue,
     fighting,
+    needsReach,
     npcDead,
     outsideTarget,
     pickTarget,
@@ -277,12 +278,6 @@ function approachNpc(ctx: Ctx, npc: NearbyNpc) {
     return approach(ctx, npc.name, npcTarget(ctx, npc.index), { reserveTicks: AFTER_WALK_TICKS, doorOnly: true });
 }
 
-/**
- * A bow (named by `ammo`, whatever skill it trains) and Magic need no reach: they never walk to a cut-off NPC, so a
- * safespot is held.
- */
-const needsReach = ({ skill, ammo }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic' && !ammo;
-
 /** The nearest cut-off target with a shut door on the way: a nearer penned one does not hide it. */
 function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
     const paths = ctx.pathfinder ?? collisionPaths;
@@ -387,7 +382,7 @@ const attackFails = (ctx: Ctx) => (ctx.params.skill === 'Magic' ? CAST_FAILS : A
  * since the last one starts both again, whatever won it: a refusal uses up the noted attack (judgeAttack), so what
  * auto-retaliate then kills is no noted attack's gain.
  */
-export function attackFailed(ctx: Ctx, others: boolean, message: string): { fail: string } | undefined {
+export function attackFailed(ctx: Ctx, others: boolean, message: string): { fail: string; code?: string } | undefined {
     const m = ctx.memory.refusals;
     const xp = totalXp(ctx.state());
     if (m.missXp !== null && xp > m.missXp) {
@@ -395,7 +390,9 @@ export function attackFailed(ctx: Ctx, others: boolean, message: string): { fail
         gainedOne(ctx);
     }
     m.missXp = xp;
-    return others ? lostOne(ctx, message) : attackFails(ctx).miss(ctx, message);
+    const failed = others ? lostOne(ctx, message) : attackFails(ctx).miss(ctx, message);
+    // Refused for an attacker outside the area that was gone for in vain: the same fight again would end the same.
+    return failed && triedInVain(ctx, ctx.state()) ? { ...failed, code: 'losing-fight' } : failed;
 }
 /** Another player's doing, by the op's own reason. */
 export const othersDoing = (reason?: string): boolean => reason === 'others-fight' || reason === 'target-gone';
@@ -425,7 +422,7 @@ function attackerNow(ctx: Ctx): NearbyNpc | undefined {
 function outsideFoe(ctx: Ctx): NearbyNpc | undefined {
     // No state is read while there is none: a replay counts the reads.
     if (!ctx.memory.outside) return undefined;
-    const held = heldOutside(ctx, ctx.state(), needsReach(ctx.params));
+    const held = heldOutside(ctx, ctx.state());
     return locked(ctx) && held?.index === ctx.memory.refusals.refusedFight?.index ? undefined : held;
 }
 
