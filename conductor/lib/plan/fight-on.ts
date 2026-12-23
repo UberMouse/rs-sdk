@@ -9,7 +9,10 @@ import { needsSlot } from './room';
 import type { PlanRun } from './run';
 import { viewWith } from './view';
 
-/** Tasks that only leave: no reason to break off a fight the bot is winning. */
+/**
+ * Tasks that only leave: no reason to break off a fight the bot is winning. An `interact` with `escape` is not one of
+ * them: it may be a ladder out, but as often the click the plan is there for.
+ */
 const LEAVES: ReadonlySet<string> = new Set(['travel', 'teleport', 'disengage']);
 /** Tasks that start in a fight but leave it as it is: the phase after them would be refused under attack. */
 const PASSES_ON: ReadonlySet<string> = new Set(['prayer', 'drink', 'wait']);
@@ -28,17 +31,24 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
 
 /**
  * Whether the fight that `phase`'s run (chosen on `v`) ended `done` in goes to the plan's next phase at once instead of
- * being waited out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
+ * being waited out; `skip` names the phase that selection leaves out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
  * - the plan is over, no phase applies or the next cannot start in combat;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target;
  * - a predicate throws: the selection after the wait reports it.
  */
-export function fightGoesOn(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): boolean {
+export function fightGoesOn(
+    run: PlanRun,
+    phase: Phase,
+    ended: EndedRun,
+    v: PlanView,
+    s: BotWorldState,
+    skip: string | null,
+): boolean {
     const { def } = run;
     try {
         const after = viewAfter(run, phase, ended, v, s);
         if (def.until?.(after) || Object.values(def.requires ?? {}).some(holds => !holds(after))) return false;
-        const next = def.phases.find(p => (!p.when || p.when(after)) && !p.until?.(after));
+        const next = def.phases.find(p => p.name !== skip && (!p.when || p.when(after)) && !p.until?.(after));
         if (!next || needsSlot(next, after)) return false;
         const { task } = next;
         if (PASSES_ON.has(task.name)) return false;

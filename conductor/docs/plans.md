@@ -367,7 +367,8 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   the next selection will read, its task's `startInCombat` asked with its params), but the wait stays when that phase is a
   `travel`, `teleport` or `disengage` and the bot, above the eat line, fights nothing but its own target, and when it is a
   `prayer`, `drink` or `wait`. So give a phase that must follow a fight at once a task that can start in combat; no
-  parameter asks for it. A phase's `when` is therefore read once more at such an end: keep it free of side effects. A task
+  parameter asks for it. The predicates, `params` and `counts` are therefore read once more at such an end (`counts` without `diagnostics` and
+  `tickMs`): keep them free of side effects. A task
   with `handsOver` leaves the fight whatever comes next; a plan that ends after such a hand-over is covered by run-task's
   epilogue (`lib/epilogue.ts`).
 - **The Wilderness is opted in per phase.** A phase that ends in the Wilderness (`travel` or `interact`

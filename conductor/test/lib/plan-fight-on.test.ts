@@ -122,4 +122,49 @@ describe('a phase that ends done in a fight', () => {
         expect(r.result).toMatchObject({ status: 'error' });
         expect(r.result.reason).toContain('no phase "nowhere"');
     });
+
+    test('a phase the next selection skips is not the one looked at', async () => {
+        const broken = defineTask({
+            name: 'broken',
+            description: 'test',
+            params: z.object({}),
+            startInCombat: () => true,
+            steps: [
+                {
+                    name: 'go',
+                    when: () => true,
+                    *run() {
+                        yield* ticks(1);
+                        return { fail: 'no' };
+                    },
+                },
+            ],
+        });
+        const look = defineTask({
+            name: 'look',
+            description: 'test',
+            params: z.object({}),
+            observes: true,
+            startInCombat: () => true,
+            steps: [
+                {
+                    name: 'go',
+                    when: () => true,
+                    *run() {
+                        yield* ticks(2);
+                        return { done: 'seen' };
+                    },
+                },
+            ],
+        });
+        const r = await play(
+            plan(
+                phase(look, {}, { name: 'look', when: v => v.lastFailed('broken') && v.runs('look') === 0 }),
+                phase(broken, {}, { name: 'broken', onFail: 'continue', maxFails: 9 }),
+                phase(quiet, {}, once('quiet')),
+            ),
+        );
+        expect(r.runs.map(x => x.phase).slice(0, 3)).toEqual(['broken', 'look', 'quiet']);
+        expect(r.runs[1]!.result.reason).toContain(WAITED);
+    });
 });

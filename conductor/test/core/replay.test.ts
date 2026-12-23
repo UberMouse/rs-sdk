@@ -12,7 +12,7 @@ import {
 } from '../../core/drivers/recording';
 import { LOOKAHEAD_TICKS } from '../../core/drivers/replay';
 import { send, ticks } from '../../core/op';
-import { replayRun } from '../../tools/lib/replay';
+import { handedOver, replayRun } from '../../tools/lib/replay';
 import { defineTask } from '../../lib/task';
 import { worldState } from '../world';
 import {
@@ -59,6 +59,14 @@ const CHOP = 'send interactLoc (Chop down Tree)';
 
 /** A phase's `until`, as a plan hands it to the engine. */
 const untilTwoLogs = (s: BotWorldState) => (logsOf(s) >= 2 ? 'until: 2 logs' : null);
+
+test('a recorded run handed its fight over unless its reason tells of a wait or it did not end done', () => {
+    expect(handedOver({ status: 'done', reason: 'until met' })).toBe(true);
+    expect(handedOver({ status: 'done', reason: 'until met; fight settled in 9 ticks' })).toBe(false);
+    expect(handedOver({ status: 'done', reason: 'until met; still in combat after 100 ticks' })).toBe(false);
+    expect(handedOver({ status: 'failed', reason: 'until met; interrupt:death: died' })).toBe(false);
+    expect(handedOver(undefined)).toBe(false);
+});
 
 describe('replay of a recorded run', () => {
     test('unchanged code replays with no divergence, to the same result', async () => {

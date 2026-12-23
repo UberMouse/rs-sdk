@@ -143,7 +143,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         if (stop.error) return false;
                         if (stop.planEnd) return stop.planEnd.status === 'done' && !!wayOutNow(run);
                         const now = stateOrNull(run);
-                        return !!now && fightGoesOn(run, phase, end, v, now);
+                        return !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
                     },
                     now: stop.now,
                     ...(phase.carry && { carry: phase.carry }),

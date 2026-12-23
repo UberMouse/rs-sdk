@@ -142,7 +142,8 @@ export interface Phase {
     params: unknown;
     /**
      * Names to count once a run of this phase has ended (any status), for `PlanView.count`. Given the result and the view
-     * of the selection that chose the phase; a throw ends the plan `error`.
+     * of the selection that chose the phase; a throw ends the plan `error`. Also asked when a run ends in a fight, before
+     * its result has `diagnostics` and `tickMs` (plan/fight-on.ts): no side effects.
      */
     counts?: (r: EndedRun, v: PlanView) => string[];
     /** Whether the phase may start; default always. */

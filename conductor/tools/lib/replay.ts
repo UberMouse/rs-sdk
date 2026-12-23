@@ -19,6 +19,10 @@ export interface ReplayReport {
     replayed: TaskResult;
 }
 
+/** Whether a plan took over the fight a recorded run ended in, if it ended in one: a wait for it shows in the reason. */
+export const handedOver = (end: { status: string; reason: string } | undefined): boolean =>
+    end?.status === 'done' && !/fight settled in|still in combat after/.test(end.reason);
+
 /** Runs `def` (the current code of the recorded task, or a variant) on `recording`. */
 export async function replayRun(
     recording: Recording,
@@ -32,8 +36,6 @@ export async function replayRun(
     // replay makes the same checks in the same order, so the calls line up one for one.
     const stop = recording.records.find(r => r.k === 'stop');
     const end = recording.records.findLast(r => r.k === 'end');
-    // A plan may have taken over the fight the run ended in; a wait for the fight would show in the reason.
-    const handedOver = end?.status === 'done' && !/fight settled in|still in combat after/.test(end.reason);
     let externalChecks = 0;
     let replayed: TaskResult;
     try {
@@ -51,7 +53,7 @@ export async function replayRun(
             ...(run.carry && { carry: run.carry }),
             ...(run.walkSpells && { walkSpells: true }),
             ...(run.runStart && { runStart: { pending: true } }),
-            handsOver: () => handedOver,
+            handsOver: () => handedOver(end),
             ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),
         });
     } finally {
