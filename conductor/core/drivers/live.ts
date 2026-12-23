@@ -11,7 +11,7 @@ import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
 import { noteBuy } from '../../lib/shop-audit';
-import { countSaved, leftInLife } from '../../lib/shop-ledger';
+import { countSaved, heldBack, leftInLife } from '../../lib/shop-ledger';
 import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
 import { errMessage } from '../../lib/util';
 import { poisonPin } from '../../lib/poison';
@@ -194,7 +194,8 @@ export class LiveDriver implements Driver {
         const why = buyRefusal(s.shop, left, a.amount, true);
         if (why) return { success: false, message: why.message };
         const most = mostSaved(s.shop, line, a.amount);
-        if (most > leftInLife() && !(a.amount === 1 && isDear(s.shop, line))) {
+        const dearOne = a.amount === 1 && isDear(s.shop, line);
+        if (dearOne ? heldBack() >= most : most > leftInLife()) {
             const message = `${a.amount} ${line.name} not bought: could save ${most} coins, and an Iron Man's status has ${leftInLife()} left`;
             return { success: false, message };
         }

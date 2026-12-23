@@ -17,7 +17,7 @@ import {
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { BATCH_PACKETS, log, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
-import { inDoubt, leftInLife, mayRisk, stopBuying } from '../lib/shop-ledger';
+import { heldBack, inDoubt, leftInLife, mayRisk, stopBuying } from '../lib/shop-ledger';
 import {
     type BuyRefusal,
     buyRefusal,
@@ -359,7 +359,8 @@ export function buyPackets(
         const line = s.shop.shopItems.find(i => i.id === b.id);
         if (!line || line.count <= 0 || b.refusal) continue;
         if (isDear(s.shop, line)) {
-            if (out.length || boughtIn(s, b) >= b.requested) continue;
+            // one that has not landed may do so yet: never two
+            if (out.length || boughtIn(s, b) >= b.requested || heldBack() >= mostSaved(s.shop, line, 1)) continue;
             return [{ b, action: { type: 'shopBuy', slot: line.slot, amount: 1, reason: `buy ${b.name}` } }];
         }
         const packets: { at: number; units: number }[] = [];
@@ -392,16 +393,19 @@ export function buyPackets(
     return full && buying.some(b => !b.refusal && asked(b) < b.requested) ? out.slice(0, full) : out;
 }
 
-/** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is asked. */
-const DOUBT_WAIT_TICKS = 25;
+/** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is
+ * asked, and twice more should it not answer. */
+const DOUBT_WAIT_TICKS = 130;
 /** Stops the orders of which not one unit may go out any more, and with them the route. */
 function stopAtRisk(s: BotWorldState, buying: readonly Buying[]): void {
     for (const b of buying) {
         const line = s.shop.shopItems.find(i => i.id === b.id);
         if (!line || line.count <= 0 || b.refusal || boughtIn(s, b) >= b.requested) continue;
-        const message = `not one ${b.name} bought at ${s.shop.title}: should others fill the shelf up first it could save ${mostSaved(s.shop, line, 1)} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
+        const most = mostSaved(s.shop, line, 1);
+        const dear = isDear(s.shop, line);
+        const message = `not one ${b.name} bought at ${s.shop.title}: should others fill the shelf up first it could save ${most} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
         b.refusal = { reason: 'status-at-risk', message };
-        stopBuying(message);
+        stopBuying(message, () => (dear ? heldBack() < most : leftInLife() >= most));
     }
 }
 
@@ -453,7 +457,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
     const cursor = messageCursor(s);
     const refused = (st: BotWorldState) => messageSince(st, cursor, BUY_REFUSED) !== null;
     const complete = (st: BotWorldState) => buying.every(b => boughtIn(st, b) >= b.requested);
-    const deadline = s.tick + SHOP_DEADLINE_TICKS;
+    let deadline = s.tick + SHOP_DEADLINE_TICKS;
     /** The shop shut under us: not by a close of our own. */
     let shut = false;
     let closing = false;
@@ -473,9 +477,11 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
         const round = buyPackets(s, buying, limit);
         if (round.length === 0) {
             if (inDoubt() && !settled) {
-                const left = leftInLife();
+                const [left, held, from] = [leftInLife(), heldBack(), s.tick];
                 yield* log(`${left} coins may be saved until what is in doubt is settled: waiting for it`);
-                s = (yield* wait('what purchases saved', () => leftInLife() > left, DOUBT_WAIT_TICKS)).state;
+                const more = () => leftInLife() > left || heldBack() < held;
+                s = (yield* wait('what purchases saved', more, DOUBT_WAIT_TICKS)).state;
+                deadline += Math.max(0, s.tick - from);
                 settled = true;
                 continue;
             }
@@ -483,6 +489,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
             break;
         }
         packets += round.length;
+        settled = false;
         /** What each order holds once this send has landed. */
         const due = buying.map(b => {
             const steps = round.filter(p => p.b === b);

@@ -381,6 +381,7 @@ const lostAfter = (after: number) => {
             waits.push(waitMs);
             return asked > after ? 'the account is no Iron Man any more: ground_pickup' : null;
         },
+        atRisk: () => null as string | null,
     };
     return { ironman, asked: () => asked, waits };
 };
@@ -407,6 +408,19 @@ describe("runRoute and the account's Iron Man status", () => {
     test('lost in the last leg: the route is not complete', async () => {
         const { result } = await play([WOOD], { over: { ironman: lostAfter(1).ironman } });
         expect(result.stop.kind).toBe('ironman-lost');
+    });
+
+    test('a purchase in a leg could cost it: a stop of its own, for good, with --go-on as without', async () => {
+        for (const goOn of [undefined, {}]) {
+            const { ironman } = lostAfter(Infinity);
+            let legs = 0;
+            const { result, ran, putOff } = await play([WOOD, THIEF], {
+                over: { ironman: { ...ironman, atRisk: () => (legs++ ? 'not one Law rune bought' : null) }, goOn },
+            });
+            expect(result).toMatchObject({ status: 'failed', stop: { kind: 'ironman-at-risk', leg: 'thief' } });
+            expect(ran).toEqual(['wood', 'thief']);
+            expect(putOff).toEqual([]);
+        }
     });
 
     test('kept: asked for once at the start and once a leg, and the route completes', async () => {

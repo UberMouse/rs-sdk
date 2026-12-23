@@ -140,8 +140,9 @@ describe('on disk', () => {
             writeFileSync(path, bad);
             warned = [];
             start();
-            serverSum(0);
             expect([mayStillSave(SHOP, NATURE), warned.length]).toEqual([0, 1]);
+            serverSum(0);
+            expect(mayStillSave(SHOP, NATURE)).toBe(0);
             expect(() => countSaved(SHOP, NATURE, 1)).toThrow();
             expect(readFileSync(path, 'utf8')).toBe(bad);
         }
@@ -149,7 +150,6 @@ describe('on disk', () => {
 
     test('nothing is written before something is saved, nor by dropping what is not there', () => {
         start();
-        serverSum(0);
         dropShopLedger(path, 'game', l => warned.push(l));
         expect(existsSync(path)).toBe(false);
     });

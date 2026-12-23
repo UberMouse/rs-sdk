@@ -22,12 +22,13 @@ import { shopLayouts } from '../../lib/shop-stock';
 import { world } from '../world';
 
 const TITLE = 'Magic Guild Store';
-const COST: Record<string, number> = { lawrune: 40, naturerune: 20, airrune: 4, waterrune: 4 };
+const COST: Record<string, number> = { lawrune: 40, naturerune: 20, airrune: 4, waterrune: 4, staff_of_air: 1500 };
 const NAME: Record<string, string> = {
     lawrune: 'Law rune',
     naturerune: 'Nature rune',
     airrune: 'Air rune',
     waterrune: 'Water rune',
+    staff_of_air: 'Staff of air',
 };
 const idOf = (obj: string) => configId('obj', obj)!;
 const GUILD = shopLayouts().find(l => l.name === 'magicguildshop')!;
@@ -53,7 +54,10 @@ class Guild {
     private tick = 1;
     private coins = 1_000_000;
     /** Ticks a packet takes longer than it should. */
-    late = 0;
+    late: () => number = () => 0;
+    /** Packets leave the client and never arrive. */
+    loses = false;
+    ironman = true;
     private readonly over = new Map<string, number>();
     private readonly held = new Map<string, number>();
     private queue: { obj: string; units: number; from: number }[] = [];
@@ -66,8 +70,8 @@ class Guild {
         onStateUpdate: (l: (s: BotWorldState) => void) => (this.listeners.add(l), () => this.listeners.delete(l)),
         onConnectionStateChange: () => () => {},
         sendShopBuy: async (slot: number, units: number): Promise<ActionResult> => {
-            const packet = { obj: objOf.get(GUILD.stock[slot]!.id)!, units, from: this.tick + this.late };
-            this.queue.push(packet);
+            const packet = { obj: objOf.get(GUILD.stock[slot]!.id)!, units, from: this.tick + this.late() };
+            if (!this.loses) this.queue.push(packet);
             this.sent.push(packet);
             return { success: true, message: 'ok' };
         },
@@ -77,7 +81,7 @@ class Guild {
         const read = async (): Promise<IronmanStatus> => {
             this.asks++;
             if (!this.answers) throw new Error('HTTP 502');
-            const none = { ironman: true, reason: 'none', pvpXp: 0, pvpXpLimit: 10_000 };
+            const none = { ironman: this.ironman, reason: 'none', pvpXp: 0, pvpXpLimit: 10_000 };
             return { ...none, shopAdvantageGp: this.saved, shopAdvantageGpLimit: 1_000 };
         };
         auditPurchases(this.sdk, { read, warn: () => {} });
@@ -98,6 +102,13 @@ class Guild {
         const s = w.shop(this.tick >= this.shutsAt ? false : lines, {}, TITLE).build();
         const shopConfig = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
         return { ...s, tickEnd: true, shop: s.shop.isOpen ? { ...s.shop, shopConfig } : s.shop };
+    }
+
+    async pass(ticks: number) {
+        for (let i = 0; i < ticks; i++) {
+            this.step();
+            await new Promise(r => setImmediate(r));
+        }
     }
 
     /** The shelves as the shop has them again. */
@@ -162,6 +173,13 @@ class Guild {
 
 let dir: string;
 const start = () => openShopLedger({ path: join(dir, 'l.json'), server: 'game', warn: () => {} });
+/** Another account: nothing on disk, and the server has said it counted nothing (or, `answered` false, nothing). */
+function clean(answered = true) {
+    resetShopLedger();
+    rmSync(join(dir, 'l.json'), { force: true });
+    start();
+    if (answered) serverSum(0);
+}
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'audit-'));
     resetShopLedger();
@@ -228,7 +246,7 @@ describe('what a purchase really saved', () => {
             start();
             serverSum(0);
             const g = new Guild((_, queued) => (queued.length ? [{ obj: queued[0]!, units: 50 }] : []));
-            g.late = late;
+            g.late = () => late;
             const objs = ['lawrune', 'naturerune', 'airrune', 'waterrune'];
             for (let i = 0; i < 36; i++) {
                 await g.buy([objs[i % 4]!, 200]);
@@ -248,7 +266,7 @@ describe('what a purchase really saved', () => {
                 start();
                 serverSum(0);
                 const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units })));
-                for (const obj of Object.keys(COST)) g.fill(obj, -below);
+                for (const obj of ['lawrune', 'waterrune', 'airrune']) g.fill(obj, -below);
                 g.step();
                 await g.buy(['lawrune', 150], ['waterrune', 200], ['airrune', 130]);
                 if (!below) expect(g.saved).toBeGreaterThan(400);
@@ -330,6 +348,102 @@ describe('what a purchase really saved', () => {
             expect(g.asks).toBeGreaterThan(asks);
             if (answers) expect(savedSoFar()).toBe(g.saved);
             rmSync(join(dir, 'l.json'), { force: true });
+        }
+    });
+
+    test('packets that land after ten ticks, on a flooded shelf: all are counted', async () => {
+        for (const late of [8, 11, 13, 16, 20]) {
+            clean();
+            const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units: 5000 })));
+            let n = 0;
+            g.late = () => (n++ < 20 ? late : 0);
+            g.fill('lawrune', -300);
+            g.step();
+            for (let i = 0; i < 2; i++) {
+                await g.buy(['lawrune', 150]);
+                await g.pass(30);
+                g.rest();
+            }
+            expect(g.saved).toBeGreaterThan(300);
+            expect(g.saved).toBeLessThanOrEqual(1000);
+            expect(savedSoFar()).toBeGreaterThanOrEqual(g.saved);
+        }
+    });
+
+    test('a question that failed is asked again, and what had stopped the buying is over', async () => {
+        const g = new Guild();
+        g.answers = false;
+        g.loses = true;
+        expect(await g.buy(['staff_of_air', 1])).toMatchObject([{ ok: false }]);
+        g.loses = false;
+        await g.pass(12);
+        expect(leftInLife()).toBe(0);
+        // the server answers in the middle of the next order's wait
+        const asks = g.asks;
+        const order = g.buy(['airrune', 50]);
+        g.answers = true;
+        expect(await order).toMatchObject([{ ok: true, amountBought: 50 }]);
+        expect(g.asks).toBeGreaterThan(asks);
+        expect([leftInLife(), buyingStopped()]).toEqual([1000, null]);
+    });
+
+    test('silent for the whole wait the order ends, but not for good: a later answer lets the route go on', async () => {
+        const g = new Guild();
+        g.answers = false;
+        g.loses = true;
+        await g.buy(['staff_of_air', 1]);
+        g.loses = false;
+        expect(await g.buy(['airrune', 50])).toMatchObject([{ ok: false, reason: 'status-at-risk' }]);
+        expect(buyingStopped()).toContain('still an Iron Man');
+        g.answers = true;
+        await g.pass(60);
+        expect(buyingStopped()).toBeNull();
+    });
+
+    test('a dear item is not sent again while one is under way', async () => {
+        for (const late of [0, 5, 9, 12, 16, 20]) {
+            clean();
+            const g = new Guild();
+            g.late = () => late;
+            const r = await g.buy(['staff_of_air', 1], ['airrune', 20]);
+            await g.pass(30);
+            expect(g.sent.filter(q => q.obj === 'staff_of_air').length).toBe(1);
+            expect(r[0]!.ok).toBe(true);
+        }
+    });
+
+    test('no ledger and a server that says nothing: no more than 100 coins at stake, in the next run too', async () => {
+        clean(false);
+        for (let run = 0; run < 2; run++) {
+            const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units: 5000 })));
+            g.answers = false;
+            g.fill('lawrune', -300);
+            g.step();
+            const before = savedSoFar();
+            await g.buy(['lawrune', 150]);
+            expect(before + g.saved).toBeLessThanOrEqual(100);
+            await g.pass(30);
+            start();
+            expect(leftInLife()).toBeLessThanOrEqual(100);
+        }
+    });
+
+    test('an account without the status, by the server or by the command line, buys on whatever was counted', async () => {
+        for (const said of [true, false]) {
+            resetShopLedger();
+            rmSync(join(dir, 'l.json'), { force: true });
+            openShopLedger({ path: join(dir, 'l.json'), server: 'game', noStatus: !said, warn: () => {} });
+            const g = new Guild();
+            g.saved = 1500;
+            g.ironman = !said;
+            g.answers = said;
+            await g.pass(2);
+            expect(await g.buy(['airrune', 200], ['staff_of_air', 1], ['lawrune', 60])).toMatchObject([
+                { ok: true },
+                { ok: true },
+                { ok: true },
+            ]);
+            expect(buyingStopped()).toBeNull();
         }
     });
 

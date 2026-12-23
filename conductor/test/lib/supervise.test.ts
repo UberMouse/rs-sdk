@@ -134,7 +134,7 @@ describe('supervise', () => {
         });
         expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
         // for good: not started again
-        for (const kind of ['ironman-lost', 'xp-rate']) {
+        for (const kind of ['ironman-lost', 'ironman-at-risk', 'xp-rate']) {
             const lost = await run({ runs: [{ ms: 5000, end: end(kind) }] });
             expect(lost.how).toBe('for-good');
             expect(lost.starts).toHaveLength(1);

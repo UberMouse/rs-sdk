@@ -50,6 +50,8 @@ export interface IronmanWatch {
     ask(): void;
     /** Why the route has to stop, or null. Waits for an answer still due, at most `waitMs`. */
     lost(waitMs?: number): Promise<string | null>;
+    /** Why the route has to stop with the status kept, or null: a purchase could have cost it (lib/shop-ledger.ts). */
+    atRisk(): string | null;
 }
 
 export function ironmanWatch(d: {
@@ -94,7 +96,8 @@ export function ironmanWatch(d: {
                 await Promise.race([due, new Promise(r => (timer = setTimeout(r, waitMs)))]);
                 clearTimeout(timer);
             }
-            return lost ?? (none ? null : buyingStopped());
+            return lost;
         },
+        atRisk: () => (none ? null : buyingStopped()),
     };
 }

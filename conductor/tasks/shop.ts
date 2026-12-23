@@ -297,7 +297,8 @@ function* shortBuy(
     failure: string,
     code?: FailCode,
 ): Op<Ending | null> {
-    if (t.minCount !== undefined && got >= t.minCount) {
+    // nothing to go on with: the route has to stop
+    if (code !== 'status-at-risk' && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;

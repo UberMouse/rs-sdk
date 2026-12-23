@@ -46,7 +46,8 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again once
   nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
   changed and a rerun would load it;
-  a route stops (ironman-lost) once the server says the account is no Iron Man any more; --not-ironman does not ask;
+  a route stops (ironman-lost) once the server says the account is no Iron Man any more, and (ironman-at-risk) before a
+  purchase that could cost the status; --not-ironman does neither;
   a route does not start (client-settings) with a game client without LITE_PUBLISH=tick-end or LITE_PAIR_PRAYERS=1; --any-client
   starts it all the same, and a task or plan only warns;
   nor (gateway) on a server elsewhere through a gateway that is not on this machine; --any-gateway starts it all the same;

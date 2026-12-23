@@ -7,10 +7,12 @@
 import type { BotWorldState, ShopItem } from '../../sdk/types';
 import type { IronmanStatus } from './ironman-status';
 import {
+    answerWanted,
     asked,
     countDoubt,
     countLanded,
     giveUpWaiting,
+    hasNoStatus,
     purchasesUnderWay,
     serverSum,
     strayLanded,
@@ -22,6 +24,8 @@ import { countItemId, errMessage } from './util';
 const COINS = 995;
 /** Ticks after the last send in which a purchase may land: later gains of the item have another cause. */
 const LANDS_WITHIN_TICKS = 10;
+/** Ticks after which the server is asked again while something waits for its answer. */
+const ASK_AGAIN_TICKS = 50;
 
 type Shop = BotWorldState['shop'];
 
@@ -145,8 +149,11 @@ export function auditPurchases(
     let last = sdk.getState();
     /** The server's own sum is the better one: at the start, and once something was sold to a shelf meanwhile. */
     let doubtful = true;
-    /** The first state's tick, or the first after a new login: what was sent before lands soon after, or not at all. */
+    /** The first state's tick, or that on which packets were given up: what was sent before lands soon after, or not at all. */
     let start: number | null = null;
+    let askedAt = 0;
+    /** The last question had no answer: the next failure is not said again. */
+    let failed = false;
     /** What the units under way may save at worst, besides what was counted of them. */
     const worst = () =>
         [...sent.values()].reduce((n, b) => {
@@ -156,10 +163,15 @@ export function auditPurchases(
     const ask = () => {
         const before = asked();
         o.read()
-            .then(s => serverSum(s.shopAdvantageGp, before))
+            .then(s => {
+                failed = false;
+                if (!s.ironman) hasNoStatus();
+                serverSum(s.shopAdvantageGp, before);
+            })
             .catch(e => {
                 serverSum(null);
-                o.warn(`coins saved in shops not read: ${errMessage(e)}`);
+                if (!failed) o.warn(`coins saved in shops not read, asked again when it matters: ${errMessage(e)}`);
+                failed = true;
             });
     };
     const settle = (was: BotWorldState, s: BotWorldState) => {
@@ -215,23 +227,25 @@ export function auditPurchases(
         if (sent.size && was) {
             settle(was, s);
             const all = worst();
-            // a new login: what was sent may have landed unseen, or do so yet
-            let again = false;
+            // what was sent and did not land in time may do so yet, or has unseen (a new login)
+            let late = false;
             for (const [id, b] of sent) {
                 if (b.units > 0 && !gone(s, b.at)) continue;
                 sent.delete(id);
-                if (b.units > 0) doubtful = true;
-                again ||= b.units > 0 && s.tick < b.at;
+                if (b.units > 0) doubtful = late = true;
             }
-            if (again) start = s.tick;
+            if (late) start = s.tick;
             const left = worst();
-            giveUpWaiting(all - left, again);
+            giveUpWaiting(all - left, late);
             purchasesUnderWay(left);
         }
         if (strayMayLand() && gone(s, start)) strayLanded();
         // the server's sum has all of them only now
-        if (!doubtful || sent.size || strayMayLand()) return;
+        if (sent.size || strayMayLand()) return;
+        const again = answerWanted() && (s.tick < askedAt || s.tick - askedAt >= ASK_AGAIN_TICKS);
+        if (!doubtful && !again) return;
         doubtful = false;
+        askedAt = s.tick;
         ask();
     });
 }

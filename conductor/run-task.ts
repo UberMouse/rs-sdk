@@ -811,7 +811,12 @@ const run = await runScript(
             warn,
             ticksFromBank,
         });
-        openShopLedger({ path: shopLedgerPath(botName), server: env.server ?? '', warn });
+        openShopLedger({
+            path: shopLedgerPath(botName),
+            server: env.server ?? '',
+            noStatus: args.notIronman,
+            warn,
+        });
         auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
         keptBank = recorder.kept;
         oldBank = recorder.old;

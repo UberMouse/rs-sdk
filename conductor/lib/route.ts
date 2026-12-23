@@ -328,6 +328,8 @@ export type RouteStopKind =
     | 'reload'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
+    // it still has it, but what it has to buy next could cost it (RouteDeps.ironman): for a person to look at
+    | 'ironman-at-risk'
     // the game client runs without a setting the route is timed with (lib/client-settings.ts): nothing ran
     | 'client-settings'
     // a server elsewhere is played through a gateway that is not on this machine (lib/client-settings.ts): nothing ran
@@ -609,7 +611,11 @@ export interface RouteDeps extends TickRate {
 }
 
 /** The ends no leg caused and no new start mends: nothing is played on. */
-export const ENDS_FOR_GOOD: readonly string[] = ['ironman-lost', 'xp-rate'] satisfies RouteStopKind[];
+export const ENDS_FOR_GOOD: readonly string[] = [
+    'ironman-lost',
+    'ironman-at-risk',
+    'xp-rate',
+] satisfies RouteStopKind[];
 
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
 export const SHADOW_SKIP = 'shadow skip';
@@ -1351,10 +1357,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return null;
     }
 
-    /** Plays one leg (playToEnd); an XP rate found wrong in it ends the route, however the leg itself ended. */
+    /** Plays one leg (playToEnd); an XP rate found wrong in it, or a purchase too risky, ends the route however it ended. */
     async function playLeg(leg: Leg): Promise<RouteResult | null> {
         const stop = await playToEnd(leg);
-        const wrong = stop?.stop.kind === 'killed' ? null : xpRate?.wrong();
+        if (stop && (stop.stop.kind === 'killed' || stop.stop.kind === 'ironman-lost')) return stop;
+        const risk = deps.ironman?.atRisk();
+        if (risk) return result('ironman-at-risk', 'failed', leg.name, risk, 'ironman-at-risk');
+        const wrong = xpRate?.wrong();
         return wrong ? result('xp-rate', 'failed', leg.name, wrong, 'xp-rate') : stop;
     }
 
