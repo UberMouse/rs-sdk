@@ -4,7 +4,7 @@
 // (`paceVerdict`); the memory only counts. Two ways to be hopeless:
 //
 //   slow    of the last WINDOW_TICKS the XP paid for LOST_TICKS fewer than were spent, at the planned rate: a spot that pays nothing
-//           shows after LOST_TICKS, one at half its rate after the whole window. And other players fought the spot's targets in at
+//           shows after LOST_TICKS, one at half its rate after the whole window; a phase may name its own two (`slow`). And other players fought the spot's targets in at
 //           least OTHERS_SHARE of it: slow without them is the bot's own fault, not the spot's.
 //   taken   no XP at all for TAKEN_TICKS, with no free target in view and a player for every target in nearly all of them; or for
 //           twice as long in most of them (a respawn stands free for a tick or two before a rival has it).
@@ -25,6 +25,8 @@ export interface PaceSpec {
     skill: string;
     /** One unit of the work (a kill): its XP and the ticks it takes on a spot of one's own. Absent: only `taken` is judged. */
     unit?: { xp: number; ticks: number };
+    /** The `slow` rule's window and the ticks lost in it, for a job shorter than WINDOW_TICKS or a spot cheap to leave. */
+    slow?: { window: number; lost: number };
     /** The NPCs worked on, by exact name (case-insensitive). */
     target: string;
     /** Where the work is; ticks outside it (the way in, a bank trip) do not count. */
@@ -106,7 +108,7 @@ const takenVerdict = (spec: Pick<PaceSpec, 'unit'>, quiet: PaceSeen['quiet']): P
 });
 
 /** The gate: whether what was seen at a spot says to leave it, and why. */
-export function paceVerdict(spec: Pick<PaceSpec, 'unit'>, seen: PaceSeen): PaceVerdict | undefined {
+export function paceVerdict(spec: Pick<PaceSpec, 'unit' | 'slow'>, seen: PaceSeen): PaceVerdict | undefined {
     const planned = plannedRate(spec);
     const { quiet } = seen;
     if (wasTaken(quiet, TAKEN_TICKS) || wasTaken(quiet, DRY_TICKS, DRY_SHARE)) return takenVerdict(spec, quiet);
@@ -117,7 +119,7 @@ export function paceVerdict(spec: Pick<PaceSpec, 'unit'>, seen: PaceSeen): PaceV
     if (planned === undefined || sum.ticks === 0) return undefined;
     const measured = sum.xp / sum.ticks;
     const others = sum.others / sum.ticks;
-    return sum.ticks - sum.xp / planned >= LOST_TICKS && others >= OTHERS_SHARE
+    return sum.ticks - sum.xp / planned >= (spec.slow?.lost ?? LOST_TICKS) && others >= OTHERS_SHARE
         ? { why: 'slow', measured, planned, ticks: sum.ticks, others }
         : undefined;
 }
@@ -202,12 +204,12 @@ export function paceMemory(
         slice.others += sight.fought ? ticks : 0;
         // The oldest slices go while the rest still make a window.
         let sum = seen.slices.reduce((n, x) => n + x.ticks, 0);
-        while (sum - seen.slices[0]!.ticks >= WINDOW_TICKS) sum -= seen.slices.shift()!.ticks;
+        while (sum - seen.slices[0]!.ticks >= (at.slow?.window ?? WINDOW_TICKS)) sum -= seen.slices.shift()!.ticks;
         const verdict = paceVerdict(at, seen);
         const found = verdict !== undefined && record.crowds[at.key] === undefined;
         if (verdict) record.crowds[at.key] = { ...verdict, at: clock() };
         // As many ticks as would have shown a dead spot, and it pays: whoever was there has gone.
-        else if (sum >= LOST_TICKS) delete record.crowds[at.key];
+        else if (sum >= (at.slow?.lost ?? LOST_TICKS)) delete record.crowds[at.key];
         if (full || found) onChange(record);
     };
 

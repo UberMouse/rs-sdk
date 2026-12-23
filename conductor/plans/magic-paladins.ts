@@ -9,6 +9,7 @@
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { DEATH_TROUT, fishHealing, leastFood } from '@conductor/lib/food';
+import type { PaceSpec } from '@conductor/lib/pace';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
@@ -37,6 +38,8 @@ const HALL = { x: 2585, z: 3289, radius: 5, level: 1 };
 const NORTH = { x: 2584, z: 3304, radius: 5, level: 1 };
 /** The hill giants of magic-blast-giants, for when both rooms are taken: the runes held are cast there. */
 const GIANTS = { x: 3107, z: 9834, radius: 12 };
+/** By the stairs, two doors from the hall: the Paladin that followed has let go by here (played six times, 8 to 16 ticks). */
+const STAIRS = { x: 2572, z: 3291, level: 1 };
 const northBank = place('bank:ardougne-north-bank');
 /** Between that bank and the castle. */
 const altar = place('altar:east-ardougne');
@@ -218,13 +221,53 @@ const casting = (v: PlanView) =>
 /** The last cast phase failed with other players about: every target was in their fights. The runes go to the next place. */
 const crowdedOut = (v: PlanView) =>
     v.last?.status === 'failed' && CAST_NAMES.includes(v.last.phase) && v.state.nearbyPlayers.length > 0;
+/** Magic XP a tick in the hall with nobody else there (played three times, 2,126 ticks). */
+const ALONE = { 'Wind Strike': 22, 'Fire Strike': 83, 'Wind Bolt': 101, 'Fire Bolt': 167 } as const;
+/**
+ * All the casts take some 800 ticks and the next room is 50 away. Alone a window of 300 lost 16 ticks at most on bolts and 79 on
+ * the first strikes; among 3 to 5 rivals, at a third of the pace, 120 were gone at once.
+ */
+const SLOW = { window: 300, lost: 120 };
+const paceOf = (room: typeof HALL, spell: Cast['spell']): PaceSpec => ({
+    key: `paladins ${room === HALL ? 'hall' : 'north'}: ${spell}`,
+    skill: 'Magic',
+    unit: { xp: ALONE[spell], ticks: 1 },
+    slow: SLOW,
+    target: 'Paladin',
+    area: room,
+});
+const SPELLS = Object.keys(ALONE) as Cast['spell'][];
+/** Other players hold the room, by its pace at any spell: remembered for two hours, so nothing goes back to it to cast. */
+const crowdIn = (v: PlanView, room: typeof HALL) =>
+    SPELLS.map(s => v.outpaced(paceOf(room, s))).find(c => c !== undefined);
+/** From the castle to the giants (played, 444). */
+const GIANTS_WAY = 450;
+/** What is left to cast goes faster in the next place, the way there counted. Not in the middle of a fight. */
+const tooSlow = (v: PlanView): boolean => {
+    if (attacked(v) || v.lastFailed(...MOVES)) return false;
+    if (atHall(v) && crowdIn(v, HALL)) return crowdIn(v, NORTH) === undefined || giantsPay(v, HALL);
+    return inNorth(v) && giantsPay(v, NORTH);
+};
+const giantsPay = (v: PlanView, room: typeof HALL) => {
+    const crowd = crowdIn(v, room);
+    if (!crowd) return false;
+    const left = GOAL_XP - xp(v);
+    return crowd.measured === 0 || left / crowd.measured > GIANTS_WAY + left / ALONE['Fire Bolt'];
+};
 /** With runes to cast and food, the giants are where it stays. */
 const staysAtGiants = (v: PlanView) => atGiants(v) && cast(v) !== undefined && foodN(v) > LEAVE_FOOD && !drained(v);
 const move = (
     name: (typeof MOVES)[number],
     to: { x: number; z: number; level: number },
     when: (v: PlanView) => boolean,
-) => walk(name, to, v => crowdedOut(v) && when(v), { onFail: 'continue', maxFails: FAILS }, { tolerance: 2 });
+) =>
+    walk(
+        name,
+        to,
+        v => (crowdedOut(v) || (castsOn(v) && tooSlow(v))) && when(v),
+        { onFail: 'continue', maxFails: FAILS },
+        { tolerance: 2 },
+    );
 
 /** The flick spends no points, but `combat` refuses a prayer at none, and at Defence 1 nobody casts here without it. */
 const MIN_POINTS = 5;
@@ -270,13 +313,13 @@ export default definePlan({
         // Out of the fight before a bank, or a pocket the server refuses for 8 ticks after a blow.
         flee(
             'leave-hall',
-            { x: northBank.stand.x, z: northBank.stand.z, level: 0 },
+            STAIRS,
             v =>
                 (atHall(v) || inNorth(v)) &&
                 attacked(v) &&
                 (cast(v) === undefined || foodN(v) <= LEAVE_FOOD || drained(v)),
             { onFail: 'retry', maxFails: FAILS },
-            { tolerance: 3 },
+            { tolerance: 1 },
         ),
         flee(
             'leave-giants',
@@ -337,7 +380,13 @@ export default definePlan({
                 {
                     name: nameOf(c),
                     when: v => castName(v) === nameOf(c) && casting(v),
-                    until: v => castName(v) !== nameOf(c) || foodN(v) <= LEAVE_FOOD || drained(v),
+                    until: v =>
+                        castName(v) !== nameOf(c) ||
+                        foodN(v) <= LEAVE_FOOD ||
+                        drained(v) ||
+                        // to the next room; and nobody casts in a room known to be full
+                        tooSlow(v),
+                    pace: v => (atGiants(v) ? undefined : paceOf(inNorth(v) ? NORTH : HALL, c.spell)),
                     onFail: 'retry',
                     maxFails: FAILS,
                 },
