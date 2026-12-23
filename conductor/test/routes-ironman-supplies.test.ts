@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
-import type { PlanResult } from '../lib/plan';
+import type { PlanResult, PlanView } from '../lib/plan';
 import { restockBook } from '../lib/restock';
 import {
     type FailureLedger,
@@ -70,7 +70,7 @@ let files = 0;
 function route(
     legs: Leg[],
     start: Account,
-    play: (leg: string, a: Account) => Run,
+    play: (leg: string, a: Account, purse: PlanView['purse']) => Run,
     keptCounts?: () => ReadonlyMap<string, number>,
 ) {
     const path = join(dir, `${files++}.json`);
@@ -86,10 +86,10 @@ function route(
     const process = async (): Promise<{ ran: string[]; result: RouteResult }> => {
         const ran: string[] = [];
         at.now += 60_000;
-        const run = ({ leg }: { leg: LegSpec }) => {
+        const run = ({ leg, purse }: { leg: LegSpec; purse: PlanView['purse'] }) => {
             ran.push(leg.name);
             const before = at.account;
-            const { account, ...end } = play(leg.name, before);
+            const { account, ...end } = play(leg.name, before, purse);
             at.account = account;
             const gained = SKILLS.flatMap((s): [string, number][] => {
                 const n = xpOf(account, s) - xpOf(before, s);
@@ -218,6 +218,60 @@ describe('Herblore without Snape grass, after Slayer', () => {
     });
 });
 
+const broke = (list: Account['bank']) => list.filter(s => s.name !== 'Coins');
+const without = (a: Account, ...names: string[]) => names.reduce((x, n) => withRunes(x, n, 0), a);
+const coinsOf = (a: Account) => runesOf(a, 'Coins');
+describe('Herblore after Slayer with no coins, all its preps played', () => {
+    const leg = def.legs[legNo('herblore-99')]!;
+    const LAW_AT_EMPTY = 240;
+    const start = fed(startOf('herblore-99'));
+    const noCoins = { ...start, pack: broke(start.pack), bank: broke(start.bank) };
+    const brewing = withXp(noCoins, { Herblore: 694_017 });
+    /** One process: leg-coins earns what the purse says, the Guild sells for coins alone, the plan refuses by its own `requires`. */
+    const played = async (from: Account) => {
+        let short = 0;
+        const r = route([leg], from, (name, a, purse) => {
+            const laws = runesOf(a, 'Law rune');
+            if (name === 'leg-coins')
+                return { account: withRunes(a, 'Coins', Math.max(coinsOf(a), purse.need + purse.keep)) };
+            if (name === 'teleport-out')
+                return { account: { ...withRunes(a, 'Law rune', laws - 1), at: [2965, 3378, 0] } };
+            if (name === 'herblore-laws') {
+                const got = Math.min(wanted(a, new Map()) - laws, Math.floor(coinsOf(a) / LAW_AT_EMPTY));
+                short = wanted(a, new Map()) - laws - got;
+                const paid = withRunes(a, 'Coins', coinsOf(a) - got * LAW_AT_EMPTY);
+                return { account: withRunes(paid, 'Law rune', laws + got) };
+            }
+            if (name !== 'herblore-99') return { account: a };
+            const unmet = Object.entries(planOf(leg)!.def.requires!).filter(([, ok]) => !ok(viewOf(a)));
+            return unmet.length
+                ? { account: a, status: 'failed', code: 'plan-requires', reason: unmet.map(([k]) => k).join() }
+                : { account: withXp(a, { Herblore: MAX_XP }) };
+        });
+        const { ran, result } = await r.process();
+        return { ran, end: result.stop.kind, short };
+    };
+
+    test('7 Laws and a batch without Vials: the coins for them are earned first', async () => {
+        const at = without(withRunes(brewing, 'Law rune', 7), 'Vial', 'Vial of water');
+        expect(await played(at)).toEqual({ ran: ['leg-coins', 'herblore-99'], end: 'complete', short: 0 });
+    });
+    test('Vials for the batch in the bank: nothing is earned', async () => {
+        const at = withRunes(withRunes(brewing, 'Law rune', 7), 'Vial of water', 200);
+        expect(await played(at)).toEqual({ ran: ['herblore-99'], end: 'complete', short: 0 });
+    });
+    test.each([7, 5])('in Zanaris with %i Laws: the cast out is counted in the coins', async laws => {
+        const vials = withRunes(brewing, 'Vial of water', 200);
+        const at: Account = { ...withRunes(withRunes(vials, 'Water rune', 20), 'Law rune', laws), at: [2452, 4473, 0] };
+        const air = withRunes(at, 'Air rune', 20);
+        expect(await played(air)).toEqual({
+            ran: ['teleport-out', 'leg-coins', 'herblore-laws', 'herblore-99'],
+            end: 'complete',
+            short: 0,
+        });
+    });
+});
+
 describe('the Law runes for the rest of Herblore', () => {
     const start = startOf('herblore-99');
     /** The recorded start at another Herblore XP, with these leaves banked. */
@@ -304,7 +358,6 @@ describe('the Law runes for the rest of Herblore', () => {
     });
 });
 
-const broke = (list: Account['bank']) => list.filter(s => s.name !== 'Coins');
 describe('the Nature runes part 6 was short of', () => {
     const LEGS = named('guild-natures', 'magic-smithing-rest', 'smithing-furnace');
     /** Magic as Runecraft leaves it, and 387 bars missing: what c6fresh2 would have lacked with a bare shelf at part 6. */

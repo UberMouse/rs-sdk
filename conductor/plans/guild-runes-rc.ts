@@ -43,10 +43,10 @@ export const herbloreLaws = (v: PlanView) =>
           Math.max(0, owned(v, 'Dwarf weed') - owned(v, 'Wine of zamorak'));
 /**
  * Low enough to go to the Guild, which then sells the full number. With more the trips go on, as a visit later costs the same
- * walk as one now, and the shelf may be bare: 80 Laws in hand take Herblore from 84 to about 95.
+ * walk as one now, and the shelf may be bare: 80 Laws in hand take Herblore from 84 to about 95. `spent`: Laws about to be cast.
  */
-export const herbloreLawsLow = (v: PlanView) =>
-    owned(v, 'Law rune') < Math.min(A_ROUND, herbloreLaws(v) - HERBLORE_SPARE);
+export const herbloreLawsLow = (v: PlanView, spent = 0) =>
+    owned(v, 'Law rune') - spent < Math.min(A_ROUND, herbloreLaws(v) - HERBLORE_SPARE);
 
 // Bought in this order, the Law runes last: coins that run short leave only Law runes unbought.
 export const RC_VISIT = {
