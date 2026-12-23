@@ -235,6 +235,9 @@ again when either dies, or when the client publishes nothing for 20 s. Each stop
 supervisor. SIGTERM stops it and the route. Playtime runs while a bot stands logged in, so it logs the bot out before any
 wait longer than 8 s, when the route is over and when it is stopped, and logs in again to go on.
 
+For a run of days `tools/run-host.ts start <bot>` keeps the supervisor and a gateway running in a systemd unit of the user's and
+sends a message when the run needs somebody (`docs/real-run.md`).
+
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:
 

@@ -7,7 +7,7 @@ import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { pastTeleportVisit, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
 import { MAGIC_COINS, magicBegun, magicPaid } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -104,14 +104,12 @@ export default defineRoute({
             plan: 'guild-runes-teleport',
             onlySaves: true,
             coins: v => runesCostEmpty(v, TELEPORT_VISIT),
-            // part 3 begun: the runes are being cast, and a second visit would walk back for them
-            // the door needs 66: a magic leg put off leaves the runes unbought, and every later walk is on foot
-            until: v => owned(v, 'Law rune') >= QUEST_LAWS || v.level('Agility') > 1 || v.level('Magic') < 66,
+            // Part 3 begun, the runes are guild-runes-teleport-late's (part 4), which earns no coins for them.
+            until: v => owned(v, 'Law rune') >= QUEST_LAWS || pastTeleportVisit(v) || v.level('Agility') > 1,
             // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
-            // with none the quests' walks are on foot
-            enough: () => true,
+            enough: () => true, // a shelf others emptied for good: the walks are on foot
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

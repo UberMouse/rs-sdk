@@ -560,11 +560,10 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        const stocked = { 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
-        expect(enough(view(w, stocked))).toBe(true);
-        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
+        const stocked = { 'Law rune': 40, 'Fire rune': 100 };
+        expect(enough(view(w, stocked))).toBe(true);
+        expect(enough(view(w, { ...stocked, 'Law rune': 39 }))).toBe(false);
         expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
     });
 });

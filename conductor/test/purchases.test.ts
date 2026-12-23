@@ -55,11 +55,12 @@ const GOES_ON: Record<string, string> = {
     'slayer-supplies/buy-water-rune': 'walks',
     'slayer-supplies/buy-fire-rune': 'walks',
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
+    'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
 };
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
-    'guild-runes-teleport/buy': 'waited for logged out, then the walks are on foot',
+    'guild-laws-herblore/buy': 'no Law runes for the way out of the troll camp',
     'guild-runes-ironman/buy': 'under 40 Law runes or 100 Fire runes after the waits logged out',
     'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',
     'guild-runes-rc/buy': 'under 31 Law runes, or 9 short of the Water and Air runes',
@@ -177,8 +178,8 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
 }
 
 /** Plays it with `left` of each line's stock on the shelf. */
-async function play({ params, counter }: Purchase, left: (stock: number) => number) {
-    const driver = new CounterDriver(params.at ?? { x: 3200, z: 3200 }, counter, left);
+async function play({ params, counter }: Purchase, left: (stock: number) => number, coins?: number) {
+    const driver = new CounterDriver(params.at ?? { x: 3200, z: 3200 }, counter, left, coins);
     const { result } = await simulate(shop, { params: params as unknown as Record<string, unknown>, driver });
     return {
         ok: result.status === 'done' && driver.spent > 0,
@@ -239,6 +240,18 @@ describe('every purchase of the route', async () => {
         for (const p of bought) if (!(await play(p, n => n - 1)).ok) short.push(p.id);
         expect(short.filter(id => !(id in GOES_ON))).toEqual([]);
     }, 60_000);
+
+    test("the teleport runes' visit ends done at a bare shelf, a short one and with a short purse, and so does its leg", async () => {
+        const visit = bought.find(p => p.id === 'guild-runes-teleport/buy')!;
+        expect((await play(visit, () => 0)).failed).toBe(false);
+        expect(await play(visit, () => 3)).toMatchObject({ ok: true, failed: false });
+        expect(await play(visit, n => n, 100)).toMatchObject({ ok: true, failed: false });
+        for (const part of ['2-fishing', '4-unlocks']) {
+            const { def } = await loadRoute(`ironman-${part}`);
+            const legs = def.legs.filter(l => l.plan === 'guild-runes-teleport');
+            expect(legs.map(l => l.enough?.({} as PlanView))).toEqual([true]);
+        }
+    });
 
     test('at a full shelf no tick goes to waiting', async () => {
         for (const p of bought) {

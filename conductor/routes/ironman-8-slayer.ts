@@ -65,6 +65,13 @@ const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ??
 /** What the walks between the block's purchases and its start leave of them. */
 const LEFT = { keep: [forSlayer, forRunecraft] };
 
+/** The Ropes and Shantay passes slayer-supplies lacks, at its own budget for each. */
+const suppliesCoins = (v: PlanView) => {
+    const want = v.level('Slayer') >= 2 ? 1 : ROPES;
+    const short = (item: string) => Math.max(0, want - owned(v, item));
+    return slayerDone(v) ? 0 : 40 * short('Rope') + 10 * short('Shantay pass');
+};
+
 export default defineRoute({
     name: 'ironman-8-slayer',
     spells: true,
@@ -94,6 +101,8 @@ export default defineRoute({
         {
             name: 'slayer-supplies',
             plan: 'slayer-supplies',
+            // the Ropes and passes, which every Kalphite trip uses up; of the runes what the coins reach
+            coins: suppliesCoins,
             spends: 41_000,
             prep: [runeKit],
             // past level 1 the block has begun and Kalphite trips use them up: a resume buys again only once one is out

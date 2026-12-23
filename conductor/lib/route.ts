@@ -1747,7 +1747,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // The process before went past these: until a leg is done they would end where they did, each walk and wait again.
         const behind = (leg: Leg) =>
             deps.from === undefined && leg.skip === undefined && !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
-        open.push(...pending.filter(leg => !behind(leg)));
+        const left = pending.filter(behind);
+        open.push(...pending.filter(leg => !left.includes(leg)));
+        if (left.length)
+            warnings.push(
+                `not played, left behind by an earlier process with no leg done since: ${left.map(l => l.name).join(', ')}`,
+            );
         /** The legs that ran to their end: a put-off one is tried again only when one more has. */
         let done = 0;
         /** The legs that failed with none done since. */
@@ -1856,8 +1861,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 if (legsRun > ranBefore) {
                     done++;
                     inARow = 0;
-                    if (known(leg.until, readView()) === false) goOn.restocks?.leave(leg.name, asItIs(leg));
-                    else goOn.restocks?.reached();
+                    const v = readView();
+                    if (known(leg.until, v) !== false) goOn.restocks?.reached();
+                    // one that has enough brings a supply, which the leg after it may use up
+                    else if (leg.onlySaves || !leg.enough || known(leg.enough, v) !== true)
+                        goOn.restocks?.leave(leg.name, asItIs(leg));
                 }
                 continue;
             }
@@ -1925,6 +1933,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                         say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
                     }
                   : null;
+        // nothing done in a whole run: what an earlier one left behind may be what is missing
+        if (!done) goOn.restocks?.reached();
         const ended = result(
             'put-off',
             'failed',

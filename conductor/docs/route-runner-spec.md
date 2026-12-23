@@ -45,7 +45,6 @@ list (largest first, with the two run names) and the tickMs mix (hours per tickM
 XP/progress distance only if `progress.ts` exposes it cheaply; otherwise omit it.
 
 ### Acceptance criteria
-
 - [ ] `paceReport` is pure, takes parsed journal lines, returns structured numbers; the CLI prints them.
 - [ ] A synthetic journal with runs at 400 ms and 200 ms ticks: work and idle hours are in 400 ms game
       hours, the tickMs mix is listed, an overlapping/negative gap counts as 0 idle.
@@ -66,7 +65,6 @@ counter delta over the elapsed window (first sample to last sample of one bot's 
 `knownTickRate`, `BASE_TICK_MS`, ...) and the "null on failure, never fail a run" behaviour.
 
 ### Acceptance criteria
-
 - [ ] Scripted counters (injected `fetch`/`now`/`sleep`) at 50, 100, 200 and 400 ms measure within 10%
       of the true tick, including with a poll interval equal to the tick (the aliasing case).
 - [ ] Still null when no bot is in game, the counter never advances, or the gateway fails.
@@ -85,7 +83,6 @@ and the `Phase`/`last` surface (`plan.ts` ~line 81 and ~827) so the code reaches
 the journal line without renaming existing fields. Reason strings do not change.
 
 ### Acceptance criteria
-
 - [ ] A plan that ends on each of requires / needs / bankNeeds / kit reports its code in the plan
       result (unit test per end, on scripted worlds).
 - [ ] No reason string changed (existing tests pass untouched).
@@ -100,7 +97,6 @@ tracked by git: add `conductor/routes/.gitkeep`), `conductor/README.md` (one lin
 
 Design: "A. Route runner" (all of it), T4. A pure module, no bot I/O of its own beyond injected
 callbacks. Build:
-
 - `defineRoute({name, legs})` and types: `RouteDef`, `Leg` with `name`, `plan` (promoted plan name) or
   `{task, params}` or `draft` (a path), `until` (a `PlanView` predicate, absolute goal), `requires`
   (record of predicates), `maxTicks`, `prep` (legs run before when pending, each with its own `until`),
@@ -108,16 +104,16 @@ callbacks. Build:
   (**Assumption:** a leg with a `skip` reason is never run, is reported `skipped` with that reason, never
   stops the route and never counts as unmet; this is the herblore placeholder).
 - `effectivePlan(def, leg)`: `{...def, until: v => def.until?.(v) || leg.until(v), requires:
-{...def.requires, ...leg.requires}}` plus the leg's `maxTicks` as a `ticks:` stop.
+  {...def.requires, ...leg.requires}}` plus the leg's `maxTicks` as a `ticks:` stop.
 - `nextLeg(legs, view, from?)`: the first leg whose `until` is unmet (legs before are `skipped: until
-met`), `from` forces the start leg; returns the ordered pending list.
+  met`), `from` forces the start leg; returns the ordered pending list.
 - `runRoute(route, deps)`: the orchestration loop the CLI will call, with every effect injected
   (`readView()`, `runLeg(leg) -> PlanResult`, `runPrep(prep)`, `appendJournal`, `epilogue`, `stops`):
   select, check `requires` (unmet -> stop `requires-unmet`, bot untouched), run prep only when the leg is
   pending and the prep `until` is unmet, run the leg, re-read the view, until met -> next, plan `done`
   but until unmet -> `leg-incomplete`, any non-done leg status -> stop with the matching kind, never skip
   a failed leg. Stop kinds: `complete | failed | stuck | requires-unmet | leg-incomplete | cap | killed
-| prep-failed` (Task 8b adds `repeat-failure`). It returns a `RouteResult` shaped as the design's RESULT block (legs array with leg,
+  | prep-failed` (Task 8b adds `repeat-failure`). It returns a `RouteResult` shaped as the design's RESULT block (legs array with leg,
   plan, status, ticks, ticksIdle 0, runId, logFile, reason, xpGained, timeShare, floorCheck?; ticks,
   idleTicksBetweenLegs, watchdog).
 - `routeWarnings(route)`: lint incl. `until` that reads only `inv`/`held` (warn), a `buy` phase in a leg's
@@ -126,7 +122,6 @@ met`), `from` forces the start leg; returns the ordered pending list.
   (`PlanView.bank()`), so the CLI opens the bank once first and hands the record to legs.
 
 ### Acceptance criteria
-
 - [ ] Pure unit tests on scripted worlds: resume picks the first unmet leg and reports earlier ones
       `skipped: until met`; `--from` override; `requires-unmet` leaves the world untouched (no leg, no
       prep, no epilogue); a failed leg stops the route with kind `failed` and never runs the next;
@@ -166,7 +161,6 @@ selection and prints per leg whether `requires`/`needs`/`kit` hold on the curren
 is reported `bank unknown`).
 
 ### Acceptance criteria
-
 - [ ] `--plan` and `--task` paths unchanged (existing run-task/run-cli tests pass; a test pins the
       extraction: same events from the same scripted run).
 - [ ] Arg parsing tests: `--route` refuses `--params`, `--plan`, a task name; `--from` and `--check`
@@ -195,7 +189,6 @@ plan log) and its `--watch` mode finds the active leg's log. `timeShare` and `fl
 per leg in the route RESULT (verify Task 5 passes them through; fix here if it does not).
 
 ### Acceptance criteria
-
 - [ ] A route run's digests carry the leg name (unit test); a plain plan run's digests are unchanged.
 - [ ] `stats.ts` on a journal with `route:` and leg lines counts the route once and lists legs with
       `--phases` (unit test on a synthetic journal/log fixture).
@@ -218,7 +211,6 @@ and worn items and bank counts of items later plans name in `kit`/`needs`/`bankN
 `requires`).
 
 ### Acceptance criteria
-
 - [ ] Status file is updated atomically at each leg start and end (test: a reader never sees a partial
       file; the file after a scripted 3-leg run has the right leg index/status/ticks).
 - [ ] A fingerprint contains no item or level no later leg names (unit test), and `diffFingerprints`
@@ -245,7 +237,6 @@ scripted view, the leg order/untils match the roadmap rows named in the route (a
 route lints clean (`routeWarnings`), and the `skip` leg is skipped.
 
 ### Acceptance criteria
-
 - [ ] `bun conductor/run-task.ts conductor4 --route conductor4-finish --check` (read-only; the
       implementer runs it once on the live account, which is read-only observe mode) prints per-leg
       status. Paste output; unmet `requires`/`needs` are reported, not fixed. Never run the route itself
@@ -274,7 +265,7 @@ that fails the same way every time failed 6 times in a row. The cap persists acr
   each identical failure still ends, `progressedRuns` counts the identical failures that gained XP and progress never
   resets it (only `done`, another signature or fingerprint, or `--retry`). Count 2 (`REPEAT_FAILURES`), or
   `progressedRuns` 5 (`PROGRESS_CEILING`), stops the route `repeat-failure` (the run's status: `failed`, `stuck` or `error`), resume `do not rerun the same command unchanged
-... or rerun with --retry`.
+  ... or rerun with --retry`.
 - At the start, the leg that would run (or a prep of it that would) with a record at count >= 2 and an unchanged
   fingerprint refuses the route `repeat-failure` before anything acts: no row, no journal line, the status file left
   as the last run's. The check is pure (`repeatFailureBlock`): the CLI runs it before the route's one bank open (an
@@ -296,7 +287,6 @@ mining or fight task at 100 ms and at 50 ms; record engine cycle ms (`cycleStats
 honours the per-instance env. Pick the shadow tick (100 unless 50 holds the 50%-of-tick rule).
 
 ### Acceptance criteria
-
 - [ ] A table in `parallel-bots.md`: tick, engine cycle p50/p95, run-task tick p95, stateAge p95, load,
       logouts, verdict, and the chosen shadow tick.
 - [ ] Instance 5 is stopped afterwards (process ids you started only).
@@ -316,7 +306,6 @@ with injectable `load`/`save`/`runRoute`/`readStatus`/`journal` effects, `shadow
 journal kinds (add to `JOURNAL_KINDS` and the consumers that switch on it).
 
 ### Acceptance criteria
-
 - [ ] With a fake route runner and fake load/save: re-sync only at boundaries, lead cap, divergence
       resync, a finding with the library save name `shadow-<route>-<leg>-<stamp>`, `trusted` false when
       stateAgeP95 >= tick/2 (unit tests).
@@ -335,7 +324,6 @@ task-author with `Starting save`), instance 5 reserved and `NODE_TICKRATE`, no c
 existing Invariant.
 
 ### Acceptance criteria
-
 - [ ] A dry dispatch brief written from the new template reads correctly (included in the report).
 - [ ] Review through the `task-review` docs lens finds nothing meaningful.
 - [ ] Out of scope: code.
