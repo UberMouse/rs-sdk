@@ -1,0 +1,33 @@
+// One staff from Zaff, when the account owns none. The Magic leg buys what his shelf holds (magic-blast-giants), and the
+// later legs' kits need them: yew-alch and superheat the fire one, goutweed-potions the air one. Other players empty the
+// shelf; it holds two of each and one comes back in 1,000 ticks.
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { bankAt, F, upTo } from '@conductor/plans/lib/phases';
+import { owned } from '@conductor/plans/lib/ironman';
+import shop from '@conductor/tasks/shop';
+import wait from '@conductor/tasks/wait';
+
+/** One staff at a drained shelf's price and to spare. */
+export const STAFF_COINS = 2_000;
+/** 40 waits of 50 ticks: two restocks. */
+const WAITS = 40;
+
+const short = (v: PlanView) => v.coins < STAFF_COINS && v.runs('coins') === 0;
+
+export const zaffStaff = (name: string, staff: 'Staff of air' | 'Staff of fire') =>
+    definePlan({
+        name,
+        description: `Buys a ${staff} from Zaff if the account owns none, waiting for his shelf`,
+        until: v => owned(v, staff) > 0,
+        progress: v => [owned(v, staff), v.runs('await'), v.coins].join('|'),
+        maxIdlePhases: 6,
+        phases: [
+            bankAt('coins', undefined, { keep: ['Coins'], take: [upTo('Coins', STAFF_COINS)] }, short),
+            phase(
+                shop,
+                { npc: 'Zaff', at: { x: 3203, z: 3433 }, buy: [{ item: staff, count: 1, minCount: 0 }] },
+                { name: 'zaff', when: v => !short(v) && v.runs('zaff') <= v.runs('await'), ...F(WAITS) },
+            ),
+            phase(wait, { ticks: 50 }, { name: 'await', when: v => v.runs('await') < WAITS }),
+        ],
+    });
