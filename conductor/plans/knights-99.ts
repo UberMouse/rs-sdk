@@ -90,10 +90,11 @@ export default definePlan({
                 until: v => v.hp.current >= SAFE_HP,
             },
         ),
+        // A theft shows on the next tick or two. With the stall's Baker looking on nothing happens and no message comes.
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true },
-            { name: 'steal', when: v => filling(v) && (stallFull(v) || starving(v)), onFail: 'retry', maxFails: 20 },
+            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 6 },
+            { name: 'steal', when: v => filling(v) && (stallFull(v) || starving(v)), onFail: 'retry', maxFails: 80 },
         ),
         phase(wait, { ticks: 100, orFail: true }, { name: 'refill', when: filling, until: stallFull }),
         phase(

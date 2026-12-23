@@ -126,11 +126,14 @@ const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z
 test('Zanaris is entered once: the bow and the bar before Lost City, the dagger from where it ends', () => {
     const names = def.legs.map(l => l.name);
     const from = names.indexOf('yew-alch');
-    expect(names.slice(from, from + 9)).toEqual([
+    expect(names.slice(from, from + 12)).toEqual([
         'yew-alch',
         'ranged-bow',
         'knight-coins',
         'silver-bar',
+        'plague-kit',
+        'plague-city',
+        'read-scroll',
         'food-stock',
         'lost-city',
         'buy-dragon-dagger',
@@ -158,13 +161,15 @@ describe('a restart after Lost City drew its fish and the bar its coins', () => 
     const due = (w: World, banked: Record<string, number>) => nextLeg(legs, view(w, banked)).pending[0]?.name;
 
     test('goes on with the quest, whose dungeon has one way out', () => {
-        expect(due(dungeon.quests({ zanaris: 'started' }), bank)).toBe('lost-city');
-        expect(due(dungeon.quests({ zanaris: 'started' }), { Coins: 0, 'Silver bar': 1 })).toBe('lost-city');
-        expect(due(dungeon.quests({ zanaris: 'done' }), bank)).toBe('buy-dragon-dagger');
+        expect(due(dungeon.quests({ elena: 'done', zanaris: 'started' }), bank)).toBe('lost-city');
+        expect(due(dungeon.quests({ elena: 'done', zanaris: 'started' }), { Coins: 0, 'Silver bar': 1 })).toBe(
+            'lost-city',
+        );
+        expect(due(dungeon.quests({ elena: 'done', zanaris: 'done' }), bank)).toBe('buy-dragon-dagger');
     });
     test('before the quest, and for more than it can have taken, the stock legs are due', () => {
         expect(due(dungeon, bank)).toBe('knight-coins');
-        const ashore = dungeon.quests({ zanaris: 'started' }).player({ at: { x: 3092, z: 3243 } });
+        const ashore = dungeon.quests({ elena: 'done', zanaris: 'started' }).player({ at: { x: 3092, z: 3243 } });
         expect(due(ashore, bank)).toBe('lost-city');
         expect(due(ashore, { ...bank, Coins: 30_000 })).toBe('knight-coins');
         expect(due(ashore, { ...bank, Swordfish: 100 })).toBe('food-stock');

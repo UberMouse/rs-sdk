@@ -2,10 +2,13 @@
 // (to Crafting 10), then pick Stronghold flax -> spin bow strings -> bank them at the Stronghold bank, looping.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { owned } from '@conductor/plans/lib/ironman';
+import { PICK_GRASS } from '@conductor/plans/plague-kit';
 import { at, bankAt, buy, F, one, stairs, upTo, walk } from '@conductor/plans/lib/phases';
-import { lvl, nearSpot, px } from '@conductor/plans/lib/view';
+import { begun, lvl, nearSpot, px } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 import pick from '@conductor/tasks/pick';
+import pickup from '@conductor/tasks/pickup';
 import spinning from '@conductor/tasks/spinning';
 
 const far = (v: PlanView) => !nearSpot(v, { x: 2465, z: 3410 }, 60);
@@ -23,6 +26,8 @@ const shear = (name: string) =>
         },
         { name, ...F(15), when: v => v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10 },
     );
+/** Between Port Sarim, where the ferry lands, and the grass on the coast west of it. */
+const fromFerry = (v: PlanView) => nearSpot(v, { x: 2970, z: 3260 }, 110);
 const WHEEL = { x: 2475, z: 3398, level: 1 };
 
 export default definePlan({
@@ -74,6 +79,22 @@ export default definePlan({
                 nearSpot(v, WHEEL, 10) &&
                 ((v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10) ||
                     (v.level('Crafting') >= 10 && !v.full && v.inv('Flax') < 28)),
+        ),
+        // Plague City's one Snape grass, near the ferry's landing. The Hobgoblins there are left by get-shears' teleport, so
+        // the fight is not waited out (51 ticks). Failed, it is left to plague-kit.
+        phase(
+            pickup,
+            { ...PICK_GRASS, leaveAtOnce: true },
+            {
+                name: 'plague-grass',
+                when: v =>
+                    fromFerry(v) &&
+                    v.level('Crafting') < 10 &&
+                    !begun(v, 'elena') &&
+                    owned(v, 'Snape grass') === 0 &&
+                    v.runs('plague-grass') === 0,
+                onFail: 'continue',
+            },
         ),
         bankAt(
             'get-shears',

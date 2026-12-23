@@ -1,6 +1,6 @@
 // What Eadgar's Ruse and Plague City need from Heckel Funch and Ardougne, fetched while the flax has the bot at the
 // Gnome Stronghold: the Drunk parrot (Parroty Pete gives it before the quest), a Vial of water and ten Grain; a Bucket of
-// milk and Chocolate dust (Funch's five: the Herblore leg brews with the rest). The next leg banks them, and those plans
+// milk, Dwellberries and Chocolate dust (Funch's five: the Herblore leg brews with the rest). The next leg banks them, and those plans
 // take them from the bank. What is owned already is not fetched.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
@@ -8,7 +8,7 @@ import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
 import shop from '@conductor/tasks/shop';
-import { PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
+import { DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const FUNCH = { x: 2493, z: 3488, level: 1 };
 const FARM = { x: 2648, z: 3347 };
@@ -27,6 +27,7 @@ const FETCHED = [
     'Grain',
     'Bucket of milk',
     'Chocolate dust',
+    DWELLBERRIES,
 ];
 
 const parrot = (v: PlanView) => owned(v, PARROT) > 0;
@@ -40,9 +41,11 @@ const groceries = (v: PlanView) => {
         Knife: treat && v.inv(CHUNKS) === 0 ? 1 : 0,
         'Bucket of milk': 1,
         'Chocolate dust': 1,
+        // asked for once: Plague City picks its own (371 ticks) when Funch has none
+        [DWELLBERRIES]: v.runs('groceries') === 0 ? 1 : 0,
     };
     return Object.entries(wants)
-        .filter(([item, n]) => (/^(Bucket|Chocolate)/.test(item) ? owned(v, item) : v.inv(item)) < n)
+        .filter(([item, n]) => (/^(Bucket|Chocolate|Dwell)/.test(item) ? owned(v, item) : v.inv(item)) < n)
         .map(([item, count]) => (item === 'Chocolate dust' ? { item, count: 5, minCount: 1 } : { item, count }));
 };
 export const errandsDone = (v: PlanView) =>
@@ -55,7 +58,7 @@ export const errandsDone = (v: PlanView) =>
 export default definePlan({
     name: 'gnome-errands',
     description:
-        "Drunk parrot, Vial of water, Grain, Bucket of milk and Chocolate dust, for Eadgar's Ruse and Plague City",
+        "Drunk parrot, Vial of water, Grain, Bucket of milk, Chocolate dust and Dwellberries, for Eadgar's Ruse and Plague City",
     until: errandsDone,
     progress: v => FETCHED.map(i => v.inv(i)).join('|'),
     phases: [
@@ -70,6 +73,8 @@ export default definePlan({
         phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
+            // what one visit did not get is asked for again
+            onFail: 'retry',
             maxFails: 3,
         }),
         combine(
@@ -110,7 +115,7 @@ export default definePlan({
         phase(
             shop,
             { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Vial of water', count: 1 }] },
-            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, maxFails: 3 },
+            { name: 'vial', when: v => owned(v, 'Vial of water') === 0, onFail: 'retry', maxFails: 3 },
         ),
         // The wheat field is walled (the east side at x 2656 is closed): walk in through the farm's doors first.
         walk(
