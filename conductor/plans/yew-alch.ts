@@ -11,8 +11,7 @@ import { xpOf, yewXp } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
 import fletching, { stringing } from '@conductor/tasks/fletching';
 import spellItems, { alching } from '@conductor/tasks/spell-items';
-import { BEAT_LOG_STOCK } from '@conductor/plans/lib/tick3';
-import { beatLogs } from '@conductor/plans/lib/tick3-logs';
+import { BEAT_LOG_STOCK, beatLogs } from '@conductor/plans/lib/tick3-logs';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const YEW_LONGBOW = 855;
