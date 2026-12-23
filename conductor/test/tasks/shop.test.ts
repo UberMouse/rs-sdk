@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
-import { CLOSE_SHOP_WAIT_TICKS, OPEN_SHOP_WAIT_TICKS } from '../../actions/shop';
+import { CLOSE_SHOP_WAIT_TICKS, forgetSurplusWaits, OPEN_SHOP_WAIT_TICKS } from '../../actions/shop';
 import { walkBudgetTicks } from '../../actions/walk';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
@@ -1182,5 +1182,87 @@ describe('shop: what an Iron Man may not buy', () => {
         const r = await visit([JATIX[0]!, { ...JATIX[1]!, count: 90 }, JATIX[2]!], 'Pestle and mortar');
         expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
         expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
+    });
+});
+
+const took = (r: Simulation) => r.driver.state().tick;
+const bought = (r: Simulation) => r.sends.filter(s => s.startsWith('buy')).length;
+const waits = (r: Simulation) => logged(r).filter(l => l.includes('waiting up to')).length;
+
+describe('shop: a shelf players overfilled', () => {
+    beforeEach(forgetSurplusWaits);
+    /** Eyes of newt: 50 of the shop's own, a unit over them gone every 20 ticks. */
+    const NEWT = 'Eye of newt';
+    /** A shop with `over` too many on its shelf, which drain as in the game unless players `keepSelling`. */
+    const overfilled =
+        (over: number, keepSelling = false): NonNullable<TimelineOptions['react']> =>
+        (action, state) => {
+            if (action.type !== 'interactNpc') return shopReact([])(action, state);
+            return s => {
+                if (s.shop.isOpen) return s;
+                const left = keepSelling ? over : Math.max(0, over - Math.floor(s.tick / 20));
+                return world(s)
+                    .shop([
+                        { name: 'Vial', id: 229, count: 50 },
+                        { name: 'Pestle and mortar', id: 233, count: 3 },
+                        { name: NEWT, id: 221, count: 50 + left },
+                    ])
+                    .build();
+            };
+        };
+    const buyNewt = (over: number, opts: { keepSelling?: boolean; from?: number; hurtAt?: number } = {}) =>
+        simulate(shop, {
+            params: { ...NPC, buy: [{ item: NEWT, count: 1 }] },
+            timeline: carrying
+                .tick(opts.from ?? 0)
+                .series(600, (w, i) =>
+                    w.player({ hp: opts.hurtAt !== undefined && i >= opts.hurtAt && i < opts.hurtAt + 2 ? 3 : 10 }),
+                ),
+            react: overfilled(over, opts.keepSelling),
+        });
+
+    test('waits for a surplus that is soon gone, the shop open, and buys', async () => {
+        const r = await buyNewt(5);
+        expect(r.result.status).toBe('done');
+        expect([waits(r), bought(r)]).toEqual([1, 1]);
+        expect(took(r)).toBeGreaterThan(90);
+        expect(took(r)).toBeLessThan(110);
+        expect(r.sends.filter(s => s === OPEN)).toHaveLength(1);
+    });
+
+    test('a normal shelf costs no tick', async () => {
+        const plain = await buyNewt(0);
+        expect(plain.result.status).toBe('done');
+        expect(waits(plain)).toBe(0);
+        expect(took(plain)).toBeLessThan(6);
+    });
+
+    test('one that takes too long is refused at once: 15 units are 300 ticks, 16 are not waited for', async () => {
+        const r = await buyNewt(16, { keepSelling: true });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        expect(waits(r)).toBe(0);
+        expect(took(r)).toBeLessThan(6);
+        expect(waits(await buyNewt(15))).toBe(1);
+    });
+
+    test('while others sell on it waits once, and a new run at the same shelf not again', async () => {
+        const r = await buyNewt(3, { keepSelling: true });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        expect([waits(r), bought(r)]).toEqual([1, 0]);
+        expect(took(r)).toBeLessThan(75);
+        const again = await buyNewt(3, { keepSelling: true, from: 100 });
+        expect(again.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        expect(waits(again)).toBe(0);
+        expect(took(again) - 100).toBeLessThan(6);
+        expect(waits(await buyNewt(3, { keepSelling: true, from: 1100 }))).toBe(1);
+    });
+
+    test('low HP cuts the wait: the shop is closed for the bite, and the rest of the wait goes on', async () => {
+        const r = await buyNewt(5, { hurtAt: 30 });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.filter(s => s.startsWith('Eat'))).toHaveLength(1);
+        expect(r.sends.indexOf(CLOSE)).toBeLessThan(r.sends.indexOf('Eat Shrimps'));
+        expect([waits(r), bought(r)]).toEqual([2, 1]);
+        expect(took(r)).toBeLessThan(110);
     });
 });

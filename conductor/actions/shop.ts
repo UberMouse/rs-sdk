@@ -16,8 +16,8 @@ import {
 } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
-import { BATCH_PACKETS, send, sendAll, ticks, wait } from '../core/op';
-import { type BuyRefusal, buyRefusal } from '../lib/shop-stock';
+import { BATCH_PACKETS, log, send, sendAll, ticks, wait } from '../core/op';
+import { type BuyRefusal, buyRefusal, surplusTicks } from '../lib/shop-stock';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
@@ -254,6 +254,51 @@ function prepareOrder(s: BotWorldState, { target, amount }: Order): Buying | Ext
     return { id, name, requested: valid.amount, before: countItemId(s, id), refusedSend: null };
 }
 
+/** The longest a purchase waits for a shelf to lose what players sold to it. */
+export const SURPLUS_WAIT_TICKS = 300;
+/** The state may show a unit gone a tick or two after it went. */
+const SURPLUS_SEEN_TICKS = 2;
+/** After a wait begins, none begins again at the same shelf for this long: while others sell on it would never end. */
+const SURPLUS_AGAIN_TICKS = 1000;
+/** The waits begun, by shop and item. Kept across runs: a plan tries a refused purchase again in a new one. */
+const surplusWaits = new Map<string, { began: number; until: number }>();
+/** For tests: no shelf has been waited for. */
+export const forgetSurplusWaits = (): void => surplusWaits.clear();
+
+/**
+ * Waits for the overstocked shelves of `orders` whose surplus is gone within SURPLUS_WAIT_TICKS; no tick passes when
+ * there is none. A purchase cut off in the wait (low HP, an attack) goes on with what is left of it.
+ */
+function* waitOutSurplus(ctx: ActionContext, orders: readonly Order[]): Op<void> {
+    const s = ctx.state();
+    if (!s.shop.isOpen) return;
+    const waiting: { id: number; amount: number }[] = [];
+    let until = s.tick;
+    for (const { target, amount } of orders) {
+        const line = resolveShopItem(target, s.shop.shopItems);
+        const need = line && surplusTicks(s.shop, line, amount);
+        if (!line || need === null || need > SURPLUS_WAIT_TICKS) continue;
+        const key = `${s.shop.title}|${line.id}`;
+        let w = surplusWaits.get(key);
+        // one that began at a later tick was another client's
+        if (!w || s.tick < w.began || s.tick - w.began >= SURPLUS_AGAIN_TICKS) {
+            w = { began: s.tick, until: s.tick + need + SURPLUS_SEEN_TICKS };
+            surplusWaits.set(key, w);
+        }
+        if (s.tick >= w.until) continue;
+        yield* log(`${line.name}: ${line.count} on the shelf, waiting up to ${w.until - s.tick} ticks for it to fall`);
+        waiting.push({ id: line.id, amount });
+        until = Math.max(until, w.until);
+    }
+    if (!waiting.length) return;
+    const fallen = (st: BotWorldState) =>
+        waiting.every(({ id, amount }) => {
+            const line = st.shop.shopItems.find(i => i.id === id);
+            return !line || !buyRefusal(st.shop, line, amount);
+        });
+    yield* wait('the shelf to fall', st => !st.shop.isOpen || fallen(st), until - s.tick);
+}
+
 /** The next round's packets: what is missing of each order in turn, as 10s, 5s and 1s, up to `limit`. */
 function buyPackets(s: BotWorldState, buying: readonly Buying[], limit: number): { b: Buying; action: BotAction }[] {
     const out: { b: Buying; action: BotAction }[] = [];
@@ -297,8 +342,10 @@ function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
  * and confirming each send from the inventory; what is missing when nothing more arrives is sent again,
  * unless the game said why not. Each order names a different item. The results are buy's, in the order of `orders`;
  * an order with nothing to send (not stocked, out of stock, no room) is answered at once and the rest still go.
+ * An overstocked shelf that is soon back to normal is waited for first (waitOutSurplus).
  */
 export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyOptions = {}): Op<BuyResult[]> {
+    yield* waitOutSurplus(ctx, orders);
     let s = ctx.state();
     const lines = orders.map(o => prepareOrder(s, o));
     const buying = lines.filter((l): l is Buying => 'id' in l);

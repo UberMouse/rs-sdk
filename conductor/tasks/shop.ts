@@ -10,6 +10,7 @@ import {
     SHOP_DEADLINE_TICKS,
     sell,
     buyAll,
+    SURPLUS_WAIT_TICKS,
     withShop,
 } from '../actions/shop';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
@@ -65,7 +66,14 @@ const CUT_OFFS = failStreak({
     worstTicks: OPEN_SHOP_WAIT_TICKS + SHOP_DEADLINE_TICKS + CLOSE_SHOP_WAIT_TICKS,
 });
 /** The watchdog outlasts every fail streak, so the task's own reason surfaces and not `stuck`. */
-const SILENT = [WALK_FAILS, OPEN_FAILS, STALE_CLOSE_FAILS, CUT_OFFS];
+const SILENT = [
+    WALK_FAILS,
+    OPEN_FAILS,
+    STALE_CLOSE_FAILS,
+    CUT_OFFS,
+    // the wait for an overfull shelf, then a trade that buys nothing
+    OPEN_SHOP_WAIT_TICKS + SURPLUS_WAIT_TICKS + SHOP_DEADLINE_TICKS + CLOSE_SHOP_WAIT_TICKS,
+];
 /**
  * The trade step starts no further trade once it has run this long, half its tick budget, and runs
  * again for the rest (closing and reopening the shop; the resume state is in memory). One trade can
@@ -549,8 +557,7 @@ export default defineTask({
     outcomes: {
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
-        overstocked:
-            "Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself.",
+        overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,
     },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,
