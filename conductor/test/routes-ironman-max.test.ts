@@ -29,7 +29,7 @@ import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
 import slayerSupplies from '../plans/slayer-supplies';
 import bodyTalisman from '../plans/body-talisman';
-import { MELEE_WEAPONS } from '../plans/lib/view';
+import { isIntent, toTake } from '../lib/intents';
 import { type World, world } from './world';
 
 const SKILLS = [
@@ -57,7 +57,8 @@ const SKILLS = [
 
 const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80, 'Fire rune': 40 };
 const SUPPLIED = { Rope: 20, 'Shantay pass': 20, 'Ball of wool': 1, ...BLOCK_RUNES };
-const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({ druidspirit: 'done' }));
+const atMax = () =>
+    SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({ zanaris: 'done', druidspirit: 'done' }));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
 const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpForLevel(level));
 const view = (w: World, banked: Record<string, number> = {}) =>
@@ -586,11 +587,11 @@ describe('gathering plans', () => {
         expect(picks(bodyTalisman, worn)[0]).toBe('bank');
         const { params } = bodyTalisman.phases[0]!;
         const p = (typeof params === 'function' ? params(view(worn)) : params) as {
-            withdraw: { item: string; fillTo?: { items: string[]; count: number } }[];
+            withdraw: unknown[];
         };
-        const weapons = p.withdraw.filter(w => w.fillTo?.count === 1);
-        expect(weapons.map(w => w.item)).toContain(MELEE_WEAPON.name);
-        expect(weapons.map(w => w.item)).toEqual(MELEE_WEAPONS);
+        const weapon = p.withdraw.find(isIntent)!;
+        const w = view(worn, { [MELEE_WEAPON.name]: 1, 'Mithril scimitar': 1 });
+        expect(toTake(weapon, w)).toBe(MELEE_WEAPON.name);
         expect(picks(bodyTalisman, worn.inv('Dragon longsword', 1, { id: 1305 }))[0]).toBe('guards');
     });
     test('plague-kit fetches first, then shops for what is short', () => {

@@ -3,9 +3,12 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import { sameSideOfDoor } from '@conductor/lib/area';
 import { FOODS } from '@conductor/lib/food';
 import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { bestWeapon, has } from '@conductor/plans/lib/view';
+import { has } from '@conductor/plans/lib/view';
+import { against } from '@conductor/plans/lib/weapon';
 import combat from '@conductor/tasks/combat';
 
+/** He takes 100 ticks to come back. */
+const WEAPON = against('jailer', { rested: true });
 /** Velrak's cell: the door at (2931,9690) shuts behind the bot, and the talk leaves it on the cell side. */
 export const inCell = (v: { x: number; z: number }) => sameSideOfDoor({ x: 2931, z: 9690 }, { x: 2931, z: 9689 }, v);
 
@@ -50,7 +53,7 @@ export default definePlan({
                 skill: 'Strength' as const,
                 allowMaxed: true,
                 // none held: whatever is wielded
-                weapon: bestWeapon(v),
+                weapon: v.held(WEAPON) > 0 ? WEAPON : undefined,
                 special: true,
                 food: [...FOODS],
                 loot: ['Jail key'],

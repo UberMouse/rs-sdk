@@ -13,7 +13,7 @@
 // bellows "already look fixed", a lever pull flips the air and says which way, the furnace "cold" or "needs to be hotter".
 // Needs: Mining/Smithing/Crafting 20, combat ~50, a pickaxe, sharks, swordfish or lobsters (kit, fetched from the bank); checked at the
 // start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
-// knife, a bronze sword, or the wielded scimitar, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
+// knife, a bronze sword, or the wielded weapon, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
 // from the Boxes at (2724,9894).
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
@@ -44,9 +44,10 @@ import {
     task,
     total,
     use,
-    wear,
+    wieldBest,
 } from '@conductor/plans/lib/quest-steps';
 import { idCount } from '@conductor/plans/lib/view';
+import { against, BLADE } from '@conductor/plans/lib/weapon';
 import itemsTask from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 
@@ -102,8 +103,7 @@ const bowls = total(
 );
 const FOOD = '^(Shark|Swordfish|Lobster)$';
 const food = inv(/^(Shark|Swordfish|Lobster)$/);
-// What cuts the book: a knife, a bronze sword, or any scimitar in the pack (the account wields one).
-const SLASH = /^(Knife|Bronze sword|\w+ scimitar)$/;
+const WEAPON = against('elemental_earth');
 const WEAPON_SLOT = 3;
 const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
 const FURNACE = [2724, 9876, 2] as const;
@@ -132,7 +132,7 @@ export default questSteps(ID, {
         { item: 'Needle' },
         { item: 'Thread' },
         { item: 'Coal', count: 4 },
-        { item: SLASH, label: 'a knife, bronze sword or scimitar' },
+        { item: BLADE, label: 'a knife or a slashing weapon' },
     ],
     // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
     kit: [{ item: PICKAXE }, { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 }],
@@ -141,12 +141,8 @@ export default questSteps(ID, {
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
     flags: { workshop: inWorkshop, ore: ore.some, bar: bar.some, bowl: bowls.some },
     steps: [
-        // The scimitar comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
-        wear('rewield', ['^\\w+ scimitar$'], [held(/^\w+ scimitar$/), not(wielding), any('Battered key', inWorkshop)], {
-            max: 3,
-            // only the scimitar `unwield` took off, when there was one
-            optionalItems: ['\\w+ scimitar'],
-        }),
+        // The weapon comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
+        wieldBest('rewield', WEAPON, [not(wielding), any('Battered key', inWorkshop)], { max: 3 }),
         stage(
             not(finished(ID)),
             stage(
@@ -309,7 +305,7 @@ export default questSteps(ID, {
                 stage(
                     '!Battered key',
                     // The blade must be in the pack: a wielded one cannot be used on the book.
-                    mix('cut', SLASH, 'Battered book', 'Battered key', ['Battered book', held(SLASH), begun(ID)], {
+                    mix('cut', BLADE, 'Battered book', 'Battered key', ['Battered book', held(BLADE), begun(ID)], {
                         max: 3,
                     }),
                     // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
@@ -318,7 +314,7 @@ export default questSteps(ID, {
                         v => v.free < 2,
                         food.some,
                         'Battered book',
-                        not(held(SLASH)),
+                        not(held(BLADE)),
                         wielding,
                         begun(ID),
                     ]),
@@ -326,7 +322,7 @@ export default questSteps(ID, {
                         'unwield',
                         itemsTask,
                         { unequip: ['weapon'] },
-                        ['Battered book', not(held(SLASH)), wielding, begun(ID)],
+                        ['Battered book', not(held(BLADE)), wielding, begun(ID)],
                         {
                             skip: 2,
                         },

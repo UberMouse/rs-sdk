@@ -2,7 +2,8 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, packFish, takeFish } from '@conductor/lib/food';
-import { DRAGON_WEAPON, dragonWeapon } from '@conductor/lib/melee-weapon';
+import type { Intent } from '@conductor/lib/intents';
+import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { flee, walk } from '@conductor/plans/lib/phases';
 import { inCombat, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -15,9 +16,12 @@ const TRIP_FISH = 26;
 const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
 const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
-// The best melee kit the account holds (no negative melee bonus on any piece): the Dragon longsword or dagger (lib/melee-weapon.ts), Mithril body and legs, Elemental shield.
-const gear = (v: PlanView) => ({
-    weapon: dragonWeapon(v),
+/** The hand beside the Elemental shield. */
+const ONE_HANDED = { ...STRONG, hands: 1 };
+const BABIES = against('babybluedragon', { where: ONE_HANDED });
+// The best melee kit the account holds (no negative melee bonus on any piece): the weapon, Mithril body and legs, Elemental shield.
+const gear = (weapon: Intent) => ({
+    weapon,
     special: true,
     shield: 'Elemental shield',
     wear: ['Mithril platebody', 'Mithril platelegs'],
@@ -42,7 +46,7 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
         rateSkill: 'Prayer',
         description: 'Prayer from baby blue dragon bones in Taverley Dungeon, food from Falador West',
         kit: [
-            { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger' },
+            { item: BABIES, label: 'a melee weapon of Attack 60' },
             { item: 'Mithril platebody' },
             { item: 'Mithril platelegs' },
             { item: 'Elemental shield' },
@@ -50,23 +54,23 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
         until: v => v.level('Prayer') >= 99,
         requires: {
             ...(flick && { 'Prayer 43+ (Protect from Melee)': (v: PlanView) => v.level('Prayer') >= 43 }),
-            'Attack 60+ (the Dragon weapon)': v => v.level('Attack') >= 60,
+            'Attack 60+ (the weapon)': v => v.level('Attack') >= 60,
             'Dusty key': v => v.inv('Dusty key') > 0 || !below(v),
         },
         phases: [
             phase(
                 combat,
-                v => ({
+                {
                     target: 'Lesser demon',
                     skill: 'Strength' as const,
                     allowMaxed: true,
-                    ...gear(v),
+                    ...gear(against('lesser_demon', { where: ONE_HANDED })),
                     ...prayers,
                     food,
                     eatBelow: 0.5,
                     area: { x: 2926, z: 9800, radius: 12 },
                     maxLevelGap: 40,
-                }),
+                },
                 {
                     name: 'defend',
                     when: v => below(v) && inCombat(v) && nearGate(v),
@@ -78,11 +82,11 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
             ...SKILLS.map(skill =>
                 phase(
                     combat,
-                    v => ({
+                    {
                         target: 'Baby blue dragon',
                         skill,
                         allowMaxed: true,
-                        ...gear(v),
+                        ...gear(BABIES),
                         ...prayers,
                         food,
                         eatBelow: 0.5,
@@ -90,7 +94,7 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
                         area: { x: 2898, z: 9766, radius: 13 },
                         respawnWaitTicks: 150,
                         maxLevelGap: 60,
-                    }),
+                    },
                     {
                         name: `fight-${skill.toLowerCase()}`,
                         until: v => v.level('Prayer') >= 99 || (skill !== 'Defence' && v.level(skill) >= 99),

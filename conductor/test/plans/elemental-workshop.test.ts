@@ -37,6 +37,9 @@ const view = (o: Opts = {}): PlanView => {
             nearbyNpcs: [],
         },
         inv: count,
+        held: (n: string) => count(n) + (n === o.wielding ? 1 : 0),
+        worn: (n: string) => (n === o.wielding ? 1 : 0),
+        level: () => 85,
         runs: (n: string) => o.runs?.[n] ?? 0,
         free: o.free ?? 10,
         hp: { current: 90, max: 90 },
@@ -102,7 +105,7 @@ describe('elemental-workshop: puzzle state from the messages', () => {
 describe('elemental-workshop: start needs', () => {
     test('name the hammer, needle, thread, four coal and a blade for the key', () => {
         const labels = (plan.needs ?? []).map(n => n.label ?? String(n.item));
-        expect(labels).toEqual(['Hammer', 'Needle', 'Thread', 'Coal', 'a knife, bronze sword or scimitar']);
+        expect(labels).toEqual(['Hammer', 'Needle', 'Thread', 'Coal', 'a knife or a slashing weapon']);
         expect(plan.needs?.[3]?.count).toBe(4);
     });
 

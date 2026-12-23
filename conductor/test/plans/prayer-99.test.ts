@@ -1,5 +1,6 @@
 // prayer-99: one plan, flicked or not, training whichever melee skill is short of 99.
 import { describe, expect, test } from 'bun:test';
+import { type Intent, toWield } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import plan, { makePrayer99 } from '../../plans/prayer-99';
 
@@ -36,10 +37,16 @@ describe('prayer-99', () => {
     });
 });
 
+const carried = (n: string) => (['Dragon dagger', 'Rune scimitar'].includes(n) ? 1 : 0);
 describe('prayer-99: the weapon', () => {
     test('fights with the Dragon weapon held, its special on', () => {
         const fight = plan.phases.find(p => p.name === 'fight-strength')!;
-        expect(paramsOf(fight)).toMatchObject({ weapon: 'Dragon dagger', special: true });
+        expect(paramsOf(fight)).toMatchObject({
+            weapon: { best: 'weapon', where: { hands: 1 }, by: { against: 'babybluedragon' } },
+            special: true,
+        });
+        const { weapon } = paramsOf(fight) as { weapon: Intent };
+        expect(toWield(weapon, { level: () => 85, questDone: () => true, held: carried })).toBe('Dragon dagger');
     });
 });
 

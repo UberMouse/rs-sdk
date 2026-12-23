@@ -242,7 +242,7 @@ describe("the temple's kit from a real account without Ashes", async () => {
     const s = STARTS['nature-spirit']!;
     const gear = leg('nature-spirit').prep!.find(p => p.name === 'quest-gear')!;
     const { bank } = s;
-    const on = (h: Held, quests: string[] = []) => view(build(s, h, quests), h);
+    const on = (h: Held, quests = ['zanaris']) => view(build(s, h, quests), h);
     const packed = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, { ...s, bank }, on(s))!;
     const count = (name: string) => packed.pack.find(p => p[0] === name)?.[1] ?? 0;
 

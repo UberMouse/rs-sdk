@@ -14,3 +14,113 @@ pickaxe: least mineDelay first, with what it asks to use it
     Steel pickaxe                    5   mining 6
     Iron pickaxe                     6
     Bronze pickaxe                   7
+
+weapon: most strength first, with what it asks to wield it
+    Dragon halberd                  89   attack 60, strength 30, regicide
+    Dragon battleaxe                85   attack 60, hero
+    Abyssal whip                    82   attack 70
+    Granite maul                    79   attack 50, strength 50
+    Dragon longsword                71   attack 60, zanaris
+    Rune 2h sword                   70   attack 40
+    Rune halberd                    68   attack 40, strength 20
+    Rune battleaxe                  64   attack 40
+    Dragon spear                    60   attack 60
+    Dragon spear(kp)                60   attack 60
+    Dragon spear(p)                 60   attack 60
+    Dragon mace                     55   attack 60, hero
+    Rune longsword                  49   attack 40
+    Rune warhammer                  48   attack 40
+    Adamant 2h sword                44   attack 30
+    Rune scimitar                   44   attack 40
+    Adamant halberd                 42   attack 30, strength 15
+    Rune spear                      42   attack 40
+    Rune spear(kp)                  42   attack 40
+    Rune spear(p)                   42   attack 40
+    Adamant battleaxe               41   attack 30
+    Dragon dagger(p)                40   attack 60, zanaris
+    Dragon dagger                   40   attack 60, zanaris
+    Rune claws                      39   attack 40
+    Rune sword                      39   attack 40
+    Rune mace                       36   attack 40
+    Mithril 2h sword                31   attack 20
+    Adamant longsword               31   attack 30
+    Adamnt warhammer                31   attack 30
+    Mithril battleaxe               29   attack 20
+    Mithril halberd                 29   attack 20, strength 10
+    Adamant spear                   28   attack 30
+    Adamant spear(kp)               28   attack 30
+    Adamant spear(p)                28   attack 30
+    Adamant scimitar                28   attack 30
+    Fremennik blade                 28   attack 30, viking
+    Black 2h sword                  26   attack 10
+    Excalibur                       25   attack 20
+    Adamant claws                   24   attack 30
+    Black battleaxe                 24   attack 10
+    Adamant sword                   24   attack 30
+    Rune dagger                     24   attack 40
+    Rune dagger(p)                  24   attack 40
+    Adamant mace                    23   attack 30
+    Steel 2h sword                  22   attack 5
+    Mithril longsword               22   attack 20
+    Steel battleaxe                 20   attack 5
+    Steel halberd                   20   attack 5, strength 1
+    Mithril scimitar                20   attack 20
+    Mithril warhammer               20   attack 20
+    Black halberd                   20   attack 10, strength 5
+    Black warhammer                 19   attack 10
+    Mithril spear                   18   attack 20
+    Mithril spear(kp)               18   attack 20
+    Mithril spear(p)                18   attack 20
+    Mithril claws                   17   attack 20
+    Mithril sword                   17   attack 20
+    Steel longsword                 16   attack 5
+    Mithril mace                    16   attack 20
+    Steel warhammer                 16   attack 5
+    Black longsword                 16   attack 10
+    Iron 2h sword                   14   attack 1
+    Black claws                     14   attack 10
+    Steel scimitar                  14   attack 5
+    Black scimitar                  14   attack 10
+    Adamant dagger                  14   attack 30
+    Adamant dagger(p)               14   attack 30
+    Iron battleaxe                  13   attack 1
+    Black mace                      13   attack 10
+    Steel claws                     12   attack 5
+    Iron halberd                    12   attack 1, strength 1
+    Steel spear                     12   attack 5
+    Steel spear(kp)                 12   attack 5
+    Steel spear(p)                  12   attack 5
+    Steel sword                     12   attack 5
+    Black sword                     12   attack 10
+    Steel mace                      11   attack 5
+    Bronze 2h sword                 10   attack 1
+    Iron spear                      10   attack 1
+    Iron spear(kp)                  10   attack 1
+    Iron spear(p)                   10   attack 1
+    Iron longsword                  10   attack 1
+    Mithril dagger                  10   attack 20
+    Mithril dagger(p)               10   attack 20
+    Bronze battleaxe                 9   attack 1
+    Iron scimitar                    9   attack 1
+    Iron warhammer                   9   attack 1
+    Bronze warhammer                 8   attack 1
+    Bronze halberd                   8   attack 1, strength 1
+    Bronze longsword                 7   attack 1
+    Iron claws                       7   attack 1
+    Iron mace                        7   attack 1
+    Iron sword                       7   attack 1
+    Steel dagger                     7   attack 5
+    Steel dagger(p)                  7   attack 5
+    Black dagger                     7   attack 10
+    Black dagger(p)                  7   attack 10
+    Bronze spear                     6   attack 1
+    Bronze spear(kp)                 6   attack 1
+    Bronze spear(p)                  6   attack 1
+    Bronze scimitar                  6   attack 1
+    Bronze claws                     5   attack 1
+    Bronze mace                      5   attack 1
+    Bronze sword                     5   attack 1
+    Iron dagger                      4   attack 1
+    Iron dagger(p)                   4   attack 1
+    Bronze dagger                    3   attack 1
+    Bronze dagger(p)                 3   attack 1

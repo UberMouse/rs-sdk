@@ -25,7 +25,7 @@ import {
     slayerRules,
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
-import { DRAGON_WEAPON } from '../../lib/melee-weapon';
+import { SLAYER_WEAPON } from '../../lib/slayer/rules';
 import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
@@ -875,7 +875,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
             pack: ['Rune scimitar', 'Rune kiteshield'],
         });
         expect(paramsOf(vannaka, spear)).toEqual({
-            equip: ['^Rune (scimitar|longsword|sword)$', '^Rune (kiteshield|sq shield)$'],
+            equip: ['^Rune scimitar$', '^Rune (kiteshield|sq shield)$'],
         });
     });
 });
@@ -1152,16 +1152,17 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         expect(leave.until?.(view({ ...hounds, at }))).toBe(false);
     });
 
-    test('the Dragon dagger goes back on like the longsword; a dagger of another metal is no kit', () => {
+    test('the Dragon dagger goes back on like the longsword; one of another metal beats the staff, a tool does not', () => {
         const at = { ...outside, task: 'Goblins', worn: ['Dramen staff'] };
         expect(chosen(chaeldar, view({ ...at, pack: ['Dragon dagger(p)'] }))).toBe('regear');
-        expect(chosen(chaeldar, view({ ...at, pack: ['Rune dagger'] }))).not.toBe('regear');
+        expect(chosen(chaeldar, view({ ...at, pack: ['Rune dagger'] }))).toBe('regear');
+        expect(chosen(chaeldar, view({ ...at, pack: ['Rune pickaxe'] }))).not.toBe('regear');
     });
 
     test('the staff comes off for a fight: the best weapon in the pack goes back on', () => {
         const v = view({ ...outside, task: 'Goblins', worn: ['Dramen staff'], pack: ['Dragon longsword'] });
         expect(chosen(chaeldar, v)).toBe('regear');
-        expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon (longsword|dagger\\(p\\)|dagger)$'] });
+        expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon longsword$'] });
     });
 
     test('a wielded Staff of fire is no refusal: the staff swaps for the Dramen staff, the kit sword goes on after Zanaris', () => {
@@ -1175,14 +1176,14 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         expect(refused.map(([k]) => k)).toEqual([]);
         expect(chaeldar.kit).toEqual([
             { item: 'Dramen staff' },
-            { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger', optional: true },
+            { item: SLAYER_WEAPON, label: 'a melee weapon of Attack 60', optional: true },
         ]);
         // Zanaris due (a task to ask for): the staff goes on first, the sword is not put on over it.
         expect(chosen(chaeldar, view({ ...fire, task: null }))).toBe('wield-dramen');
         // Nothing due in Zanaris: the sword replaces the Staff of fire.
         const v = view(fire);
         expect(chosen(chaeldar, v)).toBe('regear');
-        expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon (longsword|dagger\\(p\\)|dagger)$'] });
+        expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon longsword$'] });
     });
 
     test('a worn Staff of fire with no sword in the pack is no refusal and regears nothing', () => {
@@ -2678,7 +2679,7 @@ describe("monkeys over the zoo's fence", () => {
         // All shot there with more banked: the zoo's restock fetches them, not a voyage.
         expect(spot({ ...banked, at: [2598, 3280], pack: ['Magic shortbow'] })).toBe(ZOO);
         // A weapon `regear` cannot put back is not taken off for the bow.
-        expect(spot({ ...banked, worn: ['Dragon battleaxe'] })).toBe(karamja);
+        expect(spot({ ...banked, worn: ['Dragon halberd'] })).toBe(karamja);
     });
 
     test('below the level the wolves leave alone, nothing near Ardougne is taken', () => {
@@ -2717,7 +2718,7 @@ describe("monkeys over the zoo's fence", () => {
             worn: ['Magic shortbow'],
             pack: ['Dragon longsword', 'Rune kiteshield'],
         });
-        expect(slayerRegear(v)).toEqual(['^Dragon (longsword|dagger\\(p\\)|dagger)$', '^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(v)).toEqual(['^Dragon longsword$', '^Rune (kiteshield|sq shield)$']);
     });
 });
 

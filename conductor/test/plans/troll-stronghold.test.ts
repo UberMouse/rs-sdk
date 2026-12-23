@@ -177,7 +177,7 @@ const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
             }),
         ),
     );
-const fresh = world().quests({}).skill('Prayer', 99);
+const fresh = world().quests({}).skill('Prayer', 99).skill('Attack', 85).skill('Strength', 85);
 
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
@@ -195,7 +195,11 @@ describe('troll-stronghold food floor', () => {
     });
 
     test('a started run with its fish eaten carries on', () => {
-        const resumed = world().quests({ troll: 'started' }).skill('Prayer', 99);
+        const resumed = world()
+            .quests({ troll: 'started' })
+            .skill('Prayer', 99)
+            .skill('Attack', 85)
+            .skill('Strength', 85);
         expect(fed(resumed, { Coins: 100 })).toBe(true);
         expect(fed(resumed, {}, 'supplies')).toBe(true);
     });
@@ -205,7 +209,9 @@ describe('troll-stronghold food floor', () => {
 const SWORD = { name: 'Dragon longsword', id: 1305 };
 const dead = world()
     .player({ at: { x: 3222, z: 3218 } })
-    .quests({ troll: 'started' })
+    .quests({ troll: 'started', zanaris: 'done' })
+    .skill('Attack', 85)
+    .skill('Strength', 85)
     .equipment(SWORD);
 const boots = (w: World) => w.equipment(SWORD, { name: 'Climbing boots', id: 3105 });
 const pick = (w: World, ran: string[]) => {
@@ -250,6 +256,8 @@ const onRidge = (x: number, z: number, points = 99) =>
         .player({ at: { x, z } })
         .quests({ troll: 'started' })
         .skill('Prayer', points)
+        .skill('Attack', 85)
+        .skill('Strength', 85)
         .equipment(SWORD, { name: 'Climbing boots', id: 3105 });
 
 describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
@@ -293,6 +301,8 @@ describe("troll-stronghold in the Generals' hall with a second General on the bo
         .player({ at: { x: 2830, z: 10086, level: 2 } })
         .quests({ troll: 'started' })
         .skill('Prayer', 99)
+        .skill('Attack', 85)
+        .skill('Strength', 85)
         .equipment(SWORD)
         .npc('Troll General', 2831, 10086, { attacking: true, combatLevel: 113 });
     const key = attacked.ground('Prison key', 2832, 10085, 1, { id: 3135 });

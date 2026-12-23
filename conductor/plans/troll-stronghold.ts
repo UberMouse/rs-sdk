@@ -1,7 +1,7 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
-import { ANY_DRAGON_WEAPON, DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
+import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers, isAttacked } from '@conductor/lib/interrupts';
@@ -34,7 +34,7 @@ import {
     started,
     talk,
     task,
-    wear,
+    wieldBest,
     who,
 } from '@conductor/plans/lib/quest-steps';
 import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
@@ -46,6 +46,8 @@ import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
 
 const ID = 'troll';
+/** Dad is the first fight and the hardest. */
+const WEAPON = against('troll_champion', { rested: true, where: STRONG });
 const FOOD = fishHealing(10);
 const FOOD_ITEM = fishPattern(FOOD);
 const MELEE = 'Protect from Melee' as const;
@@ -205,7 +207,7 @@ export default questSteps(ID, {
     // of fish.
     bankNeeds: [
         { item: 'Coins', count: 12 },
-        { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger' },
+        { item: WEAPON, label: 'a melee weapon of Attack 60' },
     ],
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
@@ -215,15 +217,12 @@ export default questSteps(ID, {
             'prep',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS],
-                kit: [{ item: DRAGON_WEAPON_PATTERN, count: 1 }],
+                depositAllExcept: ['Coins', ...FOOD, WEAPON],
+                kit: [{ item: WEAPON, count: 1 }],
             },
-            [ran('prep').none, v => v.held(DRAGON_WEAPON) === 0],
-            { optionalItems: ANY_DRAGON_WEAPON },
+            [ran('prep').none, v => v.held(WEAPON) === 0],
         ),
-        wear('wield-weapon', [DRAGON_WEAPON_PATTERN], v => v.inv(DRAGON_WEAPON) > 0, {
-            optionalItems: ANY_DRAGON_WEAPON,
-        }),
+        wieldBest('wield-weapon', WEAPON),
         task(
             'journal-read',
             journal,
@@ -443,7 +442,7 @@ export default questSteps(ID, {
             'refit',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
                 withdraw: [
                     { item: 'Coins', count: 300, upTo: true },
                     ...FOOD.map(f => ({
@@ -467,7 +466,7 @@ export default questSteps(ID, {
             bankTask,
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
-                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS, 'Climbing boots'],
+                depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Climbing boots'],
                 // any mix of the fish, so withdrawals; `kit` takes one kind for an entry
                 withdraw: FOOD.map(f => ({
                     item: f,

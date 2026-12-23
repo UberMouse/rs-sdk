@@ -8,13 +8,12 @@ import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
 import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
-import { DRAGON_WEAPON } from '../melee-weapon';
 import { poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
-import { AXE, tiers } from '../intents';
+import { AXE, type Intent, tiers, toWield } from '../intents';
 import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
@@ -275,21 +274,30 @@ export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
 
-/** The bot's own armour and weapon, which the Slayer gear takes the place of in the pack, by the slot each piece fills. */
+/**
+ * The bot's own weapon: the best of Attack 60 for fire giants, the most common of Chaeldar's tasks that is fought by hand.
+ * One hand: the shields of its spots go in the other.
+ */
+export const SLAYER_WEAPON: Intent = {
+    best: 'weapon',
+    where: { hands: 1, level: { min: 60 } },
+    by: { against: 'firegiant' },
+};
+/** Any weapon of its own the bot may have come with. */
+const OWN_WEAPON: Intent = { ...SLAYER_WEAPON, where: { hands: 1 } };
+/** The bot's own armour, which the Slayer gear takes the place of in the pack, by the slot each piece fills. */
 const KIT_PIECES = {
     head: ['full helm', 'med helm'],
     shield: ['kiteshield', 'sq shield'],
-    weapon: ['scimitar', 'longsword', 'sword', 'dagger(p)', 'dagger'],
 } as const;
 type KitSlot = keyof typeof KIT_PIECES;
 /** In the order they go back on: the weapon first (a two-handed one held the shield off). */
-const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
+const KIT_SLOTS = ['weapon', 'shield', 'head'] as const;
 /**
- * The metals in the order of their worth with the base level the kit needs (levelrequire/scripts/tier*.rs2: Attack for a weapon, Defence for
- * armour). Dragon is the exception: only the med helm (Defence 60), the longsword and the dagger (Lost City done, a weapon's `quest`) are wielded here; the scimitar and
- * the square shield ask a quest the plan does not check (Monkey Madness, Legends' Quest).
+ * The metals in the order of their worth with the Defence the kit needs (levelrequire/scripts/tier*.rs2). Of Dragon only the
+ * med helm is worn here: the square shield asks a quest the plan does not check (Legends' Quest).
  */
-const KIT_TIERS: { metal: string; level: number; quest?: string }[] = [
+const KIT_TIERS: { metal: string; level: number }[] = [
     { metal: 'Bronze', level: 1 },
     { metal: 'Iron', level: 1 },
     { metal: 'Steel', level: 5 },
@@ -297,18 +305,15 @@ const KIT_TIERS: { metal: string; level: number; quest?: string }[] = [
     { metal: 'Mithril', level: 20 },
     { metal: 'Adamant', level: 30 },
     { metal: 'Rune', level: 40 },
-    { metal: 'Dragon', level: 60, quest: 'zanaris' },
+    { metal: 'Dragon', level: 60 },
 ];
-const kitPieces = (tier: (typeof KIT_TIERS)[number], slot: KitSlot) =>
-    KIT_PIECES[slot].filter(
-        p =>
-            (tier.metal !== 'Dragon' && !p.startsWith('dagger')) ||
-            (tier.metal === 'Dragon' && (slot === 'weapon' ? DRAGON_WEAPON.test(`Dragon ${p}`) : p === 'med helm')),
-    );
-/** The kit names of a slot that the plan wears. */
-const kitNames = (slot: KitSlot) => KIT_TIERS.flatMap(t => kitPieces(t, slot).map(p => `${t.metal} ${p}`));
-/** Every piece of every metal, worn here or not: the restock keeps them all (a Dragon scimitar is the bot's own, though never put on). */
-const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECES[slot].map(p => `${t.metal} ${p}`)));
+const kitPieces = ({ metal }: (typeof KIT_TIERS)[number], slot: KitSlot) =>
+    KIT_PIECES[slot].filter(p => metal !== 'Dragon' || p === 'med helm');
+/** Every weapon to fight with, and every piece of every metal, worn here or not: the restock keeps them all. */
+const ALL_KIT_NAMES = [
+    ...tiers({ best: 'weapon' }),
+    ...KIT_TIERS.flatMap(t => Object.values(KIT_PIECES).flatMap(ps => ps.map(p => `${t.metal} ${p}`))),
+];
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
@@ -589,7 +594,7 @@ const staffWieldable = (v: PlanView) => {
     return (
         occupant === undefined ||
         MAGE_STAFF.test(occupant.name) ||
-        kitNames('weapon').some(n => exactName(n).test(occupant.name)) ||
+        tiers(OWN_WEAPON).includes(occupant.name) ||
         [...SLAYER_GEAR, STAFF_GEAR, BOW_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
     );
 };
@@ -1214,19 +1219,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 return [];
             if (gear.some(g => needed.some(x => x.item === g.item))) return [];
             if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
+            if (slot === 'weapon') {
+                const own = toWield(OWN_WEAPON, v);
+                return own !== undefined && v.inv(own) > 0 ? [exactName(own).source] : [];
+            }
             const tier = KIT_TIERS.toReversed().find(
-                t =>
-                    v.level(slot === 'weapon' ? 'Attack' : 'Defence') >= t.level &&
-                    (slot !== 'weapon' || t.quest === undefined || v.questDone(t.quest)) &&
-                    kitPieces(t, slot).some(p => v.inv(`${t.metal} ${p}`) > 0),
+                t => v.level('Defence') >= t.level && kitPieces(t, slot).some(p => v.inv(`${t.metal} ${p}`) > 0),
             );
-            return tier
-                ? [
-                      `^${tier.metal} (${kitPieces(tier, slot)
-                          .map(p => p.replace(/[()]/g, '\\$&'))
-                          .join('|')})$`,
-                  ]
-                : [];
+            return tier ? [`^${tier.metal} (${kitPieces(tier, slot).join('|')})$`] : [];
         });
     };
 
@@ -1356,7 +1356,7 @@ export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<
     return {
         // The walk into Zanaris needs the Dramen staff worn, which takes the weapon slot: only a weapon the plan puts back may be there.
         ...(spec.master === 'Chaeldar' && {
-            'a metal sword, longsword, scimitar or Dragon dagger wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
+            'a one-handed weapon that asks an Attack level wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
                 r.staffWieldable,
         }),
         [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,

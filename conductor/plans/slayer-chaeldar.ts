@@ -11,7 +11,7 @@
 // Zanaris: the Lumbridge Swamp shed door leads in with the Dramen staff WORN, and the ladder at (3222,9588) leads out beside
 // the shed. The plan wields the staff (`wield-dramen`) before any walk to Zanaris (her task, her shop, the Zanaris bank),
 // keeps it on inside, walks out when nothing is due there (`leave-zanaris`) and puts the bot's own weapon back (`regear`),
-// so no fight is fought with the staff. A weapon the kit names (a metal sword, longsword, scimitar or Dragon dagger) is the one put back.
+// so no fight is fought with the staff. The one put back is the best one-handed melee weapon held.
 //
 // Fought (Chaeldar's list): hellhounds and blue dragons (Taverley, Dusty key; the adults with a Dragonfire shield held or banked and Prayer under 99, else the babies), basilisks, cockatrice, pyrefiends, jellies,
 // turoth, kurask, rockslugs and cave crawlers (Fremennik Slayer Dungeon, with the Slayer gear they need), black demons (Taverley,
@@ -39,7 +39,7 @@
 // specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
 // herblore drops of the monsters that carry them are picked up from the run's own kills.
-import { DRAGON_WEAPON } from '@conductor/lib/melee-weapon';
+import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
 import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
 import { definePlan } from '@conductor/lib/plan';
 import {
@@ -100,8 +100,8 @@ export default definePlan({
             v.level('Slayer') < 2 && !herbloreDone(v) && belowGoutweed(v),
     },
     // The Dramen staff opens the shed door in and the ladder out; the plan wields it only for Zanaris.
-    // The Dragon longsword or dagger (Attack 60, Lost City) is fetched when the bank holds it, and only then does `regear` wield it after Zanaris.
-    kit: [{ item: 'Dramen staff' }, { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger', optional: true }],
+    // The weapon of Attack 60 is fetched when the bank holds it, and only then does `regear` wield it after Zanaris.
+    kit: [{ item: 'Dramen staff' }, { item: SLAYER_WEAPON, label: 'a melee weapon of Attack 60', optional: true }],
     requires: {
         'Lost City done': v => v.questDone('zanaris'),
         ...slayerRequires(spec, MIN_COMBAT),

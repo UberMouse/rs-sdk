@@ -296,7 +296,9 @@ const ID: Record<string, number> = {
 const WIELD = [{ text: 'Wield', opIndex: 2 }];
 const held = (w: World, name: string, count = 1) => w.inv(name, count, { id: ID[name] });
 /** A bot with the levels the route's predicates read. */
-const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing', 1).skill('Cooking', 1);
+const low = () => fighter(1).quests({}).skill('Ranged', 1).skill('Fishing', 1).skill('Cooking', 1);
+/** One that can wield the Dragon weapons. */
+const fighter = (level = 85) => world().skill('Attack', level).skill('Strength', level).quests({ zanaris: 'done' });
 
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
@@ -313,7 +315,14 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('food-stock: 12 withdrawn after it, with the sword got', async () => {
         const short = { Swordfish: 188 };
         expect(await met(PART4, 'food-stock', low(), short)).toBe(false);
-        expect(await met(PART4, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
+        expect(
+            await met(
+                PART4,
+                'food-stock',
+                held(fighter().skill('Ranged', 1).skill('Fishing', 1).skill('Cooking', 1), 'Dragon dagger'),
+                short,
+            ),
+        ).toBe(true);
         expect(await met(PART4, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 
@@ -372,7 +381,7 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
                 isIntent(k) ? tiers(k)[0]! : k,
             );
             if (!kept) return false;
-            let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
+            let w = fighter(99).skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
             // the teleport runes are left out: every kept name at once would not fit a pack
             // and all pickaxes but one
             kept.filter(n => !isTeleportRune(n) && !tiers(PICKAXE).slice(1).includes(n)).forEach(
@@ -384,7 +393,7 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
 });
 
 /** The account as magic-to-66-blast leaves it. */
-const staff = () => world().quests({}).equipment({ name: 'Staff of air', id: 1381 });
+const staff = () => fighter().quests({}).equipment({ name: 'Staff of air', id: 1381 });
 
 describe('a prep is left out once its quest has begun', () => {
     test.each([
@@ -405,14 +414,14 @@ describe('a prep is left out once its quest has begun', () => {
             ['ironman-3-quests-crafting', 'priest-in-peril', 'priestperil'],
             ['ironman-4-unlocks', 'elemental-workshop', 'elemental_workshop'],
         ] as const) {
-            const take = [route, `${leg}/take-scimitar`] as const;
-            const wield = [route, `${leg}/wield-scimitar`] as const;
+            const take = [route, `${leg}/take-weapon`] as const;
+            const wield = [route, `${leg}/wield-weapon`] as const;
             expect(await met(...take, staff(), { 'Mithril scimitar': 1 })).toBe(false);
             expect(await met(...take, staff(), { 'Mithril scimitar': 0 })).toBe(true);
             expect(await met(...take, staff().inv('Mithril scimitar', 1, { id }), {})).toBe(true);
             expect(await met(...take, questStarted(quest), { 'Mithril scimitar': 1 })).toBe(true);
             expect(await met(...wield, staff().inv('Mithril scimitar', 1, { id }))).toBe(false);
-            expect(await met(...wield, world().equipment({ name: 'Mithril scimitar', id }))).toBe(true);
+            expect(await met(...wield, fighter().equipment({ name: 'Mithril scimitar', id }))).toBe(true);
         }
     });
 
@@ -616,9 +625,9 @@ describe('an account that lost its Druid pouch', () => {
 // A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).
 test('Slayer starts with its coins banked, so a death leaves the price of a new gem', async () => {
     const leg = ['ironman-8-slayer', 'slayer-99/bank-pack'] as const;
-    const w = held(world().skill('Slayer', 1), 'Dragon longsword').inv('Coins', 33_720, { id: 995 });
+    const w = held(fighter().skill('Slayer', 1), 'Dragon longsword').inv('Coins', 33_720, { id: 995 });
     expect(await met(...leg, w)).toBe(false);
-    expect(await met(...leg, held(world().skill('Slayer', 1), 'Dragon longsword'))).toBe(true);
+    expect(await met(...leg, held(fighter().skill('Slayer', 1), 'Dragon longsword'))).toBe(true);
     const { def } = await loadRoute('ironman-8-slayer', REPO_ROOT);
     const prep = def.legs.find(l => l.name === 'slayer-99')!.prep!.find(p => p.name === 'bank-pack')!;
     const { result } = await simulate(bank, {
@@ -698,7 +707,7 @@ describe('dk-prep', () => {
     });
 
     test('a banked sword is fetched, and the Jail key leaves nothing to prepare', () => {
-        const fed = held(world(), 'Swordfish', 8);
+        const fed = held(fighter(), 'Swordfish', 8);
         expect(dkPhases(fed)).toEqual(['bank-staff']);
         expect(dkReady(routeView(held(fed, 'Dragon longsword').build(), null))).toBe(true);
         expect(dkReady(routeView(held(world(), 'Jail key').build(), null))).toBe(true);
@@ -706,7 +715,7 @@ describe('dk-prep', () => {
 
     test('with a bank of Shark only, it takes sharks and is ready', async () => {
         const stock = [{ name: 'Shark', count: 20, id: ID.Shark }];
-        const start = held(world().player({ at: { x: 3153, z: 9578 } }), 'Dragon longsword')
+        const start = held(fighter().player({ at: { x: 3153, z: 9578 } }), 'Dragon longsword')
             .loc('Bank booth', 3154, 9578, { options: ['Use-quickly'] })
             .bank(stock);
         const r = await simulate(bank, {
@@ -716,7 +725,7 @@ describe('dk-prep', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.result.inventoryDelta).toEqual({ Shark: 12 });
-        const fedOnShark = held(held(world(), 'Dragon longsword'), 'Shark', 8);
+        const fedOnShark = held(held(fighter(), 'Dragon longsword'), 'Shark', 8);
         expect(dkReady(routeView(fedOnShark.build(), null))).toBe(true);
     });
 });

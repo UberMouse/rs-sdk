@@ -5,7 +5,9 @@ import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
-import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
+import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
+import { wieldPrep } from '@conductor/plans/lib/weapon';
+import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { spareFishHp } from '@conductor/plans/slayer-food';
@@ -35,7 +37,6 @@ import items from '@conductor/tasks/items';
 /** Law runes the block may have cast before its first kills take Slayer past 1. */
 const LAWS_BEFORE_KILLS = 20;
 
-const wielded = (v: PlanView) => v.worn(DRAGON_WEAPON) > 0;
 /**
  * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
  * and a restart there must not walk back to the Guild for the few spent.
@@ -150,10 +151,10 @@ export default defineRoute({
                     // fetches what a buy, a fare or a fee takes.
                     name: 'bank-pack',
                     task: bank,
-                    params: { depositAllExcept: [...DRAGON_WEAPONS] },
+                    params: { depositAllExcept: [SLAYER_WEAPON] },
                     until: v =>
                         (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2 ||
-                        v.state.inventory.every(i => DRAGON_WEAPON.test(i.name)),
+                        v.state.inventory.every(i => i.name === toKeep(SLAYER_WEAPON, v)),
                     maxTicks: 3_000,
                 },
                 {
@@ -161,23 +162,14 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: [],
-                        kit: [
-                            { item: DRAGON_WEAPON_PATTERN },
-                            ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true })),
-                        ],
+                        kit: [{ item: SLAYER_WEAPON }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
                     },
-                    until: v => v.held(DRAGON_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
+                    until: v => v.held(SLAYER_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
                     maxTicks: 3_000,
                 },
-                {
-                    name: 'wield-weapon',
-                    task: items,
-                    params: { equip: [DRAGON_WEAPON_PATTERN] },
-                    // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the
-                    // Nose peg off in front of the monsters they are for.
-                    until: v => slayerBegun(v) || wielded(v) || v.inv(DRAGON_WEAPON) === 0,
-                    maxTicks: 100,
-                },
+                // Not on a restart mid-block: the plan puts the kit back itself, and here it would take a bow or the
+                // Nose peg off in front of the monsters they are for.
+                wieldPrep(SLAYER_WEAPON, slayerBegun),
                 // one each: a piece the account does not own is skipped
                 ...ARMOUR.map(a => ({
                     name: `wear-${a.split(' ')[1]}`,

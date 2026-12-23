@@ -1,8 +1,8 @@
-// Dusty-key prep (the fresh Iron Man route, before dusty-key): take the Dramen staff off, bank it, hold the Dragon
-// dagger (or longsword) and food.
+// Dusty-key prep (the fresh Iron Man route, before dusty-key): take the Dramen staff off, bank it, hold the best
+// weapon of Attack 60 and food.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { fishHealing, packHp, takeFish } from '@conductor/lib/food';
-import { DRAGON_WEAPON, DRAGON_WEAPONS, takeDragonWeapon } from '@conductor/lib/melee-weapon';
+import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { unequipAll, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 
@@ -13,8 +13,9 @@ const DK_FISH = 12;
 /** Sure bites only for the guard's fight: no kebabs (lib/food.ts). */
 const DK_FOOD = fishHealing(1);
 
+const WEAPON = against('jailer', { rested: true, where: STRONG });
 const staffWorn = (v: PlanView) => v.worn('Dramen staff') > 0;
-const hasSword = (v: PlanView) => v.held(DRAGON_WEAPON) > 0;
+const hasSword = (v: PlanView) => v.held(WEAPON) > 0;
 /** Zanaris (wiki/world/areas.ts): other places underground, Taverley Dungeon among them, cannot walk to its bank. */
 const inZanaris = (v: PlanView) => v.x >= 3136 && v.x <= 3263 && v.z >= 9472 && v.z <= 9599;
 
@@ -41,8 +42,8 @@ export default definePlan({
             v => ({
                 // the Zanaris bank in Zanaris; elsewhere the nearest (the staff is off, Zanaris may be out of reach)
                 area: inZanaris(v) ? { x: 3153, z: 9578, radius: 4 } : undefined,
-                depositAllExcept: [...DRAGON_WEAPONS, 'Mithril platebody', 'Mithril platelegs'],
-                withdraw: [...takeDragonWeapon(), ...takeFish(v, DK_FISH, { minHeal: 1 })],
+                depositAllExcept: [WEAPON, 'Mithril platebody', 'Mithril platelegs'],
+                withdraw: [WEAPON, ...takeFish(v, DK_FISH, { minHeal: 1 })],
             }),
             { name: 'bank-staff', when: v => !staffWorn(v) && (packHp(v, DK_FOOD) < DK_MIN_HP || !hasSword(v)) },
         ),

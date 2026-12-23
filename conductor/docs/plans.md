@@ -661,7 +661,11 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 - It goes where a name goes: `v.held`, `v.inv`, `v.bank` (counting only what the account can use), `kit`, `needs` and
   `bankNeeds`, and the params of `bank` (`withdraw`, `depositAllExcept`, `kit`), `items` (`equip`) and `combat` (`weapon`).
 - `resolve(intent, v)` says which item it means now, or why none serves. What is held serves: a plan makes no trip to
-  upgrade, but a bank visit it makes anyway takes the better one.
+  upgrade, but a bank visit it makes anyway takes the better one and banks the pack's others of that family. A weapon is
+  switched only for one 5% better (`margin`).
+- `weapon` is ordered against the monster: `against('jailer', { rested: true })` (`plans/lib/weapon.ts`) puts the fewest
+  ticks to kill first, at the account's own levels. `rested` is for a fight fought once or a slow respawn, where the
+  special is ready each time.
 - Worn gear serves too, so a `when` or `until` asks `v.held(intent)`: `v.inv` sees no worn axe, and the bank, content
   with it, brings no second one.
 

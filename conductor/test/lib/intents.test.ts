@@ -33,6 +33,7 @@ const STEEL_UP: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 
 describe('the families of the game', () => {
     const listed = (Object.entries(FAMILIES) as [FamilyName, Family][]).map(([name, { by, gate }]) => {
+        if (typeof by === 'object' && 'against' in by) throw new Error(`${name}: a family orders by a property`);
         const [prop, sign] = typeof by === 'string' ? [by, 'most'] : [by.low, 'least'];
         const rows = tiers({ best: name }).map(n => {
             const item = gameItems().find(i => i.name === n)!;
@@ -89,6 +90,8 @@ describe('a made-up family', () => {
         stackable: false,
         poisoned: false,
         special: false,
+        melee: false,
+        slashes: false,
         wield: { levels: [], quests: [] },
         ...props,
     });
@@ -180,4 +183,56 @@ describe('an intent in params', () => {
             expect(re.test(name)).toBe(false);
     });
     test('in words', () => expect(inWords(STEEL_UP)).toBe('axe (tier 6 or more)'));
+});
+
+const fighter = (held: string[], bank: string[], level = 85) =>
+    account(held, bank, { attack: level, strength: level }, ['zanaris', 'dragon']);
+
+describe('a weapon against a named monster', () => {
+    const JAILER: Intent = { best: 'weapon', by: { against: 'jailer', rested: true } };
+
+    test('no tool, staff or quest item is a weapon to fight with', () => {
+        const all = tiers({ best: 'weapon' });
+        for (const no of [
+            'Rune axe',
+            'Rune pickaxe',
+            'Dramen staff',
+            'Silver sickle(b)',
+            'Poisoned dagger(p)',
+            'Magic shortbow',
+        ])
+            expect(all).not.toContain(no);
+        for (const yes of ['Dragon dagger', 'Excalibur', 'Bronze sword']) expect(all).toContain(yes);
+    });
+    test('is ordered by the kill: the dagger, its special ready, before the scimitar that has more strength', () => {
+        const order = usable(JAILER, fighter([], []));
+        expect(order.indexOf('Dragon dagger')).toBeLessThan(order.indexOf('Rune scimitar'));
+        const tireless = usable({ best: 'weapon', by: { against: 'jailer' } }, fighter([], []));
+        expect(tireless.indexOf('Rune scimitar')).toBeLessThan(tireless.indexOf('Dragon dagger'));
+    });
+    test('a banked one 5% better is taken, one a little better is not', () => {
+        const { by } = JAILER;
+        expect(toTake({ best: 'weapon', by }, fighter(['Mithril scimitar'], ['Dragon dagger']))).toBe('Dragon dagger');
+        expect(toTake({ best: 'weapon', by }, fighter(['Dragon dagger'], ['Dragon longsword']))).toBeUndefined();
+        expect(toTake({ best: 'weapon', by }, fighter([], ['Dragon dagger', 'Dragon longsword']))).toBe(
+            'Dragon longsword',
+        );
+    });
+    test('the levels it asks are the account’s', () => {
+        expect(toTake(JAILER, fighter(['Bronze sword'], ['Dragon dagger', 'Mithril scimitar'], 40))).toBe(
+            'Mithril scimitar',
+        );
+    });
+    test('one worn serves, whatever the levels and quests say', () => {
+        const worn = { ...account(['Dragon longsword'], []), worn: (n: string) => (n === 'Dragon longsword' ? 1 : 0) };
+        expect(resolve(JAILER, worn)).toEqual({ from: 'held', item: 'Dragon longsword' });
+        expect(resolve(JAILER, account(['Dragon longsword'], [])).from).toBe('none');
+    });
+    test('an npc the game does not have is an error', () =>
+        expect(() => tiers({ best: 'weapon', by: { against: 'nobody' } })).toThrow());
+    test('what slashes webs', () => {
+        const blades = tiers({ best: 'weapon', where: { slashes: true } });
+        expect(blades).toContain('Mithril scimitar');
+        expect(blades).not.toContain('Rune warhammer');
+    });
 });

@@ -63,14 +63,15 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
-import { takeBestWeapon } from '@conductor/plans/lib/phases';
-import { bestWeapon, MELEE_WEAPONS, nearNpc } from '@conductor/plans/lib/view';
+import { against } from '@conductor/plans/lib/weapon';
+import { nearNpc } from '@conductor/plans/lib/view';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
 const SWAMP = ['quest:druidspirit>=1'];
 const MET = [...PP, ...SWAMP];
+const WEAPON = against('ghast_vis');
 const FOOD = ['Swordfish', 'Meat pie', 'Apple pie'];
 
 const dungeon = posZ.gt(9800); // Drezel's mausoleum dungeon
@@ -198,13 +199,12 @@ export default questSteps(ID, {
             ],
             [begun(ID), west, sickleLost],
         ),
-        bank(
-            'arm',
-            undefined,
-            { take: takeBestWeapon },
-            [begun(ID), west, v => bestWeapon(v) === undefined, v => v.runs('arm') === 0],
-            { optionalItems: MELEE_WEAPONS },
-        ),
+        bank('arm', undefined, { take: [WEAPON] }, [
+            begun(ID),
+            west,
+            v => v.held(WEAPON) === 0,
+            v => v.runs('arm') === 0,
+        ]),
         talk('amulet', who('Father Urhney', { x: 3235, z: 3153, tolerance: 2 }), [west, noAmulet], {
             ch: ["I've lost the amulet"],
         }),
@@ -252,7 +252,7 @@ export default questSteps(ID, {
         stage(
             blessed.some,
             // `reveal` starts the fight, which the bot answers with what it wields
-            wieldBest('wield', undefined, { max: 2 }),
+            wieldBest('wield', WEAPON, undefined, { max: 2 }),
             fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
                 p: {
                     level: 30,

@@ -1,13 +1,14 @@
 // Elemental Workshop prep: the tools its start checks for. Hammer at the Rimmington general store, needle and thread at
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
-// The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
+// The key to the workshop is cut with the wielded weapon in the quest plan, so no knife is bought.
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { bankAt, buy, one, orShark, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
+import { BLADE, SLASHES } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
@@ -15,8 +16,6 @@ import { AXE_COAL } from '@conductor/plans/lib/ironman';
 
 /** The quest's 4 and the axe's bar. */
 const COAL_WANTED = 4 + AXE_COAL;
-/** What cuts the key out of the book (plans/elemental-workshop.ts). */
-const BLADE = /^(Knife|Bronze sword|\w+ scimitar)$/i;
 const COAL = { x: 2582, z: 3480, radius: 13 };
 const seersBank = place('bank:seers-village-bank').area(3);
 // The pack the quest starts with keeps room for the book, the weapon taken off for the cut and the key.
@@ -34,8 +33,7 @@ const PACK = [
     'Air rune',
     // a blade not wielded: the quest cuts the key with one and no phase of it fetches one
     'Knife',
-    'Bronze sword',
-    ...['Bronze', 'Iron', 'Steel', 'Black', 'Mithril', 'Adamant', 'Rune'].map(tier => `${tier} scimitar`),
+    ...tiers({ best: 'weapon', where: SLASHES }),
     ...tiers(PICKAXE),
 ];
 const crowded = (v: PlanView) =>
@@ -69,7 +67,7 @@ export default definePlan({
         { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
     phases: [
-        // A death takes the scimitar that cuts the key. The tutorial's sword is as good, where it is still banked.
+        // A death takes the weapon that cuts the key. The tutorial's sword is as good, where it is still banked.
         bankAt(
             'blade',
             undefined,

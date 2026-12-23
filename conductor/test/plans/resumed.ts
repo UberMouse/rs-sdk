@@ -6,6 +6,8 @@ import { world } from '../world';
 
 export interface Resumed {
     quest: string;
+    /** The quests done before it. */
+    done?: string[];
     at: { x: number; z: number; level?: number };
     /** What the pack holds: names, or counts by name. */
     held?: string[] | Record<string, number>;
@@ -31,6 +33,7 @@ export function resumed(
     plan: PlanDef,
     {
         quest,
+        done = [],
         at,
         held = [],
         ids = {},
@@ -49,7 +52,9 @@ export function resumed(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
         world()
             .player({ at, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
-            .quests({ [quest]: 'started' })
+            .quests({ ...Object.fromEntries(done.map(q => [q, 'done' as const])), [quest]: 'started' })
+            .skill('Attack', 85)
+            .skill('Strength', 85)
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );
     const seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
