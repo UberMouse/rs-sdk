@@ -4047,6 +4047,44 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(chosen(chaeldar, view({ ...among, kills: 3 }))).toBe('fight');
     });
 
+    describe('with specters on the bot and the fight there over, it walks out at once, with no finishing fight', () => {
+        const last = { phase: 'fight', status: 'done' as const };
+        const hit: Opts = {
+            ...TOWER,
+            task: 'Aberrant Specters',
+            combat: 124,
+            bankFish: 40,
+            at: [3424, 3541],
+            worn: ['Nose peg'],
+            fighting: 'Aberrant specter',
+            // few enough to be fought out, not swapped
+            kills: 3,
+        };
+        const least = SPECTER_SPOTS[0]!.food.min;
+
+        test('on the fish kept for the way: at one too few to go on', () => {
+            expect(chosen(chaeldar, view({ ...hit, fish: least }))).toBe('fight');
+            for (let left = least - 1; left > 0; left--) {
+                const v = view({ ...hit, fish: left, last });
+                expect(chosen(chaeldar, v), `${left} fish`).toBe('flee');
+                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true });
+            }
+        });
+
+        test('the task just done, and after a flee that failed', () => {
+            expect(chosen(chaeldar, view({ ...hit, fish: 12, task: null, last }))).toBe('flee');
+            const failed = { phase: 'flee', status: 'failed' as const };
+            const v = view({ ...hit, fish: 5, last: failed });
+            const next = chaeldar.phases.filter(p => p.name !== 'flee' && p.when?.(v) && !p.until?.(v));
+            expect(next.map(p => p.name)).not.toContain('finish');
+        });
+
+        test('one bloodveld on the bot is still finished', () => {
+            const veld = { ...hit, task: 'Bloodveld', fighting: 'Bloodveld', at: [3422, 3564] as [number, number] };
+            expect(chosen(chaeldar, view({ ...veld, fish: least - 1, last }))).toBe('finish');
+        });
+    });
+
     describe('a kind with no row is judged by what its task makes', () => {
         const veld: Opts = { ...TOWER, task: 'Bloodveld', kills: 70, combat: 124, fish: 17, bankFish: 40 };
         // Five kills in 1,200 ticks, bank trips and all.

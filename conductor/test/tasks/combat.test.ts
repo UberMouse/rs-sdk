@@ -2663,6 +2663,46 @@ describe('combat: prayers', () => {
         expect(JSON.stringify(r.events)).toContain('keepPrayersOn: Protect from Melee stays on');
     });
 
+    describe('a run cut off while a prayer is on its way switches it off again', () => {
+        const [STRENGTH, REFLEXES] = [10, 11];
+        const attack = { ...params, prayers: ['Ultimate Strength', 'Incredible Reflexes'] };
+        const cut = (over: object, react: TimelineOptions['react'], when: (s: BotWorldState) => boolean) =>
+            simulate(combat, {
+                params: { ...attack, ...over },
+                timeline: tab(kill(coop, 40, 24)),
+                react,
+                externalStop: s => (when(s) ? 'cut off' : null),
+            });
+        const left = (r: Awaited<ReturnType<typeof cut>>) =>
+            r.driver.state().prayers.activePrayers.flatMap((on, i) => (on ? [i] : []));
+
+        for (const [how, over] of Object.entries({ held: {}, flicked: { flick: 'Ultimate Strength' } })) {
+            test(`${how}: by the state that shows it on (the target gone in that tick)`, async () => {
+                const r = await cut(over, flickReact(), s => s.prayers.activePrayers[STRENGTH] === true);
+                expect(r.sends).toContain('Ultimate Strength on');
+                expect(left(r)).toEqual([]);
+            });
+
+            test(`${how}: between the first and the second, which lands after the end`, async () => {
+                // the second click is under way as the first shows; its effect comes a tick later than usual
+                let sent: number | undefined;
+                const toggles = flickReact()!;
+                const late: TimelineOptions['react'] = (a, s) => {
+                    if (a.type !== 'togglePrayer' || a.prayerIndex !== REFLEXES || sent !== undefined)
+                        return toggles(a, s);
+                    sent = s.tick;
+                    const shows = toggles(a, s)!;
+                    // a copy meanwhile: an effect that changes nothing is over (TimelineDriver)
+                    return now => (now.tick >= sent! + 2 ? shows(now) : { ...now });
+                };
+                const r = await cut(over, late, s => sent !== undefined && s.tick > sent);
+                expect(r.sends).toContain('Incredible Reflexes on');
+                expect(r.sends).toContain('Incredible Reflexes off');
+                expect(left(r)).toEqual([]);
+            });
+        }
+    });
+
     test('a prayer already on is left alone, and not ours to turn off at the end', async () => {
         const r = await simulate(combat, {
             params,

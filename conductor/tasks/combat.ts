@@ -365,6 +365,7 @@ export default defineTask({
         refusals: noRefusals(),
         levelUpClickedAtTick: null,
         prayersTurnedOn: [],
+        prayerPending: false,
         fightTarget: null,
         finishedUse: null,
         swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0, companyTick: -Infinity },
@@ -410,8 +411,8 @@ export default defineTask({
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
         // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
         // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
-        // of the set found on again is turned off again.
-        const flick = ctx.params.flick !== undefined;
+        // of the set found on again is turned off again. So too for a click on that the run's end cut off: it lands after it.
+        const flick = ctx.params.flick !== undefined || ctx.memory.prayerPending;
         const passes = flick ? FLICK_END_PASSES : 1;
         const own = ctx.params.keepPrayersOn === 'next-fight' ? ctx.params.prayers : ctx.memory.prayersTurnedOn;
         let s = flick ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
@@ -673,14 +674,17 @@ export default defineTask({
                 for (const name of choice.names) {
                     // A protection the fight is not safe without: one retry of a click that does not take.
                     const needed = () => isProtection(name) && !safeUnprotected(ctx.state(), ctx.params);
+                    // Noted ahead of the click: whatever cuts this step off, `onEnd` switches off what was clicked on.
+                    if (!ctx.memory.prayersTurnedOn.includes(name)) ctx.memory.prayersTurnedOn.push(name);
+                    ctx.memory.prayerPending = true;
                     let r = yield* setPrayer(ctx, name, true);
                     if (!r.ok && (r.reason === 'timeout' || r.reason === 'send-failed') && needed()) {
                         yield* ticks(1);
                         r = yield* setPrayer(ctx, name, true);
                     }
+                    ctx.memory.prayerPending = false;
                     if (r.ok) {
                         PRAYER_FAILS.clear(ctx);
-                        if (!ctx.memory.prayersTurnedOn.includes(name)) ctx.memory.prayersTurnedOn.push(name);
                         yield* log(`prayer ${name} on`);
                         continue;
                     }

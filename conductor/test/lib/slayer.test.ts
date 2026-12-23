@@ -227,6 +227,17 @@ describe('slayerMemory', () => {
         expect(m.task()).toBeUndefined();
     });
 
+    test('a new game client counts its ticks from 0: what is said there is heard all the same', () => {
+        const { m, changes } = track();
+        m.observe(at(5000));
+        m.observe(at(5010, 'Your new task is to kill 30 Ogres.'));
+        m.observe(at(1));
+        const done = { type: 0, text: "You've completed your task, return to a Slayer Master.", sender: '' };
+        m.observe({ ...at(100), gameMessages: [{ ...done, tick: 100, fromSelf: false }] });
+        expect(m.task()).toBeNull();
+        expect(changes.map(c => c.event)).toEqual(['assigned', 'completed']);
+    });
+
     test("the gem's report sets the kills left and keeps the count of the same task", () => {
         const { m } = track();
         m.observe(at(0));
@@ -259,6 +270,16 @@ describe('slayerMemory', () => {
             expect(518 - m.task()!.paid!.tick).toBe(10);
             m.observe(withXp(3, 6200));
             expect(3 - m.task()!.paid!.tick).toBe(10);
+        });
+
+        test('nor does the XP that came in them, though its kills count', () => {
+            const m = begun();
+            m.observe(withXp(18, 7400));
+            // back in the game a tick before the skills are shown
+            m.observe({ ...at(518), skills: [] });
+            m.observe(withXp(519, 9800));
+            expect(m.task()!.paid).toEqual({ tick: 508, slayer: 6200 + 2400, prayer: 0 });
+            expect(m.task()!.gains!.at(-1)).toBe(2400);
         });
     });
 

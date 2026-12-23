@@ -344,7 +344,6 @@ export default questSteps(ID, {
                     maxLevelGap: 20,
                     respawnWaitTicks: 60,
                 },
-                pray: true,
                 // the next one is unseen until the pouch is used on it: nothing to wait for
                 until: any(allThree, not(ghastVisible)),
                 retryUnhurt: 6,

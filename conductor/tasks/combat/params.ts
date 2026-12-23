@@ -746,8 +746,10 @@ export interface CombatMemory {
     refusals: Refusals;
     /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */
     levelUpClickedAtTick: number | null;
-    /** The prayers this run turned on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
+    /** The prayers this run clicked on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
     prayersTurnedOn: string[];
+    /** One of those clicks is on its way: a run cut off now ends before the state shows the prayer. */
+    prayerPending: boolean;
     /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
     fightTarget: { index: number; name: string } | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */

@@ -2,7 +2,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Rails } from '../../lib/plan/rails';
 import { planView } from '../../lib/plan/view';
-import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import { toWield } from '../../lib/intents';
 import plan from '../../plans/nature-spirit';
@@ -322,15 +321,8 @@ describe('nature-spirit after a death', () => {
     });
 
     test('a ghast made visible at the edge of the swamp is fought where it stands', () => {
-        const params = plan.phases.find(p => p.name === 'ghasts')!.params as (v: PlanView) => {
-            area: { x: number; z: number; radius: number };
-        };
-        const pious = params(viewOf(low(dead.skill('Prayer', 40))));
-        const { area } = pious;
-        // no protection is kept for one, so the attack prayers are flicked
-        expect(pious).toMatchObject({
-            prayers: ['Ultimate Strength', 'Incredible Reflexes'],
-        });
+        const { params } = plan.phases.find(p => p.name === 'ghasts')!;
+        const { area } = params as { area: { x: number; z: number; radius: number } };
         // where one was lost at 20% health (conductor4w9, 2026-12-23)
         expect(Math.max(Math.abs(3455 - area.x), Math.abs(3359 - area.z))).toBeLessThan(area.radius);
     });
