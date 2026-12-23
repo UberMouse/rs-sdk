@@ -66,6 +66,18 @@ describe('elemental-workshop: puzzle state from the messages', () => {
         expect(applies('bellows', v)).toBe(true);
     });
 
+    test('a full pack eats for the leather and the bowl, out of its last fish too', () => {
+        for (const [fish, free, next] of [
+            [7, 1, 'make-room'],
+            [6, 1, 'bowl'],
+            [6, 0, 'make-room'],
+            [1, 0, 'make-room'],
+        ] as const) {
+            const inv = { 'A stone bowl': 0, Leather: 1, Swordfish: fish };
+            expect(firing(view({ inv, free }))[0]).toBe(next);
+        }
+    });
+
     test('mended bellows go to the air lever, whether this run mended them or found them so', () => {
         for (const m of [
             'You stitch the leather over the hole in the bellows.',

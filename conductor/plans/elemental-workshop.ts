@@ -247,7 +247,8 @@ export default questSteps(ID, {
                             told(p => p.turns === 0),
                         ),
                     ),
-                    eat('make-room', FOOD, [v => v.free < 2, food.gt(6)], { skip: 6 }),
+                    // into a full pack nothing is found: the bowl falls to the floor, so room comes before the last 6 fish
+                    eat('make-room', FOOD, [v => v.free < (food.gt(6)(v) ? 2 : 1), food.some], { skip: 6 }),
                     search('leather', 'Boxes', [2724, 9894, 2], ['!Leather', ran('leather').none], {
                         on: [2724, 9894],
                         skip: 3,
