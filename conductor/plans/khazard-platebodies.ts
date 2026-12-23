@@ -1,13 +1,11 @@
-// Magic and Smithing to 99 with no bank: mine 25 iron at Port Khazard, superheat it between the rocks and on the run to
-// the Yanille anvil, smith 5 platebodies, and high-alch them on the run back. A loop is 261 to 268 ticks, and
-// Magic 90 and Smithing 87 to 99 took 6,228 with the Yanille bank first (conductor4w5, 2026-12-23), against 9,653 for the
-// ore banked at Yanille, superheated at Varrock West and alched in legs of their own (c5time5).
+// Magic and Smithing to 99: mine iron at Port Khazard, superheat it between the rocks and on the run to the Yanille
+// anvil, smith 5 platebodies, and high-alch them on the run back.
 //
-// The pack is Rune pickaxe, Hammer, Nature runes and 25 ore, the Staff of fire worn, so the alched coins have no slot
-// for the last ore: they are dropped as it is mined and picked up on the way back, about 95 ticks later (another player
-// sees them from 100, and they vanish at 200). Every phase reads the pack and the position, so a restart goes on from
-// wherever the bot stands; one that misses the pile loses those coins.
-import { mayTake } from '@conductor/lib/ground-owner';
+// The pack is Rune pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
+// slot. They are never dropped: 24 are mined, the coins go into the Yanille bank on the way, and the 25th is a bar from
+// there (9 ticks more than straight to the anvil, less the 3 a pile took to pick up). Those spare bars are one load made
+// first, while there are no coins yet. With none left it forges what 24 give and keeps the coins. Every phase reads the
+// pack, the bank and the position, so a restart goes on from wherever the bot stands.
 import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -18,7 +16,6 @@ import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
-import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
@@ -34,8 +31,6 @@ const ORE = 'Iron ore';
 const BAR = 'Iron bar';
 const PLATE = 'Iron platebody';
 const PLATE_ID = 1115;
-/** What one platebody alchs for. */
-const PLATE_COINS = 336;
 
 /** West rocks (2628,3140), (2628,3141), (2627,3142); east (2634,3136), (2638,3138); four more to the north-west. */
 const mine = { x: 2631, z: 3142, radius: 11 };
@@ -53,10 +48,11 @@ const PAST_EDGES = { x: 2621, z: 3131 };
 const EAST_WAY = { x: 2620, z: 3114 };
 const EAST_OF = 2630;
 const BY_BANK = { x: 2607, z: 3097 };
+const BANK_SIDE = { x: 2613, z: 3092 };
 const HALF_BACK = { x: 2621, z: 3116 };
 /** North of here the way to the anvil starts at the rocks. */
 const NEAR_ROCKS_Z = 3125;
-/** Superheats the run to the anvil has time for (measured 5 from the east rocks, 6 from the west ones). */
+/** Superheats the run to the anvil or the bank has time for (measured 5 from the east rocks, 6 from the west ones). */
 const WALK_CASTS = 6;
 
 const FULL_LOAD = 25;
@@ -84,23 +80,49 @@ export function loadFor(v: PlanView): number {
     while (plates * BARS_PER_PLATE < FULL_LOAD && pays(plates) < short) plates++;
     return Math.max(plates * BARS_PER_PLATE, Math.min(FULL_LOAD, casts + v.inv(BAR)));
 }
+/** Bars the bank has to spare. The last one is Dunstan's (plans/death-plateau.ts), which the next part takes. */
+const spares = (v: PlanView) => Math.max(0, (v.bank(BAR) ?? 0) - 1);
+/** Full loads to Smithing 99, each its casts and its platebodies. */
+const loopsLeft = (v: PlanView) =>
+    smiths(v)
+        ? Math.ceil((MAX_XP - xpOf(v, 'Smithing')) / (FULL_LOAD * HEAT_XP + (FULL_LOAD / BARS_PER_PLATE) * PLATE_XP))
+        : 0;
+/** Below this many loops the trip that makes the spares costs more than the platebodies 24 iron leave out. */
+const STOCK_PAYS = 6;
+/** Spare bars are made next: none are banked, enough loops are left to use them, and no whole load is held or forged. */
+const stocking = (v: PlanView) =>
+    fuelled(v) &&
+    v.bank(BAR) !== undefined &&
+    spares(v) === 0 &&
+    loopsLeft(v) >= STOCK_PAYS &&
+    metal(v) < FULL_LOAD &&
+    !atAnvil(v);
+/** The iron a load is mined to: all of it, one less with coins in the last slot, or for the spares one a later loop. */
+const mineTo = (v: PlanView) =>
+    Math.min(stocking(v) ? loopsLeft(v) - 1 : loadFor(v), v.coins > 0 || stocking(v) ? FULL_LOAD - 1 : FULL_LOAD);
 /** At Smithing 99 the bars held are litter, not load. */
-const toMine = (v: PlanView) => Math.max(0, loadFor(v) - (smiths(v) ? metal(v) : ore(v)));
+const toMine = (v: PlanView) => Math.max(0, mineTo(v) - (smiths(v) ? metal(v) : ore(v)));
 /** Ore can still be cast. Out of runes only the bars held are forged, so the plan ends and the route buys more. */
 const fuelled = (v: PlanView) => v.inv(NATURE) > 0;
 /** The load is whole, or the bot is on its way with one (a restart), or at the anvil with part of it forged. */
 const going = (v: PlanView) =>
     smiths(v) &&
-    (fuelled(v) ? metal(v) >= loadFor(v) || (!atMine(v) && metal(v) >= BARS_PER_PLATE) : v.inv(BAR) >= BARS_PER_PLATE);
+    (fuelled(v) ? metal(v) >= mineTo(v) || (!atMine(v) && metal(v) >= BARS_PER_PLATE) : v.inv(BAR) >= BARS_PER_PLATE);
+const atBank = (v: PlanView) => v.within(yanilleBank);
+/** A load goes by the bank: to leave the spares there, or the coins for one of them (or to see whether it has one). */
+const byBank = (v: PlanView) =>
+    going(v) &&
+    !atAnvil(v) &&
+    (stocking(v) ||
+        // at the bank with the coins gone: it had not been seen before they went in
+        (fuelled(v) &&
+            (v.coins > 0 || atBank(v)) &&
+            metal(v) === FULL_LOAD - 1 &&
+            loadFor(v) === FULL_LOAD &&
+            (spares(v) > 0 || v.bank(BAR) === undefined)));
 /** Ore the run to the anvil leaves uncast. */
 const castFirst = (v: PlanView) => ore(v) + toMine(v) - WALK_CASTS;
 
-/** Only this loop's coins come in whole platebodies: a pile or a stack that does not is not dropped or taken. */
-const isPlateCoins = (count: number) => count > 0 && count % PLATE_COINS === 0;
-const pile = (v: PlanView) =>
-    v.state.groundItems.find(
-        g => g.name === 'Coins' && isPlateCoins(g.count) && nearSpot(v, g, 30) && mayTake(v.state, g),
-    );
 const GEM = '^uncut ';
 const KIT = [HAMMER, NATURE, ORE, BAR, PLATE];
 /**
@@ -113,15 +135,15 @@ const STAFF_COINS = 2_000;
 const shopping = (v: PlanView) => (gone(v, HAMMER) ? HAMMER_COINS : 0) + (gone(v, STAFF) ? STAFF_COINS : 0);
 /** Level 0 named: the staff bought just before leaves the bot on the Guild's floor 1. */
 const KHAZARD_STORE = { x: 2655, z: 3152, level: 0 };
-/** Something in the pack the loop has no slot for (the runes of the Guild visit, the coins it left): banked first. */
+/** Something in the pack the loop has no slot for (the runes of the Guild visit): banked first. */
 const cluttered = (v: PlanView) =>
     v.state.inventory.some(
         i =>
             !KIT.includes(i.name) &&
             i.name !== toKeep(PICK, v) &&
             i.name !== STAFF &&
-            !new RegExp(GEM, 'i').test(i.name) &&
-            !(i.name === 'Coins' && (isPlateCoins(i.count) || shopping(v) > 0)),
+            i.name !== 'Coins' &&
+            !new RegExp(GEM, 'i').test(i.name),
     );
 /** Held, worn or banked; not yet known while the bank has not been seen. */
 const has = (item: ItemSpec) => (v: PlanView) => v.held(item) > 0 || v.bank(item) !== 0;
@@ -140,7 +162,7 @@ export default definePlan({
     name: 'khazard-platebodies',
     method: 'iron-khazard-superheat-platebody-alch',
     description:
-        'Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back: no bank, to Magic and Smithing 99',
+        'Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back, to Magic and Smithing 99',
     bankNeeds: [{ item: PICK }],
     // the platebodies of the last forging are alched where the bot stands
     until: v => magicSmithingDone(v) && (v.inv(PLATE) === 0 || v.inv(NATURE) === 0),
@@ -209,14 +231,14 @@ export default definePlan({
         // What the run was too short for: the five platebodies are one batch of the anvil's Make 5.
         phase(spellItems, castOre, {
             name: 'cast-rest',
-            when: v => smiths(v) && atAnvil(v) && ore(v) > 0 && v.inv(NATURE) > 0,
+            when: v => smiths(v) && ore(v) > 0 && v.inv(NATURE) > 0 && (atAnvil(v) || (atBank(v) && stocking(v))),
         }),
         phase(
             smithing,
             { mode: 'smith', bar: 'iron', product: 'platebody', quantity: 5, area: anvil },
             { name: 'smith', when: v => smiths(v) && atAnvil(v) && v.inv(BAR) >= BARS_PER_PLATE },
         ),
-        // The casts the run to the anvil has no time for, before the coins are dropped for the last ore.
+        // The casts the run to the anvil has no time for, with the load whole.
         phase(spellItems, v => ({ ...castOre, count: Math.min(ore(v), castFirst(v)) }), {
             name: 'cast',
             when: v =>
@@ -227,6 +249,28 @@ export default definePlan({
                 castFirst(v) > 0 &&
                 v.inv(NATURE) > 0,
         }),
+        phase(
+            travel,
+            v => ({
+                to: BANK_SIDE,
+                tolerance: 3,
+                waypoints: v.z < NEAR_ROCKS_Z ? [] : [v.x > EAST_OF ? EAST_WAY : PAST_EDGES],
+            }),
+            { name: 'to-bank', when: v => byBank(v) && !atBank(v), carry: heatingIron(), settle: false },
+        ),
+        phase(
+            bank,
+            v =>
+                stocking(v)
+                    ? { area: yanilleBank, depositAllExcept: [PICK, HAMMER, NATURE, PLATE] }
+                    : {
+                          area: yanilleBank,
+                          deposit: v.coins > 0 ? [{ item: 'Coins' }] : [],
+                          // Dunstan's stays: a bank not seen yet is asked again once it is
+                          withdraw: spares(v) > 0 ? [upTo(BAR, 1)] : [],
+                      },
+            { name: 'swap', when: byBank },
+        ),
         phase(
             travel,
             v => ({
@@ -256,35 +300,17 @@ export default definePlan({
                 settle: false,
             },
         ),
-        phase(
-            pickup,
-            v => {
-                const p = pile(v)!;
-                return {
-                    area: { x: p.x, z: p.z, radius: 2 },
-                    items: [{ item: 'Coins', count: v.coins + p.count }],
-                    maxWaitTicks: 1,
-                };
-            },
-            // more than the last ore still to mine: not the pile just dropped for it
-            {
-                name: 'take-coins',
-                when: v => pile(v) !== undefined && v.free > 0 && toMine(v) > 1,
-                onFail: 'continue',
-                maxFails: 5,
-            },
-        ),
         // A platebody neither the run back nor the rocks had a run long enough for would keep the last ore's slot.
         phase(
             spellItems,
             { spell: 'high-alchemy', item: `^${PLATE}$` },
             { name: 'alch-rest', when: v => fuelled(v) && v.full && toMine(v) > 0 && v.inv(PLATE) > 0 },
         ),
-        phase(
-            mining,
-            v => ({ ...iron, count: toMine(v), makeRoom: smiths(v) ? ['^coins$', GEM] : [`^${BAR}$`, GEM] }),
-            { name: 'last-ore', when: v => fuelled(v) && v.full && toMine(v) > 0 },
-        ),
+        // A gem took an ore's slot.
+        phase(mining, v => ({ ...iron, count: toMine(v), makeRoom: smiths(v) ? [GEM] : [`^${BAR}$`, GEM] }), {
+            name: 'last-ore',
+            when: v => fuelled(v) && v.full && toMine(v) > 0,
+        }),
         phase(mining, v => ({ ...iron, count: toMine(v) }), {
             name: 'mine',
             when: v => fuelled(v) && toMine(v) > 0,

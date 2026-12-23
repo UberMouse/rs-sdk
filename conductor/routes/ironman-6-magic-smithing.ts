@@ -96,10 +96,10 @@ export default defineRoute({
             maxTicks: 2_000,
         },
         {
-            // no bank between the ore, the bars and the platebodies, which are alched on the run back to the rocks
+            // the platebodies are alched on the run back to the rocks
             name: 'magic-smithing-99',
             plan: 'khazard-platebodies',
-            spells: false, // drops its coins where it stands, to stay beside them
+            spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
             deadEnds: ['no-natures'],
             maxTicks: 15_000,
