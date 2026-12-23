@@ -65,6 +65,7 @@ import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
 import { west } from '@conductor/plans/ghast-prayer';
 import { against } from '@conductor/plans/lib/weapon';
 import { nearNpc } from '@conductor/plans/lib/view';
+import { POUCH_ID } from '@conductor/tasks/ghasts';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'druidspirit';
@@ -103,8 +104,8 @@ const used = inv('A used spell');
 const fungi = inv('Mort myre fungi');
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
-// A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name.
-const pouchFilled = any(pouch.ge(2), all(pouch.is(1), messages(/two Ghasts/i)));
+// A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
+const pouchFilled: Cond = v => v.state.inventory.some(i => i.id === POUCH_ID);
 // Ghasts walk unseen: listed by name without a level or an Attack option until the pouch makes one visible.
 const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.reachable !== false);
 const ghastVisible: Cond = v =>
@@ -254,7 +255,8 @@ export default questSteps(ID, {
             blessed.some,
             // `reveal` starts the fight, which the bot answers with what it wields
             wieldBest('wield', WEAPON, undefined, { max: 2 }),
-            fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
+            // as far as `reveal` follows one: outside its area the fight walks off, and the ghast heals and is unseen again
+            fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, roam], {
                 p: {
                     level: 30,
                     skill: 'Strength',

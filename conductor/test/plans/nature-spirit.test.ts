@@ -92,6 +92,24 @@ describe('nature-spirit after a death', () => {
         expect(until!(ghast([]))).toBe(true);
     });
 
+    test('one charge left is used, and an empty pouch, of the same name, is filled again', () => {
+        const swamp = dead
+            .player({ at: { x: 3440, z: 3349 } })
+            .inv('Silver sickle(b)', 1, { id: 2963 })
+            .equipment({ name: 'Dragon dagger', id: 1215 })
+            .npc('Ghast', 3441, 3350, { options: [] })
+            .message("That's two Ghasts, 1 more to kill.");
+        expect(picks(swamp.inv('Druid pouch', 1, { id: 2958 }))).toBe('reveal');
+        expect(picks(swamp.inv('Druid pouch', 1, { id: 2957 }))).toBe('cast-sickle');
+    });
+
+    test('a ghast made visible at the edge of the swamp is fought where it stands', () => {
+        const { params } = plan.phases.find(p => p.name === 'ghasts')!;
+        const { area } = params as { area: { x: number; z: number; radius: number } };
+        // where one was lost at 20% health (conductor4w9, 2026-12-23)
+        expect(Math.max(Math.abs(3455 - area.x), Math.abs(3359 - area.z))).toBeLessThan(area.radius);
+    });
+
     const BOW = { name: 'Shortbow', id: 841 };
     const DAGGER = ['Dragon dagger', 1, { id: 1215 }] as const;
 
@@ -99,7 +117,7 @@ describe('nature-spirit after a death', () => {
         const ready = dead
             .player({ at: { x: 3440, z: 3349 } })
             .inv('Silver sickle(b)', 1, { id: 2963 })
-            .inv('Druid pouch', 3, { id: 2957 });
+            .inv('Druid pouch', 3, { id: 2958 });
         const armed = ready.inv('Mithril scimitar', 1, { id: 1329 }).inv(...DAGGER);
         for (const w of [armed, armed.equipment(BOW)]) {
             expect(picks(w)).toBe('wield');
