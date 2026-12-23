@@ -276,6 +276,15 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
+/** A visit to Aemad found his Vials gone or too dear: the run buys no more there (his casts and the grocers still count). */
+const AEMAD_BARE = 'aemad-bare';
+const aemadBare = (v: PlanView) => v.count(AEMAD_BARE) > 0;
+const canBuyVials = (v: PlanView) => canGoWest(v) && !aemadBare(v);
+/** A visit that bought nothing: a bare or dear shelf settles it at once, anything else gets NO_ARDOUGNE tries. */
+const aemadMiss = (r: EndedRun): string[] => {
+    if (r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0) return [];
+    return [lacksIn(r.diagnostics).length > 0 ? AEMAD_BARE : 'no-aemad'];
+};
 /** Poor trips are counted apart before and after the Slayer block, and kept over a restart (`keptCounts`). */
 const POOR = 'poor-grass';
 const POOR_LATE = 'poor-grass-late';
@@ -408,8 +417,8 @@ const chocolateDue = (v: PlanView) =>
     herbLevel(v) >= 26 &&
     deficit(v, 'chocolate') >= (finishing(v) ? CHOCOLATE_LAST : CHOCOLATE_TRIP);
 const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
-/** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached. */
-const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canGoWest(v));
+/** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached or had none. */
+const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canBuyVials(v));
 const JATIX = { x: 2899, z: 3427 };
 /** Jatix sold too few for the next batch: the run ends there, for the route to wait logged out (lib/restock.ts). */
 const JATIX_SHORT = 'jatix-short';
@@ -423,9 +432,9 @@ const DEAR_PRICE = 18;
  */
 const batchLacks = (v: PlanView, had: number) =>
     Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - had, Math.floor(v.inv('Coins') / DEAR_PRICE)));
-/** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
+/** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached or had none. */
 const newtsToBuy = (v: PlanView, slots: number) =>
-    canGoWest(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
+    canBuyVials(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
         ? slots
         : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
 
@@ -704,8 +713,9 @@ export default definePlan({
                     v.inv('Coins') >= MIN_COINS &&
                     vialsWanted(v) > 0 &&
                     !v.full &&
+                    !aemadBare(v) &&
                     !v.lastFailed('aemad'),
-                counts: r => (r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0 ? [] : ['no-aemad']),
+                counts: aemadMiss,
                 obtains: ['Vial of water'],
                 onFail: 'continue',
                 // over NO_ARDOUGNE, so the run does without before the plan's own limit ends it
@@ -1108,7 +1118,7 @@ export default definePlan({
                 when: v =>
                     choosing(v) &&
                     canGoWest(v) &&
-                    (vialsLack(v) || (!batchGroup(v) && chocolateDue(v))) &&
+                    ((vialsLack(v) && !aemadBare(v)) || (!batchGroup(v) && chocolateDue(v))) &&
                     !v.lastDone('ardougne-kit'),
             },
         ),
