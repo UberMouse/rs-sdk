@@ -194,6 +194,8 @@ interface SoldOut {
     /** What the inventory held of it before the purchase. */
     held: number;
     failure: string;
+    /** What it was short of as the wait began, and the ticks waited as a unit last came back. */
+    wait?: { short: number; cameAt: number };
 }
 interface ShopMemory {
     /** How many of the task's trades (see `tradesOf`) have gone through, in order. */
@@ -216,10 +218,8 @@ interface ShopMemory {
     short: string[];
     /** Purchases the empty shelf stopped short: the trades after them are made, then the run fails with these. */
     soldOut: SoldOut[];
-    /** Ticks waited for them so far, how many of those as one last came back, and what each was short of as the wait began. */
+    /** Ticks waited for them so far. */
     waited: number;
-    cameAt: number;
-    shortAt: Map<SoldOut, number>;
     /** The wait is on: a guard may cut it, and the step ends in the middle of a long one. */
     waiting: boolean;
 }
@@ -595,20 +595,21 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
     // the last purchases may have closed it behind them
     const open = yield* openShop(ctx, exactName(ctx.params.npc), tradeOption(ctx));
     if (!open.ok) return false;
-    for (const o of memory.soldOut) if (!memory.shortAt.has(o)) memory.shortAt.set(o, stillShort(ctx, o));
+    for (const o of memory.soldOut) o.wait ??= { short: stillShort(ctx, o), cameAt: memory.waited };
     const inTime = (o: SoldOut) => {
         const left = ctx.params.patience - memory.waited;
         const line = lineOf(ctx.state(), o.trade.item);
         const short = stillShort(ctx, o);
         const ticks = line ? refillTicks(ctx.state().shop, line, Math.max(0, short - line.count)) : null;
-        if (ticks === null || ticks - (memory.waited - memory.cameAt) > left) return false;
-        const came = memory.shortAt.get(o)! - short;
+        if (ticks === null || ticks - (memory.waited - o.wait!.cameAt) > left) return false;
+        const came = o.wait!.short - short;
         return came <= 0 || (short * memory.waited) / came <= left;
     };
     while (ctx.state().shop.isOpen) {
         for (const o of memory.soldOut) {
             const line = lineOf(ctx.state(), o.trade.item);
             if (!line?.count || priceRefusal(ctx.state(), o.trade)) continue;
+            o.wait!.cameAt = memory.waited;
             const { tick } = ctx.state();
             const coins = countItems(ctx.state(), COINS);
             const r = yield* buy(ctx, exactName(o.trade.item), Math.min(line.count, stillShort(ctx, o)));
@@ -628,7 +629,6 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
         while (memory.waited < ctx.params.patience && ctx.state().tick - stepStart < TRADE_STEP_YIELD_TICKS) {
             memory.waited++;
             if ((yield* wait('a sold-out item to come back', back, 1)).kind === 'met') {
-                memory.cameAt = memory.waited;
                 break;
             }
         }
@@ -684,8 +684,6 @@ export default defineTask({
         short: [],
         soldOut: [],
         waited: 0,
-        cameAt: 0,
-        shortAt: new Map(),
         waiting: false,
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,

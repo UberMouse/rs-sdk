@@ -1,0 +1,201 @@
+// Every shop purchase of the Iron Man route, played by the shop task at a shelf one unit under its stock and at an empty one
+// that comes back at the shop's own rate and prices, with nobody else buying. A purchase that ends with nothing, or failed,
+// has to be named here with what the route does then; one that stops the route too, with why.
+// The purse is not judged: each is played with far more coins than it can take.
+import { describe, expect, test } from 'bun:test';
+import { readConfigs } from '../../wiki/world/sources/configs';
+import { configId } from '../lib/packs';
+import type { Phase, PlanView } from '../lib/plan';
+import { planView } from '../lib/plan/view';
+import type { LegSpec } from '../lib/route';
+import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { shopLayouts } from '../lib/shop-stock';
+import shop from '../tasks/shop';
+import { type Counter, CounterDriver } from './shop-counter';
+import { simulate } from './simulate';
+import { world } from './world';
+
+const PARTS = [
+    '1-start',
+    '2-fishing',
+    '3-quests-crafting',
+    '4-unlocks',
+    '5-ranged-prayer',
+    '6-magic-smithing',
+    '7-herblore',
+    '8-slayer',
+    '9-runecraft',
+];
+
+/** What the plan does with nothing from an empty shelf: the leg goes on. */
+const GOES_ON: Record<string, string> = {
+    'knights-99/buy-food': 'steals its food from the stall beside the Baker',
+    'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
+    'magic-blast-giants/aubury-mind': 'magic-any-rune (DelayBeats) has the leg',
+    'magic-blast-giants/aubury-death': 'magic-any-rune (DelayBeats) has the leg',
+    'jungle-potion/cures': 'goes without the cures',
+    'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
+    'silver-bar/bread': "death-plateau buys Tenzing's loaves",
+    'plague-kit/buckets': 'the next store',
+    'plague-kit/buckets-2': 'the next store',
+    'plague-kit/buckets-3': 'round the three again, twice',
+    'mortton-temple/supplies': 'waits 100 ticks and asks again',
+    'ghast-arrows/buy-steel-arrow': 'fewer arrows',
+    'ghast-arrows/buy-iron-arrow': 'fewer arrows',
+    'slayer-air-runes/buy-air-rune': 'walks where it would cast',
+    'slayer-supplies/buy-air-rune': 'slayer-air-runes asks Aubury, else it walks',
+    'slayer-supplies/buy-earth-rune': 'walks',
+    'slayer-supplies/buy-water-rune': 'walks',
+    'slayer-supplies/buy-fire-rune': 'walks',
+    'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
+};
+/** What may stop the route at an empty shelf. */
+const STOPS: Record<string, string> = {
+    'magic-blast-giants/zaff': 'magic-any-rune (DelayBeats) has the leg',
+    'shantay-shopping/buy': 'a Hammer is back in 500 ticks and six Bronze bars in 3,000',
+    // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
+    'guild-runes-teleport/buy': 'no Law runes to teleport with',
+    'guild-runes-ironman/buy': 'under 130 Law runes or 100 Fire runes',
+    'slayer-supplies/buy-law-rune': 'under 60 Law runes',
+    'guild-runes-rc/buy': 'under 31 Law runes, or 9 short of the Water and Air runes',
+    'guild-natures/buy': 'no Nature runes for the last of the Magic',
+};
+/** Not played: the purchase hangs on more than a plain view of the account shows. */
+const NOT_PLAYED: Record<string, string> = {
+    'slayer-chaeldar/gear-buy': "the task's gear; slayer.test.ts has its prices at an empty shelf",
+};
+
+const NAMES = new Map(
+    [...readConfigs('obj')].map(([obj, c]) => [
+        configId('obj', obj) ?? -1,
+        { name: c.name?.[0] ?? '', cost: Number(c.cost?.[0] ?? 1) },
+    ]),
+);
+const SKILLS =
+    'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking Crafting Smithing Mining Herblore Agility Thieving Slayer Runecraft'.split(
+        ' ',
+    );
+const START = SKILLS.reduce(
+    (w, skill) => w.skill(skill, 85),
+    world()
+        .player({ at: { x: 3000, z: 3400 } })
+        .inv('Coins', 100_000),
+).build();
+
+interface Params {
+    npc: string;
+    at?: { x: number; z: number; level?: number };
+    trade?: string;
+    buy?: { item: string; count: number }[];
+}
+interface Purchase {
+    id: string;
+    params: Params;
+    counter: Counter;
+    stops: boolean;
+}
+
+const plain = (pattern: string) => pattern.replace(/[\^$]/g, '');
+
+function counterOf(p: Params): Counter {
+    const npc = plain(p.npc);
+    const owned = new Set(
+        [...readConfigs('npc').values()]
+            .filter(n => n.name?.[0]?.toLowerCase() === npc.toLowerCase())
+            .flatMap(n => (n.param ?? []).flatMap(x => (x.startsWith('owned_shop,') ? [x.slice(11)] : []))),
+    );
+    const stocks = shopLayouts().filter(l =>
+        p.buy!.every(b => l.stock.some(s => NAMES.get(s.id)?.name.toLowerCase() === b.item.toLowerCase())),
+    );
+    const layout = stocks.find(l => owned.has(l.name)) ?? stocks[0];
+    if (!layout) throw new Error(`no shop has ${p.buy!.map(b => b.item).join(' and ')} (${npc})`);
+    const [title, prices] = [...layout.titles][0]!;
+    return { npc, trade: plain(p.trade ?? 'Trade'), layout, title, prices: prices[0]!, names: NAMES };
+}
+
+/** Each distinct purchase of the route, once. */
+async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[] }> {
+    const bought = new Map<string, Purchase>();
+    const unplayed = new Set<string>();
+    const add = (id: string, params: Params, stops: boolean) => {
+        const { npc, at, trade, buy = [] } = params;
+        // the same order in lots, the store's per-call limit, is one line
+        const key = JSON.stringify([id, npc, at, trade, buy]);
+        if (buy.length && !bought.has(key)) bought.set(key, { id, params, counter: counterOf(params), stops });
+    };
+    for (const part of PARTS) {
+        const { def: route } = await loadRoute(`ironman-${part}`);
+        const { plans } = await loadRoutePlans(route);
+        for (const spec of route.legs.flatMap((l): LegSpec[] => [l, ...(l.prep ?? [])])) {
+            const def = plans.get(spec)?.def;
+            if (!def) {
+                if (spec.task?.name === 'shop') add(`${spec.name}/(task)`, spec.params as Params, true);
+                continue;
+            }
+            const v = planView(START, {
+                def,
+                summaries: new Map(def.phases.map(p => [p.name, { runs: 0 }])),
+                last: null,
+                bank: new Map([['Coins', 100_000]]),
+                journal: { text: () => undefined, age: () => undefined },
+                slayer: undefined,
+            });
+            const read = (p: Phase) =>
+                (typeof p.params === 'function' ? (p.params as (w: PlanView) => Params)(v) : p.params) as Params;
+            for (const p of def.phases.filter(x => x.task.name === 'shop')) {
+                const id = `${def.name}/${p.name}`;
+                if (id in NOT_PLAYED) unplayed.add(id);
+                else add(id, read(p), (p.onFail ?? def.defaults?.onFail ?? 'fail') !== 'continue');
+            }
+        }
+    }
+    return { bought: [...bought.values()], unplayed: [...unplayed] };
+}
+
+/** Plays it with `left` of each line's stock on the shelf. */
+async function play({ params, counter }: Purchase, left: (stock: number) => number) {
+    const driver = new CounterDriver(params.at ?? { x: 3200, z: 3200 }, counter, left);
+    const { result } = await simulate(shop, { params: params as unknown as Record<string, unknown>, driver });
+    return {
+        ok: result.status === 'done' && driver.spent > 0,
+        ticks: driver.state().tick,
+        failed: result.status !== 'done',
+    };
+}
+
+describe('every purchase of the route', async () => {
+    const { bought, unplayed } = await purchases();
+
+    test('the ones not played are those named', () => {
+        expect(unplayed.toSorted()).toEqual(Object.keys(NOT_PLAYED).toSorted());
+    });
+
+    test('from an empty shelf it gets something, or is named with what the route does without', async () => {
+        const without = new Set<string>();
+        const failed: string[] = [];
+        for (const p of bought) {
+            const r = await play(p, () => 0);
+            if (r.ok) continue;
+            without.add(p.id);
+            if (r.failed && p.stops) failed.push(p.id);
+        }
+        expect([...without].toSorted()).toEqual([...Object.keys(GOES_ON), ...Object.keys(STOPS)].toSorted());
+        // a failure that ends its plan is no way to go on
+        expect(failed.filter(id => id in GOES_ON)).toEqual([]);
+    }, 60_000);
+
+    test('one unit under stock stops none', async () => {
+        const short: string[] = [];
+        for (const p of bought) if (!(await play(p, n => n - 1)).ok) short.push(p.id);
+        expect(short.filter(id => !(id in GOES_ON))).toEqual([]);
+    }, 60_000);
+
+    test('at a full shelf no tick goes to waiting', async () => {
+        for (const p of bought) {
+            const { params } = p;
+            const now = await play(p, n => n);
+            const before = await play({ ...p, params: { ...params, patience: 0 } as Params }, n => n);
+            if (before.ok) expect([p.id, now.ticks]).toEqual([p.id, before.ticks]);
+        }
+    }, 60_000);
+});

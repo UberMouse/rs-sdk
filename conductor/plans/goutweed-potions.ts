@@ -80,7 +80,8 @@ const SPARE_WATER = 3;
 /** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 const WATER_LOW = 10;
 const WATER_BUY = 70;
-const WATER_PRICE = 6;
+/** What a shelf others have emptied asks; 4 at a full one. */
+const WATER_PRICE = 24;
 const BETTY = { x: 3012, z: 3259 };
 const RUNE_COINS = 1000;
 
@@ -707,8 +708,8 @@ export default definePlan({
                     at: { x: 2899, z: 3427 },
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
-                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, maxUnitPrice: 5 }] : []),
-                        ...(empties > 0 ? [{ item: 'Vial', count: empties, maxUnitPrice: 12 }] : []),
+                        ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, minCount: 1 }] : []),
+                        ...(empties > 0 ? [{ item: 'Vial', count: empties, minCount: 1 }] : []),
                     ],
                 };
             },
@@ -832,7 +833,7 @@ export default definePlan({
             {
                 npc: 'Betty',
                 at: BETTY,
-                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: WATER_PRICE }],
+                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: WATER_LOW, maxUnitPrice: WATER_PRICE }],
             },
             { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
         ),

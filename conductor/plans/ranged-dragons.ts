@@ -99,9 +99,9 @@ export default definePlan({
                 at: { x: 3232, z: 3423 },
                 buy: [
                     { item: OAK, count: 1, maxUnitPrice: 150 },
-                    { item: IRON_ARROW, count: 400, minCount: 100, maxUnitPrice: 40 },
+                    { item: IRON_ARROW, count: 400, minCount: 60, maxUnitPrice: 40 },
                 ],
-                // the hundred arrows from an empty shelf
+                // sixty arrows from an empty shelf
                 patience: 1_050,
             },
             {
