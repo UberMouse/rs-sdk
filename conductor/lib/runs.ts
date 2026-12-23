@@ -198,6 +198,9 @@ export function foldRoutes(results: TimedResult[]): TimedResult[] {
             params: {},
             durationMs: legs.reduce((sum, l) => sum + (l.durationMs * (tickMs ?? 1)) / (tickMsOf(l) ?? tickMs ?? 1), 0),
             ...tickRateOf(tickMs),
+            // one leg played otherwise is enough for the whole to compare with neither kind
+            ...(legs.some(l => l.tickEnd !== undefined) && { tickEnd: legs.every(l => l.tickEnd) }),
+            ...(legs.some(l => l.prayersPaired === false) && { prayersPaired: false }),
             loops: legs.reduce((sum, l) => sum + (l.loops ?? 0), 0),
             stepRuns: {},
             lastStep: null,

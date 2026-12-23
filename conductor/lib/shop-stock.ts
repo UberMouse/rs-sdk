@@ -8,27 +8,47 @@ import { readConfigs } from '../../wiki/world/sources/configs';
 import { readScripts } from '../../wiki/world/sources/triggers';
 import { configId } from './packs';
 
+/** What a shop charges, in thousandths of an item's cost: at its default count, and less for each unit over it. */
+export interface Prices {
+    sellMultiplier: number;
+    haggle: number;
+}
+
 interface Layout {
     name: string;
-    /** The titles it is opened under. */
-    titles: Set<string>;
+    /** The titles it is opened under, and what it charges under each: more than one where two keepers differ. */
+    titles: Map<string, Prices[]>;
     /** In slot order: obj id, default count, and the ticks after which a unit over that count goes (0: it stays). */
     stock: { id: number; count: number; rate: number }[];
 }
 
 let read: Layout[] | undefined;
 
-/** The titles each inventory is opened as a shop under: its keepers' (`owned_shop`, `shop_title`) and the scripts'. */
-function shopTitles(): Map<string, Set<string>> {
-    const out = new Map<string, Set<string>>();
-    const add = (inv: string, title: string) => out.set(inv, (out.get(inv) ?? new Set()).add(title));
+/** shopkeeper.param's defaults for `shop_sell_multiplier` and `shop_delta`. */
+const DEFAULTS: Prices = { sellMultiplier: 100, haggle: 10 };
+
+/** The titles each inventory is opened as a shop under, with the prices: its keepers' (`owned_shop`, ...) and the scripts'. */
+function shopTitles(): Map<string, Map<string, Prices[]>> {
+    const out = new Map<string, Map<string, Prices[]>>();
+    const add = (inv: string, title: string, prices: Prices) => {
+        const titles = out.get(inv) ?? new Map<string, Prices[]>();
+        const had = titles.get(title) ?? [];
+        if (!had.some(p => p.haggle === prices.haggle && p.sellMultiplier === prices.sellMultiplier)) had.push(prices);
+        out.set(inv, titles.set(title, had));
+    };
     for (const npc of readConfigs('npc').values()) {
-        const param = (name: string) => npc.param?.find(p => p.startsWith(`${name},`))?.slice(name.length + 1);
-        const inv = param('owned_shop');
-        if (inv) add(inv, param('shop_title') ?? '');
+        // where one is given twice the server keeps the last
+        const params = (name: string) =>
+            (npc.param ?? []).filter(p => p.startsWith(`${name},`)).map(p => p.slice(name.length + 1));
+        const prices = {
+            sellMultiplier: Number(params('shop_sell_multiplier').at(-1) ?? DEFAULTS.sellMultiplier),
+            haggle: Number(params('shop_delta').at(-1) ?? DEFAULTS.haggle),
+        };
+        for (const inv of params('owned_shop')) add(inv, params('shop_title').at(-1) ?? '', prices);
     }
     for (const [, text] of readScripts())
-        for (const m of text.matchAll(/~openshop\((\w+),.*"([^"]*)"\)/g)) add(m[1]!, m[2]!);
+        for (const m of text.matchAll(/~openshop\((\w+),\s*\d+,\s*(\d+),\s*(\d+),\s*"([^"]*)"\)/g))
+            add(m[1]!, m[4]!, { sellMultiplier: Number(m[2]), haggle: Number(m[3]) });
     return out;
 }
 
@@ -76,6 +96,14 @@ export function defaultStock(shop: OpenShop): Map<number, number> | null {
     return out;
 }
 
+/**
+ * What the open shop may charge, by the server's configs; none for a shop that no config fits. Not by what the client says
+ * (`shopConfig`): the server does not send it `haggle` (shop.varp), so it says 10 for every shop, though most have 20 or 30.
+ */
+export function shopPrices(shop: BotWorldState['shop']): Prices[] {
+    return layoutsOf(shop).flatMap(l => l.titles.get(shop.title) ?? [...l.titles.values()].flat());
+}
+
 /** What a unit costs with `over` more on the shelf than by default (shop.rs2 adjusted_item_cost_buying). */
 function unitPrice(cost: number, sellMultiplier: number, haggle: number, over: number): number {
     const percent = Math.max(100, sellMultiplier - Math.min(1000, Math.max(-5000, over * haggle)));
@@ -90,7 +118,7 @@ export function shopAdvantage(
     line: Pick<ShopItem, 'count' | 'baseCost'>,
     base: number,
     amount: number,
-    { sellMultiplier, haggle }: { sellMultiplier: number; haggle: number },
+    { sellMultiplier, haggle }: Prices,
 ): number {
     const normal = unitPrice(line.baseCost, sellMultiplier, haggle, 0);
     let sum = 0;
@@ -140,8 +168,9 @@ export function buyRefusal(
             message: `${shop.title} does not stock ${line.name} by itself: a player sold it, and an Iron Man may not buy it`,
         };
     if (line.count <= base) return null;
-    // no prices to work it out from: taken for too much
-    const gain = shop.shopConfig ? shopAdvantage(line, base, amount, shop.shopConfig) : Infinity;
+    // The most of the prices that fit. Without any, or from a client that says none, any surplus is taken for too much.
+    const prices = shop.shopConfig ? shopPrices(shop) : [];
+    const gain = prices.length ? Math.max(...prices.map(p => shopAdvantage(line, base, amount, p))) : Infinity;
     if (gain <= (gained >= ADVANTAGE_SPENT ? 0 : ADVANTAGE_PER_ORDER)) return null;
     return {
         reason: 'overstocked',

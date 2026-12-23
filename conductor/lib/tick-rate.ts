@@ -101,10 +101,12 @@ export interface TickRate {
     tickMs?: number;
     tickMsUnknown?: true;
     /**
-     * The client published each state at the end of its tick (BotWorldState.tickEnd). Absent: on PLAYER_INFO, a tick
+     * The client published each state at the end of its tick (BotWorldState.tickEnd). False or absent: on PLAYER_INFO, a tick
      * late for most of it. The same work takes fewer ticks with it, so compare ticks only between runs of one kind.
      */
-    tickEnd?: true;
+    tickEnd?: boolean;
+    /** The client sent opposite prayer clicks in one packet (LITE_PAIR_PRAYERS=1). Absent: not known (lib/client-settings.ts). */
+    prayersPaired?: boolean;
     clock?: ClockInfo;
 }
 
@@ -112,7 +114,8 @@ export interface TickRate {
 export const tickRateFields = (r: TickRate | undefined): TickRate => ({
     ...(r?.tickMs !== undefined && { tickMs: r.tickMs }),
     ...(r?.tickMsUnknown && { tickMsUnknown: true as const }),
-    ...(r?.tickEnd && { tickEnd: true as const }),
+    ...(r?.tickEnd !== undefined && { tickEnd: r.tickEnd }),
+    ...(r?.prayersPaired !== undefined && { prayersPaired: r.prayersPaired }),
     ...(r?.clock && { clock: r.clock }),
 });
 
@@ -128,7 +131,7 @@ export interface TickRateSource {
     get(): TickRate | undefined;
     done: Promise<TickRate>;
     /** The fields of the rate known before the measurement. */
-    known?: Pick<TickRate, 'tickEnd' | 'clock'>;
+    known?: Pick<TickRate, 'tickEnd' | 'prayersPaired' | 'clock'>;
 }
 
 /**
@@ -151,26 +154,25 @@ export function knownTickRate(rate: TickRate | number): TickRateSource {
 
 /**
  * Starts measuring and returns at once. A failed measurement is `warn`ed and recorded as
- * `tickMsUnknown`: it never fails a run. `tickEnd`: the client's (TickRate.tickEnd), recorded with it.
+ * `tickMsUnknown`: it never fails a run. `tickEnd` and `prayersPaired`: the client's, recorded with it.
  */
 export function startTickRate(
     webOrigin: string,
     bot: string,
     warn: (msg: string) => void,
-    { tickEnd, ...opts }: MeasureOptions & Pick<TickRate, 'tickEnd'> = {},
+    { tickEnd, prayersPaired, ...opts }: MeasureOptions & Pick<TickRate, 'tickEnd' | 'prayersPaired'> = {},
 ): TickRateSource {
     let rate: TickRate | undefined;
     const clock = processClock();
+    const known = tickRateFields({ tickEnd, prayersPaired, clock });
     const done = measureTickMs(webOrigin, bot, opts).then(ms => {
         if (ms === null) {
             warn("could not measure the engine's tick length from the gateway; recorded as unknown");
-            rate = { tickMsUnknown: true };
-        } else rate = { tickMs: ms };
-        if (tickEnd) rate.tickEnd = true;
-        if (clock) rate.clock = clock;
+            rate = { tickMsUnknown: true, ...known };
+        } else rate = { tickMs: ms, ...known };
         return rate;
     });
-    return { get: () => rate, done, known: { ...(tickEnd && { tickEnd }), ...(clock && { clock }) } };
+    return { get: () => rate, done, known };
 }
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;

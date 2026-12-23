@@ -304,7 +304,9 @@ conductor/local/down.sh --instance 1                                  # stop it
 
 `--instance` writes `SERVER=localhost:<web>` and `GATEWAY_URL=ws://localhost:<gateway>` into the worker's `bot.env`
 (`--instance 0` points it back at the shared stack); run-task, save, screenshot, stats, `sdk/cli.ts` and the lite
-runner all read those two keys, and the management port is derived from the web port. A save from any stack
+runner all read those two keys, and the management port is derived from the web port. The tools start every lite client with
+`LITE_PUBLISH=tick-end` and `LITE_PAIR_PRAYERS=1` unless `bot.env` or the environment sets them otherwise; a client started by hand
+needs both lines in `bot.env`, as runs without them take more ticks (run-task warns and records it, a route refuses). A save from any stack
 (`lib:`, `bot:<main>`, a `.sav` path) loads into the instance, which has no accounts until a worker logs in. The
 instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
 changes there carries over.

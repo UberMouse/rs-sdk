@@ -40,6 +40,7 @@ Safe: own drops and own kills' drops, map spawns, own fires, thieving, quest rew
 ## What a refused order does to a route
 
 - The shelf over its own stock drains one unit per stock rate: 1 to 100 ticks for most goods, 300 for Law and Nature runes at the Magic Guild, 500 and more for dear single items. The cheap units are the first ones bought, so a smaller order is refused just the same until it saves 5 coins or less.
+- Each shop has its own price step per unit over its stock (`shop_delta`: 10, 20 or 30 thousandths, 40 at Razmire's builders' shop, 1 at a few), and a unit counts from 10% off: at 30 that is the fourth unit over, or the fifth where the shop charges 130%. The client reports 10 for every shop, as the server does not send it: `shopPrices` in `conductor/lib/shop-stock.ts` reads the configs. All 267 recorded purchases of c6fresh1 cost what this says. [v 2026-12-23 recordings]
 - A purchase with `minCount: 0` ends `done` with nothing bought. 100 Iron arrows sold to Lowe: `ghast-arrows` bought 0 of 65 and the leg counted as done, short on purpose (`enough`). [v 2026-12-23 conductor4w1 local]
 
 ## What no guard covers

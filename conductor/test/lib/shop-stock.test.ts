@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { ShopItem } from '../../../sdk/types';
+import { readConfigs } from '../../../wiki/world/sources/configs';
+import { readScripts } from '../../../wiki/world/sources/triggers';
+import { configId } from '../../lib/packs';
 import {
     buyRefusal,
     defaultStock,
     shopAdvantage,
     shopLayouts,
+    shopPrices,
     setShopAdvantage,
     surplusTicks,
 } from '../../lib/shop-stock';
@@ -29,7 +33,7 @@ function open(name: string, counts: Record<number, number> = {}, sold: Partial<S
     const layout = shopLayouts().find(l => l.name === name)!;
     const own = layout.stock.map((s, slot) => line(slot, { id: s.id, count: counts[s.id] ?? s.count }));
     const shopItems = [...own, ...sold.map((s, n) => line(own.length + n, s))];
-    return { isOpen: true, title: [...layout.titles][0]!, shopItems, playerItems: [], shopConfig: PRICES };
+    return { isOpen: true, title: [...layout.titles.keys()][0]!, shopItems, playerItems: [], shopConfig: PRICES };
 }
 const lineOf = (shop: ReturnType<typeof open>, id: number) => shop.shopItems.find(i => i.id === id)!;
 const refuse = (shop: ReturnType<typeof open>, id: number, amount = 1) =>
@@ -60,7 +64,7 @@ test('what players sold to a shop does not make it the longer one of the same st
                 b.stock.length > a.stock.length &&
                 a.stock.every((s, i) => b.stock[i]!.id === s.id) &&
                 b.stock.at(-1)!.count > 0 &&
-                ![...a.titles].some(t => b.titles.has(t)),
+                ![...a.titles.keys()].some(t => b.titles.has(t)),
         )!;
     const extra = long.stock.slice(short.stock.length);
     const sold = open(short.name, {}, extra);
@@ -83,9 +87,9 @@ describe('buyRefusal', () => {
     });
 
     test('a shelf over its own stock: refused once the units cost a tenth less than normal', () => {
-        // 10 a thousand less for each one over: ten over is the first at nine tenths
-        expect(refuse(open('herbloreshop', { [NEWT]: 809 }), NEWT, 10)).toBeNull();
-        expect(refuse(open('herbloreshop', { [NEWT]: 810 }), NEWT, 1)).toBe('overstocked');
+        // 30 a thousand less for each one over: four over is the first at nine tenths
+        expect(refuse(open('herbloreshop', { [NEWT]: 803 }), NEWT, 10)).toBeNull();
+        expect(refuse(open('herbloreshop', { [NEWT]: 804 }), NEWT, 1)).toBe('overstocked');
     });
 
     test('an order may gain a few coins, until half of what a life allows is gone', () => {
@@ -136,10 +140,10 @@ const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) => surplusT
 
 describe('surplusTicks', () => {
     test("the units that have to go, at the item's own rate", () => {
-        // an Eye of newt goes every 20 ticks, a Vial every 100; from nine over one unit costs over nine tenths again
-        expect(wait(open('herbloreshop', { [NEWT]: 810 }), NEWT)).toBe(20);
-        expect(wait(open('herbloreshop', { [NEWT]: 819 }), NEWT)).toBe(200);
-        expect(wait(open('herbloreshop', { [VIAL]: 812 }), VIAL)).toBe(300);
+        // an Eye of newt goes every 20 ticks, a Vial every 100; from three over one unit costs over nine tenths again
+        expect(wait(open('herbloreshop', { [NEWT]: 804 }), NEWT)).toBe(20);
+        expect(wait(open('herbloreshop', { [NEWT]: 813 }), NEWT)).toBe(200);
+        expect(wait(open('herbloreshop', { [VIAL]: 806 }), VIAL)).toBe(300);
     });
 
     test('nothing to wait for on a normal shelf, or for what a player sold', () => {
@@ -152,5 +156,109 @@ describe('surplusTicks', () => {
             l.stock.filter(i => i.count > 0 && !(i.rate > 0)).map(i => [l.name, i.id]),
         );
         expect(stays).toEqual([]);
+    });
+});
+
+/** shop.rs2 calc_shop_value and adjusted_item_cost_buying, line by line. */
+function serverPrice(cost: number, haggle: number, sell: number, diff: number): number {
+    let int5 = Math.min(1000, Math.max(-5000, diff * haggle));
+    int5 = Math.max(100, sell - int5);
+    const value = Math.trunc((int5 * cost) / 1000);
+    return value < 1 ? 1 : value;
+}
+/** What the server counts for `amount` units with `over` too many on the shelf: shop.rs2 buy_item, Ironman.ts, Player.ts. */
+function serverCounts(cost: number, haggle: number, sell: number, over: number, amount: number): number {
+    const normal = serverPrice(cost, haggle, sell, 0);
+    let sum = 0;
+    for (let i = 0; i < amount; i++) {
+        const paid = serverPrice(cost, haggle, sell, over - i);
+        if (paid <= normal * 0.9) sum += Math.floor(normal - paid);
+    }
+    return sum;
+}
+
+describe("against the server's own configs and formula", () => {
+    /** Every way a shop is opened: inventory, title, sell multiplier, haggle. */
+    const opened: [string, string, number, number][] = [];
+    for (const npc of readConfigs('npc').values()) {
+        const params = new Map((npc.param ?? []).map(p => [p.split(',')[0]!, p.slice(p.indexOf(',') + 1)]));
+        if (!params.has('owned_shop')) continue;
+        const [sell, haggle] = [params.get('shop_sell_multiplier') ?? 100, params.get('shop_delta') ?? 10].map(Number);
+        opened.push([params.get('owned_shop')!, params.get('shop_title') ?? '', sell!, haggle!]);
+    }
+    let calls = 0;
+    for (const [, text] of readScripts())
+        for (const call of text.split('\n').filter(l => l.includes('~openshop('))) {
+            calls++;
+            const args = call.slice(call.indexOf('(') + 1, call.lastIndexOf(')')).split(',');
+            const title = args.slice(4).join(',').trim().replaceAll('"', '');
+            opened.push([args[0]!.trim(), title, Number(args[2]), Number(args[3])]);
+        }
+
+    test('every shop is opened with prices we know', () => {
+        expect(calls).toBeGreaterThan(5);
+        expect(opened.length).toBeGreaterThan(120);
+        for (const [inv, title, sellMultiplier, haggle] of opened) {
+            const layout = shopLayouts().find(l => l.name === inv);
+            if (!layout) continue; // no stock of its own: nothing an Iron Man may buy
+            expect({ inv, title, prices: layout.titles.get(title) ?? [] }).toEqual({
+                inv,
+                title,
+                prices: expect.arrayContaining([{ sellMultiplier, haggle }]),
+            });
+            expect(haggle).toBeLessThanOrEqual(40);
+        }
+    });
+
+    test('our figure is never under the one it counts, and the same where one shop fits', () => {
+        const costs = new Map([...readConfigs('obj')].map(([n, c]) => [configId('obj', n), Number(c.cost?.[0] ?? 1)]));
+        for (const [inv, title, sell, haggle] of opened) {
+            const layout = shopLayouts().find(l => l.name === inv);
+            if (!layout) continue;
+            const items = layout.stock.map((s, slot) => line(slot, { ...s, baseCost: costs.get(s.id) ?? 1 }));
+            const shop = { isOpen: true, title, shopItems: items, playerItems: [], shopConfig: PRICES };
+            const prices = shopPrices(shop);
+            const wrong: unknown[] = [];
+            for (const { id, count, baseCost } of items.filter(l => l.count > 0)) {
+                for (let over = 0; over <= 60; over++)
+                    for (const amount of [1, 5, 10]) {
+                        const ours = Math.max(
+                            ...prices.map(p => shopAdvantage({ count: count + over, baseCost }, count, amount, p)),
+                        );
+                        const servers = serverCounts(baseCost, haggle, sell, over, amount);
+                        if (prices.length > 1 ? ours < servers : ours !== servers)
+                            wrong.push({ inv, title, id, over, amount, ours, servers });
+                    }
+            }
+            expect(wrong).toEqual([]);
+        }
+    });
+
+    test('at a shop with a step of 30 the client says 10, and four units over are refused', () => {
+        const [inv] = opened.find(
+            ([name, , sell, haggle]) => haggle === 30 && sell === 1000 && shopLayouts().some(l => l.name === name),
+        )!;
+        const { id, count } = shopLayouts()
+            .find(l => l.name === inv)!
+            .stock.find(s => s.count > 0)!;
+        const filled = (over: number) => open(inv, { [id]: count + over });
+        expect(filled(0).shopConfig.haggle).toBe(10);
+        // the line costs 100: 9% off is not counted yet, 12% is
+        expect([refuse(filled(3), id), refuse(filled(4), id)]).toEqual([null, 'overstocked']);
+    });
+
+    test('the client is not believed: 10 a unit and 100 a thousand are what it says when nothing was sent', () => {
+        const razmire = open('razmirebuildingstore');
+        for (const shopConfig of [PRICES, { buyMultiplier: 60, sellMultiplier: 100, haggle: 10 }]) {
+            expect(shopPrices({ ...razmire, shopConfig })).toEqual([{ sellMultiplier: 1050, haggle: 40 }]);
+        }
+        const { id, count } = shopLayouts().find(l => l.name === 'razmirebuildingstore')!.stock[0]!;
+        expect(refuse(open('razmirebuildingstore', { [id]: count + 2 }), id)).toBeNull();
+        expect(refuse(open('razmirebuildingstore', { [id]: count + 3 }), id)).toBe('overstocked');
+    });
+
+    test('a shop no config fits has no known prices', () => {
+        const stranger = { ...open('herbloreshop'), title: 'Nowhere', shopItems: [line(0, { id: 1 })] };
+        expect(shopPrices(stranger)).toEqual([]);
     });
 });

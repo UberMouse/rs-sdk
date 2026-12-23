@@ -185,8 +185,11 @@ export interface BankRecorder {
     readonly old: ReadonlyMap<string, number> | null;
     /** What an op says of the moves it makes (BankMemory.note). */
     note(note: BankNote): void;
-    /** The end-of-run safety step moves without notes: a bank it opens is in doubt, and the next process reads it there. */
-    unnoted(): void;
+    /**
+     * The safety step begins (after a run, also between a route's legs): it moves without notes, so a bank it works is in
+     * doubt until the next opening. The function returned ends it.
+     */
+    unnoted(): () => void;
     /**
      * Writes the bank as last known for the next process, once. `failed`: `mayBlameBank` of its result; a kept bank it never saw for
      * itself is then put in doubt, so a wrong one is read afresh by the rerun and not trusted a second time.
@@ -199,7 +202,7 @@ const recorders = new WeakMap<object, BankRecorder>();
 /** An op's bank note from a live run on `sdk` (openLiveRun). */
 export const noteBank = (sdk: object, note: BankNote): void => recorders.get(sdk)?.note(note);
 /** BankRecorder.unnoted of the live run on `sdk`. */
-export const bankUnnoted = (sdk: object): void => recorders.get(sdk)?.unnoted();
+export const bankUnnoted = (sdk: object): (() => void) => recorders.get(sdk)?.unnoted() ?? (() => {});
 
 /**
  * Follows the bank on `sdk` for the life of the process, from the last process's record where that still holds.
@@ -262,8 +265,8 @@ export function recordBank(
     let moving = false;
     /** An op was cut short with moves it had not seen land: what the bank holds is known again at its next opening. */
     let unsure = false;
-    /** From here on moves are made without a note. */
-    let unnoted = false;
+    /** Safety steps under way: a kill runs its own over the one it cuts. */
+    let unnoted = 0;
     /** The contents as last known are the bank's. An empty list may be one that has not come yet. */
     const isKnown = () => fresh && !moving && !unsure && !!memory.counts()?.size;
 
@@ -278,7 +281,7 @@ export function recordBank(
             putInDoubt();
             open = true;
             fresh = false;
-            unsure = unnoted;
+            unsure = unnoted > 0;
         }
         if (!open && !moving && emptied(last, s)) {
             putInDoubt();
@@ -309,7 +312,13 @@ export function recordBank(
             settle();
         },
         unnoted() {
-            unnoted = true;
+            unnoted++;
+            unsure ||= open;
+            let over = false;
+            return () => {
+                if (!over) unnoted--;
+                over = true;
+            };
         },
         save(failed) {
             if (saved) return;

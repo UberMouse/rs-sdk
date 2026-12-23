@@ -24,6 +24,7 @@ import {
     sourceEvent,
 } from '../../lib/run-cli';
 import type { TaskResult } from '../../lib/task';
+import type { TickRateSource } from '../../lib/tick-rate';
 import * as util from '../../lib/util';
 import { chopper, FakeGame, logsOf } from '../core/fake-game';
 import { REPO_ROOT } from '../../lib/env';
@@ -105,16 +106,16 @@ describe('parseRunArgs', () => {
         ],
         [
             ['bot1', 'woodcutting', '--retry'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--retry'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [['bot1', '--route', 'r', '--check', '--retry'], '--retry runs a leg; --check acts on nothing'],
         [
             ['bot1', '--plan', 'p.ts', '--shadow'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [['bot1', '--route', 'r', '--shadow'], '--shadow needs --journal <abs path>'],
         [
@@ -196,19 +197,19 @@ describe('parseRunArgs --route', () => {
         [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
         [
             ['bot1', 'woodcutting', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--check'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--check'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --not-ironman and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --not-ironman, --any-client and --shadow go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
@@ -405,7 +406,7 @@ describe('a plan whose phases run on openLiveRun', () => {
         const r = killed.kill('killed by SIGTERM', 1234);
         expect(r).toEqual(
             errorResult(
-                { task: 'chopper', bot: 'tester', params: { a: 1 }, partOf: 'plan-9' },
+                { task: 'chopper', bot: 'tester', params: { a: 1 }, partOf: 'plan-9', tickEnd: false },
                 'killed by SIGTERM',
                 1234,
                 killed,
@@ -444,6 +445,38 @@ describe('a plan whose phases run on openLiveRun', () => {
         expect(run.kill('killed by SIGTERM')).toMatchObject({ tickEnd: true });
         expect(readRecording(recordingFile(run.logFile)).header.run.tickEnd).toBe(true);
         run.close();
+    });
+
+    const recorded = (known: TickRateSource['known'], state: object) => {
+        const game = new FakeGame();
+        game.state = { ...game.state, ...state };
+        const run = openLiveRun(game as unknown as BotSDK, {
+            dir,
+            task: 'chopper',
+            bot: 'tester',
+            params: {},
+            stops: [],
+            tickRate: { get: () => undefined, done: Promise.resolve({}), known },
+            print: () => {},
+            warn: noRecorderWarnings,
+        });
+        const result = run.kill('killed by SIGTERM');
+        const { run: header } = readRecording(recordingFile(run.logFile)).header;
+        run.close();
+        expect([result.tickEnd, result.prayersPaired]).toEqual([header.tickEnd, header.prayersPaired]);
+        return [header.tickEnd, header.prayersPaired];
+    };
+
+    test("a run records its client's settings at once: off, on, and nothing where a setting is not known", () => {
+        expect(recorded({ prayersPaired: false }, {})).toEqual([false, false]);
+        expect(recorded({ prayersPaired: true }, { tickEnd: true })).toEqual([true, true]);
+        expect(recorded({}, { tickEnd: true })).toEqual([true, undefined]);
+    });
+
+    test('--any-client goes with --route only', () => {
+        expect(parseRunArgs(['b', '--route', 'r', '--any-client']).args.anyClient).toBe(true);
+        expect(parseRunArgs(['b', '--route', 'r']).args.anyClient).toBeUndefined();
+        expect(parseRunArgs(['b', 'chop', '--any-client']).error).toContain('--any-client');
     });
 
     test('two runs of one task opened in the same millisecond get their own logs', () => {

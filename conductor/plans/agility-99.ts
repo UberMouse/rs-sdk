@@ -1,5 +1,6 @@
-// Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank swordfish/tuna -> Wilderness course to 99,
+// Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank food -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
+import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/course';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { isInWilderness } from '@conductor/lib/wilderness';
@@ -8,7 +9,7 @@ import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 
-const FOOD = /^(swordfish|tuna)$/i;
+const FOOD = foodOf(10);
 const DOOR = { x: 2998, z: 3915 };
 const GNOME = { x: 2474, z: 3436 };
 const EDGEVILLE = { x: 3094, z: 3492 };
@@ -38,10 +39,10 @@ const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v
 
 export default definePlan({
     name: 'agility-99',
-    bankNeeds: [{ item: FOOD, count: 20, label: 'Swordfish or Tuna (for the Wilderness laps 52-99)' }],
+    bankNeeds: [{ item: PLAIN_FOOD, count: 20 }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
-        'The pack is banked down to swordfish or tuna before the walk in (worn items stay on: wear nothing of value), ' +
+        'The pack is banked down to food before the walk in (worn items stay on: wear nothing of value), ' +
         'teleport runes included; they are drawn again once out. A ' +
         'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
@@ -78,14 +79,14 @@ export default definePlan({
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
-            { keep: ['Swordfish', 'Tuna'], take: [upTo('Swordfish', 24)] },
+            { keep: fishHealing(10), take: [{ fill: PLAIN_FOOD, count: 24 }] },
             v => restock(v) && atEdge(v),
         ),
         // Law first: a pack short of slots leaves the Fire and Water runes behind.
         bankAt(
             'runes-back',
             { ...EDGEVILLE, radius: 5 },
-            { keep: ['Swordfish', 'Tuna', ...TELEPORT_KIT], take: TELEPORT_KIT.map(item => upTo(item, 100_000)) },
+            { keep: [...fishHealing(10), ...TELEPORT_KIT], take: TELEPORT_KIT.map(item => upTo(item, 100_000)) },
             v => done(v) && runesBanked(v) && atEdge(v),
             { optionalItems: TELEPORT_KIT },
         ),

@@ -12,9 +12,10 @@ export const legMayLogOut = (status: TaskStatus): boolean => status !== 'done';
 
 /**
  * Whether the route's end looks after the bot as one to be left. Not while the run is being stopped (the signal path
- * does it), nor after a shadow's one leg (the shadow tool runs the next).
+ * does it), nor after a shadow's one leg (the shadow tool runs the next), nor when it was refused for its client: it did not start.
  */
-export const routeEndLeaves = (stop: RouteStopKind, stopping: boolean): boolean => !stopping && stop !== 'shadow-leg';
+export const routeEndLeaves = (stop: RouteStopKind, stopping: boolean): boolean =>
+    !stopping && stop !== 'shadow-leg' && stop !== 'client-settings';
 
 /**
  * For when the signal path's epilogue added nothing: the cut one's record, `safe` instead of `cut short` when `state`

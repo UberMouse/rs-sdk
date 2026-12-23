@@ -19,6 +19,7 @@
 // The conductor uses this to pick the best method for an objective and to compare a new
 // variant (a different spot, target or mode) against the incumbent; the curator copies XP/hr
 // into the knowledge base from here, not from a single run.
+import { playedAs } from '../lib/client-settings';
 import { gameHours } from '../lib/tick-rate';
 import { join, resolve } from 'node:path';
 import { readGameData } from '../../wiki/world/model/families/index';
@@ -63,6 +64,8 @@ interface Variant {
     failures: Record<string, number>;
     /** Runs left out of `hours` and `xpPerHour`: their tick length was not measured (lib/tick-rate.ts tickMsOf). */
     unmeasuredTick: number;
+    /** Runs by how their client played (lib/client-settings.ts): more than one kind, and their ticks do not compare. */
+    clients: Record<string, number>;
     last: string;
 }
 
@@ -131,10 +134,12 @@ for (const r of results) {
         xpPerHour: {},
         failures: {},
         unmeasuredTick: 0,
+        clients: {},
         last: '',
     };
     v.runs++;
     v.status[r.status] = (v.status[r.status] ?? 0) + 1;
+    v.clients[playedAs(r)] = (v.clients[playedAs(r)] ?? 0) + 1;
     const hours = gameHours(r);
     if (hours === undefined) v.unmeasuredTick++;
     else {
@@ -162,6 +167,11 @@ if (!list.length) {
     console.log(`no task results for ${bot}${taskFilter ? ` (task ${taskFilter})` : ''}`);
     process.exit(0);
 }
+const played = new Set(list.flatMap(v => Object.keys(v.clients)));
+if (played.size > 1)
+    console.log(
+        `the variants' clients differ (${[...played].join(', ')}; LITE_PUBLISH, LITE_PAIR_PRAYERS): compare only those of one kind`,
+    );
 for (const v of list) {
     const ok = v.status.done ?? 0;
     const rate =
@@ -175,10 +185,12 @@ for (const v of list) {
                 .filter(([s]) => s !== 'done')
                 .map(([s, n]) => `${s} ${n}`)
                 .join(', ') || 'no failures'
-        }) · ${(v.hours * 60).toFixed(1)} min · ${rate} · last ${v.last}`,
+        }) · ${(v.hours * 60).toFixed(1)} min · ${rate} · client ${Object.keys(v.clients).join(', ')} · last ${v.last}`,
     );
     if (v.unmeasuredTick)
         console.log(`  ${v.unmeasuredTick} run(s) left out of the time and XP: tick length not measured`);
+    const kinds = Object.entries(v.clients).map(([k, n]) => `${k} ${n}`);
+    if (kinds.length > 1) console.log(`  clients differ (${kinds.join(', ')}): the runs' rates do not compare`);
     for (const [reason, n] of Object.entries(v.failures)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)) {

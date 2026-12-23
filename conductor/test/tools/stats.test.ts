@@ -204,3 +204,16 @@ describe('stats.ts on a route run', () => {
         ]);
     }, 30_000);
 });
+
+describe('stats.ts on runs of two kinds of client', () => {
+    test('says so, for a variant and between variants', () => {
+        const run = { task: 'chop', durationMs: 60_000, tickMs: 400, xpGained: { Woodcutting: 100 } };
+        log('mix-1', 1, { ...run, tickEnd: true, prayersPaired: true });
+        log('mix-2', 2, run);
+        log('one-3', 3, { ...run, task: 'fish', tickEnd: true });
+        log('one-4', 4, { ...run, task: 'fish', tickEnd: true });
+        expect(stats('--task', 'chop').stdout).toContain('clients differ (tick-end 1, old 1)');
+        expect(stats('--task', 'fish').stdout).not.toContain('differ');
+        expect(stats().stdout).toContain("the variants' clients differ");
+    }, 30_000);
+});

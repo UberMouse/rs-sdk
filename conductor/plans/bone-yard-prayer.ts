@@ -1,9 +1,10 @@
 // Prayer from the bones lying at the Wilderness Bone Yard: bone-route runs a lap of the spawns, taking and burying one
 // bone at a time, with nothing carried but food; food from Edgeville bank when it runs out.
+import { FOODS, leastFood } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { isInWilderness } from '@conductor/lib/wilderness';
-import { bankAt, unequipAll, upTo } from '@conductor/plans/lib/phases';
-import { foodCount, lvl, px, pz } from '@conductor/plans/lib/view';
+import { bankAt, unequipAll } from '@conductor/plans/lib/phases';
+import { lvl, px, pz } from '@conductor/plans/lib/view';
 import boneRoute, { MIN_HITPOINTS } from '@conductor/tasks/bone-route';
 
 const big = (x: number, z: number) => ({ x, z, item: 'Big bones' as const });
@@ -70,20 +71,26 @@ export const ROUTE = [
     B2,
 ];
 
-/** In the order the bank is asked for them. */
-const FOOD = ['Swordfish', 'Shark', 'Tuna', 'Lobster', 'Salmon'];
-/** The fewest food a new trip starts with, and what the bank tops it up to. */
+/**
+ * Any food, the least first: with 99 Hitpoints the skeletons took 124 in 5,733 ticks, never over 10 in 50 (c6fresh1), so a
+ * bad kebab, 4 at the worst, is no danger at the 48 to 65 where one is eaten, and the fish are left for Herblore.
+ */
+const FOOD = leastFood();
+/**
+ * The fewest food a new trip starts with, and what the bank tops it up to. The leg from Prayer 90 ate 183 HP (c6fresh1):
+ * 20 kebabs fall short of that one time in ten, 26 one in a thousand, and a second trip costs more than any food saves.
+ */
 const MIN_FOOD = 3;
-const STOCK_FOOD = 16;
+const STOCK_FOOD = 26;
 const EDGEVILLE = { x: 3094, z: 3492 };
 /** Where a run that ends in the Wilderness walks to, north of Edgeville. */
 const SOUTH = { x: 3100, z: 3515 };
 
-const food = (v: PlanView) => foodCount(v, FOOD);
+const food = (v: PlanView) => v.inv(FOOD);
 const wild = (v: PlanView) => isInWilderness(lvl(v), px(v), pz(v));
 const stripped = (v: PlanView) => v.state.equipment.length === 0;
 /** Nothing in the pack but what the trip is for: a death drops the rest. */
-const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOOD, 'Bones', 'Big bones'].includes(i.name));
+const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOODS, 'Bones', 'Big bones'].includes(i.name));
 /** The Bone Yard plan `name`, burying until `goal`. */
 export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
     definePlan({
@@ -91,9 +98,7 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
         description:
             'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
             `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
-        bankNeeds: [
-            { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: MIN_FOOD, label: 'food for the Bone Yard' },
-        ],
+        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard' }],
         until: goal,
         requires: {
             [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v =>
@@ -118,7 +123,7 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
             bankAt(
                 'unload',
                 { ...EDGEVILLE, radius: 5 },
-                { keep: FOOD },
+                { keep: [...FOODS] },
                 v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
             ),
             unequipAll('strip', v => !wild(v) && !stripped(v)),
@@ -126,8 +131,8 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
                 'restock',
                 { ...EDGEVILLE, radius: 5 },
                 {
-                    keep: FOOD,
-                    take: FOOD.map(f => ({ ...upTo(f, STOCK_FOOD), fillTo: { items: FOOD, count: STOCK_FOOD } })),
+                    keep: [...FOODS],
+                    take: [{ fill: FOOD, count: STOCK_FOOD }],
                 },
                 v => !wild(v) && (food(v) < MIN_FOOD || !packClean(v)),
             ),

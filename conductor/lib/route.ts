@@ -327,6 +327,8 @@ export type RouteStopKind =
     | 'reload'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
+    // the game client runs without a setting the route is timed with (lib/client-settings.ts): nothing ran
+    | 'client-settings'
     // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
     | 'shadow-leg'
     // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
@@ -835,6 +837,21 @@ export function repeatRefusal(route: RouteDef, bot: string, block: RepeatBlock, 
         bot,
         ...tickRateFields(rate),
         stop: { kind: 'repeat-failure', leg: block.leg, reason: repeatBlockReason(block), resume: REPEAT_RESUME },
+        legs: [],
+        ticks: 0,
+        idleTicksBetweenLegs: 0,
+        watchdog: [],
+    };
+}
+
+/** The RESULT of a route refused for its game client's settings (routeClientRefusal): no leg run. */
+export function clientRefusal(route: RouteDef, bot: string, reason: string, rate?: TickRate): RouteResult {
+    return {
+        task: `route:${route.name}`,
+        status: 'failed',
+        bot,
+        ...tickRateFields(rate),
+        stop: { kind: 'client-settings', leg: null, reason, resume: RESUME },
         legs: [],
         ticks: 0,
         idleTicksBetweenLegs: 0,

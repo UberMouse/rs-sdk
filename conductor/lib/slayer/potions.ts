@@ -60,11 +60,11 @@ export const ANTIDOTE_ITEMS = ANTIDOTES.flatMap(p => DOSES.map(d => `${p}(${d})`
 export const heldAntidote = (v: PlanView): string | undefined => ANTIDOTES.find(p => heldPotion(v.state, p));
 /**
  * Ticks a dose lasts among a crowd that bites all the time: 150 of immunity for a plain one, 600 for a super one (antipoison.rs2),
- * and about 50 until the next bite that poisons and the drink (Cave crawlers, 2026-12-23: 11 plain doses, 151 to 331, mean 204).
+ * and about 35 until the next bite that poisons and the drink (Cave crawlers, 2026-12-23: 10 plain doses, 158 to 230, mean 186).
  */
-const DOSE_TICKS = { plain: 200, super: 650 };
-/** Ticks a kill of the poisonous kinds takes at the spot (Cave crawlers, 13.2 measured). */
-const POISONOUS_KILL_TICKS = 13.2;
+const DOSE_TICKS = { plain: 185, super: 635 };
+/** Ticks a kill of the poisonous kinds takes, from the first poison to the task's last kill (two Cave crawler tasks, 12.9 and 14.6). */
+const POISONOUS_KILL_TICKS = 13.7;
 const coverOf = (item: string) =>
     Number(/\((\d)\)$/.exec(item)![1]) * (item.startsWith('Super') ? DOSE_TICKS.super : DOSE_TICKS.plain);
 type Vials = { item: string; count: number }[];

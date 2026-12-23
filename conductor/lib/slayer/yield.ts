@@ -39,8 +39,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'adult blue dragons': { xp: 1050, ticks: 101, overhead: 300, prayer: 1800 },
     basilisks: { xp: 750, ticks: 45, overhead: 200, loot: 6.5 },
     pyrefiends: { xp: 450, ticks: 25, overhead: 205, loot: 3 },
-    // 14.9 and 15.0 a kill over two whole tasks of 75, the doses of the cure and no bank trip in them (2026-12-23).
-    'cave crawlers': { xp: 220, ticks: 15, overhead: 390, loot: 6 },
+    // 14.3 a kill over two whole tasks of 75, its walks to the next crawler and no bank trip in them (2026-12-23), and the cure's doses.
+    'cave crawlers': { xp: 220, ticks: 14.3, overhead: 390, loot: 6 },
     cockatrice: { xp: 370, ticks: 23, overhead: 255 },
     'crawling hands': { xp: 160, ticks: 13.5, overhead: 460 },
     kurask: { xp: 970, ticks: 70, overhead: 295, loot: 2 },

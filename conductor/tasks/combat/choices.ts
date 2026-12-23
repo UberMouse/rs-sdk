@@ -3,16 +3,13 @@
 import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { npcMaxHit } from '../../lib/combat-data';
+import { configuredFood } from '../../lib/eat-step';
 import { sureHeal } from '../../lib/food';
 import { attackers } from '../../lib/interrupts';
 import { flickInFlight } from '../../lib/prayer-flick';
 import { LOW_HP_FRACTION } from '../../lib/threat';
-import { exactName, findSkill } from '../../lib/util';
+import { findSkill } from '../../lib/util';
 import { type CombatParams } from './params';
-
-/** The held items that are configured `food`. */
-const heldFood = (s: BotWorldState, p: CombatParams) =>
-    s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name)));
 
 /** The names whose hits the fight may take: the target and whatever attacks the bot. */
 const threats = (s: BotWorldState, p: CombatParams) => [p.target, ...attackers(s).map(n => n.name)];
@@ -25,7 +22,7 @@ const threats = (s: BotWorldState, p: CombatParams) => [p.target, ...attackers(s
 export function safeUnprotected(s: BotWorldState, p: CombatParams): boolean {
     const me = s.player;
     if (!me) return false;
-    const healing = heldFood(s, p).reduce((n, i) => n + sureHeal(i.name) * i.count, 0);
+    const healing = configuredFood(s, p).reduce((n, i) => n + sureHeal(i.name) * i.count, 0);
     return healing >= me.maxHp && threats(s, p).every(n => (npcMaxHit(n) ?? Infinity) < me.maxHp * LOW_HP_FRACTION);
 }
 

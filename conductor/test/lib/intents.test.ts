@@ -16,6 +16,7 @@ import {
     pattern,
     resolve,
     tiers,
+    toFill,
     toKeep,
     toTake,
     toWear,
@@ -32,6 +33,38 @@ const account = (held: string[], bank?: string[], levels: Record<string, number>
     level: (skill: string) => levels[skill] ?? 1,
     questDone: (id: string) => quests.includes(id),
 });
+const stock = (held: Record<string, number>, bank: Record<string, number> | undefined) => ({
+    ...account([]),
+    held: (n: string) => held[n] ?? 0,
+    bank: (n: string) => (bank ? (bank[n] ?? 0) : undefined),
+});
+
+describe('a fill: so many of what an intent means', () => {
+    const FOOD: Intent = { best: 'food', where: { sure: { min: 7 } } };
+    test('takes the best first and makes up what is short with the next', () => {
+        expect(toFill({ fill: FOOD, count: 10 }, stock({}, { Trout: 20, Shark: 3, Tuna: 4 }))).toEqual([
+            { item: 'Shark', count: 3 },
+            { item: 'Tuna', count: 4 },
+            { item: 'Trout', count: 3 },
+        ]);
+    });
+    test('counts what is held, of whatever kind, and nothing else', () => {
+        const held = stock({ Trout: 6, Bread: 4 }, { Shark: 9 });
+        expect(toFill({ fill: FOOD, count: 10 }, held)).toEqual([{ item: 'Shark', count: 4 }]);
+        expect(toFill({ fill: FOOD, count: 6 }, held)).toEqual([]);
+    });
+    test('leaves what is kept for later', () => {
+        const leave = [{ item: 'Trout', count: 10 }];
+        expect(toFill({ fill: FOOD, count: 5, leave }, stock({}, { Trout: 12 }))).toEqual([
+            { item: 'Trout', count: 2 },
+        ]);
+        expect(toFill({ fill: FOOD, count: 5, leave }, stock({}, { Trout: 8 }))).toEqual([]);
+    });
+    test('nothing from a bank not seen', () => {
+        expect(toFill({ fill: FOOD, count: 5 }, stock({}, undefined))).toEqual([]);
+    });
+});
+
 const STEEL_UP: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 
 describe('the families of the game', () => {

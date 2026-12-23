@@ -27,7 +27,8 @@ const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const entryStrings = (p: Params, list: string, key: string): string[] =>
     asList(p[list]).flatMap(e => {
         if (isIntent(e)) return tiers(e);
-        const v = asParams(e)[key];
+        const { [key]: v, fill } = asParams(e);
+        if (isIntent(fill)) return tiers(fill);
         return typeof v === 'string' ? [v] : [];
     });
 const strings = (v: unknown): string[] => asList(v).filter((x): x is string => typeof x === 'string');

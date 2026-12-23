@@ -35,7 +35,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | lost-city, with two spare staffs | 1,185 | measured: c6fresh1 live, 2026-12-22T18-22-39-662Z |
 | yew-kit | 506 | measured: c6fresh1 live, 2026-12-22T18-15-05-347Z |
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 865 | measured: c6fresh1 live, 2026-12-22T18-18-41-317Z |
-| yews to Fletching 99 on the 3-tick beat, alched on the spot | 7,242 | measured: c6fresh1 live, 2026-12-22T18-19-07-426Z |
+| yews at Catherby to Fletching 99 on the 3-tick beat, alched on the spot | 7,820 | measured: conductor4w6 local, 2026-12-23T03-44-08-755Z (c6fresh1 at Seers, alone: 7,242; Seers is slower once others chop there) |
 | **Part 5** | | |
 | ranged-bow and preps | 454 | measured: c6fresh1 live, 2026-12-22T21-35-07-084Z to 21-35-22-640Z |
 | silver-bar | 109 | measured: c6fresh1 live, 2026-12-22T21-35-25-280Z |
@@ -52,7 +52,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | entrana-buckets and entrana-glass, the temple's fallback (11,600 when it is needed) | 0 | model: met by the temple |
 | **Part 6** | | |
 | pickaxe and natures | 718 | measured: c5time5 before-buy-pickaxe to before-iron-ore-khazard |
-| magic-smithing-99, one bankless loop from the iron to alched platebodies | 6,228 | measured: conductor4w5 2026-12-22T21-15-43-593Z from c5time5's save; the three legs it replaces took 9,653 |
+| magic-smithing-99, one loop from the iron to alched platebodies, the coins banked on the way | 6,374 | measured: conductor4w6 local, save 2026-12-23T03-40-48-010Z, from c6fresh1's (6,297 there with the coins dropped); the three legs it replaces took 9,653 |
 | **Part 7** | | |
 | death-plateau | 1,612 | measured: c5troll from c6fresh1's save, 2026-12-22T22-30-38-834Z, prep included |
 | troll-stronghold and prep | 1,212 | measured: hxc4w10 2026-12-22T22-44-15-058Z, one of four runs with the fixes (1,074 to 1,239) |
@@ -64,7 +64,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
 | slayer-supplies and preps | 1,004 | model: 1,839 (c5time5) less the 835 to Shantay |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
-| Slayer 80 to 99 | 52,000 | model on a measured base: 54,017 for 731,400 XP, 13.5 a tick (c5time5, by the play time of its saves slayer-80 and slayer-99; Dragon longsword, no amulet, no potions). Off it: about 1,600 for the Dragon dagger and Amulet of power (4% of the swinging, from `slayer-rate.md`'s bench of one run each, whose own error is 3 to 4%), about 290 for teleports cast inside Zanaris (estimate, not rerun), 0 to 900 for Super attack (model): 51,200 to 52,100. Task luck is about 2,500 either way, one standard deviation, from this one run's 17 tasks |
+| Slayer 80 to 99 | 52,600 | model on a measured base: the proof run took 54,718 with the old code (c6fresh1, by the play time of its saves: 99 at 186,880; Dragon dagger, Amulet of power, super potions; a stop of 1,237 for food and Air runes in it, not taken off). Off it 2,130 for the fixes since: what two runs a side saved a task (conductor5s, 2026-12-23, the same task from the same save, `LITE_PUBLISH=tick-end` and paired prayers), scaled by kills to its two Kurask tasks (540 a task of 70: 1,257), two Cave crawler tasks (360 a task of 75: 730) and one of Basilisks (132 a task of 70, about the spread of one code's runs: 145). The one before it took 54,017 (c5time5). Task luck is about 2,500 either way, one standard deviation, from c5time5's 17 tasks |
 | ranged-dragons, only when a death took the Druid pouch (from Ranged 40 at most about 17,000 of fighting) | 0 | model: met by the ghasts |
 | burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 970 | model on measured drops: the 132 Big and 17 Babydragon bones c6fresh1's block showed (62,250 XP; its recordings of 2026-12-22T23-57 to 2026-12-23T01-23), at the 6 to 7 ticks a buried one cost there. Plain Bones are left: 112.5 XP saves 4 ticks of the yard. The 116,000 XP here before counted 3 ticks a bone; c6fresh1 itself got 40,275, with 83 Big bones left for a full pack |
 | Bone Yard, Prayer 89 to 99 less Slayer's bones | 14,952 | model: 424,650 XP at 28.4 a tick, for c6fresh1's draw of tasks; how far another draw moves it is not modelled again |
@@ -75,7 +75,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **246,821** | 135,540 measured, 111,281 modelled |
+| **Total** | **248,145** | 136,264 measured, 111,881 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -87,9 +87,9 @@ Planned and not in the route yet (modelled):
 | On `next`: eadgars-ruse with the spare Tinderbox, not yet played, not in the total | about -500 |
 | On `next`: Merlin's Bread bought in opening-coins and Death Plateau's ten in silver-bar, and Camelot Teleport for get-shears and for guild-runes' way to Yanille, not in the total (measured leg by leg from c6fresh1's saves, conductor4w9 and c5quest2 live on a fast server, 2026-12-23: get-shears 136 ticks for 354, the way to Yanille 222 for 477, death-plateau 1,239 for 1,654, Merlin's bread and start 98 for 169, less 40 at the baker) | about -920 |
 | On `next`: every walk of the route casts when the runes are in the pack, 50 Laws bought at the start for 35, the runes taken along at bank stops, and the sickle cast at Ardougne; not in the total (the changed phases played from c6fresh1's saves, conductor4w9 and c5quest2 live on a fast server, 2026-12-23: shantay-shopping 300 ticks for 463, Druidic's bear 92 for 172, Merlin's altar and lady 257 for 659, Holy Grail's four walks 477 for 1,014, Sanfew 86 for 302, kebabs 165 for 249, slayer-supplies 382 for 790, amulet bank 82 for 277, less about 50 for the Laws' price; Nature Spirit's start with the sickle in the bank 172 for 478, less 45 for the cast at Ardougne) | about -2,290 |
-| **Total with these** | **245,004** |
+| **Total with these** | **246,328** |
 
-Against 342,000: 246,821 leaves 95,179 (28%) for failures and idle, 245,004 leaves 96,996 (28%). At conductor5's 11% overhead they are 274,000 and 272,000.
+Against 342,000: 248,145 leaves 93,855 (27%) for failures and idle, 246,328 leaves 95,672 (28%). At conductor5's 11% overhead they are 275,400 and 273,400.
 
 Measured and not taken:
 - Fire altar trips by Ring of dueling for the body trips (prototype on branch `fire-trip`): 138 ticks a trip (8 trips in 1,105 ticks by play time, conductor4w9), 24 essence, 4,200 XP, 2 Law and 2 Water runes, against the body trip's 177.5 ticks and 4,500 XP. That saves about 229 ticks a ring of 8. A Fire talisman (2 in 128 from dark wizards and skeletons, 64 kills) costs about 1,000 to 1,700 ticks (estimate), the saving of 5 to 8 rings, and each ring takes an Emerald, a Gold bar and a Cosmic rune. Reopen only if a Fire talisman drops during Slayer.

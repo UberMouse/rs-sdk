@@ -1,4 +1,5 @@
 // The plans of route legs 20-22 (ks-prep, knights-sword, ew-prep) fetch what the account has banked: a pickaxe, sharks, coins.
+import { PLAIN_FOOD } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { needLabel } from '../../lib/plan/kit';
@@ -38,7 +39,7 @@ const dough = (inv: Record<string, number>) =>
 
 describe('route 5 quest plans: kits', () => {
     test('ks-prep takes a pickaxe, coins and sharks', () => {
-        expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
+        expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'food (heals 7 or more, sure 14 or more)']);
     });
     test('ks-prep walks to the Rimmington mine before the tin and copper, only when far from it', () => {
         const far = view({}, 5);
@@ -63,12 +64,12 @@ describe('route 5 quest plans: kits', () => {
     });
     test('merlins-prep started again tops the food up to 12, so the bread has room', () => {
         const bank = merlinsPrep.phases.find(p => p.name === 'bank-prep')!.params as {
-            withdraw: { item: string; count: number; fillTo?: { items: string[]; count: number } }[];
+            withdraw: object[];
         };
-        expect(bank.withdraw.find(w => w.item === 'Swordfish')!.fillTo).toEqual({ items: ['Swordfish'], count: 12 });
+        expect(bank.withdraw).toContainEqual({ fill: PLAIN_FOOD, count: 12 });
     });
     test('knights-sword takes a pickaxe and sharks', () => {
-        expect(labels(knightsSword)).toEqual(['pickaxe', 'Shark or Swordfish']);
+        expect(labels(knightsSword)).toEqual(['pickaxe', 'food (heals 7 or more, sure 14 or more)']);
     });
     test('knights-sword eats sharks before the descent', () => {
         const eat = knightsSword.phases.find(p => p.name === 'eat-before-descent');
@@ -84,7 +85,7 @@ describe('ew-prep', () => {
         expect(ewPrep.until?.(view({ ...done, Coal: 9 }))).toBe(false);
     });
     test('takes a pickaxe, coins and sharks, and walks to the coal rocks before mining', () => {
-        expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
+        expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'food (heals 7 or more, sure 14 or more)']);
         const near = view({ Hammer: 1, Needle: 1, Thread: 1 });
         Object.assign(near.state.player ?? {}, { worldX: 2585, worldZ: 3480 });
         expect(fires(near)).toEqual(['mine-coal']);

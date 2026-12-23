@@ -4,7 +4,7 @@ import { drop, dropOres } from '../actions/drop';
 import { castMeetsEdge } from '../actions/held-queue';
 import { interactLoc } from '../actions/interact';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
-import { type Op, send, ticks, wait } from '../core/op';
+import { log, type Op, send, ticks, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
 import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
 import { ableOf, PICKAXE, resolve } from '../lib/intents';
@@ -167,6 +167,11 @@ const roomToMake = (ctx: Ctx) => {
 
 /** Ticks the click on the rock gets to show the bot running. */
 const MOVE_TICKS = 2;
+/**
+ * Ticks beside the rock with no swing before it is clicked again; one begins within 2, and shows a tick later at the real
+ * server's delay. The click after a carried cast can reach the server while the cast still holds the bot, and is lost.
+ */
+const SWING_TICKS = 5;
 
 /**
  * The run to the next rock a carried cast goes on, or undefined for no cast now. The cast costs what its hold is longer
@@ -195,8 +200,10 @@ const rocks = gathering<MiningParams>({
     streaks: [MINE_FAILS],
     // Drop as you go: the drop is sent in the same tick as the next click and costs no swing, so the inventory rarely
     // fills. This also drops ore held from before the run.
-    *before(ctx) {
+    *before(ctx, rock) {
         if (ctx.params.onFull === 'drop') yield* dropOres(ctx, derive(ctx.params).orePattern);
+        // Dropped for an ore to come now: with every rock mined out it stays in the pack until one is back.
+        if (!rock) return;
         for (const i of roomToMake(ctx))
             yield* send({ type: 'dropItem', slot: i.slot, reason: `drop ${i.name} for room` });
     },
@@ -205,16 +212,28 @@ const rocks = gathering<MiningParams>({
         return spot && walkToSpot(ctx, spot);
     },
     *take(ctx, rock) {
-        const got = yield* mine(ctx, rock, derive(ctx.params).orePattern);
+        const got = yield* mine(ctx, rock, derive(ctx.params).orePattern, {
+            ...(ctx.carry && { startTicks: SWING_TICKS }),
+        });
         if (got.ok) ctx.memory.taken++;
+        // Not a failed try: the next step makes room again or stops on the full pack.
+        if (!got.ok && got.reason === 'pack-full') {
+            yield* log(got.message);
+            return undefined;
+        }
         return yield* counted(ctx, MINE_FAILS, 'mine', got);
     },
 });
 
 const [backToArea, takeRock] = rocks.steps;
-const full = stopWhenFullStep<MiningParams, GatherMemory>('ores', oresHeld, ctx => ({
-    fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
-}));
+// Ore a carried cast made a bar of was mined too: a pack of bars and a gem ends the run done.
+const full = stopWhenFullStep<MiningParams, GatherMemory>(
+    'ores',
+    ctx => oresHeld(ctx) || ctx.memory.taken,
+    ctx => ({
+        fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
+    }),
+);
 
 export default defineTask({
     name: 'mining',

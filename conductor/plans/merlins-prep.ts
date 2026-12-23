@@ -1,5 +1,7 @@
 // Merlin's Crystal prep: Bread, Tinderbox, Bucket. Banked ones first (upTo skips what the bank lacks), then the default
 // shops: Lumbridge general store (Tinderbox, Bucket), Ardougne baker's stall (Bread).
+import { tiers } from '@conductor/lib/intents';
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { buy } from '@conductor/plans/lib/phases';
@@ -10,9 +12,9 @@ const bread = (v: { inv(i: string): number }) => v.inv('Bread');
 export default definePlan({
     name: 'merlins-prep',
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
-    until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
-    // No phase gets the swordfish but the bank.
-    bankNeeds: [{ item: 'Swordfish', count: 8 }],
+    until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv(PLAIN_FOOD) >= 8,
+    // No phase gets the food but the bank.
+    bankNeeds: [{ item: PLAIN_FOOD, count: 8 }],
     needsUnless: v => v.questDone('arthur') || v.held('Excalibur') > 0,
     progress: v => [bread(v), v.inv('Tinderbox'), v.inv('Bucket'), v.runs('bank-prep')].join('|'),
     phases: [
@@ -24,7 +26,7 @@ export default definePlan({
                     'Bread',
                     'Tinderbox',
                     'Bucket',
-                    'Swordfish',
+                    ...tiers(PLAIN_FOOD),
                     // the quest's own items, should the prep run on a quest under way
                     'Excalibur',
                     'Insect repellent',
@@ -38,8 +40,7 @@ export default definePlan({
                     { item: 'Bucket', count: 1, upTo: true },
                     { item: 'Tinderbox', count: 1, upTo: true },
                     { item: 'Bread', count: 1, upTo: true },
-                    // up to 12, not 12 more: a prep started again would fill the pack and have no room for the bread
-                    { item: 'Swordfish', count: 12, upTo: true, fillTo: { items: ['Swordfish'], count: 12 } },
+                    { fill: PLAIN_FOOD, count: 12 },
                     // for whatever of bread, tinderbox and bucket the bank has none of
                     { item: 'Coins', count: 30, upTo: true },
                     ...takeRunes,

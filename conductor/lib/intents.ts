@@ -13,7 +13,7 @@ import { questProgress } from './quests';
 import { exactName, findSkill } from './util';
 
 const NUMBERS = [
-    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'chop', 'mineDelay', 'guard'] as const),
+    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'sure', 'fills', 'chop', 'mineDelay', 'guard'] as const),
     ...(['stab', 'slash', 'crush', 'magic', 'range', 'strength', 'rangeStrength', 'prayer'] as const),
     ...(['stabDef', 'slashDef', 'crushDef', 'magicDef', 'rangeDef'] as const),
 ] satisfies readonly (keyof Item)[];
@@ -53,6 +53,8 @@ export const FAMILIES = {
     weapon: { where: { melee: true }, by: 'strength', gate: 'wield', margin: 0.05 },
     // what is worn beside the weapon, in the slot the intent names
     gear: { where: {}, by: 'guard', gate: 'wield', per: 'slot' },
+    // see lib/food.ts
+    food: { where: { heals: { min: 1 } }, by: 'fills', gate: 'use' },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
 
@@ -342,6 +344,30 @@ export function toKeep(intent: Intent<string>, stock: Stock, data?: Catalogue): 
 export function toTake(intent: Intent<string>, stock: Stock, data?: Catalogue): string | undefined {
     const c = resolve(intent, stock, data);
     return c.from === 'bank' ? c.item : c.from === 'held' ? c.better : undefined;
+}
+
+/** So many of what an intent means, of several kinds where one runs short; `leave` stays in the bank. */
+export interface Fill<F extends string = FamilyName> {
+    fill: Intent<F>;
+    /** How many to hold in all, what is held of them already included. */
+    count: number;
+    leave?: readonly { item: string; count: number }[];
+}
+/** What a bank visit takes for it, best first. */
+export function toFill(
+    { fill, count, leave = [] }: Fill<string>,
+    stock: Stock,
+    data?: Catalogue,
+): { item: string; count: number }[] {
+    const kinds = usable(fill, stock, data);
+    let short = count - kinds.reduce((n, item) => n + stock.held(item), 0);
+    return kinds.flatMap(item => {
+        const kept = leave.find(l => exactName(l.item).test(item))?.count ?? 0;
+        const n = Math.min(short, (stock.bank(item) ?? 0) - kept);
+        if (n <= 0) return [];
+        short -= n;
+        return [{ item, count: n }];
+    });
 }
 
 /** The best one held that the account can wield, whatever using it as a tool asks for; undefined when none is. */

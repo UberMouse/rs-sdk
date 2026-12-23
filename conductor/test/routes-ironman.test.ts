@@ -1,5 +1,6 @@
 // The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
 // without errors, and a check of a fresh account with an empty bank starts at the first leg.
+import { FOODS } from '../lib/food';
 import { type Intent, isIntent, PICKAXE, tiers } from '../lib/intents';
 import { isTeleportRune } from '../lib/teleport-kit';
 import { describe, expect, test } from 'bun:test';
@@ -216,7 +217,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         const fallback = walkRoute({ ...def, legs }, plans, FRESH, SUPPLIES);
         expect(fallback.walked).toContain('entrana-glass');
         expect(fallback.gaps.map(gapKey).filter(k => !(k in KNOWN_GAPS))).toEqual([]);
-    });
+    }, 30_000); // walks the whole route: 4 to 5 s on a busy machine
 
     test('every known gap is still a gap', () => {
         expect(Object.keys(KNOWN_GAPS).filter(k => !found.has(k))).toEqual([]);
@@ -396,8 +397,9 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
             // at Catherby: `crossing-fish` is left out east of White Wolf Mountain
             w = w.player({ at: { x: 2807, z: 3441 } });
             // the teleport runes are left out: every kept name at once would not fit a pack
-            // and all pickaxes but one
-            kept.filter(n => !isTeleportRune(n) && !tiers(PICKAXE).slice(1).includes(n)).forEach(
+            // and all pickaxes and foods but one
+            const others = [...tiers(PICKAXE).slice(1), ...FOODS.filter(f => f !== 'Swordfish')];
+            kept.filter(n => !isTeleportRune(n) && !others.includes(n)).forEach(
                 (name, i) => (w = w.inv(name, 1, { id: i + 2 })),
             );
             return p.until(routeView(w.build(), new Map()));

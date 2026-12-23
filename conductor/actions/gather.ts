@@ -2,9 +2,12 @@
 // the loc is gone. Each caller keeps its own option, wait label, wait length, reasons and messages.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, wait } from '../core/op';
-import { countItems } from '../lib/util';
+import { countItems, INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext } from './context';
 import { type InteractResult, interactLoc } from './interact';
+
+/** High Level Alchemy and Superheat Item: one cast on the way may still show after the click. */
+const CAST_ANIMS = [713, 725];
 
 export interface GatherOptions {
     option: RegExp;
@@ -16,10 +19,20 @@ export interface GatherOptions {
      * so items still leaving the inventory (a drop sent just before) don't hide the gain.
      */
     lowWatermark?: boolean;
+    /**
+     * End as `full` once the pack, with room since the start, fills with none of the item: a gem took the last slot, and
+     * the server gathers no more.
+     */
+    untilFull?: boolean;
+    /**
+     * End as `lost` once the player has stood still this many ticks since the click with no animation begun: the server
+     * discarded the click (it does while a spell's hold lasts).
+     */
+    startTicks?: number;
 }
 
-/** `gained` wins over the other two: an item that lands as the loc goes is a gain. */
-export type GatherOutcome = 'gained' | 'timeout' | 'gone';
+/** `gained` wins over the others: an item that lands as the loc goes, or takes the last slot, is a gain. */
+export type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full' | 'lost';
 
 /**
  * Sends `opts.option` on `loc` and waits until more `item` is held or the loc (same tile and id) is gone.
@@ -41,7 +54,26 @@ export function* gather(
         return held > low;
     };
     const gone = (s: BotWorldState) => !s.nearbyLocs.some(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
-    const waited = yield* wait(opts.label, s => gained(s) || gone(s), opts.ticks);
+    // a drop sent just before leaves the pack full at first: only one that fills after having room counts
+    let hadRoom = false;
+    const filled = (s: BotWorldState) => {
+        const full = s.inventory.length >= INVENTORY_SLOTS;
+        hadRoom ||= !full;
+        return opts.untilFull === true && full && hadRoom;
+    };
+    filled(ctx.state());
+    let begun = false;
+    let still = { tick: ctx.state().tick, x: ctx.state().player?.worldX, z: ctx.state().player?.worldZ };
+    const lost = (s: BotWorldState) => {
+        const p = s.player;
+        if (opts.startTicks === undefined || !p) return false;
+        begun ||= p.animId > 0 && !CAST_ANIMS.includes(p.animId);
+        if (p.worldX !== still.x || p.worldZ !== still.z) still = { tick: s.tick, x: p.worldX, z: p.worldZ };
+        return !begun && s.tick - still.tick >= opts.startTicks;
+    };
+    const waited = yield* wait(opts.label, s => gained(s) || gone(s) || filled(s) || lost(s), opts.ticks);
     if (gained(waited.state)) return { ok: true, outcome: 'gained' };
-    return { ok: true, outcome: waited.kind === 'timeout' ? 'timeout' : 'gone' };
+    if (waited.kind === 'timeout') return { ok: true, outcome: 'timeout' };
+    if (gone(waited.state)) return { ok: true, outcome: 'gone' };
+    return { ok: true, outcome: filled(waited.state) ? 'full' : 'lost' };
 }

@@ -36,8 +36,8 @@ import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
 import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
-import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
-import { KEBAB } from '../lib/food';
+import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { leastBite } from '../lib/food';
 import {
     ATTACK_FAILS,
     ATTACK_RETRY_TICKS,
@@ -169,16 +169,14 @@ function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
 const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
 
 /** The held food items that `food` lists. */
-const listedFood = (s: BotWorldState, p: CombatParams) =>
-    s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name))).reduce((n, i) => n + i.count, 0);
+const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
 
 /** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
 function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
     const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
     if (junk) return { item: junk, how: 'drop' };
     if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
-    const kebab = p.food.includes(KEBAB) && s.inventory.find(i => i.name === KEBAB);
-    const bite = kebab || foodInInventory(s, p);
+    const bite = leastBite(configuredFood(s, p));
     return bite && { item: bite, how: 'eat' };
 }
 

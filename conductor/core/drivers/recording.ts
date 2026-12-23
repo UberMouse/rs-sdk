@@ -54,7 +54,9 @@ export interface RunInputs {
     tickMs?: number;
     tickMsUnknown?: true;
     /** The client publishes at the end of each tick (TickRate.tickEnd); every state says it too. */
-    tickEnd?: true;
+    tickEnd?: boolean;
+    /** The client pairs prayer clicks (TickRate.prayersPaired); absent when not known. */
+    prayersPaired?: boolean;
     /** The plan's bank record at the phase's start (ExecuteOptions.bank). */
     bank?: Record<string, number>;
     /** The item actions the run did while it walked (ExecuteOptions.carry). */

@@ -4,6 +4,7 @@
 // Run file names and stamps come from a clock that may be virtual, so nothing here orders or dates by them: the file
 // mtimes (the kernel's) say which runs followed a save and which commits came after it. A copy of a run dir must keep
 // them (`cp -a`, `rsync -a`).
+import { playedAs } from '../../lib/client-settings';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { Leg, LegSpec, RouteResult } from '../../lib/route';
@@ -11,7 +12,7 @@ import { parseNdjson, PLAN_LOG } from '../../lib/run-logs';
 import { FILE_STAMP_PREFIX } from '../../lib/util';
 import { beforeLabel, isLegLabel, LEG_LABEL_PREFIX } from './leg-saves';
 
-export type Mode = 'old' | 'tick-end' | 'mixed';
+export type Mode = ReturnType<typeof playedAs> | 'mixed';
 
 /** A `before-<leg>` save: `label` is the leg's name as the file has it. */
 export interface LegSave {
@@ -75,7 +76,7 @@ export function planRuns(runDir: string): PlanRun[] {
             mtimeMs: statSync(path).mtimeMs,
             ...(result && { status: String(result.status) }),
             ...(typeof ticks === 'number' && { ticks }),
-            mode: (result?.tickEnd ?? start?.tickEnd) ? 'tick-end' : 'old',
+            mode: playedAs({ ...start, ...result }),
         });
     }
     return out.sort((a, b) => a.mtimeMs - b.mtimeMs);
@@ -313,7 +314,7 @@ export function nowOf(result: RouteResult): Now {
         ticks: own.length ? sum(own) : null,
         prepTicks: sum(ran.filter(r => !own.includes(r))),
         status: done ? (ran.length ? 'done' : 'until already met') : result.stop.kind,
-        mode: result.tickEnd ? 'tick-end' : 'old',
+        mode: playedAs(result),
         ...(result.tickMs !== undefined && { tickMs: result.tickMs }),
         xp,
         deaths: null,

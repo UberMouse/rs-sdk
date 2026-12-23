@@ -21,7 +21,7 @@ interface Opts {
     /** Pack items beyond the kit. */
     extra?: string[];
     fletchXp?: number;
-    /** At the Seers bank; else at the trees. */
+    /** At the Catherby bank; else at the trees. */
     atBank?: boolean;
 }
 const held = (id: number, n: number) => Array.from({ length: n }, () => ({ id, name: 'Yew longbow', count: 1 }));
@@ -58,12 +58,31 @@ const view = ({
         level: () => level,
         within: () => atBank,
         worn: () => 0,
+        count: () => 0,
         last: last === null ? null : { phase: last },
     } as unknown as PlanView;
 };
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const params = (name: string, v: PlanView) =>
     (plan.phases.find(p => p.name === name)!.params as (v: PlanView) => Record<string, unknown>)(v);
+
+describe('yew-alch: the place', () => {
+    test("chops Catherby's yews and banks at Catherby, wherever it starts", () => {
+        const chop = plan.phases.find(p => p.name === 'chop')!;
+        expect(typeof chop.params === 'function' ? null : chop.params).toMatchObject({
+            area: { x: 2761, z: 3431, radius: 9 },
+        });
+        const bank = { area: { x: 2809, z: 3441 } };
+        expect(params('bank', view({}))).toMatchObject(bank);
+        expect(params('clear-pack', view({ last: null }))).toMatchObject(bank);
+        expect(plan.phases.find(p => p.name === 'to-bank')!.params).toMatchObject({ to: { x: 2809, z: 3441 } });
+    });
+    test('a restart at the trees goes on with the strings held, chopping what they still need', () => {
+        const v = view({ last: null, strings: 10, bows: 3, atBank: false, extra: ['Bow string'] });
+        expect(first(v)).toBe('clear-pack');
+        expect(first(view({ last: 'clear-pack', strings: 10, bows: 3, atBank: false }))).toBe('chop');
+    });
+});
 
 describe('yew-alch: the trip', () => {
     test('an unworn staff is put on first', () => expect(first(view({ staff: false }))).toBe('wear-staff'));
@@ -194,12 +213,22 @@ describe('yew-alch: the axe', () => {
 describe('yew-alch: tick3', () => {
     const target = yewAlch({ tick3: true });
     const chop = target.phases.find(p => p.name === 'chop')!;
+    const next = (v: PlanView) => target.phases.find(p => !p.when || p.when(v))!;
     test('cuts its plain Logs, keeps them, and chops on the beat without casting', () => {
         expect(target.phases.map(p => p.name)).toContain('beat-logs');
         expect(typeof chop.params === 'function' ? null : chop.params).toMatchObject({ tick3: true });
         expect(chop.carry).toBeUndefined();
         const v = view({ last: null, extra: ['Logs'] });
-        expect(target.phases.find(p => !p.when || p.when(v))?.name).not.toBe('clear-pack');
+        expect(next(v).name).not.toBe('clear-pack');
+    });
+    test('its Logs come out of the bank with the strings, and are cut when it has none', () => {
+        const at = view({ last: 'clear-pack', bank: { Logs: 15 } });
+        expect(next(at).name).toBe('bank');
+        const { withdraw } = (next(at).params as (v: PlanView) => { withdraw: unknown[] })(at);
+        expect(withdraw).toContainEqual(expect.objectContaining({ item: 'Logs', upTo: true }));
+        const kit = { strings: 15, extra: ['Knife', 'Adamant axe'] };
+        expect(next(view({ ...kit, atBank: false })).name).toBe('beat-logs');
+        expect(next(view({ ...kit, extra: [...kit.extra, 'Logs'] })).name).toBe('chop');
     });
     test('off by default', () => expect(yewAlch().kit!.map(k => k.item)).not.toContain('Logs'));
 });

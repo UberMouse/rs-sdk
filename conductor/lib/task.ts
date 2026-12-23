@@ -284,7 +284,9 @@ export interface TaskResult {
     /** The tick length could not be measured (the run was warned): no rate can be computed from `durationMs`. */
     tickMsUnknown?: true;
     /** The client published at the end of each tick (TickRate.tickEnd): ticks compare only with runs that did too. */
-    tickEnd?: true;
+    tickEnd?: boolean;
+    /** The client sent opposite prayer clicks in one packet (TickRate.prayersPaired); absent when not known. */
+    prayersPaired?: boolean;
     /** The run was a rehearsal on a virtual clock (conductor/local/clock/); absent in real time. Its `durationMs` is virtual. */
     clock?: ClockInfo;
     status: TaskStatus;

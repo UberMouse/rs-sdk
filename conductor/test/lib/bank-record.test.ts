@@ -157,6 +157,26 @@ describe('recordBank', () => {
         expect(start(PACK).kept).toBeNull();
     });
 
+    test('only while the safety step runs: a route plays on after it, and the banks opened then are known', () => {
+        firstRun();
+        const p = start(PACK);
+        const first = bankUnnoted(p.sdk);
+        const second = bankUnnoted(p.sdk);
+        first();
+        first();
+        p.see(openWith(400));
+        p.see(PACK);
+        second();
+        // the one it opened stays in doubt until the next opening
+        p.see(PACK);
+        expect(old()).toBe(true);
+        p.see(openWith(300));
+        p.see(PACK);
+        expect(old()).toBe(false);
+        p.recorder.save(false);
+        expect(start(PACK).kept).toEqual({ Coins: 300 });
+    });
+
     test('nor does it hold on another server, after a save was loaded, or without a state', () => {
         firstRun();
         expect(start(PACK, 'localhost:2').kept).toBeNull();

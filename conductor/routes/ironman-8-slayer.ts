@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99, and then the Bone Yard, which tops Prayer up. Chaeldar takes combat 70 and Lost City; the parts
 // before give combat 120 or more.
+import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
@@ -23,8 +24,6 @@ import {
     ARMOUR,
     forRunecraft,
     forSlayer,
-    GOUTWEED_EATEN,
-    goutweedHp,
     KEPT_AT_SLAYER_1,
     LAWS_BEFORE_KILLS,
     owned,
@@ -47,7 +46,7 @@ const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
 /** Among the baby blue dragons with their gate's key: a restart there goes on. */
 const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) && v.inv('Dusty key') > 0;
 /**
- * Fish HP for the Bone Yard: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
+ * Food HP for the Bone Yard, kebabs included: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
  * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
  */
 const YARD_HP = 400;
@@ -237,10 +236,10 @@ export default defineRoute({
             prep: [
                 ...outOfDungeon(prayerDone),
                 {
-                    // fished here when the block ate it: the last of Herblore, next, takes what is over
+                    // fished here when the block ate it, kebabs and all: the last of Herblore, next, takes what is over
                     name: 'yard-food',
                     plan: 'goutweed-food',
-                    until: v => prayerDone(v) || ownedHp(v, GOUTWEED_EATEN) >= Math.min(YARD_HP, goutweedHp(v)),
+                    until: v => prayerDone(v) || ownedHp(v) >= Math.min(YARD_HP, stealHp(v)),
                     maxTicks: 6_000,
                 },
             ],
