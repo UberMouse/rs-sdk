@@ -333,10 +333,12 @@ export const CLIMBING_BOOTS = 'Climbing boots';
 const bootsWearable = (v: PlanView) => v.questDone('death') && !v.state.equipment.some(i => i.slot === WORN_SLOTS.feet);
 /** Amulet of power (+6 to every melee attack and Strength): made from a Diamond amulet, no shop stocks one by default. */
 export const AMULET = 'Amulet of power';
+/** What a neck may hold that is worth less in a melee fight: the Ghostspeak amulet stays on from Nature Spirit and adds nothing. */
+const LESSER_AMULETS = ['Amulet of accuracy', 'Ghostspeak amulet'];
 /** The neck is free, or holds an amulet worth less in a melee fight. */
 const amuletWearable = (v: PlanView) => {
     const on = v.state.equipment.find(i => i.slot === WORN_SLOTS.neck);
-    return on === undefined || on.name === 'Amulet of accuracy';
+    return on === undefined || LESSER_AMULETS.includes(on.name);
 };
 /** What a fight wears beside the kit, each while its slot is free for it; the restock takes them out. */
 const EXTRAS = [
