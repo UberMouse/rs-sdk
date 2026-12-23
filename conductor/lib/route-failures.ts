@@ -74,6 +74,13 @@ export function routeFailureLedger(path: string, route: string): FailureLedger {
     };
 }
 
+/** The new login a leg was granted never came (the bot could not be logged out): it has it still. */
+export function giveLoginBack(path: string, route: string, leg: string): void {
+    const ledger = routeFailureLedger(path, route);
+    const { relogged, ...rest } = ledger.records[leg] ?? {};
+    if (relogged) void ledger.set(leg, rest as LegFailure);
+}
+
 /** What every leg may run besides its own file, under conductor/. */
 const SHARED_CODE = ['actions', 'core', 'lib', 'plans/lib', 'tasks'];
 

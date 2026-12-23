@@ -124,6 +124,8 @@ const MAX_FAULTS = 3;
 /** Its runs with no bone go on for as long as the leg may last, with this wait outside after each: longer than any drop lies there. */
 const MAX_LAPS = 200;
 const WAIT_OUT_TICKS = 400;
+/** Without one bone in this long, more than the whole leg takes alone, it is no better off here: a third of the leg's own limit. */
+const NO_BONE_TICKS = 20_000;
 
 /** What is left costs more here, at the pace the others leave the bot, than on the ghasts and the way to them. */
 const paysLess = (v: PlanView): boolean => {
@@ -158,6 +160,10 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
         until: goal,
         deadEnds: { crowded },
         maxIdlePhases: MAX_LAPS,
+        noGain: {
+            ticks: NO_BONE_TICKS,
+            why: 'an account that cannot hunt the ghasts stays until the others leave some bones',
+        },
         requires: {
             [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v =>
                 v.level('Hitpoints') >= MIN_HITPOINTS,

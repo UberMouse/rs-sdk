@@ -9,6 +9,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
+import { NO_GAIN_CODE } from '../../lib/gain-watch';
 import { legMayLogOut } from '../../lib/leaving';
 import { LEFT_MS, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
@@ -28,6 +29,7 @@ import {
     runRoute,
     STATUS_IN_DOUBT_CODE,
 } from '../../lib/route';
+import { giveLoginBack, routeFailureLedger } from '../../lib/route-failures';
 import { routeOutput } from '../../lib/supervise';
 import { defineTask } from '../../lib/task';
 import { withWayOut } from '../../plans/lib/way-out';
@@ -275,6 +277,127 @@ const logins = async (end: Partial<PlanResult>, legs = [AGILITY, WOOD]) => {
     return { runs, records };
 };
 
+describe('a leg that gained nothing for too long', () => {
+    const NO_GAIN = { ...endOf(NO_GAIN_CODE), status: 'stuck' as const };
+    const setup = (more: Setup = {}): Setup => ({ tries: { agility: ['fails'] }, end: NO_GAIN, ...more });
+
+    test('ends the route for a new login once, and is put off for the next leg after that, over the processes', async () => {
+        const records: Record<string, LegFailure> = {};
+        const first = await play([AGILITY, WOOD], setup({ records }));
+        expect(first.ran).toEqual(['agility']);
+        expect(first.result.stop).toMatchObject({ kind: 'relog', leg: 'agility', code: NO_GAIN_CODE });
+        expect(first.putOff).toEqual([]);
+        expect(records.agility).toMatchObject({ relogged: true, count: 1 });
+
+        const second = await play([AGILITY, WOOD], setup({ records }));
+        // not again as soon as another leg is done: its hour runs
+        expect(second.ran).toEqual(['agility', 'wood']);
+        expect(second.putOff).toMatchObject([{ leg: 'agility', code: NO_GAIN_CODE }]);
+        expect(second.result.stop.kind).toBe('put-off');
+    });
+
+    test('gets no second login though it gained something each time, or failed another way between', async () => {
+        const records: Record<string, LegFailure> = {};
+        const gained = setup({ records, end: { ...NO_GAIN, xpGained: { Agility: 5 } } });
+        expect((await play([AGILITY, WOOD], gained)).result.stop.kind).toBe('relog');
+        await play([AGILITY, WOOD], setup({ records, end: endOf('no-phase') }));
+        expect(records.agility!.relogged).toBe(true);
+        const third = await play([AGILITY, WOOD], gained);
+        expect(third.ran).toContain('wood');
+        expect(third.result.stop.kind).toBe('put-off');
+    });
+
+    test('is not refused for good: once what held it up may be gone it is played again', async () => {
+        for (const xpGained of [{}, { Agility: 5 }] as Record<string, number>[]) {
+            const p = processes();
+            const records: Record<string, LegFailure> = {};
+            const lost = setup({ records, end: { ...NO_GAIN, xpGained } });
+            await p.start([AGILITY], lost);
+            await p.start([AGILITY], lost);
+            // the only one left: the route ends, and not for good, so the supervisor looks again every ten minutes
+            const meanwhile = await p.start([AGILITY], { records });
+            expect(meanwhile.ran).toEqual([]);
+            expect(meanwhile.result.stop.kind).toBe('put-off');
+            p.later(LEFT_MS);
+            const { ran, result } = await p.start([AGILITY], { records });
+            expect(ran).toEqual(['agility']);
+            expect(result.stop.kind).toBe('complete');
+            p.clean();
+        }
+    });
+
+    test('lets the others play though each of its runs gains XP and logs the bot out itself', async () => {
+        const end = { ...NO_GAIN, xpGained: { Agility: 5 }, epilogue: { ended: 'logged out', actions: [] } };
+        const { runs } = await logins(end as unknown as Partial<PlanResult>);
+        expect(runs.slice(0, 3).map(r => r.ran[0])).toEqual(['agility', 'agility', 'wood']);
+    });
+
+    test('has one login with its preps, whichever of them asks for it', async () => {
+        const records: Record<string, LegFailure> = {};
+        const runes = { name: 'runes', plan: 'runes', until: (v: PlanView) => v.level('Mining') >= 10 };
+        const legs = [leg('agility', 'Agility', { prep: [runes] }), WOOD];
+        const first = await play(legs, { records, tries: { runes: ['fails'] }, end: NO_GAIN });
+        expect(first.result.stop.kind).toBe('relog');
+        expect(records.agility).toMatchObject({ relogged: true, count: 0 });
+        // the prep is done now, and its row with it
+        const start = world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Mining', 10).build();
+        const second = await play(legs, { records, start, tries: { agility: ['fails'] }, end: NO_GAIN });
+        expect(second.ran).toEqual(['agility', 'wood']);
+        expect(second.result.stop.kind).toBe('put-off');
+    });
+
+    test('is played again in the same process once its hour is over, after the leg that is on by then', async () => {
+        for (const [each, ran] of [
+            [LEFT_MS / 3, ['agility', 'wood', 'thief']],
+            [LEFT_MS / 2, ['agility', 'wood', 'thief', 'agility']],
+        ] as const) {
+            let now = 0;
+            const records: Record<string, LegFailure> = {};
+            await play([AGILITY], setup({ records, over: { wallNow: () => now } }));
+            const r = await play([AGILITY, WOOD, THIEF], {
+                records,
+                tries: { agility: ['fails', 'done'] },
+                end: NO_GAIN,
+                onRun: () => void (now += each),
+                over: { wallNow: () => now },
+            });
+            expect(r.ran).toEqual([...ran]);
+            expect(r.result.stop.kind).toBe(ran.length === 4 ? 'complete' : 'put-off');
+        }
+    });
+
+    test('has it still when it never came, or its plan was changed', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'login-'));
+        const path = join(dir, 'route-failures.json');
+        const once = (print = 'same') =>
+            play(
+                [AGILITY, WOOD],
+                setup({ over: { failures: routeFailureLedger(path, 'r'), fingerprintOf: () => print } }),
+            );
+        expect((await once()).result.stop.kind).toBe('relog');
+        giveLoginBack(path, 'r', 'agility');
+        expect((await once()).result.stop.kind).toBe('relog');
+        expect((await once('fixed')).result.stop.kind).toBe('relog');
+        expect((await once('fixed')).result.stop.kind).toBe('put-off');
+        rmSync(dir, { recursive: true });
+    });
+
+    test('has it again once it has been done, and none where the ledger cannot be written', async () => {
+        const records: Record<string, LegFailure> = {};
+        await play([AGILITY], setup({ records }));
+        await play([AGILITY], { records });
+        expect(records).toEqual({});
+        const broken: FailureLedger = {
+            records: {},
+            set: () => {
+                throw new Error('disk full');
+            },
+        };
+        const r = await play([AGILITY, WOOD], setup({ over: { failures: broken } }));
+        expect(r.ran.slice(0, 2)).toEqual(['agility', 'wood']);
+    });
+});
+
 describe('runRoute with goOn', () => {
     test('a failed leg is put off, the legs that need nothing of it play on, and it is tried again after them', async () => {
         const { result, ran, putOff } = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails', 'done'] } });
@@ -461,7 +584,8 @@ describe('runRoute with goOn', () => {
 
             test('it is put off at that failure and the next leg plays, with no login between', async () => {
                 const { runs } = await logins(watched());
-                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood', 'agility'], kind: 'put-off' }]);
+                // nor again after it: the shelf has its hour to fill
+                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood'], kind: 'put-off' }]);
             });
             test('a bot that cannot go on is logged in once more, for the next leg', async () => {
                 const { runs, records } = await logins(watched(false));

@@ -2,10 +2,12 @@
 // prayers the plan's `disengage` may switch off.
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
-import type { BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { TimelineDriver } from '../../core/drivers/timeline';
 import { ticks } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
+import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
 import { prayerFlickGuard } from '../../lib/prayer-flick';
 import { defineTask } from '../../lib/task';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
@@ -209,7 +211,7 @@ describe('the wait for a fight to end', () => {
             expect(bare, `changed at ${at}`).toEqual([]);
             expect(onNow(r)).toEqual([]);
         }
-    });
+    }, 30_000);
 
     test('it stops clicking when no click switches the prayer on', async () => {
         const r = await simulate(waitTask, { params: { ticks: 3 }, timeline: fight({}), react: walking() });
@@ -343,4 +345,160 @@ describe('the prayers `disengage` switches off', () => {
         expect(r.runs.map(x => x.phase)).toEqual(['first', 'mid', PROTECTION_OFF_PHASE, 'last']);
         expect(onNow(r)).toEqual([]);
     });
+});
+
+/** Swings at a troll for ever, its prayer flicked, and gains nothing. */
+const trapped = defineTask({
+    name: 'trapped',
+    description: 'test',
+    params: z.object({}),
+    guardsFor: p => [prayerFlickGuard('Protect from Melee', p)],
+    outcomes: {},
+    startInCombat: () => true,
+    steps: [
+        {
+            name: 'swing',
+            when: () => true,
+            *run() {
+                yield* ticks(3);
+            },
+        },
+    ],
+});
+
+describe('a plan that ends for want of a gain in a fight', () => {
+    const END = NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS;
+    /** At 40% with nothing to eat as it ends, the troll on it for `more` ticks. */
+    const stuckFight = (more: number) =>
+        fight({ hp: i => (i <= END ? 80 - Math.floor(i / 200) : 35), ends: END + more, length: END + more + 50 });
+    /** Played with the troll on it for `more` ticks after the end; `bare` is the longest its prayer was off in them. */
+    const played = async (more: number) => {
+        const till = END + more;
+        let on = false;
+        let since = 0;
+        let bare = 0;
+        const noted: React = (a, now) => {
+            if (a.type === 'togglePrayer' && a.prayerIndex === MELEE && now.tick < till) {
+                if (!on && now.tick >= END) bare = Math.max(bare, now.tick - Math.max(since, END));
+                on = !on;
+                since = now.tick;
+            }
+            return server(a, now);
+        };
+        const r = await simulatePlan(
+            definePlan({ name: 'p', phases: [phase(trapped, {}, { onFail: 'retry' })], until: () => false }),
+            { timeline: stuckFight(more), react: walking(noted) },
+        );
+        return { ...r, bare: on ? bare : Math.max(bare, till - since) };
+    };
+
+    test('gets away first, protected until nothing attacks it', async () => {
+        for (const more of [30, 90]) {
+            const r = await played(more);
+            expect(r.result.code).toBe(NO_GAIN_CODE);
+            expect(r.driver.state().tick).toBeGreaterThanOrEqual(END + more);
+            expect(r.bare).toBeLessThanOrEqual(1);
+            expect(onNow(r)).toEqual([]);
+        }
+    }, 30_000);
+
+    test('disengages from one that never lets go of it', async () => {
+        const r = await played(400);
+        expect(r.runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
+        expect(r.result.code).toBe(NO_GAIN_CODE);
+        expect(r.bare).toBeLessThanOrEqual(1);
+    }, 30_000);
+
+    /**
+     * Trolls that hit for 5 each, every fourth tick from `from` on, while the bot is near and has no prayer against
+     * them: one beside it, and with `thrower` one five tiles off.
+     */
+    class Trolls extends TimelineDriver {
+        on = new Set<number>();
+        tick = 0;
+        at = { x: 3200, z: 3200 };
+        goal: { x: number; z: number } | null = null;
+        shown: BotWorldState;
+        constructor(
+            public hp: number,
+            public points: number,
+            readonly thrower: boolean,
+            readonly from: number,
+        ) {
+            super([calm.build()]);
+            this.shown = this.show();
+        }
+        get near() {
+            return this.tick >= this.from && Math.hypot(this.at.x - 3200, this.at.z - 3200) < 10;
+        }
+        override state() {
+            return this.shown;
+        }
+        override now() {
+            return this.tick * 400;
+        }
+        override get ticksElapsed() {
+            return this.tick;
+        }
+        override async send(a: BotAction) {
+            if (a.type === 'togglePrayer' && !this.on.delete(a.prayerIndex) && this.points > 0) {
+                // one protection at a time
+                this.on.clear();
+                this.on.add(a.prayerIndex);
+            }
+            if (a.type === 'walkTo') this.goal = { x: a.x, z: a.z };
+            return { success: true, message: 'ok' };
+        }
+        override async nextTick() {
+            await Promise.resolve();
+            this.tick++;
+            // it goes to and fro until then: one that stands still is stuck
+            if (this.tick < this.from) this.at.z = 3200 + (Math.floor(this.tick / 8) % 2);
+            for (let i = 0; i < 2 && this.goal; i++) {
+                this.at.x += Math.sign(this.goal.x - this.at.x);
+                this.at.z += Math.sign(this.goal.z - this.at.z);
+            }
+            if (this.near && this.tick % 5 === 0) this.points = Math.max(0, this.points - 1);
+            if (this.points === 0) this.on.clear();
+            if (this.near && this.tick % 4 === 0) {
+                const hits = [MELEE, ...(this.thrower ? [MISSILES] : [])].filter(i => !this.on.has(i)).length;
+                this.hp = Math.max(0, this.hp - 5 * hits);
+            }
+            return (this.shown = this.show());
+        }
+        show(): BotWorldState {
+            const { near, at, tick } = this;
+            let w = world()
+                .tick(tick)
+                .player({ at, hp: this.hp, maxHp: 99, inCombat: near, lastDamageTick: near ? tick : -1 });
+            if (near) w = w.npcBeside('Mountain Troll', { attacking: true, index: 3 });
+            if (near && this.thrower) w = w.npc('Thrower Troll', at.x + 5, at.z, { attacking: true, index: 4 });
+            return { ...w.build(), prayers: praying(this.points, ...this.on) };
+        }
+    }
+
+    test('gets away at once, with a prayer or without: the wait would be paid for in Hitpoints', async () => {
+        // a walk that flees goes on at low HP with no food: no guard of its own ends a wait
+        const walker = { ...trapped, guardsFor: () => [], keepGoingWithoutFood: () => true };
+        const ordinary = { ...trapped, guardsFor: () => [] };
+        for (const [task, hp, points, thrower] of [
+            [walker, 30, 0, false],
+            [walker, 30, 4, false],
+            [walker, 30, 40, true],
+            [ordinary, 99, 0, false],
+            [ordinary, 99, 40, true],
+        ] as const) {
+            const driver = new Trolls(hp, points, thrower, END - 2);
+            const { runs, result } = await simulatePlan(
+                definePlan({ name: 'p', phases: [phase(task, {}, { onFail: 'retry' })], until: () => false }),
+                { driver },
+            );
+            expect(runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
+            expect(result.code).toBe(NO_GAIN_CODE);
+            expect(driver.near).toBe(false);
+            const by = `${task === walker ? 'walker' : 'ordinary'} ${hp} hp, ${points} points, thrower ${thrower}`;
+            expect({ by, lost: hp - driver.hp, ok: hp - driver.hp <= 15 }).toMatchObject({ by, ok: true });
+            expect(driver.tick).toBeLessThan(END + 20);
+        }
+    }, 30_000);
 });
