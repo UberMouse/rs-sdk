@@ -58,6 +58,7 @@ function view({
         coins: 0,
         purse: { need: 0, keep: 0 },
         lastFailed: () => false,
+        lastDone: () => false,
         ...able,
     } as unknown as PlanView;
 }

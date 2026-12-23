@@ -127,6 +127,7 @@ function run(s: Sim, name: string): boolean {
             s.at = { x: 3440, z: 3485 };
             return true;
         case 'arrow-coins':
+        case 'steel-coins':
             s.at = VARROCK;
             visit(s, params.depositAllExcept, params.withdraw);
             return true;
@@ -180,6 +181,9 @@ function play(s: Sim, { restart = false, refills = undefined as 'again' | 'each'
 const TRIP = ['to-varrock', 'arrow-coins', 'lowe-iron', 'to-barrier', 'barrier', 'to-bank', 'restock'];
 const count = (s: Sim, name: string) => s.ran.filter(r => r === name).length;
 
+/** The Ranged XP at which that many arrows are to go, as arrowsToGo reckons at 98. */
+const lacking = (arrows: number): number => MAX_XP - arrows * 5 * 98;
+
 describe('arrows when none come back', () => {
     test('dry in the middle of the leg: one trip fetches what the rest shoots, and the hunt ends at Ranged 99', () => {
         const s = dryAt86();
@@ -205,13 +209,13 @@ describe('arrows when none come back', () => {
         expect(count(s, 'lowe-iron')).toBe(2);
     });
 
-    test("the coins are the price of the order and a fifth, and the later legs' stay", () => {
+    test("the coins pay for the order at an empty shelf's price, and the later legs' stay", () => {
         const s = dryAt86({ held: { ...KIT, Tuna: 6 } });
         const price = arrowCoins(view(s));
-        expect(price).toBe(costAt(SHOP, IRON, arrowsToGo(view(s))));
+        expect(price).toBe(arrowsToGo(view(s)) * costAt(SHOP, IRON, 1, 1));
         s.at = VARROCK;
         run(s, 'arrow-coins');
-        expect(s.held.Coins).toBe(Math.ceil(1.2 * price));
+        expect(s.held.Coins).toBe(price);
         expect(s.held).not.toHaveProperty('Tuna');
         // 5,000 free of 120,000: 500 Iron
         const kept = dryAt86({ held: { ...KIT }, keep: 115_000 });
@@ -234,11 +238,35 @@ describe('arrows when none come back', () => {
         expect(arrowCoins(view(none))).toBe(0);
     });
 
+    test.each([1500, 1000, 400, 120])(
+        'a shelf of %d Iron, and few or many arrows to go: the leg ends at Ranged 99',
+        iron => {
+            for (const arrows of [60, 120, 180, 230, 300, 600]) {
+                const s = dryAt86({ xp: lacking(arrows), held: { ...KIT }, shelf: { [IRON]: iron, [STEEL]: 1000 } });
+                expect([arrows, play(s)]).toEqual([arrows, 'done']);
+            }
+        },
+    );
+
+    test('few coins and part-sold shelves: it ends with what they paid for, never going round for nothing', () => {
+        for (const coins of [300, 600, 1_000, 3_000, 8_000])
+            for (const iron of [1500, 1000, 400, 120, 0])
+                for (const steel of [1000, 50]) {
+                    const s = dryAt86({
+                        held: { ...KIT },
+                        bank: { Tuna: 200, Coins: coins },
+                        shelf: { [IRON]: iron, [STEEL]: steel },
+                    });
+                    expect(play(s)).toMatch(/^failed lowe-steel$|or the coins for them at Lowe/);
+                    expect(count(s, 'to-varrock')).toBeLessThanOrEqual(4);
+                }
+    });
+
     test('no Iron on the shelf: Steel from the same counter', () => {
         const s = dryAt86({ shelf: { ...FULL, [IRON]: 0 } });
         expect(play(s, { refills: 'again' })).toBe('done');
         const at = s.ran.indexOf('lowe-iron');
-        expect(s.ran.slice(at, at + 3)).toEqual(['lowe-iron', 'lowe-steel', 'to-barrier']);
+        expect(s.ran.slice(at, at + 4)).toEqual(['lowe-iron', 'steel-coins', 'lowe-steel', 'to-barrier']);
         expect(count(s, 'lowe-iron')).toBe(2);
     });
 

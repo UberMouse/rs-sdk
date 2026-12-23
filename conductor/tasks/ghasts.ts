@@ -22,6 +22,7 @@ import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
 import { findFood } from '../lib/interrupts';
+import type { WatchedItem } from '../lib/ground-owner';
 import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -378,6 +379,26 @@ function lootToTake(ctx: Ctx, s: BotWorldState, reach: number, arrows: boolean):
                 : !!ammo && exactName(ammo).test(g.name) && g.distance <= LOOT_REACH && (stacked || freeSlots(s) > 0),
         )
         .sort((a, b) => a.distance - b.distance)[0];
+}
+
+/** Fewer of its arrows than this on the ground are not waited for: plans/lib/arrow-trip.ts counts so few as none. */
+const PILE = 20;
+const outOfAmmo = (ctx: Ctx, s = ctx.state()) => {
+    const { skill, ammo } = ctx.params;
+    return skill === 'Ranged' && !!ammo && heldCount(s, exactName(ammo)) === 0;
+};
+/**
+ * The bot's own arrows within reach are only held back (`hidden`, lib/hidden-drops.ts), and enough to wait for. The hold ends by
+ * itself, at most 105 ticks after another player was last in view; with one in view it would outlast the pile's 200.
+ */
+function pileHeldBack(ctx: Ctx, s: BotWorldState): boolean {
+    if (!ctx.params.loot || s.nearbyPlayers.length > 0 || freeSlots(s) === 0) return false;
+    const near = s.groundItems.filter(
+        g => exactName(ctx.params.ammo!).test(g.name) && g.reachable !== false && g.distance <= LOOT_REACH,
+    );
+    if (!near.some((g: WatchedItem) => g.hidden)) return false;
+    const pile = ownGroundItems(ctx, { ...s, groundItems: near.map(g => ({ ...g, hidden: undefined })) });
+    return pile.reduce((n, g) => n + g.count, 0) >= PILE;
 }
 
 /**
@@ -772,11 +793,23 @@ export default defineTask({
             },
         },
         {
-            name: 'out-of-ammo',
-            when: ctx => {
-                const { skill, ammo } = ctx.params;
-                return skill === 'Ranged' && !!ammo && heldCount(ctx.state(), exactName(ammo)) === 0;
+            name: 'wait-arrows',
+            when: ctx => outOfAmmo(ctx) && pileHeldBack(ctx, ctx.state()),
+            *run(ctx) {
+                yield* timed(
+                    ctx,
+                    'loot',
+                    wait(
+                        "its arrows on the ground, held back while they may be mixed with another player's",
+                        s => !!lootToTake(ctx, looked(ctx, s), LOOT_REACH, true) || !pileHeldBack(ctx, s),
+                        5,
+                    ),
+                );
             },
+        },
+        {
+            name: 'out-of-ammo',
+            when: ctx => outOfAmmo(ctx),
             run(ctx) {
                 const reason = `no ${ctx.params.ammo} left`;
                 if (!ctx.params.banking) return { fail: reason, code: 'out-of-ammo' };

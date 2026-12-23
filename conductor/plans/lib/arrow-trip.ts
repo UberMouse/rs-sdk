@@ -21,7 +21,7 @@ type Metal = keyof typeof SHELF;
 
 /** Fewer than this owned are none on the ghasts' side. */
 const NONE = 20;
-/** A trip for fewer than this is not worth its 500 ticks, nor the walk to the ghasts, unless the hunt wants no more. */
+/** A trip for fewer than this is not worth its 450 ticks, nor the walk to the ghasts. */
 const LEAST = 100;
 /** Ranged XP an arrow gives on a ghast for each Ranged level: 5.9 to 7.2 measured from 50 to 99 with Mithril and Steel (c6fresh2). */
 const XP_A_LEVEL = 5;
@@ -61,14 +61,19 @@ const owned = (v: PlanView): number | undefined => {
     const banked = v.bank(arrowsFor(v));
     return banked === undefined ? undefined : v.held(arrowsFor(v)) + banked;
 };
-/** What the hunt lacks of its arrows. */
-const lacks = (v: PlanView) => Math.max(0, arrowsToGo(v) - (owned(v) ?? 0));
+/** What the hunt lacks of its arrows; no trip is for fewer than LEAST, or a last few would take one each. */
+const lacks = (v: PlanView) => {
+    const count = arrowsToGo(v) - (owned(v) ?? 0);
+    return count > 0 ? Math.max(LEAST, count) : 0;
+};
 /** The Iron a trip is for; 0 where the coins do not pay for one. */
 function order(v: PlanView): number {
     const count = affordable(IRON_ARROW, free(v), lacks(v));
-    return count >= Math.min(LEAST, lacks(v)) ? count : 0;
+    return count >= LEAST ? count : 0;
 }
-const price = (v: PlanView) => costAt(LOWES, IRON_ARROW, order(v));
+/** The coins to bring for `count`: each at an empty shelf's price, for what others, or the trip before, took off it. */
+const purseFor = (v: PlanView, metal: Metal, count: number) => Math.min(free(v), count * costAt(LOWES, metal, 1, 1));
+const ironCoins = (v: PlanView) => purseFor(v, IRON_ARROW, order(v));
 
 /** The bow is there and nothing worth the name for it to shoot. */
 const dry = (v: PlanView) =>
@@ -78,12 +83,15 @@ const dry = (v: PlanView) =>
 /** No arrows are left, and the coins buy new ones. */
 export const arrowsPayable: Predicate = v => dry(v) && order(v) > 0;
 /** What a leg that hunts by bow takes at most: nothing while it has arrows. */
-export const arrowCoins = (v: PlanView): number => (dry(v) ? price(v) : 0);
+export const arrowCoins = (v: PlanView): number => (dry(v) ? ironCoins(v) : 0);
 
 const nearLowe = (v: PlanView) => v.within({ ...LOWE.at, radius: 40 });
 const IRON_PHASE = 'lowe-iron';
-/** Steel for what the visit's Iron came short of: that run failed, the one before this. */
-const steelOrder = (v: PlanView): number => (v.lastFailed(IRON_PHASE) ? affordable(STEEL_ARROW, v.coins, lacks(v)) : 0);
+const STEEL_COINS = 'steel-coins';
+/** The visit's Iron came short: that run failed, and since then at most the coins for Steel were fetched. */
+const ironShort = (v: PlanView) => v.lastFailed(IRON_PHASE) || v.lastDone(STEEL_COINS);
+const steelOrder = (v: PlanView): number => (ironShort(v) ? affordable(STEEL_ARROW, free(v), lacks(v)) : 0);
+const steelCoins = (v: PlanView) => purseFor(v, STEEL_ARROW, steelOrder(v));
 /** On the way for arrows: every other phase waits. */
 export const fetchingArrows: Predicate = v => arrowsPayable(v) || steelOrder(v) > 0;
 
@@ -103,27 +111,30 @@ const buy = (item: Metal, count: number, least: number) => {
     };
 };
 
-/** The trip, before the plan's other phases; `keep` is what stays in the pack. The way back is the plan's own. */
-export const arrowTrip = (keep: readonly string[]): Phase[] => [
-    flee('to-varrock', { x: 3254, z: 3420, level: 0 }, v => arrowsPayable(v) && !nearLowe(v), { maxFails: 3 }),
-    // the food goes in too: a hunt with none starts at the bank, where the arrows over a visit's stay
+/** The food goes in too: a hunt with none starts at the bank, where the arrows over a visit's stay. */
+const coinsFor = (name: string, keep: readonly string[], coins: (v: PlanView) => number, when: Predicate) =>
     phase(
         bank,
         v => ({
             area: VARROCK_BANK,
-            depositAllExcept: [...keep, BOW],
-            // a fifth over, for a shelf already part sold
-            withdraw: [upTo('Coins', Math.max(1, Math.min(free(v), Math.ceil(1.2 * price(v)))))],
+            depositAllExcept: [...keep, BOW, arrowsFor(v)],
+            withdraw: [upTo('Coins', Math.max(1, coins(v)))],
         }),
-        { name: 'arrow-coins', when: v => arrowsPayable(v) && !v.lastFailed(IRON_PHASE) && v.coins < price(v) },
-    ),
+        { name, when },
+    );
+
+/** The trip, before the plan's other phases; `keep` is what stays in the pack. The way back is the plan's own. */
+export const arrowTrip = (keep: readonly string[]): Phase[] => [
+    flee('to-varrock', { x: 3254, z: 3420, level: 0 }, v => arrowsPayable(v) && !nearLowe(v), { maxFails: 3 }),
+    coinsFor('arrow-coins', keep, ironCoins, v => arrowsPayable(v) && !ironShort(v) && v.coins < ironCoins(v)),
     phase(shop, v => buy(IRON_ARROW, order(v), LEAST), {
         name: IRON_PHASE,
-        when: v => arrowsPayable(v) && !v.lastFailed(IRON_PHASE),
+        when: v => arrowsPayable(v) && !ironShort(v),
         // an empty row: the Steel is on the same counter
         onFail: 'continue',
         maxFails: 2,
     }),
+    coinsFor(STEEL_COINS, keep, steelCoins, v => v.lastFailed(IRON_PHASE) && v.coins < steelCoins(v)),
     // its failure ends the plan with what was sold out, which the route waits for (lib/restock.ts)
     phase(shop, v => buy(STEEL_ARROW, steelOrder(v), Math.max(0, LEAST - v.held(arrowsFor(v)))), {
         name: 'lowe-steel',
