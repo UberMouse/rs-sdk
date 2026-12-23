@@ -80,7 +80,14 @@ export default definePlan({
         phase(
             wait,
             { ticks: 100, orFail: true },
-            { name: 'refill', when: filling, until: v => stallFull(v) && !underAttack(v) },
+            {
+                name: 'refill',
+                when: filling,
+                until: v => stallFull(v) && !underAttack(v),
+                // An attack that begins during the wait holds it to its end, and it fails.
+                onFail: 'retry',
+                maxFails: 3,
+            },
         ),
         phase(
             thieving,

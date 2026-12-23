@@ -164,4 +164,36 @@ describe('knights-99', () => {
             expect(r.runs.slice(0, 4).map(x => x.phase)).toEqual(['steal', 'refill', 'escape-attack', 'steal']);
         },
     );
+
+    test.each([60, 95, 160])(
+        'an attack that begins during the wait for the stall and lasts to tick %i',
+        async until => {
+            const empty = cakes(market.player({ at: { x: 2669, z: 3310 } }), 3);
+            const timeline = Array.from({ length: 500 }, (_, t) => {
+                const on = t >= 4 && t <= until;
+                const hits = Math.max(0, Math.floor((Math.min(t, until) - 3) / 5) + 1);
+                const last = hits > 0 ? 5 * hits - 2 : -1;
+                const w = t >= 8 ? empty.loc("Baker's stall", 2667, 3310, { options: ['Steal from'] }) : empty;
+                const s = (on ? w.npcBeside('Guard', { attacking: true, combatLevel: 21 }) : w)
+                    .player({ hp: Math.max(20, 31 - hits), maxHp: 31 })
+                    .player({ inCombat: last >= 0 && t - last < 32, lastDamageTick: last })
+                    .build();
+                return { ...s, tick: t };
+            });
+            const clicks: number[] = [];
+            const r = await simulatePlan(
+                { ...plan, phases: plan.phases.filter(p => p.name !== 'stash') },
+                {
+                    timeline,
+                    react: (a, s) => (a.type === 'interactLoc' ? void clicks.push(s.tick) : consume(a, s)),
+                    bank: new Map(),
+                    stops: [{ kind: 'ticks', ticks: 250 }],
+                },
+            );
+            expect(r.result.reason).toStartWith('reached 250 ticks');
+            expect(r.runs[0]!.phase).toBe('refill');
+            // not a click before the attack is over, then the stall again
+            expect(clicks[0]!).toBeGreaterThan(until);
+        },
+    );
 });
