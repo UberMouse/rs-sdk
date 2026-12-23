@@ -197,9 +197,10 @@ export const amuletWool = (v: PlanView) =>
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
- * Food HP for the whole Slayer block. c6fresh1's ate 1,887 (by its saves), about 760 of it only to make room for loot and most of the
- * rest for two crawler tasks without a cure; with the cures and `roomFood` some 750 are left to cover (modelled). The rest is margin for
- * a hard draw of tasks: 100 HP of kebabs cost about 18 ticks, a food trip in the middle of the block 615.
+ * Food HP for the whole Slayer block. c6fresh1's ate 1,887 by its saves: 933 to make room for loot, 615 in two crawler tasks without
+ * a cure, some 340 else (its recordings). With the cures and `roomFood` about 540 are left, a Kurask task's 100 with them (modelled:
+ * no whole block was played so). The rest is margin for a hard draw of tasks: 100 HP of kebabs cost about 18 ticks, a food trip in
+ * the middle of the block 615.
  */
 export const SLAYER_FOOD_HP = 1_400;
 export const slayerHp = (v: PlanView) => (slayerDone(v) ? 0 : SLAYER_FOOD_HP);
