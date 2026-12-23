@@ -9,7 +9,8 @@ import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
-import { restockBook } from '../../lib/restock';
+import { legMayLogOut } from '../../lib/leaving';
+import { LEFT_MS, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
 import {
     defineRoute,
@@ -223,10 +224,50 @@ const processes = () => {
     return {
         start: (legs: Leg[], setup: Setup = {}) => {
             now += 60_000;
-            return play(legs, { ...setup, over: { goOn: { restocks: book() }, ...setup.over } });
+            return play(legs, { ...setup, over: { goOn: { restocks: book() }, wallNow: () => now, ...setup.over } });
         },
+        later: (ms: number) => void (now += ms),
+        now: () => now,
         clean: () => rmSync(dir, { recursive: true }),
     };
+};
+
+/** A route whose shelf waits are used up, on the clock of `p`. */
+const noWaits = (p: ReturnType<typeof processes>): Partial<RouteDeps> => ({
+    goOn: { restocks: waitBook(0).restocks },
+    wallNow: p.now,
+});
+const lack = { shop: 'Aubury', item: 'Mind rune', short: 100, each: 10 };
+const soldOut = { soldOut: [lack] };
+/** The same of a leg that ends in the shop. */
+const atShelf = { ...soldOut, atCounter: true as const };
+const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [AGILITY, WOOD]) =>
+    play(legs, {
+        tries: { agility: ['fails'] },
+        end: soldOut,
+        ...more,
+        over: { goOn: b ? { restocks: b.restocks } : {} },
+    });
+
+/** The end of a run beside something that attacks on sight, as run-task.ts makes it. */
+const watched = (goOn = true) => {
+    const out = legMayLogOut({ status: 'failed', ...atShelf }, goOn);
+    return {
+        ...atShelf,
+        ...(out && { epilogue: { ended: 'logged out', actions: [] } }),
+    } as unknown as Partial<PlanResult>;
+};
+/** The public run's gnome-errands, 2026-12-23: a new process, so a login, until the leg is off the route's hands. */
+const logins = async (end: Partial<PlanResult>, legs = [AGILITY, WOOD]) => {
+    const p = processes();
+    const records: Record<string, LegFailure> = {};
+    const runs: { ran: string[]; kind: string }[] = [];
+    while (runs.length < 6 && runs.at(-1)?.kind !== 'put-off') {
+        const { ran, result } = await p.start(legs, { tries: { agility: ['fails'] }, end, records });
+        runs.push({ ran, kind: result.stop.kind });
+    }
+    p.clean();
+    return { runs, records };
 };
 
 describe('runRoute with goOn', () => {
@@ -239,16 +280,6 @@ describe('runRoute with goOn', () => {
     });
 
     describe('a leg short of what a shelf ran out of', () => {
-        const lack = { shop: 'Aubury', item: 'Mind rune', short: 100, each: 10 };
-        const soldOut = { soldOut: [lack] };
-        const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [AGILITY, WOOD]) =>
-            play(legs, {
-                tries: { agility: ['fails'] },
-                end: soldOut,
-                ...more,
-                over: { goOn: b ? { restocks: b.restocks } : {} },
-            });
-
         test('ends the route at once, for its time, with no failure recorded and no other leg played', async () => {
             const { result, ran, records } = await short(waitBook());
             expect(ran).toEqual(['agility']);
@@ -382,6 +413,106 @@ describe('runRoute with goOn', () => {
             ]);
             // what the supervisor makes of those lines: one leg got somewhere, the short one alone would not have
             expect([legsMet(result.legs), legsMet(result.legs.slice(0, 1))]).toEqual([1, 0]);
+        });
+
+        describe('once its waits are used up', () => {
+            const waited = { ran: ['agility'], kind: 'restock' };
+
+            test('it is put off at that failure and the next leg plays, with no login between', async () => {
+                const { runs } = await logins(watched());
+                expect(runs).toEqual([waited, waited, { ran: ['agility', 'wood', 'agility'], kind: 'put-off' }]);
+            });
+            test('a bot that cannot go on is logged in once more, for the next leg', async () => {
+                const { runs, records } = await logins(watched(false));
+                expect(runs.slice(0, 3)).toEqual([waited, waited, { ran: ['agility'], kind: 'repeat-failure' }]);
+                expect(runs[3]!.ran[0]).toBe('wood');
+                expect(records.agility!.refusedTill).toBeGreaterThan(LEFT_MS);
+            });
+            test('with nothing else to play, the next process does not play it again', async () => {
+                const p = processes();
+                const records: Record<string, LegFailure> = {};
+                const setup: Setup = { tries: { agility: ['fails'] }, end: atShelf, records };
+                const all: string[][] = [];
+                for (let i = 0; i < 5; i++) all.push((await p.start([AGILITY], setup)).ran);
+                expect(all).toEqual([['agility'], ['agility'], ['agility'], [], []]);
+                // a fix to its plan is a fresh try
+                const over = { goOn: {}, fingerprintOf: () => 'fixed' };
+                expect((await play([AGILITY], { ...setup, over })).ran).toEqual(['agility']);
+                p.clean();
+            });
+            test("a prep out of work for the shelf is its leg's failure the same way", async () => {
+                const prep = [{ name: 'runes', plan: 'runes', until: level('Mining', 10) }];
+                const end = { ...atShelf, ranOut: true } as Partial<PlanResult>;
+                const { result, records } = await short(waitBook(0), { tries: { runes: ['fails'] }, end }, [
+                    leg('agility', 'Agility', { prep }),
+                ]);
+                expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'repeat-failure' }]);
+                expect(records['agility/runes']).toMatchObject({ count: 1, refusedTill: expect.any(Number) });
+            });
+            test('any other failure still takes two', async () => {
+                const { result, records } = await play([AGILITY], { tries: { agility: ['fails'] } });
+                expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'failed' }]);
+                expect(records.agility!.refusedTill).toBeUndefined();
+            });
+            test('it is played again after an hour, once a time, however long the refill takes', async () => {
+                const p = processes();
+                const records: Record<string, LegFailure> = {};
+                const long = { ...atShelf, soldOut: [{ ...lack, short: 800, each: 300 }] };
+                const setup: Setup = { tries: { agility: ['fails'] }, end: long, records };
+                const start = async (more: Partial<Setup> = {}) =>
+                    (await p.start([AGILITY], { ...setup, ...more })).ran;
+                for (let i = 0; i < 3; i++) expect(await start()).toEqual(['agility']);
+                for (const _ of [1, 2, 3]) {
+                    p.later(LEFT_MS - 2 * 60_000);
+                    expect(await start()).toEqual([]);
+                    expect(await start()).toEqual(['agility']);
+                }
+                // full by then
+                p.later(LEFT_MS);
+                expect(await start({ tries: {} })).toEqual(['agility']);
+                expect(records).toEqual({});
+                p.clean();
+            });
+            test('a lack from an earlier phase, or a wait that could not be written down, is no refusal at the first failure', async () => {
+                const away = await short(waitBook(0), {}, [AGILITY]);
+                const unkept = waitBook();
+                unkept.restocks.wait = () => null;
+                for (const { result, records } of [away, await short(unkept, { end: atShelf }, [AGILITY])]) {
+                    expect(result.putOff).toMatchObject([{ kind: 'failed' }]);
+                    expect(records.agility).toMatchObject({ count: 1 });
+                    expect(records.agility!.waitsUsed).toBeUndefined();
+                }
+            });
+            test('one that ends away from the counter for a sold-out item is refused after two, and lapses the same way', async () => {
+                const prep = [{ name: 'runes', plan: 'runes', until: level('Mining', 10) }];
+                const cases: [Leg, string, Partial<PlanResult>][] = [
+                    [AGILITY, 'agility', soldOut],
+                    // a prep out of work is recorded by its `until`
+                    [leg('agility', 'Agility', { prep }), 'runes', { ...soldOut, ranOut: true } as Partial<PlanResult>],
+                ];
+                for (const [one, name, end] of cases) {
+                    const p = processes();
+                    const start = async (records: Record<string, LegFailure>, e = end) =>
+                        (await p.start([one], { tries: { [name]: ['fails'] }, end: e, records, over: noWaits(p) })).ran;
+                    const records: Record<string, LegFailure> = {};
+                    expect([await start(records), await start(records), await start(records)]).toEqual([
+                        [name],
+                        [name],
+                        [],
+                    ]);
+                    for (const _ of [1, 2]) {
+                        p.later(LEFT_MS);
+                        expect([await start(records), await start(records)]).toEqual([[name], []]);
+                    }
+                    // the same failure with nothing sold out in the run stays refused
+                    const none: Record<string, LegFailure> = {};
+                    const bare = { ...end, soldOut: [] };
+                    for (let i = 0; i < 2; i++) await start(none, bare);
+                    p.later(10 * LEFT_MS);
+                    expect(await start(none, bare)).toEqual([]);
+                    p.clean();
+                }
+            });
         });
 
         test('waits for a prep too, under its own name', async () => {
