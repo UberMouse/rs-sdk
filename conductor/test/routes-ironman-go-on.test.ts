@@ -196,7 +196,7 @@ async function cutIn(leg: Leg, before: Leg | null) {
                 cut = true;
                 return 'cut';
             }
-            if (cut || name.split('/')[0] !== before?.name) return 'done';
+            if (cut || !before || name.split('/')[0] !== before.name) return 'done';
             return before.deadEnds && !name.includes('/') ? { deadEnd: before.deadEnds[0]! } : 'fails';
         },
         [leg.name, ...(before ? [before.name] : [])],
@@ -270,9 +270,11 @@ test('by the goals as they are, with the accounts of a real run: the same leg, w
 }, 60_000);
 
 test('a leg with a stand-in names the one that is said to do the rest of it', () => {
-    const named = def.legs.flatMap(l => (l.standIn ? [[l.name, l.standIn]] : []));
-    const told = Object.entries(TAKEN_OVER).filter(([, by]) => by !== null);
+    const named = def.legs.flatMap(l => (l.standIn ? [`${l.name} -> ${l.standIn}`] : []));
+    const told = Object.entries(TAKEN_OVER).flatMap(([leg, by]) => (by === null ? [] : [`${leg} -> ${by}`]));
     expect(named.sort()).toEqual(told.sort());
-    for (const [leg, by] of named) expect(legNo(by!)).toBeGreaterThan(legNo(leg!));
-    for (const leg of def.legs.filter(l => l.standIn)) expect(leg.deadEnds?.length).toBeGreaterThan(0);
+    for (const leg of def.legs.filter(l => l.standIn)) {
+        expect(legNo(leg.standIn!)).toBeGreaterThan(legNo(leg.name));
+        expect(leg.deadEnds?.length).toBeGreaterThan(0);
+    }
 });

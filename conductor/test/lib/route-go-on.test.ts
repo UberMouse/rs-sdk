@@ -1293,7 +1293,7 @@ describe('a leg that finds no way from where the bot stands', () => {
     test('a bank that must be read first and cannot be from there', async () => {
         const banked = four.map(l => ({
             ...l,
-            until: (v: PlanView) => v.bank('Rope') >= 1,
+            until: (v: PlanView) => (v.bank('Rope') ?? 0) >= 1,
         }));
         const r = await play(banked, {
             start: ISLAND,
