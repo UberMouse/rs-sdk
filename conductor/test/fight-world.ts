@@ -1,0 +1,223 @@
+// A small melee fight that answers the bot by the server's clock, for what a scripted timeline cannot say: when the next swing falls.
+// The rules are those of server/content skill_combat, pickup.rs2 and bury_bone.rs2 (listed in tasks/combat/gap.ts): a swing on tick S
+// gives its XP on S, its damage and splat on S+1, and the next is due on S+4; an NPC at 0 HP on D leaves, with its drop, on D+3 and
+// locks the bot out of another fight on D; an item is taken from its own tile, the tick after a run to it; a bury holds the bot for
+// its tick and the next, and an op it sends then is dropped; a prayer click drops the target. NPCs stand still. It reads five packets a tick.
+import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
+import { TimelineDriver } from '../core/drivers/timeline';
+import { prayerIndex } from '../actions/prayer';
+import { chebyshev } from '../lib/util';
+import type { World } from './world';
+
+type Tile = { x: number; z: number };
+export interface Foe extends Tile {
+    index: number;
+    hp: number;
+    /** What it leaves on its tile. */
+    drop?: string[];
+    /** From this tick on another player fights it, and the server refuses the bot. */
+    takenAt?: number;
+}
+export interface FightOptions {
+    /** The bot's HP on each tick, until it eats (10 from then on). */
+    hp?: (tick: number) => number;
+    /** What the bot carries. */
+    pack?: string[];
+    /** Prayers on from the start. */
+    prayers?: string[];
+    /** More on each tick's state (another player, ...). */
+    more?: (w: World, tick: number) => World;
+}
+
+const SWING_TICKS = 4;
+const RUN_TILES = 2;
+const DEATH_TICKS = 3;
+const FULL_HP = 10;
+const DRAIN_TICKS = 5;
+const PACKETS_PER_TICK = 5;
+const FOOD = 'Lobster';
+export const BONES = 'Big bones';
+const IDS: Record<string, number> = { Feather: 314, Herb: 2485, [BONES]: 532, [FOOD]: 379, Vial: 229 };
+
+export class FightDriver extends TimelineDriver {
+    /** Every swing of the bot. */
+    readonly swings: { tick: number; index: number }[] = [];
+    readonly taken: { tick: number; name: string }[] = [];
+    readonly buried: number[] = [];
+    readonly eaten: number[] = [];
+    private readonly foes: (Foe & { pending: number; deadAt: number | null })[];
+    private ground: (Tile & { name: string })[] = [];
+    private readonly pack: string[];
+    private target: { npc: number } | { item: Tile & { name: string } } | null = null;
+    private readonly prayers: Set<number>;
+    /** The tick the drain timer was last started on. */
+    private timerFrom = 0;
+    /** Times the drain timer ran out. */
+    drained = 0;
+    private ready = 0;
+    private lockedAt = -1;
+    private heldUntil = -1;
+    private xp = 0;
+    private splat: number | null = null;
+    private said: { tick: number; text: string }[] = [];
+    private inbox: BotAction[] = [];
+    private shown: BotWorldState;
+    private coming: Promise<BotWorldState> | null = null;
+
+    constructor(
+        private readonly base: World,
+        private at: Tile,
+        foes: Foe[],
+        private readonly fight: FightOptions = {},
+    ) {
+        super([base.build()]);
+        this.foes = foes.map(f => ({ ...f, pending: 0, deadAt: null }));
+        this.pack = [...(fight.pack ?? [])];
+        this.prayers = new Set((fight.prayers ?? []).map(n => prayerIndex(n)!));
+        this.shown = this.show(0);
+    }
+
+    override state(): BotWorldState {
+        return this.shown;
+    }
+    override get ticksElapsed(): number {
+        return this.shown.tick;
+    }
+    override now(): number {
+        return this.shown.tick * 400;
+    }
+    override nextTick(): Promise<BotWorldState> {
+        this.coming ??= Promise.resolve().then(() => {
+            this.coming = null;
+            return (this.shown = this.step(this.shown.tick + 1));
+        });
+        return this.coming;
+    }
+    override async send(action: BotAction): Promise<ActionResult> {
+        this.commands.push({ type: 'send', action });
+        this.inbox.push(action);
+        return { success: true, message: 'ok' };
+    }
+
+    /** What still lies on the ground. */
+    get lying(): string[] {
+        return this.ground.map(g => g.name);
+    }
+    /** Ticks from the last swing at `from` to the first at another. */
+    gapAfter(from: number): number {
+        const last = this.swings.findLast(w => w.index === from)!.tick;
+        return this.swings.find(w => w.tick > last)!.tick - last;
+    }
+
+    private step(t: number): BotWorldState {
+        this.splat = null;
+        // The server reads five packets a tick; the rest wait.
+        for (const a of this.inbox.splice(0, PACKETS_PER_TICK)) this.read(a, t);
+        if (this.prayers.size > 0 && t - this.timerFrom >= DRAIN_TICKS) {
+            this.drained++;
+            this.timerFrom = t;
+        }
+        for (const f of this.foes) this.turnOf(f, t);
+        if (t > this.heldUntil) this.act(t);
+        return this.show(t);
+    }
+
+    private read(a: BotAction, t: number): void {
+        if (t <= this.heldUntil) return;
+        if (a.type === 'togglePrayer') {
+            this.target = null;
+            if (this.prayers.size === 0) this.timerFrom = t;
+            if (!this.prayers.delete(a.prayerIndex)) this.prayers.add(a.prayerIndex);
+            return;
+        }
+        if (a.type === 'interactNpc') this.target = { npc: a.npcIndex };
+        if (a.type === 'pickupItem') {
+            const item = this.ground.find(g => g.x === a.x && g.z === a.z && IDS[g.name] === a.itemId);
+            this.target = item ? { item } : null;
+        }
+        if (a.type !== 'useInventoryItem') return;
+        const used = this.shown.inventory.find(i => i.slot === a.slot)?.name.toLowerCase();
+        const at = this.pack.findIndex(n => n.toLowerCase() === used);
+        if (at < 0) return;
+        this.pack.splice(at, 1);
+        if (used === BONES.toLowerCase()) {
+            this.buried.push(t);
+            this.target = null;
+            // `p_delay(0)` ends in the player's own turn of the next tick, after that tick's packets are read.
+            this.heldUntil = t + 1;
+        } else this.eaten.push(t);
+    }
+
+    private turnOf(f: FightDriver['foes'][number], t: number): void {
+        if (f.deadAt === null && f.pending > 0) {
+            this.splat = f.index;
+            f.hp = Math.max(0, f.hp - f.pending);
+            f.pending = 0;
+            if (f.hp > 0) return;
+            f.deadAt = t;
+            this.lockedAt = t;
+        } else if (f.deadAt !== null && t === f.deadAt + DEATH_TICKS)
+            for (const name of f.drop ?? []) this.ground.push({ name, x: f.x, z: f.z });
+    }
+
+    private act(t: number): void {
+        const { target } = this;
+        if (!target) return;
+        if ('item' in target) {
+            const { item } = target;
+            if (chebyshev(this.at, item) > 0) return this.run(item, 0);
+            this.target = null;
+            this.ground = this.ground.filter(g => g !== item);
+            this.pack.push(item.name);
+            this.taken.push({ tick: t, name: item.name });
+            return;
+        }
+        const foe = this.foes.find(f => f.index === target.npc);
+        if (!foe || foe.deadAt !== null || t === this.lockedAt) {
+            this.target = null;
+            return;
+        }
+        if (foe.takenAt !== undefined && t >= foe.takenAt) {
+            this.target = null;
+            this.said.push({ tick: t, text: 'Someone else is fighting that.' });
+            return;
+        }
+        this.run(foe, 1);
+        if (chebyshev(this.at, foe) > 1 || t < this.ready) return;
+        this.swings.push({ tick: t, index: foe.index });
+        this.ready = t + SWING_TICKS;
+        foe.pending = 1;
+        this.xp += 4;
+    }
+
+    private run(to: Tile, within: number): void {
+        for (let i = 0; i < RUN_TILES && chebyshev(this.at, to) > within; i++)
+            this.at = { x: this.at.x + Math.sign(to.x - this.at.x), z: this.at.z + Math.sign(to.z - this.at.z) };
+    }
+
+    private show(t: number): BotWorldState {
+        const hp = this.eaten.length > 0 ? FULL_HP : (this.fight.hp?.(t) ?? FULL_HP);
+        let w = this.base.tick(t).player({ at: this.at, hp });
+        w = w.skill('Attack', 1, this.xp).skill('Prayer', 1, this.buried.filter(b => b < t).length * 15);
+        // The bones leave the pack, with their XP, a tick after the bury.
+        const held = [...this.pack, ...(this.buried.includes(t) ? [BONES] : [])];
+        for (const name of new Set(held)) {
+            const options = name === BONES ? ['Bury'] : name === FOOD ? ['Eat'] : [];
+            const given = options.map(text => ({ text, opIndex: 1 }));
+            w = w.inv(name, held.filter(n => n === name).length, { id: IDS[name], options: given });
+        }
+        for (const f of this.foes) {
+            if (f.deadAt !== null && t >= f.deadAt + DEATH_TICKS) continue;
+            const inCombat = f.takenAt !== undefined && t >= f.takenAt;
+            w = w.npc('Chicken', f.x, f.z, { index: f.index, options: ['Attack'], hp: f.hp, maxHp: 10, inCombat });
+        }
+        for (const g of this.ground) w = w.ground(g.name, g.x, g.z, 1, { id: IDS[g.name] });
+        w = w.fighting(this.target && 'npc' in this.target ? this.target.npc : false);
+        if (this.splat !== null) w = w.hit(this.splat);
+        const s = (this.fight.more?.(w, t) ?? w).build();
+        const said = this.said.map(m => ({ type: 0, sender: '', fromSelf: false, ...m }));
+        const activePrayers = Array.from({ length: 15 }, (_, i) => this.prayers.has(i));
+        const prayers = { ...s.prayers, activePrayers, prayerPoints: 43, prayerLevel: 43 };
+        return { ...s, prayers, gameMessages: [...s.gameMessages, ...said] };
+    }
+}

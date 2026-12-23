@@ -3,7 +3,7 @@
 //
 // The clock (server/content skill_combat, bury_bone.rs2, pickup.rs2), the swing on tick S: its XP shows on S, its splat on S+1, the
 // next swing is due on S+4. A lethal one shows 0 HP on S+1, the server lifts its single-combat lock on S+2 and the drop shows on S+4,
-// when the next swing is already due. A take sent on S or S+1 of an item within GAP_LOOT_TILES is done by S+3, and so is a bury
+// when the next swing is already due. A take sent on S or S+1 of an item within 2 tiles is done by S+3, and so is a bury
 // (`p_delay(0)`, and the server takes no op while the player is delayed): the attack sent behind either lands before S+4.
 import type { BotWorldState, GroundItem, NearbyNpc } from '../../../sdk/types';
 import { attack } from '../../actions/attack';
@@ -17,8 +17,11 @@ import { fighting, npcDead, pickTarget, taskCompleted } from './targets';
 
 /** How far the next target may stand to be attacked before the drop shows: the walk fits the swing gap. */
 export const GO_ON_TILES = 5;
-/** How far from the bot an item is taken between two swings: a tick to run there, one to take it. */
-export const GAP_LOOT_TILES = 2;
+/**
+ * How far from the bot an item is taken between two swings. Within 2 tiles no swing comes late; at 3 or 4 one comes a tick or two
+ * late, which is less than the drop costs when it is still owed at the next kill (that one is then waited out).
+ */
+export const GAP_LOOT_TILES = 4;
 /** Ticks after a swing in which a take or a bury still fits before the next one. */
 const GAP_TICKS = 1;
 
@@ -39,6 +42,12 @@ export function noteSwing(ctx: Ctx, s: BotWorldState): void {
     m.xp = xp;
 }
 
+/** An earlier drop is still to be taken, or its bones to be buried. */
+const owes = (ctx: Ctx, s: BotWorldState) => wantedGroundItems(ctx, s).length > 0 || countBones(ctx.params, s) > 0;
+
+/** An earlier drop is owed as this kill dies: the ticks until the new one shows go into that. */
+export const paysOwed = (ctx: Ctx, s: BotWorldState): boolean => inGaps(ctx.params) && owes(ctx, s);
+
 /**
  * The kill just made is not waited out: the next target stands near, no earlier drop is still owed (one at a time, so none is
  * forgotten), and it was not the task's last. Once the bot fights on, its drop is the gap's.
@@ -46,7 +55,9 @@ export function noteSwing(ctx: Ctx, s: BotWorldState): void {
 export function goesOn(ctx: Ctx, s: BotWorldState): boolean {
     if (!inGaps(ctx.params) || taskCompleted(s, ctx.startTick)) return false;
     if (fighting(s)) return true;
-    if (wantedGroundItems(ctx, s).length > 0 || countBones(ctx.params, s) > 0) return false;
+    // Low on HP the next fight waits, and the drop is waited for as without `lootInGap`.
+    if (wantsToEat(s, ctx.params) || lowForAttackers(s)) return false;
+    if (owes(ctx, s)) return false;
     const next = pickTarget(s, ctx.params).target;
     return !!next && next.distance <= GO_ON_TILES;
 }

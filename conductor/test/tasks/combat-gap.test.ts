@@ -1,0 +1,183 @@
+// combat `lootInGap`: the next target is attacked at once, and the last kill's drop is taken between two swings of that fight.
+import { describe, expect, test } from 'bun:test';
+import combat from '../../tasks/combat';
+import { BONES, FightDriver, type FightOptions, type Foe } from '../fight-world';
+import { simulate } from '../simulate';
+import { world } from '../world';
+
+const SPOT = { x: 3231, z: 3295 };
+const base = world().player({ at: SPOT }).skill('Attack', 1, 0).combatStyle(0);
+const PARAMS = { target: 'Chicken', area: { ...SPOT, radius: 12 }, loot: ['Feather', 'Herb'] };
+const FIRST = 5;
+const NEXT = 6;
+const first = (more: Partial<Foe> = {}): Foe => ({ index: FIRST, x: SPOT.x + 1, z: SPOT.z, hp: 2, ...more });
+const next = (dx: number, more: Partial<Foe> = {}): Foe => ({ index: NEXT, x: SPOT.x + dx, z: SPOT.z, hp: 8, ...more });
+
+const run = async (
+    foes: Foe[],
+    { params = {}, ticks = 60, ...opts }: FightOptions & { params?: object; ticks?: number },
+) => {
+    const driver = new FightDriver(base, SPOT, foes, opts);
+    const r = await simulate(combat, {
+        params: { ...PARAMS, lootInGap: true, ...params },
+        driver,
+        stops: [{ kind: 'ticks', amount: ticks } as never],
+    });
+    return { driver, ...r };
+};
+/** The gaps between the bot's swings at one NPC, in ticks. */
+const pace = (d: FightDriver, index: number) => {
+    const at = d.swings.filter(w => w.index === index).map(w => w.tick);
+    return at.slice(1).map((t, i) => t - at[i]!);
+};
+
+describe('combat: lootInGap', () => {
+    test('off, the next swing waits for the drop and its pickup', async () => {
+        const { driver } = await run([first({ drop: ['Feather'] }), next(3)], { params: { lootInGap: false } });
+        expect(driver.taken).toHaveLength(1);
+        expect(driver.gapAfter(FIRST)).toBeGreaterThan(5);
+    });
+
+    // The bot stands beside the first; the next one's tile sets how far the fight stands from the drop.
+    for (const [where, dx] of [
+        ['under the bot', 2],
+        ['two tiles away', 4],
+        ['behind the monster', -2],
+    ] as const)
+        test(`a drop ${where} is taken in a gap, and no swing comes late`, async () => {
+            const { driver } = await run([first({ drop: ['Feather'] }), next(dx)], {});
+            expect(driver.gapAfter(FIRST)).toBe(4);
+            expect(driver.taken).toHaveLength(1);
+            expect(pace(driver, NEXT)).toEqual([4, 4, 4, 4, 4, 4, 4]);
+            expect(driver.taken[0]!.tick).toBeLessThan(driver.swings.at(-1)!.tick);
+        });
+
+    test('a drop five tiles from the next fight is left until that fight is over, then taken', async () => {
+        const foes = [first({ x: SPOT.x - 1, drop: ['Feather'] }), next(5, { hp: 3 })];
+        const { driver } = await run(foes, {});
+        expect(driver.gapAfter(FIRST)).toBeLessThanOrEqual(5);
+        expect(pace(driver, NEXT)).toEqual([4, 4]);
+        expect(driver.taken[0]!.tick).toBeGreaterThan(driver.swings.at(-1)!.tick);
+        expect(driver.lying).toEqual([]);
+    });
+
+    test('a next monster far off is not gone on to: the drop is waited for', async () => {
+        const { driver } = await run([first({ drop: ['Feather'] }), next(9)], {});
+        expect(driver.taken[0]!.tick).toBeLessThan(driver.swings.find(w => w.index === NEXT)!.tick);
+    });
+
+    test('two items take two gaps', async () => {
+        const { driver } = await run([first({ drop: ['Feather', 'Herb'] }), next(2)], {});
+        expect(driver.taken.map(t => t.name).sort()).toEqual(['Feather', 'Herb']);
+        expect(pace(driver, NEXT)).toEqual([4, 4, 4, 4, 4, 4, 4]);
+    });
+
+    test('bones are taken and buried in gaps, with no swing late', async () => {
+        const { driver } = await run([first({ drop: [BONES] }), next(2)], {
+            params: { buryBones: true, bones: [BONES] },
+        });
+        expect(driver.buried).toHaveLength(1);
+        expect(driver.lying).toEqual([]);
+        expect(driver.gapAfter(FIRST)).toBe(4);
+        expect(pace(driver, NEXT)).toEqual([4, 4, 4, 4, 4, 4, 4]);
+    });
+
+    test('one drop at a time is owed: the second kill waits while the first drop still lies there', async () => {
+        const foes = [
+            first({ x: SPOT.x - 1, drop: ['Feather'] }),
+            next(5, { hp: 2, drop: ['Herb'] }),
+            { index: 7, x: SPOT.x + 7, z: SPOT.z, hp: 4 },
+        ];
+        const { driver } = await run(foes, {});
+        const third = driver.swings.find(w => w.index === 7)!.tick;
+        // The first drop is taken while the second monster is dying, not after its drop shows.
+        expect(driver.taken[0]!.tick - driver.swings.findLast(w => w.index === NEXT)!.tick).toBeLessThanOrEqual(5);
+        expect(driver.taken).toHaveLength(2);
+        expect(driver.taken.every(t => t.tick < third)).toBe(true);
+    });
+
+    test('a full pack does not hold the next fight up', async () => {
+        const pack = Array<string>(28).fill('Vial');
+        const { driver } = await run([first({ drop: ['Herb'] }), next(2)], { pack });
+        expect(driver.gapAfter(FIRST)).toBe(4);
+        expect(driver.taken).toEqual([]);
+        expect(pace(driver, NEXT)).toEqual([4, 4, 4, 4, 4, 4, 4]);
+    });
+
+    test('low HP as the monster dies: the bot eats before it starts on the next', async () => {
+        const { driver } = await run([first({ drop: ['Feather'] }), next(3)], {
+            pack: ['Lobster'],
+            params: { food: ['Lobster'], eatBelow: 0.7 },
+            hp: t => (t >= 6 ? 6 : 10),
+        });
+        expect(driver.eaten).toHaveLength(1);
+        expect(driver.eaten[0]!).toBeLessThan(driver.swings.find(w => w.index === NEXT)!.tick);
+        expect(driver.taken).toHaveLength(1);
+    });
+
+    test('low HP in the gap: the eat comes before the drop, which is taken in a later one', async () => {
+        const { driver } = await run([first({ drop: ['Feather'] }), next(2)], {
+            pack: ['Lobster'],
+            params: { food: ['Lobster'], eatBelow: 0.7 },
+            hp: t => (t >= 9 ? 6 : 10),
+        });
+        expect(driver.eaten).toHaveLength(1);
+        expect(driver.taken[0]!.tick).toBeGreaterThan(driver.eaten[0]!);
+    });
+
+    test('the next monster taken by another player at T+2: the drop is waited for, then a third is fought', async () => {
+        const lethal = (await run([first(), next(3)], {})).driver.swings.findLast(w => w.index === FIRST)!.tick;
+        const foes = [
+            first({ drop: ['Feather'] }),
+            next(3, { takenAt: lethal + 2 }),
+            { index: 7, x: SPOT.x + 6, z: SPOT.z, hp: 4 },
+        ];
+        const { driver } = await run(foes, {});
+        expect(driver.swings.some(w => w.index === NEXT)).toBe(false);
+        expect(driver.taken).toHaveLength(1);
+        expect(driver.swings.filter(w => w.index === 7)).toHaveLength(4);
+    });
+
+    test('a third monster on the tile of the drop does not keep the bot from it', async () => {
+        const foes = [first({ drop: ['Feather'] }), next(2), { index: 7, x: SPOT.x + 1, z: SPOT.z, hp: 4, takenAt: 0 }];
+        const { driver } = await run(foes, {});
+        expect(driver.gapAfter(FIRST)).toBe(4);
+        expect(driver.taken).toHaveLength(1);
+    });
+
+    test("another player's drop beside the fight is never taken", async () => {
+        const theirs = { x: SPOT.x + 2, z: SPOT.z + 1 };
+        const { driver, sends } = await run([first(), next(2)], {
+            more: (w, t) => (t >= 12 ? w.ground('Feather', theirs.x, theirs.z, 1, { id: 314, origin: 'revealed' }) : w),
+        });
+        expect(driver.taken).toEqual([]);
+        expect(sends.filter(s => /take/i.test(s))).toEqual([]);
+    });
+
+    test("the task's last kill waits for its drop", async () => {
+        const done = "You've completed your task, return to a Slayer Master.";
+        const { driver, result } = await run([first({ drop: ['Feather'] }), next(3)], {
+            params: { stopOnTaskComplete: true, handOver: true },
+            more: (w, t) => (t >= 7 ? w.message(done) : w),
+        });
+        expect(result.code).toBe('task-complete');
+        expect(driver.taken).toHaveLength(1);
+    });
+
+    test('with prayers flicked every third tick the drop and the bury still fit, and the timer never drains', async () => {
+        const { driver } = await run([first({ drop: [BONES, 'Feather'] }), next(3)], {
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
+            params: {
+                buryBones: true,
+                bones: [BONES],
+                flick: 'Protect from Melee',
+                prayers: ['Protect from Melee', 'Ultimate Strength'],
+            },
+        });
+        expect(driver.taken).toHaveLength(2);
+        expect(driver.buried).toHaveLength(1);
+        expect(driver.drained).toBe(0);
+        expect(driver.gapAfter(FIRST)).toBeLessThanOrEqual(5);
+        expect(pace(driver, NEXT).filter(t => t > 4)).toEqual([]);
+    });
+});

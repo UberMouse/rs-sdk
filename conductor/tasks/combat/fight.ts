@@ -42,7 +42,7 @@ import {
     kindOf,
     sameNpc,
 } from './params';
-import { dropDue, gapDue, goesOn, noteSwing } from './gap';
+import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
 import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
@@ -226,7 +226,8 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
     const dying = ended && w.state.nearbyNpcs.find(n => sameNpc(n, ended));
-    if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params) && !goesOn(ctx, w.state)) {
+    const waits = waitsForDrops(ctx.params) && !goesOn(ctx, w.state) && !paysOwed(ctx, w.state);
+    if (dying && npcDead(dying) && !fighting(w.state) && waits) {
         const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
         observeGround(ctx, gone.state);
     }
