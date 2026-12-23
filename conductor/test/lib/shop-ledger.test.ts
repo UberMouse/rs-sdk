@@ -17,6 +17,8 @@ import {
     resetShopLedger,
     savedSoFar,
     serverSum,
+    keepPrices,
+    pricesAsked,
 } from '../../lib/shop-ledger';
 
 const SHOP = 'Magic Guild Store';
@@ -179,6 +181,24 @@ describe('on disk', () => {
         countDoubt(300);
         serverSum(150, second);
         expect([savedSoFar(), leftInAll()]).toEqual([150, 50]);
+    });
+
+    test('the prices asked for are kept; a file without them loads, one where they are something else does not', () => {
+        start();
+        serverSum(7);
+        expect(pricesAsked()).toEqual([]);
+        expect(keepPrices(['Law rune', 'Fire rune'])).toBe(true);
+        start();
+        expect([pricesAsked(), savedSoFar()]).toEqual([['Law rune', 'Fire rune'], 7]);
+        const old = { sum: 30, visits: {}, doubt: 5, underWay: 0, seen: true };
+        writeFileSync(path, JSON.stringify({ game: old }));
+        start();
+        expect([pricesAsked(), savedSoFar(), warned]).toEqual([[], 30, []]);
+        writeFileSync(path, JSON.stringify({ game: { ...old, prices: 'Law rune' } }));
+        start();
+        expect(warned).toHaveLength(1);
+        // nor are they kept in it, so that none is asked for
+        expect([keepPrices(['Law rune']), pricesAsked()]).toEqual([false, []]);
     });
 
     test('until the server has answered once a send may risk the small part only', () => {

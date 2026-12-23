@@ -12,6 +12,8 @@ import {
     countDoubt,
     countLanded,
     giveUpWaiting,
+    keepPrices,
+    pricesAsked,
     purchasesUnderWay,
     serverSum,
     strayLanded,
@@ -168,8 +170,9 @@ export function auditPurchases(
     /** The units given up, by item. What an earlier process gave up may be any, of any item. */
     const givenUp = new Map<number, number>();
     let inherited = strayMayLand();
-    /** The prices asked for and not said yet. */
-    let prices: { seq: number; name: string; at: number }[] = [];
+    /** The prices asked for and not said yet. An earlier process's (seq 0) come first and prove nothing of what it sent after. */
+    let prices = pricesAsked().map(name => ({ seq: 0, name, at: -Infinity }));
+    const kept = () => keepPrices(prices.map(p => p.name));
     let heard = newest(last);
     /** The first tick of a new login, until what was sent before has had time to land. */
     let newLogin: number | null = null;
@@ -203,6 +206,7 @@ export function auditPurchases(
         const line = there.find(i => !prices.some(p => p.name === i.name)) ?? there[0];
         if (!line) return;
         prices.push({ seq: ++seq, name: line.name, at: s.tick });
+        if (!kept()) return void prices.pop();
         sdk.sendClickComponentWithOption(SHELVES, PRICE_OPTION, line.slot).catch(() => {});
     };
     /** Whether the server has dealt with all that was given up. */
@@ -218,6 +222,7 @@ export function auditPurchases(
             upTo = prices[i]!.seq;
             prices = prices.slice(i + 1);
         }
+        if (said.length) kept();
         return upTo > strayTo;
     };
     const settle = (was: BotWorldState, s: BotWorldState) => {
@@ -267,15 +272,18 @@ export function auditPurchases(
                 const base = defaultStock(s.shop)?.get(line.id) ?? 0;
                 sent.set(line.id, { shop: s.shop, line, base, units, at: s.tick, seq: ++seq, counted, saved: 0 });
             }
-            purchasesUnderWay(worst());
+            purchasesUnderWay(worst(), true);
         },
     });
     sdk.onStateUpdate(s => {
         const was = last;
         last = s;
+        // what was said before the first state seen answers nothing of now
+        if (!was) heard = newest(s);
         if (was && s.tick < was.tick) {
             newLogin = s.tick;
             prices = [];
+            kept();
             heard = 0;
         }
         if (sent.size && was) {
@@ -293,7 +301,7 @@ export function auditPurchases(
             }
             const left = worst();
             giveUpWaiting(all - left, late);
-            purchasesUnderWay(left);
+            purchasesUnderWay(left, sent.size > 0);
         }
         const done = strayDone(s) || (newLogin !== null && s.inGame && gone(s, newLogin));
         if (done) {
@@ -302,8 +310,10 @@ export function auditPurchases(
             inherited = false;
         }
         if (strayMayLand()) {
-            if (done) strayLanded();
-            else askPrice(s);
+            if (done) {
+                strayLanded();
+                purchasesUnderWay(worst(), sent.size > 0);
+            } else askPrice(s);
         }
         if (sent.size) return;
         // the server's sum has all of them only now: an answer before settles nothing that is in doubt

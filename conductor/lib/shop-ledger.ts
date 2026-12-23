@@ -44,6 +44,10 @@ interface Account {
     underWay: number;
     /** The server has said its sum once, to this process or an earlier one. */
     seen?: boolean;
+    /** Something bought may still land, whatever is held back for it. */
+    stray?: boolean;
+    /** The items whose price was asked for and not said yet: the answer may come to the next process. */
+    prices?: string[];
 }
 /** By bot.env's SERVER: a worker moved to another stack is another account. Each is checked when it is used. */
 type LedgerFile = Record<string, unknown>;
@@ -82,6 +86,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 function isAccount(a: unknown): a is Account {
     if (!isRecord(a) || !isRecord(a.visits)) return false;
     if (![a.sum, a.doubt, a.underWay].every(isCoins)) return false;
+    if (a.stray !== undefined && typeof a.stray !== 'boolean') return false;
+    if (a.prices !== undefined && !(Array.isArray(a.prices) && a.prices.every(p => typeof p === 'string')))
+        return false;
     return Object.values(a.visits).every(v => isRecord(v) && isCoins(v.coins) && isCoins(v.at));
 }
 
@@ -127,7 +134,7 @@ export function openShopLedger(o: {
         account = { ...kept, doubt: kept.doubt + kept.underWay, underWay: 0 };
         counted = settled = 0;
         doubted = account.doubt;
-        strayLanding = account.doubt > 0;
+        strayLanding = account.doubt > 0 || !!kept.stray;
     } catch (e) {
         account = { ...newAccount(), sum: IN_ALL };
         filed = true;
@@ -221,11 +228,13 @@ function keep(): void {
     writeFile(disk.path, { ...file, [disk.server]: account });
 }
 /** The same where nothing waits for it. */
-function keepOrWarn(): void {
+function keepOrWarn(): boolean {
     try {
         keep();
+        return true;
     } catch (e) {
         disk?.warn(`what was saved in shops is not kept on disk: ${errMessage(e)}`);
+        return false;
     }
 }
 
@@ -255,11 +264,15 @@ export function countSaved(title: string, id: number, coins: number): void {
     keep();
 }
 
-/** What the purchases under way may save at worst, besides what is counted of them: set before one goes out. */
-export function purchasesUnderWay(coins: number): void {
+/**
+ * What the purchases under way may save at worst, besides what is counted of them: set before one goes out. `any`: whether
+ * there are some, which the next process has to know even where they can save no more.
+ */
+export function purchasesUnderWay(coins: number, any = coins > 0): void {
     if (coins > 0) unanswered = false;
-    if (coins === account.underWay) return;
-    account = { ...account, underWay: coins };
+    const stray = any || strayLanding;
+    if (coins === account.underWay && stray === !!account.stray) return;
+    account = { ...account, underWay: coins, stray };
     keepOrWarn();
 }
 /** Nothing waits any longer for `coins` of what is under way: in doubt. `stray`: it may still land, until `strayLanded`. */
@@ -282,6 +295,18 @@ export function countDoubt(coins: number): void {
     doubted += coins;
     account = { ...account, doubt: account.doubt + coins };
     keepOrWarn();
+}
+
+/** The prices asked for and not said yet, by an earlier process too: oldest first. */
+export const pricesAsked = (): string[] => account.prices ?? [];
+/** Keeps them, before one is asked for. False: not on disk, and the next process would take its answer for its own. */
+export function keepPrices(prices: string[]): boolean {
+    if (prices.join('|') === pricesAsked().join('|')) return true;
+    const before = account.prices;
+    account = { ...account, prices };
+    if (keepOrWarn()) return true;
+    account = { ...account, prices: before };
+    return false;
 }
 
 /** Whether packets that nothing waits for may still land: an earlier process's, or sent before a new login. */

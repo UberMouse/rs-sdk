@@ -13,6 +13,8 @@ import {
     answerMissed,
     buyingStopped,
     forgetStops,
+    heldBack,
+    keepPrices,
     leftInAll,
     leftInLife,
     openShopLedger,
@@ -20,6 +22,7 @@ import {
     savedSoFar,
     serverSum,
     stopBuying,
+    strayMayLand,
 } from '../../lib/shop-ledger';
 import { shopLayouts } from '../../lib/shop-stock';
 import { world } from '../world';
@@ -548,6 +551,98 @@ describe('what a purchase really saved', () => {
             expect(g.saved).toBe(5 * 36);
             expect(1000 - leftInLife()).toBeGreaterThanOrEqual(g.saved);
         }
+    });
+
+    test('the answer to a price an earlier process asked for proves nothing of what it sent after', async () => {
+        const g = new Guild();
+        g.fill('lawrune', -100);
+        g.step();
+        const slot = GUILD.stock.findIndex(l => l.id === idOf('lawrune'));
+        const buys = async () => {
+            const d = new LiveDriver(g.sdk as never, { event() {}, print() {} } as never, 60_000);
+            await d.send({ type: 'shopBuy', slot, amount: 5, reason: 'test' });
+            d.close();
+        };
+        // five given up and a price asked for behind them, then five more, and the process ends
+        g.late = () => 25;
+        await buys();
+        await g.pass(12);
+        expect(g.prices).toBe(1);
+        g.late = () => 60;
+        await buys();
+        start();
+        g.audit();
+        serverSum(0);
+        // the old price is said, with the second five still on their way
+        while (g.have('lawrune') < 5) await g.pass(1);
+        for (let i = 0; i < 25; i++) {
+            await g.pass(1);
+            expect(g.have('lawrune')).toBe(5);
+            expect(1000 - leftInLife()).toBeGreaterThanOrEqual(5 * 36);
+        }
+        g.fill('lawrune', 5000);
+        // the new one's own price, behind them, settles it
+        await g.pass(150);
+        expect(g.saved).toBe(5 * 36);
+        expect([savedSoFar(), leftInLife()]).toEqual([g.saved, 1000 - g.saved]);
+    });
+
+    test('a run that starts with no state yet takes no old answer in the chat for that of a price still open', async () => {
+        const g = new Guild();
+        g.fill('lawrune', -100);
+        g.step();
+        const slot = GUILD.stock.findIndex(l => l.count > 0);
+        const name = g.state.shop.shopItems.find(i => i.count > 0)!.name;
+        await g.sdk.sendClickComponentWithOption(3900, 1, slot);
+        await g.pass(3);
+        expect(g.state.gameMessages.some(m => m.text.startsWith(`${name}: currently costs `))).toBe(true);
+        // asked again, and five sent behind it
+        g.late = () => 20;
+        keepPrices([name]);
+        await g.sdk.sendClickComponentWithOption(3900, 1, slot);
+        g.late = () => 60;
+        const d = new LiveDriver(g.sdk as never, { event() {}, print() {} } as never, 60_000);
+        const law = GUILD.stock.findIndex(l => l.id === idOf('lawrune'));
+        await d.send({ type: 'shopBuy', slot: law, amount: 5, reason: 'test' });
+        d.close();
+        start();
+        const { getState } = g.sdk;
+        g.sdk.getState = () => null as never;
+        g.audit();
+        g.sdk.getState = getState;
+        for (let i = 0; i < 50; i++) {
+            await g.pass(1);
+            expect(1000 - leftInLife()).toBeGreaterThanOrEqual(5 * 36);
+        }
+    });
+
+    test('what an earlier process sent at the lowest price is not taken for what this one sends of the same', async () => {
+        const g = new Guild();
+        g.fill('naturerune', 5000);
+        await g.pass(3);
+        const slot = GUILD.stock.findIndex(l => l.id === idOf('naturerune'));
+        const buys = async () => {
+            const d = new LiveDriver(g.sdk as never, { event() {}, print() {} } as never, 60_000);
+            await d.send({ type: 'shopBuy', slot, amount: 1, reason: 'test' });
+            d.close();
+        };
+        g.late = () => 6;
+        await buys();
+        // all it can save is counted, and nothing held back
+        expect([savedSoFar(), heldBack()]).toEqual([18, 0]);
+        start();
+        g.audit();
+        serverSum(0);
+        expect(strayMayLand()).toBe(true);
+        g.fill('naturerune', -5100);
+        g.step();
+        g.late = () => 40;
+        await buys();
+        while (g.have('naturerune') < 1) await g.pass(1);
+        await g.pass(2);
+        expect([g.have('naturerune'), 1000 - leftInLife()]).toEqual([1, 36]);
+        await g.pass(100);
+        expect([g.have('naturerune'), heldBack(), strayMayLand()]).toEqual([2, 0, false]);
     });
 
     test('nothing on disk and no answer: nothing is bought until the server says', async () => {
