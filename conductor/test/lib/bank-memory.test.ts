@@ -99,4 +99,12 @@ describe('watchBank', () => {
         await driver.nextTick();
         expect(memory.counts()?.get('Air talisman')).toBe(1);
     });
+
+    test('a wait for the middle of the tick reaches the driver', async () => {
+        const driver = new TimelineDriver([at(1, false)]);
+        let held = 0;
+        driver.midTick = async () => void held++;
+        await watchBank(driver, bankMemory()).midTick();
+        expect(held).toBe(1);
+    });
 });

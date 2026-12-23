@@ -59,6 +59,7 @@ export function bankMemory(record: ReadonlyMap<string, number> | null = null): B
 export const watchBank = (d: Driver, memory: BankMemory): Driver => ({
     state: () => memory.observe(d.state()),
     nextTick: () => d.nextTick().then(memory.observe),
+    midTick: () => d.midTick(),
     send: action => d.send(action),
     scan: radius => d.scan(radius),
     log: (msg, data) => d.log(msg, data),
