@@ -438,7 +438,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         task('burn', firemaking, { logs: 'Willow logs', area: { x: 2892, z: 3680, radius: 8 } }),
     ),
     // A fire that burns out under the use is lit again while a log is left (the burn beat is then not done).
-    beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire', undefined, { skip: 3 })),
+    beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire', undefined, { retry: 3 })),
     beat('grind', gotGround, undefined, mix('grind', 'Pestle and mortar', 'Dried thistle', 'Ground thistle')),
     // Tegid parts with his robe only once Eadgar has asked for it.
     beat(

@@ -476,3 +476,7 @@ test('eadgars-ruse: Tenzing sells the boots and the talk ends', async () => {
     });
     expect(r.result).toMatchObject({ status: 'done' });
 });
+
+test('a thistle not dried is held to the fire again: while it burns, no other step applies', () => {
+    expect(plan.phases.find(p => p.name === 'dry')).toMatchObject({ onFail: 'retry', maxFails: 3 });
+});
