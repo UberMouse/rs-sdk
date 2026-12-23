@@ -1011,12 +1011,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
     };
-    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since, or other players hold it, seen there or counted from afar. */
+    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled for that since. */
+    const unreached = (s: SlayerSpot, v: PlanView) => v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+    /** So it is, or other players hold it, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) &&
-        (v.count(parkKey(s.key)) > v.count(rerollKey(s.key)) ||
-            crowdedOut(s, v) !== undefined ||
-            crowdedAhead(s, v) !== undefined);
+        (unreached(s, v) || crowdedOut(s, v) !== undefined || crowdedAhead(s, v) !== undefined);
     /** The log line of a reroll made for the crowd; `[slayer-crowded]` is the tag to grep. */
     const crowdNoteOf = (v: PlanView): string | undefined => {
         const s = spotOf(v);
@@ -1174,6 +1174,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
             foodN(v) >= REROLL_FOOD &&
             ((s !== undefined && (parked(s, v) || lossParked(s, v))) || (rerollable(v) && !fightable(v)))
         );
+    };
+    /**
+     * The reroll answers a park, the losses or the slow-task skip, which `rerolled:<key>` is counted against (`parked`, `lossParked`,
+     * `skipVerdictOf`). One made for a crowd alone, or for want of coins or gear, says nothing of the kind and must not loosen those.
+     */
+    const rerollSettles = (v: PlanView): boolean => {
+        const s = spotOf(v);
+        return s !== undefined && (unreached(s, v) || lossParked(s, v) || slow(s, v));
     };
     const missingGear = (v: PlanView): Gear | undefined => {
         const s = spotOf(v);
@@ -1567,6 +1575,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         attackerNear,
         fightCounts,
         rerollKey,
+        rerollSettles,
         crowdNoteOf,
         crowdLeft,
         skipNoteOf,

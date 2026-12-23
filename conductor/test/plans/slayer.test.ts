@@ -377,6 +377,61 @@ describe('a task other players hold', () => {
         expect(until(view({ ...GOBLINS, crowd }))).toBe(false);
     });
 
+    describe('rerolls for a crowd loosen no limit of the kind', () => {
+        const { counts } = phaseOf(chaeldar, 'reroll');
+        /** The counts after `n` rerolls, each made in the state `o` with `crowd` at the spots. */
+        const after = (n: number, o: Opts, crowd: Record<string, number>, from: Record<string, number> = {}) => {
+            const now = { ...from };
+            for (let i = 0; i < n; i++)
+                for (const k of counts!(ended('done'), view({ ...o, crowd, counts: { ...now } })))
+                    now[k] = (now[k] ?? 0) + 1;
+            return now;
+        };
+        const hounds: Opts = { ...OUT, task: 'Hellhounds', combat: 126, key: true, prayer: { points: 80, level: 89 } };
+        const black: Opts = {
+            ...OUT,
+            task: 'Black demons',
+            combat: 126,
+            key: true,
+            kills: 5,
+            prayer: { points: 80, level: 89 },
+        };
+        const slugs: Opts = { ...OUT, task: 'Rockslugs', combat: 120, kills: 67, coins: 5000 };
+
+        test.each([1, 2, 3])('after %i: two lost fights still park the Hellhounds', n => {
+            const now = after(n, hounds, { Hellhound: 0 });
+            expect(now).toEqual({});
+            const lost = (times: number) =>
+                chosen(chaeldar, view({ ...hounds, counts: { ...now, 'lost:hellhounds': times } }));
+            expect(lost(1)).not.toBe('reroll');
+            expect(lost(2)).toBe('reroll');
+        });
+
+        test.each([1, 2, 3])(
+            'after %i: a spot that reached nothing is still parked, and only until its own reroll',
+            n => {
+                const now = after(n, black, { 'Black Demon': 0 });
+                const parked = { ...now, 'parked:black demons': 1 };
+                expect(chosen(chaeldar, view({ ...black, counts: now }))).not.toBe('reroll');
+                expect(chosen(chaeldar, view({ ...black, counts: parked }))).toBe('reroll');
+                // parked and crowded at once: the reroll answers the park, so the next assignment is tried again
+                const both = after(1, black, { 'Black Demon': 0 }, parked);
+                expect(both['rerolled:black demons']).toBe(1);
+                expect(chosen(chaeldar, view({ ...black, counts: both }))).not.toBe('reroll');
+            },
+        );
+
+        test.each([1, 2, 3])('after %i: a slow task is still skipped, twice', n => {
+            // few kills are no slow task, but a crowd rerolls them
+            const now = after(n, { ...slugs, kills: 2 }, { Rockslug: 0 });
+            expect(now).toEqual({});
+            expect(chosen(chaeldar, view({ ...slugs, counts: now }))).toBe('reroll');
+            const skipped = after(2, slugs, {}, now);
+            expect(skipped).toEqual({ 'rerolled:rockslugs': 2 });
+            expect(chosen(chaeldar, view({ ...slugs, counts: skipped }))).not.toBe('reroll');
+        });
+    });
+
     test('another spot of the same task comes first; with both held, the first again and a reroll', () => {
         const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
         const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
@@ -434,6 +489,9 @@ describe('a task other players hold', () => {
             expect(pick(feed(8, 0))).not.toBe('reroll');
             expect(pick(feed(9, 6))).toBe('reroll');
             const { note } = paramsOf(chaeldar, view({ ...hounds, ...OUT, ...feed(9, 6) }));
+            // it loosens no limit of the kind either
+            const v = view({ ...hounds, ...OUT, ...feed(9, 6) });
+            expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), v)).toEqual([]);
             expect(note).toContain(
                 '[slayer-crowded] hellhounds: 9.0 players at its 8 spawns by the world feed (30 s old)',
             );
@@ -923,12 +981,13 @@ describe('after a lost fight', () => {
         });
         expect(chosen(chaeldar, again)).not.toBe('reroll');
         // Counted when the reroll ends, whatever its status; one that ended failed is also a miss (the slow-task skip is not retried).
-        expect(phaseOf(chaeldar, 'reroll').counts!(result(), again)).toEqual([
+        const twice = view({ ...tower, at: [3094, 3492], level: 0, counts: { 'lost:bloodveld': 2 } });
+        expect(phaseOf(chaeldar, 'reroll').counts!(result(), twice)).toEqual([
             'rerolled:bloodveld',
             'reroll-missed:bloodveld',
             'reroll-missed:bloodveld@0',
         ]);
-        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), again)).toEqual(['rerolled:bloodveld']);
+        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), twice)).toEqual(['rerolled:bloodveld']);
     });
 
     test('a loss of a Turael kind keeps its recovery only: it cannot be rerolled', () => {

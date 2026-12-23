@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
@@ -10,6 +10,7 @@ import {
     RECORDING_VERSION,
     StateDecoder,
 } from '../../core/drivers/recording';
+import { LiveDriver } from '../../core/drivers/live';
 import { LOOKAHEAD_TICKS } from '../../core/drivers/replay';
 import { send, ticks } from '../../core/op';
 import { handedOver, replayRun } from '../../tools/lib/replay';
@@ -144,6 +145,28 @@ describe('replay of a recorded run', () => {
         await replayRun({ ...recording, header: { ...recording.header, run } }, probe);
         await replayRun(recording, probe);
         expect(seen).toEqual([carry, undefined]);
+    });
+
+    test('a hold for the middle of the tick replays with the states that came during it', async () => {
+        const holds = spyOn(LiveDriver.prototype, 'midTick').mockImplementation(async function (this: LiveDriver) {
+            const from = this.state().tick;
+            while (this.state().tick < from + 2) await new Promise(r => setTimeout(r, 1));
+            this['recorder']?.held();
+        });
+        const { recording } = await recorded({}, { dropMidTick: true });
+        expect(holds).toHaveBeenCalled();
+        holds.mockRestore();
+        const held = recording.records.findIndex(r => r.k === 'm');
+        expect(recording.records[held - 1]?.k).toBe('p');
+        const replay = await replayRun(recording, chopper({ dropMidTick: true }));
+        expect(replay.divergence).toBeNull();
+        expect(replay.matched).toBe(recording.records.filter(r => r.k === 'c').length);
+    });
+
+    test('a beat recorded without a hold replays as before', async () => {
+        const { recording } = await recorded({}, { dropMidTick: true });
+        expect(recording.records.some(r => r.k === 'm')).toBe(false);
+        expect((await replayRun(recording, chopper({ dropMidTick: true }))).divergence).toBeNull();
     });
 
     test('a changed decision is reported where the recorded run decided otherwise', async () => {
