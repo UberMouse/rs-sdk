@@ -36,10 +36,11 @@ const COMBAT_FAILS = 5;
 /**
  * Coins for the leg. `MAGIC_COINS` covers the dearest way, the rare runes gone and every shelf at six times its base:
  * one staff 1,500, 231 Mind runes at 18, 453 Air runes at 24. `MAGIC_COINS_FULL` is a full shelf with both staves and
- * Death runes. Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
+ * Death runes (measured 10,700
+ * and 11,600). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
  */
 export const MAGIC_COINS = 17_000;
-export const MAGIC_COINS_FULL = 8_000;
+export const MAGIC_COINS_FULL = 12_000;
 /** Under this, no rare rune: Mind and its elements first. Above it, one rare rune for each so many coins over. */
 const MIND_RESERVE = 6_000;
 const PER_DEATH = 60;
@@ -173,8 +174,11 @@ const rune = (name: string, item: string, short: (v: PlanView) => number, cap?: 
         }),
         {
             name,
-            when: v => shopping(v) && short(v) > 0 && v.coins > 0 && v.count(asked(v)) === 0,
-            counts: (_, v) => [asked(v)],
+            when: v =>
+                shopping(v) && short(v) > 0 && v.coins > 0 && v.count(asked(v)) === 0 && v.count(`${name}:dear`) === 0,
+            // The shop buys one before it knows the price: a shelf over the cap is not asked again, as a rare rune
+            // comes back too slowly for its price to fall in this run.
+            counts: ({ result }, v) => [asked(v), ...(result.reason.includes('(price)') ? [`${name}:dear`] : [])],
             ...F(BUY_FAILS),
         },
     );
