@@ -202,6 +202,7 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 | Playtime                                                           | in the `.sav` only. Here: the `ticks` of the `LEG` lines, which miss logins and the waits between runs                       |
 | Iron Man status (`/api/ironman`)                                   | asked of the game server. An answer from its database, given while the bot is logged out, counts as none: `ironman-not-live` |
 | World panel of `plan-view.ts`                                      | empty unless the server has its feed on                                                                                      |
+| Players at the Slayer spots (`tools/world-feed.ts`)                | counted beside the run from the server's own map page, one request a minute; `RS_WORLD_FEED=off` runs without                |
 | Fast clock                                                         | none: 400 ms                                                                                                                 |
 | Maps, shop stock, item data                                        | read from this checkout: it must be of the server's revision, or the client exits with code 3                                |
 

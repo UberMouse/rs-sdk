@@ -4,7 +4,7 @@
 import type { CastRule } from '../../actions/context';
 import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
@@ -12,7 +12,7 @@ import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
 import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
-import { bankArea } from '../../lib/slayer/spots';
+import { bankArea, SLAYER_CROWD_AREAS } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
     bankHasFood,
@@ -126,6 +126,10 @@ interface Opts {
     kills?: number;
     /** Spots other players hold, by their target or `target@x`, as `v.outpaced` says (lib/pace.ts): the XP a tick made there. */
     crowd?: Record<string, number>;
+    /** Players the world feed counts, by their area's x (`v.crowdAt`); no feed without it. */
+    feed?: Record<number, number>;
+    /** Spots worked at for this task (`v.workedAt`), by `target@x`. */
+    worked?: string[];
     /** Slayer XP gained since the master said the kills. */
     slayerXp?: number;
     /** The previous phase run: its name and how it ended. */
@@ -242,6 +246,9 @@ function view(o: Opts = {}): PlanView {
                 at: 0,
             };
         },
+        workedAt: (spec: PaceSpec) => o.worked?.includes(`${spec.target}@${spec.area.x}`) ?? false,
+        crowdAt: (a: { x: number }) =>
+            o.feed?.[a.x] === undefined ? undefined : { players: o.feed[a.x], age: 30_000 },
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
         // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
@@ -458,6 +465,142 @@ describe('a task other players hold', () => {
         expect(park(held, north)).toBe(false);
         expect(park(held, south)).toBe(true);
         expect(park({ Hellhound: 0 }, north)).toBe(true);
+    });
+
+    describe('the players counted at a spot before the walk (world feed)', () => {
+        const hounds = { task: 'Hellhounds', combat: 126, key: true, kills: 60, prayer: { points: 80, level: 89 } };
+        const rooms = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const [north, south] = [rooms[0]!, rooms[1]!];
+        const pick = (o: Opts) => chosen(chaeldar, view({ ...hounds, ...OUT, ...o }));
+        const feed = (n: number, s: number) => ({ feed: { [north.x]: n, [south.x]: s } });
+        const roomOf = (o: Opts) => bestSpot(chaeldarSpec.spots, view({ ...hounds, ...OUT, ...o }))!.area.x;
+
+        test('no feed, an empty spot and a few players there leave every choice as it is', () => {
+            const without = pick({})!;
+            expect(without).not.toBe('reroll');
+            for (const f of [feed(0, 0), feed(1, 0), feed(2, 9)]) {
+                expect(pick(f)).toBe(without);
+                expect(roomOf(f)).toBe(north.x);
+            }
+        });
+
+        test('a crowd in the first room sends the bot to the second, one in both to Turael, and the log says why', () => {
+            expect(roomOf(feed(8, 0))).toBe(south.x);
+            expect(pick(feed(8, 0))).not.toBe('reroll');
+            expect(pick(feed(9, 6))).toBe('reroll');
+            const { note } = paramsOf(chaeldar, view({ ...hounds, ...OUT, ...feed(9, 6) }));
+            // it loosens no limit of the kind either
+            const v = view({ ...hounds, ...OUT, ...feed(9, 6) });
+            expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), v)).toEqual([]);
+            expect(note).toContain(
+                '[slayer-crowded] hellhounds: 9.0 players at its 8 spawns by the world feed (30 s old)',
+            );
+        });
+
+        test('a player or two at the adult dragons do not send the bot to the babies', () => {
+            const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
+            const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], kills: 60 };
+            const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
+            const counted = { [adult.area.x]: 2, [baby.area.x]: 0 };
+            const v = view({ ...o, prayer: { points: 70, level: 80 }, feed: counted });
+            expect(bestSpot(spots, v)).toBe(adult);
+        });
+
+        test('once at the spot, or once it has worked there, the bot goes by what it sees', () => {
+            const at = { at: [north.x, north.z] as [number, number] };
+            expect(pick({ ...feed(9, 9), ...at })).not.toBe('reroll');
+            const worked = { ...feed(9, 9), worked: [`Hellhound@${north.x}`] };
+            expect(pick(worked)).not.toBe('reroll');
+            // begun in the second room: a first room that has emptied since does not call it back
+            expect(roomOf({ ...feed(0, 9), worked: [`Hellhound@${south.x}`] })).toBe(south.x);
+        });
+
+        test('with the way in paid the bot is not turned round: in the dungeon, on the island, in Morytania', () => {
+            // [task, area x of the spot, on the way outside, just inside]
+            const cases: [Opts, number, [number, number]][] = [
+                [{ ...hounds, feed: { [north.x]: 9, [south.x]: 9 } }, north.x, [2884, 9797]],
+                [{ task: 'Fire giants', kills: 60 }, 2661, [2710, 9564]],
+                [{ task: 'Fire giants', kills: 60 }, 2661, [2760, 3178]],
+                [{ task: 'Nechryael', kills: 60, slayer: 90 }, 3440, [3425, 3556]],
+                [{ task: 'Kurask', kills: 60, slayer: 90, pack: ['Leaf-bladed spear'] }, 2698, [2800, 10000]],
+            ];
+            for (const [task, x, inside] of cases) {
+                const o = { combat: 126, prayer: { points: 80, level: 89 }, feed: { [x]: 60 }, ...task };
+                const parkedAt = (at: [number, number]) => crowdNote({ ...o, at });
+                expect(parkedAt([3094, 3491]), `${task.task} outside`).toContain('by the world feed');
+                expect(parkedAt(inside), `${task.task} at ${inside.join()}`).toBeUndefined();
+                // Nor for a crowd met there in an earlier task, whether the count has risen since or gone stale.
+                const target = chaeldarSpec.spots.find(s => s.area.x === x)!.target;
+                for (const counted of [{ [x]: 60, [south.x]: 60 }, undefined]) {
+                    const met = { ...o, feed: counted, crowd: { [target]: 0 } };
+                    expect(chosen(chaeldar, view({ ...met, at: [3094, 3491] })), `${task.task} met`).toBe('reroll');
+                    expect(crowdNote({ ...met, at: inside }), `${task.task} met, inside`).toBeUndefined();
+                    const goesOn = chosen(chaeldar, view({ ...o, feed: undefined, at: inside }));
+                    expect(chosen(chaeldar, view({ ...met, at: inside })), `${task.task} goes on`).toBe(goesOn!);
+                }
+            }
+            // and to the other room only while that is in the same dungeon
+            expect(roomOf({ ...feed(8, 0), at: [2884, 9797] })).toBe(south.x);
+        });
+
+        test('few in the room now: a crowd found there in an earlier task has gone', () => {
+            const crowd = { [`Hellhound@${north.x}`]: 0, [`Hellhound@${south.x}`]: 0 };
+            expect(pick({ crowd })).toBe('reroll');
+            expect(roomOf({ crowd, ...feed(1, 9) })).toBe(north.x);
+            expect(pick({ crowd, ...feed(1, 9) })).not.toBe('reroll');
+            expect(pick({ crowd, ...feed(9, 9) })).toBe('reroll');
+            // found in this task, it stands: the bot has seen it
+            const worked = [`Hellhound@${north.x}`, `Hellhound@${south.x}`];
+            expect(pick({ crowd, worked, ...feed(1, 1) })).toBe('reroll');
+        });
+
+        test('few kills left, a reroll that failed, or a task of Turael: no reroll for a count', () => {
+            expect(pick({ ...feed(9, 9), kills: 2 })).not.toBe('reroll');
+            expect(pick({ ...feed(9, 9), counts: { 'reroll-missed:hellhounds@0': 1 } })).not.toBe('reroll');
+            expect(chosen(chaeldar, view({ ...GOBLINS, feed: { 3000: 50 } }))).toBe(chosen(chaeldar, view(GOBLINS))!);
+        });
+
+        test("each spot's spawns are those of the server's maps in its area", () => {
+            const content = join(REPO_ROOT, 'server/content');
+            const ids = new Map(
+                [...readFileSync(join(content, 'pack/npc.pack'), 'utf8').matchAll(/^(\d+)=(\w+)$/gm)].map(m => [
+                    m[1]!,
+                    m[2]!,
+                ]),
+            );
+            const npcs = new Map<string, { name: string; respawn: number }>();
+            for (const file of new Bun.Glob('scripts/**/*.npc').scanSync(content))
+                for (const block of readFileSync(join(content, file), 'utf8').split(/\n(?=\[)/)) {
+                    const id = /^\[(\w+)\]/m.exec(block)?.[1];
+                    const name = /^name=(.*)$/m.exec(block)?.[1]?.trim();
+                    // 100 is the server's default (NpcType.ts)
+                    if (id && name)
+                        npcs.set(id, { name, respawn: Number(/^respawnrate=(\d+)/m.exec(block)?.[1] ?? 100) });
+                }
+            const counted = ALL_SPOTS.filter(s => s.spawns);
+            expect(counted.length).toBe(SLAYER_CROWD_AREAS.length);
+            for (const { area, target, spawns } of counted) {
+                const found: number[] = [];
+                for (let mx = (area.x - area.radius) >> 6; mx <= (area.x + area.radius) >> 6; mx++)
+                    for (let mz = (area.z - area.radius) >> 6; mz <= (area.z + area.radius) >> 6; mz++) {
+                        const path = join(content, `maps/m${mx}_${mz}.jm2`);
+                        const rows = existsSync(path)
+                            ? readFileSync(path, 'utf8').split(/^==== NPC ====$/m)[1]
+                            : undefined;
+                        for (const m of (rows?.split(/^====/m)[0] ?? '').matchAll(/^(\d) (\d+) (\d+): (\d+)/gm)) {
+                            const npc = npcs.get(ids.get(m[4]!) ?? '');
+                            const p = { x: mx * 64 + Number(m[2]), z: mz * 64 + Number(m[3]) };
+                            if (npc?.name === target && Number(m[1]) === (area.level ?? 0) && inArea(area, p))
+                                found.push(npc.respawn);
+                        }
+                    }
+                expect({ target, count: found.length, respawn: [...new Set(found)] }).toEqual({
+                    target,
+                    count: spawns!.count,
+                    respawn: [spawns!.respawn],
+                });
+            }
+        });
     });
 
     test('each Hellhound spawn is in one room only', () => {
@@ -705,6 +848,8 @@ const kebabDemons = (hp: number, fish: number, o: Opts = {}) =>
         levels: { Hitpoints: hp },
         ...o,
     });
+/** The log line of a reroll made for a crowd. */
+const crowdNote = (o: Opts) => slayerRules(chaeldarSpec).crowdNoteOf(view(o));
 const kebabReady = (key: string, v: PlanView) => slayerRules(chaeldarSpec).ready(spotOfKey(key), v);
 
 describe('kebabs as the only food', () => {
