@@ -10,6 +10,7 @@ import type { HeldRecipe } from '../actions/held-queue';
 import { LiveDriver } from '../core/drivers/live';
 import { Recorder, recordingFile } from '../core/drivers/recording';
 import { noteBank } from './bank-record';
+import { theftsOf } from './theft-memory';
 import { chainedPlainHint } from './chain-hint';
 import { TICK_STALL_MS } from './engine';
 import { readDurableState, REPO_ROOT } from './env';
@@ -572,7 +573,14 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         o.warn,
     );
     const sinks = recorder ? recorder.wrap(logSinks) : logSinks;
-    const driver = new LiveDriver(sdk, sinks, TICK_STALL_MS, recorder ?? undefined, note => noteBank(sdk, note));
+    const driver = new LiveDriver(
+        sdk,
+        sinks,
+        TICK_STALL_MS,
+        recorder ?? undefined,
+        note => noteBank(sdk, note),
+        owner => theftsOf(sdk)?.robbed(owner) ?? false,
+    );
     return {
         runId,
         logFile,

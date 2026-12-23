@@ -197,6 +197,7 @@ const untold: Cond = v => {
     const picked = v.state.gameMessages.filter(m => /You (pick a|take a cutting)/i.test(m.text)).at(-1);
     return !!refused && (!picked || picked.tick <= refused.tick);
 };
+const full: Cond = v => v.free === 0;
 const PICKS = ['pick-fungi', 'pick-stem', 'pick-pear'];
 /** The bloom is the bot's own: nothing but its pick has run since the cast. */
 const ownBloom = just('cast-sickle', 'settle-a', 'settle-b', ...PICKS);
@@ -262,6 +263,9 @@ export default questSteps(ID, {
             { x: 2658, z: 3316 },
             [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
             [begun(ID), west, sickleLost, '!Silver bar'],
+            undefined,
+            // one on the shelf, one back in 1,000 ticks
+            { patience: 1_050 },
         ),
         go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], { tol: 2, p: { met: DUNGEON_MET } }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
@@ -324,6 +328,14 @@ export default questSteps(ID, {
             item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3), not(untold)], {
                 expect: 'natures harvests',
             }),
+            // The pick after the refused pouch needs a slot; the plants it is for are held already.
+            ...['fungi', 'stem', 'pear'].map(plant =>
+                drop(
+                    `spare-${plant}`,
+                    [{ item: `Mort myre ${plant}`, count: 1 }],
+                    [untold, full, inv(`Mort myre ${plant}`).some],
+                ),
+            ),
             pick('pick-fungi', 'Fungi on log', 'Pick'),
             pick('pick-stem', 'Budding branch', 'Take-cutting'),
             pick('pick-pear', 'A golden pear bush', 'Pick'),

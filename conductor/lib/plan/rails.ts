@@ -47,8 +47,9 @@ export const REAL_GAIN_XP_PER_LEVEL = 4 * XP_RATE;
 export const LONE_WAIT_TICKS = 1500;
 export const LONE_RESPAWN_TICKS = 200;
 /**
- * The most ticks of `lone` runs that came to nothing since the last real gain or progress, however often a few hits or
- * another phase started the wait above anew.
+ * The most ticks of `lone` runs that came to nothing since the plan's `progress` last changed, by whichever phase: XP does
+ * not count, as hits on a boss that others finish give it for ever. A plan with no `progress` has them for all its waits
+ * that no `done` run ends.
  */
 export const LONE_TOTAL_TICKS = 2 * LONE_WAIT_TICKS;
 /** A `lone` run that starts this long after the last one's end is a wait of its own: the plan did other things between. */
@@ -118,8 +119,8 @@ export class Rails {
     private readonly crowded = new Map<string, Crowded>();
     /** The wait of the `lone` phases: what the plan had got to, since when, and when a player was last seen about. */
     private lone: { mark: string; since: number; until: number; playersAt: number | null } | null = null;
-    /** Of the `lone` runs since the last real gain or progress: their ticks and those between, the last end, the XP. */
-    private loneTotal: { ticks: number; until: number; xp: Record<string, number> } | null = null;
+    /** Of the `lone` runs at one `progress`: their ticks and those between, and the last one's end. */
+    private loneTotal: { ticks: number; until: number; progress: string } | null = null;
     /** The `lone` phase `skip` names: it is chosen all the same when no other phase applies. */
     private loneSkip: string | null = null;
     /** The reason of each phase's last preflight refusal, cleared by its next run of any other end. */
@@ -247,7 +248,7 @@ export class Rails {
                 : result.status === 'failed' && (theirs || result.code === undefined || result.code === 'unreachable');
         if (!wanting || progress.after !== progress.before) {
             this.lone = null;
-            this.loneTotal = null;
+            if (result.status === 'done') this.loneTotal = null;
             return wanting && theirs;
         }
         const total = this.addLone(run);
@@ -292,14 +293,14 @@ export class Rails {
         return this.skip !== null && this.skip === this.loneSkip;
     }
 
-    /** Adds a run to `loneTotal`, afresh once its XP comes to a real gain. A long time at other phases counts little. */
-    private addLone({ result, before, now }: LoneRun): number {
-        const t = (this.loneTotal ??= { ticks: 0, until: before.tick, xp: {} });
+    /** Adds a run to `loneTotal`, afresh when the plan has got on since the last. A long time at other phases counts little. */
+    private addLone({ before, now, progress }: LoneRun): number {
+        if (this.loneTotal?.progress !== progress.before)
+            this.loneTotal = { ticks: 0, until: before.tick, progress: progress.before };
+        const t = this.loneTotal;
         t.ticks += now.tick - before.tick + Math.min(before.tick - t.until, LONE_GAP_TICKS);
         t.until = now.tick;
-        for (const [skill, xp] of Object.entries(result.xpGained)) if (xp > 0) t.xp[skill] = (t.xp[skill] ?? 0) + xp;
-        if (realGain(t.xp, now.skills)) this.loneTotal = { ticks: 0, until: now.tick, xp: {} };
-        return this.loneTotal?.ticks ?? 0;
+        return t.ticks;
     }
 
     /** A failure ends the plan when `onFail` says so, or once the phase has failed `maxFails` times in a row. */

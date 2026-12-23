@@ -307,8 +307,8 @@ or ended by its `until`, with no XP and the plan's `progress` unmoved) is no str
 chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
 `LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
 `repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
-ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the last real gain
-or progress. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
+ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the plan's
+`progress` last changed, by whichever phase. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
 failure that does not name another player ("You need a key") lets the phases below go first when the phase `'continue'`s;
 with none that applies, it is tried again. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
 target that only shows as busy, every 4 ticks. What the server does at each such place:
@@ -797,6 +797,27 @@ checked against each of those plans. The plan viewer (`tools/plan-view/source.ts
 the builder call naming it and shows its `when` argument and its options' `until` and `onFail`. Phases built inside a
 plans/lib module (`waterfall.ts`) are not in the plan file run-task copies for the viewer, so its source panel
 shows only the thin plan: the accepted cost of sharing a whole plan body.
+
+### Purchases beside other players
+
+Others buy from the same shelves, so a line can be short, dear or empty at any visit.
+
+- **The `shop` task waits at the counter.** Once everything else of the visit is bought, a sold-out line short of its `minCount` (else of
+  its `count`) is waited for with the shop open and bought as it comes back, for `patience` ticks: 200 by default, at most 1,050, 0 for not
+  at all. It waits for no line that the shop's own rate, or the rate units came back at so far, cannot fill in what is left. A full shelf costs no tick.
+- **`minCount: 0` waits for nothing** and ends `done` with nothing bought. Give the least that is worth the walk.
+- **`SCARCE`** (`plans/lib/phases.ts`) is the patience for a tool that is back in 400 to 500 ticks.
+- **`supply(name, spec)`** (`plans/lib/supply.ts`) unfolds into one phase a shop, for something several shops have: all but the last are asked and left,
+  the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
+- **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
+  visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
+- **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;
+  after 60 ticks of attack the run fails as sold out, for the plan's `onFail`.
+- **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
+  restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
+  is bread from the Baker or, once he is out or was robbed, from the stall beside him.
+- `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
+  with what the route does without it.
 
 ## Goals: how the conductor and task-runners split the work
 

@@ -34,6 +34,8 @@ export default defineRoute({
                 npc: 'Nurmof',
                 at: { x: 2998, z: 9844 },
                 buy: [{ item: PICK, count: 1, maxUnitPrice: PICK_PRICE }],
+                // the only one, back in 700 ticks
+                patience: 1_050,
             },
             coins: PICK_PRICE,
             prep: [

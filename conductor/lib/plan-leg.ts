@@ -13,6 +13,8 @@ import type { SafeTracker } from './epilogue';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
+import { shelvesOf } from './shelf-memory';
+import { theftsOf } from './theft-memory';
 import { type PlanDef, type PlanResult, type PlanView, type Predicate } from './plan';
 import { runPlan } from './plan/runner';
 import { planWarnings } from './plan-warnings';
@@ -127,9 +129,13 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
     });
     const firstState = sdk.getState();
     // The plan's own result is held before the epilogue runs: a signal during it prints this one.
+    const shelves = shelvesOf(sdk);
+    const thefts = theftsOf(sdk);
     let result = await runPlan(def, {
         ...(ctx.bank && { bank: ctx.bank }),
         ...(ctx.purse && { purse: ctx.purse }),
+        ...(shelves && { shelves }),
+        ...(thefts && { thefts }),
         ...(ctx.handover && { handover: ctx.handover }),
         ...(ctx.runStart && { runStart: ctx.runStart }),
         botName: bot,

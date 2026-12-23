@@ -4,7 +4,7 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankHp, FISH, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
-import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, upTo, walk, SCARCE } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
@@ -92,6 +92,7 @@ export const foodStock = (
                 one('Harpoon'),
                 v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100,
                 { obtains: ['Harpoon'] },
+                SCARCE,
             ),
             bankAt(
                 'bank-cooked',

@@ -6,6 +6,8 @@ import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
+import type { ShelfMemory } from '../shelf-memory';
+import type { TheftMemory } from '../theft-memory';
 import { ableOf, type ItemSpec, pattern, stateless } from '../intents';
 import { chebyshev, countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import type { PhaseSummary, PlanDef, PlanView } from '../plan';
@@ -75,6 +77,10 @@ export interface PlanViewContext {
     last: PlanView['last'];
     /** The bank as last seen open; null before it has been. */
     bank: ReadonlyMap<string, number> | null;
+    /** The shelves as last seen; none when absent. */
+    shelves?: Pick<ShelfMemory, 'seen'>;
+    /** The owners robbed lately; none when absent. */
+    thefts?: Pick<TheftMemory, 'robbed'>;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
@@ -110,6 +116,8 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             for (const [name, count] of known) if (re.test(name)) n += count;
             return n;
         },
+        shelf: (shop, item) => ctx.shelves?.seen(shop, item, s.tick),
+        robbed: owner => ctx.thefts?.robbed(owner) ?? false,
         level: skill => {
             const k = findSkill(s, skill);
             if (!k) throw new Error(`unknown skill "${skill}"; skills: ${s.skills.map(x => x.name).join(', ')}`);
@@ -192,6 +200,8 @@ export const viewWith = (
         summaries: run.summaries,
         last: run.last,
         bank: run.bankSeen.counts(),
+        shelves: run.shelves,
+        thefts: run.thefts,
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
         counted: run.counted,

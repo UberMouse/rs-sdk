@@ -441,6 +441,8 @@ export const isQuest = (leg: Leg): boolean => named([leg.until]).quests.size > 0
 /** The XP of the skills a leg's `until` names, and how its quests stand in the quest tab: two moments are compared by it. */
 export function gains(leg: Leg, v: PlanView): string {
     const own = named([leg.until]);
+    // any fight gives it, also one on the way that gets back what a death took
+    if (own.skills.size > 1) own.skills.delete('Hitpoints');
     const xp = (skill: string) => v.state.skills.find(s => s.name.toLowerCase() === skill.toLowerCase())?.experience;
     return [
         ...[...own.skills].sort().map(s => `${s} ${xp(s)}`),

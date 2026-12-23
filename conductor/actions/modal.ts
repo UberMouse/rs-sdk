@@ -46,6 +46,7 @@ export function* closeModalUntil(
 type OpenFailure = Failure<
     | 'no-bank-found'
     | 'npc-not-found'
+    | 'owner-robbed'
     | 'no-trade-option'
     | 'no-option'
     | 'level-too-low'

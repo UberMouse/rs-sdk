@@ -20,6 +20,9 @@ const hasBow = (v: PlanView): boolean => v.held(STARTER_BOW) > 0;
 const starterBanked = (v: PlanView): boolean =>
     (v.bank(STARTER_BOW) ?? 0) > 0 && (v.bank(IRON_ARROW) ?? 0) >= MIN_ARROWS && v.runs('fetch') === 0;
 
+/** Ticks for the least worth going with, 30 arrows, to come back to an empty shelf. */
+const ARROW_PATIENCE = 500;
+
 export default definePlan({
     name: 'ranged-prep',
     description: "Ranged 1 -> 40 on Lumbridge chickens with a Shortbow and Iron arrows from Lowe's",
@@ -61,6 +64,7 @@ export default definePlan({
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
                 buy: [{ item: IRON_ARROW, count: 150, minCount: 30, maxUnitPrice: 40 }],
+                patience: ARROW_PATIENCE,
             },
             {
                 name: 'more-arrows',
@@ -76,6 +80,7 @@ export default definePlan({
                     { item: STARTER_BOW, count: 1, maxUnitPrice: 150 },
                     { item: IRON_ARROW, count: 150, minCount: 30, maxUnitPrice: 40 },
                 ],
+                patience: ARROW_PATIENCE,
             },
             {
                 name: 'starter',

@@ -45,6 +45,7 @@ export default definePlan({
                 name: 'buy-bread',
                 when: v =>
                     nearArdougne(v) &&
+                    !v.robbed('Baker') &&
                     v.level('Thieving') >= 55 &&
                     (v.inv(food) === 0 || goalMet(v)) &&
                     // none in the pack: a second visit at once would find the stall out of stock

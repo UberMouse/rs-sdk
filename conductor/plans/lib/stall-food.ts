@@ -18,20 +18,20 @@ const KNIGHTS = { x: 2659, z: 3308, radius: 20 };
  * The stall gives a Cake (13 in 20), Bread or a Chocolate slice, about 9.5 Hitpoints a theft, and fills again in 8 ticks or
  * fewer. From east of it no guard sees the thief (learnings/thieving.md); one who does attacks with a mace, up to 3.
  */
-const STALL = { x: 2667, z: 3310 };
-const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
+export const STALL = { x: 2667, z: 3310 };
+export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
 const FILL = 12;
 /** Enough for a few of a guard's hits. */
 const SAFE_HP = 10;
-const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
+export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
 const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL));
 /**
  * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
  * straight to the stall, by steps that go on.
  */
 export const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
-const stallFull = (v: PlanView) =>
+export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 const underAttack = (v: PlanView) => isAttacked(v.state);
 

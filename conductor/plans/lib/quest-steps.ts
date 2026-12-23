@@ -682,7 +682,8 @@ export const buy = (
     wares: Parameters<typeof buyPhase>[3],
     w?: If | O,
     o?: O,
-): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts));
+    extra?: Parameters<typeof buyPhase>[6],
+): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts, extra));
 /** Bank at `area` (the nearest bank when undefined): keep and take as `bankAt` takes them. */
 export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
