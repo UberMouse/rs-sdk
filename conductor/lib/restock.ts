@@ -46,9 +46,22 @@ export interface ShelfLack {
 export const lacksIn = (diagnostics: Record<string, unknown> | undefined): ShelfLack[] =>
     (diagnostics?.soldOut as ShelfLack[] | undefined) ?? [];
 
-/** The lacks of a run a wait may help: none of one that failed for another reason, whatever else its shop was out of. */
-export const lacksToWaitFor = (r: Pick<TaskResult, 'status' | 'code' | 'diagnostics'>): ShelfLack[] =>
-    r.status === 'done' || r.code === 'sold-out' || r.diagnostics?.dear === true ? lacksIn(r.diagnostics) : [];
+/**
+ * What else ended a purchase, in its `diagnostics.ended`: `dear` a price limit, which more on the shelf brings down, `other` a
+ * reason no wait helps. Told however the run itself ended.
+ */
+export type PurchaseEnd = 'dear' | 'other';
+
+/** The lacks of a run a wait may help: none of one that ended for another reason, whatever else its shop was out of. */
+export function lacksToWaitFor({
+    status,
+    code,
+    diagnostics,
+}: Pick<TaskResult, 'status' | 'code' | 'diagnostics'>): ShelfLack[] {
+    const ended = diagnostics?.ended as PurchaseEnd | undefined;
+    if (ended === 'other') return [];
+    return status === 'done' || code === 'sold-out' || ended === 'dear' ? lacksIn(diagnostics) : [];
+}
 
 /** How long the longest of `lacks` takes to come back, within what is waited. */
 export const refillMs = (lacks: readonly ShelfLack[], tickMs: number): number =>

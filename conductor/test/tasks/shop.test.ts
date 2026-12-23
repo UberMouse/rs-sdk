@@ -1482,6 +1482,114 @@ describe('shop: a sold-out line comes back', () => {
             expect(result).toMatchObject({ status: 'failed', code: 'overstocked' });
         });
 
+        const TWO = [{ item: OTHER_AXE }, { item: PICK.name }];
+
+        test('a refusal stands though the shop shut before the other line was bought, and its shelf is empty since', async () => {
+            const layout = shopLayouts().find(l => l.name === 'magicshop')!;
+            const [other, runes] = ['eye_of_newt', 'airrune'].map(o => configId('obj', o)!);
+            const [title] = layout.titles.keys();
+            // the shop as it is at every tick, over what the sends did to it before
+            let open = false;
+            let shut: number | undefined;
+            let runesHeld = 0;
+            const now = (s: BotWorldState): BotWorldState => {
+                const lines = layout.stock.map(l => ({
+                    ...l,
+                    name: l.id === runes ? 'Air rune' : `Line ${l.id}`,
+                    count: l.id !== other ? l.count : shut === undefined ? 5_000 : 0,
+                    buyPrice: 1,
+                }));
+                const w = runesHeld ? world(s).inv('Air rune', runesHeld, { id: runes! }) : world(s);
+                return (open ? w.shop(lines, {}, title) : w.shop(false)).build();
+            };
+            const r = await simulate(shop, {
+                params: {
+                    npc: 'Bob',
+                    patience: 0,
+                    buy: [
+                        { item: `Line ${other}`, count: 1 },
+                        { item: 'Air rune', count: 900 },
+                    ],
+                },
+                timeline: bob.inv('Coins', 100_000).series(1),
+                react: (action, { tick }) => {
+                    if (action.type === 'interactNpc') open = true;
+                    if (action.type === 'closeShop') open = false;
+                    if (action.type === 'shopBuy') {
+                        // an NPC's hit shuts the shop before anything of the first send is bought
+                        if (shut === undefined) [open, shut] = [false, tick];
+                        else if (tick > shut) runesHeld = Math.min(900, runesHeld + action.amount);
+                    }
+                    return now;
+                },
+            });
+            expect(r.sends.filter(x => x === 'Trade Bob')).toHaveLength(2);
+            expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+            expect(lacksToWaitFor(r.result)).toEqual([]);
+        });
+
+        test('a refusal at the counter stands though the shop will not close', async () => {
+            const open = restocking(t => (t >= 40 ? 5_000 : 0));
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }] },
+                timeline: bob.series(1),
+                react: (action, state) => (action.type === 'closeShop' ? undefined : open!(action, state)),
+            });
+            expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        });
+
+        test('no shelf wait for a run its phase ends as the shop closes, once another reason ended the visit', async () => {
+            let closing = false;
+            const open = restocking(() => 0);
+            const full = Array.from({ length: 27 }, (_, i) => `Thing ${i}`).reduce(
+                (w, n) => w.inv(n, 1, { id: 9_000 + Number(n.slice(6)) }),
+                bob,
+            );
+            const r = await simulate(shop, {
+                params: { npc: 'Bob', patience: 0, buy: TWO.toReversed().map(b => ({ count: 1, ...b })) },
+                timeline: full.series(1),
+                react: (action, state) => {
+                    closing ||= action.type === 'closeShop';
+                    return action.type === 'closeShop' ? undefined : open!(action, state);
+                },
+                externalStop: () => (closing ? 'phase until' : null),
+            });
+            expect(r.result.status).toBe('done');
+            expect(lacksIn(r.result.diagnostics)).toMatchObject([{ item: PICK.name }]);
+            expect(lacksToWaitFor(r.result)).toEqual([]);
+        });
+
+        test('the last one lost to another player as the shop closes behind the purchase is a sold-out shelf', async () => {
+            for (const [count, came] of [
+                [1, 0],
+                [3, 2],
+            ] as const) {
+                const open = restocking(() => 3);
+                const r = await simulate(shop, {
+                    params: { npc: 'Bob', patience: 0, buy: [{ item: PICK.name, count }] },
+                    timeline: bob.series(1),
+                    react: (action, state) => {
+                        if (action.type !== 'shopBuy') return open!(action, state);
+                        let tick = 0;
+                        return s => {
+                            tick ||= s.tick;
+                            const held = came ? world(s).inv(PICK.name, came, { id: PICK.id }).build() : s;
+                            const said = {
+                                type: 0,
+                                text: 'The shop has run out of stock.',
+                                sender: '',
+                                tick,
+                                fromSelf: false,
+                            };
+                            return { ...held, gameMessages: [...held.gameMessages, said] };
+                        };
+                    },
+                });
+                expect(r.result).toMatchObject({ status: 'failed', code: 'sold-out' });
+                expect(lacksToWaitFor(r.result)).toMatchObject([{ item: PICK.name, short: count - came }]);
+            }
+        });
+
         test('all that is still wanted, and once the minimum arrived as a wish alone', async () => {
             const lack = async (minCount: number) =>
                 (await visit([{ item: PICK.name, count: 5, minCount }], 2)).diagnostics?.soldOut;
