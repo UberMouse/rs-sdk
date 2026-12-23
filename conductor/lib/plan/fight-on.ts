@@ -17,6 +17,15 @@ const LEAVES: ReadonlySet<string> = new Set(['travel', 'teleport', 'disengage'])
 /** Tasks that start in a fight but leave it as it is: the phase after them would be refused under attack. */
 const PASSES_ON: ReadonlySet<string> = new Set(['prayer', 'drink', 'wait']);
 
+/**
+ * Whether `phase`'s run (chosen on `v`) fought with a spell: the bot casts no more once it has ended and does not swing by
+ * itself, so waiting its fight out earns nothing.
+ */
+function castSpells(run: PlanRun, phase: Phase, s: BotWorldState, v: PlanView): boolean {
+    if (phase.task.name !== 'combat') return false;
+    return (keepKit(run.def, phase, s, v) as { spell?: unknown } | undefined)?.spell !== undefined;
+}
+
 /** The view the selection after this run of `phase` will read, chosen on `v`: the run counted, and the plan's `last`. */
 function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): PlanView {
     const summaries = new Map<string, { runs: number }>(run.summaries);
@@ -33,7 +42,8 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
  * Whether the fight that `phase`'s run (chosen on `v`) ended `done` in goes to the plan's next phase at once instead of
  * being waited out; `skip` names the phase that selection leaves out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
  * - the plan is over, no phase applies or the next cannot start in combat;
- * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target;
+ * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
+ *   (not after a run that cast spells: `castSpells`);
  * - a predicate throws: the selection after the wait reports it.
  */
 export function fightGoesOn(
@@ -52,7 +62,8 @@ export function fightGoesOn(
         if (!next || needsSlot(next, after)) return false;
         const { task } = next;
         if (PASSES_ON.has(task.name)) return false;
-        if (LEAVES.has(task.name) && onlyOwnFight(s) && !lowForAttackers(s)) return false;
+        if (LEAVES.has(task.name) && onlyOwnFight(s) && !lowForAttackers(s) && !castSpells(run, phase, s, v))
+            return false;
         const params = task.params.safeParse(keepKit(def, next, s, after));
         return params.success && task.startInCombat?.(params.data, s) === true;
     } catch {

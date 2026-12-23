@@ -4,6 +4,7 @@ import { z } from 'zod/v4';
 import { ticks } from '../../core/op';
 import { definePlan, phase, type PhaseOptions, type PlanDef } from '../../lib/plan';
 import { defineTask } from '../../lib/task';
+import combatTask from '../../tasks/combat';
 import prayerTask from '../../tasks/prayer';
 import travelTask from '../../tasks/travel';
 import { walking } from '../react';
@@ -53,6 +54,23 @@ const plan = (...phases: PlanDef['phases']) =>
 const away = (to: Partial<PhaseOptions> = {}) =>
     phase(travelTask, { to: { x: 3200, z: 3218 }, flee: true }, { ...once('away'), ...to });
 const WAITED = 'fight settled in';
+
+/** Fighting its own Goblin at the walk's start: `combat` cut by its `until` mid-fight. */
+const cut = (params: object) => {
+    const fighting = fight({ own: true }).map(s =>
+        world(s).skill('Magic', 50).inv('Mind rune', 100).inv('Air rune', 200).build(),
+    );
+    const goblins = { target: 'Goblin', area: { ...AT, radius: 10 }, ...params };
+    const def = plan(
+        phase(combatTask, goblins, {
+            name: 'fight',
+            when: v => v.runs('fight') === 0,
+            until: v => v.state.tick >= 5,
+        }),
+        away(),
+    );
+    return first(def, fighting);
+};
 
 describe('a phase that ends done in a fight', () => {
     test('goes on at once when the next phase can start in combat', async () => {
@@ -166,5 +184,15 @@ describe('a phase that ends done in a fight', () => {
         );
         expect(r.runs.map(x => x.phase).slice(0, 3)).toEqual(['broken', 'look', 'quiet']);
         expect(r.runs[1]!.result.reason).toContain(WAITED);
+    });
+
+    describe("before a walk away from the bot's own fight, after a combat phase", () => {
+        test('a run that cast a spell is not waited out: the bot no longer hits back', async () => {
+            expect(await cut({ skill: 'Magic', spell: 'Wind Strike' })).toBe('until met');
+        });
+
+        test('a melee run is', async () => {
+            expect(await cut({ skill: 'Strength' })).toContain(WAITED);
+        });
     });
 });
