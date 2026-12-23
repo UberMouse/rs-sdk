@@ -73,6 +73,24 @@ describe('restless-ghost begun again', () => {
     });
 });
 
+/** What comes after `failed`, at the chapel. */
+const next = (failed: string, worn: string[] = [], ran: string[] = []) =>
+    resumed(plan, { quest: 'priest', at: { x: 3244, z: 3206 }, journal: 'unread', failed, worn, ran });
+
+describe('restless-ghost after a talk that failed', () => {
+    test('what comes after it is tried once, as the talk may have been held at an earlier run', () => {
+        expect(next('aerick')).toBe('urhney');
+        expect(next('ghost-talk', ['Ghostspeak amulet'])).toBe('fetch-skull');
+    });
+
+    test('that failing too, the talk is held again; one that was held is not', () => {
+        expect(next('urhney')).toBe('aerick');
+        expect(next('urhney', [], ['aerick'])).toBe('urhney');
+        expect(next('fetch-skull', ['Ghostspeak amulet'])).toBe('open-coffin');
+        expect(next('fetch-skull', ['Ghostspeak amulet'], ['ghost-talk'])).toBe('fetch-skull');
+    });
+});
+
 // father_urhney.rs2: the menu differs once the amulet is lost, and a talk answers its choices in order.
 describe('restless-ghost Father Urhney', () => {
     const FRIENDLY = "Well, that's friendly.";

@@ -23,7 +23,7 @@ import {
     open,
     questSteps,
     readJournal,
-    ran,
+    did,
     op,
     talk,
     useEach,
@@ -52,9 +52,12 @@ const westStart = all(
     not(wearing),
 );
 // The NPC names are unanchored patterns, as the plan always matched them.
-/** Behind it, in this run or, after a restart, by the quest journal. */
-const sent = any(ran('aerick').some, just('aerick'), written('priest', /should find Father Urhney/));
-const told = any(ran('ghost-talk').some, just('ghost-talk'), written('priest', /stolen his skull/));
+/**
+ * Behind it, in this run or, after a restart, by the quest journal. A talk that failed may have been held at an earlier
+ * run, so what comes after it is tried once; failing too, it leads back to the talk.
+ */
+const sent = any(did('aerick').some, just('aerick'), written('priest', /should find Father Urhney/));
+const told = any(did('ghost-talk').some, just('ghost-talk'), written('priest', /stolen his skull/));
 const ghost = who(/Restless ghost/, COFFIN_SPOT);
 const urhney = who(/Father Urhney/, { x: 3235, z: 3153, tolerance: 2 });
 const aereck = who(/Father Aereck/, { x: 3244, z: 3206, tolerance: 3 });
@@ -63,12 +66,13 @@ export default questSteps('priest', {
     name: 'restless-ghost',
     description:
         'The Restless Ghost: Father Aereck -> Father Urhney (amulet) -> wear it -> ghost at the coffin -> Wizards Tower basement skull -> skull on the coffin; resumes from the inventory.',
+    fails: { retryUnhurt: 3 },
     // The quest tab and the steps in order: the amulet, the ghost spoken to, the skull.
     flags: {
-        aereck: ran('aerick').some,
-        urhney: ran('urhney').some,
+        aereck: did('aerick').some,
+        urhney: did('urhney').some,
         amulet: any(held(AMULET), wearing),
-        ghost: ran('ghost-talk').some,
+        ghost: did('ghost-talk').some,
         skull: 'Skull',
     },
     steps: [
@@ -80,7 +84,11 @@ export default questSteps('priest', {
         }),
         item('wear-amulet', AMULET.source, '^wear', held(AMULET)),
         // The skeleton the skull summons is chasing: run to the coffin (travel may start in combat).
-        flee('flee-skeleton', { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 }, ['Skull', inCombat], { tol: 3 }),
+        flee('flee-skeleton', { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 }, ['Skull', inCombat], {
+            tol: 3,
+            // hurt it runs on: standing still is worse
+            retry: 3,
+        }),
         readJournal('priest', 'aerick'),
         open('open-coffin-final', 'Coffin', COFFIN_SPOT, 'Skull', { skip: true }),
         get('fetch-skull', [SKULL_SPOT.x, SKULL_SPOT.z, 3], ['Skull'], [wearing, told]),

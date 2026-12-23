@@ -199,6 +199,13 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
         'drop-marker': 'a drop that reads as failed may have dropped it; still held, the item asks for it again',
         pour: 'a pour that reads as failed may have poured; the bucket still full asks for it again',
     },
+    'rune-mysteries': {
+        'aubury-package': 'a talk that reads as failed may have handed it over; still held, it is handed over again',
+    },
+    'druidic-ritual': {
+        'sanfew-turnin': 'a talk that reads as failed may have taken the meats; still held, they are handed in again',
+    },
+    'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
 };
 

@@ -53,6 +53,10 @@ export const bootsAtHut = (going: Cond): Step[] => [
         [going, not(boots), not(lastDone('hut-door')), inBox(2823, 2828, 3550, 3560, 0)],
         { on: [2822, 3555] },
     ),
+    // the door open and the bot still before it
+    go('into-hut', { x: 2820, z: 3555 }, [going, not(boots), lastDone('hut-door'), inBox(2823, 2828, 3550, 3560, 0)], {
+        tol: 1,
+    }),
     task(
         'boots-buy',
         talkTask,

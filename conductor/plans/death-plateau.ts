@@ -14,6 +14,7 @@ import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import {
+    did,
     raw,
     all,
     any,
@@ -143,9 +144,9 @@ const PATH_CLEAR = 6;
 
 // --- what the bank was short of, before the quest starts or after a death ---
 const supplied = any(
-    all(notStarted, ran('supplies').some),
+    all(notStarted, did('supplies').some),
     // the coins spent on them come after the dice
-    all(on, ran('refit').some, unpaid, any('Combination', unlocked)),
+    all(on, did('refit').some, unpaid, any('Combination', unlocked)),
 );
 const needIron = all(supplied, '!Iron bar', '!Spiked boots');
 const needTrout = all(supplied, inv(TROUT).lt(10));
@@ -214,6 +215,7 @@ export default questSteps(ID, {
     spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
+    fails: { retryUnhurt: 3 },
     // The story markers (they only go up); the gambling and walking cycles do not count.
     flags: {
         eohric: eohricAsked,
@@ -268,7 +270,7 @@ export default questSteps(ID, {
                 withdraw: [topUp(TROUT, 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
             },
             // again only once nothing is left to buy or make: a shop trip must not send the bot back after each coin
-            [notStarted, any(ran('supplies').none, all(coins.lt(5000), 'Iron bar', inv(TROUT).ge(10)))],
+            [notStarted, any(did('supplies').none, all(coins.lt(5000), 'Iron bar', inv(TROUT).ge(10)))],
             // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
             {
                 optionalItems: ['Law rune', 'Air rune', 'Water rune', TROUT, 'Iron bar', 'Fly fishing rod', 'Feather'],

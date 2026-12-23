@@ -324,7 +324,7 @@ test('a bot too hurt for the ridge waits for its Hitpoints out of the trolls rea
     const rest = runs.findLast(r => r.phase === 'rest')!;
     expect(rest.result.hp).toMatchObject({ current: 87 });
     const out = withWayOut({ name: 'any', plan: 'any', until: () => false }).prep![0]!;
-    expect(out.maxTicks).toBeGreaterThan(95 * 100);
+    expect(out.maxTicks).toBeGreaterThan((87 + 40) * 100);
     // of the trolls there, none comes within reach of either tile: 7 from its spawn, a thrower 20 and then 8 of a throw
     const toRest = wayOut.phases.find(p => p.name === 'to-rest')!.params as (v: PlanView) => {
         to: { x: number; z: number };

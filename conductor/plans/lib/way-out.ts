@@ -124,8 +124,8 @@ export function withWayOut(leg: Leg): Leg {
             const at = stranded(v);
             return at === undefined || (OWN[leg.name]?.(at, v) === true && !earns(leg, at, v));
         },
-        // the wait for Hitpoints on the trolls' side, a point every 100 ticks, and the walk after it
-        maxTicks: 12_000,
+        // the two waits for Hitpoints on the trolls' side, a point every 100 ticks, and the walks after them
+        maxTicks: 14_000,
     };
     const prep = leg.prep ?? [];
     const teleport = prep.findIndex(p => p.name === 'teleport-out');

@@ -102,6 +102,7 @@ export default questSteps(ID, {
     name: 'jungle-potion',
     spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description: 'Jungle Potion: boat to Karamja, Trufitus, five herbs searched, identified and handed in one by one.',
+    fails: { retryUnhurt: 3 },
     // The clue stage Trufitus reached and whether its herb is held; the herb searches do not count.
     progress: v => [v.quest(ID), asked(v), holds(v), unidentified.some(v)].join('|'),
     steps: [

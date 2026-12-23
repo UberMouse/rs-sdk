@@ -9,6 +9,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import {
+    did,
     all,
     any,
     type Cond,
@@ -28,7 +29,6 @@ import {
     posX,
     posZ,
     questSteps,
-    ran,
     raw,
     said,
     started,
@@ -101,7 +101,8 @@ const homeShort: Cond = v =>
 // (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
 const fedToStart: Cond = v => {
     if (!notStarted(v) || food(v) >= START_FISH) return true;
-    if (v.last?.phase === 'supplies') return false;
+    // one that failed took nothing, and is made again
+    if (v.last?.phase === 'supplies' && v.last.status === 'done') return false;
     return v.bank('Coins') === undefined || food(v) + (v.bank(foodOf(10)) ?? 0) >= START_FISH;
 };
 
@@ -206,6 +207,7 @@ export default questSteps(ID, {
         // Protect from Melee for Dad and the Generals' hall: nothing in there is safe without it.
         'Prayer 43': v => v.level('Prayer') >= 43,
     },
+    fails: { retryUnhurt: 3 },
     // The quest tab, the fights won, the keys and the place in the stronghold; the food and the arena retries are not progress.
     flags: {
         dad: dadBeaten,
@@ -238,7 +240,7 @@ export default questSteps(ID, {
                 withdraw: HOME_KIT,
                 kit: [{ item: WEAPON, count: 1 }],
             },
-            [ran('prep').none, any(v => v.held(WEAPON) === 0, all(notStarted, homeShort))],
+            [did('prep').none, any(v => v.held(WEAPON) === 0, all(notStarted, homeShort))],
             { optionalItems: HOME },
         ),
         wieldBest('wield-weapon', WEAPON),
@@ -249,7 +251,7 @@ export default questSteps(ID, {
             [on, v => journalReadBlocker(v.state) === null, not(any(underAttack, trollOnMe, generalOnMe)), wantJournal],
             { skip: 6 },
         ),
-        task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, ran('prayer-off').none]),
+        task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, did('prayer-off').none]),
         // Dad's fight leaves the prayer on, which would drain the points the Generals' fight needs on the long way round.
         task(
             'prayer-off-dad',
@@ -471,7 +473,7 @@ export default questSteps(ID, {
                     ...HOME_KIT,
                 ],
             },
-            [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
+            [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.timesDone('refit') === 0],
             { optionalItems: ['Coins', ...HOME, ...FOOD] },
         ),
         toHut(on),
