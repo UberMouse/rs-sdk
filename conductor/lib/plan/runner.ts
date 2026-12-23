@@ -23,12 +23,15 @@ import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';
 import { tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
+import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
+import { atCounter } from './counter';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropHandedPrayers, dropOwnPrayers, noteOwnPrayers, noteHandedPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish as finishPlan, killedResult } from './result';
+import { lacksIn } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
@@ -143,7 +146,12 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 run,
                 phase,
                 {
-                    params: () => run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
+                    params: () =>
+                        atCounter(
+                            run,
+                            phase,
+                            run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
+                        ),
                     state: s,
                     at: selectedAt,
                 },
@@ -199,6 +207,10 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             }
             if (!packFull) run.roomMade.delete(phase.name);
             run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
+            run.soldOut.set(phase.name, lacksIn(result.diagnostics));
+            if (phase.task.name === shop.name)
+                for (const [item, n] of Object.entries(result.inventoryDelta))
+                    if (n > 0) run.bought.set(item.toLowerCase(), (run.bought.get(item.toLowerCase()) ?? 0) + n);
             if (!observes) run.last = lastOf(phase, result);
             countNames(run, phase, result, v);
 

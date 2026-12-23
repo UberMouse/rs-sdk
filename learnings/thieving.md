@@ -271,3 +271,13 @@ Thieving requires no tools or equipment - making it ideal for:
 - Characters with no starting capital
 
 With Attack 70+ you could easily farm goblins for drops, but thieving works from level 1 with nothing in inventory.
+
+## Company at a stall or chest
+
+- A looted castle chest (object 2572) has the name and options of a full one (2570): only the id tells them apart. Two searches at
+  once: both play to the end, and only the first to finish gets the loot; the other gets no message and no XP. [v 2026-12-23 lonetree local instance 8]
+- A bot that stands idle can lose its next click on a chest: every 500 ticks the server marks an idle player with a chance of 1 in 24
+  (1 in 12 after 1,000 ticks in one area), and the next search goes to a random event instead, without a word when those are off.
+  Click again. [server data `trapped_chest.rs2`, `World.ts`; one lost click v 2026-12-23 lonetree local instance 8]
+- The Silver stall at Ardougne: while the Silver merchant stood at (2658, 3316) (somebody trading with him) he saw every tile the stall
+  can be robbed from, and a guard did 95 to 100% of the time (4,557 ticks), so a theft there is always stopped. [v 2026-12-23 lonetree local instance 8]

@@ -14,6 +14,7 @@ import { bankRecordPath, dropBankRecord } from '../../lib/bank-record';
 import { dropPaceRecord, paceRecordPath } from '../../lib/pace-record';
 import { dropShopLedger, shopLedgerPath } from '../../lib/shop-ledger';
 import { deathsPath, dropDeaths } from '../../lib/deaths';
+import { dropRestocks, restocksPath } from '../../lib/restock';
 import { managementPortFor } from '../../lib/instance';
 import { configName, objInfo, packFile } from '../../lib/packs';
 import { errMessage, fileStamp } from '../../lib/util';
@@ -302,6 +303,7 @@ export async function writeSave(
     dropPaceRecord(paceRecordPath(env.username));
     dropShopLedger(shopLedgerPath(env.username), env.server ?? '', line => console.error(line));
     dropDeaths(deathsPath(env.username));
+    dropRestocks(restocksPath(env.username));
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);
     if (after.source !== 'file' || after.sha1 !== sha1(bytes)) {

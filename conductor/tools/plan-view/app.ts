@@ -26,6 +26,7 @@ import statIcons2 from '../../../server/content/sprites/staticons2.png';
 import sideIcons from '../../../server/content/sprites/sideicons.png';
 import wornIcons from '../../../server/content/sprites/wornicons.png';
 import type { BotInfo, LiveEvents, RunReply, SessionsReply } from './server';
+import { initSplits, showSplits } from './splits-panel';
 import type { WorldInfo } from './world';
 
 // ---- state ----
@@ -166,6 +167,7 @@ function writeHash() {
 }
 
 function connect(name: string) {
+    showSplits(name);
     es?.close();
     connected = false;
     live = null;
@@ -1362,6 +1364,10 @@ function tint(line: string): Child[] {
 const WORLD_OPEN_KEY = 'plan-view:world-open';
 /** How often a feed that is not on is asked about again: an engine restart turns it on. */
 const WORLD_RECHECK_MS = 15_000;
+/** How long a hidden page keeps its connection to a server that isn't ours. */
+const REMOTE_HIDDEN_MS = 30_000;
+/** The page has been hidden that long: a remote feed is let go until it is looked at again. */
+let worldUnwatched = false;
 let worldOpen = true;
 /** The world panel's bot, and what /api/world says of it. */
 let worldBot: string | null = null;
@@ -1476,7 +1482,8 @@ async function loadWorld(name: string) {
         if (worldBot !== name) return;
         worldError = String(e);
     }
-    if (world?.status !== 'on') worldTimer = setTimeout(() => void loadWorld(name), WORLD_RECHECK_MS);
+    // A remote server's answer is a rule of ours, not a probe: asking again changes nothing.
+    if (world?.status !== 'on' && !world?.remote) worldTimer = setTimeout(() => void loadWorld(name), WORLD_RECHECK_MS);
     renderWorld();
 }
 
@@ -1492,6 +1499,36 @@ function worldStatus(isolated: boolean): string {
     if (botSnap && botSnap.status !== 'live')
         return `Not in the game now (${botSnap.status}): the view follows ${world.follow} once a client logs in`;
     return `Following ${world.follow} over ${world.feed}`;
+}
+
+/** Below this width rs-world's player list covers the player it follows. */
+const NARROW_WORLD_PX = 600;
+/** Folds rs-world's player list once it is drawn (it has no setting for it); a tap on it opens it again. */
+function foldPlayerList(frame: HTMLElement) {
+    const view = frame.querySelector('iframe');
+    const timer = setInterval(() => {
+        const list = view?.contentDocument?.querySelector<HTMLElement>('.live-header');
+        if (list) list.click();
+        if (list || !view?.isConnected) clearInterval(timer);
+    }, 500);
+}
+
+function setWorldUnwatched(unwatched: boolean) {
+    if (worldUnwatched === unwatched) return;
+    worldUnwatched = unwatched;
+    renderWorld();
+}
+
+/** Lets a remote feed go while nobody looks at the page. */
+function initWorldWatch() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = () => {
+        clearTimeout(timer);
+        if (document.hidden) timer = setTimeout(() => setWorldUnwatched(true), REMOTE_HIDDEN_MS);
+        else setWorldUnwatched(false);
+    };
+    document.addEventListener('visibilitychange', watch);
+    watch();
 }
 
 function renderWorld() {
@@ -1510,7 +1547,7 @@ function renderWorld() {
     if (world) tab.href = worldSrc(world);
     // With the frame shown the bot panel sits beside it; without, it runs down beside the plan.
     $('content').classList.toggle('world-shown', worldOpen && !!ready);
-    if (!worldOpen || !ready) {
+    if (!worldOpen || !ready || (ready.remote && worldUnwatched)) {
         // Unloading it stops the renderer and closes its feed connection.
         frame.replaceChildren();
         frame.hidden = true;
@@ -1522,6 +1559,7 @@ function renderWorld() {
     const src = worldSrc(ready);
     if (frame.querySelector('iframe')?.dataset.src === src) return;
     frame.replaceChildren(h('iframe', { src, 'data-src': src, title: `${ready.follow} in the game world (rs-world)` }));
+    if (frame.clientWidth < NARROW_WORLD_PX) foldPlayerList(frame);
 }
 
 // ---- tooltip ----
@@ -1556,11 +1594,13 @@ const botOption = (b: BotInfo) =>
 
 async function init() {
     initTip();
+    initSplits();
     loadSprites();
     $('follow').addEventListener('click', () => setFollow(!follow));
     worldOpen = readWorldOpen();
     $('world-toggle').addEventListener('click', () => setWorldOpen(!worldOpen));
     initWorldResize();
+    initWorldWatch();
     const select = $<HTMLSelectElement>('bot');
     let bots: BotInfo[] = [];
     try {

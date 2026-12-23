@@ -8,6 +8,7 @@ import { xpGainedSince } from '../util';
 import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan';
 import type { FinishedRun } from './phase-run';
 import { phaseEndTick, type PlanEnd, type PlanRun, stateOrNull } from './run';
+import { mayLogOut } from './counter';
 import { settleXp } from './settle';
 import { addRun as addShare, emptyShare, resultOf } from '../time-share';
 
@@ -137,12 +138,24 @@ export async function finish(
     const s = stateOrNull(run);
     const rate = await rateForResult(run.opts.tickRate, status !== 'done' && !!s && inDanger(s));
     run.rateLog.note();
+    // a phase's own failure ends the plan for want of its own purchase alone
+    const lastLacks = run.soldOut.get(run.lastPhase ?? '') ?? [];
+    const outOfWork = ranOut || code === 'plan-idle' || code === 'no-phase';
+    // out of work under no name, a line that earlier phase could do without is not what it ended for
+    const needed = [...run.soldOut].flatMap(([p, lacks]) =>
+        outOfWork && !deadEnd && p !== run.lastPhase ? lacks.filter(l => !l.optional) : lacks,
+    );
+    const wants = status === 'done' || outOfWork ? needed : lastLacks;
+    const soldOut = code === 'died' || !mayLogOut(run) ? [] : wants;
     const result: PlanResult = {
         ...build(run, status, reason, code),
         ...tickRateFields(rate),
         ...(phase && { failedPhase: phase }),
         ...(ranOut && { ranOut }),
         ...(deadEnd && { deadEnd }),
+        ...(soldOut.length && { soldOut }),
+        ...(soldOut.length && run.bought.size && { bought: Object.fromEntries(run.bought) }),
+        ...(soldOut.length && lastLacks.length && { atCounter: true as const }),
     };
     run.emit({ type: 'result', ...result });
     run.say(`${status}: ${reason}`);

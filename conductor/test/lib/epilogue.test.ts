@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { TELEPORT_WAIT_TICKS } from '../../actions/teleport';
+import { CAST_CLICKS, TELEPORT_WAIT_TICKS } from '../../actions/teleport';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import {
@@ -54,6 +54,31 @@ const blocked = (retaliate: boolean) =>
             .series(300, (w, i) => w.player({ hp: 38, lastDamageTick: i })),
         { react: walking(undefined, () => true) },
     );
+
+/** The Lumbridge cast's end: the rune gone, the bot there. */
+const landed = (w: World) =>
+    w
+        .skill('Magic', 31, 410)
+        .inv('Law rune', 0)
+        .player({ at: { x: 3221, z: 3218 }, inCombat: false });
+
+/** Under attack, every way blocked; the first `lost` casts do nothing. */
+const castInEvent = async (start: World, lost = 1) => {
+    let casts = 0;
+    const walk = walking(undefined, () => true);
+    const driver = new TimelineDriver(
+        start.series(120, (w, i) => w.player({ lastDamageTick: i })),
+        {
+            react: (a, s) => {
+                if (a.type === 'useInventoryItem') return st => world(st).inv('Shrimps', 0).player({ hp: 30 }).build();
+                if (a.type !== 'clickComponent') return walk(a, s);
+                return ++casts <= lost ? undefined : st => landed(world(st)).build();
+            },
+        },
+    );
+    const epilogue = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+    return { epilogue, sends: driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : [])) };
+};
 
 /** Runs the epilogue on a timeline where sends move the bot (`walking`). */
 async function run(
@@ -279,7 +304,11 @@ describe('epilogue: under attack at the end of a run', () => {
         const base = fighting(30).skill('Magic', 37, 0).inv('Air rune', 3).inv('Water rune', 1).inv('Law rune', 1);
         const tl = base.series(80, (w, i) => w.player({ hp: Math.max(25, 38 - i), lastDamageTick: i }));
         const { epilogue, sends } = await run(tl, {
-            onCast: w => w.skill('Magic', 37, 700).player({ at: { x: 2965, z: 3378 }, inCombat: false }),
+            onCast: w =>
+                w
+                    .skill('Magic', 37, 700)
+                    .inv('Law rune', 0)
+                    .player({ at: { x: 2965, z: 3378 }, inCombat: false }),
         });
         const types = sends.map(s => s.type);
         expect(types[0]).toBe('walkTo');
@@ -305,10 +334,62 @@ describe('epilogue: under attack at the end of a run', () => {
         expect(epilogue?.actions.some(a => a.startsWith('ate'))).toBe(true);
     });
 
+    describe('a random event is due as it casts (the click does nothing, without a word)', () => {
+        test('without food it clicks again the next tick, and is away', async () => {
+            const { epilogue, sends } = await castInEvent(spellBase(10));
+            expect(sends.slice(0, 2)).toEqual(['clickComponent', 'clickComponent']);
+            expect(epilogue?.actions).toContain('teleported lumbridge');
+        });
+
+        test('with food it eats first when low, then casts, and is away', async () => {
+            const { epilogue, sends } = await castInEvent(spellBase(10).inv('Shrimps', 1).autoRetaliate(false));
+            expect(sends[0]).toBe('useInventoryItem');
+            expect(sends.filter(t => t === 'clickComponent')).toHaveLength(2);
+            expect(epilogue?.actions).toContain('teleported lumbridge');
+        });
+    });
+
+    test('HP that falls under the eat line between two clicks is eaten back before the next', async () => {
+        const tl = spellBase(30)
+            .inv('Shrimps', 1)
+            .autoRetaliate(false)
+            .series(120, (w, i) => w.player({ hp: i < 4 ? 30 : 8, lastDamageTick: i }));
+        const driver = new TimelineDriver(tl, { react: walking(undefined, () => true) });
+        await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        const types = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+        const eat = types.indexOf('useInventoryItem');
+        expect(types.slice(0, eat).filter(t => t === 'clickComponent').length).toBeLessThan(CAST_CLICKS);
+        expect(types.slice(eat)).toContain('clickComponent');
+    });
+
+    test('broken off to eat with the rune seen gone only later: no second cast', async () => {
+        for (const lag of [2, 3]) {
+            // From the cast on: under the eat line at once, the rune gone `lag` ticks late, no jump seen.
+            const cast = (castAt: number) => (s: BotWorldState) =>
+                world(s)
+                    .player({ hp: 8 })
+                    .inv('Law rune', s.tick >= castAt + lag ? 1 : 2)
+                    .build();
+            const start = spellBase(30).inv('Law rune', 2).inv('Shrimps', 1).autoRetaliate(false);
+            const driver = new TimelineDriver(
+                start.series(120, (w, i) => w.player({ lastDamageTick: i })),
+                {
+                    react: (a, s) =>
+                        a.type === 'clickComponent' ? cast(s.tick) : walking(undefined, () => true)(a, s),
+                },
+            );
+            await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+            const types = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+            expect(types.filter(t => t === 'clickComponent')).toHaveLength(1);
+            expect(types.slice(types.indexOf('clickComponent'))).toContain('useInventoryItem');
+        }
+    });
+
     test('a teleport is cast once, however the fight goes', async () => {
         const base = fighting(10).skill('Magic', 31, 0).inv('Air rune', 3).inv('Earth rune', 1).inv('Law rune', 1);
         const { sends } = await run(base.series(300));
-        expect(sends.filter(s => s.type === 'clickComponent')).toHaveLength(1);
+        // Its clicks, a tick apart, while no law rune goes.
+        expect(sends.filter(s => s.type === 'clickComponent')).toHaveLength(CAST_CLICKS);
     });
 
     test('no way to leave: bounded by the time budget', async () => {
@@ -453,7 +534,11 @@ describe('epilogue: auto-retaliate off', () => {
             .autoRetaliate(false)
             .series(60, (w, i) => w.player({ lastDamageTick: i }));
         const { epilogue, sends } = await run(tl, {
-            onCast: w => w.skill('Magic', 31, 410).player({ at: { x: 3221, z: 3218 }, inCombat: false }),
+            onCast: w =>
+                w
+                    .skill('Magic', 31, 410)
+                    .inv('Law rune', 0)
+                    .player({ at: { x: 3221, z: 3218 }, inCombat: false }),
         });
         // Legs first; once the walk stalled (HP fell) or the legs ran out, the cast.
         expect(epilogue?.actions).toContain('retaliate off');
@@ -678,6 +763,14 @@ describe('a poisoned bot with no food', () => {
     const poisoned = (hp: number) => calm(hp).message(POISONED);
     const bank: BankContents = [{ name: 'Shrimps', count: 9, id: 315 }];
 
+    /** The Falador cast works; the bank's booth is in view. */
+    const lands = (st: BotWorldState) =>
+        booth(
+            world(st)
+                .inv('Law rune', 0)
+                .player({ at: { x: 2965, z: 3378 } }),
+        ).build();
+
     async function recover(start: World, contents: BankContents = bank) {
         const walk = walking((a, s) => bankReact(contents)(a, s));
         const driver = new TimelineDriver([start.build()], {
@@ -743,6 +836,29 @@ describe('a poisoned bot with no food', () => {
         const { epilogue } = await recover(booth(poisoned(38).player({ at: falador })));
         expect(epilogue?.actions).toContain('withdrew Shrimps');
         expect(epilogue?.ended).toBe('poisoned');
+    });
+
+    test('no bank in reach and a random event due at the cast: it clicks again and recovers at the bank', async () => {
+        let casts = 0;
+        const start = poisoned(12)
+            .player({ at: { x: 2856, z: 9849 } })
+            .skill('Magic', 37, 0)
+            .inv('Air rune', 3)
+            .inv('Water rune', 1)
+            .inv('Law rune', 1);
+        const walk = walking((a, s) => bankReact(bank)(a, s));
+        const driver = new TimelineDriver([start.build()], {
+            react: (a, s) =>
+                a.type === 'clickComponent' && a.reason.startsWith('cast')
+                    ? ++casts === 1
+                        ? undefined
+                        : lands
+                    : walk(a, s),
+        });
+        const epilogue = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(casts).toBe(2);
+        expect(epilogue?.actions).toContain('teleported falador');
+        expect(epilogue?.actions).toContain('withdrew Shrimps');
     });
 
     test('with food held and no antipoison it makes no bank trip and ends poisoned', async () => {

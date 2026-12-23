@@ -11,8 +11,11 @@ import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
+import type { Area } from './area';
+import type { CrowdSeen } from './crowd-feed';
 import type { Crowd, PaceSpec } from './pace';
 import type { QuestProgress } from './quests';
+import type { ShelfLack } from './restock';
 import type { ShelfSeen } from './shelf-memory';
 import type { StallOwner } from './theft-memory';
 import type { SlayerTask } from './slayer';
@@ -29,6 +32,8 @@ export interface PlanView {
     free: number;
     /** Bank count as last seen open during this plan; undefined until the bank has been seen open. */
     bank(item: ItemSpec): number | undefined;
+    /** A shelf this plan ends short at is waited for logged out (RunPlanOptions.waitsOut): it waits little itself. */
+    waitsOut?: boolean;
     /**
      * A shop's line as last seen with the shop open, in this run or an earlier one (lib/shelf-memory.ts); undefined until it
      * has been, and always in a route's own predicates. `shop` is the title it opens under. Others buy too: for sizing coins and picking a shop.
@@ -141,6 +146,13 @@ export interface PlanView {
      * Kept over a restart of the process and, for CROWD_KEPT_MS, over the end of the Slayer task it was found on.
      */
     outpaced(spec: PaceSpec): Crowd | undefined;
+    /** A phase held to `spec` has worked at its spot for the present Slayer task, so the bot goes by what it saw there. */
+    workedAt(spec: PaceSpec): boolean;
+    /**
+     * The other players in an area, near or far, by the world feed (lib/crowd-feed.ts); undefined on a server of ours, for an area the
+     * feed does not count, and when its last count is over 5 minutes old. A plan must do without it: it decides then as if none were asked.
+     */
+    crowdAt(area: Area): CrowdSeen | undefined;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */
@@ -321,6 +333,8 @@ export interface PlanDef {
      * holds ends it out of work with the name in `PlanResult.deadEnd`. A route's leg says which of them it goes on after.
      */
     deadEnds?: Record<string, Predicate>;
+    /** Whether the bot may be logged out for a sold-out shelf (lib/restock.ts), where a logout loses something. Absent, it may. */
+    mayLogOut?: Predicate;
     /**
      * Where the plan is on the way to its goal, as a short string or number, read at every selection and logged on the
      * `select` event as `progress`. `watchdog.ts` treats a signature it has not seen before as progress and flags a plan
@@ -544,6 +558,12 @@ export interface PlanResult extends TaskResult {
     ranOut?: true;
     /** The plan's own `deadEnds` entry that held as it ran out. */
     deadEnd?: string;
+    /** What was sold out in the phase run that ended the plan, or in any phase's last run where it ended done or out of work. */
+    soldOut?: ShelfLack[];
+    /** With it, what the shop phases bought, by lower-case item name. */
+    bought?: Record<string, number>;
+    /** Its last phase run was such a purchase: the bot stands in the shop. */
+    atCounter?: true;
 }
 
 /** The prep gaps, a plan's ends before (or between) its phases' own: what a route's ledger records in place of a phase. */

@@ -113,6 +113,8 @@ export interface SimulatePlanOptions {
     driver?: TimelineDriver;
     /** The plan's `--until`. */
     stops?: StopCondition[];
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: true;
     maxIdlePhases?: number;
     maxNoProgressDones?: number;
     maxWaits?: number;
@@ -180,6 +182,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
             const run: PhaseRun = { driver, sinks: sinksInto(log), runId, logFile: `/logs/${runId}.ndjson` };
             return opts.phaseRun ? opts.phaseRun(run, inputs) : run;
         },
+        ...(opts.waitsOut && { waitsOut: opts.waitsOut }),
         ...(opts.maxIdlePhases !== undefined && { maxIdlePhases: opts.maxIdlePhases }),
         ...(opts.maxNoProgressDones !== undefined && { maxNoProgressDones: opts.maxNoProgressDones }),
         ...(opts.maxWaits !== undefined && { maxWaits: opts.maxWaits }),

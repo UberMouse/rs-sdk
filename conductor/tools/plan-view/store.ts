@@ -316,6 +316,12 @@ export class RunsStore {
         return null;
     }
 
+    /** The bot's runs directory with its newest plan. */
+    routeDir(bot: string): string | null {
+        const dirs = (this.botDirs().get(bot) ?? []).map(dir => ({ dir, plan: newestPlan(dir) }));
+        return dirs.sort((a, b) => (a.plan < b.plan ? 1 : -1))[0]?.dir ?? null;
+    }
+
     /** The root whose bots/<bot>/bot.env exists, for the observer. */
     botRoot(bot: string): string | null {
         return this.roots.find(r => existsSync(join(r, 'bots', bot, 'bot.env'))) ?? null;
@@ -337,6 +343,9 @@ export class RunsStore {
         return out;
     }
 }
+
+/** The name of a runs directory's newest plan log; '' without one. Names start with a fixed-width UTC stamp. */
+const newestPlan = (dir: string): string => listDir(dir).reduce((a, f) => (PLAN_LOG.test(f) && f > a ? f : a), '');
 
 /** A directory's entries; none when it is gone or unreadable. */
 function listDir(dir: string): string[] {

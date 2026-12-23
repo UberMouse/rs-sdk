@@ -4,7 +4,7 @@
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
+import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
@@ -21,7 +21,8 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
-import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
+import { AXE_COINS, axeForYews } from '@conductor/plans/fm-wc-99';
+import { axeSettled, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import travel from '@conductor/tasks/travel';
@@ -37,6 +38,7 @@ import {
     REDBERRY_PIE,
     STARTER_BOW,
     STEEL_ARROW,
+    YEW_LONGBOW,
 } from '@conductor/plans/lib/named';
 
 /** Plague City's reward, which teaches the Ardougne Teleport. */
@@ -50,8 +52,6 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 /** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
 const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
-/** Banked too: agility-99 takes off the staff that part 2's giants were begun with, and the plan draws it again. */
-const ownsStaff = (v: PlanView) => ['Staff of air', 'Staff of fire'].some(s => owned(v, s) + v.worn(s) > 0);
 const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPON) ?? 0) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -99,7 +99,7 @@ export default defineRoute({
             name: 'magic-to-66',
             insteadOf: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            coins: v => (v.level('Magic') >= 66 || ownsStaff(v) ? 0 : MAGIC_COINS),
+            coins: v => (v.level('Magic') >= 66 || magicPaid(v) ? 0 : MAGIC_COINS),
             until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
         },
@@ -234,23 +234,27 @@ export default defineRoute({
                 {
                     name: 'yew-hammer',
                     plan: 'hammer-prep',
-                    until: v => axeOwned(v) || owned(v, 'Hammer') > 0,
+                    until: v => axeSettled(v) || owned(v, 'Hammer') > 0,
                     maxTicks: 1_500,
                 },
             ],
             // yews already made need no kit, whatever became of the axe or the runes
-            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
+            until: v => yewsDone(v, 99, YEW_BOWS) || (axeSettled(v) && naturesBought(v) && lawsBought(v)),
             // a short shelf: the bows its natures cover are alched, and the knights make up the coins
-            enough: axeOwned,
+            enough: axeSettled,
+            // others kept the castle chest: fm-wc-99 buys a Steel axe, which the yews are cut with too
+            deadEnds: ['chest-camped'],
             maxTicks: 4_000,
         },
-        // at Seers, with yew-kit's Adamant axe
+        // at Seers, with yew-kit's Adamant axe; else at Draynor with a Steel one from Bob
         {
             name: 'fm-wc-99',
             plan: 'fm-wc-99',
             trains: ['Firemaking', 'Woodcutting'],
             doesWithout: ['Herblore'],
-            spends: 260,
+            // Bob's Steel axe, when yew-kit made none: its runes may have taken the whole purse
+            coins: v => (v.level('Firemaking') >= 99 || axeForYews(v) ? 0 : AXE_COINS),
+            spends: 48,
             // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
             until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,
@@ -335,7 +339,7 @@ export default defineRoute({
             name: 'knight-coins',
             plan: 'knight-coins',
             // alchs longbows in the stuns, when it has all it takes
-            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', 'Yew longbow'],
+            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', YEW_LONGBOW],
             refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
@@ -346,7 +350,8 @@ export default defineRoute({
                 haveWeapon(v),
             maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
         },
-        // Nature Spirit's sickle: a bought bar, so no mining or smelting, cast at Ardougne with shantay-shopping's mould.
+        // Nature Spirit's sickle: a bought bar, or one mined and smelted when the shelf is empty, cast at Ardougne with
+        // shantay-shopping's mould.
         // Without the mould the quest's plan makes it at Al Kharid.
         {
             name: 'silver-bar',
@@ -355,7 +360,7 @@ export default defineRoute({
             until: v => sickleGot(v) || (owned(v, 'Silver bar') > 0 && owned(v, 'Sickle mould') === 0),
             // no sickle of it here: the quest's plan makes one
             enough: v => owned(v, 'Silver bar') > 0,
-            maxTicks: 4_000, // the shelf's one bar is back in 1,000
+            maxTicks: 4_000, // 270 with the ore mined; an account that cannot mine waits for the shelf's one bar, back in 1,000
         },
         // Plague City, for the Ardougne Teleport: here the bot is in Ardougne and all it takes is banked (736 ticks in all,
         // 1,399 in part 9). The two Herblore legs then buy their Vials filled at Aemad's instead of walking 21 times to

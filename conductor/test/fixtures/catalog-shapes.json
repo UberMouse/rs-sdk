@@ -1499,7 +1499,15 @@
             },
             "keepPrayersOn": {
                 "default": false,
-                "type": "boolean"
+                "anyOf": [
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "type": "string",
+                        "const": "next-fight"
+                    }
+                ]
             },
             "fightBack": {
                 "default": false,

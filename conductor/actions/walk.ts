@@ -54,6 +54,7 @@ export {
     HOP_REPEAT_LIMIT,
     MAX_FALLS,
     NO_PROGRESS_TICKS,
+    MAX_SILENT_CASTS,
     SPELL_CAST_TICKS,
     SPELL_MIN_SAVING_TICKS,
     walkAccount,

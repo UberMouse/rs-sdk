@@ -202,6 +202,7 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 | Playtime                                                           | in the `.sav` only. Here: the `ticks` of the `LEG` lines, which miss logins and the waits between runs                       |
 | Iron Man status (`/api/ironman`)                                   | asked of the game server. An answer from its database, given while the bot is logged out, counts as none: `ironman-not-live` |
 | World panel of `plan-view.ts`                                      | empty unless the server has its feed on                                                                                      |
+| Players at the Slayer spots (`tools/world-feed.ts`)                | counted beside the run from the server's own map page, one request a minute; `RS_WORLD_FEED=off` runs without                |
 | Fast clock                                                         | none: 400 ms                                                                                                                 |
 | Maps, shop stock, item data                                        | read from this checkout: it must be of the server's revision, or the client exits with code 3                                |
 
@@ -221,6 +222,18 @@ holds for that one start.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
   never open his shop, or he calls the guards (learnings/hazards.md). Gerrant in Port Sarim had full shelves.
 - **The knights are robbed by many.** In 14 to 16% of the looks every one in view was in a fight; that does not stop a theft.
-- The round trip is about 235 ms from here (the client socket's `rtt`), against the 215 ms the relay was set to. About 3 ticks in
-  100 arrive more than 110 ms late, none of 1,700 more than 330 ms.
+- **Zeke's one Mithril scimitar was gone** (2 Steel, 3 Iron and 5 Bronze ones left; one Mithril comes back in 4,000 ticks). The leg
+  failed, and with it waited every leg that spends coins; the supervisor logged the bot out and looked again now and then.
+- `[run]` Aubury's Mind, Chaos and Death runes were at 0 in all 17 openings between 08:11 and 08:29Z. With the shop open for 53
+  ticks on end, Fire and Air came back five times and Mind was never on the shelf at the end of a tick: somebody buys each one
+  as it arrives. Do not wait there in the game: log out, or train Magic on runes from elsewhere. 141 Fire runes cost 959 coins.
+- `[run]` Agility 99 took 7,901 ticks (7,156 on our own server), the difference all on walks without teleport runes. The Wilderness
+  course itself was as fast (68 laps, 12 falls), with nobody else on it from 09:04 to 09:38Z. The plan now banks what is worn before it.
+  Players with skulls stand at the edge above Edgeville. The plan has no answer to them but to eat and go on.
+- `[run]` Magic short of 66: the dead end `runes-short` passes the leg and the route goes on in order. A Magic leg that _fails_ is put
+  off instead, and nearly every leg after it waits for it.
+- **A click sent when a tick's state arrives is near the edge of the next tick.** The round trip is about 235 ms (the client
+  socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
+  Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats now go
+  out half a tick after the state (`Driver.midTick`) [run]: 95 of 100 harpoon cycles then rolled, against 59 before. About 2 states in 100 come more than 110 ms late, none of 12,225 more than 330 ms.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
