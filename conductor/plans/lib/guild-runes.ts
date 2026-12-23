@@ -21,14 +21,15 @@ export const runesMet = (v: PlanView, wants: Runes) => runesShort(v, wants).ever
 const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 
 /** A rune's cost in the objs (server/content skill_magic/configs/runes.obj). */
-const RUNE_COST: Record<string, number> = {
+export const RUNE_COST = {
     'Nature rune': 20,
     'Law rune': 40,
     'Water rune': 4,
     'Air rune': 4,
     'Fire rune': 4,
     'Earth rune': 4,
-};
+} satisfies Record<string, number>;
+const costOf = (item: string): number => RUNE_COST[item as keyof typeof RUNE_COST];
 /**
  * Coins for what `wants` is short of. Each unit sold under full stock adds 1% of base, to six times base, and a visit
  * starts from a full store: by the next one the runes of the last have restocked. In the store, what is already held
@@ -37,13 +38,13 @@ const RUNE_COST: Record<string, number> = {
 export const runesCost = (v: PlanView, wants: Runes) =>
     runesShort(v, wants).reduce((sum, { item, count }) => {
         const sold = inStore(v) ? wants[item]!(v) - count : 0;
-        for (let n = 0; n < count; n++) sum += runePrice(RUNE_COST[item]!, sold + n);
+        for (let n = 0; n < count; n++) sum += runePrice(costOf(item), sold + n);
         return sum;
     }, 0);
 
 /** The same at a shelf others have emptied: what a leg states that may not come away without them (`Leg.coins`). */
 export const runesCostEmpty = (v: PlanView, wants: Runes) =>
-    runesShort(v, wants).reduce((sum, { item, count }) => sum + EMPTY_SHELF * RUNE_COST[item]! * count, 0);
+    runesShort(v, wants).reduce((sum, { item, count }) => sum + EMPTY_SHELF * costOf(item) * count, 0);
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** The store has been bought from once: what it was short of is left for a later visit. */

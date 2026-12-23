@@ -7,6 +7,9 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { TickStall } from '../../core/interpret';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { ESCAPE_PHASE, MAX_ESCAPES } from '../../lib/plan/escape';
+import { endApart, type FinishedRun } from '../../lib/plan/phase-run';
+import type { PlanRun } from '../../lib/plan/run';
+import { Ran } from '../../lib/ran';
 import { isAttacked } from '../../lib/interrupts';
 import combatTask from '../../tasks/combat';
 import waitTask from '../../tasks/wait';
@@ -66,6 +69,27 @@ class QuietOnce extends TimelineDriver {
         return Promise.reject(new TickStall('client stopped publishing ticks for 30s'));
     }
 }
+
+test("a run kept out of the plan's summaries (an escape, the kit, a slot, a prayer) still counts what acted in it", () => {
+    const counts = new Ran();
+    counts.add('not held');
+    const events: Record<string, unknown>[] = [];
+    const run = {
+        inFlight: {},
+        ran: counts,
+        screenshots: ['a'],
+        seen: { tick: 9 },
+        emit: (e: object) => events.push({ ...e }),
+    };
+    endApart(run as unknown as PlanRun, ESCAPE_PHASE, {
+        phaseRun: { runId: 'r' },
+        result: { status: 'done', ran: { 'not held': 2, 'refused:not-ours': 1 }, screenshots: ['b'] },
+        startTick: 4,
+    } as unknown as FinishedRun);
+    expect(run).toMatchObject({ inFlight: null, screenshots: ['a', 'b'] });
+    expect(counts.report()).toEqual({ 'not held': 3, 'refused:not-ours': 1 });
+    expect(events).toMatchObject([{ type: 'phase-end', phase: ESCAPE_PHASE, ticks: 5 }]);
+});
 
 describe('a phase refused under attack', () => {
     test('is run again once disengaged, and the refusal counts as nothing', async () => {

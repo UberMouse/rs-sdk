@@ -92,6 +92,7 @@ import {
 import * as lib from '../../plans/lib/view';
 import combat from '../../tasks/combat';
 import combolock from '../../tasks/combolock';
+import { retryUnhurt } from '../../lib/on-fail';
 import items from '../../tasks/items';
 import interact from '../../tasks/interact';
 import pickup from '../../tasks/pickup';
@@ -246,9 +247,11 @@ describe('a stage condition is declared once and shared', () => {
     test('a step with its options or its when given twice, or skip and retry, throws', () => {
         expect(() => build(up('u', [1, 2], { retry: 4 }, { skip: 2 }))).toThrow(/options once/);
         expect(() => build(up('u', [1, 2], 'Knife', { if: 'Rune axe' }))).toThrow(/twice/);
-        expect(() => build(up('u', [1, 2], { skip: 2, retry: 3 }))).toThrow(/one of skip, retry, once and bare/);
+        expect(() => build(up('u', [1, 2], { skip: 2, retry: 3 }))).toThrow(
+            /one of skip, retry, retryUnhurt, once and bare/,
+        );
         expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], fails: { skip: 1, retry: 2 } })).toThrow(
-            /one of skip, retry, once and bare/,
+            /one of skip, retry, retryUnhurt, once and bare/,
         );
         expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], flags: {}, progress: () => 'x' })).toThrow(
             /not both/,
@@ -261,6 +264,11 @@ describe('a stage condition is declared once and shared', () => {
         const p = build(up('u', [1, 2], { once: true }), { stage: [], fails: { onFail: 'retry', maxFails: 3 } })[0]!;
         expect(p.onFail).toBe('fail');
         expect(p.maxFails).toBeUndefined();
+    });
+    test('retryUnhurt is no second try for a fight that ended low on Hitpoints', () => {
+        const { onFail, maxFails } = build(up('u', [1, 2], { retryUnhurt: 4 }))[0]!;
+        expect(maxFails).toBe(4);
+        expect(onFail).toBe(retryUnhurt);
     });
     test('tol 0 and wait 0 are kept', () => {
         expect(build(go('g', [1, 2], { tol: 0 }))[0]?.params).toEqual({ to: { x: 1, z: 2 }, tolerance: 0 });

@@ -11,11 +11,23 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import grailPrep from '../plans/grail-prep';
 import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
-import { COINS_PREP, pursePlanned, routeView, taskLegPlan, type LegSpec } from '../lib/route';
+import {
+    COINS_PREP,
+    type Leg,
+    type LegRun,
+    type LegSpec,
+    nextLeg,
+    pursePlanned,
+    routeView,
+    runRoute,
+    taskLegPlan,
+} from '../lib/route';
+import { memoryDeaths } from '../lib/deaths';
+import { coinsMissing } from '../lib/purse';
 import { type Able, type Fill, type Intent, isIntent, pattern, toFill, toTake } from '../lib/intents';
 import { countOf } from './stock';
 import type { BotWorldState } from '../../sdk/types';
-import type { PlanDef, PlanView, Phase } from '../lib/plan';
+import type { PlanDef, PlanResult, PlanView, Phase } from '../lib/plan';
 import { simulate } from './simulate';
 import { world } from './world';
 
@@ -269,6 +281,7 @@ const WORST: Record<string, number> = {
     'elemental-workshop': 0,
     'merlins-crystal': 0,
     'holy-grail': 0,
+    'fletch-arrows': 0,
     'zaff-fire': 0,
     'silver-bar': 0,
     'plague-kit': 0,
@@ -283,7 +296,10 @@ const WORST: Record<string, number> = {
     'eadgars-ruse': 0,
     'zaff-air': 0,
     'herblore-to-slayer': 0,
+    'slayer-supplies': 0,
     'power-amulet': 0,
+    'herblore-99': 0,
+    'guild-natures': 0,
 };
 
 test('every leg goes on from the worst purse: what it lacks is earned first, and nothing after that asks for coins', async () => {
@@ -421,6 +437,125 @@ describe("the temple's kit from a real account without Ashes", async () => {
         },
         60_000,
     );
+});
+
+/** A stub does none of the other preps' work. */
+const coinsOnly = (l: Leg): Leg => ({ ...l, prep: (l.prep ?? []).filter(p => p === COINS_PREP) });
+
+describe('coins already spent, or not to be had, are not asked for again', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const { plans } = await loadRoutePlans(def, REPO_ROOT);
+    const leg = (name: string) => def.legs.find(l => l.name === name)!;
+    interface Account {
+        levels?: Record<string, number>;
+        pack?: Record<string, number>;
+        bank?: Record<string, number>;
+    }
+    const on = ({ levels = {}, pack = {}, bank = {} }: Account) => {
+        let w = world()
+            .player({ at: { x: 3253, z: 3420, level: 0 } })
+            .quests({});
+        for (const skill of SKILLS) w = w.skill(skill, levels[skill] ?? 1);
+        for (const [item, count] of Object.entries(pack)) w = w.inv(item, count, { id: 2000 });
+        return routeView(w.build(), new Map(Object.entries(bank)));
+    };
+    const RUNE_LEGS = [
+        'magic-to-66-blast',
+        'guild-runes-teleport',
+        'agility-99',
+        'magic-to-66',
+        'guild-runes-teleport-late',
+        'knights-sword',
+    ].map(leg);
+    const first = (a: Account) => nextLeg(RUNE_LEGS, on(a)).pending[0]?.name;
+    const planOf = (spec: LegSpec) => plans.get(spec === COINS_PREP ? spec : leg(spec.name))!;
+    /** The least a leg makes the bot earn first. */
+    const earns = (l: Leg, a: Account) => coinsMissing({ ...on(a), purse: pursePlanned([l], l, on(a)) });
+
+    describe('the teleport runes once Magic came late', () => {
+        const late: Account = { levels: { Magic: 67, Agility: 99 }, pack: { Coins: 3_780 } };
+
+        test('a restart goes to the late visit, which earns nothing', () => {
+            expect(first(late)).toBe('guild-runes-teleport-late');
+            expect(earns(leg('guild-runes-teleport-late'), late)).toBe(0);
+        });
+        test('in the usual order the first visit is due, with the coins for an emptied shelf', () => {
+            const early: Account = { ...late, levels: { Magic: 66, Agility: 1 } };
+            expect(first(early)).toBe('guild-runes-teleport');
+            expect(earns(leg('guild-runes-teleport'), early)).toBe(13_740);
+        });
+        test('a death after the late visit plays that visit again and no other, with no coins prep', async () => {
+            const a = { levels: { Magic: 40, Agility: 1 } as Record<string, number>, laws: 0 };
+            const ran: string[] = [];
+            const play = (lr: LegRun) => {
+                const name = lr.prepFor ? `${lr.prepFor}/${lr.leg.name}` : lr.leg.name;
+                ran.push(name);
+                if (name === 'magic-to-66') a.levels.Magic = 66;
+                if (name === 'agility-99') a.levels.Agility = 99;
+                if (name === 'guild-runes-teleport-late') a.laws = 50;
+                const dies = name === 'knights-sword' && ran.filter(r => r === name).length === 1;
+                if (dies) a.laws = 0;
+                const blast = name === 'magic-to-66-blast';
+                return Promise.resolve({
+                    task: `plan:${name}`,
+                    runId: 'r',
+                    status: dies || blast ? 'failed' : 'done',
+                    reason: `${name} stub`,
+                    ...(dies && { code: 'died' }),
+                    ...(blast && { deadEnd: 'runes-short' }),
+                    xpGained: {},
+                    phases: [],
+                    recent: [],
+                } as unknown as PlanResult);
+            };
+            await runRoute(
+                { name: 'runes', legs: RUNE_LEGS.map(coinsOnly) },
+                {
+                    bot: 't',
+                    stops: [],
+                    plan: spec => planOf(spec).def,
+                    readState: () =>
+                        on({ levels: a.levels, pack: { Coins: 3_780, ...(a.laws && { 'Law rune': a.laws }) } }).state,
+                    bank: new Map([['Staff of air', 1]]),
+                    runPrep: play,
+                    runLeg: play,
+                    appendJournal: () => {},
+                    goOn: { deaths: memoryDeaths(), source: spec => planOf(spec).source },
+                },
+            );
+            const visits = ran.filter(r => r.startsWith('guild-runes-teleport'));
+            expect(visits).toEqual(['guild-runes-teleport-late', 'guild-runes-teleport-late']);
+            expect(ran.lastIndexOf('guild-runes-teleport-late')).toBeGreaterThan(ran.indexOf('knights-sword'));
+        });
+        const left = (pack: number, bank: number) =>
+            first({ ...late, pack: pack ? { Coins: pack } : {}, bank: bank ? { Coins: bank } : {} });
+        test('a purse under one Law rune has no visit to make, in the pack or the bank', () => {
+            expect([left(0, 0), left(39, 0), left(20, 19)]).toEqual(Array(3).fill('knights-sword'));
+            expect([left(40, 0), left(0, 40), left(20, 20)]).toEqual(Array(3).fill('guild-runes-teleport-late'));
+        });
+        test('a bank not seen yet leaves the visit undecided, so the route opens it', () => {
+            const { until } = leg('guild-runes-teleport-late');
+            const v = routeView(on({ ...late, pack: {} }).state, null);
+            expect([0, 1e9].map(n => until({ ...v, bank: () => n }))).toEqual([true, true]);
+            expect([0, 500].map(n => until({ ...v, bank: i => (i === 'Coins' ? n : 0) }))).toEqual([true, false]);
+        });
+    });
+
+    describe('the arrowtips', () => {
+        const arrows = leg('fletch-arrows');
+        const tips = { 'Steel arrowtips': 600, 'Mithril arrowtips': 159 };
+
+        test.each([
+            ['nothing bought yet', { pack: { Coins: 500 } }, 19_500],
+            ['the tips in the pack', { pack: { Coins: 500, ...tips } }, 0],
+            ['the tips in the bank', { pack: { Coins: 500 }, bank: tips }, 0],
+            ['only the Mithril left', { pack: { 'Mithril arrowtips': 20 } }, 0],
+            ['all of them made', { pack: { 'Steel arrow': 600 }, levels: { Fletching: 68 } }, 0],
+            // its plan cannot go on with nothing: no coins is a refusal at the first shop
+            ['a death since, which took all of it', { levels: { Fletching: 40 } }, 20_000],
+            ['the goal reached', { levels: { Fletching: 70 } }, 0],
+        ] as [string, Account, number][])('%s', (_, a, coins) => expect(earns(arrows, a)).toBe(coins));
+    });
 });
 
 // The check's own check: the stall it was written for, grail-prep before it banked the pack to make room.

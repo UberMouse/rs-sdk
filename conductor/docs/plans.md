@@ -295,6 +295,9 @@ climb, a key pickup) that should simply be tried again: its failure stays out of
 failure ends the plan. The plan lint refuses that. A phase meant to stop at its first failure says
 `onFail: 'fail'` (`once` in quest-steps) and has its reason in `ONE_TRY` (`tools/lib/plan-lint.ts`): a fight whose `when` does
 not look at food, Hitpoints and gear again, or a try that costs hundreds of ticks to fail again.
+What the tries of a plan that a route plays cost at most is in `TRIES_DECIDED`; a route that takes up one of `TRIES_OFF_ROUTE`
+needs its tries priced first. `lib/on-fail.ts` has the two in between: `retryUnhurt` (a fight: not after a try that ended low on
+Hitpoints) and `retryStocked` (a shop: not at an empty shelf).
 
 One failure is no count against a phase: a wait for a target that ran out with other players in view (the reason ends
 `; other players were there`, `OTHERS_THERE` in `lib/lost.ts`; `combat`, `pickup` and `thieving` say it). Where it would

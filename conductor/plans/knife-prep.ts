@@ -1,5 +1,6 @@
 // Lost City's tools: a Knife and any axe for the leprechaun's tree, from the bank. Only a bank without a Knife sends the
 // bot to Shantay's shop at the Shantay Pass (6 gp, no pass needed at the stall).
+import { retryStocked } from '@conductor/lib/on-fail';
 import { AXE, type Intent } from '@conductor/lib/intents';
 import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
@@ -21,7 +22,7 @@ export default definePlan({
             optionalItems: ['Coins', 'Knife'],
         }),
         buy('shop-knife', 'Shantay', { x: 3304, z: 3123 }, one('Knife'), v => v.inv('Knife') === 0, {
-            onFail: 'retry',
+            onFail: retryStocked,
             maxFails: 3,
         }),
     ],

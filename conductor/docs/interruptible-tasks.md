@@ -218,7 +218,7 @@ runs' and its own. A missing name is a zero; no `ran` at all is a run from befor
 | `held` / `not held`                      | a beat waited for the middle of the tick / went out at once (a short tick, or too few seen)     |
 | `robbed` / `robbed not known`            | an owner asked about knows of a theft / nothing keeps the thefts here                           |
 | `refused:<reason>`                       | a send came back refused; `not-ours` (another player's item) and `not-bought` are the driver's  |
-| `guard:<name>` / `guard:<name> put off`  | a guard acted / held but waited (`Guard.waits`), once an episode                                |
+| `interrupt:<name>` / `… put off`         | a guard acted / held but waited (`Guard.waits`), once an episode                                |
 | `teleport left out`                      | a walk had a better teleport and not its runes                                                  |
 | `busy skipped` / `busy tried`            | combat's pick left a target in somebody's fight alone / tried it all the same (`lone`)          |
 | `passed over`                            | an NPC refused several attacks and is left alone for a while                                    |

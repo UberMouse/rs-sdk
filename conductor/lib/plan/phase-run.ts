@@ -161,6 +161,14 @@ async function close(run: PlanRun, name: string, phaseRun: PhaseRun): Promise<vo
     }
 }
 
+/** Ends a phase run the plan keeps out of its summaries (an escape, the kit, a slot, a prayer): its counts and screenshots are the plan's. */
+export function endApart(run: PlanRun, name: string, ended: FinishedRun): void {
+    run.inFlight = null;
+    run.ran.addAll(ended.result.ran);
+    run.screenshots.push(...ended.result.screenshots);
+    emitPhaseEnd(run, name, ended);
+}
+
 /** The phase-end event of a run (per run, so a viewer can rate a phase while the plan runs). */
 export function emitPhaseEnd(
     run: PlanRun,

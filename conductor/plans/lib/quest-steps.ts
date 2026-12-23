@@ -3,6 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -262,11 +263,13 @@ interface Fails {
     retry?: number;
     /** The first failure ends the plan, whatever the plan's `fails` say: why is in ONE_TRY (tools/lib/plan-lint.ts). */
     once?: true;
+    /** As `retry`, but a try that ended low on Hitpoints ends the plan (lib/on-fail.ts): for a fight whose `when` reads no food. */
+    retryUnhurt?: number;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
 }
 
-/** What every step takes: its own condition, its fails (`skip`, `retry`, `once` or `bare`), phase options. */
+/** What every step takes: its own condition, its fails (`skip`, `retry`, `retryUnhurt`, `once` or `bare`), phase options. */
 export interface O extends Fails {
     if?: If;
     until?: Predicate;
@@ -283,13 +286,14 @@ const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
 /**
- * The fail options a `skip`, `retry`, `once` or `bare` stands for; undefined when none is set. There is none for a number
+ * The fail options a `skip`, `retry`, `retryUnhurt`, `once` or `bare` stands for; undefined when none is set. There is none for a number
  * of tries alone: without an `onFail` the first failure ends the plan whatever `maxFails` says.
  */
 function failsOf(f: Fails): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
-    if ([f.skip, f.retry, f.once, f.bare].filter(x => x !== undefined).length > 1)
-        throw new Error('one of skip, retry, once and bare');
+    if ([f.skip, f.retry, f.retryUnhurt, f.once, f.bare].filter(x => x !== undefined).length > 1)
+        throw new Error('one of skip, retry, retryUnhurt, once and bare');
     if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
+    if (f.retryUnhurt !== undefined) return { onFail: retryUnhurt, maxFails: f.retryUnhurt };
     if (f.once) return { onFail: 'fail' };
     if (f.skip !== undefined) return f.skip === true ? { onFail: 'continue' } : F(f.skip);
     return f.bare ? {} : undefined;
@@ -439,7 +443,8 @@ export const tick =
         const x = opt(w, o);
         if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
-        const own = x.skip !== undefined || x.retry !== undefined || x.once !== undefined;
+        const own =
+            x.skip !== undefined || x.retry !== undefined || x.retryUnhurt !== undefined || x.once !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
         return [
             phase(

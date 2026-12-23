@@ -10,7 +10,7 @@ import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
 import { escapeRefusal, refusedUnderAttack } from './escape';
-import { emitPhaseEnd, runPhase } from './phase-run';
+import { endApart, runPhase } from './phase-run';
 import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
@@ -113,9 +113,7 @@ async function runKitPhase(run: PlanRun, kitPhase: Phase, params: unknown): Prom
         ended = await attempt();
     }
     const { result, startTick } = ended;
-    run.inFlight = null;
-    run.screenshots.push(...result.screenshots);
-    emitPhaseEnd(run, kitPhase.name, ended);
+    endApart(run, kitPhase.name, ended);
     run.kitTicks += phaseEndTick(run, startTick) - startTick;
     return result;
 }

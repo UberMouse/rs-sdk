@@ -142,6 +142,88 @@ export function oneTryProblems(def: PlanDef, reasons = ONE_TRY[def.name] ?? {}):
 }
 
 /**
+ * What the tries decided on for the plans a route plays cost at most, in ticks, by plan and phase, when the first failure
+ * is a real dead end: the tries after it, at the time the task takes to give up. About 300 is the limit; past it a phase
+ * gets fewer tries.
+ */
+export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    // Of these the costliest phase stands for its plan.
+    'buy-dragon-dagger': { 'pay-door': 230 },
+    crafting80: { 'tower-down': 230 },
+    'elemental-workshop': { 'valve-right': 230 },
+    'fight-arena': { 'wear-helmet': 230 },
+    'ghast-ranged': { barrier: 230 },
+    'gnome-errands': { catch: 230 },
+    'holy-grail': { 'whistle-door': 230 },
+    'knight-coins-opening': { disembark: 230 },
+    'knight-coins-rc': { disembark: 230 },
+    'knight-coins': { disembark: 230 },
+    'knights-sword': { 'exit-dungeon': 230 },
+    'lost-city': { 'off-deck': 230 },
+    'merlins-crystal': { repellent: 260 },
+    'mortton-temple': { 'to-razmire': 130 },
+    'nature-spirit': { 'craft-sickle': 230 },
+    observatory: { telescope: 230 },
+    'plague-city': { 'stairs-up': 230 },
+    'poison-dagger': { unwield: 40 },
+    'power-amulet': { 'to-zanaris': 130 },
+    'prayer-99': { leave: 130 },
+    'priest-in-peril': { give: 180 },
+    'recut-dramen': { 'off-deck': 230 },
+    'slayer-chaeldar': { via: 130 },
+    'slayer-supplies': { 'to-magic-store-owner-water-rune': 130 },
+    'waterfall-rush': { 'rune-coins': 295 },
+    // A route's preps, each phase.
+    'dk-prep': { 'leave-market': 130, 'strip-staff': 40 },
+    'ew-prep': {
+        'fetch-tools': 30,
+        // an empty shelf is not tried again (lib/on-fail.ts retryStocked)
+        'shop-hammer': 175,
+        'shop-needle-thread': 175,
+        'drop-jug': 80,
+        'drop-pot': 80,
+        'drop-swordfish': 80,
+        'drop-bucket': 80,
+        'to-coal': 130,
+        'mine-coal': 300,
+    },
+    'hammer-prep': { 'shop-hammer': 175 },
+    'knife-prep': { 'shop-knife': 175 },
+    'ks-prep': { 'to-mine': 130 },
+};
+
+/** The plans whose tries became real with the same change and that no route plays: nobody has worked out what they cost. */
+export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
+    'baby-blues-prayer',
+    'big-chompy-bird-hunting',
+    'biohazard',
+    'clock-tower',
+    'demon-slayer',
+    'dragon-slayer',
+    'dwarf-cannon',
+    'fishing-contest',
+    'fremennik-trials',
+    'grand-tree',
+    'hazeel-cult',
+    'lost-city-law-rune',
+    'monks-friend',
+    'murder-mystery',
+    'scorpion-catcher',
+    'sea-slug',
+    'shilo-village',
+    'tourist-trap',
+    'tree-gnome-village',
+    'tribal-totem',
+    'vampire-slayer',
+    'ghast-prayer',
+    'slayer-turael',
+    'slayer-vannaka',
+    'waterfall-armour',
+    'waterfall-quest',
+    'witchs-house',
+]);
+
+/**
  * The phases that ask for more than one failure in a row without saying what one means: `maxFails` counts under 'retry'
  * and 'continue' only, so the first failure ends the plan (lib/plan/runner.ts onFailOf).
  */
