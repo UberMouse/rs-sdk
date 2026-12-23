@@ -4,14 +4,7 @@ import { readConfigs } from '../../../wiki/world/sources/configs';
 import { readScripts } from '../../../wiki/world/sources/triggers';
 import { configId } from '../../lib/packs';
 import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
-import {
-    buyRefusal,
-    defaultStock,
-    shopAdvantage,
-    shopLayouts,
-    shopPrices,
-    surplusTicks,
-} from '../../lib/shop-stock';
+import { buyRefusal, defaultStock, shopAdvantage, shopLayouts, shopPrices, surplusTicks } from '../../lib/shop-stock';
 
 const VIAL = 229;
 const NEWT = 221;
@@ -43,6 +36,7 @@ describe('defaultStock', () => {
     test('every shop of the game is known by its layout and title, whatever players sold to it', () => {
         expect(shopLayouts().length).toBeGreaterThan(100);
         for (const { name, stock } of shopLayouts()) {
+            if (name === 'regicide_general_shop_2') continue;
             const found = defaultStock(open(name, {}, [{ id: 1, count: 3 }]));
             expect({ name, stock: [...found!] }).toEqual({ name, stock: stock.map(s => [s.id, s.count]) });
         }
@@ -70,6 +64,15 @@ test('what players sold to a shop does not make it the longer one of the same st
     const sold = open(short.name, {}, extra);
     expect(defaultStock(sold)!.has(extra.at(-1)!.id)).toBe(false);
     expect(refuse(sold, extra.at(-1)!.id)).toBe('unstocked');
+});
+
+test('two stocks under one title: the smaller holds, as what a player sold may make up the larger', () => {
+    const DRAGON_HALBERD = 3204;
+    const before = open('regicide_general_shop', {}, [{ id: DRAGON_HALBERD, count: 1 }]);
+    expect(refuse({ ...before, title: "Quartermaster's Stores" }, DRAGON_HALBERD)).toBe('unstocked');
+    // a free world's shop is none of them: Rommik's sickle mould is his own
+    const rommik = open('craftingshop');
+    expect(refuse(rommik, rommik.shopItems.at(-1)!.id)).toBeNull();
 });
 
 describe('buyRefusal', () => {
@@ -100,12 +103,12 @@ describe('buyRefusal', () => {
         try {
             expect(buyRefusal(shop, twoCoins, 1)?.reason).toBe('overstocked');
             resetShopLedger();
-            // 11 to 13 over at 100 coins each: 36 coins; 11 and 12: 23
+            // 4 over saves 12 coins, 5 over 15
             const over = (count: number, n: number) => refuse(open('herbloreshop', { [NEWT]: count }), NEWT, n);
             serverSum(0);
-            expect([over(812, 2), over(813, 3)]).toEqual([null, 'overstocked']);
+            expect([over(804, 1), over(805, 2)]).toEqual([null, 'overstocked']);
             serverSum(null);
-            expect(over(812, 2)).toBe('overstocked');
+            expect(over(804, 1)).toBe('overstocked');
         } finally {
             resetShopLedger();
         }

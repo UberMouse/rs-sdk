@@ -59,6 +59,8 @@ export function shopLayouts(): readonly Layout[] {
     read = [];
     const titles = shopTitles();
     for (const [name, config] of readConfigs('inv')) {
+        // opened on a free world only; it would pass for a members' one that has more
+        if (name.endsWith('_free')) continue;
         const stock: Layout['stock'] = [];
         for (let n = 1; config[`stock${n}`]; n++) {
             const [obj = '', count, rate] = config[`stock${n}`]![0]!.split(',').map(v => v.trim());
@@ -74,26 +76,29 @@ export function shopLayouts(): readonly Layout[] {
 
 type OpenShop = Pick<BotWorldState['shop'], 'title' | 'shopItems'>;
 
-/** The layouts the open shop may have: of those that fit, the ones of its title, else all; and of them the longest. */
+/** The layouts the open shop may have: of those that fit, the ones of its title; else, of all, the longest. */
 function layoutsOf({ title, shopItems }: OpenShop): Layout[] {
     const at = new Map(shopItems.map(i => [i.slot, i.id]));
     const fits = shopLayouts().filter(l => l.stock.every((s, slot) => at.get(slot) === s.id));
     // The title first: what players sold to a shop can make up the rest of a longer one's layout.
     const named = fits.filter(f => f.titles.has(title));
-    const likely = named.length ? named : fits;
-    const longest = Math.max(...likely.map(l => l.stock.length));
-    return likely.filter(f => f.stock.length === longest);
+    if (named.length) return named;
+    const longest = Math.max(...fits.map(l => l.stock.length));
+    return fits.filter(f => f.stock.length === longest);
 }
 
 /**
  * The default stock of the open shop by item id, or null for a layout no shop has. Where more than one fits (three
- * herblore shops), an item's lowest count holds.
+ * herblore shops), an item's lowest count holds; and of a shop that has two stocks under one title (the Regicide
+ * quartermaster's, before and after the quest) the smaller: what players sold to it may make up the larger.
  */
 export function defaultStock(shop: OpenShop): Map<number, number> | null {
     const layouts = layoutsOf(shop);
     if (!layouts.length) return null;
     const out = new Map<number, number>();
-    for (const l of layouts) for (const { id, count } of l.stock) out.set(id, Math.min(count, out.get(id) ?? count));
+    for (const { stock } of layouts)
+        for (const { id } of stock)
+            out.set(id, Math.min(...layouts.map(l => l.stock.find(i => i.id === id)?.count ?? 0)));
     return out;
 }
 
@@ -127,6 +132,18 @@ export function shopAdvantage(
         const paid = unitPrice(line.baseCost, sellMultiplier, haggle, line.count - n - base);
         if (paid * 10 <= normal * 9) sum += normal - paid;
     }
+    return sum;
+}
+
+/** What `amount` units cost, the first with `line.count` on the shelf (shop.rs2 buy_item). */
+export function orderCost(
+    line: Pick<ShopItem, 'count' | 'baseCost'>,
+    base: number,
+    amount: number,
+    { sellMultiplier, haggle }: { sellMultiplier: number; haggle: number },
+): number {
+    let sum = 0;
+    for (let n = 0; n < amount; n++) sum += unitPrice(line.baseCost, sellMultiplier, haggle, line.count - n - base);
     return sum;
 }
 

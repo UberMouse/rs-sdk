@@ -10,6 +10,7 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
+import { noteBuy } from '../../lib/shop-audit';
 import { countSaved } from '../../lib/shop-ledger';
 import { buyRefusal, orderAdvantage } from '../../lib/shop-stock';
 import { errMessage } from '../../lib/util';
@@ -186,7 +187,7 @@ export class LiveDriver implements Driver {
     private refusedBuy(a: { slot: number; amount: number }): ActionResult | null {
         const s = this.sdk.getState();
         const line = s?.shop.isOpen ? s.shop.shopItems.find(i => i.slot === a.slot) : undefined;
-        if (!s || !line) return null;
+        if (!s || !line) return { success: false, message: `no shop open with anything on slot ${a.slot}: not bought` };
         if (this.asked.on !== s) this.asked = { on: s, units: new Map() };
         const asked = this.asked.units.get(a.slot) ?? 0;
         const left = { ...line, count: line.count - asked };
@@ -201,6 +202,7 @@ export class LiveDriver implements Driver {
                 return { success: false, message };
             }
         }
+        noteBuy(this.sdk, s, line, a.amount, saves);
         this.asked.units.set(a.slot, asked + a.amount);
         return null;
     }

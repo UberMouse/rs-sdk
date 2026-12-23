@@ -298,7 +298,7 @@ export async function writeSave(
     }
     onWrite?.();
     dropBankRecord(bankRecordPath(env.username));
-    dropShopLedger(shopLedgerPath(env.username), env.server ?? '');
+    dropShopLedger(shopLedgerPath(env.username), env.server ?? '', line => console.error(line));
     dropDeaths(deathsPath(env.username));
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);

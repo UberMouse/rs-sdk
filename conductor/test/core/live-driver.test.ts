@@ -277,14 +277,14 @@ describe('a purchase that saves coins', () => {
     afterEach(resetShopLedger);
     const NEWT = 221;
     const TITLE = "Jatix's Herblore Shop.";
-    /** Eyes of newt at 100 coins, `over` more than the shop's own 800: 1% cheaper for each, counted from 10 over. */
+    /** Eyes of newt at 60 coins, `over` more than the shop's own 800: 3% cheaper for each, counted from 10% on. */
     const shelf = (over: number) => {
         const s = world()
             .shop(
                 [
                     { name: 'Vial', id: 229, count: 800 },
                     { name: 'Pestle and mortar', id: 233, count: 3 },
-                    { name: 'Eye of newt', id: NEWT, count: 800 + over, buyPrice: 100 },
+                    { name: 'Eye of newt', id: NEWT, count: 800 + over, buyPrice: 60 },
                 ],
                 {},
                 TITLE,
@@ -302,18 +302,27 @@ describe('a purchase that saves coins', () => {
     };
 
     test('is counted as it is sent, each packet behind those already sent on the state', async () => {
-        const { fake, d, buy } = shopping(12);
+        const { fake, d, buy } = shopping(6);
         serverSum(0);
-        // 12 and 11; the third saves 10 more, over the visit's 25
+        // 11 and 9; the third saves 8 more, over the visit's 25
         expect([await buy(), await buy(), await buy()]).toEqual([true, true, false]);
-        expect(savedSoFar()).toBe(23);
+        expect(savedSoFar()).toBe(20);
         // they never landed: sent again they count again
-        fake.state = shelf(12);
+        fake.state = shelf(6);
         expect(await buy()).toBe(false);
         // the shelf is back within what costs the normal price
-        fake.state = shelf(9);
+        fake.state = shelf(2);
         expect(await buy()).toBe(true);
-        expect([savedSoFar(), fake.calls.length]).toEqual([23, 3]);
+        expect([savedSoFar(), fake.calls.length]).toEqual([20, 3]);
+        d.close();
+    });
+
+    test('needs an open shop with that slot: nothing goes out unjudged', async () => {
+        const { fake, d, buy } = shopping(0);
+        expect((await d.send({ type: 'shopBuy', slot: 9, amount: 1, reason: 'test' })).success).toBe(false);
+        fake.state = world().build();
+        expect(await buy()).toBe(false);
+        expect(fake.calls).toEqual([]);
         d.close();
     });
 

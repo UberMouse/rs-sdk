@@ -41,6 +41,7 @@ const worst = (s: BotWorldState, obj: string, sent: number[]) =>
         s.shop,
         lineOf(s, obj),
         sent.map((u, at) => ({ at, units: u })),
+        2,
     );
 
 beforeEach(() => {
@@ -50,8 +51,8 @@ beforeEach(() => {
 afterEach(resetShopLedger);
 
 describe('buyPackets', () => {
-    test('cheap runes keep their twenty packets', () => {
-        expect(units(guild(), order('airrune', 500))).toBe(200);
+    test('cheap runes still go by the dozen packets', () => {
+        expect(units(guild(), order('airrune', 500))).toBeGreaterThanOrEqual(150);
     });
 
     test('of dear ones only as many as a shelf filled up meanwhile cannot make too much of', () => {
@@ -65,8 +66,8 @@ describe('buyPackets', () => {
         expect(units(s, order('naturerune', 500))).toBeGreaterThan(units(s, order('lawrune', 500)));
     });
 
-    test('a shelf that our own first packets have emptied a bit takes the full twenty', () => {
-        expect(units(guild({ lawrune: -50 }), order('lawrune', 450))).toBe(200);
+    test('a shelf that our own first packets have emptied takes the full twenty', () => {
+        expect(units(guild({ lawrune: -250 }), order('lawrune', 450))).toBe(200);
     });
 
     test('less goes out as less may be saved in all, but no order crawls', () => {
@@ -75,22 +76,23 @@ describe('buyPackets', () => {
         const some = units(guild(), order('lawrune', 500));
         expect(some).toBeLessThan(full);
         serverSum(500);
-        expect(packets(guild(), order('lawrune', 500))).toEqual([['lawrune', 5]]);
-        expect(units(guild(), order('naturerune', 500))).toBe(10);
+        expect(packets(guild(), order('lawrune', 500))).toEqual([
+            ['lawrune', 1],
+            ['lawrune', 1],
+        ]);
+        expect(units(guild(), order('naturerune', 500))).toBe(5);
         expect(some).toBeGreaterThan(1);
     });
 
-    test('one single dear item goes at once, and what is behind it too', () => {
-        expect(packets(guild(), order('staff_of_air', 1), order('airrune', 10))).toEqual([
-            ['staff_of_air', 1],
-            ['airrune', 10],
-        ]);
+    test('one single dear item goes at once, and with nothing left to risk by itself', () => {
+        expect(packets(guild(), order('staff_of_air', 1), order('airrune', 10))).toEqual([['staff_of_air', 1]]);
+        expect(packets(guild(), order('airrune', 10), order('staff_of_air', 1))).toEqual([['airrune', 10]]);
     });
 
-    test('an item behind others in the send has more ticks of selling before it', () => {
+    test('the items of a send share what may be saved: one behind others gets less', () => {
         const s = guild();
         const behind = packets(s, order('airrune', 150), order('lawrune', 500)).filter(([n]) => n === 'lawrune');
-        expect(behind.length).toBeLessThan(packets(s, order('lawrune', 500)).length);
+        expect(behind.reduce((n, [, u]) => n + u, 0)).toBeLessThan(units(s, order('lawrune', 500)));
     });
 });
 

@@ -1,6 +1,6 @@
 // The account's Iron Man status as the server has it (`/api/ironman`): it is lost silently and for good, so a route asks
 // at its start and after each leg. Best effort: a server that gives no answer costs a log line, never the route.
-import { savedSoFar, serverSum } from './shop-ledger';
+import { type Asked, asked, serverSum } from './shop-ledger';
 import { errMessage } from './util';
 
 export interface IronmanStatus {
@@ -62,7 +62,7 @@ export function ironmanWatch(d: {
     /** An account that never had the status has none to lose. */
     let none = false;
     const seen = { pvpXp: 0, shopAdvantageGp: 0 };
-    const judge = (s: IronmanStatus, savedBefore: number) => {
+    const judge = (s: IronmanStatus, before: Asked) => {
         if (!s.ironman && s.reason === 'legacy') {
             none = true;
             d.warn('the account is older than the Iron Man status and has none: not checked');
@@ -71,17 +71,17 @@ export function ironmanWatch(d: {
         const saved = s.shopAdvantageGp ?? 0;
         if (saved > seen.shopAdvantageGp)
             d.warn(`Iron Man: ${saved} of ${s.shopAdvantageGpLimit} coins saved at overstocked shops`);
-        serverSum(s.shopAdvantageGp, savedBefore);
+        serverSum(s.shopAdvantageGp, before);
         seen.pvpXp = s.pvpXp;
         seen.shopAdvantageGp = saved;
     };
     return {
         ask() {
             if (due || lost || none) return;
-            const saved = savedSoFar();
+            const before = asked();
             due = d
                 .read()
-                .then(s => judge(s, saved))
+                .then(s => judge(s, before))
                 .catch(e => {
                     serverSum(null);
                     d.warn(`Iron Man status not read: ${errMessage(e)}`);

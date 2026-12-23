@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+    asked,
     countSaved,
     dropShopLedger,
     leftInAll,
@@ -94,9 +95,9 @@ describe('what may be saved in all', () => {
 
     test('what was sent while the server was being asked is added to its answer', () => {
         countSaved(SHOP, LAW, 5);
-        const asked = savedSoFar();
+        const before = asked();
         countSaved(SHOP, NATURE, 10);
-        serverSum(40, asked);
+        serverSum(40, before);
         expect(savedSoFar()).toBe(50);
     });
 });
@@ -120,7 +121,7 @@ describe('on disk', () => {
         countSaved(SHOP, LAW, 1);
         start('a');
         expect(savedSoFar()).toBe(4);
-        dropShopLedger(path, 'a');
+        dropShopLedger(path, 'a', l => warned.push(l));
         start('a');
         expect(savedSoFar()).toBe(0);
         start('b');
@@ -130,7 +131,7 @@ describe('on disk', () => {
     test('one that cannot be read allows nothing, says so, and is left as it is', () => {
         start();
         countSaved(SHOP, LAW, 1);
-        for (const bad of ['{"game":{"sum"', '{"game":{"sum":null,"visits":{}}}', 'null']) {
+        for (const bad of ['{"game":{"sum"', '{"game":{"sum":null,"visits":{}}}', 'null', '[]', '']) {
             writeFileSync(path, bad);
             warned = [];
             start();
@@ -143,9 +144,45 @@ describe('on disk', () => {
 
     test('nothing is written before something is saved, nor by dropping what is not there', () => {
         start();
-        serverSum(30);
-        dropShopLedger(path, 'game');
+        serverSum(0);
+        dropShopLedger(path, 'game', l => warned.push(l));
         expect(existsSync(path)).toBe(false);
+    });
+
+    test("the server's sum is kept as well: a restart that cannot ask goes on with it", () => {
+        start();
+        serverSum(480);
+        start();
+        expect([savedSoFar(), leftInAll()]).toEqual([480, 20]);
+    });
+
+    test('another process may have counted more: the larger holds', () => {
+        mkdirSync(join(dir, 'bot'));
+        start();
+        const other = { sum: 300, visits: {}, doubt: 0, underWay: 0 };
+        writeFileSync(path, JSON.stringify({ game: other }));
+        countSaved(SHOP, LAW, 5);
+        expect(savedSoFar()).toBe(305);
+        start();
+        expect(savedSoFar()).toBe(305);
+    });
+
+    test("an account that cannot be read is its own server's trouble, and clearing one leaves the others", () => {
+        start('a');
+        countSaved(SHOP, LAW, 4);
+        const file = { ...JSON.parse(readFileSync(path, 'utf8')), b: { sum: 1 } };
+        writeFileSync(path, JSON.stringify(file));
+        start('a');
+        expect([savedSoFar(), leftInAll()]).toEqual([4, 496]);
+        dropShopLedger(path, 'c', l => warned.push(l));
+        expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(file);
+        start('b');
+        expect(leftInAll()).toBe(0);
+        dropShopLedger(path, 'b', l => warned.push(l));
+        start('b');
+        expect(leftInAll()).toBe(500);
+        start('a');
+        expect(savedSoFar()).toBe(4);
     });
 
     test('a count that cannot be written throws', () => {
