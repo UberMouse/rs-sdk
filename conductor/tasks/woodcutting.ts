@@ -95,6 +95,7 @@ function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatWith>>): O
             const reason = `tick3: ${op.text} ${tree.name}`;
             return { type: 'interactLoc', x: tree.x, z: tree.z, locId: tree.id, optionIndex: op.opIndex, reason };
         },
+        endsFull: ctx.params.onFull === 'stop',
         lost: s =>
             nearest(s) !== undefined && !s.nearbyLocs.some(l => l.x === clicked?.x && l.z === clicked.z && isTree(l)),
     });

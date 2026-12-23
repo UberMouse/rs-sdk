@@ -1,5 +1,6 @@
 import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
+import { TimelineDriver } from '../../core/drivers/timeline';
 import woodcutting from '../../tasks/woodcutting';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -208,6 +209,25 @@ describe('woodcutting: tick3', () => {
             expect(clicks.map(({ x, z }) => ({ x, z }))).toEqual([TREE, OTHER, OTHER].map(({ x, z }) => ({ x, z })));
         },
     );
+
+    test('with onFull drop the beat is waited out before the drop, so the next leaves on its tick', async () => {
+        const droppedAt: number[] = [];
+        const driver: TimelineDriver = new TimelineDriver(
+            willow
+                .inv('Willow logs', 24, { id: 1519 })
+                .series(20, (w, i) =>
+                    i >= 6
+                        ? w.inv('Willow logs', 1, { id: 1519 }).skill('Woodcutting', 99, 67)
+                        : i >= 1
+                          ? w.inv('Willow logs', 25, { id: 1519 })
+                          : w,
+                ),
+            { respond: a => void (a.type === 'dropItem' && droppedAt.push(driver.ticksElapsed)) },
+        );
+        const r = await simulate(woodcutting, { params: { ...params, onFull: 'drop' }, driver, stops: xp(67) });
+        expect(r.sends.slice(0, 4)).toEqual(BEAT);
+        expect(droppedAt[0]).toBe(3);
+    });
 
     test('a pack filled by the last roll ends the run with the beat still out', async () => {
         const r = await simulate(woodcutting, {

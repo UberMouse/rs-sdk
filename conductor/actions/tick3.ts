@@ -165,6 +165,8 @@ export function* timedBeat(
         click: () => BotAction | null;
         /** The target clicked last is gone, and there is another to click. */
         lost?: (s: BotWorldState) => boolean;
+        /** The run ends with the pack full: a beat already out is not waited for. After a drop the next would leave early. */
+        endsFull?: boolean;
         plain?: number;
     },
 ): Op<undefined> {
@@ -186,8 +188,8 @@ export function* timedBeat(
     }
     const cursor = messageCursor(before);
     let refused = yield* beat(opts.items, opts.click);
-    // A full pack takes no more: the beat already out for it is not waited for.
-    const over = (s: BotWorldState) => s.tick >= at + period || s.inventory.length >= INVENTORY_SLOTS;
+    const over = (s: BotWorldState) =>
+        s.tick >= at + period || (!!opts.endsFull && s.inventory.length >= INVENTORY_SLOTS);
     const gone = (s: BotWorldState) => opts.lost?.(s) ?? false;
     let now = before;
     while (!over(now)) {
