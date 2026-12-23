@@ -3799,7 +3799,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const given = view({ ...base, kills: 80 });
         expect(chosen(chaeldar, given)).toBe('reroll');
         expect(paramsOf(chaeldar, given)).toMatchObject({ master: 'Turael', reroll: true });
-        expect(paramsOf(chaeldar, given).note).toMatch(/^\[slayer-skip\] aberrant specters x80: 3\.9 xp\/tick/);
+        expect(paramsOf(chaeldar, given).note).toMatch(/^\[slayer-skip\] aberrant specters x80: 5\.5 xp\/tick/);
         const among: Opts = { ...base, ...TOWER, at: [3424, 3541], worn: ['Nose peg'] };
         const runes: Opts['pack'] = [
             ['Law rune', 30],

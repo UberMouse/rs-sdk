@@ -573,10 +573,12 @@ export const TOWER_SPOTS: SlayerSpot[] = [
 /**
  * Several aggressive specters hit a worn-nose-peg bot for up to 8 each. A kill took 13 fish with the bot alone among them and 2 with
  * other players about (learnings/hazards.md: combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
- * A task of more than a few is swapped for its rate (yield.ts): the reserve is for the last few, and for one whose swaps are used up.
+ * The reserve is that of the Tower's other hard fights, which leave by the same way: a specter on the bot costs 0.4 HP a tick, and the
+ * worst 25 ticks 35 HP with two on it (public server 2026-12-24), against 6 fish and the 45 HP or so the bot is kept over. A task of more than
+ * a few is swapped for its rate all the same (yield.ts).
  */
 const SPECTER_COMBAT = 110;
-const SPECTER_FOOD = { take: 28, min: 14 };
+const SPECTER_FOOD = { take: 28, min: HARD.min };
 /**
  * A level-172 demon with 157 HP, a guess no run has measured: above the specter floor (110, where a combat-97 bot died) and the hellhound
  * floor (90).
