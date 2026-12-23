@@ -290,13 +290,16 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 };
 /**
  * Combat flicks a set of prayers at no drain (`flick` the protection, named first, with the rest in `prayers`). The set adds Ultimate
- * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; Incredible Reflexes adds nothing and a third prayer overflows the
- * server's five clicks a tick: two prayers are four clicks plus the flick's re-attack op, which keeps the swing at the weapon's
+ * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; two prayers are four clicks plus the flick's re-attack op, which keeps the swing at the weapon's
  * speed, lib/prayer-flick.ts). The one switch: false leaves the protection alone.
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
-/** Incredible Reflexes as a third, flicked behind the swing: a test, not part of the plan. */
+/**
+ * Incredible Reflexes as a third, flicked behind the swing: tested, not part of the plan. Hellhounds without potions, 2026-12-23, three
+ * runs each: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. Before it is turned on: the flick leaves the bot
+ * without a target for a tick, which the plan's fight reads as its end (`until`) and stops for a dose with the hound still on it.
+ */
 const THIRD_PRAYER = false;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The combat params of the prayers a fight runs on: the one place that names them. */
