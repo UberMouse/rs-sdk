@@ -681,7 +681,7 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
         // No potion is known to be banked: the food is next.
-        expect(FOODS).toContain(withdraw[RUNES.length]?.item);
+        expect(withdraw[RUNES.length]?.item).toBe(FOODS[0]!);
     });
 
     test('the restock walk to its bank may cast a teleport', () => {

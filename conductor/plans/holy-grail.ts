@@ -377,7 +377,7 @@ export default questSteps(ID, {
             'titan-food',
             { x: 2726, z: 3492, radius: 5 },
             // not `upTo`: a short bank fails naming the shortage instead of being chosen again
-            { take: [{ fill: PLAIN_FOOD, count: TITAN_FOOD }] },
+            { take: [{ item: 'Swordfish', count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
             { max: 3 },
         ),

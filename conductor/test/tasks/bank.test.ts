@@ -1003,6 +1003,17 @@ describe('bank: an intent', () => {
             expect(none.result.status).toBe('done');
             expect(none.result.reason).toContain('food skipped (bank held none)');
         });
+        test('as a kit entry with a count too, and too few of it all fails', async () => {
+            const held = standing.inv('Trout', 1, { id: 333 });
+            const r = await atBank({ kit: [{ item: fill, count: 8 }] }, held, fish);
+            expect(r.result.status).toBe('done');
+            expect(r.result.inventoryDelta).toEqual({ Shark: 2, Trout: 5 });
+            const short = await atBank({ kit: [{ item: fill, count: 24 }] }, held, fish);
+            expect(short.result.status).toBe('failed');
+            expect(short.result.reason).toContain('23 food (sure 7 or more) held and banked, need 24');
+            const none = await atBank({ kit: [{ item: fill, count: 2, optional: true }] }, standing, bankReact([]));
+            expect(none.result.status).toBe('done');
+        });
         test('what is left for later stays', async () => {
             const leave = [{ item: 'Trout', count: 18 }];
             const r = await atBank({ withdraw: [{ fill, count: 9, leave }] }, standing, fish);

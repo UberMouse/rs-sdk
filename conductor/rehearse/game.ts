@@ -1263,6 +1263,13 @@ export class Game {
             ...(p.keep ?? []).map(re),
         ];
         for (const k of p.kit ?? []) {
+            if (isIntent(k.item) && k.count > 1) {
+                const takes = toFill({ fill: k.item, count: k.count }, this.stock());
+                for (const { item, count: n } of takes) fetch(name => same(name, item), n);
+                if (count(n => pattern(k.item).test(n)) < k.count && !(k.optional && !takes.length))
+                    return `kit: bank holds too few ${describe(k.item)}`;
+                continue;
+            }
             const best = isIntent(k.item) ? toTake(k.item, this.stock()) : undefined;
             if (isIntent(k.item) && best === undefined) {
                 if (toKeep(k.item, this.stock()) || k.optional) continue;

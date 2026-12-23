@@ -39,7 +39,7 @@ const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v
 
 export default definePlan({
     name: 'agility-99',
-    bankNeeds: [{ item: FOOD, count: 20, label: 'food healing 10 or more (for the Wilderness laps 52-99)' }],
+    bankNeeds: [{ item: PLAIN_FOOD, count: 20 }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
         'The pack is banked down to food before the walk in (worn items stay on: wear nothing of value), ' +

@@ -12,7 +12,7 @@
 // goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { mayTake } from '@conductor/lib/ground-owner';
-import { AXE, type ItemSpec, pattern, tiers } from '@conductor/lib/intents';
+import { AXE, type ItemSpec, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inFight } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
@@ -387,7 +387,8 @@ const SPENT = [
     REMAINS,
     'Olive oil(3)',
     ...[3, 2, 1].map(n => `Sacred oil(${n})`),
-    ...tiers(PLAIN_FOOD),
+    // dropped, so never the Sharks
+    'Swordfish',
 ];
 const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
 const spentHeld = (v: PlanView) => heldOf(v, SPENT);
@@ -408,7 +409,7 @@ const FISH_KEPT = 2;
 /** Fish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
 const surplusFish = (v: PlanView) => {
     const wanted = noSerumYet(v) && tarromin.none(v) ? 4 : hunting(v) ? 5 - remains(v) : 0;
-    return Math.min(wanted - v.free, v.inv(PLAIN_FOOD) - FISH_KEPT);
+    return Math.min(wanted - v.free, v.inv('Swordfish') - FISH_KEPT);
 };
 const dropAll = (v: PlanView, names: string[]) => ({
     drop: names.map(i => ({ item: exactName(i).source, count: v.inv(i) })),
@@ -546,7 +547,7 @@ export default questSteps(ID, {
         ),
         go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
         raw(c => [
-            phase(items, v => ({ drop: [{ item: pattern(PLAIN_FOOD).source, count: surplusFish(v) }] }), {
+            phase(items, v => ({ drop: [{ item: exactName('Swordfish').source, count: surplusFish(v) }] }), {
                 name: 'drop-fish',
                 when: v => c.stage.every(x => x(v)) && surplusFish(v) > 0,
             }),

@@ -27,6 +27,7 @@ import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
 import {
     ableOf,
+    describe as inWords,
     type Fill,
     type Intent,
     IntentSchema,
@@ -39,6 +40,7 @@ import {
     toTake,
     rivals,
     toFill,
+    usable,
 } from '../lib/intents';
 import { heldCount, held as holds, wornCount } from '../lib/items';
 import { stacks } from '../lib/packs';
@@ -178,7 +180,7 @@ const Params = z.object({
         )
         .default([])
         .describe(
-            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks; of an intent the best one, when better than what is held. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few of a non-optional entry, or fewer than needed of an optional one it has some of. Runs last, after the deposits and withdrawals.",
+            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks; of an intent the best one, when better than what is held, or with a `count` as many as it lacks, best first. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few of a non-optional entry, or fewer than needed of an optional one it has some of. Runs last, after the deposits and withdrawals.",
         ),
     keep: z
         .array(patternParam('A pack item `kit` must not deposit to make room.'))
@@ -594,23 +596,30 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
     return { round };
 }
 
-/** How many of a kit entry the bot is short of, the banked row to take them from, and what is said when it holds too few. */
+/** What a kit entry held short takes from the bank, and `why` when the bank holds none (`none`) or too few of it. */
 function kitShort(ctx: Ctx, { item, count }: BankParams['kit'][number], view: View) {
     if (isIntent(item)) {
         const stock = stockOf(ctx, view);
+        if (count > 1) {
+            const takes = toFill({ fill: item, count }, stock);
+            const held = usable(item, stock).reduce((n, i) => n + stock.held(i), 0);
+            const got = held + takes.reduce((n, t) => n + t.count, 0);
+            const why = `kit: ${got} ${inWords(item)} held and banked, need ${count}`;
+            return { takes, ...(got < count && { why, none: takes.length === 0 }) };
+        }
         const best = toTake(item, stock);
         const c = resolve(item, stock);
-        return {
-            lacks: best !== undefined || c.from === 'none' ? 1 : 0,
-            row: view.bank.find(i => best !== undefined && exactName(best).test(i.name)),
-            why: `kit: bank holds ${c.from === 'none' ? c.reason : best}`,
-        };
+        if (c.from === 'none') return { takes: [], why: `kit: bank holds ${c.reason}`, none: true };
+        return { takes: best === undefined ? [] : [{ item: best, count: 1 }] };
     }
     const re = matcher(item);
     const held = heldCount(ctx.state(), re);
     const [row] = view.bank.filter(i => re.test(i.name)).toSorted((x, y) => y.count - x.count);
     const lacks = count - held;
-    return { lacks, row, why: `kit: bank holds ${row?.count ?? 0} ${item}, need ${lacks} more (held ${held})` };
+    if (lacks <= 0) return { takes: [] };
+    if (row && row.count >= lacks) return { takes: [{ item: row.name, count: lacks }] };
+    const why = `kit: bank holds ${row?.count ?? 0} ${item}, need ${lacks} more (held ${held})`;
+    return { takes: [], why, none: !row };
 }
 
 /**
@@ -622,34 +631,41 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
     const kept = [...op.kit.map(k => k.item), ...op.keep].map(k => (isIntent(k) ? itemPattern(k) : matcher(k)));
     for (const entry of op.kit) {
         const { inventory, bank } = ctx.state();
-        const { lacks, row, why } = kitShort(ctx, entry, { inventory, bank: bank.items });
-        if (lacks <= 0) continue;
-        if (!row && entry.optional) {
-            yield* log(`${why}: optional, skipped`);
-            continue;
+        const { takes, why, none } = kitShort(ctx, entry, { inventory, bank: bank.items });
+        if (why && !(none && entry.optional)) return why;
+        if (why) yield* log(`${why}: optional, skipped`);
+        for (const take of takes) {
+            const failed = yield* takeForKit(ctx, take, kept);
+            if (failed) return failed;
         }
-        if (!row || row.count < lacks) return why;
-        const exact = exactName(row.name);
-        let lastMessage = 'nothing deposited';
-        for (
-            let made = 0;
-            inventoryRoom({ inventory: ctx.state().inventory, bank: ctx.state().bank.items }, exact) < 1;
-            made++
-        ) {
-            if (made >= INVENTORY_SLOTS)
-                return `kit: no free inventory slot for ${row.name} after ${made} deposits (last: ${lastMessage})`;
-            const extra = ctx.state().inventory.findLast(i => !kept.some(p => p.test(i.name)));
-            if (!extra) return `kit: no free inventory slot for ${row.name} and nothing to deposit`;
-            const r = yield* deposit(ctx, exactName(extra.name));
-            lastMessage = r.message;
-            yield* log(`kit: deposit ${extra.name} for room: ${r.message}`);
-            if (!r.ok) return `deposit ${extra.name} failed (${r.reason}): ${r.message}`;
-        }
-        const r = yield* withdraw(ctx, exact, lacks);
-        yield* log(`kit: withdraw ${row.name} x${lacks}: ${r.message}`);
-        if (!r.ok) return `withdraw ${row.name} x${lacks} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
     }
     return null;
+}
+/** Withdraws it, one other item at a time deposited until there is room; the failure, or null. */
+function* takeForKit(
+    ctx: Ctx,
+    { item, count }: { item: string; count: number },
+    kept: readonly RegExp[],
+): Op<string | null> {
+    const exact = exactName(item);
+    let lastMessage = 'nothing deposited';
+    for (
+        let made = 0;
+        inventoryRoom({ inventory: ctx.state().inventory, bank: ctx.state().bank.items }, exact) < 1;
+        made++
+    ) {
+        if (made >= INVENTORY_SLOTS)
+            return `kit: no free inventory slot for ${item} after ${made} deposits (last: ${lastMessage})`;
+        const extra = ctx.state().inventory.findLast(i => !kept.some(p => p.test(i.name)));
+        if (!extra) return `kit: no free inventory slot for ${item} and nothing to deposit`;
+        const r = yield* deposit(ctx, exactName(extra.name));
+        lastMessage = r.message;
+        yield* log(`kit: deposit ${extra.name} for room: ${r.message}`);
+        if (!r.ok) return `deposit ${extra.name} failed (${r.reason}): ${r.message}`;
+    }
+    const r = yield* withdraw(ctx, exact, count);
+    yield* log(`kit: withdraw ${item} x${count}: ${r.message}`);
+    return r.ok ? null : `withdraw ${item} x${count} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
 }
 
 /** The `wear` names not worn. */

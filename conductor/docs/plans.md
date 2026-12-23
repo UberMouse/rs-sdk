@@ -687,6 +687,12 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
   Strength, then by the defence against how the monster hits; a piece of no help is never picked. `toWear(intent, v)` is
   the one owned that beats what is worn. `bun conductor/tools/worn-check.ts <npc> <save>...` lists the slots of a save
   that hold less than the account owns.
+- Food is asked for by what a bite heals and how many the pack should hold: `{ fill: PLAIN_FOOD, count: 10 }` as a
+  `withdraw` entry of `bank` (or an intent with a `count` in its `kit`) takes the first kind of the order until it runs
+  out, then the next, and counts what is held of any of them. `leave: [{ item, count }]` keeps some banked. A `withdraw`
+  fill never fails, short or not; a `kit` entry held and banked short of its count does. `lib/food.ts` has the intents:
+  `foodOf(minHeal)` strongest first, `leastFood(minHeal)` weakest first, both of food sure to heal at least that; what is
+  left out heals little (7) or, as a kebab, may heal nothing. `leastFood()` puts kebabs first, as nothing is sure of one.
 
 A new family is one entry in `FAMILIES`. A leg that makes or buys one exact item goes on naming it.
 
