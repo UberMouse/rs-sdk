@@ -770,8 +770,8 @@ export interface CombatMemory {
  * Iron Man safety: picking up an item another player dropped disqualifies the account, silently, and the client
  * sees no owner. So loot is limited to items that first became visible beside an NPC this bot was fighting (or
  * had just killed): `seen` holds every item key in view since its first look (an item already there before a
- * kill is never ours), `owned` the ones that first showed up beside a fight, `sites` the places the bot's kills
- * happened, and `engaged` the NPC the bot is fighting now (its drops, or arrows, land on its tile).
+ * kill is never ours, save a single one the client knows for the bot's: `surelyOwn`, ./loot.ts), `owned` the ones that
+ * first showed up beside a fight, `sites` the places the bot's kills happened, and `engaged` the NPC the bot is fighting now (its drops, or arrows, land on its tile).
  */
 export interface Site {
     x: number;
