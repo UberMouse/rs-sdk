@@ -148,6 +148,12 @@ test('run-task.ts declares nothing after its job starts that the job could reach
     expect(declared).toEqual(['run', 'printed']);
 });
 
+test('run-task.ts sits out a dropped gateway line, for as long as the supervisor allows', () => {
+    const src = readFileSync(join(import.meta.dir, '../../run-task.ts'), 'utf8');
+    expect(src.includes('outageLimit(sdk, GATEWAY_WAIT_MS)')).toBe(true);
+    expect(/onDisconnect: 'ignore',.*\s+reconnectMaxDelay: GATEWAY_RETRY_MS,/.test(src)).toBe(true);
+});
+
 const watch = (age: () => number, loggingOut = false) => {
     const closed: number[] = [];
     const stop = closeWhenSilent({ stateAge: age, loggingOut: () => loggingOut, close: ms => closed.push(ms) });
