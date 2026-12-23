@@ -12,6 +12,7 @@ import type { FloorResult } from './floor-check';
 import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
+import type { ShelfLack } from './restock';
 import type { ShelfSeen } from './shelf-memory';
 import type { StallOwner } from './theft-memory';
 import type { SlayerTask } from './slayer';
@@ -527,6 +528,10 @@ export interface PlanResult extends TaskResult {
     ranOut?: true;
     /** The plan's own `deadEnds` entry that held as it ran out. */
     deadEnd?: string;
+    /** What was sold out in the phase run that ended the plan, or in any phase's last run where it ended done or out of work. */
+    soldOut?: ShelfLack[];
+    /** Its last phase run was such a purchase: the bot stands in the shop. */
+    atCounter?: true;
 }
 
 /** The prep gaps, a plan's ends before (or between) its phases' own: what a route's ledger records in place of a phase. */

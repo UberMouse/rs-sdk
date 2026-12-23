@@ -49,9 +49,9 @@ const PER_CHAOS = 30;
 /** The coins a second staff, then a first, are bought from. */
 const BOTH_STAVES_COINS = 10_000;
 const STAFF_COINS = 4_000;
-/** A wait at the counter, and how many the plan takes before it gives up: about 3,000 ticks with the shop visits. */
+/** A wait at the counter, and how many the plan takes before it gives up. Few: the route has the longer wait, logged out (lib/restock.ts). */
 export const AWAIT_TICKS = 50;
-export const AWAIT_LIMIT = 55;
+export const AWAIT_LIMIT = 6;
 /** Under this nothing is worth a visit. */
 const MIN_COINS = 20;
 /** Some 45 Fire Strikes: under this the bot stays at the counter rather than walk the 230 ticks to the giants and back. */

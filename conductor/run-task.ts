@@ -85,6 +85,7 @@ import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
+import { restockBook, restocksPath } from './lib/restock';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
@@ -1163,6 +1164,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             ...(args.goOn && {
                 goOn: {
                     ...(deaths && { deaths }),
+                    restocks: restockBook({ path: restocksPath(botName), warn }),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
                     reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),

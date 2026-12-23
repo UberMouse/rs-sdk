@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from '../../lib/restock';
 import { DEATHS_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
@@ -450,6 +451,36 @@ describe('supervise', () => {
         expect(r.pings.length).toBeLessThan(30);
         const back = await run({ runs: [notLive, { ms: 1000, end: end('complete') }] });
         expect(back.how).toBe('complete');
+    });
+
+    describe('a route that waits for a shelf', () => {
+        const waits = (waitMs?: number): Script['runs'][number] => {
+            const e = end('restock');
+            Object.assign(e.result!.stop, { code: RESTOCK_CODE, ...(waitMs !== undefined && { waitMs }) });
+            return { ms: 1000, end: e };
+        };
+        const over = { ms: 1000, end: end('complete') };
+
+        test('is started again after that time, the bot logged out meanwhile, and no wait counts as a failure', async () => {
+            const r = await run({ runs: [...Array.from({ length: 6 }, () => waits(400_000)), over] });
+            expect(gaps(r.starts)).toEqual(Array.from({ length: 6 }, () => 401_000));
+            expect(r.logouts.length).toBeGreaterThanOrEqual(6);
+            expect(r.clients.length).toBe(6);
+        });
+
+        test('waits 5 to 15 minutes whatever it asks for, changed code included', async () => {
+            const r = await run({
+                runs: [waits(), waits(3_600_000), waits(3_600_000), over],
+                codeChanged: (_, now) => now > 30 * MIN,
+            });
+            expect(gaps(r.starts)).toEqual(
+                [RESTOCK_MIN_MS, RESTOCK_MAX_MS, RESTOCK_MIN_MS + 9 * MIN].map((ms, i) =>
+                    i < 2 ? ms + 1000 : expect.any(Number),
+                ),
+            );
+            const quick = await run({ runs: [waits(3_600_000), over], codeChanged: () => true });
+            expect(gaps(quick.starts)).toEqual([RESTOCK_MIN_MS + 1000]);
+        });
     });
 
     test('a server that never says what was saved: a pause of its own that grows, whatever the route did meanwhile', async () => {

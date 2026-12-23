@@ -39,6 +39,7 @@ Design for the real corpus: look at what the largest plans repeat (stage predica
 drop-junk or eat, `dialog` first phase) and fold those into the layer, not just the builders that already exist.
 
 ### Acceptance criteria
+
 - [ ] Design doc committed with the before/after and the list of step kinds and what each compiles to.
 - [ ] Unit tests: each step kind compiles to the same `Phase` (name, params, onFail/maxFails, `when` outcomes over a few
       views) as the `lib/phases.ts` builder call it replaces; the stage condition is shared.
@@ -56,6 +57,7 @@ lines per plan and the percent. Go/no-go: if the two plans are not at least abou
 result is not clearly more readable, say so plainly in the report (do not force it).
 
 ### Acceptance criteria
+
 - [ ] plan-equiv 0 differences for both; existing plan tests for them pass.
 - [ ] Net-line numbers reported per plan; readability judged in the report with an example step table excerpt.
 
@@ -66,4 +68,5 @@ big-chompy-bird-hunting, nature-spirit, plague-city, elemental-workshop, holy-gr
 plans. Same acceptance as Task 2. Extend the layer when two or more plans need the same missing step kind.
 
 ## Out of scope for this spec
+
 Non-quest plans, engine changes, behaviour improvements, hold-list files.

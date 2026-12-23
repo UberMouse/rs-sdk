@@ -26,10 +26,12 @@ import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
-import { type Holdings, gains, isQuest, type LegSources, needsLost, waitsFor } from './route-needs';
+import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
+import { type Holdings, gains, isQuest, midQuest, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
-import { type TickRate, tickRateFields } from './tick-rate';
+import { BASE_TICK_MS, type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
+import { standsInWilderness } from './wilderness';
 
 const ROUTE_NAME = /^[a-z0-9-]+$/;
 
@@ -348,6 +350,8 @@ export type RouteStopKind =
     | 'put-off'
     // `--go-on` only: the code has changed (a put-off leg's plan, or someone asked), and a new process has to load it
     | 'reload'
+    // `--go-on` only: the leg wants what a shelf has run out of, to be waited for logged out (lib/restock.ts)
+    | 'restock'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
     // it still has it, but what it has to buy next could cost it (RouteDeps.ironman): for a person to look at
@@ -391,6 +395,8 @@ export interface RouteResult extends TickRate {
         /** The plan end code of the run that stopped the route (a prep gap), when it had one. */
         code?: string;
         resume: string;
+        /** A `restock` stop's: how long the shelf takes. */
+        waitMs?: number;
     };
     legs: RouteLegRow[];
     /** Game ticks from the first state read to the last. */
@@ -620,6 +626,8 @@ export interface RouteDeps extends TickRate {
         reload?(putOff: LegSpec[]): string | null;
         /** The route's deaths, those of the processes before included; none: only its own count. */
         deaths?: DeathBook;
+        /** The waits for sold-out shelves, over the processes; none: no leg waits for one. */
+        restocks?: RestockBook;
     };
     /**
      * `--shadow`: the shadow lookahead's run (design section B). It runs one leg and stops `shadow-leg` before the
@@ -1177,6 +1185,30 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             : null;
 
     /**
+     * The wait a run is to have for a shelf others emptied, counted, or null: it ended short of its goal by the plan's own
+     * end, with something sold out, and neither the leg's `enough` nor its waits in a row let the route go on. Not in
+     * the Wilderness, nor in the middle of a quest but at the counter itself: nothing is played out there.
+     */
+    function restockWait(lr: LegRun, r: PlanResult, v: PlanView, leg: Leg): { ms: number; why: string } | null {
+        const book = deps.goOn?.restocks;
+        if (!book) return null;
+        const row = rowName(lr);
+        if (known(lr.leg.until, v) === true) {
+            book.done(row);
+            return null;
+        }
+        const { enough } = lr.leg as Leg;
+        const lacks = r.soldOut ?? [];
+        if (!lacks.length || capped(lr, r) || known(lr.leg.until, v) !== false) return null;
+        if ((enough && known(enough, v) === true) || (midQuest(leg, v) && !r.atCounter)) return null;
+        if (standsInWilderness(v.state) || deps.killed?.()) return null;
+        const nth = book.wait(row);
+        if (nth === null) return null;
+        const ms = refillMs(lacks, tickRateFields(deps).tickMs ?? BASE_TICK_MS);
+        return { ms, why: `sold out: ${lacksText(lacks)}; wait ${nth} of ${RESTOCK_TRIES} logged out` };
+    }
+
+    /**
      * Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the view after it.
      * `unjudged`: it ran out of work and its `until` hangs on the unread bank, so it stays failed, and this ends the
      * stop's reason. Nothing is awaited between the run's end and its journal line, a bank open included.
@@ -1184,7 +1216,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     const run = async (
         lr: LegRun,
         index: number,
-    ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null; unjudged: string }> => {
+    ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null; unjudged: string; restock?: RouteResult }> => {
         const before = readState().tick;
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
@@ -1224,7 +1256,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 ? `; bank not read (${unreadWhy ?? NO_OPEN}): could not judge the until`
                 : '';
         const { enough } = lr.leg as Leg;
-        if (met) r = legDone(r, "the leg's until holds");
+        const refill = v && restockWait(lr, r, v, route.legs[index]!);
+        if (refill) r = { ...legDone(r, refill.why), status: 'failed' };
+        else if (met) r = legDone(r, "the leg's until holds");
         else if (passes(lr.leg, r)) r = legDone(r, 'the leg goes on after it');
         // a shop that sold short can leave its plan with nothing left to try
         else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, "the leg's enough holds");
@@ -1237,7 +1271,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
         // `--go-on`: the client's silence is no failure of the leg, and two bad lines are not a repeat
-        const faultless = deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
+        const faultless = refill || deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
         const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
@@ -1262,7 +1296,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (book && isQuest(route.legs[index]!))
             book.did(lr.prepFor ? [] : r.phases.filter(p => p.statuses.done).map(p => p.phase));
         unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
-        return { r, v, failure, unjudged };
+        const restock =
+            refill && result('restock', 'failed', lr.prepFor ?? lr.leg.name, refill.why, RESTOCK_CODE, RESUME);
+        return {
+            r,
+            v,
+            failure,
+            unjudged,
+            ...(restock && { restock: { ...restock, stop: { ...restock.stop, waitMs: refill.ms } } }),
+        };
     };
     const { xpRate } = deps;
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
@@ -1467,7 +1509,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const lr = prepare(prep, leg.name);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
             const prev = records.get(rowName(lr));
-            const { r, failure, unjudged } = await run(lr, index);
+            const { r, failure, unjudged, restock } = await run(lr, index);
+            if (restock) return restock;
             const what = `prep "${prep.name}"`;
             // out of work short of its until is the same finding as done short of it, unless the until is unjudged
             if (r.status !== 'done' && !(r.ranOut && !unjudged))
@@ -1515,8 +1558,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             lr = again;
             ran = await run(lr, index);
         }
-        const { r, failure, unjudged } = ran;
+        const { r, failure, unjudged, restock } = ran;
         legsRun++;
+        if (restock) return restock;
         if (r.status !== 'done') {
             const rerun = repeated(lr, r, failure, unjudged);
             if (rerun) return rerun;
@@ -1680,6 +1724,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 }
                 continue;
             }
+            // the same leg is played next, once the shelf is full: no other before it
+            if (stop.stop.kind === 'restock') return stop;
             // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
             if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || deps.killed?.()) return stop;
             const s = readState();

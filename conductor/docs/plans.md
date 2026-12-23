@@ -815,6 +815,11 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
 - **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
   restarts (`conductor/runs/<bot>/thefts.json`, from the messages of thefts and logins; a client the record does not know counts from its login): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
   is bread from the Baker or, once he is out or was robbed, from the stall beside him.
+- **The wait logged out** (`lib/restock.ts`, routes run by `tools/supervise.ts`): a leg or prep that ends with its `until` unmet, done, out of work or by the
+  purchase that failed, while a shop line it wanted was empty or above its `maxUnitPrice`, ends the route `restock`. The supervisor logs the bot out for the time the shop takes
+  to put back what was short (5 to 15 minutes) and starts the route again at that leg. It is no failure in the ledger. After 6 in a row (`conductor/runs/<bot>/restocks.json`) the leg goes
+  its own way: `deadEnds`, put off. None where `enough` holds, in the Wilderness, or with the leg's quest under way unless the plan ended at the counter. Playtime stands still meanwhile, so a plan's own wait at the
+  counter should be short.
 - `conductor/test/purchases.test.ts` plays every purchase of the Iron Man route at a full shelf, one unit short and empty. One that gets nothing has to be named there
   with what the route does without it.
 

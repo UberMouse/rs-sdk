@@ -38,25 +38,25 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 
 ## Where things live
 
-| Concept                                           | Where                                                                                                    |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Task contract (`defineTask`, `TaskResult`)        | `conductor/lib/task.ts`                                                                                  |
-| Engine: step selection, guards, stops, watchdog   | `conductor/lib/engine.ts`, `conductor/lib/interrupts.ts`                                                 |
-| Task catalog (what `--list` prints)               | `conductor/lib/catalog.ts`, tasks in `conductor/tasks/` (reference: `woodcutting.ts`)                    |
-| Ops (what a step composes)                        | `conductor/actions/`, walking in `conductor/actions/walk.ts` and `conductor/actions/walk/`               |
-| Op commands, interpreter, drivers                 | `conductor/core/op.ts`, `conductor/core/interpret.ts`, `conductor/core/drivers/`                         |
-| What a plan is written against (`phase`, `definePlan`, the view `v`) | `conductor/lib/plan.ts` |
-| What runs a plan | `conductor/lib/plan/runner.ts` (the loop), `select.ts` (which phase is next), `phase-run.ts` (one phase run), `rails.ts` (going nowhere), `kit.ts`, `settle.ts`, `view.ts`, `run.ts` (shared state), `result.ts` |
-| Promoted plans                                    | `conductor/plans/` (reference: `chop-burn.ts`); drafts in `conductor/runs/<bot>/plans/`                  |
-| Plan builders and helpers                         | `conductor/plans/lib/`                                                                                   |
-| Quest ids and tab progress                        | `conductor/lib/quests.ts`                                                                                |
-| Routes                                            | `conductor/lib/route.ts`, `conductor/routes/`                                                            |
-| Slayer                                            | `conductor/lib/slayer.ts`, `conductor/lib/slayer/`                                                       |
-| Named places (banks, furnaces, ...)               | `conductor/lib/places.ts`, `conductor/docs/named-places.md`                                              |
-| World index the tasks read                        | `wiki/world/`, [`world-index.md`](world-index.md)                                                        |
-| Scripted-world tests                              | `conductor/test/simulate.ts`, `conductor/test/world.ts`; integration in `conductor/test/integration/`    |
-| Local stack                                       | `conductor/local/up.sh`                                                                                  |
-| Scenario saves                                    | `conductor/saves/`, [`parallel-bots.md`](parallel-bots.md)                                               |
+| Concept                                                              | Where                                                                                                                                                                                                            |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task contract (`defineTask`, `TaskResult`)                           | `conductor/lib/task.ts`                                                                                                                                                                                          |
+| Engine: step selection, guards, stops, watchdog                      | `conductor/lib/engine.ts`, `conductor/lib/interrupts.ts`                                                                                                                                                         |
+| Task catalog (what `--list` prints)                                  | `conductor/lib/catalog.ts`, tasks in `conductor/tasks/` (reference: `woodcutting.ts`)                                                                                                                            |
+| Ops (what a step composes)                                           | `conductor/actions/`, walking in `conductor/actions/walk.ts` and `conductor/actions/walk/`                                                                                                                       |
+| Op commands, interpreter, drivers                                    | `conductor/core/op.ts`, `conductor/core/interpret.ts`, `conductor/core/drivers/`                                                                                                                                 |
+| What a plan is written against (`phase`, `definePlan`, the view `v`) | `conductor/lib/plan.ts`                                                                                                                                                                                          |
+| What runs a plan                                                     | `conductor/lib/plan/runner.ts` (the loop), `select.ts` (which phase is next), `phase-run.ts` (one phase run), `rails.ts` (going nowhere), `kit.ts`, `settle.ts`, `view.ts`, `run.ts` (shared state), `result.ts` |
+| Promoted plans                                                       | `conductor/plans/` (reference: `chop-burn.ts`); drafts in `conductor/runs/<bot>/plans/`                                                                                                                          |
+| Plan builders and helpers                                            | `conductor/plans/lib/`                                                                                                                                                                                           |
+| Quest ids and tab progress                                           | `conductor/lib/quests.ts`                                                                                                                                                                                        |
+| Routes                                                               | `conductor/lib/route.ts`, `conductor/routes/`                                                                                                                                                                    |
+| Slayer                                                               | `conductor/lib/slayer.ts`, `conductor/lib/slayer/`                                                                                                                                                               |
+| Named places (banks, furnaces, ...)                                  | `conductor/lib/places.ts`, `conductor/docs/named-places.md`                                                                                                                                                      |
+| World index the tasks read                                           | `wiki/world/`, [`world-index.md`](world-index.md)                                                                                                                                                                |
+| Scripted-world tests                                                 | `conductor/test/simulate.ts`, `conductor/test/world.ts`; integration in `conductor/test/integration/`                                                                                                            |
+| Local stack                                                          | `conductor/local/up.sh`                                                                                                                                                                                          |
+| Scenario saves                                                       | `conductor/saves/`, [`parallel-bots.md`](parallel-bots.md)                                                                                                                                                       |
 
 ## Plan builders and the quest-step layer
 

@@ -38,7 +38,9 @@ Delete every `conductor/docs/*-spec.md` except `route-runner-spec.md`, `refactor
 them; do not guess, leave them). Fix every reference: `grep -rIn` for each deleted basename (exclude `.git`,
 `node_modules`, `runs`, `worktrees`); a link becomes plain text naming the design doc or is dropped. The sdd-loop skill
 cites `interruptible-tasks-spec.md` as its model: point it at `refactor-r4-spec.md`.
+
 ### Acceptance criteria
+
 - [ ] Only the three named spec files remain; no dangling reference to a deleted file (grep shows none).
 - [ ] `bun run verify:conductor` and `bun test conductor` green. Net lines reported (docs).
 
@@ -54,11 +56,13 @@ or in `conductor/README.md`).
 Convert gertrudes-cat to `questSteps`. gertrudes-cat is the one plan on `defineQuest`, which interleaves
 `journal` phases: the journal-read steps vanish with the layer, so the conversion must express the quest's steps and
 their stage predicates directly (the quest-tab progress through `progressFlags`/`begun`/`started` as other quest-steps
-plans do). plan-equiv cannot compare journal phases; compare the *non-journal* phases (names, params, fails, `when`
+plans do). plan-equiv cannot compare journal phases; compare the _non-journal_ phases (names, params, fails, `when`
 outcome over the corpus) and state in the commit body exactly what differs structurally (the removed journal phases
 and what, if anything, replaced their effect). Keep `journal-memory.ts` and the runtime's `v.journalAge`/journal event
 plumbing untouched unless it is only reachable through the deleted task, in which case report it, do not delete it.
+
 ### Acceptance criteria
+
 - [ ] gertrudes-cat on `questSteps`; its plan test passes; plan-equiv/predicate comparison evidence in the commit body.
 - [ ] The listed files are deleted; `grep -rn "lib/quest'\|tasks/journal\|defineQuest\|quest-layer"` finds no live reference.
 - [ ] Catalog shape fixture regenerated; `bun test conductor` and `bun run verify:conductor` green.
@@ -75,42 +79,58 @@ plumbing untouched unless it is only reachable through the deleted task, in whic
 report it plainly. First grep that no plan, task, lib or tool uses either (`herd` and `combat-ledger`/`combatLedger`
 symbols); regenerate the catalog shape fixture if the catalog entry set changes. wiki/world edits are comment-only
 (no generated page changes; if `wiki/world/build.ts --check` would differ, stop and report).
+
 ### Acceptance criteria
+
 - [ ] Files deleted, no live reference left (grep), docs updated.
 - [ ] `bun test conductor`, `bun run verify:conductor` green; net lines reported, split code/tests/docs.
 
 ## Task 4 - Quest slice (a): elemental-workshop, holy-grail, merlins-crystal, scorpion-catcher
+
 **Files:** those four plans and `conductor/plans/lib/quest-steps.ts` if extended (with tests).
+
 ### Acceptance criteria
+
 - [ ] Quest-slice recipe satisfied for each plan; net lines per plan reported.
 
 ## Task 5 - Quest slice (b): prince-ali-rescue, priest-in-peril, clock-tower, fight-arena
+
 Same as Task 4.
 
 ## Task 6 - Quest slice (c): lost-city, pirates-treasure, tree-gnome-village, demon-slayer, vampire-slayer, monks-friend, sea-slug
+
 Same as Task 4. Seven plans: split into two dispatches if one implementer comes back partial.
 
 ## Task 7 - Quest slice (d): fishing-contest, tribal-totem, knights-sword, hazeel-cult, cooks-assistant, restless-ghost, imp-catcher, sheep-shearer, dorics-quest, rune-mysteries
+
 Same as Task 4. Ten small plans: dispatch as two halves.
 
 ## Task 8 - Quest slice (e): witchs-house, murder-mystery, dwarf-cannon, observatory
+
 Same as Task 4. Starts only after the conductor reports another agent's quest-proof branch has landed on `main`.
 
 ## Task 9 - ARCHITECTURE.md
+
 **Files:** `conductor/docs/ARCHITECTURE.md` (new, at most ~200 lines), `conductor/README.md`.
 One page for a reader new to the repo: how a bot run flows (run-task -> plan -> phases -> tasks -> steps -> actions
 -> SDK), where each concept lives (file paths), the quest-step layer, `plans/lib` builders, the telemetry and lint
 layers, the tools, the route runner (link `route-runner-design.md`, do not describe it). Every path must exist (verify
 by script). Point `conductor/README.md` at it and remove what it now duplicates; keep README's how-to-run material.
+
 ### Acceptance criteria
+
 - [ ] At most ~200 lines; every referenced path exists; README links it and shrank; no deleted-file mentions.
 
 ## Task 10 - Unexport file-local exports (conditional)
+
 If an oxlint rule or a short script can find exports of `conductor/` files imported nowhere else (tests included)
 mechanically, unexport them in files nobody else is editing (not the hands-off list; skip any file changed on `main` in
 the last day by someone else). If the tooling does not exist or the diff touches more than ~40 files, report and skip.
+
 ### Acceptance criteria
+
 - [ ] `bun run verify:conductor`, `bun test conductor` green; or a one-paragraph skip reason.
 
 ## Out of scope
+
 Behaviour changes, engine edits, `mcp/`, wiki generated pages, the route runner, the hands-off list.

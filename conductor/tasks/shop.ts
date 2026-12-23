@@ -22,6 +22,7 @@ import { isAttacked } from '../lib/interrupts';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { matcher, patternParam } from '../lib/spot';
+import type { ShelfLack } from '../lib/restock';
 import { refillTicks, shopLayouts } from '../lib/shop-stock';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -222,6 +223,8 @@ interface ShopMemory {
     short: string[];
     /** Purchases the empty shelf stopped short: the trades after them are made, then the run fails with these. */
     soldOut: SoldOut[];
+    /** Every line found empty or above its price limit, though the purchase may count as made: for `diagnostics.soldOut`. */
+    lacks: { trade: BuyTrade; held: number; each: number }[];
     /** Ticks waited for them so far. */
     waited: number;
     /** The wait is on: a guard may cut it, and the step ends in the middle of a long one. */
@@ -317,6 +320,13 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
     };
 }
 
+/** Notes that the shelf has too little of `t`, or asks too much: one of it comes back in `each` ticks. */
+function noteLack(ctx: Ctx, t: BuyTrade, held: number): void {
+    const line = lineOf(ctx.state(), t.item);
+    const each = line && refillTicks(ctx.state().shop, line, 1);
+    if (each) ctx.memory.lacks.push({ trade: t, held, each });
+}
+
 /** Whether a purchase came up short as the shelf has none left, whatever else is on sale beside it. */
 function shelfEmpty(s: BotWorldState, t: BuyTrade, reason: string): boolean {
     if (reason === 'out-of-stock') return true;
@@ -342,6 +352,7 @@ function* shortBuy(
 ): Op<Ending | null> {
     // no short shelf: the run has to say so
     const unsafe = code === 'status-at-risk' || code === 'status-in-doubt';
+    if (soldOut) noteLack(ctx, t, soldOut.held);
     if (!unsafe && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
@@ -387,6 +398,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                     : null);
             if (over) {
                 settle(ctx, t, start);
+                noteLack(ctx, t, start.held[0]!);
                 const left = countItems(ctx.state(), COINS);
                 return yield* shortBuy(
                     ctx,
@@ -538,7 +550,10 @@ function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null>
     const moved = t.kind === 'sell' ? start.held[0]! - held : held - start.held[0]!;
     if (moved <= 0) {
         const refusal = priceRefusal(state, t);
-        if (refusal) return { kind: 'fail', message: refusal };
+        if (refusal) {
+            if (t.kind === 'buy') noteLack(ctx, t, start.held[0]!);
+            return { kind: 'fail', message: refusal };
+        }
     }
     ctx.memory.inFlight = start;
     const ending =
@@ -705,11 +720,19 @@ export default defineTask({
         inFlight: null,
         short: [],
         soldOut: [],
+        lacks: [],
         waited: 0,
         waiting: false,
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
+    diagnostics(ctx) {
+        const lacks = ctx.memory.lacks.flatMap(({ trade: t, held, each }): ShelfLack[] => {
+            const short = t.count - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+            return short > 0 ? [{ shop: ctx.params.npc.replace(/[\^$]/g, ''), item: t.item, short, each }] : [];
+        });
+        return lacks.length ? { diagnostics: { soldOut: lacks } } : {};
+    },
 
     preflight(ctx) {
         const { sell: sells, buy: buys, at } = ctx.params;

@@ -131,12 +131,19 @@ export async function finish(
     const s = stateOrNull(run);
     const rate = await rateForResult(run.opts.tickRate, status !== 'done' && !!s && inDanger(s));
     run.rateLog.note();
+    // a phase's own failure ends the plan for want of its own purchase alone
+    const lastLacks = run.soldOut.get(run.lastPhase ?? '') ?? [];
+    const outOfWork = ranOut || code === 'plan-idle' || code === 'no-phase';
+    const wants = status === 'done' || outOfWork ? [...run.soldOut.values()].flat() : lastLacks;
+    const soldOut = code === 'died' ? [] : wants;
     const result: PlanResult = {
         ...build(run, status, reason, code),
         ...tickRateFields(rate),
         ...(phase && { failedPhase: phase }),
         ...(ranOut && { ranOut }),
         ...(deadEnd && { deadEnd }),
+        ...(soldOut.length && { soldOut }),
+        ...(soldOut.length && lastLacks.length && { atCounter: true as const }),
     };
     run.emit({ type: 'result', ...result });
     run.say(`${status}: ${reason}`);

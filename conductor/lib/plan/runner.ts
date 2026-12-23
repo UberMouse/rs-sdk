@@ -29,6 +29,7 @@ import { dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish, killedResult } from './result';
+import { lacksIn } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
@@ -187,6 +188,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             }
             if (!packFull) run.roomMade.delete(phase.name);
             run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
+            run.soldOut.set(phase.name, lacksIn(result.diagnostics));
             if (!observes) run.last = lastOf(phase, result);
             countNames(run, phase, result, v);
 

@@ -319,6 +319,10 @@ function lacksNoneOf(item: Name, leg: Leg, blocked: Leg, from: LegSources, v: Pl
 /** Whether the leg is there for a quest. */
 export const isQuest = (leg: Leg): boolean => named([leg.until]).quests.size > 0;
 
+/** Whether a quest the leg is there for has begun and is not done. */
+export const midQuest = (leg: Leg, v: PlanView): boolean =>
+    [...named([leg.until]).quests].some(q => v.quest(q) === 'started');
+
 /** The XP of the skills a leg's `until` names, and how its quests stand in the quest tab: two moments are compared by it. */
 export function gains(leg: Leg, v: PlanView): string {
     const own = named([leg.until]);

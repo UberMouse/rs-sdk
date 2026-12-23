@@ -12,6 +12,7 @@ import plan, {
     setsLeft,
     TRIP_SETS,
     setCoins,
+    SHELF_WAITS,
     tripSets,
     XP_PER_SET,
 } from '../../plans/mortton-temple';
@@ -306,6 +307,24 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
         expect(full).toEqual(['Limestone brick', 'Swamp paste']);
     });
+    test('the waits at the shelf are few: the plan then ends, for the route to wait logged out', () => {
+        const s = {
+            ...SHOP,
+            pack: { 'Flamtaer hammer': 1, Coins: 20_000 },
+            last: { phase: 'supplies', status: 'done' },
+        };
+        const waited = (restock: number, stocked: number) => ({
+            ...s,
+            runs: { restock },
+            counts: { ...SPENT, stocked },
+        });
+        expect(next(waited(SHELF_WAITS - 1, 0))).toBe('restock');
+        expect(next(waited(SHELF_WAITS, 0))).toBe('shelf-end');
+        expect(next({ ...waited(SHELF_WAITS, 0), last: { phase: 'restock', status: 'done' } })).toBe('supplies');
+        expect(next({ ...waited(SHELF_WAITS, 0), last: { phase: 'shelf-end', status: 'done' } })).toBe('shelf-end');
+        expect(deadEnd(waited(SHELF_WAITS, 0))).toBe('shelves-empty');
+        expect(next(waited(SHELF_WAITS, 1))).toBe('restock');
+    });
     test('a hammer sold out is waited for', () => {
         const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };
         expect(next(s)).toBe('general-store');
@@ -480,11 +499,16 @@ describe('mortton-temple: the training', () => {
             supplies(
                 view({ ...after, pack: { ...holy, Coins: 10_000 }, bank: { Coins: coins - 10_000 }, shelf: 0 }),
             ).buy.map(b => b.maxUnitPrice);
-        expect(limits(109_000)).toEqual([undefined, undefined, undefined]);
-        expect(limits(108_000)).toEqual([10, 60, 100]);
-        const poor = { ...after, pack: holy, bank: { Coins: 90_000 }, shelf: 0 };
+        expect(limits(101_040)).toEqual([undefined, undefined, undefined]);
+        expect(limits(101_039)).toEqual([10, 60, 100]);
+        const poor = { ...after, pack: holy, bank: { Coins: 80_000 }, shelf: 0 };
         expect(setCoins(view(poor))).toBe(300);
         expect(coinsWanted(view({ ...poor, pack: {}, xp: MAX_XP - 64 * XP_PER_SET }))).toBeLessThan(33_000);
+        // spare for three sets: no more are bought dear, and a shelf that has emptied since it was seen is not paid for
+        const three = { ...after, pack: { ...holy, Coins: 10_000 }, bank: { Coins: 93_200 } };
+        expect(tripSets(view({ ...three, shelf: 0 }))).toBe(3);
+        expect(tripSets(view(three))).toBe(TRIP_SETS);
+        expect(supplies(view(three)).buy.map(b => b.maxUnitPrice)).toEqual([10, 60, 100]);
         // the bank not seen yet: nothing is known to be spare
         expect(setCoins(view({ ...after, pack: holy, shelf: 0 }))).toBe(300);
     });
