@@ -826,6 +826,12 @@ describe('the Magic legs', async () => {
         expect(leg('magic-kit').enough!(mageView(mage(1, AL_KHARID)))).toBe(true);
         expect(next(mageView(mage(1, AL_KHARID)))).toBe('magic-kit');
         expect(next(mageView(mage(1, CATHERBY)))).toBe('magic-to-66-blast');
+        // the shore east of the bank, and Entrana
+        for (const at of [
+            { x: 2859, z: 3426 },
+            { x: 2846, z: 3370 },
+        ])
+            expect(leg('magic-kit').until(mageView(mage(1, at)))).toBe(true);
         expect(leg('magic-to-66-blast').deadEnds).toEqual(['no-cast']);
         // the Guild's door is shut below 66
         expect(leg('guild-runes-teleport').until(mageView(mage(1, CATHERBY)))).toBe(true);

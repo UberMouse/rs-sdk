@@ -71,7 +71,11 @@ test('the fixture has every leg of the route that the recorded run played', () =
 });
 /** Legs that were met when the recorded run came to them, so that no plan of theirs ran. */
 const UNSEEN = [
+    // newer than the recorded run
+    'magic-kit',
+    'magic-kit-late',
     'magic-to-66',
+    'magic-to-66-giants',
     'guild-runes-teleport-late',
     'zaff-fire',
     'knight-coins',
@@ -100,6 +104,7 @@ const RESTARTS: Record<string, string> = {
     'skip-tutorial -> over': 'its one talk ends in Lumbridge',
     'first-coins -> over': 'the coins are in the pack',
     'fight-arena/leg-coins again': 'the 5 coins it was asked for bought the Khali brew: 4 more are earned for nothing',
+    'harpoon-99 -> magic-kit': 'the recorded run bought no kit, and is still east of the mountain',
     'entrana-buckets -> over': 'the Buckets are held, only stash is left: the next bank stop does it',
     'magic-to-66-blast -> mithril-scimitar': 'the scimitar is in the pack: one phase wields it',
     'guild-runes-teleport -> mithril-scimitar': 'the same',
@@ -158,8 +163,8 @@ const PLACES: Record<string, string> = {
     'first-coins: Coins bank -> first-coins': 'the same, and none is banked before it',
     'fly-85: Fly fishing rod bank has it earn coins': 'nothing banks the rod before Fishing 85; it would earn 6,150',
     'fly-85: Logs bank -> mithril-scimitar': 'the banked Logs are the last thing it is there for',
-    'mithril-scimitar: Mithril scimitar worn -> harpoon-99': 'worn or banked ends it',
-    'mithril-scimitar: Mithril scimitar bank -> harpoon-99': 'the same',
+    'mithril-scimitar: Mithril scimitar worn -> magic-kit': 'worn or banked ends it',
+    'mithril-scimitar: Mithril scimitar bank -> magic-kit': 'the same',
     'shantay-shopping: Bronze bar bank -> priest-in-peril':
         'the bar is the last thing it makes, and is used from the bank',
     'priest-in-peril: Mithril scimitar pack -> mithril-scimitar': 'one phase wields it',
@@ -249,6 +254,7 @@ test('a thing that is gone is got again by the leg, a prep or an earlier leg', (
 const AFTER_DEATH: Record<string, string> = {
     'first-coins': 'the coins',
     'mithril-scimitar': 'it is among the three things kept, and in the pack: one phase wields it',
+    'magic-kit': 'the recorded run bought none, and Lumbridge is near the shops; a staff bought is kept',
     'entrana-buckets': 'the Buckets of the quests after it',
     'shantay-shopping': 'the pass and the Hammer; over once Priest in Peril is begun',
     crafting80: 'the Bow strings',

@@ -10,8 +10,8 @@ import { TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-
 import { kitCoins } from '@conductor/plans/magic-kit';
 import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 
-/** West of this White Wolf Mountain is crossed: nothing walks back over it to Varrock. */
-const MOUNTAIN_WEST = 2820;
+/** West of Taverley, White Wolf Mountain is begun: nothing walks back to Varrock, from Catherby's shore or Entrana either. */
+const MOUNTAIN_EAST = 2900;
 
 export default defineRoute({
     name: 'ironman-2-fishing',
@@ -23,7 +23,7 @@ export default defineRoute({
             name: 'magic-kit',
             plan: 'magic-kit',
             coins: kitCoins,
-            until: v => v.level('Magic') >= 66 || kitReady(v) || v.x < MOUNTAIN_WEST || v.level('Agility') > 1,
+            until: v => v.level('Magic') >= 66 || kitReady(v) || v.x < MOUNTAIN_EAST || v.level('Agility') > 1,
             enough: () => true,
             maxTicks: 1_500, // about 200 with the walk there (computed)
         },
