@@ -6,7 +6,7 @@ import type { BotSDK } from '../../../sdk/index';
 import type { ActionResult, BotWorldState, ConnectionState, NearbyLoc } from '../../../sdk/types';
 import { LiveDriver } from '../../core/drivers/live';
 import { parseRecording, Recorder, type Recording, type RecordingOut } from '../../core/drivers/recording';
-import { scan, send, ticks, wait } from '../../core/op';
+import { scan, send, sendAll, ticks, wait } from '../../core/op';
 import { executeTask, type ExecuteOptions } from '../../lib/engine';
 import type { StopCondition } from '../../lib/stop';
 import { defineTask, type Sinks, type TaskResult } from '../../lib/task';
@@ -129,6 +129,8 @@ export interface ChopperVariant {
     hesitateAt?: number;
     /** Ends the run once it holds this many logs. */
     enoughAt?: number;
+    /** Drops its logs in the middle of the tick, as a 3-tick beat is sent. */
+    dropMidTick?: boolean;
     /** Scans before every chop. */
     scans?: boolean;
 }
@@ -154,7 +156,9 @@ export function chopper(v: ChopperVariant = {}) {
                     const s = ctx.state();
                     const held = logsOf(s);
                     const slot = s.inventory.find(i => /^logs$/i.test(i.name))!.slot;
-                    yield* send({ type: 'dropItem', slot, reason: 'drop Logs' });
+                    const drop = { type: 'dropItem', slot, reason: 'drop Logs' } as const;
+                    if (v.dropMidTick) yield* sendAll([drop], { midTick: true });
+                    else yield* send(drop);
                     yield* wait('dropped', st => logsOf(st) < held, 5);
                 },
             },
