@@ -19,10 +19,10 @@ import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
     ANTIDOTE_ITEMS,
-    antidoteBanked,
     antidoteWithdrawals,
     cureBrewable,
-    cureHeld,
+    cureSlots,
+    cureTripDue,
     heldAntidote,
     POTION_ITEMS,
     potionsKept,
@@ -686,7 +686,16 @@ const tripHp = (s: SlayerSpot, v: PlanView): number | undefined => {
 const roomFood = (s: SlayerSpot, v: PlanView): number => {
     const hp = tripHp(s, v);
     const floor = minFood(s, v);
-    return hp === undefined ? floor : flickedFish(v, hp, floor, INVENTORY_SLOTS);
+    if (hp === undefined) return floor;
+    let short = hp;
+    let kept = floor;
+    // Strongest first, as the restock takes it.
+    for (const f of FOODS)
+        for (let n = v.inv(f); n > 0 && short > 0; n--) {
+            short -= foodHeal(f);
+            kept++;
+        }
+    return short > 0 ? INVENTORY_SLOTS : Math.min(INVENTORY_SLOTS, kept);
 };
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
@@ -1092,7 +1101,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const missing =
             missingRunes(v).length +
             (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0) +
-            (antidoteWanted(v) && (antidoteBanked(v) || cureBrewable(v) > 0) ? 1 : 0);
+            (antidoteWanted(v) && cureTripDue(v) ? Math.max(cureSlots(v), cureBrewable(v)) : 0);
         if ((missing === 0 && !runesLow(v)) || v.free < missing) return false;
         const s = spotOf(v);
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -1121,7 +1130,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id, v);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
-        const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
+        const antidoteSlot = antidoteWanted(v) ? cureSlots(v) : 0;
         const extraSlots = extrasWanted(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
         const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + extraSlots;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
@@ -1186,7 +1195,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     fillTo: { items: [item], count },
                 })),
                 ...potionWithdrawals(potions),
-                ...(antidoteWanted(v) && !cureHeld(v) ? antidoteWithdrawals(v) : []),
+                ...(antidoteWanted(v) ? antidoteWithdrawals(v) : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...extrasWanted(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {

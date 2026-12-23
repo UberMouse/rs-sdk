@@ -1016,7 +1016,17 @@ test('a fight eats for loot only the food its kills left cannot take, and drops 
     // Crawlers cost 160 HP and 5 a kill: with 60 left no Lobster of a full pack is spare. Basilisks behind the prayer cost 1.
     const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number };
     const kept = (task: string, kills: number) =>
-        params(view({ task, kills, combat: 126, slayer: 94, fish: 24, prayer: { points: 80, level: 89 } })).roomFood;
+        params(
+            view({
+                task,
+                kills,
+                combat: 126,
+                slayer: 94,
+                fish: 24,
+                prayer: { points: 80, level: 89 },
+                counts: { quickTicks: 1 },
+            }),
+        ).roomFood;
     expect(kept('Cave Crawlers', 60)).toBe(28);
     expect(kept('Cave Crawlers', 2)).toBeLessThan(28);
     expect(kept('Basilisks', 60)).toBeLessThan(kept('Cave Crawlers', 2));
@@ -3117,8 +3127,13 @@ const stung = (v: PlanView): PlanView =>
         state: { ...v.state, gameMessages: [{ type: 0, text: 'You have been poisoned!', tick: 1 }] },
     }) as unknown as PlanView;
 
-/** A brew kit's withdrawals for two potions. */
-const two = (...items: string[]) => items.map(item => ({ item, count: 2, upTo: true }));
+/** A brew kit's withdrawals for `count` potions. */
+const kitOf =
+    (count: number) =>
+    (...items: string[]) =>
+        items.map(item => ({ item, count, upTo: true }));
+const one = kitOf(1);
+const two = kitOf(2);
 
 describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
     const CRAWLERS = { task: 'Cave Crawlers', combat: 126, fish: 10, at: [2788, 9996] as [number, number] };
@@ -3162,8 +3177,9 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(chosen(chaeldar, view({ ...away, at: CRAWLERS.at }))).toBe('fight');
     });
 
-    test('a cure too short for a task gets the best banked one beside it; one that lasts is no reason for a trip', () => {
-        const away = { ...CRAWLERS, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+    test('cures a vial short of the task are fetched, the best first; a smaller gap is no reason for a trip', () => {
+        // 84 kills are some 1,100 ticks: three vials of Antipoison(3) less a dose, or a Superantipoison(2).
+        const away = { ...CRAWLERS, kills: 84, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
         const bankItems = { 'Superantipoison(3)': 1, 'Antipoison(4)': 2 };
         const short = view({ ...away, bankItems, pack: ['Antipoison(2)'] });
         expect(['topup', 'restock']).toContain(chosen(chaeldar, short)!);
@@ -3173,15 +3189,23 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             }[]
         ).filter(w => ANTIDOTE_ITEMS.includes(w.item));
         expect(cures[1]).toMatchObject({ item: 'Superantipoison(3)', count: 1, fillTo: { count: 2 } });
-        for (const pack of [['Antipoison(3)'], ['Superantipoison(1)']])
+        for (const pack of [['Antipoison(3)', 'Antipoison(1)'], ['Superantipoison(1)']])
             expect(chosen(chaeldar, view({ ...away, bankItems, pack }))).toBe('via');
-        // Nothing better banked than the one dose held.
-        const scraps = { bankItems: { 'Antipoison(1)': 3 }, pack: ['Antipoison(1)'] };
-        expect(chosen(chaeldar, view({ ...away, ...scraps }))).toBe('via');
+        // Fewer kills left want fewer: one dose does for the last 20.
+        const few = { ...away, kills: 20, bankItems, pack: ['Antipoison(1)'] };
+        expect(chosen(chaeldar, view(few))).toBe('via');
+        // A restock takes as many vials as the task is short of.
+        const plain = { bankItems: { 'Antipoison(3)': 5 }, pack: ['Antipoison(3)'] };
+        expect(paramsOf(chaeldar, view({ ...away, fish: 2, ...plain })).withdraw).toContainEqual({
+            item: 'Antipoison(3)',
+            count: 2,
+            upTo: true,
+            fillTo: { items: ANTIDOTE_ITEMS, count: 3 },
+        });
     });
 
     test('with none left the banked horn dust is brewed on the way: Superantipoison with Irit, else Antipoison', () => {
-        const away = { ...CRAWLERS, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+        const away = { ...CRAWLERS, kills: 60, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
         const dust = { 'Unicorn horn dust': 2, 'Vial of water': 5, Marrentill: 86 };
         const inputs = (o: Opts) => {
             const v = view({ ...away, ...o });
@@ -3189,8 +3213,9 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             return paramsOf(chaeldar, v).withdraw;
         };
         expect(inputs({ bankItems: dust })).toEqual(two('Marrentill', 'Vial of water', 'Unicorn horn dust'));
+        // One Superantipoison lasts the task.
         expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 } })).toEqual(
-            two('Irit leaf', 'Vial of water', 'Unicorn horn dust'),
+            one('Irit leaf', 'Vial of water', 'Unicorn horn dust'),
         );
         expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 }, levels: { Herblore: 47 } })).toEqual(
             two('Marrentill', 'Vial of water', 'Unicorn horn dust'),
@@ -3205,14 +3230,14 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         // Not with a cure in the pack or the bank, for a task that does not poison, or after a failed brew.
         for (const o of [
             { bankItems: dust, pack: ['Antipoison(3)'] },
-            { bankItems: { ...dust, 'Antipoison(3)': 1 } },
+            { bankItems: { ...dust, 'Antipoison(3)': 3 } },
             { bankItems: dust, ...GOBLINS, fish: 2 },
             { bankItems: dust, counts: { brewFailed: 1 } },
         ])
             expect(chosen(chaeldar, view({ ...away, ...o }))).not.toBe('potion-kit');
     });
 
-    test('a restock banks the brewed vials beyond the first, whose slots go to the fish', () => {
+    test('a restock banks the vials the task does not need, whose slots go to the fish', () => {
         const low = { ...CRAWLERS, fish: 2, at: [2722, 3493] as [number, number], bankFish: 90 };
         const params = (n: number) =>
             paramsOf(chaeldar, view({ ...low, pack: Array.from({ length: n }, () => 'Superantipoison(3)') }));
@@ -3873,6 +3898,9 @@ describe('with one of the two boosts missing, the other is used', () => {
         const full = { ...away, bankItems: store, pack: ['Super attack(3)'] };
         expect(strengthDue(view(full))).toBe(true);
         expect(strengthDue(view({ ...full, counts: { brewFailed: 1 } }))).toBe(false);
+        // Nor once the task is begun: a brew comes along with a restock then, it is not one's reason.
+        const begun = view(full);
+        expect(strengthDue({ ...begun, slayer: { ...begun.slayer!, left: begun.slayer!.left - 1 } })).toBe(false);
         const spent = { ...store, 'Limpwurt root': 0 };
         const last = { phase: 'potion-brew', status: 'done' as const };
         expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
