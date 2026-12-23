@@ -40,7 +40,10 @@ describe('shantay-shopping', () => {
     test('forges once the shopping is held, and ends at Smithing 15 with it owned', () => {
         const bank = { 'Shantay pass': 20, Knife: 1 };
         expect(next(shantay, view({ bank, pack: { Hammer: 1, 'Bronze bar': 6 } }))).toBe('forge');
-        expect(shantay.until!(view({ bank, pack: { Hammer: 1 } }))).toBe(false);
+        // a shelf without bars: ks-prep mines them
+        expect(shantay.until!(view({ bank, pack: { Hammer: 1 } }))).toBe(true);
+        expect(shantay.until!(view({ bank, pack: { Hammer: 1, 'Bronze bar': 2 } }))).toBe(false);
+        expect(shantay.until!(view({ bank, pack: {} }))).toBe(false);
         expect(shantay.until!(view({ bank: { ...bank, Hammer: 1 }, smithing: 15 }))).toBe(true);
     });
     test('a restart among the bars does not buy the forged ones again', () => {

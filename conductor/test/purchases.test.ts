@@ -55,7 +55,6 @@ const GOES_ON: Record<string, string> = {
 };
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
-    'shantay-shopping/buy': 'a Hammer is back in 500 ticks and six Bronze bars in 3,000',
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
     'guild-runes-teleport/buy': 'no Law runes to teleport with',
     'guild-runes-ironman/buy': 'under 130 Law runes or 100 Fire runes',

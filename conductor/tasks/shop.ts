@@ -18,6 +18,7 @@ import {
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op, wait } from '../core/op';
 import { stacks } from '../lib/packs';
+import { isAttacked } from '../lib/interrupts';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { matcher, patternParam } from '../lib/spot';
@@ -69,6 +70,8 @@ const CUT_OFFS = failStreak({
 });
 /** Ticks a run waits at the counter for what is sold out, unless the plan says otherwise: every cheap tool is back in 100 to 200. */
 const PATIENCE_TICKS = 200;
+/** An attacker who shut the shop during the wait gets this long to be beaten or to lose interest; then the run fails as sold out. */
+const SHUT_WAIT_TICKS = 60;
 /** The most a plan may ask for: the scarcest items a route cannot do without are back in 1,000. */
 const MAX_PATIENCE_TICKS = 1050;
 /** The watchdog outlasts every fail streak, so the task's own reason surfaces and not `stuck`. */
@@ -621,6 +624,7 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
             if (!r.ok && ctx.state().shop.isOpen && lineOf(ctx.state(), o.trade.item)?.count) return false;
         }
         memory.soldOut = memory.soldOut.filter(o => stillShort(ctx, o) > 0);
+        if (memory.soldOut.length && !ctx.state().shop.isOpen) return yield* shutMidWait(ctx);
         const wanted = memory.soldOut.filter(inTime).map(o => o.trade.item);
         if (!wanted.length || memory.waited >= ctx.params.patience) return false;
         if (ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) return true;
@@ -633,8 +637,21 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
                 break;
             }
         }
+        if (!ctx.state().shop.isOpen) return yield* shutMidWait(ctx);
     }
     return false;
+}
+
+/**
+ * The shop was shut under the bot, as every hit of an NPC does. Auto-retaliate has the attacker first. True when the rest of
+ * the patience can be waited on: the step's next run opens the shop again.
+ */
+function* shutMidWait(ctx: Ctx): Op<boolean> {
+    const { tick } = ctx.state();
+    const quiet = yield* wait('the attacker to be gone', s => !isAttacked(s), SHUT_WAIT_TICKS);
+    // never for nothing, so that a shop that will not stay open uses the patience up
+    ctx.memory.waited += Math.max(1, ctx.state().tick - tick);
+    return quiet.kind === 'met' && ctx.memory.waited < ctx.params.patience;
 }
 
 /**

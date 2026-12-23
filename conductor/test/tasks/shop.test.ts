@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import type { BotAction } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { CLOSE_SHOP_WAIT_TICKS, forgetSurplusWaits, OPEN_SHOP_WAIT_TICKS } from '../../actions/shop';
 import { walkBudgetTicks } from '../../actions/walk';
@@ -1331,6 +1331,8 @@ describe('shop: a shelf players overfilled', () => {
     });
 });
 
+const openings = (r: { sends: string[] }) => r.sends.filter(x => x === 'Trade Bob').length;
+
 describe('shop: a sold-out line comes back', () => {
     /** Bob's, by its real layout: its rates are read from it. */
     const AXES = shopLayouts().find(l => l.name === 'axeshop')!;
@@ -1405,20 +1407,42 @@ describe('shop: a sold-out line comes back', () => {
         expect(late.sends.filter(x => x === 'Trade Bob')).toHaveLength(0);
     });
 
-    test('a hit ends the wait: the server shuts the shop with it, and no wait opens it again under attack', async () => {
-        const open = restocking(() => 0);
-        const r = await simulate(shop, {
-            params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }] },
-            timeline: bob.series(400),
+    /** The shop opened before the hit is shut by it; one opened later stays. */
+    const hit = (shelf: (tick: number) => number, timeline: BotWorldState[], patience = 200) => {
+        const open = restocking(shelf);
+        return simulate(shop, {
+            params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }], patience },
+            timeline,
             react: (action, state) => {
                 const effect = open?.(action, state);
                 if (action.type !== 'interactNpc' || state.tick >= 40) return effect;
                 return s => (s.tick < 40 && typeof effect === 'function' ? effect(s) : s);
             },
         });
-        expect(r.result.status).toBe('failed');
-        expect(r.driver.state().tick).toBeLessThan(50);
-        expect(r.sends.filter(x => x === 'Trade Bob')).toHaveLength(1);
+    };
+    const struck = (until: number) =>
+        bob.series(400, (w, i) => (i < 40 || i > until ? w : w.player({ inCombat: true, lastDamageTick: i })));
+
+    describe('shut under the bot by a hit at tick 40', () => {
+        test('it opens it again once nobody attacks, and waits on', async () => {
+            const r = await hit(t => (t >= 120 ? 1 : 0), struck(50));
+            expect(r.result.status).toBe('done');
+            expect(openings(r)).toBe(2);
+            expect(r.driver.state().tick).toBeLessThan(130);
+        });
+
+        test('under an attack that goes on it does not: the run fails as sold out', async () => {
+            const r = await hit(t => (t >= 120 ? 1 : 0), struck(400));
+            expect(r.result.status).toBe('failed');
+            expect(openings(r)).toBe(1);
+            expect(r.driver.state().tick).toBeLessThan(120);
+        });
+
+        test('the patience counts over the two openings', async () => {
+            const r = await hit(() => 0, struck(45), 100);
+            expect(r.result.status).toBe('failed');
+            expect(r.driver.state().tick).toBeLessThan(125);
+        });
     });
 
     test('a wait longer than a step goes on in the next one', async () => {

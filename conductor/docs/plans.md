@@ -796,7 +796,8 @@ Others buy from the same shelves, so a line can be short, dear or empty at any v
   the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
 - **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
   visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
-- **A hit ends the wait**: the server shuts the shop with every hit of an NPC, and the run fails as sold out, for the plan's `onFail`.
+- **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;
+  after 60 ticks of attack the run fails as sold out, for the plan's `onFail`.
 - **`v.robbed(owner)`** is true while an East Ardougne market owner remembers a theft from his stall (the Baker 1,500 ticks, anew at every login), also over
   restarts (`conductor/runs/<bot>/thefts.json`, from the thefts' messages): asked then, he sets the guards on the bot. The `shop` task and `openShop` refuse him by it, whatever the plan. `breadToHold` (`plans/lib/stall-bread.ts`)
   is bread from the Baker or, once he is out or was robbed, from the stall beside him.
