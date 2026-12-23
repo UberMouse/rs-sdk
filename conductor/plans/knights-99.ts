@@ -1,12 +1,11 @@
-// Knights of Ardougne from Thieving 55 to 99 for an account with a few hundred coins and no food (conductor/docs/route-342k.md, Part I):
-// it eats what the Baker beside them sells (10 Bread, 3 Cakes, 8 Chocolate slices, about 120 Hitpoints a visit), so it
-// walks to no bank after the first. The knights' 50 coins each pay for it many times over. Where other customers have
-// emptied the Baker's shelves (the public server, 2026-12-23) it steals the same from the stall east of them.
+// Knights of Ardougne from Thieving 55 to 99 for an account with no food (conductor/docs/route-342k.md, Part I): it eats what
+// it steals from the baker's stall beside them, so it walks to no bank after the first.
+// It never opens the Baker's shop: for 1,500 ticks after a theft, over a logout too, he calls the guards on the thief who
+// does (baker.rs2; one visit cost 13 Hitpoints of 19), and on the public server his shelves are empty anyway.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt } from '@conductor/plans/lib/phases';
 import interact from '@conductor/tasks/interact';
-import shop from '@conductor/tasks/shop';
 import thieving from '@conductor/tasks/thieving';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
@@ -26,14 +25,8 @@ export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 const FILL = 12;
 /** Enough for a few of a guard's hits. */
 const SAFE_HP = 10;
-/** Fewer after a visit to the Baker is not worth going back to the knights with. */
-const ENOUGH = 8;
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
-const justAsked = (v: PlanView) => v.last?.phase === 'buy-food' || v.last?.phase === 'to-stall';
-/** Getting its food at the stall: a knight followed to that tile is no reason to pass the Baker by. */
-const stealing = (v: PlanView) => atStall(v) && v.last?.phase !== 'knights';
-const filling = (v: PlanView) =>
-    v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL) || (justAsked(v) && food(v) < ENOUGH));
+const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL));
 /**
  * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
  * straight to the stall, by steps that go on.
@@ -44,8 +37,7 @@ export const stallFull = (v: PlanView) =>
 
 export default definePlan({
     name: 'knights-99',
-    description:
-        "Knights of Ardougne from Thieving 55 to 99 on the Baker's bread and cakes, from a few hundred coins and no food.",
+    description: "Knights of Ardougne from Thieving 55 to 99 on food stolen from the baker's stall, from nothing.",
     until: v => v.level('Thieving') >= 99,
     requires: { 'Thieving 55+': v => v.level('Thieving') >= 55 },
     phases: [
@@ -54,26 +46,7 @@ export default definePlan({
             'stash',
             place('bank:ardougne-south-bank').area(4),
             { keep: ['Coins', ...STALL_FOOD] },
-            v => v.runs('stash') === 0,
-        ),
-        phase(
-            shop,
-            {
-                npc: 'Baker',
-                at: { x: 2656, z: 3314 },
-                // each for itself: a sold-out line must not hide the next one
-                buy: [
-                    { item: STALL_FOOD[0], count: 10, minCount: 0 },
-                    { item: STALL_FOOD[1], count: 3, minCount: 0 },
-                    { item: STALL_FOOD[4], count: 8, minCount: 0 },
-                ],
-            },
-            {
-                name: 'buy-food',
-                // Below 60% of its Hitpoints with nothing to eat the thieving stands still, so buy while there is some left
-                when: v => food(v) < 2 && v.coins >= 60 && !stealing(v) && !justAsked(v) && !starving(v),
-                onFail: 'continue',
-            },
+            v => v.runs('stash') === 0 && !starving(v),
         ),
         phase(
             travel,
