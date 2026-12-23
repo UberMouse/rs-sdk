@@ -398,6 +398,7 @@ const GAINED: Record<string, string> = {
     // not played there: the plan of a leg that was, or its one task
     'magic-to-66': 'Magic',
     'magic-to-66-giants': 'Magic',
+    'magic-to-66-rest': 'Magic',
     'entrana-glass': 'Crafting',
     'ranged-dragons': 'Ranged',
     'magic-smithing-rest': 'Magic Smithing',
@@ -614,7 +615,7 @@ describe('the Iron Man route ledger', () => {
             .filter(l => l.skip === undefined && !l.onlySaves && waitsFor(l, blast, sources) === 'Magic levels')
             .map(l => l.name);
         const order = route.legs.map(l => l.name);
-        expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66-giants') + 1);
+        expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66-rest') + 1);
         expect(needsIt[0]).toBe('yew-kit');
         expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
     });

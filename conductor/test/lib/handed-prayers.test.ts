@@ -199,7 +199,7 @@ describe('auto-retaliate where a Magic fight goes on in the next phase', () => {
     const CASTS = {
         target: 'Hill giant',
         skill: 'Magic' as const,
-        spell: 'Wind Strike',
+        spell: 'Wind Strike' as const,
         food: ['Swordfish'],
         area: { x, z, radius: 10 },
     };

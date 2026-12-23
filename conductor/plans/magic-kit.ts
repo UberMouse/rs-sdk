@@ -11,6 +11,9 @@ const AIR = 185;
 const FIRE = 220;
 /** Bolts on bought air: the count that just reaches 66, and some for an unlucky run of splashes. */
 const AIR_SPARE = 30;
+/** Strikes to 17, where the bolts begin: 14 at worst with a staff (computed), and the splashes. Only bought when what is held will not do. */
+const MIND = 20;
+const MIND_COINS = 100;
 const AIR_STEP = 10;
 const AIR_MOST = 700;
 const STAFF_PRICE = 1_500;
@@ -19,15 +22,24 @@ export const KIT_COINS = 5_865;
 
 const AUBURY = { x: 3253, z: 3402 };
 const ZAFF = { x: 3203, z: 3433 };
-const KIT = ['Air rune', 'Fire rune', ...STAVES];
+const KIT = ['Mind rune', 'Air rune', 'Fire rune', ...STAVES];
 
+/** The Mind runes to buy: none while those held (the tutorial's 15) reach 17 with all else at hand; a death loses them. */
+function mindShort(v: PlanView): number {
+    const held = kitHeld(v);
+    return kitReady(v, { ...held, staves: [...STAVES], air: AIR_MOST, fire: FIRE }) ? 0 : MIND - held.mind;
+}
+/** What is owned once the Mind runes are bought. */
+const withMinds = (v: PlanView) => ({ ...kitHeld(v), mind: kitHeld(v).mind + mindShort(v) });
 /** The leg's coins from here: none once the kit will do, less by each staff owned. */
 export const kitCoins = (v: PlanView) =>
-    v.level('Magic') >= 66 || kitReady(v) ? 0 : KIT_COINS - STAFF_PRICE * kitHeld(v).staves.length;
+    v.level('Magic') >= 66 || kitReady(v)
+        ? 0
+        : KIT_COINS + (mindShort(v) > 0 ? MIND_COINS : 0) - STAFF_PRICE * kitHeld(v).staves.length;
 
 /** The Air runes that pay for every bolt with no Staff of air. */
 function airWithoutStaff(v: PlanView): number {
-    const held = kitHeld(v);
+    const held = withMinds(v);
     let air = AIR;
     while (air < AIR_MOST && !kitReady(v, { ...held, air })) air += AIR_STEP;
     return air + AIR_SPARE;
@@ -39,7 +51,8 @@ export function runesShort(v: PlanView): { item: string; count: number }[] {
     const fire = { item: 'Fire rune', count: (airStaff || !fireStaff ? FIRE : 0) - held.fire };
     const airWanted = airStaff ? (fireStaff ? AIR : 0) : airWithoutStaff(v);
     const air = { item: 'Air rune', count: airWanted - held.air };
-    return (airStaff ? [fire, air] : [air, fire]).filter(r => r.count > 0);
+    const mind = { item: 'Mind rune', count: mindShort(v) };
+    return [mind, ...(airStaff ? [fire, air] : [air, fire])].filter(r => r.count > 0);
 }
 const stavesShort = (v: PlanView) => STAVES.filter(s => !kitHeld(v).staves.includes(s));
 
@@ -56,7 +69,7 @@ export default definePlan({
     progress: v => [v.coins, ...KIT.map(i => v.inv(i))].join('|'),
     phases: [
         // only the kit's coins: the others are the later legs'
-        bankAt('coins', undefined, { keep: KIT, take: [upTo('Coins', KIT_COINS)] }, v => !drawn(v)),
+        bankAt('coins', undefined, { keep: KIT, take: [upTo('Coins', KIT_COINS + MIND_COINS)] }, v => !drawn(v)),
         phase(
             shop,
             (v: PlanView) => ({

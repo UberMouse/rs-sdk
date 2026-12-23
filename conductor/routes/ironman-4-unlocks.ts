@@ -125,6 +125,16 @@ export default defineRoute({
             until: v => (v.level('Magic') >= 66 || kitReady(v)) && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 14_000,
         },
+        // The giants' leg may end with the kit bought and Magic short of 66, and a leg passed over is not looked at again.
+        {
+            name: 'magic-to-66-rest',
+            insteadOf: 'magic-to-66',
+            plan: 'magic-paladins',
+            deadEnds: ['no-cast'],
+            restartsOnDeath: 1,
+            until: v => v.level('Magic') >= 66 && !inRoom(v),
+            maxTicks: 6_000,
+        },
         // Part 2's visit, for an account that had not Magic 66 then: a leg passed over is not looked at again in the same run.
         {
             name: 'guild-runes-teleport-late',

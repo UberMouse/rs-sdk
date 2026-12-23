@@ -200,6 +200,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'magic-kit-late',
                         'magic-to-66',
                         'magic-to-66-giants',
+                        'magic-to-66-rest',
                         // the staves' backstop
                         'zaff-fire',
                         'zaff-air',
@@ -904,10 +905,11 @@ describe('the Magic legs', async () => {
 
     test('put off, the kit is asked for again before the coins are made, then the Paladins, then the giants', () => {
         const at = names.indexOf('opening-coins');
-        expect(names.slice(at - 4, at)).toEqual([
+        expect(names.slice(at - 5, at)).toEqual([
             'magic-kit-late',
             'magic-to-66',
             'magic-to-66-giants',
+            'magic-to-66-rest',
             // whichever of them got to 66
             'guild-runes-teleport-late',
         ]);
@@ -918,6 +920,14 @@ describe('the Magic legs', async () => {
         const away = mage(1, { x: 2660, z: 3300 }).skill('Agility', 99, xpForLevel(99));
         expect(open(mageView(away))).toEqual(['magic-kit-late', 'magic-to-66', 'magic-to-66-giants']);
         expect(open(mageView(away.skill('Magic', 66, xpForLevel(66))))).toEqual([]);
+    });
+
+    test('Magic short of 66 with the kit bought at the giants: the Paladins again, in the same run', () => {
+        const kit = mageView(mage(30, { x: 3254, z: 3420 }).skill('Agility', 99, xpForLevel(99)), { [AIR]: 1 });
+        const legs = ['magic-to-66-giants', 'magic-to-66-rest', 'guild-runes-teleport-late'].map(leg);
+        expect(next(kit, legs)).toBe('magic-to-66-rest');
+        expect(leg('magic-to-66-rest').plan).toBe('magic-paladins');
+        expect(leg('magic-to-66-rest').deadEnds).toEqual(['no-cast']);
     });
 
     test('the giants only while the kit will not do, and their coins only then', () => {

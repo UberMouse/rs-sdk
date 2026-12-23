@@ -76,6 +76,7 @@ const UNSEEN = [
     'magic-kit-late',
     'magic-to-66',
     'magic-to-66-giants',
+    'magic-to-66-rest',
     'guild-runes-teleport-late',
     'zaff-fire',
     'knight-coins',

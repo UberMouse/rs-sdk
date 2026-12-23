@@ -161,6 +161,8 @@ export interface PaceMemory {
     crowd(key: string): Crowd | undefined;
     /** The job is over or another: nothing measured for it holds any more, only the crowds found. */
     clear(): void;
+    /** The bot was away too long for any of it to hold, the crowds included: each spot is judged from what it sees there next. */
+    forget(): void;
 }
 
 /** What is kept, by spot: what the present job measured, and the crowds of this one and those before it. */
@@ -255,6 +257,12 @@ export function paceMemory(
         clear() {
             if (Object.keys(record.spots).length === 0) return;
             record.spots = {};
+            last = undefined;
+            onChange(record);
+        },
+        forget() {
+            record.spots = {};
+            record.crowds = {};
             last = undefined;
             onChange(record);
         },

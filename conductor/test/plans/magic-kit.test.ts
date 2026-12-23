@@ -74,6 +74,22 @@ describe('magic-kit', () => {
         expect(kitCoins(view({}, [], account.skill('Magic', 66, xpForLevel(66))))).toBe(0);
     });
 
+    test('the Mind runes a death took are bought again, and paid for; with the tutorial\u2019s 15 none are', () => {
+        const both = { [AIR]: 1, [FIRE]: 1, 'Air rune': 185, 'Fire rune': 220 };
+        for (const level of [1, 12]) {
+            const w = account.skill('Magic', level, level === 1 ? 0 : xpForLevel(level));
+            const lost = view({ ...both, 'Mind rune': 0 }, [], w);
+            expect(kitReady(lost)).toBe(false);
+            expect(runesShort(lost)).toEqual([{ item: 'Mind rune', count: 20 }]);
+            expect(kitCoins(lost)).toBe(KIT_COINS - 3_000 + 100);
+            expect(kitReady(view({ ...both, 'Mind rune': 20 }, [], w))).toBe(true);
+        }
+        expect(runesShort(view(both))).toEqual([]);
+        expect(kitCoins(view({}))).toBe(KIT_COINS);
+        const bolts = account.skill('Magic', 20, xpForLevel(20));
+        expect(runesShort(view({ ...both, 'Mind rune': 0 }, [], bolts))).toEqual([]);
+    });
+
     test('it waits at neither counter, and takes what there is', () => {
         for (const name of ['zaff', 'aubury']) {
             const { params } = plan.phases.find(p => p.name === name)!;

@@ -48,10 +48,10 @@ const EDGEVILLE = { x: 3094, z: 3492, radius: 4 };
 const MOUNTAIN_WEST = 2820;
 /** East of this a bank is nearer than the mountain. */
 const MOUNTAIN_EAST = 2900;
-const CROSSING_FOOD = 6;
-const MIN_FOOD = 3;
-/** A combat or thieving phase ends at this much, so some is left for the way to the bank. */
-const LEAVE_FOOD = 1;
+/** With less than this it neither casts, steals nor stays among the giants: the last one is for the way to the bank. */
+const MIN_FOOD = 2;
+/** The mountain costs a bot of 32 Hitpoints and Defence 1 some 16 in four hits, either way; what is left is for the other side. */
+const CROSSING_FOOD = MIN_FOOD + 4;
 /**
  * 65 pockets cost 156 Hitpoints (52 catches, played), which 17 Tuna did not cover: a second trip to the bank, 140 ticks.
  * The four runes, the coins and the second staff need the other slots.
@@ -220,7 +220,10 @@ const casting = (v: PlanView) =>
     [...CAST_NAMES, ...MOVES].includes(v.last?.phase ?? '');
 /** The last cast phase failed with other players about: every target was in their fights. The runes go to the next place. */
 const crowdedOut = (v: PlanView) =>
-    v.last?.status === 'failed' && CAST_NAMES.includes(v.last.phase) && v.state.nearbyPlayers.length > 0;
+    !attacked(v) &&
+    v.last?.status === 'failed' &&
+    CAST_NAMES.includes(v.last.phase) &&
+    v.state.nearbyPlayers.length > 0;
 /** Magic XP a tick in the hall with nobody else there (played three times, 2,126 ticks). */
 const ALONE = { 'Wind Strike': 22, 'Fire Strike': 83, 'Wind Bolt': 101, 'Fire Bolt': 167 } as const;
 /**
@@ -236,10 +239,16 @@ const paceOf = (room: typeof HALL, spell: Cast['spell']): PaceSpec => ({
     target: 'Paladin',
     area: room,
 });
-const SPELLS = Object.keys(ALONE) as Cast['spell'][];
-/** Other players hold the room, by its pace at any spell: remembered for two hours, so nothing goes back to it to cast. */
-const crowdIn = (v: PlanView, room: typeof HALL) =>
-    SPELLS.map(s => v.outpaced(paceOf(room, s))).find(c => c !== undefined);
+/** Other players hold the room, by its pace at the spell now due: remembered for two hours, so nothing goes back to it to cast. */
+const crowdIn = (v: PlanView, room: typeof HALL) => {
+    const next = cast(v);
+    return next && v.outpaced(paceOf(room, next.spell));
+};
+/** The wolves of White Wolf Mountain hunt the bot: the fish for it, in the pack or to be had at the bank (unread: perhaps). */
+const canCross = (v: PlanView) => {
+    const banked = v.bank(leastFood(7));
+    return banked === undefined || foodN(v) + banked - Math.min(v.bank(TROUT) ?? 0, DEATH_TROUT) >= CROSSING_FOOD;
+};
 /** From the castle to the giants (played, 444). */
 const GIANTS_WAY = 450;
 /** What is left to cast goes faster in the next place, the way there counted. Not in the middle of a fight. */
@@ -250,24 +259,21 @@ const tooSlow = (v: PlanView): boolean => {
 };
 const giantsPay = (v: PlanView, room: typeof HALL) => {
     const crowd = crowdIn(v, room);
-    if (!crowd) return false;
+    // Once round, the giants were taken too: a room that pays a little is better than the walk back to them.
+    if (!crowd || !canCross(v) || v.runs('to-hall') > 0) return false;
     const left = GOAL_XP - xp(v);
     return crowd.measured === 0 || left / crowd.measured > GIANTS_WAY + left / ALONE['Fire Bolt'];
 };
+/** The room is to be left for the next one. */
+const leaves = (v: PlanView) => crowdedOut(v) || (castsOn(v) && tooSlow(v));
 /** With runes to cast and food, the giants are where it stays. */
-const staysAtGiants = (v: PlanView) => atGiants(v) && cast(v) !== undefined && foodN(v) > LEAVE_FOOD && !drained(v);
+const staysAtGiants = (v: PlanView) => atGiants(v) && cast(v) !== undefined && foodN(v) >= MIN_FOOD && !drained(v);
 const move = (
     name: (typeof MOVES)[number],
     to: { x: number; z: number; level: number },
     when: (v: PlanView) => boolean,
-) =>
-    walk(
-        name,
-        to,
-        v => (crowdedOut(v) || (castsOn(v) && tooSlow(v))) && when(v),
-        { onFail: 'continue', maxFails: FAILS },
-        { tolerance: 2 },
-    );
+    opts: { forgetsPace?: boolean } = {},
+) => walk(name, to, v => leaves(v) && when(v), { onFail: 'continue', maxFails: FAILS, ...opts }, { tolerance: 2 });
 
 /** The flick spends no points, but `combat` refuses a prayer at none, and at Defence 1 nobody casts here without it. */
 const MIN_POINTS = 5;
@@ -289,7 +295,7 @@ const protect = { prayers: [PROTECT], flick: PROTECT, keepPrayersOn: 'next-fight
 const praying = (v: PlanView) => prayerActive(v.state, prayerIndex(PROTECT)!);
 /** The next phase casts where the bot stands. */
 const castsOn = (v: PlanView) =>
-    inRoom(v) && cast(v) !== undefined && casting(v) && foodN(v) > LEAVE_FOOD && !drained(v);
+    inRoom(v) && cast(v) !== undefined && casting(v) && foodN(v) >= MIN_FOOD && !drained(v);
 
 /** Pack and bank together do not get there: said before the walk to Ardougne. */
 const hopeless = (v: PlanView) => !trained(v) && !inRoom(v) && v.bank('Coins') !== undefined && !kitReady(v);
@@ -324,7 +330,7 @@ export default definePlan({
             v =>
                 (atHall(v) || inNorth(v)) &&
                 attacked(v) &&
-                (cast(v) === undefined || foodN(v) <= LEAVE_FOOD || drained(v)),
+                (cast(v) === undefined || foodN(v) < MIN_FOOD || drained(v)),
             { onFail: 'retry', maxFails: FAILS },
             { tolerance: 1 },
         ),
@@ -340,8 +346,19 @@ export default definePlan({
         bankAt('end-bank-east', EDGEVILLE, { keep: [] }, trained),
         // Every Paladin or giant in another player's fight: on to the next place, and round again.
         move('to-north', NORTH, atHall),
-        move('to-giants', { ...GIANTS, level: 0 }, inNorth),
-        move('to-hall', HALL, atGiants),
+        bankAt(
+            'giants-food',
+            northBank.area(4),
+            { keep: KEEP, take },
+            v => inNorth(v) && foodN(v) < CROSSING_FOOD && canCross(v) && leaves(v),
+        ),
+        walk(
+            'to-giants',
+            { ...GIANTS, level: 0 },
+            v => foodN(v) >= CROSSING_FOOD && (v.lastDone('giants-food') || (inNorth(v) && leaves(v))),
+            { onFail: 'continue', maxFails: FAILS },
+            { tolerance: 2 },
+        ),
         phase(wait, { ticks: 1 }, { name: 'no-kit', when: hopeless }),
         // The wolves of the mountain: food for the way, and the staffs and runes, from the nearest bank.
         bankAt(
@@ -351,14 +368,16 @@ export default definePlan({
             v =>
                 foodN(v) < CROSSING_FOOD &&
                 px(v) > MOUNTAIN_EAST &&
-                !staysAtGiants(v) &&
+                (!staysAtGiants(v) || leaves(v)) &&
                 v.runs('crossing-food') <= v.runs('to-giants'),
         ),
+        // Some 900 ticks after the rooms were left: whoever was in them says nothing of who is now.
+        move('to-hall', HALL, atGiants, { forgetsPace: true }),
         walk(
             'to-ardougne',
             { x: northBank.stand.x, z: northBank.stand.z, level: 0 },
             v => !west(v) && !staysAtGiants(v),
-            { onFail: 'retry', maxFails: FAILS },
+            { onFail: 'retry', maxFails: FAILS, forgetsPace: true },
             { tolerance: 4 },
         ),
         bankAt('pack', northBank.area(4), { keep: KEEP.filter(i => i !== 'Coins'), take }, v => !packed(v)),
@@ -389,7 +408,7 @@ export default definePlan({
                     when: v => castName(v) === nameOf(c) && casting(v),
                     until: v =>
                         castName(v) !== nameOf(c) ||
-                        foodN(v) <= LEAVE_FOOD ||
+                        foodN(v) < MIN_FOOD ||
                         drained(v) ||
                         // to the next room; and nobody casts in a room known to be full
                         tooSlow(v),
@@ -405,7 +424,7 @@ export default definePlan({
             {
                 name: 'steal',
                 when: v => needed(v) !== null && short(v) > 0,
-                until: v => short(v) <= -SPARE || foodN(v) <= LEAVE_FOOD,
+                until: v => short(v) <= -SPARE || foodN(v) < MIN_FOOD,
                 // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat.
                 onFail: 'retry',
                 maxFails: FAILS,

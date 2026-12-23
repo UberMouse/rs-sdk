@@ -354,6 +354,23 @@ describe('over a restart', () => {
         );
     });
 
+    test('a phase that forgets the pace leaves neither what was measured nor a crowd, on disk too', async () => {
+        const crowds = { demons: { why: 'slow' as const, measured: 1, ticks: 300, others: 1, at: Date.now() } };
+        const kept = { spots: { demons: { ...NONE, quiet: { ticks: 90, taken: 90 } } }, crowds };
+        const after = async (forgetsPace: boolean) => {
+            let spots: PaceRecord = kept;
+            const pace = { kept: () => kept, write: (r: PaceRecord) => (spots = structuredClone(r)) };
+            const trip = phase(waitTask, { ticks: 5 }, { name: 'trip', ...(forgetsPace && { forgetsPace }) });
+            await simulatePlan(definePlan({ name: 'trip', phases: [trip], until: v => v.runs('trip') > 0 }), {
+                timeline: ticksAt(12, {}),
+                pace,
+            });
+            return spots;
+        };
+        expect(await after(true)).toEqual(NO_PACE);
+        expect(await after(false)).toEqual(kept);
+    });
+
     test('a new task forgets what the old one measured, the gem reading does not', async () => {
         const crowds = { demons: { why: 'taken' as const, measured: 0, ticks: 200, others: 1, at: Date.now() } };
         const kept = { spots: { demons: { ...NONE, quiet: { ticks: 200, taken: 200 } } }, crowds };
