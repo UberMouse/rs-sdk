@@ -1,4 +1,4 @@
-import { PRAYER_LEVELS, type BotWorldState, type GroundItem, type InventoryItem } from '../../sdk/types';
+import { PRAYER_LEVELS, type BotWorldState, type GroundItem } from '../../sdk/types';
 import { APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
 import { CAST_RESEND_TICKS, cast } from '../actions/cast';
 import { setAutoRetaliate } from '../actions/retaliate';
@@ -36,8 +36,7 @@ import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
 import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
-import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
-import { leastBite } from '../lib/food';
+import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 import {
     ATTACK_RETRY_TICKS,
     BURY_FAILS,
@@ -80,7 +79,6 @@ import type { Ctx } from './combat/params';
 import {
     BURY_OPTION,
     countBones,
-    dropDue,
     isBones,
     killDropItems,
     stillListed,
@@ -94,10 +92,14 @@ import {
     observeGround,
     packBlocksLoot,
     skippedLootLines,
+    listedFood,
+    roomFoodReserve,
+    roomGift,
     unlootable,
     worthRoom,
     wantedGroundItems,
 } from './combat/loot';
+import { buryNow, dropDue, gapFoe, gapLoot, gapRoom, goesOn, noteSwing } from './combat/gap';
 import { isProtection, prayerChoice, safeUnprotected } from './combat/choices';
 import {
     fighting,
@@ -110,6 +112,7 @@ import {
     pickTarget,
     startsInCombat,
     targetLabel,
+    taskCompleted,
 } from './combat/targets';
 import { noRefusals, noteAttack } from './combat/refusals';
 import {
@@ -131,12 +134,12 @@ import {
     settleKill,
     skillNow,
     styleFor,
-    taskCompleted,
     taskOver,
     attackLost,
     UNLOCK_PAGE_TICKS,
     waitForKill,
     walkAndAttack,
+    backToFight,
 } from './combat/fight';
 
 export {
@@ -165,21 +168,6 @@ function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
     settleKill(ctx);
     notePackFull(ctx);
     return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full' };
-}
-
-/** Food items the `eat` make-room mode must keep: `roomFood`, or the last one, or `minFood` of a Wilderness run. */
-const roomFoodReserve = (p: CombatParams) => Math.max(p.roomFood ?? 1, p.wilderness ? p.minFood : 1);
-
-/** The held food items that `food` lists. */
-const listedFood = (s: BotWorldState, p: CombatParams) => configuredFood(s, p).reduce((n, i) => n + i.count, 0);
-
-/** What a make-room mode gives up for a slot: junk, then with `eat` a food above the reserve, a kebab before any fish. */
-function roomGift(s: BotWorldState, p: CombatParams): { item: InventoryItem; how: 'eat' | 'drop' } | undefined {
-    const junk = s.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));
-    if (junk) return { item: junk, how: 'drop' };
-    if (p.lootMakeRoom !== 'eat' || listedFood(s, p) <= roomFoodReserve(p)) return undefined;
-    const bite = leastBite(configuredFood(s, p));
-    return bite && { item: bite, how: 'eat' };
 }
 
 /** With `roomFood`, loot is left lying rather than eaten for once nothing above it is left to give. */
@@ -372,6 +360,7 @@ export default defineTask({
         prayersTurnedOn: [],
         fightTarget: null,
         finishedUse: null,
+        swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0, companyTick: -Infinity },
         kills: 0,
         lootPicked: 0,
         lootFailing: new Set(),
@@ -733,13 +722,14 @@ export default defineTask({
         },
         {
             name: 'bury-bones',
-            when: ctx => ctx.params.buryBones && countBones(ctx.params, ctx.state()) > 0,
+            when: ctx => ctx.params.buryBones && buryNow(ctx, ctx.state()),
             *run(ctx) {
                 const s = ctx.state();
                 const bones = s.inventory.find(i => isBones(ctx.params, i));
                 const opt = bones?.optionsWithIndex.find(o => BURY_OPTION.test(o.text));
                 if (!bones || !opt) return { fail: 'bones have no Bury option' };
                 const before = countBones(ctx.params, s);
+                const foe = gapFoe(ctx);
                 // The bury delays the player, and a flick sent meanwhile is lost: flick first (lib/prayer-flick.ts).
                 yield* flickAhead(ctx.params, s);
                 // No op buries: one send, and the effect (one bone fewer) is checked below.
@@ -754,6 +744,7 @@ export default defineTask({
                     : null;
                 if (buried?.kind !== 'met') return BURY_FAILS.missWith(ctx, 'bones did not bury');
                 BURY_FAILS.clear(ctx);
+                return yield* backToFight(ctx, foe);
             },
         },
         {
@@ -770,7 +761,8 @@ export default defineTask({
         {
             name: 'make-room',
             // A wanted item in reach and no slot for it: give one item up (eat or drop junk) so `loot` can take it.
-            when: ctx => needsRoom(ctx, ['eat', 'drop-junk']),
+            // `lootInGap`: also between two swings, as an NPC that turns on the bot at once would keep it from ever being made.
+            when: ctx => needsRoom(ctx, ['eat', 'drop-junk']) || !!gapRoom(ctx, ctx.state()),
             *run(ctx) {
                 const item = worthRoom(ctx)[0]!;
                 const state = ctx.state();
@@ -785,13 +777,17 @@ export default defineTask({
                     return packFullFail(ctx, item.name, `${none}; pack ${packSummary(state)}`);
                 }
                 const { item: give, how } = gift;
+                const foe = gapFoe(ctx);
                 yield* log(packFullLine(item, `${mode === 'eat' ? how : mode} ${give.name} to make room`));
                 // A drop frees the whole slot: a stack of junk goes as a stack.
                 const r =
                     how === 'eat'
                         ? yield* eat(ctx, give, EAT_ATTEMPT_TICKS)
                         : yield* drop(ctx, exactName(give.name), 1);
-                if (r.ok) return MAKE_ROOM_FAILS.clear(ctx);
+                if (r.ok) {
+                    MAKE_ROOM_FAILS.clear(ctx);
+                    return yield* backToFight(ctx, foe);
+                }
                 const why = `${how} ${give.name} failed: ${r.message}`;
                 // An eat with no effect is sent again: the server drops one while the player is held.
                 const final = how !== 'eat' || MAKE_ROOM_FAILS.missWith(ctx, why);
@@ -809,6 +805,20 @@ export default defineTask({
             },
         },
         {
+            name: 'gap-loot',
+            // `lootInGap`: the last kill's drop, from the next fight, with the bot's own swing just made.
+            when: ctx => !!gapLoot(ctx, ctx.state()),
+            *run(ctx) {
+                observeGround(ctx, ctx.state());
+                const item = gapLoot(ctx, ctx.state());
+                if (!item) return;
+                const foe = gapFoe(ctx);
+                const failed = yield* takeLoot(ctx, item);
+                if (failed) return failed;
+                return yield* backToFight(ctx, foe);
+            },
+        },
+        {
             name: 'kill-drop',
             // `takeDrop`: this kill's drop before anything else, attacked or not: left to `loot`, an NPC that
             // auto-retaliate has turned to would keep it on the ground.
@@ -822,7 +832,10 @@ export default defineTask({
                     // The drop spawns as the NPC leaves the list, a few ticks after it shows 0 HP.
                     const w = yield* wait(
                         'drop after the kill',
-                        s => killDropItems(ctx, observed(ctx, s)).length > 0 || !stillListed(s, kill),
+                        s => {
+                            noteSwing(ctx, observed(ctx, s));
+                            return killDropItems(ctx, s).length > 0 || !stillListed(s, kill) || goesOn(ctx, s);
+                        },
                         Math.max(1, DROP_LAG_TICKS - (ctx.state().tick - kill.tick)),
                     );
                     observeGround(ctx, w.state);
