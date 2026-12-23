@@ -260,6 +260,7 @@ export const TAKEN_OVER: Readonly<Record<string, string>> = {
     'mortton-temple': 'entrana-glass',
     'magic-smithing-99': 'magic-smithing-rest',
     'herblore-to-slayer': 'herblore-99',
+    'bone-yard-prayer': 'ghast-prayer',
     'magic-smithing-rest': 'smithing-furnace',
 };
 

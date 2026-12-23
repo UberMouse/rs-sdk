@@ -1,10 +1,10 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
-// melee level still under 99, and then the Bone Yard, which tops Prayer up. Chaeldar takes combat 70 and Lost City; the parts
-// before give combat 120 or more.
+// melee level still under 99, and then the Bone Yard, which tops Prayer up, or the ghasts where other players have the
+// yard. Chaeldar takes combat 70 and Lost City; the parts before give combat 120 or more.
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute } from '@conductor/lib/route';
+import { defineRoute, type PrepLeg } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
 import { runeKit } from '@conductor/plans/lib/rune-kit';
@@ -50,6 +50,15 @@ const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) &&
  * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
  */
 const YARD_HP = 400;
+/** On the hunt of ghast-prayer (its pouch in the pack, in Morytania): a restart there goes on, unless the yard's plan has it back. */
+const atGhasts = (v: PlanView) => v.inv('Druid pouch') > 0 && v.x >= 3400;
+/** Fished where the block ate it, kebabs and all: the last of Herblore, next, takes what is over. */
+const YARD_FOOD: PrepLeg = {
+    name: 'yard-food',
+    plan: 'goutweed-food',
+    until: v => prayerDone(v) || ownedHp(v) >= Math.min(YARD_HP, stealHp(v)),
+    maxTicks: 6_000,
+};
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
 const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, ownedHp(v, FISH));
 
@@ -240,19 +249,24 @@ export default defineRoute({
             spends: 30, // the Harpoon
             spells: false, // Wilderness laps and a death's way back
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
-            prep: [
-                ...outOfDungeon(prayerDone),
-                {
-                    // fished here when the block ate it, kebabs and all: the last of Herblore, next, takes what is over
-                    name: 'yard-food',
-                    plan: 'goutweed-food',
-                    until: v => prayerDone(v) || ownedHp(v) >= Math.min(YARD_HP, stealHp(v)),
-                    maxTicks: 6_000,
-                },
-            ],
+            prep: [...outOfDungeon(v => prayerDone(v) || atGhasts(v)), YARD_FOOD],
             restartsOnDeath: 3,
             until: prayerDone,
-            maxTicks: 30_000, // 17,048 measured from Prayer 89
+            // other players take the bones: ghast-prayer does the rest
+            deadEnds: ['crowded'],
+            // 17,048 measured from Prayer 89. An account that cannot hunt the ghasts stays with whoever comes: about 62,000 with two
+            // others there all along.
+            maxTicks: 70_000,
+        },
+        // Met, but where other players had the Bone Yard. A restart in the middle of it asks the yard's plan first, which ends at once
+        // while it still holds the yard for crowded (lib/pace.ts CROWD_KEPT_MS), and tries the yard again after.
+        {
+            name: 'ghast-prayer',
+            plan: 'ghast-prayer',
+            spends: 30, // the Harpoon
+            prep: [YARD_FOOD],
+            until: prayerDone,
+            maxTicks: 35_000, // 17,042 measured from Prayer 92
         },
     ],
 });

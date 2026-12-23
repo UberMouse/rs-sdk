@@ -5,7 +5,7 @@ import { shortBankNeeds } from '../../lib/plan/kit';
 import { against, STRONG } from '../../plans/lib/weapon';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
-import plan, { FOOD_HELD } from '../../plans/ghast-prayer';
+import plan, { canHunt, FOOD_HELD } from '../../plans/ghast-prayer';
 import { MAGIC_SHORTBOW as MAGIC_BOW } from '../../plans/lib/named';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
@@ -105,6 +105,18 @@ describe('ghast-prayer', () => {
             { item: 'Swordfish', count: 4 },
             { item: 'Tuna', count: FOOD_HELD - 4 },
         ]);
+    });
+
+    test('can hunt with all of its kit held or known to be banked, and not on an unread bank', () => {
+        const kit = { 'Druid pouch': 19, 'Silver sickle(b)': 1, [SWORD]: 1, Tuna: FOOD_HELD };
+        const bare = { items: [], food: {} };
+        expect(canHunt(view({ ...bare, banked: kit }))).toBe(true);
+        expect(canHunt(view({ items: ['Druid pouch', 'Silver sickle(b)', SWORD] }))).toBe(true);
+        expect(canHunt(view(bare))).toBe(false);
+        for (const missing of Object.keys(kit))
+            expect(canHunt(view({ ...bare, banked: { ...kit, [missing]: 0 } }))).toBe(false);
+        expect(canHunt(view({ ...bare, banked: kit, quests: ['druidspirit'] }))).toBe(false);
+        expect(canHunt(view({ ...bare, banked: kit, level: 59 }))).toBe(false);
     });
 
     test('needs Lost City and Attack 60 for the Dragon longsword', () => {

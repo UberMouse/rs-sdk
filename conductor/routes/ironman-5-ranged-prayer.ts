@@ -142,9 +142,8 @@ export default defineRoute({
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },
-        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
-        // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on
-        // to Prayer 99 here with the Dragon sword (about 19,500 ticks against 17,150).
+        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). Where other players have the Bone Yard, part 8 comes back to
+        // the ghasts for the rest of Prayer (leg ghast-prayer).
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',

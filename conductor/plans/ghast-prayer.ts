@@ -18,6 +18,9 @@ import { MAGIC_SHORTBOW } from '@conductor/plans/lib/named';
 const FOOD = foodOf(10);
 export const FOOD_HELD = 6;
 const BANK = { x: 3512, z: 3480 };
+const SICKLE = 'Silver sickle(b)';
+/** Empty or filled. */
+const POUCH = 'Druid pouch';
 
 /** Taken a visit beyond those worn, the best first: three in ten shots are lost, and each kind is a slot less for Herbs. */
 export const ARROWS_HELD = 200;
@@ -41,6 +44,13 @@ export const needsBank = (v: PlanView) =>
     v.inv(FOOD) === 0 ||
     newBow(v) ||
     !gear(v).every(i => v.held(i) > 0);
+/** The account can hunt from where it stands: the quests, and all the hunt takes held or known to be banked (an unread bank has none). */
+export const canHunt = (v: PlanView): boolean =>
+    v.questDone('druidspirit') &&
+    v.questDone('zanaris') &&
+    v.level('Attack') >= 60 &&
+    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0) &&
+    v.held(FOOD) + (v.bank(FOOD) ?? 0) >= FOOD_HELD;
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
 /**
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
@@ -90,7 +100,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                 v => !atBank(v) || gear(v).every(i => stocked(v, i)),
             'food healing 10 or more held or banked': v => !atBank(v) || stocked(v, FOOD),
         },
-        kit: [{ item: 'Silver sickle(b)' }, { item: 'Druid pouch' }],
+        kit: [{ item: SICKLE }, { item: POUCH }],
         // Ranged 50 to 99 measured 1,990 Steel arrows fired and 1,420 picked up, 570 lost (one run). The Shortbow of the
         // levels below 50 (ranged-prep leaves it) is in `requires`.
         bankNeeds: [
@@ -116,7 +126,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                 bank,
                 v => ({
                     area: { ...BANK, radius: 8 },
-                    depositAllExcept: ['Silver sickle(b)', 'Druid pouch', ...gear(v)],
+                    depositAllExcept: [SICKLE, POUCH, ...gear(v)],
                     withdraw: [
                         { fill: FOOD, count: FOOD_HELD },
                         ...(byBow(v)
