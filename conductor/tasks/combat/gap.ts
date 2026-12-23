@@ -34,6 +34,7 @@ const inGaps = (p: CombatParams) => p.lootInGap && p.skill !== 'Magic' && p.skil
 export function noteSwing(ctx: Ctx, s: BotWorldState): void {
     if (!inGaps(ctx.params)) return;
     const m = ctx.memory.swing;
+    if (s.nearbyPlayers.length > 0) m.companyTick = s.tick;
     const xp = meleeXp(s);
     if (m.xp !== null && xp > m.xp) m.tick = s.tick;
     else if (s.combatEvents.some(e => e.type === 'damage_dealt' && e.sourceType === 'player' && e.tick === s.tick))
@@ -70,6 +71,13 @@ function lastOfKills(ctx: Ctx, s: BotWorldState): boolean {
     return ctx.memory.kills + pending >= kills;
 }
 
+/**
+ * Another player is in view, or was within the ticks a drop takes to show: one at the edge of view, coming and going, counts
+ * through a whole kill.
+ */
+const inCompany = (ctx: Ctx, s: BotWorldState) =>
+    s.nearbyPlayers.length > 0 || s.tick - ctx.memory.swing.companyTick <= DROP_LAG_TICKS;
+
 /** An earlier drop is still to be taken (with a full pack, one worth the item given up for it), or its bones to be buried. */
 const owes = (ctx: Ctx, s: BotWorldState) =>
     wantedGroundItems(ctx, s).length > 0 || !!roomOwed(ctx, s) || countBones(ctx.params, s) > 0;
@@ -80,10 +88,14 @@ export const paysOwed = (ctx: Ctx, s: BotWorldState): boolean => inGaps(ctx.para
 /**
  * The kill just made is not waited out: the next target stands near, no earlier drop is still owed (one at a time, so none is
  * forgotten), and it was not the last of the task or of `kills`. Once the bot fights on, its drop is the gap's.
+ *
+ * With another player about the kill is waited out as without `lootInGap`: a drop left lying shows to him after 100 ticks, and
+ * beside his own the take may be refused. Fire giants with two others there won nothing by going on (2026-12-23).
  */
 export function goesOn(ctx: Ctx, s: BotWorldState): boolean {
     if (!inGaps(ctx.params) || maybeLastOfTask(ctx, s) || lastOfKills(ctx, s)) return false;
     if (fighting(s)) return true;
+    if (inCompany(ctx, s)) return false;
     // Low on HP the next fight waits, and the drop is waited for as without `lootInGap`.
     if (wantsToEat(s, ctx.params) || lowForAttackers(s)) return false;
     if (owes(ctx, s)) return false;

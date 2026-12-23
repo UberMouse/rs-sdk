@@ -37,6 +37,10 @@ const attacked = (d: FightDriver) =>
         .flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []))
         .filter((n, i, all) => n !== all[i - 1]);
 
+/** What a run did, to set beside another's. */
+const did = ({ swings, taken, buried }: FightDriver) => ({ swings, taken, buried });
+const never = () => false;
+
 // Slayer's rule for a full pack: a fish is given up for a herb, never for a feather.
 const FULL = { food: ['Lobster'], eatBelow: 0.3, lootMakeRoom: 'eat', roomFor: ['Herb'], roomFood: 1 };
 const packed = (lobsters: number) => [
@@ -267,6 +271,68 @@ describe('combat: lootInGap', () => {
         expect(attacked(driver)).toEqual([FIRST, NEXT, 7]);
         expect(driver.swings.filter(w => w.index === 7)).toHaveLength(4);
         expect(driver.refused).toBe(0);
+    });
+
+    describe('another player in view', () => {
+        const third: Foe = { index: 7, x: SPOT.x + 5, z: SPOT.z, hp: 4 };
+        const foes = () => [first({ drop: [BONES, 'Feather'] }), next(3, { hp: 3, drop: ['Herb'] }), third];
+        const params = { ...SLAYER, buryBones: true, bones: [BONES] };
+        const play = (seen: (tick: number) => boolean, lootInGap = true) =>
+            run(foes(), {
+                params: { ...params, lootInGap },
+                slayer: { left: 9 },
+                more: (w, t) => (seen(t) ? w.otherPlayer('Bob') : w),
+            }).then(r => r.driver);
+        const lethal = async (index: number) => (await play(never)).swings.findLast(w => w.index === index)!.tick;
+
+        test('alone, the kill is gone on from', async () => {
+            expect((await play(never)).gapAfter(FIRST)).toBe(4);
+        });
+
+        test('as the monster dies: every kill is waited out, as without the option', async () => {
+            const driver = await play(() => true);
+            expect(did(driver)).toEqual(did(await play(never, false)));
+            expect(driver.taken).toHaveLength(3);
+        });
+
+        test('from the tick it dies on, its credit still to come: the kill is waited out', async () => {
+            const at = (await lethal(FIRST)) + 1;
+            expect(did(await play(t => t >= at))).toEqual(did(await play(never, false)));
+        });
+
+        test('once the next one is attacked, the drop still to show: that fight goes on, and the drop is taken and buried in it', async () => {
+            const at = (await lethal(FIRST)) + 4;
+            const driver = await play(t => t >= at);
+            expect(attacked(driver)).toEqual([FIRST, NEXT, 7]);
+            expect(driver.gapAfter(FIRST)).toBe(4);
+            expect(pace(driver, NEXT)).toEqual([4, 4]);
+            const end = driver.swings.findLast(w => w.index === NEXT)!.tick;
+            expect(driver.taken[0]!.tick).toBeLessThan(end);
+            expect(driver.buried).toHaveLength(1);
+            expect(driver.taken).toHaveLength(3);
+            expect(driver.lying).toEqual([]);
+        });
+
+        test('gone again after the first kill: the next one is gone on from', async () => {
+            const at = await lethal(FIRST);
+            const driver = await play(t => t <= at + 5);
+            expect(driver.gapAfter(FIRST)).toBeGreaterThan(5);
+            expect(driver.gapAfter(NEXT)).toBeLessThanOrEqual(5);
+            expect(driver.taken).toHaveLength(3);
+        });
+
+        for (const [period, phase] of [
+            [2, 0],
+            [2, 1],
+            [4, 0],
+            [4, 1],
+            [4, 2],
+            [4, 3],
+        ] as const)
+            test(`at the edge of view, seen one tick in ${period} (from ${phase}): the kills are waited out all the same`, async () => {
+                const driver = await play(t => t % period === phase);
+                expect(did(driver)).toEqual(did(await play(never, false)));
+            });
     });
 
     // It shows 0 HP, heals to 1 and lives on: not a kill to wait a drop out for, which would pass the salt by at every swing.

@@ -360,7 +360,7 @@ export default defineTask({
         prayersTurnedOn: [],
         fightTarget: null,
         finishedUse: null,
-        swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0 },
+        swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0, companyTick: -Infinity },
         kills: 0,
         lootPicked: 0,
         lootFailing: new Set(),
