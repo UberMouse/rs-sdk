@@ -217,8 +217,20 @@ interface FishingMemory extends BeatMemory {
     active: MethodName | null;
     /** The spot the last tick3 beat clicked. */
     beatSpot: FishingMemory['fishing'];
+    /** Fishing XP at the last cast that came to nothing. */
+    missXp: number;
 }
 type Ctx = TaskContext<FishingParams, FishingMemory>;
+
+/** Fish landed since the last cast that came to nothing (the tick3 beats land theirs outside `fish`) start its counts again. */
+function clearIfLanded(ctx: Ctx) {
+    const xp = findSkill(ctx.state(), 'Fishing')?.experience ?? 0;
+    if (xp > ctx.memory.missXp) {
+        FISH_FAILS.clear(ctx);
+        ctx.streak('spotMoves').reset();
+    }
+    ctx.memory.missXp = xp;
+}
 
 /** The methods the task fishes, in preference order: `method`, then `fallback`. */
 const kinds = (params: FishingParams): MethodName[] =>
@@ -359,6 +371,7 @@ export default defineTask({
         fishing: null,
         active: null,
         beatSpot: null,
+        missXp: 0,
         beats: null,
         beatsOver: false,
     }),
@@ -470,6 +483,7 @@ export default defineTask({
                     mem.fishing = { index: spot.index, ...tileOf(spot) };
                     return;
                 }
+                clearIfLanded(ctx);
                 // A spot hopping away is how fishing spots work, not a failure, unless it never lets a fish land.
                 if (caught.reason === 'spot-moved') {
                     yield* log(caught.message);

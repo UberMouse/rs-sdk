@@ -60,29 +60,50 @@ export function* setPrayer(ctx: ActionContext, name: string, on: boolean): Op<Pr
     return { ok: true, changed: true };
 }
 
-/** Failures in a row to switch a protection prayer on that end a run beside what it protects from. */
+/** Clicks in a row that switched no protection prayer on that end a run beside what it protects from. */
 export const PROTECT_TRIES = 2;
+/** Clicks in a row the client refused to send that end it too: more, as the next tick's may well go out. */
+export const PROTECT_REFUSALS = 10;
+/** A miss this long ago is no longer in a row with the next. */
+const PROTECT_MISS_TICKS = 30;
+
+/** What a run's `protectOrLeave` missed in a row, and the tick of the last: clicks dropped by the server, and refused by the client. */
+export interface PrayerMisses {
+    dropped: { count: number; at: number };
+    refused: { count: number; at: number };
+}
+export const noPrayerMisses = (): PrayerMisses => ({ dropped: { count: 0, at: 0 }, refused: { count: 0, at: 0 } });
 
 /**
  * Switches a protection prayer on for a task's guard, or ends the run `no-prayer`, for the task to leave the place. At 0
  * points or below its level nothing is sent: the server only answers with a message, and it switches every prayer off as
  * the points run out. A click is dropped without a word while the player is held (a teleport, a script), so one that did
- * not show is sent once more; `misses` counts them over the run.
+ * not show is sent once more. One the client refused to send says nothing about the prayer, so those have a count and a
+ * higher limit of their own, which a click that went out starts again.
  */
 export function* protectOrLeave(
     ctx: ActionContext,
     name: string,
-    misses: { prayer: number },
+    misses: PrayerMisses,
 ): Op<{ fail: string; code: 'no-prayer' } | undefined> {
     const r = yield* setPrayer(ctx, name, true);
     if (r.ok) {
-        misses.prayer = 0;
+        misses.dropped.count = 0;
+        misses.refused.count = 0;
         return;
     }
     if (r.reason === 'level' || r.reason === 'no-points') return { fail: r.message, code: 'no-prayer' };
     yield* log(`could not switch ${name} on: ${r.message}`);
-    if (++misses.prayer >= PROTECT_TRIES)
-        return { fail: `${name} did not come on in ${PROTECT_TRIES} tries (last: ${r.message})`, code: 'no-prayer' };
+    const sent = r.reason === 'timeout';
+    if (sent) misses.refused.count = 0;
+    const row = sent ? misses.dropped : misses.refused;
+    const now = ctx.state().tick;
+    row.count = now - row.at > PROTECT_MISS_TICKS ? 1 : row.count + 1;
+    row.at = now;
+    if (row.count >= (sent ? PROTECT_TRIES : PROTECT_REFUSALS)) {
+        const how = sent ? 'did not come on in' : 'could not be clicked in';
+        return { fail: `${name} ${how} ${row.count} tries (last: ${r.message})`, code: 'no-prayer' };
+    }
     yield* ticks(1);
 }
 

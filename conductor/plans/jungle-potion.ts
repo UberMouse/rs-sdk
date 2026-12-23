@@ -1,4 +1,3 @@
-import { FARE } from '@conductor/plans/lib/view';
 // Jungle Potion (quest id junglepotion; wiki/quests/jungle-potion.md): Port Sarim -> Karamja (Captain Tobias, 30 gp),
 // Trufitus in Tai Bwo Wannai (start), then five herbs in turn: Snake weed (vines SW), Ardrigal (palm NE), Sito foil
 // (scorched earth S), Volencia moss (rock SE), Rogues purse (cave wall in the pothole dungeon N). Each herb is searched
@@ -10,11 +9,13 @@ import { FARE } from '@conductor/plans/lib/view';
 // one left over (a search can give two) is ignored by Trufitus and by the plan.
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { foodCount } from '@conductor/lib/interrupts';
-import type { PlanView } from '@conductor/lib/plan';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { owned } from '@conductor/plans/lib/ironman';
+import shop from '@conductor/tasks/shop';
+import { FARE } from '@conductor/plans/lib/view';
 import {
     all,
     any,
-    buy,
     floor,
     go,
     inBox,
@@ -28,6 +29,7 @@ import {
     ran,
     refit,
     search,
+    staged,
     started,
     talk,
     tally,
@@ -77,13 +79,22 @@ const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max /
  * just gets its price back. No other shop sells it.
  */
 export const CURES = 3;
-/** What the last of them costs at most: 432 coins, 6 more for each one the stock is short. */
-const CURE_PRICE = 460;
-/** The ferries there and back: nothing on the island pays for the way home, so it is not left for without both. */
+// Jiminua charges floor(value * (1500 + 20 * missing) / 1000). Budget at zero stock.
+const CURE_PRICE = 489;
+const VIAL_PRICE = 5;
 export const FERRIES = 2 * FARE;
-/** Coins the leg sets out with: the cures, and the ferries. */
-export const JUNGLE_COINS = CURES * CURE_PRICE + FERRIES;
+export const JUNGLE_COINS = CURES * CURE_PRICE + VIAL_PRICE + FERRIES;
 const cures = inv(/^Antipoison\(3\)$/i);
+const shopping = (v: PlanView) => {
+    const spend = v.inv('Coins') - FARE;
+    const vial = owned(v, 'Vial of water') === 0 && spend >= VIAL_PRICE;
+    const buy = [];
+    // First: three cures can fill the pack, and a cure over its price ends the visit.
+    if (vial) buy.push({ item: 'Vial of water', count: 1, minCount: 0, maxUnitPrice: VIAL_PRICE });
+    if (cures.none(v) && spend >= CURES * CURE_PRICE + (vial ? VIAL_PRICE : 0))
+        buy.push({ item: 'Antipoison(3)', count: CURES, minCount: 0, maxUnitPrice: CURE_PRICE });
+    return { npc: 'Jiminua', at: { x: 2767, z: 3122 }, buy };
+};
 
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
 const herb = (name: string, n: number, x: number, z: number, loc: string) =>
@@ -117,15 +128,14 @@ export default questSteps(ID, {
             escape: true,
             retry: 4,
         }),
-        // From the cave, the nearest the errands come to her shop; the quest goes on without it.
-        buy(
-            'cures',
-            'Jiminua',
-            { x: 2767, z: 3122 },
-            [{ item: 'Antipoison(3)', count: CURES, maxUnitPrice: CURE_PRICE }],
-            [karamja, inv('Rogues purse').some, cures.none, ran('cures').none, inv('Coins').ge(JUNGLE_COINS - FARE)],
-            { skip: true },
-        ),
+        // Even the vial alone is worth this detour from the cave: Aemad can be sold out for hours.
+        c => [
+            phase(shop, shopping, {
+                name: 'cures',
+                when: staged(c, karamja, inv('Rogues purse').some, ran('cures').none, v => shopping(v).buy.length > 0),
+                onFail: 'continue',
+            }),
+        ],
         talk('hand-in', TRUFITUS, [on, holds, not(underground)], { ch: ['Of course'] }),
         // --- the herbs ---
         herb('vine', 0, 2761, 3016, 'Marshy jungle vine'),

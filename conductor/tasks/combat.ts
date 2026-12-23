@@ -397,7 +397,9 @@ export default defineTask({
      * plan's next phase takes the fight: a run then finds them on, and they are its own to switch off all the same.
      */
     *onEnd(ctx, { fightTaken }) {
-        yield* restoreRetaliate(ctx);
+        // On between two Magic runs in one fight, the next hit starts a melee swing in place of a cast. Any other phase that
+        // takes the fight turns it on itself (lib/interrupts.ts retaliateGuard, the `retaliate` step).
+        if (!fightTaken) yield* restoreRetaliate(ctx);
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
         // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
         // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
