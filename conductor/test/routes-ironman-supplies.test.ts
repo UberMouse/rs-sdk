@@ -18,7 +18,7 @@ import {
 } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { MAX_XP, xpForLevel } from '../lib/xp';
-import { herbloreLaws } from '../plans/guild-runes-rc';
+import { HERBLORE_CASTS, herbloreLaws } from '../plans/guild-runes-rc';
 import { naturesRest } from '../plans/lib/ironman';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 
@@ -223,6 +223,43 @@ describe('Herblore without Snape grass, after Slayer', () => {
         const r = played(few, new Map(POOR), [true]);
         expect((await r.process()).ran).toEqual(['herblore-laws', 'herblore-99']);
         expect((await played(few, new Map(), [true]).process()).ran).toEqual(['herblore-99']);
+    });
+});
+
+describe('the Law runes for the rest of Herblore', () => {
+    const start = startOf('herblore-99');
+    /** The recorded start at another Herblore XP, with these leaves banked. */
+    const at = (xp: number, bank: Record<string, number>) =>
+        Object.entries(bank).reduce((a, [leaf, n]) => withRunes(a, leaf, n), withXp(start, { Herblore: xp }));
+
+    // What the accounts of 2026-12-24 went on to cast from there.
+    test.each([
+        ['the start, Herblore 84', 352_721, { 'Dwarf weed': 5 }, 98],
+        ['c6fresh2 after Slayer', 694_017, { 'Dwarf weed': 5 }, 32],
+        ['all leaves banked, 13 wines to take', 894_123, { 'Dwarf weed': 13, Cadantine: 17 }, 20],
+        ['all leaves banked, 5 wines to take', 924_161, { 'Dwarf weed': 5, Cadantine: 19 }, 9],
+    ])('%s: enough for what it cast', (_, xp, bank, cast) => {
+        expect(wanted(at(xp, bank), new Map())).toBeGreaterThanOrEqual(cast);
+    });
+
+    test('a few casts after the visit a restart goes on without another', async () => {
+        const leg = def.legs[legNo('herblore-99')]!;
+        const prep = leg.prep!.filter(p => p.name === 'herblore-laws');
+        const ran = async (gone: number) =>
+            (
+                await route(
+                    [{ ...bare(leg), prep }],
+                    withRunes(start, 'Law rune', wanted(start, new Map()) - gone),
+                    (name, a) => ({
+                        account:
+                            name === 'herblore-laws'
+                                ? withRunes(a, 'Law rune', wanted(a, new Map()))
+                                : withXp(a, { Herblore: MAX_XP }),
+                    }),
+                ).process()
+            ).ran;
+        expect(await ran(HERBLORE_CASTS)).toEqual(['herblore-99']);
+        expect(await ran(HERBLORE_CASTS + 1)).toEqual(['herblore-laws', 'herblore-99']);
     });
 });
 

@@ -25,7 +25,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
-import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
+import { HERBLORE_CASTS, herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
@@ -87,7 +87,8 @@ export default defineRoute({
                     // Slayer's teleports may have cast them all, and the plan ends the route short of 3
                     name: 'herblore-laws',
                     plan: 'guild-laws-herblore',
-                    until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
+                    until: v =>
+                        atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v) - HERBLORE_CASTS,
                     maxTicks: 3_000,
                 },
                 // the way to the herbs: a death in Slayer's last tasks takes it, and part 7's leg for it is past

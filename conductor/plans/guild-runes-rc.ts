@@ -4,18 +4,42 @@ import type { PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
 import { noGrass, xpInHand } from '@conductor/plans/goutweed-potions';
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
-import { barsShort, herbloreDone, LAW_TRIPS, runecraftLaws, runecraftRunes } from '@conductor/plans/lib/ironman';
+import {
+    barsShort,
+    herbloreDone,
+    LAW_TRIPS,
+    owned,
+    runecraftLaws,
+    runecraftRunes,
+    xpOf,
+} from '@conductor/plans/lib/ironman';
 
 /** Herblore XP the banked leaves do not brew: goutweed still to steal. */
 export const toSteal = (v: PlanView) => (herbloreDone(v) ? 0 : Math.max(0, MAX_XP - xpInHand(v)));
-/** Law runes for the rest of Herblore: 108 went on 697,000 XP of goutweed (c5time5), and a few casts to brew what is banked. */
-export const herbloreLaws = (v: PlanView) =>
-    herbloreDone(v) ? 0 : noGrass(v) ? grasslessLaws(v) : 6 + Math.ceil(toSteal(v) / 6_500);
+/** Laws over what the trips take. Of them HERBLORE_CASTS may be gone before a restart goes to the Guild for more. */
+const HERBLORE_SPARE = 10;
+export const HERBLORE_CASTS = 6;
 /**
- * Without Snape grass a trip's herbs pay less (126 went on 504,000 XP: lonetree, 2026-12-24), and the banked Dwarf weed is
- * needed, a cast a wine.
+ * XP of goutweed a Law rune steals: 56 went on the 439,000 XP of the runs below. Without Snape grass a trip's herbs pay less
+ * (126 went on 504,000 XP: lonetree, 2026-12-24).
  */
-const grasslessLaws = (v: PlanView) => 6 + Math.ceil(toSteal(v) / 4_000) + (v.bank('Dwarf weed') ?? 0);
+const STOLEN_PER_LAW = 7_000;
+const STOLEN_PER_LAW_GRASSLESS = 4_000;
+/** The potions still to brew take trips for Vials (3 Laws each) and scales (1): 9 to 18 Laws over the last 646,000 XP. */
+const BREWED_PER_TRIP = 100_000;
+const LAWS_PER_TRIP = 3;
+/**
+ * Law runes for the rest of Herblore: what the storeroom trips, the Vial and scale trips and the wines (a cast each) take.
+ * From 352,721 XP two accounts cast 98 and 83, from 694,017 XP two cast 26 and 32 (2026-12-24, Vial shelves bare and full).
+ * With less they ran out near the end, and went back to the Guild up to four times. What is over, Runecraft casts.
+ */
+export const herbloreLaws = (v: PlanView) =>
+    herbloreDone(v)
+        ? 0
+        : HERBLORE_SPARE +
+          Math.ceil(toSteal(v) / (noGrass(v) ? STOLEN_PER_LAW_GRASSLESS : STOLEN_PER_LAW)) +
+          LAWS_PER_TRIP * Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / BREWED_PER_TRIP) +
+          Math.max(0, owned(v, 'Dwarf weed') - owned(v, 'Wine of zamorak'));
 
 // Bought in this order, the Law runes last: coins that run short leave only Law runes unbought.
 export const RC_VISIT = {
