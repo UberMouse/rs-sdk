@@ -30,6 +30,8 @@ const SAFE_HP = 10;
 const ENOUGH = 8;
 const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
 const justAsked = (v: PlanView) => v.last?.phase === 'buy-food' || v.last?.phase === 'to-stall';
+/** Getting its food at the stall: a knight followed to that tile is no reason to pass the Baker by. */
+const stealing = (v: PlanView) => atStall(v) && v.last?.phase !== 'knights';
 const filling = (v: PlanView) =>
     v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL) || (justAsked(v) && food(v) < ENOUGH));
 /**
@@ -69,7 +71,7 @@ export default definePlan({
             {
                 name: 'buy-food',
                 // Below 60% of its Hitpoints with nothing to eat the thieving stands still, so buy while there is some left
-                when: v => food(v) < 2 && v.coins >= 60 && !atStall(v) && !justAsked(v) && !starving(v),
+                when: v => food(v) < 2 && v.coins >= 60 && !stealing(v) && !justAsked(v) && !starving(v),
                 onFail: 'continue',
             },
         ),
