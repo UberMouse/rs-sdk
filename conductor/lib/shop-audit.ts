@@ -110,6 +110,8 @@ interface Sent {
     base: number;
     /** Asked for and not arrived. */
     units: number;
+    /** The tick of the last send. */
+    at: number;
     /** Counted before the sends, and by the coins paid since. */
     counted: number;
     saved: number;
@@ -141,7 +143,6 @@ export function auditPurchases(
 ): void {
     const sent = new Map<number, Sent>();
     let last = sdk.getState();
-    let lastSend = 0;
     /** The server's own sum is the better one: at the start, and once something was sold to a shelf meanwhile. */
     let doubtful = true;
     /** The first state's tick, or the first after a new login: what was sent before lands soon after, or not at all. */
@@ -195,14 +196,14 @@ export function auditPurchases(
     };
     audits.set(sdk, {
         sent(s, line, units, counted) {
-            lastSend = s.tick;
             const b = sent.get(line.id);
             if (b) {
                 b.units += units;
+                b.at = s.tick;
                 b.counted += counted;
             } else {
                 const base = defaultStock(s.shop)?.get(line.id) ?? 0;
-                sent.set(line.id, { shop: s.shop, line, base, units, counted, saved: 0 });
+                sent.set(line.id, { shop: s.shop, line, base, units, at: s.tick, counted, saved: 0 });
             }
             purchasesUnderWay(worst());
         },
@@ -213,19 +214,23 @@ export function auditPurchases(
         start ??= s.tick;
         if (sent.size && was) {
             settle(was, s);
-            if ([...sent.values()].some(b => b.units > 0)) {
-                if (!gone(s, lastSend)) return purchasesUnderWay(worst());
-                // a new login: what was sent may have landed unseen, or do so yet
-                const again = s.tick < lastSend;
-                if (again) start = s.tick;
-                giveUpWaiting(again);
-                doubtful = true;
-            } else purchasesUnderWay(0);
-            sent.clear();
+            const all = worst();
+            // a new login: what was sent may have landed unseen, or do so yet
+            let again = false;
+            for (const [id, b] of sent) {
+                if (b.units > 0 && !gone(s, b.at)) continue;
+                sent.delete(id);
+                if (b.units > 0) doubtful = true;
+                again ||= b.units > 0 && s.tick < b.at;
+            }
+            if (again) start = s.tick;
+            const left = worst();
+            giveUpWaiting(all - left, again);
+            purchasesUnderWay(left);
         }
         if (strayMayLand() && gone(s, start)) strayLanded();
         // the server's sum has all of them only now
-        if (!doubtful || strayMayLand()) return;
+        if (!doubtful || sent.size || strayMayLand()) return;
         doubtful = false;
         ask();
     });

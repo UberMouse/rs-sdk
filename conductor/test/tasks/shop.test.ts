@@ -569,7 +569,7 @@ describe('shop: a price-limited buy', () => {
 
     test('a lot that runs out of stock ends the buy', async () => {
         const r = await run({ ...ARROWS, maxUnitPrice: 40 }, rampingShop({ stock: 25 }));
-        expect(amounts(r)).toEqual([1, 10, 10, 10]);
+        expect(amounts(r)).toEqual([1, 10, 10, 1, 1, 1, 1]);
         expect(r.result.reason).toEndWith('; short: Iron arrow 25 of 80');
     });
 

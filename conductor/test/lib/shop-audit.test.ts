@@ -12,6 +12,7 @@ import { auditPurchases, savedByPaid } from '../../lib/shop-audit';
 import {
     buyingStopped,
     leftInAll,
+    leftInLife,
     openShopLedger,
     resetShopLedger,
     savedSoFar,
@@ -56,6 +57,7 @@ class Guild {
     private readonly over = new Map<string, number>();
     private readonly held = new Map<string, number>();
     private queue: { obj: string; units: number; from: number }[] = [];
+    readonly sent: { obj: string; units: number; from: number }[] = [];
     private readonly listeners = new Set<(s: BotWorldState) => void>();
     state = this.build();
     readonly sdk = {
@@ -64,7 +66,9 @@ class Guild {
         onStateUpdate: (l: (s: BotWorldState) => void) => (this.listeners.add(l), () => this.listeners.delete(l)),
         onConnectionStateChange: () => () => {},
         sendShopBuy: async (slot: number, units: number): Promise<ActionResult> => {
-            this.queue.push({ obj: objOf.get(GUILD.stock[slot]!.id)!, units, from: this.tick + this.late });
+            const packet = { obj: objOf.get(GUILD.stock[slot]!.id)!, units, from: this.tick + this.late };
+            this.queue.push(packet);
+            this.sent.push(packet);
             return { success: true, message: 'ok' };
         },
     };
@@ -178,6 +182,23 @@ describe('what a purchase really saved', () => {
             expect(await g.buy(['lawrune', 150])).toMatchObject([{ ok: true, amountBought: 150 }]);
         }
         expect(g.saved).toBe(0);
+    });
+
+    test('fifty Natures a tick, whole ticks each send; and never more than the shelf holds', async () => {
+        const g = new Guild();
+        g.fill('naturerune', -528);
+        g.step();
+        const from = g.sent.length;
+        const r = await g.buy(['naturerune', 549], ['lawrune', 51]);
+        expect(r).toMatchObject([
+            { ok: false, reason: 'partial-fill', amountBought: 472 },
+            { ok: true, amountBought: 51 },
+        ]);
+        const natures = g.sent.slice(from).filter(q => q.obj === 'naturerune');
+        expect(natures.reduce((n, q) => n + q.units, 0)).toBe(472);
+        const perSend = Map.groupBy(natures, q => q.from).values();
+        expect([...perSend].slice(0, -1).every(q => q.length % 5 === 0)).toBe(true);
+        expect([savedSoFar(), leftInLife()]).toEqual([0, 1000]);
     });
 
     test('and nothing is counted for a normal order', async () => {

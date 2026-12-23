@@ -206,12 +206,10 @@ export function purchasesUnderWay(coins: number): void {
     account = { ...account, underWay: coins };
     keepOrWarn();
 }
-/** Nothing waits any longer for what is under way: it is in doubt. `stray`: it may still land, until `strayLanded`. */
-export function giveUpWaiting(stray: boolean): void {
-    if (stray && account.underWay > 0) strayLanding = true;
-    doubted += account.underWay;
-    account = { ...account, doubt: account.doubt + account.underWay, underWay: 0 };
-    keepOrWarn();
+/** Nothing waits any longer for `coins` of what is under way: in doubt. `stray`: it may still land, until `strayLanded`. */
+export function giveUpWaiting(coins: number, stray: boolean): void {
+    if (stray) strayLanding = true;
+    if (coins > 0) countDoubt(coins);
 }
 
 /** Counts `coins` that a purchase saved over what was counted before it went out. */

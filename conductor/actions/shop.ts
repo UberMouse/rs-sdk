@@ -357,7 +357,7 @@ export function buyPackets(
     let life = leftInLife();
     for (const b of buying) {
         const line = s.shop.shopItems.find(i => i.id === b.id);
-        if (!line || b.refusal) continue;
+        if (!line || line.count <= 0 || b.refusal) continue;
         if (isDear(s.shop, line)) {
             if (out.length || boughtIn(s, b) >= b.requested) continue;
             return [{ b, action: { type: 'shopBuy', slot: line.slot, amount: 1, reason: `buy ${b.name}` } }];
@@ -369,7 +369,8 @@ export function buyPackets(
         if (!largest) continue;
         let units = 0;
         let placed = 0;
-        for (let left = b.requested - boughtIn(s, b); left > 0 && out.length < limit;) {
+        // more than the shelf holds would never land, and pass for under way
+        for (let left = Math.min(line.count, b.requested - boughtIn(s, b)); left > 0 && out.length < limit;) {
             let step = Math.min(largest, nextShopStep(left));
             while (step && mostSaved(s.shop, line, units + step) > life) step = SHOP_STEPS.find(n => n < step) ?? 0;
             if (!step) break;
@@ -384,7 +385,11 @@ export function buyPackets(
         budget -= placed;
         life -= mostSaved(s.shop, line, units);
     }
-    return out;
+    // with more to come, a tick of the server's that is not full is better filled by the next send
+    const full = out.length - (out.length % PACKETS_A_TICK);
+    const asked = (b: Buying) =>
+        out.reduce((n, p) => n + (p.b === b && p.action.type === 'shopBuy' ? p.action.amount : 0), boughtIn(s, b));
+    return full && buying.some(b => !b.refusal && asked(b) < b.requested) ? out.slice(0, full) : out;
 }
 
 /** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is asked. */
@@ -393,7 +398,7 @@ const DOUBT_WAIT_TICKS = 25;
 function stopAtRisk(s: BotWorldState, buying: readonly Buying[]): void {
     for (const b of buying) {
         const line = s.shop.shopItems.find(i => i.id === b.id);
-        if (!line || b.refusal || boughtIn(s, b) >= b.requested) continue;
+        if (!line || line.count <= 0 || b.refusal || boughtIn(s, b) >= b.requested) continue;
         const message = `not one ${b.name} bought at ${s.shop.title}: should others fill the shelf up first it could save ${mostSaved(s.shop, line, 1)} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
         b.refusal = { reason: 'status-at-risk', message };
         stopBuying(message);
