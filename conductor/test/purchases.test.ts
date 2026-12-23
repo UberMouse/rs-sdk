@@ -30,8 +30,13 @@ const PARTS = [
 /** What the plan does with nothing from an empty shelf: the leg goes on. */
 const GOES_ON: Record<string, string> = {
     'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
-    'magic-blast-giants/aubury-mind': 'magic-any-rune (DelayBeats) has the leg',
-    'magic-blast-giants/aubury-death': 'magic-any-rune (DelayBeats) has the leg',
+    'magic-blast-giants/zaff': 'casts with bought Air and Fire runes; zaff-staves fetches the staves later',
+    'magic-blast-giants/buy-death': 'Fire Bolt with Chaos runes, else Fire Strike with Mind runes',
+    'magic-blast-giants/buy-chaos': 'Fire Strike with Mind runes',
+    'magic-blast-giants/buy-mind': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
+    'magic-blast-giants/buy-air': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
+    'magic-blast-giants/buy-fire': 'Wind Strike, or waits at the counter as above',
+    'zaff-staves/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
     'jungle-potion/cures': 'goes without the cures',
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
@@ -50,7 +55,6 @@ const GOES_ON: Record<string, string> = {
 };
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {
-    'magic-blast-giants/zaff': 'magic-any-rune (DelayBeats) has the leg',
     'shantay-shopping/buy': 'a Hammer is back in 500 ticks and six Bronze bars in 3,000',
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
     'guild-runes-teleport/buy': 'no Law runes to teleport with',
