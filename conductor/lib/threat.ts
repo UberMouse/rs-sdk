@@ -27,6 +27,9 @@ export function hpBelow(state: BotWorldState, fraction: number): boolean {
     return !!p && p.maxHp > 0 && p.hp < p.maxHp * fraction;
 }
 
+/** The Hitpoints gone from the full bar; 0 when not known. */
+export const hpMissing = ({ player }: BotWorldState): number => (player ? player.maxHp - player.hp : 0);
+
 /** HP is under the eat line for `attackerCount` NPCs on the bot (0 or 1: the plain half). */
 export function isLowHp(state: BotWorldState, attackerCount = 0): boolean {
     return hpBelow(state, lowHpFraction(attackerCount));

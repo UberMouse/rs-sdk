@@ -36,7 +36,8 @@ import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
 import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
-import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { configuredFood, eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { leastBite } from '../lib/food';
 import {
     ATTACK_FAILS,
     ATTACK_RETRY_TICKS,
@@ -533,11 +534,11 @@ export default defineTask({
             // A Magic run trains by manual casts, and a hit with auto-retaliate on starts a melee swing that takes the
             // next cast's turn. Every other run needs it on, also after a Magic run that was killed before its cleanup.
             name: 'retaliate',
-            // In the Wilderness it stays as the player-fight guard left it.
+            // For the Wilderness it stays off (playerFightGuard).
             when: ctx => {
                 const s = ctx.state();
                 if (ctx.params.skill === 'Magic') return s.autoRetaliateEnabled === true;
-                return s.autoRetaliateEnabled === false && !standsInWilderness(s);
+                return s.autoRetaliateEnabled === false && !ctx.params.wilderness && !standsInWilderness(s);
             },
             *run(ctx) {
                 const r = yield* setAutoRetaliate(ctx.params.skill !== 'Magic');
@@ -756,10 +757,9 @@ export default defineTask({
                 let none: string;
                 if (mode === 'eat') {
                     const reserve = roomFoodReserve(p);
-                    const have = state.inventory
-                        .filter(i => p.food.some(f => exactName(f).test(i.name)))
-                        .reduce((n, i) => n + i.count, 0);
-                    give = have > reserve ? foodInInventory(state, p) : undefined;
+                    const fare = configuredFood(state, p);
+                    const have = fare.reduce((n, i) => n + i.count, 0);
+                    give = have > reserve ? leastBite(fare) : undefined;
                     none = `no spare food (reserve ${reserve}, ${have} held; food ${JSON.stringify(p.food)})`;
                 } else {
                     give = state.inventory.find(i => p.lootJunk.some(n => exactName(n).test(i.name)));

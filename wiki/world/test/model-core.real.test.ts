@@ -83,7 +83,7 @@ describe('the ports match the engine code they port', () => {
         const body = between(
             engine('engine/script/handlers/PlayerOps.ts'),
             'const clampedLevel = Math.min(level, 99);',
-            'const chance = Math.floor(JavaRandom.nextDouble() * 256);',
+            'const chance = Math.floor(secureRandom() * 256);',
         );
         expect(engine('engine/script/handlers/PlayerOps.ts')).toContain('state.pushInt(value > chance ? 1 : 0);');
         const value = new Function('level', 'low', 'high', `${body}\nreturn value;`) as (...a: number[]) => number;

@@ -1805,8 +1805,8 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     },
     {
         site: siteAt('tree', 2510, 3463),
-        reason: "on the Baxtorian Falls ledge, which the rope tied to the overhanging tree lets the player down to (quest_waterfall.rs2:263; its gate row lands); the tree is used from the river's islet, reached only by the rope thrown on the crossing rock (aplocu,crossing_rock_waterfall_quest, :213), whose script throws from the bank north of it (inzone, :222) while a gate row is run from the tiles beside its loc, so that row derives no landing (the fill's rows it could not use)",
-        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:223',
+        reason: "on the Baxtorian Falls ledge, which the rope tied to the overhanging tree lets the player down to (quest_waterfall.rs2:264; its gate row lands); the tree is used from the river's islet, reached only by the rope thrown on the crossing rock (aplocu,crossing_rock_waterfall_quest, :213), whose script throws from the bank north of it (inzone, :222) while a gate row is run from the tiles beside its loc, so that row derives no landing (the fill's rows it could not use)",
+        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:224',
     },
     {
         site: siteAt('tree', 2166, 3091),

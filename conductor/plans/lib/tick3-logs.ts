@@ -4,6 +4,9 @@ import { type Phase, phase, type PlanView, type Predicate } from '@conductor/lib
 import { BEAT_LOGS } from '@conductor/plans/lib/tick3';
 import woodcutting from '@conductor/tasks/woodcutting';
 
+/** For a plan that brings its knife, and so has no `get-knife` (lib/tick3.ts). */
+export { BEAT_LOG_STOCK } from '@conductor/plans/lib/tick3';
+
 export const hasAxe = (v: PlanView) => v.held(AXE) > 0;
 
 type Area = { x: number; z: number; radius: number; partOf?: string };

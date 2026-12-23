@@ -8,12 +8,13 @@ import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
 import shop from '@conductor/tasks/shop';
+import { PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const FUNCH = { x: 2493, z: 3488, level: 1 };
 const FARM = { x: 2648, z: 3347 };
 const PETE = { npc: '^Parroty Pete$', at: at(2611, 3285, 3) };
 const PARROT = 'Drunk parrot';
-const [ALCO, CHUNKS] = ['Alco-chunks', 'Pineapple chunks'];
+const [ALCO, CHUNKS] = ['Alco-chunks', PINEAPPLE_CHUNKS];
 const GRAIN = 10;
 const FETCHED = [
     PARROT,

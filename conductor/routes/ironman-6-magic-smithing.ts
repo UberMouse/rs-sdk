@@ -12,8 +12,9 @@ import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
+import { exact } from '@conductor/lib/intents';
 
-const PICK = 'Rune pickaxe';
+const PICK = exact('Rune pickaxe', 'the best sold, bought here');
 const PICK_PRICE = 32_000;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
 const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;

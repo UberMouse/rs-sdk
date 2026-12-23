@@ -37,6 +37,7 @@ import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from './modal';
+import { bankName } from '../lib/items';
 
 /** bot.openBank's 10s timeout, in ticks. */
 export const OPEN_BANK_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
@@ -431,12 +432,13 @@ function moveResult(s: BotWorldState, p: Pending, asNote: boolean): MoveResult {
 /** The bank's counts by name once `pending` has moved, from what it listed before (`before`). */
 function bankAfter(before: readonly BankItem[], s: BotWorldState, pending: readonly Pending[], asNote: boolean) {
     const counts = new Map<string, number>();
-    for (const i of before) counts.set(i.name, (counts.get(i.name) ?? 0) + i.count);
+    for (const i of before) counts.set(bankName(i), (counts.get(bankName(i)) ?? 0) + i.count);
     for (const p of pending) {
         const moved = movedIn(s, p, asNote);
-        const next = (counts.get(p.name) ?? 0) + (p.deposit ? moved : -moved);
-        if (next > 0) counts.set(p.name, next);
-        else counts.delete(p.name);
+        const name = bankName(p);
+        const next = (counts.get(name) ?? 0) + (p.deposit ? moved : -moved);
+        if (next > 0) counts.set(name, next);
+        else counts.delete(name);
     }
     return counts;
 }

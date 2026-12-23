@@ -31,7 +31,7 @@ const LABEL_BY_CATEGORY: Record<string, Label> = { mining_rock_normal: 'normal',
 const ESSENCE_ROCK = 'blankrunestone';
 
 /**
- * ~mining_gem_table (mining.rs2:268-274): random(128) below 2 a diamond, 10 a ruby, 26 an emerald, 58 a
+ * ~mining_gem_table (mining.rs2:273-279): random(128) below 2 a diamond, 10 a ruby, 26 an emerald, 58 a
  * sapphire, else nothing; as [gem, the rolls out of 128 that give it].
  */
 const GEM_TABLE: [string, number][] = [

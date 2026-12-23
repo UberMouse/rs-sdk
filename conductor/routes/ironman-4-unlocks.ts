@@ -2,7 +2,7 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
-import { PICKAXE, tiers } from '@conductor/lib/intents';
+import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
@@ -15,10 +15,19 @@ import { mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
-import { bankHp, FOODS } from '@conductor/lib/food';
+import { bankHp, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
+import {
+    BREAD,
+    EXCALIBUR,
+    IRON_ARROW,
+    MAGIC_SHORTBOW,
+    REDBERRY_PIE,
+    STARTER_BOW,
+    STEEL_ARROW,
+} from '@conductor/plans/lib/named';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 /**
@@ -35,7 +44,7 @@ const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
     'Coins',
-    'Swordfish',
+    ...tiers(PLAIN_FOOD),
     ...tiers(PICKAXE),
     'Tin ore',
     'Copper ore',
@@ -56,7 +65,7 @@ const KS_KEPT = [
     'Pastry dough',
     'Pie shell',
     'Uncooked berry pie',
-    'Redberry pie',
+    REDBERRY_PIE,
     // for elemental-workshop (ks-prep buys them beside Rimmington's store)
     'Needle',
     'Thread',
@@ -77,7 +86,7 @@ export default defineRoute({
             // quest's items.
             until: v =>
                 owned(v, 'Coins') >= OPENING_COINS ||
-                owned(v, 'Steel axe') > 0 ||
+                owned(v, exact('Steel axe', 'fm-wc-99 has bought it: the coins are being spent')) > 0 ||
                 v.level('Firemaking') > 1 ||
                 begun(v, 'squire') ||
                 v.questDone('squire'),
@@ -106,7 +115,7 @@ export default defineRoute({
                 {
                     name: 'ks-prep',
                     plan: 'ks-prep',
-                    until: v => begun(v, 'squire') || (v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2),
+                    until: v => begun(v, 'squire') || (v.inv(REDBERRY_PIE) > 0 && v.inv('Iron bar') >= 2),
                     maxTicks: 5000,
                 },
             ],
@@ -143,11 +152,8 @@ export default defineRoute({
                     plan: 'merlins-prep',
                     until: v =>
                         v.questDone('arthur') ||
-                        v.held('Excalibur') > 0 ||
-                        (v.inv('Bread') > 0 &&
-                            v.inv('Tinderbox') > 0 &&
-                            v.inv('Bucket') > 0 &&
-                            v.inv('Swordfish') >= 8),
+                        v.held(EXCALIBUR) > 0 ||
+                        (v.inv(BREAD) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv(PLAIN_FOOD) >= 8),
                     maxTicks: 1500,
                 },
             ],
@@ -200,7 +206,7 @@ export default defineRoute({
             until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
             maxTicks: 45_000,
         },
-        // The yews end at the Seers bank, and the Magic trees stand by it: the bow and the bar come before Lost City, so that
+        // The Magic trees stand by Seers, on from the yews at Catherby: the bow and the bar come before Lost City, so that
         // the bot goes to Zanaris once.
         {
             name: 'ranged-bow',
@@ -217,10 +223,10 @@ export default defineRoute({
                             // the bow's tools, which Lost City's leprechaun tree and branch take next
                             ...TREE_KIT,
                             ...FOODS,
-                            'Magic shortbow',
-                            'Shortbow',
-                            'Iron arrow',
-                            'Steel arrow',
+                            MAGIC_SHORTBOW,
+                            STARTER_BOW,
+                            IRON_ARROW,
+                            STEEL_ARROW,
                         ],
                         withdraw: [
                             { item: 'Bow string', count: 2, upTo: true },
@@ -234,7 +240,7 @@ export default defineRoute({
                 },
             ],
             // banked by the legs after this one, which keep no bow: a restart there makes no second one
-            until: v => v.level('Ranged') >= 99 || strungMagicBow(v) || bankOf(v, 'Magic shortbow') > 0,
+            until: v => v.level('Ranged') >= 99 || strungMagicBow(v) || bankOf(v, MAGIC_SHORTBOW) > 0,
             maxTicks: 4_000, // est 1,500
         },
         {

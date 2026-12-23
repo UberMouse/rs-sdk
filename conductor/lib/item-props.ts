@@ -10,7 +10,7 @@ import { readConstants } from '../../wiki/world/sources/constants';
 import { readDbrows } from '../../wiki/world/sources/dbrows';
 import { parseCallables, readScripts } from '../../wiki/world/sources/triggers';
 import { allItems, type Bonuses, type ItemData, type Slot } from './combat-data';
-import { foodHeal } from './food';
+import { gameFoods } from './food';
 
 export type Tool = 'axe' | 'pickaxe';
 /** What using an item asks for: base levels, and quests done (ids of lib/quests.ts). */
@@ -49,10 +49,16 @@ export interface Item extends Bonuses {
     guard: number;
     /** Of a weapon: the style the combat task trains Strength with (tasks/combat/fight.ts `styleFor`). */
     strike?: { style: MeleeStyle; type: DamageType };
+    /** Of a bow or crossbow: the category of what it shoots, never of a higher `tier` than its own (player_ranged.rs2). */
+    shoots?: string;
+    /** Of the same: how often it hits on Rapid, by its part of the attack roll (range bonus + 64) a tick; the arrow alone makes the max hit. */
+    aim?: number;
     /** It cuts webs, cacti and the workshop's book. */
     slashes: boolean;
-    /** Hitpoints a bite heals; absent for what is no food. */
+    /** Of food (lib/food.ts): the Hitpoints a bite heals, those it is sure to, and those a pack slot is sure to hold. */
     heals?: number;
+    sure?: number;
+    fills?: number;
     /** What the woodcutting or the mining script takes it for. */
     tool?: Tool;
     /** Of an axe: its chance at a plain tree at level 99, of 256 (trees.dbrow); the trees all order the axes alike. */
@@ -65,6 +71,7 @@ export interface Item extends Bonuses {
     use?: Needs;
 }
 
+const SHOOTS: Readonly<Record<string, string>> = { weapon_bow: 'arrows', weapon_crossbow: 'bolts' };
 const FREE: Needs = { levels: [], quests: [] };
 const CHECKERS: Readonly<Record<string, Tool>> = {
     '~woodcutting_axe_checker': 'axe',
@@ -112,7 +119,6 @@ export function gameItems(): readonly Item[] {
     const chops = readChops();
     const stylesOf = readCombatStyles({ dbrows: readDbrows(), constants: readConstants(), scripts: readScripts() });
     const flat = (d: ItemData): Item => {
-        const heals = foodHeal(d.name);
         const tool = tools.get(d.config);
         const weapon = d.slot === 'weapon';
         const styles = weapon ? stylesOf(d.category).styles : [];
@@ -120,6 +126,7 @@ export function gameItems(): readonly Item[] {
         const asks = (skill: string) => d.requires.some(r => r.skill === skill);
         const strike = training.find(s => s.skills.length === 1) ?? training[0];
         return {
+            ...gameFoods().get(d.name.toLowerCase()),
             name: d.name,
             ...d.bonus,
             ...(d.slot && { slot: d.slot }),
@@ -147,7 +154,10 @@ export function gameItems(): readonly Item[] {
             armour: !weapon && asks('defence') && !asks('slayer'),
             guard: d.bonus.stabDef + d.bonus.slashDef + d.bonus.crushDef,
             slashes: d.slashes,
-            ...(heals > 0 && { heals }),
+            ...(SHOOTS[d.category ?? ''] && {
+                shoots: d.config === 'ogre_bow' ? 'ogre_arrows' : SHOOTS[d.category!],
+                aim: Math.round((10 * (d.bonus.range + 64)) / (d.attackRate - 1)) / 10,
+            }),
             ...tool,
             ...(tool?.tool === 'axe' && { chop: chops.get(d.config)! }),
             ...(tool?.tool === 'pickaxe' && { mineDelay: d.mineDelay }),

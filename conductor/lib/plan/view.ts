@@ -58,6 +58,12 @@ export function recordReads(v: PlanView, reads: Reads): PlanView {
         },
     });
 }
+/** What is banked by lower-case name: plans ask for many names one by one. */
+function byName(bank: ReadonlyMap<string, number>): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const [name, count] of bank) out.set(name.toLowerCase(), (out.get(name.toLowerCase()) ?? 0) + count);
+    return out;
+}
 const argText = (a: unknown) =>
     typeof a === 'string' ? `'${a}'` : a instanceof RegExp ? String(a) : (JSON.stringify(a) ?? String(a));
 
@@ -85,6 +91,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         return !!last && statuses.includes(last.status) && (names.length === 0 || names.includes(last.phase));
     };
     const able = ableOf(s);
+    let banked: Map<string, number> | undefined;
     const wanted = (item: ItemSpec) => pattern(item, able);
     return {
         state: s,
@@ -93,6 +100,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         free: Math.max(0, INVENTORY_SLOTS - s.inventory.length),
         bank: item => {
             if (!known) return undefined;
+            if (typeof item === 'string') return (banked ??= byName(known)).get(item.trim().toLowerCase()) ?? 0;
             const re = wanted(item);
             let n = 0;
             for (const [name, count] of known) if (re.test(name)) n += count;

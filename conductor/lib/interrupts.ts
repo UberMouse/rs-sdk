@@ -9,10 +9,10 @@ import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
-import { sureFirst } from './food';
+import { nextBite } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
-import { attackable, facingPlayer, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
-import { isInWilderness, playerCanAttack, standsInWilderness } from './wilderness';
+import { attackable, facingPlayer, hpMissing, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
+import { isInWilderness, standsInWilderness } from './wilderness';
 
 type InventoryItem = BotWorldState['inventory'][number];
 
@@ -84,6 +84,8 @@ export interface GuardRun extends ActionContext {
     readonly previousPos: { x: number; z: number } | null;
     /** The guards the task turned off for this run. */
     readonly allowed?: readonly string[];
+    /** The run may walk into the Wilderness (TaskDef.allowWilderness): auto-retaliate is off for all of it. */
+    readonly entersWilderness?: boolean;
 }
 
 /**
@@ -121,8 +123,9 @@ export const isFood = (item: InventoryItem): boolean => item.optionsWithIndex.so
 /** Food items held: every item with an Eat option, counting stacks. */
 export const foodCount = (state: BotWorldState): number =>
     state.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
-/** The food to eat in an emergency: a kebab, whose bite may heal nothing (lib/food.ts), only when no other is held. */
-export const findFood = (state: BotWorldState): InventoryItem | undefined => sureFirst(state.inventory.filter(isFood));
+/** The food to eat in an emergency (lib/food.ts `nextBite`). */
+export const findFood = (state: BotWorldState): InventoryItem | undefined =>
+    nextBite(state.inventory.filter(isFood), hpMissing(state));
 
 const noEpisode = () => ({});
 
@@ -431,33 +434,50 @@ function* retaliate(run: GuardRun, on: boolean, why: string): Op<void> {
     retaliateAgain.set(run, run.state().tick + RETALIATE_AGAIN_TICKS);
 }
 
+/** The click closes whatever is open. */
+const nothingOpen = (s: BotWorldState) => !s.dialog.isOpen && !s.interface.isOpen && !s.modalOpen;
+
+/** The calls (of RETALIATE_WAIT_TICKS each) that may fail before a run that would enter the Wilderness ends instead. */
+export const RETALIATE_OFF_CALLS = 5;
+
 /**
- * Turns auto-retaliate off while a player who may attack is in view: a bot that hits back earns PvP XP, which ends an
- * Iron Man account's status past a limit for life (learnings/ironman.md). With nobody near it costs nothing.
+ * Keeps auto-retaliate off wherever the Wilderness is within a run's reach: a bot that hits a player back earns PvP XP,
+ * which ends an Iron Man account's status past a limit for life (learnings/ironman.md). The server does the hitting, with
+ * or without a client, so it must be off before anything can go wrong there: a run that may enter turns it off before its
+ * first action, wherever it starts (a door may put it there at once), and does not go on until it is.
  */
-export const playerFightGuard: TaskGuard<object, GuardName> = {
+export const playerFightGuard: TaskGuard<{ failed: number }, GuardName> = {
     name: 'player-fight',
     policy: 'suspend',
-    episode: noEpisode,
+    episode: () => ({ failed: 0 }),
     when: (s, run) =>
-        s.autoRetaliateEnabled === true && (s.player?.hp ?? 0) > 0 && playerCanAttack(s) && mayClick(s, run),
-    run: (_s, run) => retaliate(run, false, 'a player who may attack is in view'),
+        s.autoRetaliateEnabled === true &&
+        (s.player?.hp ?? 0) > 0 &&
+        // in there already: leaving goes before the setting
+        (standsInWilderness(s) ? mayClick(s, run) : !!run.entersWilderness && nothingOpen(s)),
+    *run(_s, run, episode) {
+        yield* retaliate(run, false, 'the Wilderness');
+        const s = run.state();
+        if (s.autoRetaliateEnabled !== true || standsInWilderness(s)) return;
+        if (++episode.failed >= RETALIATE_OFF_CALLS)
+            return { fail: 'auto-retaliate does not turn off: not entering the Wilderness with it on' };
+        // a refused send waited for nothing
+        yield* ticks(1);
+    },
 };
 
-/** Turns it on again out of the Wilderness, whatever left it off: a run cut off there, or a Magic run. */
+/** Turns it on again for a run that stays out of the Wilderness, whatever left it off: a run there, or a Magic run. */
 export const retaliateGuard: TaskGuard<object, GuardName> = {
     name: 'retaliate',
     policy: 'suspend',
     episode: noEpisode,
-    // the click closes whatever is open
     when: (s, run) =>
         s.autoRetaliateEnabled === false &&
+        !run.entersWilderness &&
         mayClick(s, run) &&
         (s.player?.hp ?? 0) > 0 &&
         !standsInWilderness(s) &&
-        !s.dialog.isOpen &&
-        !s.interface.isOpen &&
-        !s.modalOpen,
+        nothingOpen(s),
     run: (_s, run) => retaliate(run, true, 'out of the Wilderness'),
 };
 

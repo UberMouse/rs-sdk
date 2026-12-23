@@ -3,7 +3,7 @@
 //   bun conductor/run-task.ts --list [<task>... | --all]
 //   bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --plan <file> [--until <stop>]... [--takeover]
-//   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--any-client] [--takeover]
+//   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--any-client] [--any-gateway] [--any-xp-rate] [--takeover]
 //       [--shadow --journal <abs path>]   (the shadow lookahead's one-leg run: tools/shadow.ts)
 //   any form also takes --objective <title> --journal <abs path> (together): when the run ends, run-task
 //   appends its journal line itself (kind run; nothing for a run that never opened a log)
@@ -33,10 +33,10 @@
 import './local/clock/run';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BotSDK } from '../sdk/index';
+import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
 import { waitForLiveClient, runScript } from '../sdk/runner';
-import { type ClientMode, clientWarning, routeClientRefusal } from './lib/client-settings';
+import { type ClientMode, clientWarning, routeClientRefusal, routeGatewayRefusal } from './lib/client-settings';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
 import { LiveDriver, pinOf } from './core/drivers/live';
 import { executeTask, type RunStart, TICK_STALL_MS } from './lib/engine';
@@ -95,12 +95,12 @@ import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
 import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
+import { xpRateWatch } from './lib/xp-rate';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
 import {
-    clientRefusal,
     type LegResult,
     type LegRun,
     type LegSpec,
@@ -117,6 +117,7 @@ import {
     routeReadsBank,
     routeView,
     runRoute,
+    startRefusal,
 } from './lib/route';
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
@@ -561,7 +562,7 @@ function withEpilogue(
         TICK_STALL_MS,
     );
     epilogueDriver = driver;
-    bankUnnoted(sdk);
+    const bankNotedAgain = bankUnnoted(sdk);
     // A logged-out lite client publishes nothing more: the gateway says it has left, and the driver is closed.
     let gone = false;
     let watch: ReturnType<typeof setInterval> | undefined;
@@ -611,6 +612,7 @@ function withEpilogue(
             unwatch?.();
             clearInterval(watch);
             driver.close();
+            bankNotedAgain();
             if (epilogueDriver === driver) epilogueDriver = null;
             if (normalEpilogue === flow) normalEpilogue = null;
         }
@@ -969,10 +971,21 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         r.result = routeEnd('no world state from client', false);
         return;
     }
-    const refusal = args.anyClient ? undefined : routeClientRefusal(mode, botName);
+    const badClient = args.anyClient ? undefined : routeClientRefusal(mode, botName);
+    const badGateway = args.anyGateway
+        ? undefined
+        : routeGatewayRefusal(env.server, deriveGatewayUrl(env.server), botName);
+    const refusal = badClient ?? badGateway;
     if (refusal) {
-        r.result = clientRefusal(r.def, botName, refusal, tickRateNow());
+        r.result = startRefusal(badClient ? 'client-settings' : 'gateway', r.def, botName, refusal, tickRateNow());
         return;
+    }
+    const xpRate = xpRateWatch();
+    if (!args.anyXpRate) {
+        const unwatch = sdk.onStateUpdate(s => {
+            xpRate.observe(s);
+            if (xpRate.settled()) unwatch();
+        });
     }
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
     // the code as this process loaded it
@@ -1146,6 +1159,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 !args.notIronman && {
                     ironman: ironmanWatch({ read: () => readIronmanStatus(env.webOrigin, env.username), warn }),
                 }),
+            xpRate,
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
             ...(args.goOn && {

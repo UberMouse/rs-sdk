@@ -20,7 +20,7 @@ export interface PickpocketParams {
     npc?: string;
 }
 
-/** ~pick_pocket_check_for_reward's denominator (thieving.rs2:169). */
+/** ~pick_pocket_check_for_reward's denominator (thieving.rs2:178). */
 const LOOT_TOTAL = 128;
 
 export const pickpocket: FamilyFactory = data => {

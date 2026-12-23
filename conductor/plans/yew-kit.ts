@@ -6,7 +6,7 @@
 // axe already held it only buys the runes. The route from Port Sarim is Ardougne, Yanille, Seers. The castle room's
 // door is locked: the walk to the chest picks it (Thieving 61). About 940 ticks a round from Seers, 407 of them mining
 // the coal.
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, F, locOp, upTo } from '@conductor/plans/lib/phases';
 import {
@@ -25,7 +25,7 @@ import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 
-const AXE = 'Adamant axe';
+const AXE = exact('Adamant axe', 'the best the account can make for the yews');
 const NATURE = 'Nature rune';
 const LAW = 'Law rune';
 const ORE = 'Adamantite ore';

@@ -58,7 +58,7 @@ Levels checked against `server/content/scripts/skill_woodcutting/configs/trees.d
 | Oak | 15 | Oak logs | North of Draynor bank, south of Seers bank |
 | Willow | 30 | Willow logs | SW of Draynor bank, NW of Seers bank |
 | Maple | 45 | Maple logs | North and south of Seers bank |
-| Yew | 60 | Yew logs | Cemetery south of Seers, south of Edgeville bank |
+| Yew | 60 | Yew logs | Cemetery south of Seers, west of Catherby, south of Edgeville bank |
 | Magic | 75 | Magic logs | South of Sorcerer's Tower, Gnome Stronghold |
 
 ## Verified training spots
@@ -72,8 +72,11 @@ Levels checked against `server/content/scripts/skill_woodcutting/configs/trees.d
 | Draynor willows, steel axe | (3086, 3233), 5 trees ([place](../places/draynor-willows.md), [resource](../resources/tree/willow.md)) | 68-80 | willow logs; 22 logs filled in ~120 s (~11 logs/min, ~37k WC XP per fill at WC 77), then burned at Draynor ([firemaking](firemaking.md)); [Draynor bank](../services/bank.md) booth (3092, 3243) is 10 tiles away. Dark wizards there ignored a combat-49 bot over three runs ([hazards](../../learnings/hazards.md)) | ~667k chop-burn cycle, WC 68-77 (601 s run, stats of RESULT); full cycle ~3 min: chop 120 s, burn 55 s, ~12-tile walk each way | 2026-10-11 conductor2 local |
 | Lumbridge trees then Draynor willows and north oaks, steel axe (plan `fm-wc-99` before 2026-12-23; it now ends at Firemaking 99, Woodcutting near 95, and the route's yews finish Woodcutting) | trees (3195, 3220); willows (3086, 3233); north oaks (3095, 3283) | 1-99 | fresh start: steel axe from Bob's (200 gp, 82 s mostly walking). WC 1 at Lumbridge trees: 25 logs in 82 s. Willow hauls of 25 logs chopped in ~28 s each (WC 30+). WC 96->99 on the north Draynor oaks with logs dropped: ~5 min. Level-up dialogs show as `guard interrupt:dialog (suspend)` and cost little. Whole plan (FM and WC 1->99) ~33 min of play at **200 ms ticks** (runs before 2026-12-20 are 400 ms) | WC +781k XP in the 26 min run (RESULT; includes FM time) | 2026-12-20 conductor4 local |
 | Seers willows, `tick3` | (2711, 3509), radius 9 | 30 | adamant axe, knife and plain Logs; XP a tick against plain chopping: [3-tick gathering](../../learnings/fletching.md#3-tick-gathering-the-knife-on-a-log-sets-the-skill-clock) | see the linked table (200 ms ticks) | 2026-12-22 c5tick local |
+| Catherby yews, `tick3` (plan `yew-alch`) | (2761, 3431), radius 9: seven yews, 25 ticks from Catherby bank (2809, 3441) | 60 | Seers' three, (2709, 3461), radius 6, are 18 ticks from their bank and a little faster alone, but far slower with others chopping there | ticks of the chop phase a log, from Woodcutting 95: Catherby alone 23.6, 23.8 and 23.9, with 4 others 25.5 and 28.9; Seers alone 20.8, 21.5 and 25.8, with 3 others 35.6 and 37.2. The whole plan at Catherby alone: 7,820 ticks for 232 bows | 2026-12-23 conductor4w6 local |
 
 ## Notes
+
+- At the Catherby yews up to 6 of the 7 were stumps at once with 5 choppers, never all 7 (three runs of 6,004 ticks). [v 2026-12-23 conductor4w6 local]
 
 - Trees respawn after being cut down; higher-tier trees take longer to respawn.
 - Normal trees (no `respawnrate` in `trees.dbrow`) fall on every successful chop and respawn after 120 + random(80) game ticks (48-80 s at 400 ms/tick), scaled down slightly by player count (`server/content/scripts/skill_woodcutting/scripts/woodcut.rs2`, `general/scripts/player_count.rs2`). Other trees deplete with 1/8 chance per log.

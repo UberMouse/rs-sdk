@@ -48,7 +48,7 @@ export const NOT_WALKER_DOORS: ReadonlyMap<string, string> = new Map([
  * `<loc config>@<x>,<z>`: those whose script opens the door and walks the player through to its other side. A key door
  * that moves the player elsewhere is a crossing row (wiki/world/gates.ts CURATED_CROSSINGS), not listed here. The
  * waterfall dungeon's Door (2568, 9893), south of the pillar room's corridor, is a plain pass
- * (quest_waterfall.rs2:394-408; landing on the door's own tile when used from the north).
+ * (quest_waterfall.rs2:395-409; landing on the door's own tile when used from the north).
  * Only that north-to-south use was observed in play; the script has no
  * side check, so the reverse edge follows from it. Its other Doors move the player (:389, :401, :405).
  * Taverley Dungeon's Dusty-key Gate (2924, 9803) (areas/area_taverly/dungeon/scripts/jail_doors.rs2:10-35): the key

@@ -14,8 +14,9 @@
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
-import { PICKAXE, tiers } from '@conductor/lib/intents';
-import type { PlanView } from '@conductor/lib/plan';
+import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
+import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import {
@@ -52,6 +53,8 @@ import {
     started,
     tally,
     talk,
+    raw,
+    staged,
     task,
     total,
     up,
@@ -65,8 +68,10 @@ import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
 import mining from '@conductor/tasks/mining';
 
+const ACCURACY = exact('Amulet of accuracy', 'all the account has for the neck here');
+
 const ID = 'priestperil';
-const FOOD = ['Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Cooked meat', 'Bread'];
+const FOOD = [...FOODS];
 const MET = ['quest:priestperil>=4'];
 // Walk tokens per gate (wiki/world/gate-list.ts): the dungeon Gate 1 needs >=5, Gate 2 >=8, the cell door >=6.
 const MET5 = [...MET, 'quest:priestperil>=5'];
@@ -165,37 +170,46 @@ export default questSteps(ID, {
                 ['Pot', 1],
                 [PICKAXE, 1],
                 ['Coins', 300],
-                ['Swordfish', 10],
+                [PLAIN_FOOD, 10],
             ],
             [surface0, any(packLost, all(late, noPickaxe))],
         ),
         buy('pot-again', 'Shop keeper', { x: 3218, z: 3413 }, one('Pot'), [packLost, surface0]),
-        buy('pickaxe-again', 'Bob', { x: 3231, z: 3203 }, one('Bronze pickaxe'), [late, noPickaxe, surface0]),
+        buy(
+            'pickaxe-again',
+            'Bob',
+            { x: 3231, z: 3203 },
+            one(exact('Bronze pickaxe', 'the cheapest Bob sells, for the essence')),
+            [late, noPickaxe, surface0],
+        ),
         // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
         // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
-        wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], {
+        wear('wear-amulet', [ACCURACY], [begun(ID), ACCURACY], {
             skip: true,
-            optionalItems: ['Amulet of accuracy'],
+            optionalItems: [ACCURACY],
         }),
-        task(
-            'bank-junk',
-            bank,
-            {
-                deposit: [{ item: 'Swordfish', count: 7 }],
-                // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
-                depositAllExcept: [
-                    ...tiers(PICKAXE),
-                    'Swordfish',
-                    'Coins',
-                    'Pot',
-                    'Bucket',
-                    'Law rune',
-                    'Air rune',
-                    'Fire rune',
-                ],
-            },
-            [begun(ID), v => v.free < 20, inv('Swordfish').ge(7)],
-            { skip: true },
+        raw(c =>
+            phase(
+                bank,
+                {
+                    // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
+                    depositAllExcept: [
+                        ...tiers(PICKAXE),
+                        'Coins',
+                        'Pot',
+                        'Bucket',
+                        'Law rune',
+                        'Air rune',
+                        'Fire rune',
+                    ],
+                    withdraw: [{ fill: PLAIN_FOOD, count: 3 }],
+                },
+                {
+                    name: 'bank-junk',
+                    when: staged(c, begun(ID), v => v.free < 20, inv(PLAIN_FOOD).ge(7)),
+                    onFail: 'continue',
+                },
+            ),
         ),
         // --- done: the stage 61 talk, then through the barrier ---
         stage(
@@ -216,7 +230,11 @@ export default questSteps(ID, {
             // 50 essence in two trips needs 25 free slots: the pickaxe, the coins (jungle-potion's fare) and 1 food. Food is
             // dropped only when at most 2 drops get there, so never more than 2, across restarts too.
             rep('slim-pack', 2, name =>
-                drop(name, [{ item: 'Swordfish', count: 1 }], [not(inMine), twoShort, inv('Swordfish').ge(2)]),
+                drop(
+                    name,
+                    [{ item: pattern(PLAIN_FOOD).source, count: 1 }],
+                    [not(inMine), twoShort, inv(PLAIN_FOOD).ge(2)],
+                ),
             ),
             // essence-mine takes no walk tokens: climb out of the dungeon with a travel that has them.
             go('leave-dungeon', { x: 3405, z: 3504 }, dungeon, { tol: 2, p: { met: MET8 } }),

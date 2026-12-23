@@ -6,7 +6,7 @@
 // Routes: up by the secret path (lib/troll-path.ts) and the Secret Door (2827,3647) into the Stronghold, and from there
 // through it to the cave: no way goes near a Thrower Troll. Down by Falador Teleport when the pack holds its runes,
 // else the same way back on foot.
-import { fishHealing, fishPattern } from '@conductor/lib/food';
+import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
@@ -52,6 +52,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pick from '@conductor/tasks/pick';
+import { PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const ID = 'eadgar';
 const FOOD = fishHealing(10);
@@ -84,7 +85,7 @@ const stageOf = tally(v => {
 const past = stageOf.ge;
 
 // --- items: each `got` holds for what was made of it too ---
-const chunks = inv('Pineapple chunks');
+const chunks = inv(PINEAPPLE_CHUNKS);
 const alco = inv('Alco-chunks');
 const ranarr = inv('Ranarr weed');
 const grain = inv('Grain');
@@ -153,7 +154,7 @@ const ERRAND_ITEMS = [
     'Grain',
     'Raw chicken',
     'Alco-chunks',
-    'Pineapple chunks',
+    PINEAPPLE_CHUNKS,
     'Vodka',
     'Pineapple',
 ];
@@ -205,28 +206,25 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                         // everything an errand has made, or a restart would bank the unfinished potion and grind for another
                         depositAllExcept: [...TOOLS, ...ERRAND_ITEMS].filter(left),
                         withdraw: [
-                            topUp('Willow logs', 2),
-                            topUp('Coins', 300),
-                            // for the pineapple, when no Drunk parrot is banked
-                            topUp('Knife', 1),
-                            topUp('Law rune', 8),
-                            topUp('Air rune', 24),
-                            topUp('Water rune', 4),
-                            topUp('Drunk parrot', 1),
-                            topUp('Ranarr weed', 1),
-                            { ...topUp('Herb', 1), ids: [GRIMY_RANARR] },
-                            topUp('Vial of water', 1),
-                            topUp('Unfinished potion', 1),
-                            topUp('Troll potion', 1),
-                            topUp('Grain', 10),
-                            topUp('Raw chicken', 5),
-                            ...FOOD.map(item => ({
-                                item,
-                                count: 3,
-                                upTo: true,
-                                fillTo: { items: FOOD, count: 3 },
-                            })),
-                        ].filter(w => left(w.item)),
+                            ...[
+                                topUp('Willow logs', 2),
+                                topUp('Coins', 300),
+                                // for the pineapple, when no Drunk parrot is banked
+                                topUp('Knife', 1),
+                                topUp('Law rune', 8),
+                                topUp('Air rune', 24),
+                                topUp('Water rune', 4),
+                                topUp('Drunk parrot', 1),
+                                topUp('Ranarr weed', 1),
+                                { ...topUp('Herb', 1), ids: [GRIMY_RANARR] },
+                                topUp('Vial of water', 1),
+                                topUp('Unfinished potion', 1),
+                                topUp('Troll potion', 1),
+                                topUp('Grain', 10),
+                                topUp('Raw chicken', 5),
+                            ].filter(w => left(w.item)),
+                            { fill: foodOf(10), count: 3 },
+                        ],
                     };
                 },
                 {
@@ -288,7 +286,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         talk('pete', PETE, ran('pete').none, { ch: ['When did you add it'], retry: 3 }),
         talk('pete-b', PETE, ran('pete').some, { ch: ['What do you feed them'], retry: 3 }),
     ),
-    beat('alco', any(gotParrot, alco.some), undefined, mix('alco', 'Pineapple chunks', 'Vodka', 'Alco-chunks')),
+    beat('alco', any(gotParrot, alco.some), undefined, mix('alco', PINEAPPLE_CHUNKS, 'Vodka', 'Alco-chunks')),
     beat(
         'catch',
         gotParrot,

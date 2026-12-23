@@ -45,7 +45,7 @@ export default defineTask({
     stepTimeoutMs: stuckWindowMs(STEP_TICKS),
     startInCombat: () => true,
     allow: ['low-hp'],
-    allowWilderness: () => true,
+    allowWilderness: () => 'leaves',
     outcomes: {
         'still-attacked': 'Still under attack when the time ran out.',
         poisoned: 'Out of combat but still poisoned: no antipoison was drunk.',

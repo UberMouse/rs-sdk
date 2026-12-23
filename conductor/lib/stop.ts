@@ -7,7 +7,9 @@ export type StopCondition =
     | { kind: 'level'; skill: string; level: number }
     | { kind: 'xp'; skill: string; amount: number }
     | { kind: 'minutes'; minutes: number }
-    | { kind: 'ticks'; ticks: number };
+    | { kind: 'ticks'; ticks: number }
+    // the caller's own reason to end the run, asked at every look (a route's XP rate watch); a recording has it without `why`
+    | { kind: 'halt'; why?(): string | null };
 
 /**
  * Parse `level:woodcutting:15`, `xp:woodcutting:500`, `minutes:5`, `ticks:750`. Under run-task `minutes` is wall-clock
@@ -46,6 +48,8 @@ export function formatStop(c: StopCondition): string {
             return `minutes:${c.minutes}`;
         case 'ticks':
             return `ticks:${c.ticks}`;
+        case 'halt':
+            return 'halt';
     }
 }
 
@@ -59,6 +63,8 @@ export function describeStop(c: StopCondition): string {
             return `${c.minutes} min`;
         case 'ticks':
             return `${c.ticks} ticks`;
+        case 'halt':
+            return 'a halt';
     }
 }
 
@@ -71,6 +77,10 @@ export function checkStops(
     elapsedTicks: number,
 ): string | null {
     for (const c of stops) {
+        if (c.kind === 'halt') {
+            const why = c.why?.();
+            if (why) return why;
+        }
         if (c.kind === 'minutes' && elapsedMs >= c.minutes * 60_000) {
             return `reached ${describeStop(c)}`;
         }

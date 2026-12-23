@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
 // with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
 // Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { armourAt } from '@conductor/lib/intents';
 import { against, STRONG, wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
@@ -14,6 +15,7 @@ import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 import travel from '@conductor/tasks/travel';
+import { GHOSTSPEAK } from '@conductor/plans/lib/named';
 
 const GHAST_WEAPON = against('ghast_vis', { where: STRONG });
 const HELM = armourAt('head', 'ghast_vis');
@@ -96,12 +98,12 @@ export default defineRoute({
                             },
                             GHAST_WEAPON,
                             HELM,
-                            { item: 'Ghostspeak amulet', count: 1, upTo: true },
+                            { item: GHOSTSPEAK, count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
                             // a rerun after the furnace and before the quest began
                             { item: 'Silver sickle', count: 1, upTo: true },
                             // 4 eaten (c5time5), and Drezel gives six pies: the temple needs the slots
-                            { item: 'Swordfish', count: 6, upTo: true },
+                            { fill: PLAIN_FOOD, count: 6 },
                         ],
                     },
                     until: v =>
@@ -109,7 +111,7 @@ export default defineRoute({
                         (v.inv('Coins') <= MORTTON_COINS &&
                             (v.inv('Coins') >= MORTTON_COINS - MOULD_COINS || bankOf(v, 'Coins') === 0) &&
                             v.held(GHAST_WEAPON) > 0 &&
-                            v.inv('Swordfish') > 0 &&
+                            v.inv(PLAIN_FOOD) > 0 &&
                             sickleKit(v)),
                     maxTicks: 3_000,
                 },

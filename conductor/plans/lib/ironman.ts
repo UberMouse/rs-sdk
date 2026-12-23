@@ -6,6 +6,7 @@ import { AMULET } from '@conductor/lib/slayer/rules';
 import { armourFor } from '@conductor/plans/lib/weapon';
 import { findSkill } from '@conductor/lib/util';
 import { MAX_XP, xpForLevel } from '@conductor/lib/xp';
+import { exact } from '@conductor/lib/intents';
 
 export const xpOf = (v: PlanView, skill: string) => findSkill(v.state, skill)?.experience ?? 0;
 /** Pack plus bank (the bank as last seen; nothing while it has not been). */
@@ -126,6 +127,8 @@ export const goutweedFish = (v: PlanView) =>
 /** A trip's fish are held or banked, by HP and by the `bankNeeds` count. */
 export const goutweedTripOwned = (v: PlanView) =>
     ownedHp(v, GOUTWEED_EATEN) >= GOUTWEED_TRIP_HP && goutweedFish(v) >= GOUTWEED_FOOD_NEED.count;
+/** The HP that makes any mix of the fish meet a trip's `bankNeeds` count. */
+export const TRIP_ANY_MIX = GOUTWEED_FOOD_NEED.count * foodHeal(GOUTWEED_EATEN[0]!);
 /**
  * Fish HP the goutweed trips still to make eat: 2,400 from Herblore 46, less nearer 99 (the faster goutweed plan's run;
  * 3.3 a thousand XP leaves a margin).
@@ -133,8 +136,7 @@ export const goutweedTripOwned = (v: PlanView) =>
  */
 export const goutweedHp = (v: PlanView) => {
     if (herbloreDone(v)) return 0;
-    const floor = GOUTWEED_FOOD_NEED.count * foodHeal(GOUTWEED_EATEN[0]!);
-    return Math.max(floor, Math.min(2400, Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / 300) + 100));
+    return Math.max(TRIP_ANY_MIX, Math.min(2400, Math.ceil((MAX_XP - xpOf(v, 'Herblore')) / 300) + 100));
 };
 
 // --- Slayer ---
@@ -162,7 +164,7 @@ export const GUILD_LAWS = HERBLORE_LAWS + (LAW_TRIPS ? 40 : 240);
  * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
  */
-export const MELEE_WEAPON = { name: 'Dragon dagger', price: 30_000 };
+export const MELEE_WEAPON = { name: exact('Dragon dagger', 'docs/slayer-rate.md'), price: 30_000 };
 /** For the trolls: part 4's set (waterfall-armour) or better, which the glass, magic and prayer legs leave banked. */
 export const ARMOUR = armourFor('troll_champion');
 /**
@@ -183,7 +185,11 @@ export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR :
 export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
 export const amuletWool = (v: PlanView) =>
-    v.level('Slayer') >= 2 || v.worn(AMULET) + owned(v, AMULET) > 0 || owned(v, 'Diamond amulet') > 0 ? 0 : 1;
+    v.level('Slayer') >= 2 ||
+    v.worn(AMULET) + owned(v, AMULET) > 0 ||
+    owned(v, exact('Diamond amulet', 'the Amulet of power is enchanted from it')) > 0
+        ? 0
+        : 1;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

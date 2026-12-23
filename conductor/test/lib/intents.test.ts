@@ -4,6 +4,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+    arrowsFor,
+    BOW,
     armourAt,
     AXE,
     type Catalogue,
@@ -16,6 +18,7 @@ import {
     pattern,
     resolve,
     tiers,
+    toFill,
     toKeep,
     toTake,
     toWear,
@@ -32,6 +35,67 @@ const account = (held: string[], bank?: string[], levels: Record<string, number>
     level: (skill: string) => levels[skill] ?? 1,
     questDone: (id: string) => quests.includes(id),
 });
+const stock = (held: Record<string, number>, bank: Record<string, number> | undefined) => ({
+    ...account([]),
+    held: (n: string) => held[n] ?? 0,
+    bank: (n: string) => (bank ? (bank[n] ?? 0) : undefined),
+});
+
+describe('a fill: so many of what an intent means', () => {
+    const FOOD: Intent = { best: 'food', where: { sure: { min: 7 } } };
+    test('takes the best first and makes up what is short with the next', () => {
+        expect(toFill({ fill: FOOD, count: 10 }, stock({}, { Trout: 20, Shark: 3, Tuna: 4 }))).toEqual([
+            { item: 'Shark', count: 3 },
+            { item: 'Tuna', count: 4 },
+            { item: 'Trout', count: 3 },
+        ]);
+    });
+    test('counts what is held, of whatever kind, and nothing else', () => {
+        const held = stock({ Trout: 6, Bread: 4 }, { Shark: 9 });
+        expect(toFill({ fill: FOOD, count: 10 }, held)).toEqual([{ item: 'Shark', count: 4 }]);
+        expect(toFill({ fill: FOOD, count: 6 }, held)).toEqual([]);
+    });
+    test('leaves what is kept for later', () => {
+        const leave = [{ item: 'Trout', count: 10 }];
+        expect(toFill({ fill: FOOD, count: 5, leave }, stock({}, { Trout: 12 }))).toEqual([
+            { item: 'Trout', count: 2 },
+        ]);
+        expect(toFill({ fill: FOOD, count: 5, leave }, stock({}, { Trout: 8 }))).toEqual([]);
+    });
+    test('nothing from a bank not seen', () => {
+        expect(toFill({ fill: FOOD, count: 5 }, stock({}, undefined))).toEqual([]);
+    });
+});
+
+/** An archer, by Ranged level. */
+const archer = (ranged: number, held: Record<string, number>, bank: Record<string, number> = {}) => ({
+    ...stock(held, bank),
+    level: () => ranged,
+});
+
+const shot = (v: ReturnType<typeof archer>) => toFill({ fill: arrowsFor(v), count: 100 }, v)[0]?.item;
+describe('bows and their arrows', () => {
+    const ALL = { 'Iron arrow': 100, 'Mithril arrow': 100, 'Rune arrow': 100 };
+    test('the bow is the one that hits most in the time: a short one before a longer of the same wood', () => {
+        const bows = { Shortbow: 1, 'Yew shortbow': 1, 'Yew longbow': 1, 'Magic shortbow': 1, 'Ogre bow': 1 };
+        expect(toTake(BOW, archer(50, {}, bows))).toBe('Magic shortbow');
+        expect(toTake(BOW, archer(49, {}, bows))).toBe('Yew shortbow');
+        expect(toTake(BOW, archer(39, {}, bows))).toBe('Shortbow');
+    });
+    test('the arrow depends on the bow meant: the best it is strong enough for', () => {
+        expect(shot(archer(99, { Shortbow: 1 }, ALL))).toBe('Iron arrow');
+        expect(shot(archer(99, { 'Willow shortbow': 1 }, ALL))).toBe('Mithril arrow');
+        // the bank's bow is taken on the same visit
+        expect(shot(archer(99, { Shortbow: 1 }, { ...ALL, 'Magic shortbow': 1 }))).toBe('Rune arrow');
+        // and at a level that cannot draw it yet it changes nothing
+        expect(shot(archer(49, { Shortbow: 1 }, { ...ALL, 'Magic shortbow': 1 }))).toBe('Iron arrow');
+    });
+    test('the Ogre bow, a crossbow and their shots are no bow and arrows', () => {
+        for (const n of ['Ogre bow', 'Crossbow']) expect(tiers(BOW)).not.toContain(n);
+        for (const n of ['Ogre arrow', 'Bolts']) expect(tiers({ best: 'arrow' })).not.toContain(n);
+    });
+});
+
 const STEEL_UP: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 
 describe('the families of the game', () => {

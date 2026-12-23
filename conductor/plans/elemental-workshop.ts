@@ -15,6 +15,7 @@
 // start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
 // knife, a bronze sword, or the wielded weapon, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
 // from the Boxes at (2724,9894).
+import { fishHealing, fishPattern, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import {
@@ -101,8 +102,9 @@ const bowls = total(
     tally(v => idCount(v, BOWL_EMPTY)),
     full,
 );
-const FOOD = '^(Shark|Swordfish|Lobster)$';
-const food = inv(/^(Shark|Swordfish|Lobster)$/);
+const FOOD = fishHealing(12);
+const EATEN = fishPattern(FOOD).source;
+const food = inv(foodOf(12));
 const WEAPON = against('elemental_earth');
 const WEAPON_SLOT = 3;
 const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
@@ -133,8 +135,8 @@ export default questSteps(ID, {
         { item: 'Coal', count: 4 },
         { item: BLADE, label: 'a knife or a slashing weapon' },
     ],
-    // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
-    kit: [{ item: PICKAXE }, { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 }],
+    // The pickaxe mines the Pile of Rock; the food is the workshop's food (its elementals hit through HP 50).
+    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: 8 }],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
@@ -149,7 +151,7 @@ export default questSteps(ID, {
                 // Workshop elementals are aggressive: whatever attacks is fought first.
                 fight('defend', 'elemental', [2715, 9895, 30], [inCombat, v => v.hp.current > 0, food.some], {
                     p: {
-                        food: ['Shark', 'Swordfish', 'Lobster'],
+                        food: FOOD,
                         maxLevelGap: 25,
                         skill: 'Strength',
                         allowMaxed: true,
@@ -248,7 +250,7 @@ export default questSteps(ID, {
                         ),
                     ),
                     // into a full pack nothing is found: the bowl falls to the floor, so room comes before the last 6 fish
-                    eat('make-room', FOOD, [v => v.free < (food.gt(6)(v) ? 2 : 1), food.some], { skip: 6 }),
+                    eat('make-room', EATEN, [v => v.free < (food.gt(6)(v) ? 2 : 1), food.some], { skip: 6 }),
                     search('leather', 'Boxes', [2724, 9894, 2], ['!Leather', ran('leather').none], {
                         on: [2724, 9894],
                         skip: 3,
@@ -278,7 +280,7 @@ export default questSteps(ID, {
                         [inCombat, v => v.state.nearbyNpcs.some(n => /^earth elemental$/i.test(n.name))],
                         {
                             p: {
-                                food: ['Shark', 'Swordfish', 'Lobster'],
+                                food: FOOD,
                                 loot: ['Elemental ore'],
                                 maxLevelGap: 25,
                                 respawnWaitTicks: 40,
@@ -310,7 +312,7 @@ export default questSteps(ID, {
                     }),
                     // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
                     // held), it eats fish first
-                    eat('cut-room', FOOD, [
+                    eat('cut-room', EATEN, [
                         v => v.free < 2,
                         food.some,
                         'Battered book',

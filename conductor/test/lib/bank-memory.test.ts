@@ -6,7 +6,7 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import { bankMemory, watchBank } from '../../lib/bank-memory';
 import { world } from '../world';
 
-type Banked = { name: string; count: number }[];
+type Banked = { name: string; count: number; id?: number }[];
 /** The state of `tick`, with the bank open holding `items`, or closed (`false`). */
 const at = (tick: number, items: Banked | false): BotWorldState => world().tick(tick).bank(items).build();
 /** The counts after `memory` observes `states` in order. */
@@ -15,6 +15,9 @@ function seen(states: BotWorldState[], memory = bankMemory()) {
     const counts = memory.counts();
     return counts && Object.fromEntries(counts);
 }
+
+/** As written when five unstrung bows were counted as bows. */
+const OLD = new Map([['Yew longbow', 5]]);
 
 describe('bankMemory', () => {
     test('no counts before the bank is seen open; the record given until then', () => {
@@ -29,6 +32,20 @@ describe('bankMemory', () => {
             { name: 'Coins', count: 100 },
         ];
         expect(seen([at(1, items), at(2, false)], record)).toEqual({ Logs: 5, Coins: 100 });
+    });
+
+    test('an unstrung bow is not counted as the bow', () => {
+        const items = [
+            { name: 'Yew shortbow', count: 3, id: 68 },
+            { name: 'Yew shortbow', count: 1, id: 857 },
+        ];
+        expect(seen([at(1, items), at(2, false)])).toEqual({ 'Yew shortbow (unstrung)': 3, 'Yew shortbow': 1 });
+    });
+
+    test('a record from before the two were told apart holds until the bank is seen, then the rows do', () => {
+        expect(seen([at(1, false)], bankMemory(OLD))).toEqual({ 'Yew longbow': 5 });
+        const items = [{ name: 'Yew longbow', count: 5, id: 66 }];
+        expect(seen([at(1, items), at(2, false)], bankMemory(OLD))).toEqual({ 'Yew longbow (unstrung)': 5 });
     });
 
     test('a withdraw lowers the count, and one that takes a stack leaves it out', () => {

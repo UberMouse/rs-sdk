@@ -2,7 +2,7 @@
 // (a family, restrictions on item properties, an order), so it can stand in a task's params and in a plan's `kit`. Which
 // items it means comes from the game's own item data (lib/item-props.ts), and one pure function (`resolve`) reads it
 // against what the account holds, has banked and may use. No code here knows a family: a new kind of item is one entry
-// in FAMILIES. A plan that wants exactly one item goes on naming it.
+// in FAMILIES. A plan that wants one item and no other says why: `exact(item, reason)`.
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { Slot } from './combat-data';
@@ -13,11 +13,24 @@ import { questProgress } from './quests';
 import { exactName, findSkill } from './util';
 
 const NUMBERS = [
-    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'chop', 'mineDelay', 'guard'] as const),
+    ...([
+        'hands',
+        'speed',
+        'tier',
+        'level',
+        'value',
+        'heals',
+        'sure',
+        'fills',
+        'chop',
+        'mineDelay',
+        'guard',
+        'aim',
+    ] as const),
     ...(['stab', 'slash', 'crush', 'magic', 'range', 'strength', 'rangeStrength', 'prayer'] as const),
     ...(['stabDef', 'slashDef', 'crushDef', 'magicDef', 'rangeDef'] as const),
 ] satisfies readonly (keyof Item)[];
-const WORDS = ['slot', 'category', 'styles', 'tool'] as const satisfies readonly (keyof Item)[];
+const WORDS = ['slot', 'category', 'styles', 'tool', 'shoots'] as const satisfies readonly (keyof Item)[];
 const FLAGS = [
     ...(['members', 'tradeable', 'stackable', 'poisoned', 'special', 'melee', 'slashes', 'armour'] as const),
 ] satisfies readonly (keyof Item)[];
@@ -53,6 +66,11 @@ export const FAMILIES = {
     weapon: { where: { melee: true }, by: 'strength', gate: 'wield', margin: 0.05 },
     // what is worn beside the weapon, in the slot the intent names
     gear: { where: {}, by: 'guard', gate: 'wield', per: 'slot' },
+    // see lib/food.ts
+    bow: { where: { shoots: 'arrows' }, by: 'aim', gate: 'wield' },
+    // for a bow: `arrowsFor`
+    arrow: { where: { category: 'arrows' }, by: 'rangeStrength', gate: 'wield' },
+    food: { where: { heals: { min: 1 } }, by: 'fills', gate: 'use' },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
 
@@ -123,8 +141,24 @@ export const IntentSchema = z
 /** An item as plans name it: one exact name, a pattern, or an intent. */
 export type ItemSpec = string | RegExp | Intent;
 
+/** An item (or several) of a kind that a plan wants by name, and why no other does. The only way to name one (test/named-tiers.test.ts). */
+export function exact<const T extends string | readonly string[]>(
+    item: T,
+    reason: string,
+): { -readonly [K in keyof T]: T[K] } {
+    if (!reason.trim()) throw new Error(`exact ${String(item)}: say why no other item does`);
+    return item as { -readonly [K in keyof T]: T[K] };
+}
+
 export const AXE: Intent = { best: 'axe' };
 export const PICKAXE: Intent = { best: 'pickaxe' };
+export const BOW: Intent = { best: 'bow' };
+/** What the bow of the account shoots: that of the best one it owns, or could use when it is not known to own any. */
+export function arrowsFor(stock: Stock): Intent {
+    const name = toTake(BOW, stock) ?? toKeep(BOW, stock) ?? usable(BOW, stock)[0]!;
+    const max = candidates(BOW).find(r => r.item.name === name)!.item.tier;
+    return { best: 'arrow', where: { tier: { max } } };
+}
 /** What helps most in a fight by hand with that npc (its config name), of all that goes in the slot. */
 export const wornAt = (slot: Slot, foe: string): Intent => ({ best: 'gear', where: { slot }, by: { against: foe } });
 /** The same of the armour alone: no masks, quest clothes or Slayer gear. */
@@ -342,6 +376,30 @@ export function toKeep(intent: Intent<string>, stock: Stock, data?: Catalogue): 
 export function toTake(intent: Intent<string>, stock: Stock, data?: Catalogue): string | undefined {
     const c = resolve(intent, stock, data);
     return c.from === 'bank' ? c.item : c.from === 'held' ? c.better : undefined;
+}
+
+/** So many of what an intent means, of several kinds where one runs short; `leave` stays in the bank. */
+export interface Fill<F extends string = FamilyName> {
+    fill: Intent<F>;
+    /** How many to hold in all, what is held of them already included. */
+    count: number;
+    leave?: readonly { item: string; count: number }[];
+}
+/** What a bank visit takes for it, best first. */
+export function toFill(
+    { fill, count, leave = [] }: Fill<string>,
+    stock: Stock,
+    data?: Catalogue,
+): { item: string; count: number }[] {
+    const kinds = usable(fill, stock, data);
+    let short = count - kinds.reduce((n, item) => n + stock.held(item), 0);
+    return kinds.flatMap(item => {
+        const kept = leave.find(l => exactName(l.item).test(item))?.count ?? 0;
+        const n = Math.min(short, (stock.bank(item) ?? 0) - kept);
+        if (n <= 0) return [];
+        short -= n;
+        return [{ item, count: n }];
+    });
 }
 
 /** The best one held that the account can wield, whatever using it as a tool asks for; undefined when none is. */

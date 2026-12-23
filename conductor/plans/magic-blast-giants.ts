@@ -2,22 +2,24 @@
 // of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
 // Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
 // The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+import { DEATH_TROUT, fishHealing, leastFood } from '@conductor/lib/food';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { COMBAT_SPELLS } from '@conductor/lib/spells';
 import { bankAt, buy, F, flee, itemOp, one, upTo, walk } from '@conductor/plans/lib/phases';
-import { foodCount, nearSpot, pz, wears } from '@conductor/plans/lib/view';
+import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import { TROUT } from '@conductor/plans/lib/named';
 
 const giants = { x: 3107, z: 9834, radius: 12 };
 const eastBank = place('bank:varrock-east-bank').area(3);
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
-const food = ['Salmon', 'Trout', 'Tuna', 'Swordfish'];
 const PROTECT = 'Protect from Melee' as const;
 const PROTECT_LEVEL = 43;
 const MIN_FOOD = 4;
+const PACK_FOOD = 16;
 // A combat phase ends at this much food, so some is left for the walk out.
 const LEAVE_FOOD = 1;
 // A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
@@ -37,16 +39,13 @@ const MIND = 150;
 // stock other players have run down. They are drawn once (bank-east runs once), so a badly run-down shop can end the
 // plan short of 66.
 export const MAGIC_COINS = 12_000;
-const foodN = (v: PlanView) => foodCount(v, food);
+const foodN = (v: PlanView) => v.inv(leastFood(7));
 const GOAL = 66;
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
-// Salmon first; a bank short of it makes the 16 up in Tuna, then Swordfish, and Trout last: Death Plateau's Tenzing
-// takes ten cooked Trout, which the fresh Iron Man has no later way to get.
+/** Salmon or the next better fish; Trout only for what those leave short, and never the ones Death Plateau takes. */
 const fish = [
-    upTo('Salmon', 8),
-    { ...upTo('Tuna', 16), fillTo: { items: food, count: 16 } },
-    { ...upTo('Swordfish', 16), fillTo: { items: food, count: 16 } },
-    { ...upTo('Trout', 16), fillTo: { items: food, count: 16 } },
+    { fill: leastFood(9), count: PACK_FOOD },
+    { fill: leastFood(7), count: PACK_FOOD, leave: [{ item: TROUT, count: DEATH_TROUT }] },
 ];
 const hasStaff = (v: PlanView) => v.inv('Staff of air') > 0 || wears(v, /^staff of air$/i);
 const below = (v: PlanView) => pz(v) > 9000;
@@ -60,7 +59,7 @@ const fighting = {
     target: 'Hill giant',
     skill: 'Magic',
     weapon: 'Staff of air',
-    food,
+    food: fishHealing(7),
     eatBelow: 0.5,
     buryBones: true,
     loot: LOOT,
@@ -87,7 +86,7 @@ export default definePlan({
     requires: combatAtLeast(23),
     bankNeeds: [
         { item: 'Coins', count: MAGIC_COINS },
-        { item: /^(salmon|trout|tuna|swordfish)$/i, count: MIN_FOOD, label: 'Salmon, Trout, Tuna or Swordfish' },
+        { item: leastFood(7), count: MIN_FOOD },
     ],
     // With the staff held part of the coins is spent: a restart buys what it can with the rest.
     needsUnless: hasStaff,

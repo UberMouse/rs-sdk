@@ -6,8 +6,8 @@
 import { type Op, send, wait } from '../core/op';
 import type { Failure } from './context';
 
-const RETALIATE_ON = 150;
-const RETALIATE_OFF = 151;
+export const RETALIATE_ON = 150;
+export const RETALIATE_OFF = 151;
 export const RETALIATE_TRIES = 2;
 const RETALIATE_TRY_TICKS = 3;
 /** The most the waits of one call take. */

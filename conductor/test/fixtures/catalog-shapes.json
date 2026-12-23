@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -98,9 +98,12 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -118,6 +121,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -170,9 +174,12 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -200,9 +207,12 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -258,7 +268,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -273,9 +283,12 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -293,6 +306,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -345,9 +359,12 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -375,9 +392,12 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -415,6 +435,209 @@
                             },
                             "required": ["best"],
                             "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "fill": {
+                                    "type": "object",
+                                    "properties": {
+                                        "best": {
+                                            "type": "string",
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
+                                        },
+                                        "where": {
+                                            "type": "object",
+                                            "propertyNames": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "hands",
+                                                            "speed",
+                                                            "tier",
+                                                            "level",
+                                                            "value",
+                                                            "heals",
+                                                            "sure",
+                                                            "fills",
+                                                            "chop",
+                                                            "mineDelay",
+                                                            "guard",
+                                                            "aim",
+                                                            "stab",
+                                                            "slash",
+                                                            "crush",
+                                                            "magic",
+                                                            "range",
+                                                            "strength",
+                                                            "rangeStrength",
+                                                            "prayer",
+                                                            "stabDef",
+                                                            "slashDef",
+                                                            "crushDef",
+                                                            "magicDef",
+                                                            "rangeDef",
+                                                            "slot",
+                                                            "category",
+                                                            "styles",
+                                                            "tool",
+                                                            "shoots",
+                                                            "members",
+                                                            "tradeable",
+                                                            "stackable",
+                                                            "poisoned",
+                                                            "special",
+                                                            "melee",
+                                                            "slashes",
+                                                            "armour"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "not": {}
+                                                    }
+                                                ]
+                                            },
+                                            "additionalProperties": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "boolean"
+                                                    },
+                                                    {
+                                                        "type": "number"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "min": {
+                                                                "type": "number"
+                                                            },
+                                                            "max": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "by": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "hands",
+                                                        "speed",
+                                                        "tier",
+                                                        "level",
+                                                        "value",
+                                                        "heals",
+                                                        "sure",
+                                                        "fills",
+                                                        "chop",
+                                                        "mineDelay",
+                                                        "guard",
+                                                        "aim",
+                                                        "stab",
+                                                        "slash",
+                                                        "crush",
+                                                        "magic",
+                                                        "range",
+                                                        "strength",
+                                                        "rangeStrength",
+                                                        "prayer",
+                                                        "stabDef",
+                                                        "slashDef",
+                                                        "crushDef",
+                                                        "magicDef",
+                                                        "rangeDef"
+                                                    ]
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "low": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "hands",
+                                                                "speed",
+                                                                "tier",
+                                                                "level",
+                                                                "value",
+                                                                "heals",
+                                                                "sure",
+                                                                "fills",
+                                                                "chop",
+                                                                "mineDelay",
+                                                                "guard",
+                                                                "aim",
+                                                                "stab",
+                                                                "slash",
+                                                                "crush",
+                                                                "magic",
+                                                                "range",
+                                                                "strength",
+                                                                "rangeStrength",
+                                                                "prayer",
+                                                                "stabDef",
+                                                                "slashDef",
+                                                                "crushDef",
+                                                                "magicDef",
+                                                                "rangeDef"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": ["low"],
+                                                    "additionalProperties": false
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "against": {
+                                                            "type": "string"
+                                                        },
+                                                        "rested": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": ["against"],
+                                                    "additionalProperties": false
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": ["best"],
+                                    "additionalProperties": false
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                },
+                                "leave": {
+                                    "default": [],
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "item": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            },
+                                            "count": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                            }
+                                        },
+                                        "required": ["item", "count"]
+                                    }
+                                }
+                            },
+                            "required": ["fill", "count"]
                         },
                         {
                             "type": "object",
@@ -486,7 +709,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                            "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -501,9 +724,12 @@
                                                             "level",
                                                             "value",
                                                             "heals",
+                                                            "sure",
+                                                            "fills",
                                                             "chop",
                                                             "mineDelay",
                                                             "guard",
+                                                            "aim",
                                                             "stab",
                                                             "slash",
                                                             "crush",
@@ -521,6 +747,7 @@
                                                             "category",
                                                             "styles",
                                                             "tool",
+                                                            "shoots",
                                                             "members",
                                                             "tradeable",
                                                             "stackable",
@@ -573,9 +800,12 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",
@@ -603,9 +833,12 @@
                                                                 "level",
                                                                 "value",
                                                                 "heals",
+                                                                "sure",
+                                                                "fills",
                                                                 "chop",
                                                                 "mineDelay",
                                                                 "guard",
+                                                                "aim",
                                                                 "stab",
                                                                 "slash",
                                                                 "crush",
@@ -836,7 +1069,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                             },
                             "where": {
                                 "type": "object",
@@ -851,9 +1084,12 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -871,6 +1107,7 @@
                                                 "category",
                                                 "styles",
                                                 "tool",
+                                                "shoots",
                                                 "members",
                                                 "tradeable",
                                                 "stackable",
@@ -923,9 +1160,12 @@
                                             "level",
                                             "value",
                                             "heals",
+                                            "sure",
+                                            "fills",
                                             "chop",
                                             "mineDelay",
                                             "guard",
+                                            "aim",
                                             "stab",
                                             "slash",
                                             "crush",
@@ -953,9 +1193,12 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2027,7 +2270,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe", "weapon", "gear"]
+                                    "enum": ["axe", "pickaxe", "weapon", "gear", "bow", "arrow", "food"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -2042,9 +2285,12 @@
                                                     "level",
                                                     "value",
                                                     "heals",
+                                                    "sure",
+                                                    "fills",
                                                     "chop",
                                                     "mineDelay",
                                                     "guard",
+                                                    "aim",
                                                     "stab",
                                                     "slash",
                                                     "crush",
@@ -2062,6 +2308,7 @@
                                                     "category",
                                                     "styles",
                                                     "tool",
+                                                    "shoots",
                                                     "members",
                                                     "tradeable",
                                                     "stackable",
@@ -2114,9 +2361,12 @@
                                                 "level",
                                                 "value",
                                                 "heals",
+                                                "sure",
+                                                "fills",
                                                 "chop",
                                                 "mineDelay",
                                                 "guard",
+                                                "aim",
                                                 "stab",
                                                 "slash",
                                                 "crush",
@@ -2144,9 +2394,12 @@
                                                         "level",
                                                         "value",
                                                         "heals",
+                                                        "sure",
+                                                        "fills",
                                                         "chop",
                                                         "mineDelay",
                                                         "guard",
+                                                        "aim",
                                                         "stab",
                                                         "slash",
                                                         "crush",

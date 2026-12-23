@@ -628,10 +628,10 @@ export const METHODS: MethodDef[] = [
         notes: 'The plan carries 13 bow strings and chops 13 logs a trip; the floor cuts and strings each log as it is chopped, so the strings free their slots.',
     },
     {
-        id: 'yew-seers-longbow-alch',
-        name: "Yews at Seers' Village, cut and strung into yew longbows, High Alched",
+        id: 'yew-catherby-longbow-alch',
+        name: 'Yews at Catherby, cut and strung into yew longbows, High Alched',
         family: 'woodcutting',
-        at: { level: 0, x: 2705, z: 3459 },
+        at: { level: 0, x: 2764, z: 3428 },
         area: 10,
         params: { tree: 'yew' },
         sink: {
@@ -641,12 +641,12 @@ export const METHODS: MethodDef[] = [
                 { family: 'fletching', at: 'here', params: { product: 'yew_longbow' } },
             ],
             end: 'bank',
-            bank: { level: 0, x: 2722, z: 3494 },
+            bank: { level: 0, x: 2809, z: 3443 },
         },
         plans: ['yew-alch'],
         notes:
             'The floor model has no High Alchemy step: the plan casts it on each bow (Magic XP and 768 coins a bow) on ' +
-            'its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks on conductor4w2, ' +
+            'its walks and at the bank, so the bows are not in fact banked. Two runs of 2804 ticks at Seers on conductor4w2, ' +
             'adamant axe, Fletching 70-84: 71 and 62 bows strung (39.5 and 45.2 ticks a bow; the spread is the ' +
             'chopping rolls).',
     },

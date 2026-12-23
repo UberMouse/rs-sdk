@@ -5,6 +5,7 @@ import type { BotAction, BotWorldState } from '../../sdk/types';
 
 import type { Act, QuestFacts, Raise, Step, Way } from '../../wiki/world/quest-facts/types';
 import { prayerIndex, PRAYERS } from '../actions/prayer';
+import { RETALIATE_OFF, RETALIATE_ON } from '../actions/retaliate';
 import { TELEPORTS, type TeleportName } from '../actions/teleport';
 import { type Account, accountOf, meetsToken } from '../lib/account';
 import { nearestBank } from '../lib/banks';
@@ -19,6 +20,7 @@ import {
     type Stock,
     tiers,
     toKeep,
+    toFill,
     toTake,
     toWield,
 } from '../lib/intents';
@@ -246,6 +248,7 @@ export class Game {
     private waiting: Did | null = null;
     /** The open dialog is a question. */
     private asked = false;
+    private retaliates = true;
     /** Experience of runs that came to no level: it only shows that some was gained. */
     private xp = 0;
     /** The run has more of the same to do: run it again a tick later. */
@@ -1246,6 +1249,10 @@ export class Game {
                 fetchBest(w);
                 continue;
             }
+            if (w.fill) {
+                for (const { item, count: n } of toFill(w, this.stock())) fetch(name => same(name, item), n);
+                continue;
+            }
             const short = w.fillTo
                 ? w.fillTo.count - count(n => w.fillTo.items.some((i: string) => same(i, n)))
                 : Infinity;
@@ -1257,7 +1264,33 @@ export class Game {
             ...(p.kit ?? []).map((k: { item: string | Intent }) => (isIntent(k.item) ? pattern(k.item) : re(k.item))),
             ...(p.keep ?? []).map(re),
         ];
+        // Room is made one item at a time, never of what the kit itself or a phase keeps.
+        const roomFor = (slots: number): boolean => {
+            while (this.free() < slots) {
+                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
+                if (!spare) return false;
+                deposit(spare, 1);
+            }
+            return true;
+        };
+        /** The slots `n` more of a banked item take: none when the bank holds none, or a stack of it is held. */
+        const slotsFor = (is: (name: string) => boolean, n: number): number => {
+            const obj = [...this.bank].find(([b, has]) => has > 0 && is(objName(b)))?.[0];
+            if (!obj) return 0;
+            return !objInfo(obj)?.stackable ? n : this.held.has(obj) ? 0 : 1;
+        };
         for (const k of p.kit ?? []) {
+            if (isIntent(k.item) && k.count > 1) {
+                const takes = toFill({ fill: k.item, count: k.count }, this.stock());
+                for (const { item, count: n } of takes) {
+                    const named = (name: string) => same(name, item);
+                    if (!roomFor(slotsFor(named, n))) return `kit: no room for ${item} x${n} and nothing to deposit`;
+                    fetch(named, n);
+                }
+                if (count(n => pattern(k.item).test(n)) < k.count && !(k.optional && !takes.length))
+                    return `kit: bank holds too few ${describe(k.item)}`;
+                continue;
+            }
             const best = isIntent(k.item) ? toTake(k.item, this.stock()) : undefined;
             if (isIntent(k.item) && best === undefined) {
                 if (toKeep(k.item, this.stock()) || k.optional) continue;
@@ -1266,15 +1299,7 @@ export class Game {
             const is = (n: string) => (best === undefined ? re(k.item).test(n) : same(n, best));
             const short = (k.count ?? 1) - count(is) - this.worn.filter(o => is(objName(o))).length;
             if (short <= 0) continue;
-            const stack = [...this.bank].find(([b, n]) => n > 0 && is(objName(b)) && objInfo(b)?.stackable)?.[0];
-            const slots = !stack ? short : this.held.has(stack) ? 0 : 1;
-            // Room is made one item at a time, never of what the kit itself or a phase keeps.
-            while (this.free() < slots) {
-                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
-                if (!spare) break;
-                deposit(spare, 1);
-            }
-            if (slots > 0 && this.free() < 1) return `kit: no free inventory slot for ${k.item} and nothing to deposit`;
+            if (!roomFor(slotsFor(is, short))) return `kit: no room for ${k.item} x${short} and nothing to deposit`;
             if (fetch(is, short) < short && !k.optional) return `kit: bank holds too few ${k.item}`;
         }
         return null;
@@ -1315,7 +1340,7 @@ export class Game {
             respawnCount: this.deaths,
             combat: { inCombat, targetIndex: -1, targetType: 'none', lastDamageTick: Math.max(-1, hit) },
         };
-        s.autoRetaliateEnabled = true;
+        s.autoRetaliateEnabled = this.retaliates;
         s.nearbyNpcs = this.around().map((n, index) => {
             const at = this.stands(n);
             const offered = optionsOf(npcs.get(n.npc));
@@ -1416,9 +1441,11 @@ export class Game {
             };
         });
     }
-    /** What a send of the engine's guards does: an eat, a dialog clicked away. */
+    /** What a send of the engine's guards does: an eat, auto-retaliate set, a dialog clicked away. */
     sent(a: BotAction): void {
         if (a.type === 'useInventoryItem') this.eat();
+        else if (a.type === 'clickComponent' && (a.componentId === RETALIATE_ON || a.componentId === RETALIATE_OFF))
+            this.retaliates = a.componentId === RETALIATE_ON;
         else if (this.shows === 'dialog' && !this.asked) this.shows = null;
     }
 }

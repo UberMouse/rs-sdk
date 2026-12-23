@@ -2,17 +2,19 @@
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
 // The key to the workshop is cut with the wielded weapon in the quest plan, so no knife is bought.
+import { PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { bankAt, buy, one, orShark, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import { BLADE, SLASHES } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 
 /** The quest's 4 and the axe's bar. */
 const COAL_WANTED = 4 + AXE_COAL;
@@ -39,10 +41,10 @@ const PACK = [
 const crowded = (v: PlanView) =>
     v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal') + SPARE;
 /** A deposit of an item not held fails, so only the food held is named. */
-const FOODS = ['Swordfish', 'Shark'];
+const FOODS = tiers(PLAIN_FOOD);
 /** The bank has something to take out of the pack; with nothing, a second visit would change nothing and end the plan. */
 const slimmable = (v: PlanView) =>
-    FOODS.reduce((n, item) => n + v.inv(item), 0) > CROWDED_FOOD ||
+    v.inv(PLAIN_FOOD) > CROWDED_FOOD ||
     v.state.inventory.some(i => !FOODS.includes(i.name) && !PACK.some(p => p.toLowerCase() === i.name.toLowerCase()));
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
@@ -58,21 +60,16 @@ export default definePlan({
     description: `Elemental Workshop prep: hammer, needle, thread and ${COAL_WANTED} coal`,
     until: ewPrepDone,
     progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),
-    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks or swordfish are for the walk to Seers' Village,
+    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the food is for the walk to Seers' Village,
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
-    kit: [
-        { item: PICKAXE },
-        { item: 'Coins', count: 20 },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
-    ],
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 20 }, { item: PLAIN_FOOD, count: 10 }],
     phases: [
-        // A death takes the weapon that cuts the key. The tutorial's sword is as good, where it is still banked.
+        // A death takes the weapon that cuts the key. Any that slashes is as good, where one is banked.
         bankAt(
             'blade',
             undefined,
-            { keep: undefined, take: [upTo('Bronze sword', 1)] },
+            { keep: undefined, take: [{ best: 'weapon', where: SLASHES }] },
             v => v.quest('elemental_workshop') === 'started' && v.runs('blade') === 0 && v.held(BLADE) === 0,
-            { optionalItems: ['Bronze sword'] },
         ),
         // shantay-shopping's Hammer, and what ks-prep bought beside Rimmington's store; the last quest's empties stay there
         bankAt(
@@ -100,7 +97,7 @@ export default definePlan({
                 area: seersBank,
                 depositAllExcept: PACK,
                 deposit: FOODS.filter(item => v.inv(item) > 0).map(item => ({ item })),
-                withdraw: orShark('Swordfish', CROWDED_FOOD),
+                withdraw: [{ fill: PLAIN_FOOD, count: CROWDED_FOOD }],
             }),
             {
                 name: 'make-room',
@@ -114,13 +111,13 @@ export default definePlan({
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
-        ...['Jug', 'Pot', 'Swordfish', 'Bucket'].map(item =>
+        ...['Jug', 'Pot', SWORDFISH, 'Bucket'].map(item =>
             phase(
                 items,
                 { drop: [{ item: `^${item}$`, count: 1 }] },
                 {
                     name: `drop-${item.toLowerCase()}`,
-                    when: v => v.inv(item) > (item === 'Swordfish' ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    when: v => v.inv(item) > (item === SWORDFISH ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
                     maxFails: 3,
                 },
             ),

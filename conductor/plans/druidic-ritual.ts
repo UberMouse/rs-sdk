@@ -1,6 +1,7 @@
 // Druidic Ritual from any account: kill/loot the four raw meats, Kaqemeex (start), Sanfew (start),
 // Cauldron of Thunder in Taverley Dungeon (use the four meats), Sanfew (enchanted meats), Kaqemeex (finish).
-// Phases are chosen from the held items and the quest tab. Needs ~3 food (Salmon/Trout/Lobster/Tuna/Swordfish).
+// Phases are chosen from the held items and the quest tab. Needs ~3 food.
+import { foodOf, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import {
@@ -20,7 +21,6 @@ import {
     readJournal,
     started,
     talk,
-    total,
     useEach,
     who,
     within,
@@ -29,18 +29,17 @@ import {
 
 const ID = 'druid';
 const on = started(ID);
-const FOOD = ['Salmon', 'Trout', 'Tuna', 'Lobster', 'Swordfish'];
-const FIGHT = { food: FOOD, skill: 'Strength', allowMaxed: true } as const;
+const FIGHT = { food: [...FOODS], skill: 'Strength' as const, allowMaxed: true };
 const KAQEMEEX = who(/Kaqemeex/, [2925, 3486, 4, 0]);
 const SANFEW = who(/Sanfew/, [2897, 3426, 2, 1]);
 const RAW = ['Raw beef', 'Raw chicken', 'Raw rat meat', 'Raw bear meat'];
 const ENCHANTED = ['Enchanted beef', 'Enchanted chicken', 'Enchanted rat', 'Enchanted bear'];
-const food = total(...FOOD.map(f => inv(f)));
+const food = inv(foodOf());
 const anyRaw = any(...RAW);
 const allRaw = all(...RAW);
 const anyEnchanted = any(...ENCHANTED);
 /** What the quest uses; anything else in a crowded pack is banked first. */
-const KEEP = [...FOOD, ...RAW, ...ENCHANTED, 'Coins', ...TELEPORT_KIT];
+const KEEP = [...FOODS, ...RAW, ...ENCHANTED, 'Coins', ...TELEPORT_KIT];
 /** Free slots under this leave no room for the four meats beside the food. */
 const ROOM = 6;
 const crowded: Cond = v => v.free < ROOM && v.state.inventory.some(i => !KEEP.includes(i.name));
@@ -68,7 +67,7 @@ export default questSteps(ID, {
     description:
         'Druidic Ritual: four raw meats (Lumbridge chickens, cows, giant rats; Taverley bears), Kaqemeex, Sanfew, Cauldron of Thunder, Sanfew, Kaqemeex.',
     // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.
-    bankNeeds: [{ item: 'Swordfish', count: 3 }],
+    bankNeeds: [{ item: PLAIN_FOOD, count: 3 }],
     // With the four meats held, raw or enchanted, no hunt is left and no food is needed.
     needsUnless: any(food.ge(3), allRaw, anyEnchanted, finished(ID)),
     // Which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
@@ -82,7 +81,7 @@ export default questSteps(ID, {
         bank(
             'bank-food',
             undefined,
-            { take: [{ item: 'Swordfish', count: 8, upTo: true }, ...takeRunes] },
+            { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes] },
             [ran('bank-food').none, food.lt(3)],
             { optionalItems: TELEPORT_KIT },
         ),

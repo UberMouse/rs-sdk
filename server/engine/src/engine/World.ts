@@ -100,6 +100,7 @@ import Environment from '#/util/Environment.js';
 import { fromBase37, toBase37, toSafeName } from '#/util/JString.js';
 import LinkList from '#/datastruct/LinkList.js';
 import { printDebug, printError, printInfo } from '#/util/Logger.js';
+import { secureRandom } from '#/util/SecureRandom.js';
 import OnDemand from './OnDemand.js';
 import { ObjDelayedRequest } from './entity/ObjDelayedRequest.js';
 import DbTableIndex from '#/cache/config/DbTableIndex.js';
@@ -161,6 +162,10 @@ class World {
     // entities
     readonly loginRequests: Map<string, ClientSocket> = new Map(); // waiting for response from login server
     readonly logoutRequests: Map<string, LogoutRequest> = new Map(); // waiting for confirmation from login server
+    // rs-sdk: a whole-world checkpoint is owed before this tick ends (see flushDueCheckpoint)
+    private checkpointDue: boolean = false;
+    // rs-sdk: final saves of departed players that a busy store has not taken yet
+    private readonly owedCheckpoints: Map<string, Uint8Array> = new Map();
     readonly newPlayers: Set<Player> = new Set(); // players joining at the end of this tick
 
     // the server processes players in the underlying bucket-order (key fragment + insertion order)
@@ -193,6 +198,8 @@ class World {
     nextTick: number = 0; // the next time the game world should tick.
     shutdownTick: number = -1;
     pmCount: number = 1; // can't be 0 as clients will ignore the pm, their array is filled with 0 as default
+    private nextPlayerUid: number = 0;
+    private playersByUid: Map<number, Player> = new Map();
 
     vars: Int32Array = new Int32Array(); // var shared
     varsString: string[] = [];
@@ -434,6 +441,10 @@ class World {
 
             // player login, good spot for it (before packets so they immediately load but after processing so nothing hits them)
             this.processLogins();
+
+            // one durable cut for every reconnect and takeover this tick, and the
+            // retry for a checkpoint the store was too busy to take
+            this.flushDueCheckpoint();
 
             // process zones
             // - build list of active zones around players
@@ -701,7 +712,7 @@ class World {
                 player.advancePlaytime(this.tickRate > 0 ? this.tickRate : World.TICKRATE);
 
                 if (this.currentTick % World.AFK_EVENTRATE === 0) {
-                    player.afkEventReady = Math.random() < (player.zonesAfk() ? World.AFK_CHANCE2 : World.AFK_CHANCE1);
+                    player.afkEventReady = secureRandom() < (player.zonesAfk() ? World.AFK_CHANCE2 : World.AFK_CHANCE1);
                 }
 
                 // - client input tracking
@@ -975,13 +986,29 @@ class World {
                         continue;
                     }
 
+                    if (ipCounts && other instanceof NetworkPlayer && player instanceof NetworkPlayer) {
+                        const oldIp = other.client.remoteAddress;
+                        const newIp = player.client.remoteAddress;
+                        if (newIp !== oldIp) {
+                            const count = ipCounts.get(newIp) ?? 0;
+                            if (count >= World.PLAYER_MAX_PER_IP) {
+                                player.addSessionLog(LoggerEventType.ENGINE, `Tried to reconnect - too many connections from ${newIp}`);
+                                this.forceLogout(player, 7);
+                                continue player;
+                            }
+                            ipCounts.set(oldIp, Math.max(0, (ipCounts.get(oldIp) ?? 0) - 1));
+                            ipCounts.set(newIp, count + 1);
+                        }
+                    }
+
                     // Save current state on reconnect to prevent progress loss from browser crashes
                     // Without this, fast reconnects prevent timeout-triggered saves from ever firing
                     this.loginThread.postMessage({
                         type: 'player_autosave',
                         username: other.username,
-                        save: other.save()
+                        save: other.save(false)
                     });
+                    this.checkpointDue = true;
 
                     if (isClientConnected(other)) {
                         player.addSessionLog(LoggerEventType.MODERATOR, 'Logged to world ' + Environment.node.id + ' replacing session', other.client.uuid);
@@ -1032,6 +1059,21 @@ class World {
                     continue player;
                 }
 
+                if (ipCounts) {
+                    const oldIp = other.client.remoteAddress;
+                    const newIp = player.client.remoteAddress;
+                    if (newIp !== oldIp) {
+                        const count = ipCounts.get(newIp) ?? 0;
+                        if (count >= World.PLAYER_MAX_PER_IP) {
+                            player.addSessionLog(LoggerEventType.ENGINE, `Tried to take over session - too many connections from ${newIp}`);
+                            this.forceLogout(player, 7);
+                            continue player;
+                        }
+                        ipCounts.set(oldIp, Math.max(0, (ipCounts.get(oldIp) ?? 0) - 1));
+                        ipCounts.set(newIp, count + 1);
+                    }
+                }
+
                 player.addSessionLog(LoggerEventType.ENGINE, 'Taking over existing session');
                 other.addSessionLog(LoggerEventType.ENGINE, 'Session taken over by a new login', player.client.uuid);
 
@@ -1039,15 +1081,9 @@ class World {
                 this.loginThread.postMessage({
                     type: 'player_autosave',
                     username: other.username,
-                    save: other.save()
+                    save: other.save(false)
                 });
-
-                if (ipCounts) {
-                    const oldIp = other.client.remoteAddress;
-                    const newIp = player.client.remoteAddress;
-                    ipCounts.set(oldIp, Math.max(0, (ipCounts.get(oldIp) ?? 0) - 1));
-                    ipCounts.set(newIp, (ipCounts.get(newIp) ?? 0) + 1);
-                }
+                this.checkpointDue = true;
 
                 if (isClientConnected(other)) {
                     // a plain close reads as "connection lost" and the old client
@@ -1180,7 +1216,7 @@ class World {
             this.players[slot] = player;
             rsbuf.addPlayer(slot);
             player.slot = slot;
-            player.uid = ((Number(player.username37 & 0x1fffffn) << 11) | player.slot) >>> 0;
+            this.assignPlayerUid(player);
             player.tele = true;
             player.moveClickRequest = false;
 
@@ -1509,17 +1545,47 @@ class World {
      * cannot advance only one side of a previously checkpointed transfer.
      */
     checkpointPlayers(extra?: Player, extraSave?: Uint8Array): Map<string, Uint8Array> {
-        const saves = new Map<string, Uint8Array>();
+        const saves = new Map<string, Uint8Array>(this.owedCheckpoints);
         for (const [owner, request] of this.logoutRequests) saves.set(owner, request.save);
         for (const player of this.playerLoop.all()) {
             saves.set(player.username, player === extra && extraSave ? extraSave : player.save(false));
         }
         if (extra) saves.set(extra.username, extraSave ?? extra.save(false));
         const store = playerSaveStore();
-        if (store) store.db.transaction(() => {
-            for (const [owner, save] of saves) store.checkpoint(owner, save, true);
-        }).immediate();
+        if (!store) return saves;
+        try {
+            store.db.transaction(() => {
+                for (const [owner, save] of saves) store.checkpoint(owner, save, true);
+            }).immediate();
+            // Nested in an exchange transfer, this is not durable until the transfer commits.
+            if (!store.db.inTransaction) {
+                this.checkpointDue = false;
+                this.owedCheckpoints.clear();
+            }
+        } catch (err) {
+            // Inside an exchange transfer the failure has to reach the transfer so it
+            // rolls back. Anything other than a busy database is a real fault.
+            if (store.db.inTransaction || !isDatabaseBusy(err)) throw err;
+            // Another connection (a backup's checkpoint) held the write lock past
+            // busy_timeout. The store still holds its previous cut, which is consistent,
+            // so skip this one rather than take the world down, and retry next tick.
+            // Online players are serialized afresh then; anyone who has left by then
+            // exists only in these bytes, so keep them until the store has them.
+            for (const [owner, request] of this.logoutRequests) this.owedCheckpoints.set(owner, request.save);
+            if (extra) this.owedCheckpoints.set(extra.username, saves.get(extra.username)!);
+            this.checkpointDue = true;
+            printError(`Player checkpoint skipped, database busy: ${saves.size} saves, ${this.owedCheckpoints.size} owed`);
+        }
         return saves;
+    }
+
+    private flushDueCheckpoint(): void {
+        if (this.checkpointDue) this.checkpointPlayers();
+    }
+
+    /** A departed player's final save that the store has not been able to take yet. */
+    owedCheckpoint(username: string): Uint8Array | undefined {
+        return this.owedCheckpoints.get(username);
     }
 
     enqueueScript(script: ScriptState, delay: number = 0): void {
@@ -1905,6 +1971,12 @@ class World {
             return;
         }
 
+        // Flush and checkpoint BEFORE unlinking player from playerLoop so any save
+        // failure keeps player in the recovery boundary (preventing partial-world
+        // checkpoints of trade partners on crash).
+        const save = player.save(false);
+        this.flushPlayer(player, save);
+
         console.warn(`[LOGOUT DEBUG] Server removePlayer() called for ${player.username}`);
         if (isClientConnected(player)) {
             player.logout();
@@ -1914,6 +1986,7 @@ class World {
         rsbuf.removePlayer(player.slot);
         this.gameMap.getZone(player.x, player.z, player.level).leave(player);
         delete this.players[player.slot];
+        this.playersByUid.delete(player.uid);
         player.unlink();
         changeNpcCollision(player.width, player.x, player.z, player.level, false);
         changePlayerOccCollision(player.width, player.x, player.z, player.level, false);
@@ -1922,7 +1995,6 @@ class World {
         player.isActive = false;
 
         player.addSessionLog(LoggerEventType.MODERATOR, 'Logged out');
-        this.flushPlayer(player);
 
         // A queued login for this name (a takeover still waiting, or one behind
         // the per-tick login budget) was loaded from a save older than the one
@@ -1970,7 +2042,7 @@ class World {
             type: 'private_message',
             username: player.username,
             staffLvl: player.staffModLevel,
-            pmId: (Environment.node.id << 24) + ((Math.random() * 0xff) << 16) + this.pmCount++,
+            pmId: (Environment.node.id << 24) + ((secureRandom() * 0xff) << 16) + this.pmCount++,
             target: targetUsername37,
             message: message,
             coord: player.coord
@@ -1991,20 +2063,22 @@ class World {
         return this.players[slot];
     }
 
+    assignPlayerUid(player: Player): number {
+        if (player.uid > 0 && this.playersByUid.get(player.uid) === player) {
+            this.playersByUid.delete(player.uid);
+        }
+        let uid = this.nextPlayerUid;
+        do {
+            uid = uid >= 0x7fffffff ? 1 : uid + 1;
+        } while (this.playersByUid.has(uid));
+        this.nextPlayerUid = uid;
+        player.uid = uid;
+        this.playersByUid.set(uid, player);
+        return uid;
+    }
+
     getPlayerByUid(uid: number): Player | null {
-        const slot = uid & 0x7ff;
-        const hash = (uid >> 11) & 0x1fffff;
-
-        const player = this.getPlayer(slot);
-        if (!player) {
-            return null;
-        }
-
-        if (Number(player.username37 & 0x1fffffn) !== hash) {
-            return null;
-        }
-
-        return player;
+        return this.playersByUid.get(uid) ?? null;
     }
 
     getPlayerByUsername(username: string): Player | undefined {
@@ -2910,8 +2984,8 @@ class World {
         });
     }
 
-    flushPlayer(player: Player) {
-        const save = player.save(false);
+    flushPlayer(player: Player, preSerializedSave?: Uint8Array) {
+        const save = preSerializedSave ?? player.save(false);
         this.logoutRequests.set(player.username, {
             save,
             lastAttempt: -1
@@ -2920,6 +2994,11 @@ class World {
         // Keep the pending save available even if a bystander's serialization fails.
         this.checkpointPlayers(player, save);
     }
+}
+
+function isDatabaseBusy(err: unknown): boolean {
+    const code = (err as { code?: unknown } | null)?.code;
+    return (typeof code === 'string' && code.startsWith('SQLITE_BUSY')) || (err instanceof Error && err.message.includes('database is locked'));
 }
 
 export default new World();

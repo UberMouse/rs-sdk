@@ -2,6 +2,7 @@
 // No shop below Magic 66 sells a
 // Law rune (ice warriors drop them 7/128): Falador bank for food (the gear already worn stays on), Thurgo's ladder down, kill ice
 // warriors until one drops a Law rune, climb out, then Aubury's shop for the air and earth runes.
+import { fishHealing, foodOf } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { at, bankAt, buy, flee, ladderDown, ladderUp, upTo } from '@conductor/plans/lib/phases';
 import { inCombat } from '@conductor/plans/lib/view';
@@ -9,17 +10,16 @@ import combat from '@conductor/tasks/combat';
 
 const inDungeon = (v: PlanView) => v.z > 9000 && v.x >= 2980 && v.x <= 3090;
 const law = (v: PlanView) => v.inv('Law rune');
-const FOOD = ['Shark', 'Swordfish'];
-const food = (v: PlanView) => v.inv('Shark') + v.inv('Swordfish');
+const FOOD = fishHealing(14);
+const food = (v: PlanView) => v.inv(foodOf(14));
 const AIR = 3;
 const EARTH = 1;
 const KIT_FOOD = 14;
 // The kit asks for less than the pack is filled to, so a plan resumed in the dungeon is not sent to a bank.
 const KIT_FOOD_MIN = 8;
-// Top the pack up to a knife and 14 of Shark or Swordfish together (`fillTo` counts the shortfall over the kinds).
 const SUPPLIES = [
     { ...upTo('Knife', 1), fillTo: { items: ['Knife'], count: 1 } },
-    ...FOOD.map(f => ({ ...upTo(f, KIT_FOOD), fillTo: { items: [...FOOD], count: KIT_FOOD } })),
+    { fill: foodOf(14), count: KIT_FOOD },
 ];
 const needKit = (v: PlanView) => v.inv('Knife') === 0 || food(v) < KIT_FOOD;
 const needRunes = (v: PlanView) => v.inv('Air rune') < AIR || v.inv('Earth rune') < EARTH;
@@ -41,7 +41,7 @@ export default definePlan({
     until: v => law(v) > 0 && !needRunes(v) && !needKit(v) && !inDungeon(v),
     kit: [
         { item: /^coins$/i, label: 'Coins', count: 100 },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: KIT_FOOD_MIN },
+        { item: foodOf(14), count: KIT_FOOD_MIN },
     ],
     bankNeeds: [{ item: /^knife$/i, label: 'Knife' }],
     progress: v =>
