@@ -3257,6 +3257,25 @@ const packing: TimelineOptions['react'] = (action, state) => {
 const herbDrop = (w: World) => w.ground('Herb', COOP.x + 1, COOP.z + 1, 1, { id: 199 });
 const boneDrop = (name: string) => (w: World) => w.ground(name, COOP.x + 1, COOP.z + 1, 1, { id: 532 });
 
+const countOf = (sends: string[], what: string) => sends.filter(x => x === what).length;
+
+const withRoomFor = (roomFor: string[] | undefined, spare: number) =>
+    simulate(combat, {
+        params: {
+            ...PARAMS,
+            loot: ['Herb', 'Chaos rune'],
+            lootMakeRoom: 'eat',
+            food: ['Trout'],
+            roomFood: 1,
+            ...(roomFor && { roomFor }),
+        },
+        timeline: killedThenDrop(w =>
+            fullWithFood(w.ground('Chaos rune', COOP.x + 1, COOP.z + 1, 4, { id: 562 }), 3, spare),
+        ),
+        react: consume,
+        stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
+    });
+
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
         const r = await simulate(combat, {
@@ -3369,6 +3388,14 @@ describe('combat: loot with a full pack', () => {
         expect((await boneRun(2, herbDrop, 3)).sends).toContain('take Herb');
     });
 
+    test('roomFor: no food is given up for the loot it leaves out, which a free slot still takes', async () => {
+        expect((await withRoomFor(undefined, 0)).sends).toContain('Eat Trout');
+        const kept = await withRoomFor(['Herb'], 0);
+        expect(kept.sends).not.toContain('Eat Trout');
+        expect(kept.result.code).not.toBe('pack-full');
+        expect((await withRoomFor(['Herb'], 1)).sends).toContain('take Chaos rune');
+    });
+
     test('boneSlot: a full pack makes room for a wanted bone, never for one it leaves nor under roomFood', async () => {
         const made = await boneRun(0, boneDrop('Big bones'));
         expect(made.sends.indexOf('take Big bones')).toBeGreaterThan(made.sends.indexOf('Eat Trout'));
@@ -3418,6 +3445,54 @@ describe('combat: loot with a full pack', () => {
         // Two of the four Trout pay for the bones' slot and the first herb's; the second herb lies, for the last slot is the bones'.
         expect(n('Eat Trout')).toBe(2);
         expect(n('take Herb')).toBe(1);
+    });
+
+    test('roomFor: with bones to bury the food goes for them and the herb, not for the runes that dropped before it', async () => {
+        // Three kills with a full pack and three Trout to give: bone + Chaos rune, bone + Blood rune, bone + Herb.
+        const drops = [
+            { at: 8, name: 'Chaos rune', id: 562 },
+            { at: 24, name: 'Blood rune', id: 565 },
+            { at: 40, name: 'Herb', id: 199 },
+        ];
+        const look = (at0: World, tick: number) => {
+            let w = fullWithFood(at0, 5)
+                .fighting(false)
+                .skill('Attack', 1, 25 * drops.filter(d => tick >= d.at).length);
+            drops.forEach(({ at, name, id }, n) => {
+                if (tick < at) return;
+                w = w
+                    .ground('Big bones', COOP.x + (n % 2), COOP.z + (n < 2 ? 1 : -1), 1, { id: 532 })
+                    .ground(name, COOP.x + (n % 2), COOP.z + (n < 2 ? 1 : -1), 1, { id });
+            });
+            const next = drops.find(d => tick < d.at)?.at;
+            if (next === undefined || tick < next - 6) return w;
+            return chickenAt(tick >= next - 4 ? w.fighting(CHICKEN) : w);
+        };
+        const sends = async (roomFor?: string[]) =>
+            (
+                await simulate(combat, {
+                    params: {
+                        ...PARAMS,
+                        loot: ['Chaos rune', 'Blood rune', 'Herb'],
+                        ...(roomFor && { roomFor }),
+                        buryBones: true,
+                        bones: ['Big bones'],
+                        boneSlot: true,
+                        lootMakeRoom: 'eat',
+                        food: ['Trout'],
+                        roomFood: 2,
+                        respawnWaitTicks: 60,
+                    },
+                    timeline: base.series(75, look),
+                    react: packing,
+                    stops: [{ kind: 'ticks', amount: 65 }] as unknown as StopCondition[],
+                })
+            ).sends;
+        const all = await sends();
+        expect([countOf(all, 'Eat Trout'), countOf(all, 'take Herb')]).toEqual([3, 0]);
+        const kept = await sends(['Herb']);
+        expect([countOf(kept, 'Eat Trout'), countOf(kept, 'take Herb')]).toEqual([2, 1]);
+        expect(countOf(kept, 'Bury Big bones')).toBe(3);
     });
 
     test('a free slot loots as before, and a held stack takes the item with a full pack', async () => {

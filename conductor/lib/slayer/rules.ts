@@ -71,6 +71,7 @@ import {
     SLAYER_GEAR,
     MAGIC_SHORTBOW,
     type Shoot,
+    ROOM_LOOT,
     slayerLoot,
     type SlayerSpot,
     TURAEL_KINDS,
@@ -829,8 +830,8 @@ const BONE_SLOT_KILLS = 4;
 /**
  * What the pack of a fight keeps, all in one place. First the food (`roomFood`). Then one slot for the bones worth burying: a pack
  * with none free drops an empty vial or eats one fish for it, though `roomFood` would keep that fish, but never one of the fight's
- * minimum (Baby blue dragons, c6fresh2, 2026-12-23: 137 kills with a full pack, no bone taken). Every other slot, and the food above
- * `roomFood`, is the herbs'.
+ * minimum (Baby blue dragons, c6fresh2, 2026-12-23: 137 kills with a full pack, no bone taken). Every other slot is loot's, and the
+ * food above `roomFood` that of the herbs and what else the route needs (`ROOM_LOOT`).
  */
 const packRoom = (s: SlayerSpot, v: PlanView) => {
     // A bury costs ticks for nothing once Prayer is 99.
@@ -843,7 +844,7 @@ const packRoom = (s: SlayerSpot, v: PlanView) => {
     return {
         loot,
         lootNear,
-        ...(makeRoom && { lootMakeRoom: makeRoom }),
+        ...(makeRoom && { lootMakeRoom: makeRoom, roomFor: ROOM_LOOT }),
         lootJunk: LOOT_JUNK,
         roomFood: forBones ? Math.min(food, Math.max(minFood(s, v), v.inv(ANY_FOOD) - 1)) : food,
         buryBones,

@@ -1392,6 +1392,7 @@ test('a full pack at a bones spot gives one fish for their slot, never one of th
     const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => {
         roomFood: number;
         lootMakeRoom?: string;
+        roomFor?: string[];
         loot: string[];
     };
     const dragons = (o: Opts) => {
@@ -1418,6 +1419,11 @@ test('a full pack at a bones spot gives one fish for their slot, never one of th
     const maxed = dragons({ fish: 12, pack: junk(room), prayer: { points: 80, level: 99 } });
     expect(maxed.roomFood).toBe(28);
     expect(maxed.lootMakeRoom).toBeUndefined();
+    // A fish goes for herbs, never for the runes and coins of the same table.
+    const giants = dragons({ task: 'Fire Giants', fish: 12, pack: junk(room) });
+    expect(giants.loot).toContain('Chaos rune');
+    expect(giants.roomFor).toContain('Herb');
+    for (const spare of ['Chaos rune', 'Blood rune', 'Fire rune', 'Coins']) expect(giants.roomFor).not.toContain(spare);
 });
 
 test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {

@@ -1499,7 +1499,15 @@
             },
             "keepPrayersOn": {
                 "default": false,
-                "type": "boolean"
+                "anyOf": [
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "type": "string",
+                        "const": "next-fight"
+                    }
+                ]
             },
             "fightBack": {
                 "default": false,
@@ -1514,6 +1522,13 @@
                 "default": "ignore",
                 "type": "string",
                 "enum": ["fail", "eat", "drop-junk", "ignore"]
+            },
+            "roomFor": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
             },
             "roomFood": {
                 "type": "integer",

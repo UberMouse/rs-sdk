@@ -245,7 +245,7 @@ mid-task (about 300 ticks), not a death: the fight is left at the same food.
 | Cave crawlers |                          48 / 183 |                                     all of it | all | c6fresh1 (152); the restock's figure, as before |
 
 **What the pack keeps** (`packRoom`): the food above; then, where Big, Babydragon or Dragon bones drop and Prayer is under 99, one slot for the next bone, for which a
-full pack drops a vial or eats one fish `roomFood` would keep (never one of the minimum, and not for under 4 kills); the rest is the herbs'. Measured 2026-12-23 on a
+full pack drops a vial or eats one fish `roomFood` would keep (never one of the minimum, and not for under 4 kills). A fish above the food goes only for the bones, herbs and what else the route needs (`ROOM_LOOT`, combat's `roomFor`), which are also picked up first; coins and runes take a free slot or lie. In the runs below one of the six fish still went for a Chaos rune. Measured 2026-12-23 on a
 stack with 400 ms ticks, one Slayer task each from one save with a full pack (28 slots, 10 fish), before and now:
 
 | Task                 | Fight ticks a kill | Bones buried |       Prayer XP | Fish eaten | Herbs |
