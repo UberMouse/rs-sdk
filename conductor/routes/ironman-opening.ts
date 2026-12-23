@@ -2,6 +2,7 @@
 // Thieving 57 by the Fight Arena, then knights to 99, with no combat training, no gear and no banked food. The Restless
 // Ghost comes first: its Prayer XP is level 47, so Protect from Melee carries 10 Hitpoints through both quests.
 // Starts in Lumbridge with a fresh account's kit and its 25 banked coins. maxTicks about twice the measured leg.
+import { stranded } from '@conductor/plans/lib/way-out';
 import { defineRoute } from '@conductor/lib/route';
 import { enough } from '@conductor/plans/first-coins';
 
@@ -36,7 +37,8 @@ export default defineRoute({
             name: 'fight-arena',
             plan: 'fight-arena',
             trains: ['Thieving'],
-            coins: 5,
+            // for the brew: paid before the bot is let in
+            coins: v => (stranded(v)?.startsWith('arena') ? 0 : 5),
             until: v => v.level('Thieving') >= 57,
             maxTicks: 2_200,
         }, // 1,021

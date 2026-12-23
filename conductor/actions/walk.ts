@@ -165,7 +165,7 @@ function settledLevel(
  * The bot's own level; the ground when the destination is across the surface/underground divide, or when the bot is on
  * an upper floor with no way to it there and the ground has one (a run that starts where another was cut short).
  */
-function defaultLevel(
+export function defaultLevel(
     ctx: ActionContext,
     here: Tile,
     x: number,
@@ -179,7 +179,7 @@ function defaultLevel(
     const path = (ctx.pathfinder ?? collisionPaths).findPath(here, { x, z }, []);
     const end = path.success ? path.waypoints.at(-1) : undefined;
     if (end && chebyshev(end, { x, z }) <= tolerance) return here.level;
-    if (hasWay(ctx, { level: here.level, x, z }, tolerance, met)) return here.level;
+    // The ground before the same floor of some other building, which the graph reaches by its stairs.
     return hasWay(ctx, { level: 0, x, z }, tolerance, met) ? 0 : here.level;
 }
 

@@ -7,6 +7,8 @@ import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
 import { ended } from '../view';
+import { bankReact } from '../react';
+import { simulate } from '../simulate';
 import { type World, world } from '../world';
 
 interface Opts {
@@ -180,25 +182,96 @@ const fed = (w: World, banked: Record<string, number> | null, after?: string, st
     );
 const fresh = world().quests({}).skill('Prayer', 99).skill('Attack', 85).skill('Strength', 85);
 
+/** What the plan does first, the bank as last seen and the phases already run. */
+const first = (w: World, bank: Record<string, number> | null, ran: string[] = []) => {
+    const v = planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
+        last: null,
+        bank: bank && new Map(Object.entries(bank)),
+        journal: noJournal as never,
+        slayer: undefined,
+    });
+    return plan.phases.find(p => p.when?.(v))?.name;
+};
+
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
-        expect(Object.keys(plan.requires!).join()).toContain('23 fish');
+        expect(Object.keys(plan.requires!).join()).toContain('20 fish');
         expect(fed(fresh, { Coins: 100 })).toBe(false);
-        expect(fed(fresh, { Tuna: 22 })).toBe(false);
+        expect(fed(fresh, { Tuna: 19 })).toBe(false);
         // what supplies took is all there is, though the bank as last seen may still list it
         expect(fed(fresh.inv('Tuna', 12, { id: 361 }), { Tuna: 12 }, 'supplies')).toBe(false);
     });
 
-    test('23 of any mix held or banked, or a bank not yet seen, lets it start', () => {
+    test('20 of any mix held or banked, or a bank not yet seen, lets it start', () => {
         expect(fed(fresh, null)).toBe(true);
-        expect(fed(fresh, { Tuna: 12, Shark: 11 })).toBe(true);
-        expect(fed(fresh.inv('Tuna', 23, { id: 361 }), {}, 'supplies')).toBe(true);
+        expect(fed(fresh, { Tuna: 12, Shark: 8 })).toBe(true);
+        expect(fed(fresh.inv('Tuna', 20, { id: 361 }), {}, 'supplies')).toBe(true);
+    });
+
+    test('every bank stop takes one Falador Teleport along, as far as the bank has it', () => {
+        for (const name of ['prep', 'supplies', 'refit']) {
+            const p = plan.phases.find(q => q.name === name)!;
+            expect(p.task.params.safeParse(p.params).success).toBe(true);
+            const { depositAllExcept: kept, withdraw } = p.params as { depositAllExcept: string[]; withdraw: object[] };
+            for (const [item, count] of [
+                ['Law rune', 1],
+                ['Air rune', 3],
+                ['Water rune', 1],
+            ] as const) {
+                expect(withdraw).toContainEqual({ item, count, upTo: true, fillTo: { items: [item], count } });
+                expect(kept).toContain(item);
+                expect(p.optionalItems).toContain(item);
+            }
+        }
+    });
+
+    test('a bank stop comes first for a rune of it that is missing, with the weapon in hand too', () => {
+        const pack = fresh.player({ hp: 90, maxHp: 90 }).equipment(SWORD).inv('Shark', 23, { id: 385 });
+        const banked = { 'Law rune': 9, 'Air rune': 90, 'Water rune': 90 };
+        expect(first(pack, banked)).toBe('prep');
+        expect(first(pack.inv('Law rune', 1, { id: 563 }).inv('Air rune', 3, { id: 556 }), banked)).toBe('prep');
+        expect(first(pack, null)).toBe('prep');
+        // once, only for what the bank has, and not with the set held or the quest begun
+        expect(first(pack, banked, ['prep'])).not.toBe('prep');
+        expect(first(pack, { 'Law rune': 0, 'Water rune': 0 })).not.toBe('prep');
+        const set = pack.inv('Law rune', 1, { id: 563 }).inv('Air rune', 3, { id: 556 });
+        expect(first(set.inv('Water rune', 1, { id: 555 }), banked)).not.toBe('prep');
+        expect(first(pack.quests({ troll: 'started' }), banked)).not.toBe('prep');
+    });
+
+    test('a pack full of fish gives up as many as the runes home take, and the Climbing boots stay in it', async () => {
+        const { task, params } = plan.phases.find(p => p.name === 'prep')!;
+        const pack = fresh
+            .player({ at: { x: 3185, z: 3436 }, hp: 90, maxHp: 90 })
+            .loc('Bank booth', 3185, 3433, { options: ['Bank', 'Collect'] })
+            .equipment(SWORD)
+            .inv('Coins', 50, { id: 995 })
+            .inv('Climbing boots', 1, { id: 3105 })
+            .inv('Shark', 26, { id: 385 });
+        const banked = [
+            { id: 563, name: 'Law rune', count: 9 },
+            { id: 556, name: 'Air rune', count: 90 },
+            { id: 555, name: 'Water rune', count: 90 },
+        ];
+        const r = await simulate(task, {
+            params: params as object,
+            timeline: [pack.build()],
+            react: bankReact(banked),
+        });
+        expect(r.result.status).toBe('done');
+        const held = Object.groupBy(r.driver.state().inventory, i => i.name);
+        const count = (name: string) => (held[name] ?? []).reduce((n, i) => n + i.count, 0);
+        expect(['Shark', 'Climbing boots', 'Coins', 'Law rune', 'Air rune', 'Water rune'].map(count)).toEqual([
+            22, 1, 50, 1, 3, 1,
+        ]);
     });
 
     test('a supplies visit that failed is made again: the bank still counts', () => {
         expect(fed(fresh, { Tuna: 23 }, 'supplies', 'failed')).toBe(true);
         expect(fed(fresh, null, 'supplies', 'failed')).toBe(true);
-        expect(fed(fresh, { Tuna: 22 }, 'supplies', 'failed')).toBe(false);
+        expect(fed(fresh, { Tuna: 19 }, 'supplies', 'failed')).toBe(false);
     });
 
     test('a started run with its fish eaten carries on', () => {

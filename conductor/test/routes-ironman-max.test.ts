@@ -143,7 +143,7 @@ test('Zanaris is entered once: the bow and the bar before Lost City, the dagger 
         'ranged-prep',
         'ghast-arrows',
     ]);
-    const [ladder, leave] = legNamed('ranged-prep').prep!;
+    const [, ladder, leave] = legNamed('ranged-prep').prep!;
     const inZanaris = at(afterPart5(), 'Ranged', 1).player({ at: { x: 3222, z: 9588 } });
     expect(leave!.until(view(inZanaris))).toBe(false);
     // the dagger is bought behind the Sturdy door, which only a walk inside Zanaris opens
@@ -226,7 +226,7 @@ describe('the glass, last in part 5', () => {
         expect(met('entrana-glass', at(temple, 'Crafting', 98))).toBe(false);
     });
     test('its plan strips only west of the Salve', () => {
-        const [first] = legNamed('entrana-glass').prep!;
+        const [, first] = legNamed('entrana-glass').prep!;
         const from = (x: number, z: number) =>
             first!.until(view(at(afterPart5(), 'Crafting', 80).player({ at: { x, z } })));
         expect([from(3462, 3382), from(3425, 9890), from(3253, 3420), from(2807, 3383)]).toEqual([
@@ -442,13 +442,13 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('the quests are stocked with fish first, and never fished for mid-quest', () => {
         const w = afterPart5().quests({ death: 'done' });
-        expect(met('quest-food', w, { Tuna: 25 })).toBe(false);
-        expect(met('quest-food', w, { Lobster: 13, Shark: 13 })).toBe(true);
+        expect(met('quest-food', w, { Tuna: 22 })).toBe(false);
+        expect(met('quest-food', w, { Lobster: 12, Shark: 11 })).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'started' }))).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'done' }), { Tuna: 2 })).toBe(false);
         expect(met('quest-food', afterPart5().quests({ troll: 'done', eadgar: 'started' }))).toBe(true);
         const draw = legNamed('troll-stronghold').prep!.find(p => p.name === 'troll-food')!;
-        expect(draw.until(view(w.inv('Lobster', 23, { id: 379 })))).toBe(true);
+        expect(draw.until(view(w.inv('Lobster', 20, { id: 379 })))).toBe(true);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
         const w = at(afterPart5(), 'Runecraft', 99);
@@ -467,7 +467,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
 });
 
 test('the sword already held still has its pack banked before the Slayer block', () => {
-    const prep = legNamed('slayer-99').prep!;
+    const [, ...prep] = legNamed('slayer-99').prep!;
     expect(prep.map(p => p.name)).toEqual([
         'bank-pack',
         'fetch-weapon',

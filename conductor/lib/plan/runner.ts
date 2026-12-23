@@ -249,7 +249,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 rails.refusedAgain(phase, result) ??
                 (typeof lone === 'object' ? lone : waits || stop.noGain ? null : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
-            const hurt = await escapeAfterFailure(run, phase.name, result);
+            const hurt = await escapeAfterFailure(run, phase, result);
             if (hurt) return finish(run, hurt);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing.

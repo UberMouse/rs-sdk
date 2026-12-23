@@ -54,6 +54,14 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
         requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
         phases: [
             phase(
+                bank,
+                { area: DRAYNOR_BANK, depositAllExcept: [] },
+                {
+                    name: 'make-room',
+                    when: v => !done(v) && !onEntrana(v) && v.state.equipment.length > v.free,
+                },
+            ),
+            phase(
                 items,
                 { unequip: ['all'] },
                 {

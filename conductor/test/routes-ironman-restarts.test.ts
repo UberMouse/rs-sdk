@@ -109,7 +109,6 @@ const UNSEEN = [
 const RESTARTS: Record<string, string> = {
     'skip-tutorial -> over': 'its one talk ends in Lumbridge',
     'first-coins -> over': 'the coins are in the pack',
-    'fight-arena/leg-coins again': 'the 5 coins it was asked for bought the Khali brew: 4 more are earned for nothing',
     'harpoon-99 -> magic-kit': 'the recorded run bought no kit, and is still east of the mountain',
     'entrana-buckets -> over': 'the Buckets are held, only stash is left: the next bank stop does it',
     'magic-to-66-blast -> mithril-scimitar': 'the scimitar is in the pack: one phase wields it',

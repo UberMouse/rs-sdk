@@ -823,7 +823,7 @@ describe('the Magic legs', async () => {
             'guild-runes-teleport',
         ]);
         expect(leg('magic-to-66-blast').plan).toBe('magic-paladins');
-        expect((leg('magic-to-66-blast').prep ?? []).map(p => p.name)).toEqual(['leg-coins']);
+        expect((leg('magic-to-66-blast').prep ?? []).map(p => p.name)).toEqual(['way-out', 'leg-coins']);
     });
 
     test('its coins: 5,865 before the shops, none after; the Paladins ask only for the Guild runes', () => {

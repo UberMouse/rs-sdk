@@ -192,6 +192,11 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     keepGoingWithoutFood?(params: z.infer<S>): boolean;
     /**
+     * A failed run that leaves the bot under attack at low HP is the plan's to follow up: it chooses its next phase at once,
+     * without the shared `disengage` in between (lib/plan/escape.ts). For a step of a way out whose next step is one too.
+     */
+    failsToPlan?(params: z.infer<S>): boolean;
+    /**
      * The state holds a dialog this task's run keeps open for the next phase (combat with `stopOnDialog`: Morgan
      * Le Faye's choice at Sir Mordred's death). While it holds, the low-hp guard does not eat (the eat would close
      * the dialog), and a `done` run ending on it skips the fight settle and the eat before leaving, so the next

@@ -12,6 +12,10 @@ export default definePlan({
     description: 'Men in Lumbridge to 12 coins and Thieving 5',
     until: enough,
     phases: [
-        phase(thieving, { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: TUTORIAL_FOOD }, { name: 'men' }),
+        phase(
+            thieving,
+            { npc: 'Man', area: { x: 3222, z: 3218, level: 0, radius: 10 }, food: TUTORIAL_FOOD },
+            { name: 'men' },
+        ),
     ],
 });

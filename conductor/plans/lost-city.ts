@@ -44,8 +44,6 @@ import {
     not,
     op,
     open,
-    posX,
-    posZ,
     questSteps,
     raw,
     saidLine,
@@ -73,12 +71,13 @@ const BRANCH = 'Dramen branch';
  */
 const STAVES = 3;
 
-const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900));
+// Taverley Dungeon goes on north and east of it.
+const inDungeon = inBox(2818, 2878, 9728, 9783, 0);
 const onEntrana = inBox(2816, 2885, 3328, 3412);
-const onDeck = all(onEntrana, floor(1), posX.le(2840), posZ.le(3336));
-// East to past the Shantay Pass (x 3304), where knife-prep leaves the bot.
-export const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3400), posZ.lt(3600));
+const onDeck = inBox(2816, 2840, 3328, 3336, 1);
 export const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
+/** Wherever a walk finds its way from: other dungeons, Zanaris and Morytania too. */
+export const mainland = all(not(inDungeon), not(onEntrana), not(inWild));
 
 // Dialog markers.
 // Shamus' last page, the only one that shows after the server has saved that he told the way.

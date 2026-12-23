@@ -3041,16 +3041,16 @@
                     "required": ["item"]
                 }
             },
-            "maxGapTicks": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 225
-            },
             "maxWaitTicks": {
                 "default": 225,
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 750
+            },
+            "maxGapTicks": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 225
             },
             "ignoreAttackers": {
                 "default": false,
@@ -3119,6 +3119,10 @@
                 "items": {
                     "type": "string"
                 }
+            },
+            "escape": {
+                "default": false,
+                "type": "boolean"
             }
         }
     },
@@ -3601,6 +3605,10 @@
             "spell": {
                 "type": "string",
                 "enum": ["varrock", "lumbridge", "falador", "camelot", "ardougne", "watchtower", "trollheim"]
+            },
+            "escape": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["spell"]

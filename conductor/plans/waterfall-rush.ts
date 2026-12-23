@@ -16,7 +16,6 @@ import {
     down,
     drop,
     finished,
-    floor,
     go,
     held,
     inBox,
@@ -463,7 +462,7 @@ export default questSteps(ID, {
         ),
         // --- the start: 25 coins from the bank, 2 Earth runes, food, a rope ---
         stage(
-            [not(begun(ID)), floor(0)],
+            not(begun(ID)),
             talk('almera', who('Almera', [2522, 3496, 2]), ['Rope', runes(6), posX.lt(2816)], {
                 ch: ['How can I help'],
             }),
