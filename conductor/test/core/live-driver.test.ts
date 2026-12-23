@@ -54,6 +54,10 @@ class FakeSdk {
         this.calls.push(['sendSpellOnGroundItem', ...args]);
         return OK;
     }
+    async sendShopBuy(...args: unknown[]) {
+        this.calls.push(['sendShopBuy', ...args]);
+        return OK;
+    }
     async sendSpecialAttack(...args: unknown[]) {
         this.calls.push(['sendSpecialAttack', ...args]);
         return OK;
@@ -241,6 +245,26 @@ describe('LiveDriver', () => {
         fake.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
         expect(await take(207)).toEqual(OK);
         expect(fake.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
+        d.close();
+    });
+
+    test('send refuses a purchase that counts against an Iron Man, and one in a shop it does not know', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const jatix = [
+            { name: 'Vial', id: 229, count: 800 },
+            { name: 'Pestle and mortar', id: 233, count: 3 },
+            { name: 'Eye of newt', id: 221, count: 800 },
+        ];
+        const buy = (slot: number) => d.send({ type: 'shopBuy', slot, amount: 1, reason: 'test' });
+        fake.state = world()
+            .shop([...jatix, { name: 'Hammer', id: 2347, count: 1 }], {}, "Jatix's Herblore Shop.")
+            .build();
+        expect(await buy(3)).toMatchObject({ success: false });
+        expect(await buy(0)).toEqual(OK);
+        fake.state = world().shop(jatix.slice(1)).build();
+        expect(await buy(0)).toMatchObject({ success: false });
+        expect(fake.calls).toEqual([['sendShopBuy', 0, 1]]);
         d.close();
     });
 });

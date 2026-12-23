@@ -9,6 +9,7 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
+import { buyRefusal } from '../../lib/shop-stock';
 import { poisonPin } from '../../lib/poison';
 import { settleCombatFlags } from '../../lib/combat-flag';
 
@@ -21,6 +22,14 @@ function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): A
     const s = sdk.getState();
     const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
     return why ? { success: false, message: why } : null;
+}
+
+/** The same for a purchase: one that would count against an Iron Man, or in a shop whose own stock is not known. */
+function ironmanBuyRefusal(sdk: BotSDK, a: { slot: number; amount: number }): ActionResult | null {
+    const shop = sdk.getState()?.shop;
+    const line = shop?.isOpen ? shop.shopItems.find(i => i.slot === a.slot) : undefined;
+    const why = shop && line && buyRefusal(shop, line, a.amount, true);
+    return why ? { success: false, message: why.message } : null;
 }
 
 /**
@@ -216,7 +225,7 @@ export class LiveDriver implements Driver {
             case 'interactLoc':
                 return sdk.sendInteractLoc(a.x, a.z, a.locId, a.optionIndex);
             case 'shopBuy':
-                return sdk.sendShopBuy(a.slot, a.amount);
+                return ironmanBuyRefusal(sdk, a) ?? sdk.sendShopBuy(a.slot, a.amount);
             case 'shopSell':
                 return sdk.sendShopSell(a.slot, a.amount);
             case 'closeShop':

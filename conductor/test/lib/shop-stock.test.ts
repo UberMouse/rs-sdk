@@ -1,0 +1,98 @@
+import { describe, expect, test } from 'bun:test';
+import type { ShopItem } from '../../../sdk/types';
+import { buyRefusal, defaultStock, shopAdvantage, shopLayouts } from '../../lib/shop-stock';
+
+const VIAL = 229;
+const NEWT = 221;
+const HAMMER = 2347;
+const PRICES = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
+
+const line = (slot: number, i: Partial<ShopItem>): ShopItem => ({
+    slot,
+    id: 0,
+    name: `item ${i.id}`,
+    count: 1,
+    baseCost: 100,
+    buyPrice: 100,
+    sellPrice: 60,
+    ...i,
+});
+/** The shop `name` as it opens, with some counts changed and `sold` by players behind its own lines. */
+function open(name: string, counts: Record<number, number> = {}, sold: Partial<ShopItem>[] = []) {
+    const layout = shopLayouts().find(l => l.name === name)!;
+    const own = layout.stock.map((s, slot) => line(slot, { id: s.id, count: counts[s.id] ?? s.count }));
+    const shopItems = [...own, ...sold.map((s, n) => line(own.length + n, s))];
+    return { isOpen: true, title: [...layout.titles][0]!, shopItems, playerItems: [], shopConfig: PRICES };
+}
+const lineOf = (shop: ReturnType<typeof open>, id: number) => shop.shopItems.find(i => i.id === id)!;
+const refuse = (shop: ReturnType<typeof open>, id: number, amount = 1) =>
+    buyRefusal(shop, lineOf(shop, id), amount, true)?.reason ?? null;
+
+describe('defaultStock', () => {
+    test('every shop of the game is known by its layout and title, whatever players sold to it', () => {
+        expect(shopLayouts().length).toBeGreaterThan(100);
+        for (const { name, stock } of shopLayouts()) {
+            const found = defaultStock(open(name, {}, [{ id: 1, count: 3 }]));
+            expect({ name, stock: [...found!] }).toEqual({ name, stock: stock.map(s => [s.id, s.count]) });
+        }
+    });
+
+    test('three shops with one layout: the title tells them apart, else the lowest count holds', () => {
+        const jatix = open('herbloreshop');
+        expect(defaultStock(jatix)!.get(VIAL)).toBe(800);
+        expect(defaultStock({ ...jatix, title: 'Frincos Fabulous Herb Store.' })!.get(VIAL)).toBe(50);
+        expect(defaultStock({ ...jatix, title: '' })!.get(VIAL)).toBe(50);
+    });
+});
+
+describe('buyRefusal', () => {
+    test("the shop's own stock is bought, down to the last", () => {
+        const shop = open('herbloreshop');
+        expect(refuse(shop, VIAL, 800)).toBeNull();
+        expect(refuse(open('herbloreshop', { [VIAL]: 3 }), VIAL, 3)).toBeNull();
+    });
+
+    test('what a player sold to it is not, nor what it lists with none of its own', () => {
+        expect(refuse(open('herbloreshop', {}, [{ id: HAMMER, count: 5 }]), HAMMER)).toBe('unstocked');
+        const none = shopLayouts().find(l => l.stock.some(s => s.count === 0) && l.stock[0]!.count > 0)!;
+        const id = none.stock.find(s => s.count === 0)!.id;
+        expect(refuse(open(none.name, { [id]: 4 }), id)).toBe('unstocked');
+    });
+
+    test('a shelf over its own stock: refused once the units cost a tenth less than normal', () => {
+        // 10 a thousand less for each one over: ten over is the first at nine tenths
+        expect(refuse(open('herbloreshop', { [NEWT]: 809 }), NEWT, 10)).toBeNull();
+        expect(refuse(open('herbloreshop', { [NEWT]: 810 }), NEWT, 1)).toBe('overstocked');
+    });
+
+    test('without prices to work it out from, any shelf over its stock is refused', () => {
+        const { shopConfig: _, ...shop } = open('herbloreshop', { [NEWT]: 801 });
+        expect(
+            buyRefusal(
+                shop,
+                shop.shopItems.find(i => i.id === NEWT)!,
+                1,
+            )?.reason,
+        ).toBe('overstocked');
+    });
+
+    test('a shop no config fits: let through, but not by the live driver', () => {
+        const shop = { ...open('herbloreshop'), shopItems: [lineOf(open('herbloreshop'), NEWT)] };
+        expect(buyRefusal(shop, shop.shopItems[0]!, 1)).toBeNull();
+        expect(buyRefusal(shop, shop.shopItems[0]!, 1, true)?.reason).toBe('unstocked');
+    });
+});
+
+/** The gain on `amount` units of a shelf of `count` whose own stock is 100. */
+const at = (count: number, amount: number, baseCost = 100) => shopAdvantage({ count, baseCost }, 100, amount, PRICES);
+
+describe('shopAdvantage', () => {
+    test('counts as the server does: whole coins, units at nine tenths or less, only those over the stock', () => {
+        expect(at(100, 50)).toBe(0);
+        expect(at(111, 1)).toBe(11);
+        expect(at(111, 5)).toBe(11 + 10);
+        // a 2-coin item rounds down to 1 at the first one over
+        expect(at(150, 100, 2)).toBe(50);
+        expect(at(150, 100, 1)).toBe(0);
+    });
+});

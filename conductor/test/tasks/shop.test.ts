@@ -1156,3 +1156,31 @@ describe('shop: a keeper of two shops', () => {
         expect(await opened()).toBe(2);
     });
 });
+
+describe('shop: what an Iron Man may not buy', () => {
+    const JATIX = [
+        { name: 'Vial', id: 229, count: 50 },
+        { name: 'Pestle and mortar', id: 233, count: 3 },
+        { name: 'Eye of newt', id: 221, count: 50 },
+    ];
+    const visit = (lines: typeof JATIX, item: string) =>
+        simulate(shop, {
+            params: { ...NPC, buy: [{ item, count: 1 }] },
+            timeline: carrying.series(30),
+            react: shopReact(lines, {}),
+        });
+
+    test('an item a player sold to the shop ends the run at once, the shop closed and nothing bought', async () => {
+        const r = await visit([...JATIX, { name: 'Hammer', id: 2347, count: 5 }], 'Hammer');
+        expect(r.result).toMatchObject({ status: 'failed', code: 'unstocked' });
+        expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
+        expect(r.sends.at(-1)).toBe(CLOSE);
+        expect(r.sends.filter(s => s === OPEN)).toHaveLength(1);
+    });
+
+    test("a shelf players filled past the shop's own stock ends it the same way", async () => {
+        const r = await visit([JATIX[0]!, { ...JATIX[1]!, count: 90 }, JATIX[2]!], 'Pestle and mortar');
+        expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
+    });
+});
