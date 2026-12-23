@@ -33,6 +33,7 @@ const BANK = {
     'Earth rune': 2000,
     'Nature rune': 3000,
     'Staff of air': 1,
+    'Staff of fire': 1,
     'Law talisman': 1,
     'Pestle and mortar': 1,
     'Magic shortbow': 1,
