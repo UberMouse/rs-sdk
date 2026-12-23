@@ -23,11 +23,11 @@ import {
     SPARE_CASTS,
     xpOf,
 } from '@conductor/plans/lib/ironman';
-import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
+import { castsOut, outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
-import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
+import { herbloreLaws, herbloreLawsLow, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
-import { midTrip } from '@conductor/plans/goutweed-potions';
+import { midTrip, vialsDue } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
@@ -47,6 +47,15 @@ const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atWork = (v: PlanView) => north(v) || midTrip(v);
+/** For Vials and newts, which the plan does not start without: what the nearest Man gives (plans/leg-coins.ts). */
+const VIAL_COINS = 100;
+/** Herblore's coins, asked before the way out of the last Slayer task's dungeon: its cast is counted. */
+function herbloreCoins(v: PlanView): number {
+    if (!late(v) || atWork(v)) return 0;
+    const cast = castsOut(v) ? 1 : 0;
+    const laws = herbloreLawsLow(v, cast) ? runesCostEmpty(v, { 'Law rune': w => herbloreLaws(w) + cast }) : 0;
+    return laws + (vialsDue(v) ? VIAL_COINS : 0);
+}
 
 /** What the walks after the Guild visit leave of the loop's runes: what counts as bought. */
 const LEFT = {
@@ -74,20 +83,18 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
-            // the way out of the troll camp; asked once Slayer is over, whose casts leave more or less of them
-            coins: v =>
-                v.level('Slayer') < 99 || atWork(v) || herbloreDone(v)
-                    ? 0
-                    : runesCostEmpty(v, { 'Law rune': herbloreLaws }),
+            // asked once Slayer is over, whose casts leave more or less of the Laws
+            coins: herbloreCoins,
             spends: 28_000,
             spells: false, // it counts its casts itself
+            wants: ['no-laws'], // played again once the Guild has some
             prep: [
                 ...outOfDungeon(atWork),
                 {
                     // Slayer's teleports may have cast them all, and the plan ends the route short of 3
                     name: 'herblore-laws',
                     plan: 'guild-laws-herblore',
-                    until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
+                    until: v => atWork(v) || !herbloreLawsLow(v),
                     maxTicks: 3_000,
                 },
                 // the way to the herbs: a death in Slayer's last tasks takes it, and part 7's leg for it is past

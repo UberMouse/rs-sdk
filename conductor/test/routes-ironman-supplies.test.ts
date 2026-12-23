@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
-import type { PlanResult } from '../lib/plan';
+import type { PlanResult, PlanView } from '../lib/plan';
 import { restockBook } from '../lib/restock';
 import {
     type FailureLedger,
@@ -70,7 +70,7 @@ let files = 0;
 function route(
     legs: Leg[],
     start: Account,
-    play: (leg: string, a: Account) => Run,
+    play: (leg: string, a: Account, purse: PlanView['purse']) => Run,
     keptCounts?: () => ReadonlyMap<string, number>,
 ) {
     const path = join(dir, `${files++}.json`);
@@ -86,10 +86,10 @@ function route(
     const process = async (): Promise<{ ran: string[]; result: RouteResult }> => {
         const ran: string[] = [];
         at.now += 60_000;
-        const run = ({ leg }: { leg: LegSpec }) => {
+        const run = ({ leg, purse }: { leg: LegSpec; purse: PlanView['purse'] }) => {
             ran.push(leg.name);
             const before = at.account;
-            const { account, ...end } = play(leg.name, before);
+            const { account, ...end } = play(leg.name, before, purse);
             at.account = account;
             const gained = SKILLS.flatMap((s): [string, number][] => {
                 const n = xpOf(account, s) - xpOf(before, s);
@@ -216,17 +216,148 @@ describe('Herblore without Snape grass, after Slayer', () => {
         expect(ran).toEqual(['herblore-99', 'herblore-laws', 'herblore-99']);
         expect(r.visits).toEqual([{ had: 2, got: wanted(start, POOR) }]);
     });
-
-    test('a restart that knows of the poor grass buys the difference before the leg', async () => {
-        const few = withRunes(start, 'Law rune', wanted(start, new Map()));
-        expect(wanted(few, POOR)).toBeGreaterThan(wanted(few, new Map()));
-        const r = played(few, new Map(POOR), [true]);
-        expect((await r.process()).ran).toEqual(['herblore-laws', 'herblore-99']);
-        expect((await played(few, new Map(), [true]).process()).ran).toEqual(['herblore-99']);
-    });
 });
 
 const broke = (list: Account['bank']) => list.filter(s => s.name !== 'Coins');
+const without = (a: Account, ...names: string[]) => names.reduce((x, n) => withRunes(x, n, 0), a);
+const coinsOf = (a: Account) => runesOf(a, 'Coins');
+describe('Herblore after Slayer with no coins, all its preps played', () => {
+    const leg = def.legs[legNo('herblore-99')]!;
+    const LAW_AT_EMPTY = 240;
+    const start = fed(startOf('herblore-99'));
+    const noCoins = { ...start, pack: broke(start.pack), bank: broke(start.bank) };
+    const brewing = withXp(noCoins, { Herblore: 694_017 });
+    /** One process: leg-coins earns what the purse says, the Guild sells for coins alone, the plan refuses by its own `requires`. */
+    const played = async (from: Account) => {
+        let short = 0;
+        const r = route([leg], from, (name, a, purse) => {
+            const laws = runesOf(a, 'Law rune');
+            if (name === 'leg-coins')
+                return { account: withRunes(a, 'Coins', Math.max(coinsOf(a), purse.need + purse.keep)) };
+            if (name === 'teleport-out')
+                return { account: { ...withRunes(a, 'Law rune', laws - 1), at: [2965, 3378, 0] } };
+            if (name === 'herblore-laws') {
+                const got = Math.min(wanted(a, new Map()) - laws, Math.floor(coinsOf(a) / LAW_AT_EMPTY));
+                short = wanted(a, new Map()) - laws - got;
+                const paid = withRunes(a, 'Coins', coinsOf(a) - got * LAW_AT_EMPTY);
+                return { account: withRunes(paid, 'Law rune', laws + got) };
+            }
+            if (name !== 'herblore-99') return { account: a };
+            const unmet = Object.entries(planOf(leg)!.def.requires!).filter(([, ok]) => !ok(viewOf(a)));
+            return unmet.length
+                ? { account: a, status: 'failed', code: 'plan-requires', reason: unmet.map(([k]) => k).join() }
+                : { account: withXp(a, { Herblore: MAX_XP }) };
+        });
+        const { ran, result } = await r.process();
+        return { ran, end: result.stop.kind, short };
+    };
+
+    test('7 Laws and a batch without Vials: the coins for them are earned first', async () => {
+        const at = without(withRunes(brewing, 'Law rune', 7), 'Vial', 'Vial of water');
+        expect(await played(at)).toEqual({ ran: ['leg-coins', 'herblore-99'], end: 'complete', short: 0 });
+    });
+    test('Vials for the batch in the bank: nothing is earned', async () => {
+        const at = withRunes(withRunes(brewing, 'Law rune', 7), 'Vial of water', 200);
+        expect(await played(at)).toEqual({ ran: ['herblore-99'], end: 'complete', short: 0 });
+    });
+    test.each([7, 5])('in Zanaris with %i Laws: the cast out is counted in the coins', async laws => {
+        const vials = withRunes(brewing, 'Vial of water', 200);
+        const at: Account = { ...withRunes(withRunes(vials, 'Water rune', 20), 'Law rune', laws), at: [2452, 4473, 0] };
+        const air = withRunes(at, 'Air rune', 20);
+        expect(await played(air)).toEqual({
+            ran: ['teleport-out', 'leg-coins', 'herblore-laws', 'herblore-99'],
+            end: 'complete',
+            short: 0,
+        });
+    });
+});
+
+describe('the Law runes for the rest of Herblore', () => {
+    const start = startOf('herblore-99');
+    /** The recorded start at another Herblore XP, with these leaves banked. */
+    const at = (xp: number, bank: Record<string, number>) =>
+        Object.entries(bank).reduce((a, [leaf, n]) => withRunes(a, leaf, n), withXp(start, { Herblore: xp }));
+
+    // What the accounts of 2026-12-24 went on to cast from there.
+    test.each([
+        ['the start, Herblore 84', 352_721, { 'Dwarf weed': 5 }, 98],
+        ['c6fresh2 after Slayer', 694_017, { 'Dwarf weed': 5 }, 32],
+        ['all leaves banked, 13 wines to take', 894_123, { 'Dwarf weed': 13, Cadantine: 17 }, 20],
+        ['all leaves banked, 5 wines to take', 924_161, { 'Dwarf weed': 5, Cadantine: 19 }, 9],
+    ])('%s: enough for what it cast', (_, xp, bank, cast) => {
+        expect(wanted(at(xp, bank), new Map())).toBeGreaterThanOrEqual(cast);
+    });
+
+    /**
+     * Processes on a Guild shelf that holds `shelf` Laws and gets `back` between two of them. A run of the leg casts what is
+     * held down to the 2 its plan cannot begin a trip with, for 7,000 XP each.
+     */
+    const played = async (laws: number, shelf: number, back = 0, processes = 1) => {
+        const leg = def.legs[legNo('herblore-99')]!;
+        const prep = leg.prep!.filter(p => p.name === 'herblore-laws');
+        const from = withXp(start, { Herblore: 352_721 });
+        const asked: number[] = [];
+        const r = route([{ ...bare(leg), prep }], withRunes(from, 'Law rune', laws), (name, a) => {
+            const held = runesOf(a, 'Law rune');
+            if (name === 'herblore-laws') {
+                const lacks = wanted(a, new Map()) - held;
+                asked.push(lacks);
+                const got = Math.min(Math.floor(shelf), lacks);
+                shelf -= got;
+                return {
+                    account: withRunes(a, 'Law rune', held + got),
+                    ...(got && { bought: { 'law rune': got } }),
+                    ...(got < lacks && {
+                        soldOut: [{ shop: 'Magic Store owner', item: 'Law rune', short: lacks - got, each: 300 }],
+                    }),
+                };
+            }
+            const xp = Math.min(MAX_XP, xpOf(a, 'Herblore') + (held - 2) * 7_000);
+            const after = withRunes(withXp(a, { Herblore: xp }), 'Law rune', 2);
+            return xp === MAX_XP
+                ? { account: after }
+                : { account: after, status: 'failed', code: 'plan-requires', deadEnd: 'no-laws' };
+        });
+        const ran: string[][] = [];
+        const ends: string[] = [];
+        for (let i = 0; i < processes && ends.at(-1) !== 'complete'; i++) {
+            const { ran: legs, result } = await r.process();
+            ran.push(legs.map(l => l.replace('herblore-', '')));
+            ends.push(result.stop.kind);
+            shelf += back;
+        }
+        return { ran, ends, asked, xp: xpOf(r.at.account, 'Herblore') };
+    };
+
+    test.each([80, 20])('a bare shelf: %i Laws are cast first, and then the leg waits for more', async laws => {
+        const r = await played(laws, 0, 0, 3);
+        expect(r.ran).toEqual([['99'], ['laws'], ['laws']]);
+        expect(r.ends.slice(1)).toEqual(['restock', 'restock']);
+        expect(r.xp).toBe(352_721 + (laws - 2) * 7_000);
+    });
+    test('a bare shelf and 2 Laws: the leg waits, and plays on as soon as a round is there', async () => {
+        const none = await played(2, 0, 0, 2);
+        expect(none.ran).toEqual([['laws'], ['laws']]);
+        expect(none.ends).toEqual(['restock', 'restock']);
+        const some = await played(2, 0, 7.5, 2);
+        expect(some.ran).toEqual([['laws'], ['laws', '99']]);
+    });
+    test('a restart in the middle goes straight on, whatever the shelf had', async () => {
+        for (const laws of [80, 20, 7]) expect((await played(laws, 0)).ran).toEqual([['99']]);
+        expect((await played(6, 1_000)).ran).toEqual([['laws', '99']]);
+    });
+    test('a full shelf: one visit, which asks for all the rest takes', async () => {
+        const r = await played(80, 1_000, 0, 5);
+        expect(r.ran.flat()).toEqual(['99', 'laws', '99']);
+        expect(r.ends.at(-1)).toBe('complete');
+    });
+    test('a shelf at a trickle ends at Herblore 99 with no failure on record', async () => {
+        const r = await played(80, 0, 15, 20);
+        expect(r.ends.at(-1)).toBe('complete');
+        expect(r.ends.slice(1, -1).every(e => e === 'restock' || e === 'failed')).toBe(true);
+    });
+});
+
 describe('the Nature runes part 6 was short of', () => {
     const LEGS = named('guild-natures', 'magic-smithing-rest', 'smithing-furnace');
     /** Magic as Runecraft leaves it, and 387 bars missing: what c6fresh2 would have lacked with a bare shelf at part 6. */
