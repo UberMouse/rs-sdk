@@ -189,6 +189,8 @@ export interface Phase {
     when?: Predicate;
     /** What the phase's work at one spot should pay, measured while it runs there for `PlanView.outpaced`; asked as a run starts. */
     pace?: (v: PlanView) => PaceSpec | undefined;
+    /** A trip so long that what `pace` measured before it says nothing of the spots after it, crowds found included. */
+    forgetsPace?: boolean;
     /** Ends the phase `done`, checked at every tick of it; a phase whose `until` holds is not started. */
     until?: Predicate;
     /**
@@ -279,6 +281,7 @@ export type PhaseOptions = Partial<
         | 'leftOut'
         | 'spells'
         | 'pace'
+        | 'forgetsPace'
     >
 >;
 

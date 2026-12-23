@@ -9,6 +9,10 @@ import gnomeErrands from '../../plans/gnome-errands';
 import ksPrep from '../../plans/ks-prep';
 import knifePrep, { treeKitHeld } from '../../plans/knife-prep';
 import shantay from '../../plans/shantay-shopping';
+import pick from '../../tasks/pick';
+import shop from '../../tasks/shop';
+import { shopReact } from '../react';
+import { simulate } from '../simulate';
 import { world } from '../world';
 
 interface At {
@@ -142,7 +146,40 @@ describe('gnome-errands', () => {
         const none = after({ pack: { Knife: 1 }, ran: ['kit', 'groceries'] });
         expect(buys(gnomeErrands, 'groceries', none)).not.toHaveProperty('Dwellberries');
     });
-    test('goes no further than what is missing: the parrot in steps, then the vial and the grain', () => {
+    test('all ten grain are picked before an empty Aemad shelf can stop the errands', async () => {
+        const pack = { ...groceries, 'Drunk parrot': 1, Coins: 50 };
+        const at = { x: 2648, z: 3347 };
+        const v = after({ at, pack });
+        expect(next(gnomeErrands, v)).toBe('wheat');
+        const wheat = gnomeErrands.phases.find(p => p.name === 'wheat')!;
+        const field = world()
+            .player({ at })
+            .loc('Wheat', 2649, 3347, { options: ['Pick'] });
+        const picked = await simulate(pick, {
+            params: (typeof wheat.params === 'function' ? wheat.params(v) : wheat.params) as never,
+            timeline: field.series(48, (w, i) => w.inv('Grain', Math.min(10, Math.floor(i / 4)), { id: 1947 })),
+        });
+        expect(picked.result.status).toBe('done');
+        expect(picked.result.inventoryDelta.Grain).toBe(10);
+        const full = after({ pack: { ...pack, Grain: 10 } });
+        expect(next(gnomeErrands, full)).toBe('vial');
+        const vial = gnomeErrands.phases.find(p => p.name === 'vial')!;
+        const counter = world()
+            .player({ at: { x: 2614, z: 3293 } })
+            .npc('Aemad', 2614, 3294, { options: ['Trade'] })
+            .inv('Coins', 50)
+            .inv('Grain', 10, { id: 1947 });
+        const r = await simulate(shop, {
+            params: vial.params as never,
+            timeline: counter.series(1),
+            react: shopReact([{ name: 'Vial of water', id: 227, count: 0, buyPrice: 2 }]),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('out-of-stock');
+        expect(gnomeErrands.until!(full)).toBe(false);
+        expect(gnomeErrands.until!(after({ pack: { ...pack, Grain: 10 }, bank: { 'Vial of water': 1 } }))).toBe(true);
+    });
+    test('goes no further than what is missing: the parrot in steps, then the grain and the vial', () => {
         const pack = { ...groceries, Knife: 1, Vodka: 1 };
         expect(next(gnomeErrands, after({ pack: { ...pack, Pineapple: 1 } }))).toBe('chunks');
         const cut = { ...pack, 'Pineapple chunks': 1 };
@@ -151,7 +188,7 @@ describe('gnome-errands', () => {
         expect(next(gnomeErrands, after({ pack: cut, ran: ['kit', 'pete', 'pete-b'] }))).toBe('alco');
         expect(next(gnomeErrands, after({ pack: { ...groceries, 'Alco-chunks': 1 } }))).toBe('catch');
         const parrot = { ...groceries, 'Drunk parrot': 1 };
-        expect(next(gnomeErrands, after({ pack: parrot }))).toBe('vial');
+        expect(next(gnomeErrands, after({ pack: parrot }))).toBe('wheat-in');
         expect(next(gnomeErrands, after({ pack: { ...parrot, 'Vial of water': 1 } }))).toBe('wheat-in');
         expect(gnomeErrands.until!(after({ bank: { ...parrot, 'Vial of water': 1, Grain: 10 } }))).toBe(true);
     });

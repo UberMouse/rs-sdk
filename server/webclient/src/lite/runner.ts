@@ -27,12 +27,15 @@ import {
 } from './fast-kbd.js';
 
 const TICK_MS = 20; // matches the browser draw loop that drives BotOverlay.tick()
+/** How long the first action of a batch waits for the rest of it, so that their packets leave together. */
+const BATCH_MS = 2;
 const RECONNECT_MS = 3000;
 
-class LiteGatewayRunner {
+export class LiteGatewayRunner {
     private client: LiteClient;
     private actionQueue = new BotActionQueue();
     private waitTicks = 0;
+    private runSoon: ReturnType<typeof setTimeout> | null = null;
     private serverTick = 0;
     private lastFastKbdAttackTick = -1;
     private fastKbdPolicyEligible = false;
@@ -146,6 +149,7 @@ class LiteGatewayRunner {
         this.preventReconnect = true;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         if (this.tickTimer) clearInterval(this.tickTimer);
+        if (this.runSoon) clearTimeout(this.runSoon);
         this.ws?.close();
         this.session.stop();
     }
@@ -180,10 +184,21 @@ class LiteGatewayRunner {
                 reason: 'busy'
             };
             if (actionId) this.sendActionResult(actionId, result);
+            return;
         }
+        // An idle queue runs at once, not at the next poll, while its messages may leave; the actions of a batch come one
+        // message after another.
+        if (!this.client.pace?.ready || this.runSoon || this.waitTicks > 0 || this.actionQueue.active) return;
+        this.runSoon = setTimeout(() => {
+            this.runSoon = null;
+            // This timer can fire late in a busy process, and the controller may have sent the click again by then.
+            this.expireActions();
+            if (this.waitTicks === 0) this.runQueued();
+        }, BATCH_MS);
     }
 
-    private tick(): void {
+    /** Answers what waited too long, before anything runs. */
+    private expireActions(): void {
         for (const expired of this.actionQueue.expirePending()) {
             const result: ActionResult = {
                 success: false,
@@ -208,6 +223,10 @@ class LiteGatewayRunner {
             }
             this.sendState();
         }
+    }
+
+    private tick(): void {
+        this.expireActions();
 
         if (this.waitTicks > 0) {
             this.waitTicks--;
@@ -218,13 +237,20 @@ class LiteGatewayRunner {
             return;
         }
 
+        this.runQueued();
+    }
+
+    private runQueued(): void {
         // Every action already queued runs in this tick, so their packets leave together and the server reads
         // them in one game tick. It stops at one that takes time (a wait, a count dialog), which holds the rest.
+        let ran = false;
         while (!this.actionQueue.active) {
             const queued = this.actionQueue.startNext();
-            if (!queued) return;
+            if (!queued) break;
             this.runAction(queued);
+            ran = true;
         }
+        if (ran) this.client.onFlushDue?.();
     }
 
     private runAction(queued: QueuedBotAction): void {
@@ -384,84 +410,93 @@ async function preferDirectGateway(url: string): Promise<string> {
     }
 }
 
-const botName = process.argv[2];
-if (!botName) {
-    console.error('Usage: bun src/lite/runner.ts <botname>');
-    process.exit(1);
-}
-
-const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
-const envPath = `${repoRoot}bots/${botName}/bot.env`;
-const env = Object.fromEntries(
-    (await Bun.file(envPath).text())
-        .split('\n')
-        .filter(l => l.includes('=') && !l.startsWith('#'))
-        .map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
-);
-
-const host = env.SERVER || 'localhost';
-// No config channel from the server (see LiteClient's maxMessageLength note), so
-// mirror the server's NODE_PROFANITY_FILTER by hand: PROFANITY_FILTER=false in
-// bot.env or the process env disables local chat censoring.
-const profanityRaw = (env.PROFANITY_FILTER ?? process.env.PROFANITY_FILTER ?? '').toLowerCase();
-// LITE_PUBLISH (bot.env or process env): when each tick's state is published, see PublishAt.
-const publishAt = (env.LITE_PUBLISH || process.env.LITE_PUBLISH || 'player-info') as PublishAt;
-if (!PUBLISH_AT.includes(publishAt)) {
-    console.error(`[lite-runner] LITE_PUBLISH must be one of ${PUBLISH_AT.join(', ')}, not '${publishAt}'`);
-    process.exit(1);
-}
-// LITE_PAIR_PRAYERS=1 (bot.env or process env): see prayer-pair.ts.
-const pairPrayers = (env.LITE_PAIR_PRAYERS || process.env.LITE_PAIR_PRAYERS) === '1';
-const session = await startSession({
-    host,
-    publishAt,
-    pairPrayers,
-    username: env.BOT_USERNAME!,
-    password: env.PASSWORD!,
-    profanityFilter: ['false', '0', 'off', 'no'].includes(profanityRaw) ? false : undefined,
-    quiet: true,
-    // conductor/tools/lib/client.ts tells by it whether a start that failed was a login
-    onLogin: () => console.log('[lite-runner] sending the login')
-}).catch((err: unknown) => {
-    // A revision mismatch won't fix itself: exit 3 so a supervisor can stop restarting us
-    if (err instanceof OutdatedClientError) {
-        console.error(`[lite-runner] ${err.message}`);
-        process.exit(3);
+async function main(): Promise<void> {
+    const botName = process.argv[2];
+    if (!botName) {
+        console.error('Usage: bun src/lite/runner.ts <botname>');
+        process.exit(1);
     }
-    // the server answered and said no: a supervisor backs off further than for a line that is down
-    if (err instanceof LoginError) {
-        console.error(`[lite-runner] login refused (${err.code}): ${err.message}`);
-        process.exit(4);
+
+    const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+    const envPath = `${repoRoot}bots/${botName}/bot.env`;
+    const env = Object.fromEntries(
+        (await Bun.file(envPath).text())
+            .split('\n')
+            .filter(l => l.includes('=') && !l.startsWith('#'))
+            .map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
+    );
+
+    const host = env.SERVER || 'localhost';
+    // No config channel from the server (see LiteClient's maxMessageLength note), so
+    // mirror the server's NODE_PROFANITY_FILTER by hand: PROFANITY_FILTER=false in
+    // bot.env or the process env disables local chat censoring.
+    const profanityRaw = (env.PROFANITY_FILTER ?? process.env.PROFANITY_FILTER ?? '').toLowerCase();
+    // LITE_PUBLISH (bot.env or process env): when each tick's state is published, see PublishAt.
+    const publishAt = (env.LITE_PUBLISH || process.env.LITE_PUBLISH || 'player-info') as PublishAt;
+    if (!PUBLISH_AT.includes(publishAt)) {
+        console.error(`[lite-runner] LITE_PUBLISH must be one of ${PUBLISH_AT.join(', ')}, not '${publishAt}'`);
+        process.exit(1);
     }
-    throw err;
-});
+    // LITE_PAIR_PRAYERS=1 (bot.env or process env): see prayer-pair.ts.
+    const pairPrayers = (env.LITE_PAIR_PRAYERS || process.env.LITE_PAIR_PRAYERS) === '1';
+    // LITE_ON_ARRIVAL=0 (bot.env or process env): answers only on the 20 ms frame, as before 2026-12-23.
+    const onArrival = (env.LITE_ON_ARRIVAL || process.env.LITE_ON_ARRIVAL) !== '0';
+    const session = await startSession({
+        host,
+        publishAt,
+        pairPrayers,
+        onArrival,
+        username: env.BOT_USERNAME!,
+        password: env.PASSWORD!,
+        profanityFilter: ['false', '0', 'off', 'no'].includes(profanityRaw) ? false : undefined,
+        quiet: true,
+        // conductor/tools/lib/client.ts tells by it whether a start that failed was a login
+        onLogin: () => console.log('[lite-runner] sending the login')
+    }).catch((err: unknown) => {
+        // A revision mismatch won't fix itself: exit 3 so a supervisor can stop restarting us
+        if (err instanceof OutdatedClientError) {
+            console.error(`[lite-runner] ${err.message}`);
+            process.exit(3);
+        }
+        // the server answered and said no: a supervisor backs off further than for a line that is down
+        if (err instanceof LoginError) {
+            console.error(`[lite-runner] login refused (${err.code}): ${err.message}`);
+            process.exit(4);
+        }
+        throw err;
+    });
 
-console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}, state published at ${publishAt}${pairPrayers ? ', prayer flicks paired' : ''}`);
+    console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}, state published at ${publishAt}${pairPrayers ? ', prayer flicks paired' : ''}`);
 
-// SERVER doubles as game-server origin and gateway address, which breaks for
-// local hosts with an explicit web port (localhost:8888 is the engine, not the
-// gateway). GATEWAY_URL (bot.env or process env) overrides the derivation.
-const gatewayUrl = env.GATEWAY_URL || process.env.GATEWAY_URL || deriveGatewayUrl(host);
-const runtimeMode = await Bun.file(`${repoRoot}bots/logs/fleet-runtime.mode`).text()
-    .then(value => value.trim())
-    .catch(() => '');
-const fastKbdAttackEnabled = runtimeMode === FAST_KBD_RUNTIME_MODE;
-if (fastKbdAttackEnabled) {
-    console.log('[lite-runner] in-process KBD op2 enabled');
-}
-const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled);
-runner.connect();
+    if (!onArrival) console.log('[lite-runner] answers on the 20 ms frame only (LITE_ON_ARRIVAL=0)');
 
-process.on('SIGINT', () => {
-    console.log('\n[lite-runner] SIGINT, shutting down');
+    // SERVER doubles as game-server origin and gateway address, which breaks for
+    // local hosts with an explicit web port (localhost:8888 is the engine, not the
+    // gateway). GATEWAY_URL (bot.env or process env) overrides the derivation.
+    const gatewayUrl = env.GATEWAY_URL || process.env.GATEWAY_URL || deriveGatewayUrl(host);
+    const runtimeMode = await Bun.file(`${repoRoot}bots/logs/fleet-runtime.mode`).text()
+        .then(value => value.trim())
+        .catch(() => '');
+    const fastKbdAttackEnabled = runtimeMode === FAST_KBD_RUNTIME_MODE;
+    if (fastKbdAttackEnabled) {
+        console.log('[lite-runner] in-process KBD op2 enabled');
+    }
+    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled);
+    runner.connect();
+
+    process.on('SIGINT', () => {
+        console.log('\n[lite-runner] SIGINT, shutting down');
+        runner.stop();
+        process.exit(0);
+    });
+
+    // One bot per process, so re-login is the supervisor's job (systemd, a shell
+    // loop, whatever launched us). Exit non-zero on anything we did not ask for, so
+    // it can tell "finished" from "died".
+    const end = await session.stopped;
+    console.log(`[lite-runner] Game session ended (${end.reason})`, end.error ?? '');
     runner.stop();
-    process.exit(0);
-});
+    process.exit(end.reason === 'stopped' ? 0 : 1);
+}
 
-// One bot per process, so re-login is the supervisor's job (systemd, a shell
-// loop, whatever launched us). Exit non-zero on anything we did not ask for, so
-// it can tell "finished" from "died".
-const end = await session.stopped;
-console.log(`[lite-runner] Game session ended (${end.reason})`, end.error ?? '');
-runner.stop();
-process.exit(end.reason === 'stopped' ? 0 : 1);
+if (import.meta.main) await main();

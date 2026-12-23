@@ -25,7 +25,7 @@ import { walkTo } from '../actions/walk';
 import { log, type Op, sendAll, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
-import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
+import { BANK_STAND_RADIUS, type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
 import {
     ableOf,
     describe as inWords,
@@ -784,9 +784,13 @@ function chosenSiteOf(ctx: Ctx): BankSite | undefined {
     return p ? nearestBank({ level: p.level, x: p.worldX, z: p.worldZ }, accountOf(ctx.state())) : undefined;
 }
 
+/** Within the nearest bank's stand radius but shut off from the bank, by its wall or a closed door. */
+const shutOffBeside = (ctx: Ctx, near: Area) =>
+    !ctx.params.area && ctx.distanceTo(near.x, near.z) <= BANK_STAND_RADIUS && bankShutOff(ctx.state());
+
 /**
- * Where to bank: the `area` param, else the nearest bank (see `chosenSiteOf`). Beside it but shut off from it, by its
- * wall or a closed door, only the stand tile itself will do.
+ * Where to bank: the `area` param, else the nearest bank (see `chosenSiteOf`). Shut off beside it only the stand tile
+ * itself will do: radius 1 has `walkToArea` walk to that very tile.
  */
 function bankAreaOf(ctx: Ctx): Area | undefined {
     const { area } = ctx.params;
@@ -794,8 +798,7 @@ function bankAreaOf(ctx: Ctx): Area | undefined {
     const site = chosenSiteOf(ctx);
     if (!site) return undefined;
     const near = bankArea(site);
-    const beside = ctx.distanceTo(near.x, near.z) <= near.radius && bankShutOff(ctx.state());
-    return beside ? { ...near, radius: 1 } : near;
+    return shutOffBeside(ctx, near) ? { ...near, radius: 1 } : near;
 }
 
 export default defineTask({
@@ -871,9 +874,10 @@ export default defineTask({
                 const area = bankAreaOf(ctx);
                 const player = ctx.state().player;
                 if (!area || !player || ctx.state().bank.isOpen || !nextOp(ctx)) return false;
-                // Another floor counts as away, however close the stand tile is in x and z.
+                // Another floor counts as away, however close the stand tile is in x and z; so does the tile beside the
+                // stand when shut off, which may be the wall's other side.
                 return (
-                    ctx.distanceTo(area.x, area.z) > area.radius ||
+                    ctx.distanceTo(area.x, area.z) > (shutOffBeside(ctx, area) ? 0 : area.radius) ||
                     (area.level !== undefined && player.level !== area.level)
                 );
             },
