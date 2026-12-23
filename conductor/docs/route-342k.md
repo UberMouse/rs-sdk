@@ -296,6 +296,12 @@ yews' end from Fletching 98, 3,857 ticks for 88 bows (43.8 a bow); `entrana-buck
 - **Cannon.** 4 x 187,500 = 750k gp (`quest_mcannon.obj:91-131`), about 65k ticks of knights. It does give Ranged XP and kill credit (`cannon_fire.rs2:116-120`), but the cost kills it.
 - **Lunar spells, Abyss, pouches, combination runes.** Not in this revision (`runecraft.md:8`).
 - **Ranged Slayer from safespots.** It needs about 2,800 lost arrows of adamant or better.
+- **Ranged 40-99 on Slayer's spare damage, no ghast leg** (paper, 2026-12-23). Saves the leg's 9,479 ticks; costs 5,677 at the Bone Yard,
+  2,504 more fight ticks (the bow loses to melee on every monster), about 270 of exits and swaps and 1,000-1,700 for the 53 herbs the
+  ghasts drop: 0 to 700 slower. It also leaves Hitpoints near 68 where `goutweed-potions` needs 85.
+- **Shade pyres in place of the ghasts and the Firemaking leg** (paper, 2026-12-23). The best, Fiyr on magic logs or Asyn on yew, comes out about
+  1,000 ticks slower on base figures and 400 faster on generous ones: 16-17 Prayer XP a tick against the yard's 29. Most of a cycle is
+  the kill and the walk to Canifis, the nearest bank (206-209 run ticks each way).
 - **Edgeville druids on the real server.** They are in the Wilderness.
 
 ## 4. Real-server risks and what to test locally
