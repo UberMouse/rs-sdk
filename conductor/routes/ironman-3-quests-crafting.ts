@@ -23,6 +23,7 @@ const stringsDone = (v: PlanView) =>
 
 export default defineRoute({
     name: 'ironman-3-quests-crafting',
+    spells: true,
     legs: [
         // est 10,740, measured 7,961. Not done while inside the course's compound, where only the plan knows the way out.
         {

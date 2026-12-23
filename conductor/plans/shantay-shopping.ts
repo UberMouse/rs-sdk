@@ -6,7 +6,9 @@ import { place } from '@conductor/lib/places';
 import { xpForLevel } from '@conductor/lib/xp';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned, ROPES as PASSES, xpOf } from '@conductor/plans/lib/ironman';
-import { bankAt, upTo } from '@conductor/plans/lib/phases';
+import { bankAt, buy, F, one, upTo } from '@conductor/plans/lib/phases';
+import { MOULD, SICKLE } from '@conductor/plans/silver-bar';
+import { begun } from '@conductor/plans/lib/view';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 
@@ -27,13 +29,14 @@ const short = (v: PlanView) =>
         { item: 'Hammer', count: 1 - (barsLeft(v) > 0 ? v.inv('Hammer') : owned(v, 'Hammer')) },
         { item: BAR, count: barsLeft(v) - v.inv(BAR) },
     ].filter(b => b.count > 0);
+/** Nature Spirit's sickle: cast at Ardougne beside the bar's shop (plans/silver-bar.ts), so nobody comes back for the mould. */
+const mouldWanted = (v: PlanView) => !begun(v, 'druidspirit') && owned(v, MOULD) + owned(v, SICKLE) === 0;
 /** Slots the shopping takes: the passes stack. */
-const room = (v: PlanView) => barsLeft(v) + 3;
+const room = (v: PlanView) => barsLeft(v) + 4;
 export const shantayDone = (v: PlanView) => barsLeft(v) === 0 && short(v).length === 0;
 
 export default definePlan({
     name: 'shantay-shopping',
-    spells: true,
     description: `${PASSES} Shantay passes, a Knife, a Hammer and Bronze bars from Shantay, the bars forged to Smithing ${SMITHING} at Varrock`,
     until: shantayDone,
     progress: v => [v.coins, v.inv(BAR), v.level('Smithing')].join('|'),
@@ -45,6 +48,15 @@ export default definePlan({
             v =>
                 v.runs('kit') === 0 &&
                 (v.bank('Coins') === undefined || (short(v).length > 0 && (v.coins < COINS || v.free < room(v)))),
+        ),
+        // on the way from the bank to Shantay, and asked for once: without it the quest's plan buys one
+        buy(
+            'mould',
+            'Dommik',
+            { x: 3322, z: 3194 },
+            one(MOULD),
+            v => v.runs('mould') === 0 && short(v).length > 0 && mouldWanted(v),
+            F(3),
         ),
         phase(shop, (v: PlanView) => ({ npc: 'Shantay', at: { x: 3304, z: 3123 }, buy: short(v) }), {
             name: 'buy',

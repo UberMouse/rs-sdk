@@ -16,6 +16,4 @@ export default guildRunes(
     'guild-runes-ironman',
     'Nature, Law, Water and Fire runes at the Magic Guild store: what the Iron Man route still needs of each',
     FIRST_VISIT,
-    // Camelot Teleport from the pickaxe mine: part 6's coin stop takes its runes
-    { spells: true },
 );

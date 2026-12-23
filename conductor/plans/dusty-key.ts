@@ -14,6 +14,7 @@ export const inCell = (v: { x: number; z: number }) => sameSideOfDoor({ x: 2931,
 
 export default definePlan({
     name: 'dusty-key',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description: 'Jailer -> Jail key -> Velrak the explorer -> Dusty key',
     until: v => v.inv('Dusty key') > 0 && !inCell(v),
     requires: { 'combat level 47+': v => (v.state.player?.combatLevel ?? 0) >= 47 },

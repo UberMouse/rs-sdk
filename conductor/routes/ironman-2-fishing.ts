@@ -24,6 +24,7 @@ const MOUNTAIN_WEST = 2820;
 
 export default defineRoute({
     name: 'ironman-2-fishing',
+    spells: true,
     legs: [
         {
             name: 'harpoon-99',

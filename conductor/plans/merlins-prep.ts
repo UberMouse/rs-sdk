@@ -3,12 +3,12 @@
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { buy } from '@conductor/plans/lib/phases';
+import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import bank from '@conductor/tasks/bank';
 
 const bread = (v: { inv(i: string): number }) => v.inv('Bread');
 export default definePlan({
     name: 'merlins-prep',
-    spells: true,
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
     until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
     // No phase gets the swordfish but the bank.
@@ -42,9 +42,10 @@ export default definePlan({
                     { item: 'Swordfish', count: 12, upTo: true, fillTo: { items: ['Swordfish'], count: 12 } },
                     // for whatever of bread, tinderbox and bucket the bank has none of
                     { item: 'Coins', count: 30, upTo: true },
+                    ...takeRunes,
                 ],
             },
-            { name: 'bank-prep', when: v => v.runs('bank-prep') === 0 },
+            { name: 'bank-prep', when: v => v.runs('bank-prep') === 0, optionalItems: TELEPORT_KIT },
         ),
         buy(
             'buy-bread',

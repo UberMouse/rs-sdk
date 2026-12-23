@@ -3471,3 +3471,35 @@ describe('computed params and counts', () => {
         expect(selected(r).filter(p => p === 'flaky')).toHaveLength(2);
     });
 });
+
+/** What each phase's run is given, for a plan with `spells` and two phases, the second refusing. */
+async function leavesGiven(spells: PlanDef['spells']) {
+    const inputs: unknown[] = [];
+    const def = definePlan({
+        name: 'test-plan',
+        phases: [
+            phase(scripted('far', [{ done: 'there' }]), {}, { when: v => v.runs('far') === 0 }),
+            phase(scripted('stay', [{ done: 'there' }]), {}, { when: v => v.runs('stay') === 0, spells: false }),
+        ],
+        ...(spells !== undefined && { spells }),
+    });
+    await sim(def, {
+        phaseRun: (run, given) => {
+            inputs.push(given?.walkSpells);
+            return run;
+        },
+    });
+    return inputs;
+}
+
+describe('the leave to cast (PlanDef.spells)', () => {
+    test('each phase gets what a cast must leave, added up and counted at its start; one that refuses gets none', async () => {
+        const keep = [(v: PlanView) => ({ 'Law rune': v.inv('Bones') }), () => ({ 'Law rune': 10, 'Fire rune': 4 })];
+        expect(await leavesGiven({ keep })).toEqual([{ keep: { 'Law rune': 34, 'Fire rune': 4 } }, undefined]);
+        expect(await leavesGiven({})).toEqual([{ keep: {} }, undefined]);
+    });
+    test('a plan without it, or refusing, gives none', async () => {
+        for (const spells of [undefined, false] as const)
+            expect(await leavesGiven(spells)).toEqual([undefined, undefined]);
+    });
+});

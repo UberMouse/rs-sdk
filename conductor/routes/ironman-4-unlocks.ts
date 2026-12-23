@@ -67,6 +67,7 @@ const KS_KEPT = [
 // middle would otherwise bank the quest's items or make again what the quest has used up.
 export default defineRoute({
     name: 'ironman-4-unlocks',
+    spells: true,
     legs: [
         // Only when the opening left less than part 4 spends before its yews pay.
         {
@@ -248,12 +249,14 @@ export default defineRoute({
                 haveWeapon(v),
             maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
         },
-        // Nature Spirit's sickle: a bought bar, so no mining or smelting. The quest's plan makes the sickle of it at Al
-        // Kharid.
+        // Nature Spirit's sickle: a bought bar, so no mining or smelting, cast at Ardougne with shantay-shopping's mould.
+        // Without the mould the quest's plan makes it at Al Kharid.
         {
             name: 'silver-bar',
             plan: 'silver-bar',
-            until: v => sickleGot(v) || owned(v, 'Silver bar') > 0,
+            until: v => sickleGot(v) || (owned(v, 'Silver bar') > 0 && owned(v, 'Sickle mould') === 0),
+            // no sickle of it here: the quest's plan makes one
+            enough: v => owned(v, 'Silver bar') > 0,
             maxTicks: 4_000, // the shelf's one bar is back in 1,000
         },
         {

@@ -16,6 +16,12 @@ export type ReasonOf<T> = Extract<T, Failure<string>>['reason'];
  */
 export type BankNote = 'moving' | { counts: ReadonlyMap<string, number>; sure: boolean };
 
+/** The leave a route gives its walks to cast. */
+export interface WalkSpells {
+    /** Runes (name -> count) that must still be held or banked after a cast: a later leg casts them. */
+    keep: Readonly<Record<string, number>>;
+}
+
 export interface ActionContext {
     /** The latest state. Ops read the game through it, never through the SDK. */
     state(): BotWorldState;
@@ -35,8 +41,8 @@ export interface ActionContext {
      * record does not list. Absent when no bank record exists. walkTo plans a bank detour on it.
      */
     bank?(item: string): number;
-    /** The plan's `spells` (lib/plan.ts PlanDef): every walkTo of the run may cast, as if it passed WalkOptions.spells. */
-    readonly walkSpells?: boolean;
+    /** Set, every walkTo of the run may cast a teleport, whatever its WalkOptions.spells (the route's rule, lib/plan.ts PlanDef.spells). */
+    readonly walkSpells?: WalkSpells;
     /**
      * Tells of an op's moves what an open bank may not show, as a transfer can close the bank behind itself (BankNote).
      * Absent where nothing keeps a bank record.

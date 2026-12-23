@@ -132,6 +132,7 @@ export default defineRoute({
         {
             name: 'eadgars-ruse',
             plan: 'eadgars-ruse',
+            spells: {}, // the one leg here whose walks were played with casts
             until: quest('eadgar'),
             // unmeasured end to end (proven in segments): the roadmap prices it with Jungle Potion at ~1-1.3 h
             maxTicks: budget(1.3),

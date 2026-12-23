@@ -38,7 +38,6 @@ const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v
 
 export default definePlan({
     name: 'agility-99',
-    spells: true,
     bankNeeds: [{ item: FOOD, count: 20, label: 'Swordfish or Tuna (for the Wilderness laps 52-99)' }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +

@@ -484,6 +484,7 @@ const THANKS = '^Ok,? thanks';
 
 export default questSteps(ID, {
     name: 'mortton-temple',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         "Shades of Mort'ton to done, then Crafting to 99 on its temple with the Flamtaer hammer, the materials bought from Razmire.",
     requires: {

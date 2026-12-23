@@ -13,13 +13,18 @@ function view({
     bread = 10,
     looks = 0,
     death = false,
+    held = {} as Record<string, number>,
+    stored = {} as Record<string, number>,
+    failed = '',
 } = {}): PlanView {
     return {
         coins,
         free,
-        inv: (item: string) => (item === 'Silver bar' ? bar : 0),
-        bank: (item: string) => ({ Coins: banked, Bread: bread })[item] ?? 0,
+        inv: (item: string) => held[item] ?? (item === 'Silver bar' ? bar : 0),
+        bank: (item: string) => ({ Coins: banked, Bread: bread, ...stored })[item] ?? 0,
         questDone: () => death,
+        worn: () => 0,
+        lastFailed: (name: string) => name === failed,
         runs: (name: string) => ({ buy: buys, restock: waits, bread: looks })[name] ?? 0,
     } as unknown as PlanView;
 }
@@ -57,6 +62,18 @@ describe('silver-bar', () => {
         expect(picked(view({ bread: 0, death: true }))).toBe('buy');
         expect(picked(view({ bread: 0, coins: 399, banked: 0 }))).toBe('buy');
         expect(picked(view({ bread: 0, free: 10 }))).toBe('buy');
+    });
+
+    test('with the mould it goes on to the sickle, cast at the furnace nearby', () => {
+        const mould = { 'Sickle mould': 1 };
+        // the bank's mould comes along with the coins
+        expect(picked(view({ stored: mould }))).toBe('coins');
+        expect(picked(view({ held: mould }))).toBe('buy');
+        expect(picked(view({ held: mould, bar: 1 }))).toBe('cast-sickle');
+        expect(plan.until?.(view({ held: mould, bar: 1 }))).toBe(false);
+        expect(plan.until?.(view({ held: { ...mould, 'Silver sickle': 1 } }))).toBe(true);
+        // a cast that will not go leaves the bar to the quest's plan
+        expect(plan.until?.(view({ held: mould, bar: 1, failed: 'cast-sickle' }))).toBe(true);
     });
 
     test('neither the look nor the wait counts as a stall', () => {

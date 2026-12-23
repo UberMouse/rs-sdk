@@ -8,7 +8,6 @@ const LEAST_FOOD = 5;
 
 export default questSteps('zanaris', {
     name: 'recut-dramen',
-    spells: true,
     description: 'New Dramen staffs from the Entrana dungeon after Lost City, brought back to the mainland.',
     requires: { 'Lost City done': v => v.questDone('zanaris') },
     fails: { max: 3 },

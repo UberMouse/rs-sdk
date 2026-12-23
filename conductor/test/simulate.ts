@@ -117,7 +117,7 @@ export interface SimulatePlanOptions {
     /** The plan's clock (RunPlanOptions.now); default the runner's own. */
     now?: () => number;
     /** Changes each phase run before the runner gets it (a close of its own, sinks that fail). */
-    phaseRun?: (run: PhaseRun) => PhaseRun;
+    phaseRun?: (run: PhaseRun, inputs: Parameters<RunPlanOptions['newPhaseRun']>[2]) => PhaseRun;
     /** RunPlanOptions.onKillable. */
     onKillable?: RunPlanOptions['onKillable'];
     /** RunPlanOptions.tickRate. */
@@ -168,12 +168,12 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         pathfinder: straightPaths(),
         state: () => driver.state(),
         nextTick: () => driver.nextTick(),
-        newPhaseRun: (phase, index) => {
+        newPhaseRun: (phase, index, inputs) => {
             const runId = `phase-${index}-${phase.name}`;
             const log: Record<string, unknown>[] = [];
             logs.push({ phase: phase.name, runId, events: log });
             const run: PhaseRun = { driver, sinks: sinksInto(log), runId, logFile: `/logs/${runId}.ndjson` };
-            return opts.phaseRun ? opts.phaseRun(run) : run;
+            return opts.phaseRun ? opts.phaseRun(run, inputs) : run;
         },
         ...(opts.maxIdlePhases !== undefined && { maxIdlePhases: opts.maxIdlePhases }),
         ...(opts.maxNoProgressDones !== undefined && { maxNoProgressDones: opts.maxNoProgressDones }),

@@ -32,13 +32,12 @@ const coalPack = (free: number, inventory = ['Pot']) =>
     }) as unknown as PlanView;
 
 describe('teleport kit', () => {
-    test('the plans that keep the kit let their walks cast with it', () => {
-        for (const plan of [agility, druidic, fm, prep, grail, lost, merlins, priest]) expect(plan.spells).toBe(true);
+    test('the plans that keep the kit leave it to the route whether their walks cast', () => {
+        for (const plan of [agility, crafting, druidic, fm, guildIronman, prep, grail, lost, merlins, priest])
+            expect(plan.spells).toBeUndefined();
     });
 
-    test("get-shears and the walk to the Magic Guild may cast too, the Guild's Camelot runes from part 6's coin stop", () => {
-        expect(crafting.spells).toBe(true);
-        expect(guildIronman.spells).toBe(true);
+    test("the walk to the Magic Guild may cast with the runes of part 6's coin stop", () => {
         const prepLeg = part6.legs[0]!.prep!.find(p => p.name === 'pickaxe-coins')!;
         const { depositAllExcept, withdraw } = prepLeg.params as {
             depositAllExcept: string[];
@@ -46,7 +45,8 @@ describe('teleport kit', () => {
         };
         for (const { name, count } of TELEPORTS.camelot.runes) {
             expect(depositAllExcept).toContain(name);
-            expect(withdraw.find(w => w.item === name)).toMatchObject({ count, upTo: true });
+            expect(withdraw.find(w => w.item === name)).toMatchObject({ upTo: true });
+            expect(withdraw.find(w => w.item === name)!.count).toBeGreaterThanOrEqual(count);
         }
         // the coins end the stop
         expect(withdraw.at(-1)!.item).toBe('Coins');

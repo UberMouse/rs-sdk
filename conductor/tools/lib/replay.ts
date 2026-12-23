@@ -51,7 +51,7 @@ export async function replayRun(
             ...(run.partOf !== undefined && { partOf: run.partOf }),
             ...(run.bank && { bank: run.bank }),
             ...(run.carry && { carry: run.carry }),
-            ...(run.walkSpells && { walkSpells: true }),
+            ...(run.walkSpells && { walkSpells: run.walkSpells === true ? { keep: {} } : run.walkSpells }),
             ...(run.runStart && { runStart: { pending: true } }),
             handsOver: () => handedOver(end),
             ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),

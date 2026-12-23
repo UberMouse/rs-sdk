@@ -182,6 +182,7 @@ const cellDoor = (z: number) => ({ on: [2832, z] as const });
 
 export default questSteps(ID, {
     name: 'troll-stronghold',
+    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
     requires: {
