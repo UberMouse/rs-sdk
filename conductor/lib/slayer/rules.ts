@@ -1009,6 +1009,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const crowdedOut = (s: SlayerSpot, v: PlanView) => {
         if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedNowKey(s.key, v)) > 0) return undefined;
+        // Seen in an earlier task only, with the way in paid: the bot goes on and looks, whatever the feed says or does not.
+        if (entered(s, v) && !v.within(s.area) && !v.workedAt(paceOf(s))) return undefined;
         const crowd = heldBy(s, v);
         const xp = crowd && xpLeft(s, v);
         const stays =

@@ -64,11 +64,16 @@ interface WorldFeed {
 /** An area's name in the file. One without a level is on the ground floor, as a dungeon's one floor is. */
 export const crowdKey = (a: Area): string => `${a.x},${a.z},${a.level ?? 0},${a.radius}`;
 
+/** A file of another shape (another build's, one edited by hand) is no feed: one without a time to wait for must not be asked by. */
 function readFeed(path: string, server: string): WorldFeed | undefined {
     if (!existsSync(path)) return undefined;
     try {
         const f = JSON.parse(readFileSync(path, 'utf8')) as Partial<WorldFeed> | null;
-        return f?.server === server && Array.isArray(f.samples) ? (f as WorldFeed) : undefined;
+        if (f?.server !== server || !Array.isArray(f.samples) || !Number.isFinite(f.notBefore)) return undefined;
+        const samples = f.samples.filter(
+            s => s && Number.isFinite(s.at) && (!s.counts || typeof s.counts === 'object'),
+        );
+        return { ...(f as WorldFeed), samples };
     } catch {
         return undefined;
     }
@@ -150,11 +155,11 @@ export function countPlayers(answer: unknown, areas: readonly Area[]): Record<st
  * Changes the file while no other process does. The lock is SQLite's on a file beside it, which the system lets go of when its holder
  * dies, so none is ever left behind.
  */
-function changeFeed<T>(path: string, server: string, change: (feed: WorldFeed) => T): T {
+function changeFeed<T>(path: string, server: string, lockWaitMs: number, change: (feed: WorldFeed) => T): T {
     mkdirSync(dirname(path), { recursive: true });
     const lock = new Database(`${path}.lock`, { create: true });
     try {
-        lock.exec(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}; BEGIN EXCLUSIVE`);
+        lock.exec(`PRAGMA busy_timeout = ${lockWaitMs}; BEGIN EXCLUSIVE`);
         const feed = readFeed(path, server) ?? { server, notBefore: 0, samples: [] };
         const before = JSON.stringify(feed);
         const result = change(feed);
@@ -181,6 +186,8 @@ export interface FeedOptions {
     now?: () => number;
     /** Waits; returns early once `signal` aborts. */
     sleep(ms: number): Promise<void>;
+    /** How long it waits for another that has the file. */
+    lockWaitMs?: number;
 }
 
 /**
@@ -190,17 +197,34 @@ export interface FeedOptions {
  */
 export async function runWorldFeed(o: FeedOptions): Promise<void> {
     const now = o.now ?? Date.now;
+    const change = <T>(edit: (feed: WorldFeed) => T): T =>
+        changeFeed(o.path, o.server, o.lockWaitMs ?? LOCK_WAIT_MS, edit);
     /** Takes the next request for this feed, or says how long to wait first. */
     const claim = (at: number) =>
-        changeFeed(o.path, o.server, feed => {
+        change(feed => {
             // A clock set back must not hold the feed up for longer than it ever waits.
             const wait = Math.min(feed.notBefore - at, BACK_OFF_MS);
-            if (wait <= 0) feed.notBefore = at + ASK_EVERY_MS;
+            if (!(wait > 0)) feed.notBefore = at + ASK_EVERY_MS;
             return wait;
         });
+    let fileLost = false;
+    /** The file cannot be had (another process holds it, a folder that takes no writes): nothing is asked, and it is tried again. */
+    const lost = async (e: unknown, ms: number) => {
+        if (!fileLost)
+            o.log(`world feed: its file cannot be changed (${errMessage(e)}); nothing is asked until it can`);
+        fileLost = true;
+        await o.sleep(ms);
+    };
     while (!o.signal.aborted) {
         const at = now();
-        const wait = claim(at);
+        let wait: number;
+        try {
+            wait = claim(at);
+        } catch (e) {
+            await lost(e, ASK_EVERY_MS);
+            continue;
+        }
+        fileLost = false;
         if (wait > 0) {
             await o.sleep(wait);
             continue;
@@ -213,7 +237,7 @@ export async function runWorldFeed(o: FeedOptions): Promise<void> {
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const counts = countPlayers(await res.json(), o.areas);
-            const answersAgain = changeFeed(o.path, o.server, feed => {
+            const answersAgain = change(feed => {
                 feed.samples = [...feed.samples.filter(s => s.at <= at && at - s.at < CROWD_MEAN_MS), { at, counts }];
                 const failed = feed.failing;
                 delete feed.failing;
@@ -222,12 +246,18 @@ export async function runWorldFeed(o: FeedOptions): Promise<void> {
             if (answersAgain) o.log('world feed: answers again');
         } catch (e) {
             if (o.signal.aborted) return;
-            const known = changeFeed(o.path, o.server, feed => {
-                feed.notBefore = at + BACK_OFF_MS;
-                const failed = feed.failing;
-                feed.failing = true;
-                return failed;
-            });
+            let known: boolean | undefined;
+            try {
+                known = change(feed => {
+                    feed.notBefore = at + BACK_OFF_MS;
+                    const failed = feed.failing;
+                    feed.failing = true;
+                    return failed;
+                });
+            } catch (unwritten) {
+                await lost(unwritten, BACK_OFF_MS);
+                continue;
+            }
             if (!known)
                 o.log(
                     `world feed: ${errMessage(e)}; asked again every ${BACK_OFF_MS / 60_000} minutes until it answers`,

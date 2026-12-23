@@ -529,6 +529,15 @@ describe('a task other players hold', () => {
                 const parkedAt = (at: [number, number]) => crowdNote({ ...o, at });
                 expect(parkedAt([3094, 3491]), `${task.task} outside`).toContain('by the world feed');
                 expect(parkedAt(inside), `${task.task} at ${inside.join()}`).toBeUndefined();
+                // Nor for a crowd met there in an earlier task, whether the count has risen since or gone stale.
+                const target = chaeldarSpec.spots.find(s => s.area.x === x)!.target;
+                for (const counted of [{ [x]: 60, [south.x]: 60 }, undefined]) {
+                    const met = { ...o, feed: counted, crowd: { [target]: 0 } };
+                    expect(chosen(chaeldar, view({ ...met, at: [3094, 3491] })), `${task.task} met`).toBe('reroll');
+                    expect(crowdNote({ ...met, at: inside }), `${task.task} met, inside`).toBeUndefined();
+                    const goesOn = chosen(chaeldar, view({ ...o, feed: undefined, at: inside }));
+                    expect(chosen(chaeldar, view({ ...met, at: inside })), `${task.task} goes on`).toBe(goesOn!);
+                }
             }
             // and to the other room only while that is in the same dungeon
             expect(roomOf({ ...feed(8, 0), at: [2884, 9797] })).toBe(south.x);

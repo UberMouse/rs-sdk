@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,7 +42,13 @@ const reader = (path: string, now: () => number, withSelf = false) =>
 const read = (path: string, now: number) => reader(path, () => now).at(ROOM);
 
 /** Runs the feed on a clock of its own until `ms` have passed; what was asked, when, and what was said. */
-const play = async (path: string, ms: number, answer: (n: number) => Response, from = 1_000_000) => {
+const play = async (
+    path: string,
+    ms: number,
+    answer: (n: number) => Response,
+    from = 1_000_000,
+    slept: () => Promise<void> = async () => {},
+) => {
     let now = from;
     const asked: { at: number; path: string }[] = [];
     const said: string[] = [];
@@ -62,7 +69,9 @@ const play = async (path: string, ms: number, answer: (n: number) => Response, f
         log: m => said.push(m),
         signal: stop.signal,
         now: () => now,
+        lockWaitMs: 50,
         sleep: async t => {
+            await slept();
             if (now + t > from + ms) stop.abort();
             else now += t;
         },
@@ -224,6 +233,38 @@ describe('the feed against a local endpoint', () => {
         holder.kill('SIGKILL');
         await holder.exited;
         expect((await play(path, 0, good)).asked).toHaveLength(1);
+    });
+
+    test('a file held for longer than the wait asks nothing, says so once, and the feed goes on once it is let go', async () => {
+        const path = file();
+        const db = new Database(`${path}.lock`, { create: true });
+        db.exec('BEGIN EXCLUSIVE');
+        let minutes = 0;
+        const { asked, said } = await play(path, 3 * ASK_EVERY_MS, good, undefined, async () => {
+            if (++minutes === 2) db.close();
+        });
+        expect(asked.map(a => a.at)).toEqual([2 * ASK_EVERY_MS, 3 * ASK_EVERY_MS]);
+        expect(said).toHaveLength(1);
+        expect(said[0]).toContain('cannot be changed');
+    });
+
+    test.each([undefined, null, 'soon'])(
+        'a file whose next time is %p is asked by the minute all the same',
+        async notBefore => {
+            const path = file();
+            writeFileSync(path, JSON.stringify({ server: 'far.example', notBefore, samples: [] }));
+            const { asked } = await play(path, 2 * ASK_EVERY_MS, good);
+            expect(asked.map(a => a.at)).toEqual([0, ASK_EVERY_MS, 2 * ASK_EVERY_MS]);
+        },
+    );
+
+    test('a sample that is none is passed over', () => {
+        const path = kept(five(1_000_000));
+        const f = JSON.parse(readFileSync(path, 'utf8'));
+        writeFileSync(path, JSON.stringify({ ...f, samples: [null, 5, { at: 'x' }, ...f.samples] }));
+        expect(read(path, 1_000_000)).toEqual({ players: 4, age: 0 });
+        writeFileSync(path, JSON.stringify({ ...f, samples: [null] }));
+        expect(read(path, 1_000_000)).toBeUndefined();
     });
 
     test('a file of samples without counts says nothing', () => {
