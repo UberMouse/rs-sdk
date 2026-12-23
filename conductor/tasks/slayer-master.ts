@@ -17,6 +17,7 @@ import { SLAYER_MASTER_NAMES, SLAYER_MASTERS, type SlayerEvent, slayerSaid, type
 import { type At, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
 import { failStreak, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
+import { CastRuleSchema } from '../lib/cast-rule';
 
 /** Failed walks or talks in a row before the task fails. */
 const FAIL_LIMIT = 3;
@@ -66,10 +67,9 @@ const Params = z.object({
         .describe(
             'The Slayer Master to ask (walked to in `assign` mode). Vannaka (Edgeville Dungeon) teaches anyone with no quest, Turael and Mazchna anyone; Chaeldar and Duradel refuse a low combat level and need quests to reach.',
         ),
-    spells: z
-        .boolean()
-        .default(true)
-        .describe('The walk to the master may cast a teleport the pack holds the runes for.'),
+    spells: CastRuleSchema.default(true).describe(
+        'The walk to the master may cast a teleport the pack holds the runes for.',
+    ),
     bankBeside: z
         .boolean()
         .default(false)

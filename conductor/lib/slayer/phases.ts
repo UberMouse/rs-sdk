@@ -2,6 +2,7 @@
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
 import { bankInView } from '../../actions/bank';
+import type { CastRule } from '../../actions/context';
 import { INVENTORY_SLOTS } from '../util';
 import type { Phase, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
@@ -309,7 +310,7 @@ const SAIL_HOME_PHASE = 'sail-home';
 const LEAVE_ZANARIS_PHASE = 'leave-zanaris';
 const SAIL_IN_PHASE = 'sail-in';
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
-const sail = (leg: Leg, spells: boolean) => ({
+const sail = (leg: Leg, spells: CastRule) => ({
     npc: leg.sailor.npc,
     // A walk from the far side of the map casts its teleport.
     at: { ...leg.sailor.at, spells },

@@ -1,6 +1,7 @@
 // The Slayer plans (plans/slayer-*.ts, lib/slayer-plan.ts): which phase each state picks and with which computed params, the
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
+import type { CastRule } from '../../actions/context';
 import { FOODS } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -793,9 +794,15 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
             expect(chosen(chaeldar, dropped)).not.toBe('restock');
         });
 
-        test('not with no room in the pack for them', () => {
-            const full = Array.from({ length: 27 }, (_, i) => `Junk${i}`);
-            expect(chosen(chaeldar, view({ ...TAKE_24, ...ENOUGH, pack: full, at: [3000, 3208] }))).not.toBe('restock');
+        test('loot is no want of room, the restock banks it; a pack full of what it keeps is', () => {
+            const [loot, gear] = ['Herb', 'Mirror shield'].map(name =>
+                chosen(
+                    chaeldar,
+                    view({ ...TAKE_24, ...ENOUGH, pack: Array.from({ length: 27 }, () => name), at: [3000, 3208] }),
+                ),
+            );
+            expect(loot).toBe('restock');
+            expect(gear).not.toBe('restock');
         });
     });
 
@@ -3248,6 +3255,74 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         });
     });
 
+    describe('a pack full of kit, loot and food', () => {
+        // c6fresh1's pack at its two crawler assignments: 0 and 2 slots free.
+        const kit = ['Dragon dagger', 'Mirror shield', 'Leaf-bladed spear', 'Dusty key', 'Bronze axe'];
+        const runes = RUNES.map(([item]) => [item, 100] as [string, number]);
+        const packOf = (loot: number, tuna: number) => [
+            ...kit,
+            ...runes,
+            ...Array.from({ length: loot }, () => 'Herb'),
+            ...Array.from({ length: tuna }, () => 'Tuna'),
+        ];
+        const bound = {
+            task: 'Cave Crawlers',
+            combat: 126,
+            fish: 0,
+            at: [2722, 3493] as [number, number],
+            bankFish: 60,
+            worn: ['Rune full helm', 'Dramen staff', 'Rune kiteshield'],
+            prayer: { points: 80, level: 90 },
+            levels: { Hitpoints: 99 },
+            coins: 5000,
+            key: true,
+        };
+        const at = (kills: number, free: number, tuna: number, more: Opts = {}) => {
+            const pack = packOf(28 - free - kit.length - runes.length - tuna, tuna);
+            return view({ ...bound, kills, pack, bankItems: { 'Antipoison(3)': 3 }, ...more });
+        };
+
+        test.each([
+            [68, 0, 10],
+            [84, 2, 12],
+            [84, 1, 12],
+        ])('%i kills, %i free, %i food: the banked cures are fetched first', (kills, free, tuna) => {
+            const v = at(kills, free, tuna);
+            expect(v.free).toBe(free);
+            expect(chosen(chaeldar, v)).toBe('restock');
+            const params = paramsOf(chaeldar, v);
+            expect(params.withdraw).toContainEqual(expect.objectContaining({ item: 'Antipoison(3)' }));
+            expect(params.depositAllExcept).not.toContain('Herb');
+            // the vials come before the food, which takes what they leave
+            const items = (params.withdraw as { item: string }[]).map(w => w.item);
+            expect(items.indexOf('Antipoison(3)')).toBeLessThan(items.indexOf('Tuna'));
+        });
+
+        test('once they are held the bot goes on', () => {
+            const held = [...packOf(3, 12), 'Antipoison(3)', 'Antipoison(3)'];
+            expect(chosen(chaeldar, view({ ...bound, kills: 68, pack: held, bankItems: { 'Antipoison(3)': 1 } }))).toBe(
+                'via',
+            );
+        });
+
+        test('a pack of kit and just the food to set out with has no room for them', () => {
+            const pack = [
+                ...kit,
+                ...runes,
+                ...Array.from({ length: 28 - kit.length - runes.length - 4 }, () => 'Mirror shield'),
+                ...packOf(0, 4).slice(-4),
+            ];
+            const v = view({ ...bound, kills: 68, pack, bankItems: { 'Antipoison(3)': 3 } });
+            expect(v.free).toBe(0);
+            expect(chosen(chaeldar, v)).not.toBe('restock');
+        });
+
+        test.each(['Hellhounds', 'Fire Giants'])('%s: four fish and a pack of loot are topped up', task => {
+            for (const free of [0, 1])
+                expect(chosen(chaeldar, at(70, free, 4, { task, at: [3212, 3175] }))).toBe('topup');
+        });
+    });
+
     test('with none left the banked horn dust is brewed on the way: Superantipoison with Irit, else Antipoison', () => {
         const away = { ...CRAWLERS, kills: 60, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
         const dust = { 'Unicorn horn dust': 2, 'Vial of water': 5, Marrentill: 86 };
@@ -4178,7 +4253,7 @@ const spellsAt = (name: string, o: Opts) =>
     (phaseOf(chaeldar, name).params as (v: PlanView) => { at: { spells?: boolean } })(view(o)).at.spells;
 
 const casts = (name: string, v: PlanView) =>
-    (phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: boolean })(v).spells;
+    (phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: CastRule })(v).spells;
 /** Runes enough of each kind but Air. */
 const airLow = (air: number): [string, number][] => [
     ['Law rune', 9],
@@ -4205,9 +4280,10 @@ describe('the legs that may cast a teleport say so', () => {
             const inventory = Object.entries(runes).map(([name, count]) => ({ name, count }));
             return { ...v, state: { ...v.state, inventory } } as PlanView;
         };
-        // the dearest walk takes 2 Law, 5 Air and 2 Water
-        expect(casts('buy-room', pack(3, 8, 3))).toBe(true);
-        for (const short of [pack(2, 8, 3), pack(3, 7, 3), pack(3, 8, 2)]) expect(casts('buy-room', short)).toBe(false);
+        // each cast is judged by the runes it takes (walk-spells.test.ts)
+        const escape = { leaves: { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 } };
+        for (const held of [pack(9, 90, 9), pack(2, 8, 1), pack(1, 3, 1)])
+            expect(casts('buy-room', held)).toEqual(escape);
         // no escape to keep: what is left is spent
         expect(casts('buy-room', pack(5, 2, 9))).toBe(true);
         expect(casts('buy-room', pack(5, 9, 0))).toBe(true);
@@ -4217,7 +4293,7 @@ describe('the legs that may cast a teleport say so', () => {
         const stocked = view({ ...rich, at: [2679, 3275], bankItems: { 'Air rune': 100 } });
         const low = pack(3, 7, 3);
         expect(casts('restock', { ...low, bank: stocked.bank })).toBe(true);
-        expect(casts('restock', low)).toBe(false);
+        expect(casts('restock', low)).toEqual(escape);
     });
 
     test('a pack low on runes is filled up on the way, while the bank has them', () => {

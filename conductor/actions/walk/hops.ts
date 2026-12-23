@@ -23,7 +23,7 @@ import {
 import { wildernessLevel } from '../../lib/wilderness';
 import { BANK_TRANSFER_WAIT_TICKS, CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from '../bank';
 import { CLIMB_MAX_TICKS, climb } from '../climb';
-import type { ActionContext, WalkSpells } from '../context';
+import type { ActionContext, CastRule, WalkSpells } from '../context';
 import { cross, crossAttemptTicks, retryFits } from '../cross';
 import { GATE_MAX_TICKS, GNOME_GATE, passGate } from '../gate';
 import {
@@ -74,8 +74,8 @@ interface Learned {
     absent: Set<string>;
     /** The failed rolls of each move (by moveKey) that cross() did not try again. */
     falls: Map<string, number>;
-    /** Whether the walk may cast: `true` its own WalkOptions.spells, else the route's leave (ActionContext.walkSpells). */
-    spells: true | WalkSpells | undefined;
+    /** Whether the walk may cast: its own WalkOptions.spells, else the route's leave (ActionContext.walkSpells). */
+    spells: CastRule | WalkSpells | undefined;
     /** The teleport the way just planned leaves out for want of its runes: the spell and the run ticks it would save. */
     dry?: { spell: TeleportName; saves: number };
     /** `dry` was logged: once a walk. */
@@ -269,10 +269,13 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
     };
     const plain = planWay(from, targets, { ...search, ...(detour && { detour }) });
     // a bot in a fight starts no cast on the route's leave: getting out of one is its plan's to decide
-    if (!rec.spells || (rec.spells !== true && inFight(s))) return plain;
     const { spells } = rec;
-    const runesFor = (spell: TeleportSpell) =>
-        !missingRunes(s, spell).length && (spells === true || leavesKept(s, spell, spells!.keep, counted));
+    const ofRoute = typeof spells === 'object' && 'keep' in spells;
+    if (!spells || (ofRoute && inFight(s))) return plain;
+    const leaves = (spell: TeleportSpell) =>
+        spells === true ||
+        (ofRoute ? leavesKept(s, spell, spells.keep, counted) : leavesKept(s, spell, spells.leaves, undefined));
+    const runesFor = (spell: TeleportSpell) => !missingRunes(s, spell).length && leaves(spell);
     const cast = spellWay(s, from, targets, search, plain, rec, runesFor);
     const best = cast ?? plain;
     // The same choice with runes to spare: a better spell than the one made is left out for want of them.
@@ -469,7 +472,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
     const { maxTicks, reserve, noTime } = walkBudget(ctx, opts, own);
     if (noTime) return noTime;
     const deadline = start.tick + maxTicks;
-    const rec = newLearned(ctx, opts.met ?? [], opts.spells === true || ctx.walkSpells);
+    const rec = newLearned(ctx, opts.met ?? [], opts.spells || ctx.walkSpells);
     let madeMove = false;
     for (let hop = 0; hop <= MAX_WALK_HOPS; hop++) {
         const s = ctx.state();

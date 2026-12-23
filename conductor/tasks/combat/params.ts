@@ -19,6 +19,7 @@ import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { COMBAT_SPELL_NAMES } from '../../lib/spells';
 import { type TaskContext } from '../../lib/task';
+import { CastRuleSchema } from '../../lib/cast-rule';
 import { TICK_MS } from '../../lib/util';
 import { failStreak } from '../../lib/streak';
 import type { SetupWarning } from '../../lib/setup-audit';
@@ -493,12 +494,9 @@ export const Params = z
             .max(FIGHT_TICKS_MAX)
             .default(FIGHT_TIMEOUT_TICKS)
             .describe('The longest one fight may last before the run fails: raise it for a boss and a weak weapon.'),
-        spells: z
-            .boolean()
-            .default(false)
-            .describe(
-                'Let the walk to `area` cast a spellbook teleport when it saves a long walk; it spends law and other runes.',
-            ),
+        spells: CastRuleSchema.default(false).describe(
+            'Let the walk to `area` cast a spellbook teleport when it saves a long walk; it spends law and other runes.',
+        ),
         handOver: z
             .boolean()
             .default(false)

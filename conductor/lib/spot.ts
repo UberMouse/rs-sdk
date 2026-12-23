@@ -2,10 +2,11 @@
 // `at` param, the regex param type, and the step that walks to the spot.
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import type { ReasonOf } from '../actions/context';
+import type { CastRule, ReasonOf } from '../actions/context';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo, type WalkResult } from '../actions/walk';
 import { log } from '../core/op';
 import type { Step, TaskContext } from './task';
+import { CastRuleSchema } from './cast-rule';
 import { assertWindowCovers, failStreakTicks } from './watchdog';
 import { chebyshev } from './util';
 
@@ -74,12 +75,9 @@ export const AtSchema = z
             .describe(
                 "Requirement tokens the plan knows the account meets that its state does not show (the walk's `met`, lib/account.ts): `quest:priestperil>=4` lets the walk plan through the Priest in Peril temple door, `quest:runemysteries` through the Rune Mysteries teleport. Absent: the walk plans only through ways that ask nothing the state cannot show.",
             ),
-        spells: z
-            .boolean()
-            .optional()
-            .describe(
-                "Let the walk there cast a spellbook teleport that saves ticks (the walk's `spells`); it spends the runes held. Default: on foot.",
-            ),
+        spells: CastRuleSchema.optional().describe(
+            "Let the walk there cast a spellbook teleport that saves ticks (the walk's `spells`); it spends the runes held. Default: on foot.",
+        ),
     })
     .describe('Where to stand first: walked to (across floors, through doors) unless already within `tolerance`.');
 export type At = z.infer<typeof AtSchema>;
@@ -139,7 +137,7 @@ export interface WalkToSpotOptions<P extends object, M extends object> {
     /** How the spot reads in a message and the log; default `(x,z)`. */
     label?: (ctx: TaskContext<P, M>, at: At) => string;
     /** Let the walk cast a spellbook teleport that saves ticks (WalkOptions.spells); default false. */
-    spells?: boolean;
+    spells?: CastRule;
 }
 
 /**
@@ -169,7 +167,7 @@ export function walkToSpotStep<P extends object, M extends object>(
             const r = yield* walkTo(ctx, at.x, at.z, at.tolerance, {
                 ...(at.level === undefined ? {} : { level: at.level }),
                 ...(at.met ? { met: at.met } : {}),
-                ...(options.spells || at.spells ? { spells: true } : {}),
+                ...(options.spells || at.spells ? { spells: options.spells || at.spells } : {}),
             });
             const fails = ctx.streak('walkFails');
             // `ok` while not at the spot (another floor, a different measure) must count as a failure, or this loops.

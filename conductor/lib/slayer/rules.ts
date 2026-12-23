@@ -16,6 +16,7 @@ import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
 import { armourAt, AXE, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
+import type { CastRule } from '../../actions/context';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
@@ -365,7 +366,7 @@ export const ARDOUGNE_CAST_FAILED = 'ardougneFailed';
 /** The teleports a bot leaves a finished spot by, with the quest one needs. */
 /** The way out of a lost fight in the Taverley dungeon, and the runes it takes. */
 const ESCAPE = TELEPORTS.falador;
-/** Runes of each kind under which a walk no longer casts: what the dearest cast of LEAVE_TELEPORTS and the escape take together. */
+/** Runes of each kind a restock fills the pack up under: what the dearest cast of LEAVE_TELEPORTS and the escape take together. */
 const walkRunes = () =>
     ESCAPE.runes.map(({ name, count }) => ({
         name,
@@ -375,12 +376,12 @@ const walkRunes = () =>
                 ...LEAVE_TELEPORTS.flatMap(t => TELEPORTS[t.name].runes.filter(r => r.name === name).map(r => r.count)),
             ),
     }));
+const ESCAPE_KEPT = { leaves: Object.fromEntries(ESCAPE.runes.map(r => [r.name, r.count])) };
 /**
- * A walk may cast a teleport: the pack's runes leave the escape its own, or are too few for it already. Out of a dungeon always:
- * that cast is what they are kept for.
+ * The teleports a walk may cast: those that leave the pack the escape's runes, or any when they are too few for it already. Out of a
+ * dungeon any too: that cast is what they are kept for.
  */
-const walkCasts = (v: PlanView) =>
-    surfaceZ(v.z) !== v.z || !castable(v, 'falador') || walkRunes().every(r => v.inv(r.name) >= r.need);
+const walkCasts = (v: PlanView): CastRule => (surfaceZ(v.z) !== v.z || !castable(v, 'falador') ? true : ESCAPE_KEPT);
 /** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
 const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
@@ -433,6 +434,14 @@ const keepNow = (v: PlanView): string[] => {
 };
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
 const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
+/** Pack slots a restock leaves as they are, those of `but` not counted. */
+const keptSlots = (v: PlanView, but: readonly string[] = []) => {
+    const keep = keepNow(v).filter(i => !but.includes(i));
+    const spares = spareGems(v) + spareCures(v).reduce((n, s) => n + s.count, 0);
+    return v.state.inventory.filter(i => keep.includes(i.name)).length - spares;
+};
+/** Pack slots a restock has for food and what it fetches: the food held and the loot are banked first. */
+const restockSlots = (v: PlanView) => INVENTORY_SLOTS - keptSlots(v);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 const hasAxe = (v: PlanView) => v.held(AXE) > 0;
 /** Tiles around a ship's arrival tile that count as on its deck. */
@@ -1090,13 +1099,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // On an island reached by ship the bank is across the sea: the trip comes when the fish run low.
         if (s.isle && onIsle(s.isle, v)) return false;
         const n = foodN(v);
-        // Every food in the pack gives up its slot: a restock banks it all first.
-        const packed = FOOD.reduce((sum, f) => sum + v.inv(f), 0);
-        const reach = Math.min(
-            s.food.take,
-            foodTake(v, bankNow(v)),
-            INVENTORY_SLOTS - (v.state.inventory.length - packed),
-        );
+        const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), restockSlots(v));
         const flicked = flickReady(s.attack, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
@@ -1109,7 +1112,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
     /**
-     * A teleport rune, a Strength potion or a wanted antipoison the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
+     * A teleport rune, a Strength potion or a wanted antipoison the pack lacks and the bank holds, with room for it once the loot is banked:
+     * the restock fetches them even with the fish high,
      * since a pack without them walks every assignment, reroll and `via` on foot. Not at the fight spot (its bank trip comes with the
      * fish), not in Morytania (no bank to reach), not in combat (the walk is refused), and not once a rune trip has failed
      * (`runeTripFailed`, counted by the restock phase): a convenience trip is tried once and dropped.
@@ -1122,8 +1126,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
             missingRunes(v).length +
             (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0) +
             (antidoteWanted(v) && cureTripDue(v) ? Math.max(cureSlots(v), cureBrewable(v)) : 0);
-        if ((missing === 0 && !runesLow(v)) || v.free < missing) return false;
+        if (missing === 0 && !runesLow(v)) return false;
         const s = spotOf(v);
+        // The loot is banked for them, and food down to what the bot sets out with.
+        const food = s && ready(s, v) ? leaveFood(s, v) : REROLL_FOOD;
+        if (Math.max(v.free, restockSlots(v) - food) < missing) return false;
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
     /** The task's spot is fightable, its way in needs items (`carry`) the pack lacks and the bank may hold: a restock fetches them. */
@@ -1157,13 +1164,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
-        const keep = keepNow(v);
-        const kept =
-            v.state.inventory.filter(
-                i => keep.includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
-            ).length -
-            spareGems(v) -
-            spareCures(v).reduce((n, s) => n + s.count, 0);
+        const kept = keptSlots(v, [...carry, ...POTION_ITEMS]);
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
@@ -1207,7 +1208,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             ...(spares.length > 0 && { deposit: spares }),
             depositAllExcept: potionsKept(v, potions) ? keep : keep.filter(i => !POTION_ITEMS.includes(i)),
             // this visit fills the runes up again
-            spells: walkCasts(v) || runesLow(v),
+            spells: runesLow(v) || walkCasts(v),
             // The shortfall of the first kind the bank holds, then the next.
             // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.
             withdraw: [

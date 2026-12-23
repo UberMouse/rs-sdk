@@ -48,6 +48,7 @@ import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
+import { CastRuleSchema } from '../lib/cast-rule';
 import { countItems, exactName, INVENTORY_SLOTS } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
@@ -201,12 +202,9 @@ const Params = z.object({
         .describe(
             'Items to have on when done, by exact name (whole name, case-insensitive): ones already held are equipped behind the last bank click, ones this trip withdraws right after they arrive. One already worn by that name is left alone; a name neither worn, held nor matched by `withdraw` or `kit` is refused. A held one that `depositAllExcept` does not keep is banked, not worn.',
         ),
-    spells: z
-        .boolean()
-        .default(false)
-        .describe(
-            'Let the walk to the bank cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. The walk spends the runes held, including the reserve a plan keeps: set it when the caller owns the rune supply.',
-        ),
+    spells: CastRuleSchema.default(false).describe(
+        'Let the walk to the bank cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. The walk spends the runes held, including the reserve a plan keeps: set it when the caller owns the rune supply.',
+    ),
 });
 
 type BankParams = z.infer<typeof Params>;
