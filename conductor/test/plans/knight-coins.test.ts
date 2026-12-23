@@ -26,6 +26,8 @@ const thieving = (p: ReturnType<typeof knightCoins>) => p.phases.find(ph => ph.t
 const at = (x: number, z: number) =>
     ({ ...view({ food: 0, x }), state: { player: { worldX: x, worldZ: z }, inventory: [] } }) as unknown as PlanView;
 
+const upstairs = (x: number, z: number) => ({ ...at(x, z), floor: 1 }) as unknown as PlanView;
+
 /** The phases that apply with five Yew longbows of that obj id in the bank, and all it takes to alch them. */
 const banking = (id: number) => {
     const memory = bankMemory();
@@ -53,6 +55,11 @@ describe('knight-coins target', () => {
         expect(names(plan, at(2721, 3490))).toEqual(['to-ardougne']);
         expect(names(plan, at(2809, 3441))).toEqual(['to-ardougne']);
         expect(names(plan, at(2954, 3147))).toEqual(['sail-to-ardougne']);
+    });
+    test('upstairs it walks to Ardougne, and only the ship is left by its gangplank', () => {
+        // the rune shop in Yanille, where the leg before it ends
+        expect(names(plan, upstairs(2595, 3088))).toEqual(['to-ardougne']);
+        expect(names(plan, upstairs(2683, 3268))).toEqual(['disembark']);
     });
     test('until reads only banked coins', () => {
         expect(plan.until!(view({ bank: 189_999, coins: 50_000 }))).toBe(false);
