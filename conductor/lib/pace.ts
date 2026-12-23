@@ -159,12 +159,17 @@ export interface PaceMemory {
     crowd(key: string): Crowd | undefined;
     /** The job is over or another: nothing measured for it holds any more, only the crowds found. */
     clear(): void;
+    /** The plans' counts that outlive a run (`PlanDef.keptCounts`), as the last ones left them. */
+    keptCounts(): Readonly<Record<string, number>>;
+    keepCount(name: string, n: number): void;
 }
 
 /** What is kept, by spot: what the present job measured, and the crowds of this one and those before it. */
 export interface PaceRecord {
     spots: Record<string, PaceSeen>;
     crowds: Record<string, Crowd>;
+    /** What `PlanDef.keptCounts` names, as last counted: it holds until the account is another. */
+    counts?: Record<string, number>;
 }
 export const NO_PACE: PaceRecord = { spots: {}, crowds: {} };
 export const crowdHolds = (c: Crowd, now: number): boolean => now >= c.at && now - c.at <= CROWD_KEPT_MS;
@@ -254,6 +259,11 @@ export function paceMemory(
             if (Object.keys(record.spots).length === 0) return;
             record.spots = {};
             last = undefined;
+            onChange(record);
+        },
+        keptCounts: () => record.counts ?? {},
+        keepCount(name, n) {
+            record.counts = { ...record.counts, [name]: n };
             onChange(record);
         },
     };

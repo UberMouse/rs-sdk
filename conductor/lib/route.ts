@@ -255,12 +255,14 @@ const ROUTE_VIEW_DEF: PlanDef = { name: 'route', phases: [] };
 
 /**
  * The view the route's predicates read between legs: the world now and the bank as the route last saw it open (null
- * before: `bank()` is then undefined), with no phase runs, journal or Slayer task of its own.
+ * before: `bank()` is then undefined), with no phase runs, journal or Slayer task of its own. `counted`: what plans keep
+ * counted over their runs (`PlanDef.keptCounts`).
  */
 export function routeView(
     state: BotWorldState,
     bank: ReadonlyMap<string, number> | null,
     purse?: PlanView['purse'],
+    counted?: ReadonlyMap<string, number>,
 ): PlanView {
     return planView(state, {
         def: ROUTE_VIEW_DEF,
@@ -270,6 +272,7 @@ export function routeView(
         journal: { text: () => undefined, age: () => undefined },
         slayer: undefined,
         ...(purse && { purse }),
+        ...(counted && { counted }),
     });
 }
 
@@ -681,6 +684,8 @@ export interface RouteDeps extends TickRate {
     plan(spec: LegSpec): PlanDef;
     /** The world now. The route reads it through routeView with the bank record it holds (`bank`). */
     readState(): BotWorldState;
+    /** The counts plans keep over their runs (`PlanDef.keptCounts`), as they are now; none when absent. */
+    keptCounts?(): ReadonlyMap<string, number>;
     /**
      * The bank as seen open before the route starts (the bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
@@ -1092,7 +1097,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     };
     /** The purse of the leg being played (pursePlanned), as its start had it. */
     let purse: PlanView['purse'] = { need: 0, keep: 0 };
-    const readView = () => routeView(readState(), bank, purse);
+    const readView = () => routeView(readState(), bank, purse, deps.keptCounts?.());
     const first = readView();
     const startTick = first.state.tick;
     const xpBefore = Object.fromEntries(first.state.skills.map(k => [k.name, k.experience]));
@@ -1538,7 +1543,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             met = decide(p, view);
         }
         if (met === undefined && deps.oldBank) {
-            met = decide(p, routeView(view.state, deps.oldBank, purse));
+            met = decide(p, routeView(view.state, deps.oldBank, purse, deps.keptCounts?.()));
             if (met !== undefined) warnings.push(`${what}: judged by an old bank record: ${unreadWhy ?? NO_OPEN}`);
         }
         if (met !== undefined) return { met, view };

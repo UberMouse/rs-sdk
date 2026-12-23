@@ -587,5 +587,8 @@ const lastOf = (phase: Phase, result: TaskResult): PlanView['last'] => ({
 function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView): void {
     const { counts } = phase;
     if (!counts) return;
-    for (const name of ask(phase, 'counts', () => counts(result, v))) run.counted.set(name, run.count(name) + 1);
+    for (const name of ask(phase, 'counts', () => counts(result, v))) {
+        run.counted.set(name, run.count(name) + 1);
+        if (run.def.keptCounts?.includes(name)) run.pace.keepCount(name, run.count(name));
+    }
 }

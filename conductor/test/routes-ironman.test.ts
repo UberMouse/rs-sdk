@@ -560,6 +560,12 @@ describe('an account under the goutweed levels', () => {
         const wanted = VISIT['Law rune'](routeView(after.build(), new Map()));
         expect(wanted).toBeGreaterThanOrEqual(150);
         expect(await met(...laws, after, { 'Law rune': wanted })).toBe(true);
+        // leaves that lack Snape grass are none once the plan does without it, and a trip's herbs pay less
+        const leaves = new Map([['Ranarr weed', 60]]);
+        const given = new Map([['poor-grass-late', 2]]);
+        const lawsFor = (counted?: Map<string, number>) =>
+            VISIT['Law rune'](routeView(after.skill('Slayer', 99).build(), leaves, undefined, counted));
+        expect(lawsFor(given)).toBeGreaterThan(lawsFor() + 60);
         // where plan goutweed-food stops: 2,400 HP, 172 Swordfish
         const food = ['ironman-9-runecraft', 'herblore-99/herblore-food'] as const;
         expect(await met(...food, after, { Swordfish: 172 })).toBe(true);

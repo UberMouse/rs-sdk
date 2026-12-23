@@ -108,6 +108,15 @@ const Params = z.object({
         .describe(
             'Give up when a wanted item has not appeared in the area for this many ticks. Ground spawns respawn in about 100 ticks.',
         ),
+    maxGapTicks: z
+        .number()
+        .int()
+        .positive()
+        .max(DEFAULT_WAIT_TICKS)
+        .optional()
+        .describe(
+            'What one more item is worth, in ticks: the run ends `done` (code `slow`) with what it holds once this many went by at the area without one taken, others having them. Counted from the arrival and from each item. For a spawn that players share, where waiting on costs more than doing without.',
+        ),
     ignoreAttackers: z
         .boolean()
         .default(false)
@@ -161,8 +170,12 @@ type PickupParams = z.infer<typeof Params>;
 interface PickupMemory {
     /** The tick the bot first found none of the wanted item in the area, until it finds one again. */
     noItemSinceTick: number | null;
-    /** Index into STANDS of the side to stand on next: advanced after each refused take or unwalkable side, reset on a pickup or when the item is gone. */
+    /** With `maxGapTicks`: the tick of the last item taken, before one the tick work began at the area. */
+    lastItemTick: number | null;
+    /** Refused takes and unwalkable sides at the item lying there now: reset on a pickup or when it is gone. */
     standTries: number;
+    /** By the item's tile, the index into STANDS to stand on: moved on from a side that does not work, and kept for the next item there. */
+    sides: Map<string, number>;
     /** Idle ticks and the ones with the item in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
     /** Wilderness: the tiles an item may be taken from (the \`spawns\` param, else those the first player-free look found one on); null until the first such look. */
@@ -254,21 +267,27 @@ const missing = (ctx: Ctx) => ctx.params.items.find(w => held(ctx.state(), w.ite
 const newItems = (ctx: Ctx) => ctx.params.items.filter(w => held(ctx.state(), w.item) === 0).map(w => w.item);
 const slotsShort = (ctx: Ctx) => newItems(ctx).length - (INVENTORY_SLOTS - ctx.state().inventory.length);
 
+/** The side of `item` the bot tried does not work. */
+function nextSide(ctx: Ctx, item: GroundItem): void {
+    const key = tileKey(item.x, item.z);
+    ctx.memory.sides.set(key, ((ctx.memory.sides.get(key) ?? 0) + 1) % STANDS.length);
+}
+
 /**
- * Walks to the tile beside a blocked-tile `item` that the take is tried from: the four sides in a fixed order
- * (north first), the next one after each refusal (with `telegrab` the first try is a cast from where the bot stands, so
- * north follows that). Returns a failure message, or null once the bot stands there. A side with a wall or another table
- * on it is unwalkable and is skipped here.
+ * Walks to the tile beside a blocked-tile `item` that the take is tried from: the side that worked for the last item on
+ * that tile, else the four in a fixed order (north first), the next one after each refusal. Returns a failure message, or
+ * null once the bot stands there. A side with a wall or another table on it is unwalkable and is skipped here.
  */
 function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
     const me = ctx.state().player;
     if (!me) return 'no player state';
-    const [dx, dz] = STANDS[(ctx.memory.standTries - (ctx.params.telegrab ? 1 : 0)) % STANDS.length] ?? STANDS[0];
+    const [dx, dz] = STANDS[ctx.memory.sides.get(tileKey(item.x, item.z)) ?? 0]!;
     const side = { x: item.x + dx, z: item.z + dz };
     if (me.worldX === side.x && me.worldZ === side.z) return null;
     const walked = yield* walkTo(ctx, side.x, side.z, 0, { reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS });
     if (walked.ok) return null;
     ctx.memory.standTries += 1;
+    nextSide(ctx, item);
     yield* log(`walk beside ${item.name} to (${side.x},${side.z}) failed: ${walked.message}`);
     return walked.message;
 }
@@ -332,6 +351,7 @@ export default defineTask({
         'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
         'no-prayer': NO_PRAYER,
         'pack-full': 'The pack has no slot for a wanted item.',
+        slow: 'With `maxGapTicks`: done with fewer than asked for (none, it may be), as the next item took too long.',
         outraced: `With \`telegrab\`: other players got the item first, for ${LOST_CASTS_LIMIT} more Law runes than the run took items.`,
         'runes-kept': 'With `telegrab` and `leaveBy`: another cast would spend the runes of the way out.',
     },
@@ -348,7 +368,9 @@ export default defineTask({
     },
     memory: (): PickupMemory => ({
         noItemSinceTick: null,
+        lastItemTick: null,
         standTries: 0,
+        sides: new Map(),
         areaWatch: newAreaWatch(),
         spawnTiles: null,
         lastHp: null,
@@ -465,6 +487,16 @@ export default defineTask({
             *run(ctx) {
                 const want = missing(ctx);
                 if (!want) return;
+                const { maxGapTicks } = ctx.params;
+                if (maxGapTicks !== undefined) {
+                    const { tick } = ctx.state();
+                    const since = (ctx.memory.lastItemTick ??= tick);
+                    if (tick - since >= maxGapTicks)
+                        return {
+                            done: `no ${want.item} got in ${tick - since} ticks: left with ${held(ctx.state(), want.item)} of ${want.count}`,
+                            code: 'slow',
+                        };
+                }
                 const pattern = exactName(want.item);
                 ctx.memory.lastHp = ctx.state().player?.hp ?? null;
                 if (ctx.params.wilderness && !ctx.memory.spawnTiles) {
@@ -524,13 +556,18 @@ export default defineTask({
                 if (picked.ok) {
                     fails.reset();
                     gainedOne(ctx);
+                    ctx.memory.lastItemTick = ctx.state().tick;
                     ctx.memory.casts.got++;
                     ctx.memory.standTries = 0;
                     return;
                 }
                 yield* log(`pickup of ${item.name} at (${item.x},${item.z}) failed: ${picked.message}`);
                 // A take refused from this side (a wall between) is tried from the next side.
-                if (blocked && picked.reason === 'cant-reach') ctx.memory.standTries += 1;
+                if (blocked && picked.reason === 'cant-reach') {
+                    // the first cast was made from where the bot stood, beside it or not
+                    if (!ctx.params.telegrab || ctx.memory.standTries > 0) nextSide(ctx, item);
+                    ctx.memory.standTries += 1;
+                }
                 if (picked.reason === 'inventory-full') return { fail: picked.message, code: 'pack-full' };
                 if (picked.reason === 'taken-by-other') {
                     const { casts } = ctx.memory;

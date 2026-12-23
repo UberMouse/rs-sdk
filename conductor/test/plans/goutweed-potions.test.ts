@@ -30,6 +30,10 @@ interface Setup {
     counted?: Record<string, number>;
     /** Herbi Flax's diary read. */
     diary?: boolean;
+    worn?: string[];
+    slayer?: number;
+    crafting?: number;
+    keep?: number;
 }
 
 /** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
@@ -52,6 +56,10 @@ function view({
     elena = true,
     counted = {},
     diary = false,
+    worn = [],
+    slayer = 99,
+    crafting = 80,
+    keep = 0,
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -81,13 +89,15 @@ function view({
                 combat: { inCombat: attacked, lastDamageTick: attacked ? 100 : -1 },
             },
             nearbyNpcs: [],
-            equipment: [],
+            equipment: worn.map(name => ({ name })),
             nearbyPlayers: [],
         },
         inv: (n: string) => held[n] ?? 0,
-        worn: () => 0,
+        worn: (n: string) => worn.filter(w => w === n).length,
+        purse: { need: 0, keep },
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
-        level: (skill: string) => (skill === 'Magic' || skill === 'Slayer' ? 99 : level),
+        level: (skill: string) =>
+            skill === 'Magic' ? 99 : skill === 'Slayer' ? slayer : skill === 'Crafting' ? crafting : level,
         count: (name: string) => counted[name] ?? 0,
         quest: () => (diary ? 'started' : 'none'),
         questDone: (id: string) => id !== 'elena' || elena,
@@ -711,5 +721,234 @@ describe('goutweed-potions: Serum 207', () => {
     test('a restart in Varrock, the bank unseen, still trades', () => {
         const held = { 'Law rune': 1, 'Water rune': 1, Diary: 1 };
         expect(next(view({ at: VARROCK, bank: null, held }))).toBe('diary-trade');
+    });
+});
+
+const ended = (blades: number, code?: string, status = 'done') =>
+    ({
+        status,
+        reason: '',
+        xpGained: {},
+        inventoryDelta: blades ? { 'Snape grass': blades } : {},
+        ...(code && { code }),
+    }) as EndedRun;
+
+const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
+
+const counts = (name: string, r: EndedRun, v: PlanView) => phaseOf(name).counts!(r, v);
+const paramsOf = (name: string, v: PlanView) =>
+    (phaseOf(name).params as (v: PlanView) => { items: { count: number }[]; maxGapTicks: number })(v);
+
+const gapOf = (b: Record<string, number>, level = 70) => paramsOf('grass', view({ bank: b, level })).maxGapTicks;
+
+describe('goutweed-potions: Snape grass others take', () => {
+    const GUILD = { x: 2917, z: 3274 };
+    const VARROCK = { x: 3213, z: 3424 };
+    const APRON = 'Brown apron';
+    const leaves = { Avantoe: 10, 'Ranarr weed': 20 };
+    /**
+     * Plays the plan's choices from the bank until it goes for goutweed again. `outside` and `inside` are the blades each
+     * trip gets, nothing past the lists' ends; `restart` drops what a process forgets after every phase.
+     */
+    const play = (
+        o: Setup & { outside: number[]; inside?: number[]; apron?: number; restart?: boolean },
+    ): { ran: string[]; bank: Record<string, number>; counted: Record<string, number>; laws: number } => {
+        const outside = [...o.outside];
+        const inside = [...(o.inside ?? [])];
+        const bank: Record<string, number> = { ...SUPPLIES, 'Vial of water': 0, ...o.bank };
+        let counted: Record<string, number> = { ...o.counted };
+        let held: Record<string, number> = {};
+        let worn: string[] = [];
+        let at = HOME;
+        let last: Setup['last'];
+        const ran: string[] = [];
+        const give = (item: string, n: number) => void (held[item] = (held[item] ?? 0) + n);
+        for (let i = 0; i < 60; i++) {
+            const v = view({ ...o, at, bank, held: { ...held }, worn, counted, ...(last && { last }) });
+            const name = next(v)!;
+            if (['restock', 'to-trollheim', 'ardougne-kit', 'batch-snape'].includes(name))
+                return {
+                    ran,
+                    bank,
+                    counted,
+                    laws: SUPPLIES['Law rune']! - bank['Law rune']! - (held['Law rune'] ?? 0),
+                };
+            ran.push(name);
+            let r = ended(0);
+            const pick = (list: number[]) => {
+                const { items } = paramsOf(name, v);
+                const n = Math.min(list.shift() ?? 0, items[0]!.count - (held['Snape grass'] ?? 0));
+                const full = n === items[0]!.count - (held['Snape grass'] ?? 0);
+                if (n) give('Snape grass', n);
+                r = ended(n, full ? undefined : 'slow');
+            };
+            if (name === 'grass') {
+                at = SNAPE_SPAWNS;
+                pick(outside);
+            } else if (name === 'guild-wear') {
+                delete held[APRON];
+                worn = [APRON];
+            } else if (name === 'guild-grass') {
+                at = GUILD;
+                pick(inside);
+            } else if (name === 'to-thessalia') {
+                at = VARROCK;
+                give('Law rune', -1);
+            } else if (name === 'diary-home') {
+                at = HOME;
+                give('Law rune', -1);
+            } else if (name === 'apron') {
+                if (o.apron === 0) r = ended(0, undefined, 'failed');
+                else {
+                    give(APRON, 1);
+                    r = { ...r, inventoryDelta: { [APRON]: 1 } };
+                }
+            } else {
+                // a visit to the bank
+                at = HOME;
+                const params = phaseOf(name).params;
+                const p = (typeof params === 'function' ? params(v) : params) as {
+                    depositAllExcept: string[];
+                    withdraw?: { item: string; count: number }[];
+                };
+                for (const [item, n] of Object.entries(held))
+                    if (!p.depositAllExcept.includes(item)) {
+                        bank[item] = (bank[item] ?? 0) + n;
+                        delete held[item];
+                    }
+                for (const w of p.withdraw ?? []) {
+                    const n = Math.min(w.count - (held[w.item] ?? 0), bank[w.item] ?? 0);
+                    if (n <= 0) continue;
+                    bank[w.item]! -= n;
+                    give(w.item, n);
+                }
+            }
+            for (const c of phaseOf(name).counts?.(r, v) ?? []) counted[c] = (counted[c] ?? 0) + 1;
+            last = { phase: name, status: r.status, ...(r.code && { code: r.code }) };
+            if (o.restart) {
+                last = undefined;
+                counted = Object.fromEntries(Object.entries(counted).filter(([c]) => plan.keptCounts!.includes(c)));
+            }
+            held = Object.fromEntries(Object.entries(held).filter(([, n]) => n > 0));
+        }
+        throw new Error(`goes round: ${ran.join(' ')}`);
+    };
+
+    test('alone: one trip outside, a full pack, no apron', () => {
+        const r = play({ bank: leaves, outside: [28] });
+        expect(r.ran).toEqual(['grass-kit', 'grass', 'stash']);
+        expect(r.bank['Snape grass']).toBe(28);
+        expect(r.counted).toEqual({});
+    });
+
+    test('two rivals: the apron after the first poor trip, then outside and on to the Guild', () => {
+        const r = play({ bank: leaves, outside: [1, 2], inside: [28] });
+        expect(r.ran).toEqual([
+            'grass-kit',
+            'grass',
+            'stash',
+            'apron-kit',
+            'to-thessalia',
+            'apron',
+            'diary-home',
+            'stash',
+            'grass-kit',
+            'grass',
+            'guild-wear',
+            'guild-grass',
+            'stash',
+        ]);
+        expect(r.bank['Snape grass']).toBe(29);
+        expect(r.counted).toEqual({ 'poor-grass-late': 1 });
+        expect(r.laws).toBe(2);
+    });
+
+    test('bare for ever, the Guild taken too: two trips, then goutweed without', () => {
+        const r = play({ bank: leaves, outside: [] });
+        expect(r.ran.filter(n => n === 'grass')).toHaveLength(2);
+        expect(r.ran.filter(n => n === 'guild-grass')).toHaveLength(1);
+        expect(r.counted).toEqual({ 'poor-grass-late': 2 });
+    });
+
+    test('without the Guild (Crafting, a sold-out apron, coins of the next leg) it is two trips outside', () => {
+        for (const o of [{ crafting: 39 }, { apron: 0 }, { keep: 4998 }]) {
+            const r = play({ bank: leaves, outside: [], ...o });
+            expect(r.ran.filter(n => n === 'grass')).toHaveLength(2);
+            expect(r.ran).not.toContain('guild-grass');
+            expect(r.counted['poor-grass-late']).toBe(2);
+        }
+        expect(play({ bank: leaves, outside: [], keep: 4998 }).ran).not.toContain('apron-kit');
+    });
+
+    test('few Law runes stay for the trolls: Thessalia is walked to', () => {
+        const r = play({ bank: { ...leaves, 'Law rune': 39 }, outside: [], inside: [28] });
+        expect(r.ran).toContain('apron');
+        expect(r.ran).not.toContain('to-thessalia');
+    });
+
+    test('the leg after Slayer looks once more, and no oftener', () => {
+        const late = play({ bank: leaves, outside: [], counted: { 'poor-grass': 2 }, crafting: 1 });
+        expect(late.ran.filter(n => n === 'grass')).toHaveLength(1);
+        const early = play({ bank: leaves, outside: [], counted: { 'poor-grass': 2 }, slayer: 1 });
+        expect(early.ran).toEqual([]);
+        expect(play({ bank: leaves, outside: [], slayer: 1, crafting: 1 }).counted).toEqual({ 'poor-grass': 2 });
+    });
+
+    test('a restart after any phase still comes to an end, the poor trips kept', () => {
+        expect(plan.keptCounts).toEqual(['poor-grass', 'poor-grass-late']);
+        expect(beforeSlayer.keptCounts).toEqual(plan.keptCounts);
+        const counted = { 'poor-grass-late': 2 };
+        expect(next(view({ bank: leaves, counted }))).toBe('restock');
+        // among the spawns with some held it goes on, inside the Guild too, and home once it does without
+        const held = { 'Snape grass': 4 };
+        expect(next(view({ at: SNAPE_SPAWNS, held, bank: null }))).toBe('grass');
+        expect(next(view({ at: SNAPE_SPAWNS, held, bank: null, counted }))).toBe('stash');
+        const inside = { at: GUILD, held, worn: [APRON], bank: null };
+        expect(next(view(inside))).toBe('guild-grass');
+        expect(next(view({ ...inside, counted }))).toBe('stash');
+        expect(paramsOf('guild-grass', view(inside)).items[0]!.count).toBe(28);
+    });
+
+    test('the leaves without grass count for nothing towards 99, those with some do', () => {
+        const xp = (b: Record<string, number>, poor: number) =>
+            xpInHand(view({ bank: b, counted: { 'poor-grass-late': poor }, xp: 0 }));
+        expect(xp(leaves, 1)).toBe(10 * 2812 + 20 * 2187);
+        expect(xp(leaves, 2)).toBe(0);
+        expect(xp({ ...leaves, 'Snape grass': 4 }, 2)).toBe(4 * 2812);
+        expect(xp({ ...leaves, 'Snape grass': 14 }, 2)).toBe(10 * 2812 + 4 * 2187);
+        // short of 99 without them the goutweed goes on; what grass there is is brewed once the rest reaches it
+        const near = { level: 98, xp: xpForLevel(99) - 20_000, counted: { 'poor-grass-late': 2 } };
+        expect(next(view({ ...near, bank: leaves }))).toBe('restock');
+        const last = { ...leaves, 'Snape grass': 8, 'Vial of water': 9 };
+        expect(next(view({ ...near, bank: last }))).toBe('batch-snape');
+    });
+
+    test('a blade is worth what goutweed takes for its potion', () => {
+        expect(gapOf({ Avantoe: 27 })).toBe(132);
+        expect(gapOf(leaves)).toBe(100);
+        expect(gapOf({ 'Ranarr weed': 27 }, 45)).toBe(100);
+    });
+
+    test('a trip is poor under five blades when it was given up or failed', () => {
+        const v = view({ at: SNAPE_SPAWNS, bank: leaves, last: { phase: 'grass-kit' } });
+        expect(counts('grass', ended(4, 'slow'), v)).toEqual(['poor-grass-late']);
+        expect(counts('grass', ended(5, 'slow'), v)).toEqual([]);
+        expect(counts('grass', ended(2), v)).toEqual([]);
+        expect(counts('grass', ended(0, undefined, 'failed'), v)).toEqual(['poor-grass-late']);
+        // what was got outside counts in the Guild
+        const held = { 'Snape grass': 3 };
+        const guild = view({ at: GUILD, held, worn: [APRON], bank: leaves, last: { phase: 'guild-wear' } });
+        expect(counts('guild-grass', ended(2, 'slow'), guild)).toEqual([]);
+        expect(counts('guild-grass', ended(1, 'slow'), guild)).toEqual(['poor-grass-late']);
+        expect(phaseOf('grass').maxFails).toBeGreaterThan(2);
+    });
+
+    test('the armour is back on before the bank, or fetched from it', () => {
+        const last = { phase: 'guild-grass' };
+        const body = 'Rune platebody';
+        const held = { 'Snape grass': 20, [body]: 1 };
+        expect(next(view({ at: GUILD, held, worn: [APRON], bank: leaves, last }))).toBe('apron-off');
+        const on = view({ worn: [APRON], bank: { [body]: 1 } });
+        expect(next(on)).toBe('rearm-kit');
     });
 });
