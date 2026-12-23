@@ -11,11 +11,11 @@ interface LostContext {
 export const LOST_GIVE_UP_TICKS = 500;
 export const LOST_GIVE_UP_COUNT = 8;
 
-/** By the run's memory, so that a task needs no field for it: the losses in a row, and the tick of the first. */
-const losses = new WeakMap<object, { count: number; sinceTick: number }>();
+/** By the run's memory, so that a task needs no field for it: the losses in a row, and the ticks of the first and the last. */
+const losses = new WeakMap<object, { count: number; sinceTick: number; lastTick: number }>();
 
-/** Losses since the last target gained. */
-export const lostInARow = (ctx: LostContext): number => losses.get(ctx.memory)?.count ?? 0;
+/** The tick of the last loss, while nothing was gained since. */
+export const lastLoss = (ctx: LostContext): number | undefined => losses.get(ctx.memory)?.lastTick;
 
 /** A target was gained. */
 export const gainedOne = (ctx: LostContext): void => void losses.delete(ctx.memory);
@@ -23,8 +23,9 @@ export const gainedOne = (ctx: LostContext): void => void losses.delete(ctx.memo
 /** Counts one loss, beside the task's fail streaks; the failure once it is time to give up, which the step must return. */
 export function lostOne(ctx: LostContext, last: string): { fail: string } | undefined {
     const { tick } = ctx.state();
-    const l = losses.get(ctx.memory) ?? { count: 0, sinceTick: tick };
+    const l = losses.get(ctx.memory) ?? { count: 0, sinceTick: tick, lastTick: tick };
     l.count++;
+    l.lastTick = tick;
     losses.set(ctx.memory, l);
     const ticks = tick - l.sinceTick;
     if (l.count >= LOST_GIVE_UP_COUNT && ticks >= LOST_GIVE_UP_TICKS)
