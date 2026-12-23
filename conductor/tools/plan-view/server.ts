@@ -17,6 +17,7 @@ import {
     type RunSummary,
 } from './model';
 import { errMessage } from '../../lib/util';
+import { NowReader, type NowReply } from './now-logs';
 import { Observers } from './observer';
 import { SplitsLogs } from './splits-logs';
 import { BOT_NAME, isTestBot, RUN_ID, RunsStore, type SessionOwner, Tail } from './store';
@@ -34,6 +35,8 @@ import {
 /** How often a live stream reads its logs, and re-lists the bot's runs. */
 const TAIL_MS = 500;
 const LIST_MS = 2000;
+/** How often it works out what the bot does right now. */
+const NOW_MS = 1000;
 const HEARTBEAT_MS = 15_000;
 
 export interface BotInfo {
@@ -68,6 +71,8 @@ export interface LiveEvents {
     phase: PhaseLog;
     'phase-events': { runId: string; events: LogEvent[] };
     bot: BotSnapshot;
+    /** What the followed run does right now, whenever it has changed. */
+    now: NowReply & { runId: string };
 }
 
 export interface ServerOptions {
@@ -129,6 +134,12 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
     const rsWorld = opts.rsWorld ?? new RsWorldProxy();
     const feeds = opts.feeds ?? new FeedProbe();
     const splitsLogs = new SplitsLogs();
+    const nows = new Map<string, NowReader>();
+    const nowOf = (run: Run, dir: string): Promise<NowReply> => {
+        let reader = nows.get(run.bot);
+        if (!reader) nows.set(run.bot, (reader = new NowReader(splitsLogs)));
+        return reader.read(run, dir);
+    };
     let page: Promise<Map<string, Blob>> | null = null;
 
     const bots = (): BotInfo[] => {
@@ -246,7 +257,32 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
                     }
                 };
 
+                let nowSig = '';
+                let nowBusy = false;
+                const sayNow = () => {
+                    if (!current || nowBusy) return;
+                    const { run, dir } = current;
+                    nowBusy = true;
+                    nowOf(run, dir)
+                        .then(reply => {
+                            const sig = `${run.runId} ${JSON.stringify(reply)}`;
+                            if (sig === nowSig || current?.run !== run) return;
+                            nowSig = sig;
+                            send('now', { runId: run.runId, ...reply });
+                        })
+                        .catch((e: unknown) => {
+                            const msg = `right now: ${errMessage(e)}`;
+                            if (msg !== lastError) console.error(`plan-view: live ${bot}: ${msg}`);
+                            lastError = msg;
+                        })
+                        .finally(() => {
+                            nowBusy = false;
+                        });
+                };
+
                 guarded(list)();
+                sayNow();
+                const nowTimer = setInterval(sayNow, NOW_MS);
                 const tailTimer = setInterval(guarded(tick), TAIL_MS);
                 const listTimer = setInterval(guarded(list), LIST_MS);
                 const beat = setInterval(() => {
@@ -263,6 +299,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
                     closed = true;
                     clearInterval(tailTimer);
                     clearInterval(listTimer);
+                    clearInterval(nowTimer);
                     clearInterval(beat);
                     unwatch();
                     try {

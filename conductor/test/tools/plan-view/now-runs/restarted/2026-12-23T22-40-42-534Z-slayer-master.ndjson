@@ -1,0 +1,5 @@
+{"t":1798065642535,"type":"start","task":"slayer-master","bot":"restarted","params":{"master":"Turael","reroll":true,"spells":{"leaves":{"Water rune":1,"Air rune":3,"Law rune":1}},"note":"[slayer-skip] aberrant specters x57: 6.1 xp/tick (51300 xp in 8424 ticks) under the 13.3 floor (reference 14.3/tick, reroll 130 ticks + a Turael task of 1010 ticks, 8000 xp): rerolled at Turael"},"stops":[],"tickMs":390,"tickEnd":true,"prayersPaired":true,"build":"2d4263b5f"}
+{"t":1798065642536,"type":"step","step":"note"}
+{"t":1798065642536,"type":"log","msg":"[slayer-skip] aberrant specters x57: 6.1 xp/tick (51300 xp in 8424 ticks) under the 13.3 floor (reference 14.3/tick, reroll 130 ticks + a Turael task of 1010 ticks, 8000 xp): rerolled at Turael"}
+{"t":1798065642539,"type":"step","step":"walk"}
+{"t":1798065646531,"type":"log","msg":"walk: cast Falador Teleport"}

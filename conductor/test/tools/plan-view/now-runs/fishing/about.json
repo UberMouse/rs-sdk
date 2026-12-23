@@ -1,0 +1,8 @@
+{
+    "goals": [
+        { "kind": "level", "name": "Fishing", "at": 99 },
+        { "kind": "level", "name": "Cooking", "at": 99 }
+    ],
+    "spots": [],
+    "quests": {}
+}

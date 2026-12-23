@@ -1,0 +1,7 @@
+{"t":1798025724278,"type":"start","task":"talk","bot":"errand","params":{"npc":"^Parroty Pete$","at":{"x":2611,"z":3285,"tolerance":3},"choices":["When did you add it"]},"stops":[],"tickMs":400,"tickEnd":true,"prayersPaired":true}
+{"t":1798025724279,"type":"step","step":"walk"}
+{"t":1798025735897,"type":"log","msg":"walk: climbed down the Ladder, Grand Tree"}
+{"t":1798025739477,"type":"log","msg":"walk: crossed loc-op 1 treedoorl at (2464, 3492)"}
+{"t":1798025767146,"type":"log","msg":"walk: passed the Gnome Stronghold gate"}
+{"t":1798025768288,"type":"log","msg":"walk: the account may not pass the door at (2517, 3356); routing around it"}
+{"t":1798025768289,"type":"log","msg":"walk: the account may not pass the door at (2518, 3356); routing around it"}
