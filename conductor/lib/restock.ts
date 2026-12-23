@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { REPO_ROOT } from './env';
 import type { GainWatch } from './gain-watch';
+import type { TaskResult } from './task';
 import { errMessage } from './util';
 
 /** The stop code of a route that waits for a shelf. */
@@ -33,17 +34,34 @@ export interface ShelfLack {
     /** The shopkeeper. */
     shop: string;
     item: string;
-    /** What is still wanted of it. */
+    /** What is still wanted of it: past its `minCount`, up to all that was asked for. */
     short: number;
     /** Ticks in which the shop puts one back. */
     each: number;
-    /** The purchase counts as made without any (`minCount: 0`). */
+    /** The purchase counts as made without it: its `minCount` arrived, or was 0. */
     optional?: true;
 }
 
 /** The lacks a task run reports in its `diagnostics.soldOut`. */
 export const lacksIn = (diagnostics: Record<string, unknown> | undefined): ShelfLack[] =>
     (diagnostics?.soldOut as ShelfLack[] | undefined) ?? [];
+
+/**
+ * What else ended a purchase, in its `diagnostics.ended`: `dear` a price limit, which more on the shelf brings down, `other` a
+ * reason no wait helps. Told however the run itself ended.
+ */
+export type PurchaseEnd = 'dear' | 'other';
+
+/** The lacks of a run a wait may help: none of one that ended for another reason, whatever else its shop was out of. */
+export function lacksToWaitFor({
+    status,
+    code,
+    diagnostics,
+}: Pick<TaskResult, 'status' | 'code' | 'diagnostics'>): ShelfLack[] {
+    const ended = diagnostics?.ended as PurchaseEnd | undefined;
+    if (ended === 'other') return [];
+    return status === 'done' || code === 'sold-out' || ended === 'dear' ? lacksIn(diagnostics) : [];
+}
 
 /** How long the longest of `lacks` takes to come back, within what is waited. */
 export const refillMs = (lacks: readonly ShelfLack[], tickMs: number): number =>

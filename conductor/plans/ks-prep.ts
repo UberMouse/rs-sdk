@@ -33,10 +33,11 @@ const containers = (v: PlanView) => v.inv(/^(bucket|jug)( of water)?$/i);
 /** The dish the clay is for is made, or already part of the pie. */
 const dished = (v: PlanView) => v.inv(/^(unfired pie dish|pie dish|pie shell|uncooked berry pie|redberry pie)$/i) > 0;
 const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
-const sewing = (v: PlanView) => Math.min(1, owned(v, 'Needle')) + Math.min(1, owned(v, 'Thread'));
+/** What Elemental Workshop's sewing still lacks. */
+const sewing = (v: PlanView) => ['Needle', 'Thread'].filter(item => owned(v, item) === 0);
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
-/** Slots the flour and redberries still need, bought once the iron ore is mined. */
-const groceries = (v: PlanView) => Number(v.inv('Pot of flour') === 0) + Number(v.inv('Redberries') === 0);
+/** The flour and redberries still missing, bought once the iron ore is mined. */
+const groceries = (v: PlanView) => ['Pot of flour', 'Redberries'].filter(item => v.inv(item) === 0);
 /** Free slots the tools take only with: their own two, the clay, the groceries and four ore. */
 const SEWING_ROOM = 9;
 
@@ -121,18 +122,28 @@ export default definePlan({
             'shop-containers',
             'Shop keeper',
             { x: 2947, z: 3217 },
-            one('Bucket', 'Jug'),
+            v =>
+                one(
+                    ...['Bucket', 'Jug']
+                        .filter(item => v.inv(new RegExp(`^${item}( of water)?$`, 'i')) === 0)
+                        .slice(0, CONTAINERS - containers(v)),
+                ),
             v => L15(v) && containers(v) < CONTAINERS,
+            { obtains: ['Bucket', 'Jug'] },
         ),
         // Next door, for Elemental Workshop (ew-prep), which came back here for them.
         buy(
             'shop-needle-thread',
             'Rommik',
             { x: 2946, z: 3205 },
-            one('Needle', 'Thread'),
+            v => one(...sewing(v)),
             v =>
-                L15(v) && v.runs('shop-needle-thread') === 0 && nearRommik(v) && sewing(v) < 2 && v.free >= SEWING_ROOM,
-            { onFail: 'continue' },
+                L15(v) &&
+                v.runs('shop-needle-thread') === 0 &&
+                nearRommik(v) &&
+                sewing(v).length > 0 &&
+                v.free >= SEWING_ROOM,
+            { onFail: 'continue', obtains: ['Needle', 'Thread'] },
         ),
         phase(
             fill,
@@ -161,15 +172,17 @@ export default definePlan({
                 when: v => L15(v) && clay(v) > 0 && v.inv('Iron ore') === 0 && v.inv('Iron bar') < 2,
                 // The teleport runes and tools leave less than eight: the groceries keep their slots, and fewer ore
                 // still make the two bars most times (a short batch is mined again).
-                until: v => v.inv('Iron ore') >= 8 || (v.inv('Iron ore') >= 2 && v.free <= groceries(v)),
+                until: v => v.inv('Iron ore') >= 8 || (v.inv('Iron ore') >= 2 && v.free <= groceries(v).length),
             },
         ),
         buy(
             'shop-flour',
             'Wydin',
             { x: 3014, z: 3204 },
-            one('Pot of flour', 'Redberries'),
-            v => v.inv('Iron ore') > 0 && v.inv('Pot of flour') === 0 && v.runs('shop-flour') === 0,
+            v => one(...groceries(v)),
+            // the ore is smelted before the first of them is used up
+            v => v.inv('Iron ore') > 0 && groceries(v).length > 0,
+            { obtains: ['Pot of flour', 'Redberries'] },
         ),
         // A travel outwalks what attacks on the way; the mining task fails the run on an attack. First stage only: the later
         // mines are a short walk from the furnace.
