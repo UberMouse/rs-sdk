@@ -30,7 +30,7 @@ export interface GatherSpec<P extends Params> {
     /** A loc the bot could take now, wherever it stands (a stump or a mined-out rock is not one). */
     isTarget(params: P): (loc: NearbyLoc) => boolean;
     /** Which target is next (default the nearest). */
-    choose?(ctx: Ctx<P>): NearbyLoc | undefined;
+    choose?(ctx: Ctx<P>, s: BotWorldState): NearbyLoc | undefined;
     /** What the log and the failure call it, and how long with none before the run fails. */
     target(params: P): string;
     giveUpTicks(params: P): number;
@@ -81,30 +81,36 @@ export const nearestTarget = (
     area: Area | undefined,
 ): NearbyLoc | undefined => targetsIn(s.nearbyLocs, isTarget, area).sort((a, b) => a.distance - b.distance)[0];
 
-/** Targets lost in a row (`lost`) after which the bot is in step with another that goes the same round, and leaves it. */
-const IN_STEP_LOSSES = 2;
+/** Ticks after a loss in which the only target left is left to the player who is on it as soon. */
+const YIELD_TICKS = 10;
 
 /**
- * The target for one that only the first to finish gains (a rock): the nearest with no other player beside it, and
- * after IN_STEP_LOSSES lost in a row the free one furthest from the others. With somebody at each, the nearest.
+ * The target for one that only the first to finish gains (a rock): the nearest the bot reaches before any other player,
+ * else the nearest with nobody beside it, else the nearest. Two bots on one tile would choose alike for ever, and the
+ * server serves the same one first each time: so once a target was lost (at tick `lost`) and none is the bot's own, it is
+ * the second nearest, and with no second none for YIELD_TICKS, in which the next to come back is nearer to the bot.
  */
 export const uncontestedTarget = (
     s: BotWorldState,
     isTarget: (loc: NearbyLoc) => boolean,
     area: Area | undefined,
-    lost: number,
+    lost: number | undefined,
 ): NearbyLoc | undefined => {
     const toOthers = (l: NearbyLoc) => Math.min(...s.nearbyPlayers.map(p => chebyshev(p, l)));
-    const free = targetsIn(s.nearbyLocs, isTarget, area).filter(l => toOthers(l) > 1);
-    if (free.length === 0) return nearestTarget(s, isTarget, area);
-    const inStep = s.nearbyPlayers.length > 0 && lost >= IN_STEP_LOSSES;
-    return free.sort((a, b) => (inStep ? toOthers(b) - toOthers(a) : 0) || a.distance - b.distance)[0];
+    const all = targetsIn(s.nearbyLocs, isTarget, area).sort((a, b) => a.distance - b.distance);
+    const own = all.find(l => l.distance < toOthers(l));
+    if (own) return own;
+    const free = all.filter(l => toOthers(l) > 1);
+    const from = free.length > 0 ? free : all;
+    if (lost === undefined) return from[0];
+    return from[1] ?? (s.tick - lost < YIELD_TICKS ? undefined : from[0]);
 };
 
 /** The fields of a gathering task's `defineTask`, and its steps after the ones that handle a full inventory. */
 export function gathering<P extends Params>(spec: GatherSpec<P>) {
     // Only targets inside the area, or return-to-area and the take would trade the bot back and forth.
-    const inReach = (params: P, locs: readonly NearbyLoc[]) => targetsIn(locs, spec.isTarget(params), params.area);
+    const choose = (ctx: Ctx<P>, s: BotWorldState) =>
+        spec.choose ? spec.choose(ctx, s) : nearestTarget(s, spec.isTarget(ctx.params), ctx.params.area);
     const waitForOne = (ctx: Ctx<P>): Op<Outcome> => {
         const { params, memory } = ctx;
         const target = spec.target(params);
@@ -112,7 +118,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
             since: { get: () => memory.noneSinceTick, set: t => (memory.noneSinceTick = t) },
             giveUpTicks: spec.giveUpTicks(params),
             label: spec.waitLabel,
-            until: (s: BotWorldState) => inReach(params, s.nearbyLocs).length > 0,
+            until: (s: BotWorldState) => choose(ctx, s) !== undefined,
             log: `no ${target} available, waiting for a respawn`,
             watch: memory.areaWatch,
             seen: s => outsideSighting(s, params.area, s.nearbyLocs, spec.isTarget(params)),
@@ -125,9 +131,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         name: spec.step,
         when: () => true,
         *run(ctx) {
-            const target = spec.choose
-                ? spec.choose(ctx)
-                : nearestTarget(ctx.state(), spec.isTarget(ctx.params), ctx.params.area);
+            const target = choose(ctx, ctx.state());
             if (spec.before) yield* spec.before(ctx, target);
             if (!target) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
             ctx.memory.noneSinceTick = null;
