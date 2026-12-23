@@ -341,7 +341,8 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
 
 **Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
-for a whole check, from any folder, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run. A live bot or a test server
+for a whole check, from any folder, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run, which may
+take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A live bot or a test server
 starts only with about 4 GB of memory free. A script of one's own over many seeds, tiles or recordings runs under
 `systemd-run --user --scope -q -p MemoryMax=2500M -p MemorySwapMax=0 <command>`: one took 8.4 GB beside two live bots.
 

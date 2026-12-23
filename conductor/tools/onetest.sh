@@ -5,6 +5,8 @@
 # takes one place for all its steps. Never wrap it in a timeout: that loses the place.
 # One queue for every checkout, so its folder is in a fixed place. Inside a command that holds it, or a build slot (which
 # is taken after the queue, never before), it runs at once. ONETEST_FOR=<pid>: with that process gone the wait ends.
+# All that the command starts may take ONETEST_MEMORY together (a systemd size, `none` for no limit): over it the kernel
+# kills the biggest of its processes. No limit where systemd-run does not work.
 label=$1; shift
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then exec "$@"; fi
 dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}
@@ -34,4 +36,15 @@ while :; do
 done
 rm -f "$ticket"
 export RS_ONETEST_HELD=1
-if command -v kx-build-slot >/dev/null; then kx-build-slot --label "$label" -- nice "$@"; else nice "$@"; fi
+# Short of memory, the machine kills this before a bot (as lib/oom-scores.ts has it); a score only goes up.
+{ [ "$(cat /proc/$$/oom_score_adj)" -ge 800 ] || echo 800 >/proc/$$/oom_score_adj; } 2>/dev/null
+run=(nice "$@")
+max=${ONETEST_MEMORY:-7000M}
+if [ "$max" != none ]; then
+    scope=(systemd-run --user --scope --quiet --collect --slice-inherit --expand-environment=no
+        -p "MemoryMax=$max" -p MemorySwapMax=0 -p OOMPolicy=continue --)
+    if "${scope[@]}" true 2>/dev/null; then run=("${scope[@]}" "${run[@]}"); else
+        echo "onetest: no memory limit, systemd-run with MemoryMax=$max does not work here" >&2
+    fi
+fi
+if command -v kx-build-slot >/dev/null; then kx-build-slot --label "$label" -- "${run[@]}"; else "${run[@]}"; fi

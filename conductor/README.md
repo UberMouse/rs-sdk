@@ -52,7 +52,8 @@ change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself.
+itself. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
 server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as
