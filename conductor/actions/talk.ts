@@ -31,6 +31,12 @@ export const PAGE_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
  * last answer to an NPC whose chat closes for good (lib/dialog-closes.ts).
  */
 export const REOPEN_GRACE_TICKS = 4;
+/**
+ * The same with a choice still to answer, where the script has more to say and a wait too short fails the talk: Harold
+ * drinks his ale for 4 ticks before his menu, and one late tick more ended the dice game. The longest such pause
+ * of a quest NPC is 11 (Glough). A talk that goes as planned never waits this out, so its length costs nothing.
+ */
+export const CHOICE_REOPEN_TICKS = 12;
 /** Ticks a dialog that publishes no option yet gets to show one before a bare click on option 0 (as dismiss). */
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
@@ -108,7 +114,8 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  * Answers the open conversation: continue pages are clicked through, each choice is answered with the
  * next of `choices` that matches one of its options (tested on the text without colour tags). `ok` when
  * the dialog has closed (and stayed closed REOPEN_GRACE_TICKS) after every choice was answered; with `npc`, the
- * name of the NPC being talked to, at once when its chat is known to close for good.
+ * name of the NPC being talked to, at once when its chat is known to close for good. With choices left it gets
+ * CHOICE_REOPEN_TICKS to open again.
  * `missing-option` is a choice with no option matching the next pattern, `unexpected-choice` one
  * offered after the last was answered; both name the options. `closed-early` is the dialog closing with
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
@@ -132,10 +139,12 @@ export function* converse(
     const said = () => (refused ? ` (a send failed: ${refused})` : '');
     while (true) {
         if (!s.dialog.isOpen) {
-            const over = progress.answered >= choices.length && npc !== undefined && CLOSES_FOR_GOOD.has(npc);
-            const w = yield* wait('dialog open again', st => st.dialog.isOpen, over ? 0 : REOPEN_GRACE_TICKS);
+            const answered = progress.answered >= choices.length;
+            const over = answered && npc !== undefined && CLOSES_FOR_GOOD.has(npc);
+            const grace = !answered ? CHOICE_REOPEN_TICKS : over ? 0 : REOPEN_GRACE_TICKS;
+            const w = yield* wait('dialog open again', st => st.dialog.isOpen, grace);
             if (w.kind === 'timeout') {
-                if (progress.answered >= choices.length) return { ok: true, answered: progress.answered };
+                if (answered) return { ok: true, answered: progress.answered };
                 return {
                     ok: false,
                     reason: 'closed-early',
