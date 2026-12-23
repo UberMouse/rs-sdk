@@ -12,6 +12,7 @@ import {
     sell,
     buyAll,
     SURPLUS_WAIT_TICKS,
+    robbedText,
     withShop,
 } from '../actions/shop';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
@@ -663,6 +664,7 @@ export default defineTask({
         'Fails (no looping) if the shop has no stock, coins run out, or it will not buy an item; the reason reports coins received. A sold-out line does not keep it from the ones after it: they are bought first. A purchase with a `minCount` is made once that many arrived; with `maxUnitPrice` it also stops at that price.',
     rules: [
         'Needs at least one sell or buy; with nothing to sell it needs coins in the inventory. A shop in the Wilderness (`at`) is refused.',
+        'The shop of an East Ardougne market owner is refused while he remembers a theft from his stall (the Baker 1,500 ticks, anew at a login): he would call the guards.',
         'Every `sell` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
     ],
     outcomes: {
@@ -695,6 +697,7 @@ export default defineTask({
         const over = buys.find(b => (b.minCount ?? 0) > b.count);
         if (over) return `buy ${over.item}: minCount ${over.minCount} is above count ${over.count}`;
         if (at && isInWilderness(0, at.x, at.z)) return `shop location (${at.x},${at.z}) is in the Wilderness`;
+        if (ctx.robbed?.(ctx.params.npc.replace(/[\^$]/g, ''))) return robbedText(ctx.params.npc);
         // read here and not with the shop open: it takes a moment, once
         if (buys.length) shopLayouts();
         const s = ctx.state();

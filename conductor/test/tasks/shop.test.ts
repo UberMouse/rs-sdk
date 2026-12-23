@@ -1385,6 +1385,26 @@ describe('shop: a sold-out line comes back', () => {
         expect(r.driver.state().tick).toBeLessThan(135);
     });
 
+    test('an owner the account stole from is not spoken to, by the task or by the open itself', async () => {
+        class Thief extends TimelineDriver {
+            asked = 0;
+            constructor(private readonly unknown: number) {
+                super(bob.series(400), { react: restocking(() => 1) });
+            }
+            robbed(owner: string) {
+                return owner === 'Bob' && ++this.asked > this.unknown;
+            }
+        }
+        const params = { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }], patience: 0 };
+        const known = await simulate(shop, { params, driver: new Thief(0) });
+        expect(known.result.reason).toContain('Bob remembers a theft');
+        expect(known.sends).toEqual([]);
+        // found out between the start and the counter
+        const late = await simulate(shop, { params, driver: new Thief(1) });
+        expect(late.result.status).toBe('failed');
+        expect(late.sends.filter(x => x === 'Trade Bob')).toHaveLength(0);
+    });
+
     test('a hit ends the wait: the server shuts the shop with it, and no wait opens it again under attack', async () => {
         const open = restocking(() => 0);
         const r = await simulate(shop, {

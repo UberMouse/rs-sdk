@@ -113,9 +113,11 @@ function counterOf(p: Params): Counter {
 }
 
 /** Each distinct purchase of the route, once. */
-async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[] }> {
+async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; stuck: string[] }> {
     const bought = new Map<string, Purchase>();
     const unplayed = new Set<string>();
+    /** Failed, and no phase of the plan can go on: `continue` never picks the phase that failed last. */
+    const stuck: string[] = [];
     const add = (id: string, params: Params, stops: boolean) => {
         const { npc, at, trade, buy = [] } = params;
         // the same order in lots, the store's per-call limit, is one line
@@ -131,24 +133,34 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[] }> 
                 if (spec.task?.name === 'shop') add(`${spec.name}/(task)`, spec.params as Params, true);
                 continue;
             }
-            const v = planView(START, {
-                def,
-                summaries: new Map(def.phases.map(p => [p.name, { runs: 0 }])),
-                last: null,
-                bank: new Map([['Coins', 100_000]]),
-                journal: { text: () => undefined, age: () => undefined },
-                slayer: undefined,
-            });
-            const read = (p: Phase) =>
-                (typeof p.params === 'function' ? (p.params as (w: PlanView) => Params)(v) : p.params) as Params;
+            const after = (runs: number) =>
+                planView(START, {
+                    def,
+                    summaries: new Map(def.phases.map(p => [p.name, { runs }])),
+                    last: null,
+                    bank: new Map([['Coins', 100_000]]),
+                    journal: { text: () => undefined, age: () => undefined },
+                    slayer: undefined,
+                });
+            const v = after(0);
+            const read = (p: Phase, w = v) =>
+                (typeof p.params === 'function' ? (p.params as (x: PlanView) => Params)(w) : p.params) as Params;
+            const onFail = (p: Phase) => p.onFail ?? def.defaults?.onFail ?? 'fail';
+            /** Its failures in a row end the plan: not where another phase takes over, or it asks for something else next. */
+            const ends = (p: Phase) =>
+                onFail(p) === 'fail' ||
+                (onFail(p) === 'retry' && JSON.stringify(read(p).buy) === JSON.stringify(read(p, after(1)).buy));
             for (const p of def.phases.filter(x => x.task.name === 'shop')) {
                 const id = `${def.name}/${p.name}`;
                 if (id in NOT_PLAYED) unplayed.add(id);
-                else add(id, read(p), (p.onFail ?? def.defaults?.onFail ?? 'fail') !== 'continue');
+                else add(id, read(p), ends(p));
+                const applies = (x: Phase) => (!x.when || x.when(v)) && !x.until?.(v);
+                if (onFail(p) === 'continue' && applies(p) && !def.phases.some(x => x !== p && applies(x)))
+                    stuck.push(id);
             }
         }
     }
-    return { bought: [...bought.values()], unplayed: [...unplayed] };
+    return { bought: [...bought.values()], unplayed: [...unplayed], stuck };
 }
 
 /** Plays it with `left` of each line's stock on the shelf. */
@@ -163,10 +175,14 @@ async function play({ params, counter }: Purchase, left: (stock: number) => numb
 }
 
 describe('every purchase of the route', async () => {
-    const { bought, unplayed } = await purchases();
+    const { bought, unplayed, stuck } = await purchases();
 
     test('the ones not played are those named', () => {
         expect(unplayed.toSorted()).toEqual(Object.keys(NOT_PLAYED).toSorted());
+    });
+
+    test('a purchase the plan goes on without leaves it a phase to go on with', () => {
+        expect(stuck).toEqual([]);
     });
 
     test('from an empty shelf it gets something, or is named with what the route does without', async () => {

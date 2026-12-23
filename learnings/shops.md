@@ -14,6 +14,15 @@ overstocked on that item, not that the sale failed.
   so check `coins` before and after a first sale. [v 2026-10-09 conductor1 local]
 - Local: the same store paid 0 GP total for 95 Headless arrows (sold 20, then 75; coins +0 both times). [v 2026-10-09 conductor1 local]
 
+## Sold-out lines
+
+- An open shop shows its shelf live, so a unit that comes back can be bought from the counter: Zeke's Iron scimitars (3, one back in
+  200 ticks) bought out, the next one came and was bought after about 115 ticks with the shop open. [v 2026-12-23 conductor4w1 local]
+- Every hit of an NPC shuts the shop (`npc_combat_melee.rs2`). By the maps and configs (not played), the only hunters that come near a shop the Iron Man route
+  waits at are the Loar Shades at Razmire's in Mort'ton (level 40, spawn 3 tiles off) and a level 5 Highwayman near Betty's
+  (spawn 14 tiles off).
+- A market owner robbed lately is not a shop: see [Thieving](thieving.md).
+
 ## Shop Locations
 
 | Shop | Location | Coordinates | What They Sell |

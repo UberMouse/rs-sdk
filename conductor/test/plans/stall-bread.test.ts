@@ -40,6 +40,9 @@ const square = world()
 const market = square.inv('Coins', 1000, { id: 995 });
 const beside = market.player({ at: { x: 2670, z: 3310 } });
 const full = beside.loc("Baker's stall", 2667, 3310, { options: ['Steal from'] });
+/** The next phase with the thefts given up. */
+const without = (w: World, seen: Seen) =>
+    plan.phases.find(p => p.name !== 'steal-bread' && (!p.when || p.when(view(w, seen))))?.name;
 
 describe('bread of the market', () => {
     test('is bought of the Baker, and stolen beside him once he has none or the coins are short', () => {
@@ -63,6 +66,16 @@ describe('bread of the market', () => {
         const buy = plan.phases.find(p => p.name === 'buy-bread')!;
         for (const w of [market, beside, full, market.skill('Thieving', 1)])
             for (const sold of [0, 1]) expect(buy.when!(view(w, { robbed: ['Baker'], sold }))).toBe(false);
+    });
+
+    test('nor once the stall itself failed him: neither theft given up on leads back to the shop', () => {
+        const poor = square.player({ at: { x: 2670, z: 3310 } }).loc("Baker's stall", 2667, 3310);
+        for (const [w, seen] of [
+            [full, { sold: 1 }],
+            [full, { robbed: ['Baker'] }],
+            [poor.inv('Coins', 50, { id: 995 }), {}],
+        ] as [World, Seen][])
+            expect(without(w, seen)).not.toBe('buy-bread');
     });
 
     test('no other plan asks the Baker: each of these three holds back after a theft, by its own test', () => {

@@ -25,7 +25,8 @@ const SLACK = 20;
 
 export interface TheftMemory {
     observe(s: BotWorldState): void;
-    robbed(owner: StallOwner): boolean;
+    /** By the owner's name, in any case; false for anyone who minds no stall. */
+    robbed(owner: string): boolean;
 }
 
 /**
@@ -62,7 +63,7 @@ export function theftMemory(
             }
             if ([...since.keys()].join() !== known) onChange([...since.keys()]);
         },
-        robbed: owner => since.has(owner),
+        robbed: owner => [...since.keys()].some(o => o.toLowerCase() === owner.trim().toLowerCase()),
     };
 }
 

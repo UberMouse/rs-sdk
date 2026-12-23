@@ -2,7 +2,7 @@
 // go with it: its Defence is 1 until Slayer. Merlin's Crystal replaces it with Excalibur.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, F, upTo } from '@conductor/plans/lib/phases';
+import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import { EARLY_SCIMITARS } from '@conductor/plans/lib/named';
 import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
@@ -40,7 +40,9 @@ export default definePlan({
                 name: 'buy',
                 when: v => v.inv('Coins') >= PRICE,
                 obtains: [...EARLY_SCIMITARS],
-                ...F(EARLY_SCIMITARS.length + 1),
+                // the same phase asks for the next one
+                onFail: 'retry',
+                maxFails: EARLY_SCIMITARS.length + 1,
             },
         ),
     ],
