@@ -243,7 +243,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     // no telling what is banked: the leg finds out
     if (!names.length || v.bank('Coins') === undefined) return null;
     const has = (item: ItemSpec) => v.held(item) + (v.bank(item) ?? 0) > 0;
-    const before: PlanDef['phases'] = [];
+    const before: { phases: PlanDef['phases']; until: string }[] = [];
     for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
         const def = from.plan(spec);
         const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
@@ -251,9 +251,13 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
         for (const n of [...kit, ...needs]) {
             if (n.optional || has(n.item)) continue;
             const item = names.find(i => pattern(n.item).test(i));
-            if (item && !before.some(p => produces(p, item.toLowerCase()))) return `without ${item}`;
+            if (
+                item &&
+                !before.some(b => saysItem(b.until, item) || b.phases.some(p => produces(p, item.toLowerCase())))
+            )
+                return `without ${item}`;
         }
-        before.push(...def.phases);
+        before.push({ phases: def.phases, until: String(spec.until) });
     }
     return null;
 }

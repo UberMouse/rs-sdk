@@ -344,6 +344,24 @@ describe('runRoute with goOn', () => {
         expect((await play([MINE, THIEF], { over, start })).ran).toEqual(['mine', 'thief']);
     });
 
+    test('what a leg done in this process may get back is left to the next one', async () => {
+        const deaths = Object.assign(memoryDeaths(), { lost: ['Dusty key'] });
+        const over = {
+            plan: (spec: LegSpec) => planOf(spec.plan!, spec.name === 'wood' ? { needs: [{ item: 'Dusty key' }] } : {}),
+            goOn: { deaths },
+            bank: new Map([['Rope', 1]]),
+        };
+        const died = await play([AGILITY, WOOD], { tries: { agility: ['fails', 'done'] }, end: DIED, over });
+        expect(died.ran).toEqual(['agility', 'agility']);
+        expect(died.result.stop).toMatchObject({ kind: 'put-off', leg: 'wood' });
+        expect(died.result.stop.code).not.toBe('deaths');
+        const next = await play([AGILITY, WOOD], {
+            over,
+            start: world().skill('Agility', 10).skill('Woodcutting', 1).build(),
+        });
+        expect(next.result.stop).toMatchObject({ kind: 'put-off', leg: 'wood', code: 'deaths' });
+    });
+
     test('gains: levels, the XP of Slayer and how a quest stands', () => {
         expect(gains(leg('mine', 'Mining'), bot(1))).toBe('Mining 40');
         expect(gains(TROLL, bot(1))).toBe('troll none');

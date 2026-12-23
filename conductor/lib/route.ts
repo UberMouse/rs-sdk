@@ -1668,8 +1668,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             : '';
         // told apart from nothing left to play: the bot is likelier at fault than the legs
         const more = next() !== undefined;
+        // a leg done here may get back what a death has taken since: the next process finds it undone
+        const reopens = deaths > 0 && undone.some(l => deathsOf.refuses(l.name) === null && barred(l) !== null);
         const early =
-            over || (without.length > 0 && !more)
+            over || (without.length > 0 && !more && !reopens)
                 ? { code: DEATHS_CODE, say: `${deathsOf.count} deaths since somebody looked, look at the bot's gear; ` }
                 : more && inARow >= FAILED_IN_A_ROW
                   ? {
