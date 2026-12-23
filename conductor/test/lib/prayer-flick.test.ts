@@ -93,6 +93,20 @@ const prayed = (w: { build(): ReturnType<typeof withPrayer> }) => {
     return { ...s, prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => i === MELEE) } };
 };
 
+/** Fires `g` on `s`, the first `ok` clicks going out and the rest lost. */
+const cutAfter = (g: ReturnType<typeof prayerFlickGuard>, s: ReturnType<typeof withPrayer>, ok: number) => {
+    const op = g.run(s, run, g.episode()) as Op<GuardOutcome>;
+    const sent: string[] = [];
+    const reply = (c: { type: string }) => {
+        if (c.type === 'wait') return { kind: 'timeout', state: s };
+        if (c.type !== 'send' || sent.length <= ok) return { success: true, message: 'ok' };
+        return { success: false, message: 'lost', reason: 'disconnected' };
+    };
+    for (let r = op.next(); !r.done; r = op.next(reply(r.value) as never))
+        if (r.value.type === 'send') sent.push(r.value.action.reason);
+    return sent;
+};
+
 describe('prayerFlickGuard', () => {
     test('fires once the period has passed since the last flick, whatever tick that lands on', () => {
         const g = prayerFlickGuard('Protect from Melee', {});
@@ -105,6 +119,84 @@ describe('prayerFlickGuard', () => {
         }
         expect(fired).toEqual([0, 4, 7]);
         expect(FLICK_PERIOD_TICKS).toBe(3);
+    });
+
+    describe('a flick the connection was lost in', () => {
+        const names = ['Protect from Melee', 'Ultimate Strength'];
+        test('an off lost has no on after it, and with the prayer still on the flick goes on', () => {
+            const g = prayerFlickGuard('Protect from Melee', {});
+            expect(cutAfter(g, withPrayer(10), 0)).toEqual(['Protect from Melee flick off']);
+            expect(g.when(withPrayer(10), run)).toBe(false);
+            // the off may still land
+            expect(g.when(withPrayer(11), run)).toBe(false);
+            expect(g.when(withPrayer(12), run)).toBe(true);
+            expect(fire(g, withPrayer(12))).toEqual([]);
+            expect(g.when(withPrayer(12), run)).toBe(true);
+            expect(fire(g, withPrayer(12))).toEqual(['Protect from Melee flick off', 'Protect from Melee flick on']);
+        });
+
+        test('an on lost leaves it off: it is switched on once, by the first settled state, and flicked again', () => {
+            const key = {};
+            const g = prayerFlickGuard('Protect from Melee', key);
+            expect(cutAfter(g, withPrayer(10), 1)).toHaveLength(2);
+            // the outage took 40 ticks
+            expect(g.when(withPrayer(50, false), run)).toBe(false);
+            expect(g.when(withPrayer(51, false), run)).toBe(true);
+            expect(fire(g, withPrayer(51, false))).toEqual(['Protect from Melee on again']);
+            for (const t of [51, 52, 53, 54]) {
+                expect(g.when(withPrayer(t, false), run)).toBe(false);
+                // no step or guard of the task switches it on as well
+                expect(flickInFlight(key, t)).toBe(true);
+            }
+            expect(g.when(withPrayer(55), run)).toBe(true);
+            expect(fire(g, withPrayer(55))).toEqual([]);
+            expect(flickInFlight(key, 55)).toBe(false);
+            expect(g.when(withPrayer(55), run)).toBe(true);
+        });
+
+        test('cut with the answer after the outage: put right one tick later', () => {
+            const g = prayerFlickGuard('Protect from Melee', {});
+            const back = withPrayer(50, false);
+            const op = g.run(withPrayer(10), run, g.episode()) as Op<GuardOutcome>;
+            let sends = 0;
+            const reply = (c: { type: string }) => {
+                if (c.type === 'wait') return { kind: 'timeout', state: sends < 2 ? withPrayer(10) : back };
+                if (c.type !== 'send' || ++sends < 2) return { success: true, message: 'ok' };
+                return { success: false, message: 'lost', reason: 'disconnected' };
+            };
+            for (let r = op.next(); !r.done;) r = op.next(reply(r.value) as never);
+            expect(g.when(back, run)).toBe(false);
+            expect(g.when(withPrayer(51, false), run)).toBe(true);
+        });
+
+        test('of a set only what the state shows off is switched on', () => {
+            const g = prayerFlickGuard(names, {});
+            // both offs and the first on went out
+            expect(cutAfter(g, withPrayers(10, [MELEE, ULTIMATE]), 3)).toHaveLength(4);
+            expect(g.when(withPrayers(11, []), run)).toBe(false);
+            expect(g.when(withPrayers(12, [MELEE]), run)).toBe(true);
+            expect(fire(g, withPrayers(12, [MELEE]))).toEqual(['Ultimate Strength on again']);
+        });
+
+        test('a click that shows nothing is tried three times in all, and none is sent without points', () => {
+            const key = {};
+            const g = prayerFlickGuard('Protect from Melee', key);
+            cutAfter(g, withPrayer(10), 1);
+            const clicked: number[] = [];
+            for (let t = 11; t < 80; t++)
+                if (g.when(withPrayer(t, false), run) && fire(g, withPrayer(t, false)).length > 0) clicked.push(t);
+            expect(clicked).toEqual([12, 19, 26]);
+            expect(flickInFlight(key, 80)).toBe(false);
+
+            const dry = prayerFlickGuard('Protect from Melee', {});
+            cutAfter(dry, withPrayer(10), 1);
+            const none = (t: number) => {
+                const s = withPrayer(t, false);
+                return { ...s, prayers: { ...s.prayers, prayerPoints: 0 } };
+            };
+            expect(dry.when(none(11), run)).toBe(false);
+            expect(fire(dry, none(12))).toEqual([]);
+        });
     });
 
     test('never fires with the prayer off', () => {

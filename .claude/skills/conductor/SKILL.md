@@ -133,14 +133,19 @@ Seed `invariants` with the list below on the first write.
 - Every task-author change goes through the `task-review` skill before it is committed.
 - **A swarm's ghost thread stays alive, and short.** The person reads it to follow the work, and it does
   not reach subagents by itself. One plain line there (`plannotator inbox swarm say`), beside the direct
-  message, for what changes another agent's work: a merge, a decision, a finding, a handover, a
-  question. Progress, waiting and "still running" go into the status line (`swarm doing`), which each
-  agent keeps current; nobody repeats there what another has said. Put this in every brief.
+  message, per finished piece of work, decision or question, not per finding. Green tests, "ready for
+  review", progress and waiting go into the status line (`swarm doing`), which each agent keeps
+  current; nobody repeats there what another has said. Put this in every brief.
 - **A second reader from another model.** A change that can cost the account (a death, the Iron Man
   status, a stop for good) and a route decision also go to Codex, without your own view or the
-  other reviewers' findings; a code change still gets its `task-review`. Commands and briefs:
+  other reviewers' findings; a code change still gets its `task-review`. Both read the same commit at
+  the same time, and Codex reads each later round too: fixes bring the next faults. Without Codex,
+  a new agent reads them, not the first reviewer. Commands and briefs:
   `docs/codex.md` §Claude as coordinator and §Coordinator follow-up. Check each claim in the server
-  source, send the confirmed ones to the author, then finish the thread.
+  source, send the author the confirmed ones in Codex's own words, then finish the thread.
+- **An exception in a safety rule needs its price first.** Measure what the strict rule costs on
+  recordings; without that number the strict rule stands. Another fix gets its own commit and review.
+  "0 misses" from a model holds only for the cases in it: the report lists them.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
@@ -228,9 +233,11 @@ Seed `invariants` with the list below on the first write.
    its report names as the one its final smoke test ran from), then run the `task-review` skill (`.claude/skills/task-review/SKILL.md`),
    handing it that worker and replay, plus a second free worker if parallel fixes should be
    possible. It ends in a commit or a revert; clear the gate.
-   **Landing lane:** the reviewed commit goes to one lander, which rebases it in the `landing` worktree,
-   runs `verify:conductor` and `bun test conductor` once per batch, in one queue place (`task-review` §5), and
-   reports the head to merge ff-only. Briefs never ask anyone else for the full pair, and never say to wait for free memory.
+   **Landing lane:** the author rebases the reviewed commit on the newest `next` and runs
+   `bun conductor/tools/check.ts <commit>`; you land it with `tools/land.ts`, never by a merge by hand after a few
+   test files. `--unchecked` is only for a batch whose `check.ts HEAD` on `next` runs before anything else goes in.
+   A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` once per build for main and
+   reports the head to merge ff-only. Briefs never ask anyone else for it, and never say to wait for free memory.
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
    `retrospective`. It reads the game outcomes and the agents' transcripts
    (`.claude/skills/session-forensics`). On its report: review the roadmap diff and commit
@@ -244,7 +251,7 @@ Seed `invariants` with the list below on the first write.
    worked: who waited on whom, work done twice, messages that came late or never, findings nobody
    used, talk nobody needed, and whether the last look-back's changes were kept and helped. Its
    changes go into the instruction files and are listed in the Inbox. Method and the first numbers
-   to compare with: `.durable-state/reports/swarm-study.md`.
+   to compare with: `.durable-state/reports/swarm-study.md`, then `swarm-look-2.md` beside it.
 
 ### Looking for what we missed
 
@@ -257,6 +264,8 @@ so finding it is part of the loop and not only of the retrospective. Angles, tri
 - **Before spending over 20k coins:** price it in ticks. A payoff marked unproven is proven first.
 - **Before dispatching work that saves on something used up** (food, runes, coins): read the amount used from
   a recording and put its run in the brief. A guessed amount makes work that saves nothing.
+- **Before building a new place or method for speed:** count its rocks, trees or monsters in the map data and play one
+  race against today's way, with rivals there. No build, and no figure passed on, before both.
 - **On every runner report:** yield per trip and XP per tick, best trip against usual trip. What would make a watcher wince
   is a fix, also when the run says `done`.
 - **When the user points something out:** which routine question would have caught it? Add it to that file.
@@ -326,14 +335,18 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    who takes a diamond): the Watchtower author spent 80 min before finding the Ogre relic needs
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
 
-**Machine load.** Keep at most 3 heavy agents (authors, implementers, reviews running suites)
-at once, and repeat `kx-build-slot --label <what> -- <command>` in every brief.
+**Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
+for a whole check, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run. A live bot or a test server
+starts only with about 4 GB of memory free.
 
 **Many agents at once.**
-- Unrelated work goes to a new agent with a short brief: waking one with a full memory pays for all of it again.
+- Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
+  of it again. Wake an agent only for its own change, with everything in one message, never just to thank it or to say
+  that its work is merged.
 - One owner at a time per file group (routes with `lib/route*`; Slayer; shops and their plans); others send
   the owner the change they want.
 - An agent that runs a whole review sends the findings straight to the author, and you the verdict in five lines.
+- A final report comes once, in the handback, not as a message to you as well. Put this in every brief.
 - Hold a message to a working agent until it reports, since it cancels the call in flight; only danger to a bot
   or work that is now wrong goes at once.
 
@@ -569,9 +582,9 @@ Leave the change uncommitted; report files changed and your smoke-test RESULT li
 ```
 
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
-on the branch it lands on, running the tests it touched there (before the review, so the reviewer reads what
-will land) and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
-checkout. The conductor lands it:
+on the branch it lands on, running `bun conductor/tools/check.ts <commit>` there (before the review, so the reviewer
+reads what will land; again if a rebase changed it) and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
+checkout. The conductor lands it, onto `next` with `tools/land.ts` (Loop step 7), onto main with
 `git merge --ff-only <branch>`, `git worktree remove <path>`, `git branch -d <branch>`, journal line.
 
 **knowledge-curator**

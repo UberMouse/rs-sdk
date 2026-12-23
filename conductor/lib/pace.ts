@@ -25,10 +25,18 @@ export interface PaceSpec {
     skill: string;
     /** One unit of the work (a kill): its XP and the ticks it takes on a spot of one's own. Absent: only `taken` is judged. */
     unit?: { xp: number; ticks: number };
-    /** The `slow` rule's window and the ticks lost in it, for a job shorter than WINDOW_TICKS or a spot cheap to leave. */
-    slow?: { window: number; lost: number };
-    /** The NPCs worked on, by exact name (case-insensitive). */
-    target: string;
+    /**
+     * The `slow` rule's window, the ticks lost in it and the share of it with others there (default OTHERS_SHARE), for a job shorter than
+     * WINDOW_TICKS or a spot with another price for leaving.
+     */
+    slow?: { window: number; lost: number; others?: number };
+    /**
+     * The NPCs worked on, by exact name (case-insensitive). Absent, the work is no fight (bones picked up off the map): every other
+     * player in the area is then in its way, and only `slow` is judged.
+     */
+    target?: string;
+    /** Codes of a phase run's end that say by themselves that others have the spot (an attack by a player): kept as a crowd that left no pay. */
+    crowdedBy?: readonly string[];
     /** Where the work is; ticks outside it (the way in, a bank trip) do not count. */
     area: Area;
 }
@@ -119,7 +127,8 @@ export function paceVerdict(spec: Pick<PaceSpec, 'unit' | 'slow'>, seen: PaceSee
     if (planned === undefined || sum.ticks === 0) return undefined;
     const measured = sum.xp / sum.ticks;
     const others = sum.others / sum.ticks;
-    return sum.ticks - sum.xp / planned >= (spec.slow?.lost ?? LOST_TICKS) && others >= OTHERS_SHARE
+    return sum.ticks - sum.xp / planned >= (spec.slow?.lost ?? LOST_TICKS) &&
+        others >= (spec.slow?.others ?? OTHERS_SHARE)
         ? { why: 'slow', measured, planned, ticks: sum.ticks, others }
         : undefined;
 }
@@ -128,11 +137,15 @@ const fights = (p: NearbyPlayer, n: NearbyNpc) =>
     (p.combatTargetType === 'npc' && p.combatTargetIndex === n.index) ||
     n.targetIndex - PLAYER_TARGET_OFFSET === p.index;
 
-/** What one state shows of the spot: its targets, those free, and the other players there, shooting in from outside it included. */
+/** What one state shows of the spot: its targets, those free, the other players there (shooting in from outside it included), and whether they are at the work. */
 export function sightOf(
     s: BotWorldState,
     spec: PaceSpec,
 ): { targets: number; free: number; players: number; fought: boolean } {
+    if (spec.target === undefined) {
+        const players = s.nearbyPlayers.filter(p => inArea(spec.area, p)).length;
+        return { targets: 0, free: 0, players, fought: players > 0 };
+    }
     const name = spec.target.toLowerCase();
     const targets = s.nearbyNpcs.filter(
         n => n.name.toLowerCase() === name && n.hp !== 0 && n.healthPercent !== 0 && inArea(spec.area, n),
@@ -154,7 +167,7 @@ export interface PaceMemory {
     /** A phase run starts, with what it is held to (undefined: nothing is measured until the next). */
     begin(spec: PaceSpec | undefined): void;
     /** The phase run is over. One that failed without any of the pay at a spot wholly taken found a crowd, though it did not wait TAKEN_TICKS. */
-    end(result: { status: string; xpGained: Readonly<Record<string, number>> }): void;
+    end(result: { status: string; code?: string; xpGained: Readonly<Record<string, number>> }): void;
     observe(s: BotWorldState): BotWorldState;
     seen(key: string): PaceSeen | undefined;
     /** The spot was found hopeless, in this job or one before it, and not too long ago. */
@@ -199,7 +212,7 @@ export function paceMemory(
         if (before === undefined || s.tick - before > AWAY_TICKS) seen.quiet = { ticks: 0, taken: 0 };
         countedAt.set(at.key, s.tick);
         seen.most = Math.max(seen.most, sight.targets);
-        const taken = sight.free === 0 && sight.players >= Math.max(1, seen.most);
+        const taken = at.target !== undefined && sight.free === 0 && sight.players >= Math.max(1, seen.most);
         seen.quiet = gained
             ? { ticks: 0, taken: 0 }
             : { ticks: seen.quiet.ticks + ticks, taken: seen.quiet.taken + (taken ? ticks : 0) };
@@ -226,7 +239,12 @@ export function paceMemory(
             last = undefined;
             counted = false;
         },
-        end({ status, xpGained }) {
+        end({ status, code, xpGained }) {
+            if (spec && code !== undefined && spec.crowdedBy?.includes(code)) {
+                const none = { ticks: 0, taken: 0 };
+                record.crowds[spec.key] = { ...takenVerdict(spec, none), others: 0, at: clock() };
+                onChange(record);
+            }
             // Counted there by this run: the ticks an earlier one left say nothing of a run that failed on the way.
             const quiet = spec && counted ? record.spots[spec.key]?.quiet : undefined;
             if (spec && quiet && status === 'failed' && !xpGained[spec.skill] && wasTaken(quiet, SLICE_TICKS)) {

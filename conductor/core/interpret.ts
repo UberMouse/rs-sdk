@@ -112,6 +112,23 @@ export const MAX_SUSPEND_STREAK = 25;
  */
 const SETTLE_HOPS = 20;
 
+/**
+ * How many sends of an op are refused after one of its was lost with the connection. More than any row belonging together;
+ * past them an op that never waits is let go on.
+ */
+export const LOST_ROW = 12;
+const NOT_SENT: ActionResult = {
+    success: false,
+    message: 'not sent: a send before it in the same row was lost with the connection',
+    reason: 'disconnected',
+    phase: 'dispatch',
+};
+const lostSend = (cmd: Command, r: Resume): boolean =>
+    'value' in r &&
+    (cmd.type === 'send'
+        ? (r.value as ActionResult).reason === 'disconnected'
+        : cmd.type === 'send-all' && (r.value as ActionResult[]).some(x => x.reason === 'disconnected'));
+
 type Interrupt = { guard: Guard; state: BotWorldState } | { cancel: string };
 type Resume = { value: unknown } | { error: unknown };
 type Wait = Extract<Command, { type: 'wait' }>;
@@ -379,20 +396,33 @@ export function interpret<T>(op: Op<T>, opts: InterpretOptions): Promise<Interpr
             return end;
         };
 
+        /**
+         * Set while the op may be inside a row of sends that lost one: the rest is wrong without it (a prayer toggled on
+         * after the off that was not sent goes off). Over once the op has waited for a tick.
+         */
+        let lost: { tick: number; refused: number } | null = null;
         let resume: Resume = { value: undefined };
         for (;;) {
             // An exception the op throws propagates as is: its own finally blocks have already run.
-            const step = advance(target, resume);
+            const step: IteratorResult<Command, R> = advance(target, resume);
             if (step.done) return { kind: 'returned', value: step.value };
-            const cmd = step.value;
+            const cmd: Command = step.value;
             let next: Resume | Interpretation<R>;
             try {
                 if (cmd.type === 'critical') {
                     const delta = criticalDelta(cmd);
                     depth += delta;
                     next = delta ? { value: undefined } : { error: new Error('forged critical marker') };
-                } else if (cmd.type === 'wait') next = await runWait(cmd);
-                else next = await runForward(cmd);
+                } else if (cmd.type === 'wait') {
+                    next = await runWait(cmd);
+                    if (lost && driver.state().tick !== lost.tick) lost = null;
+                } else if (lost && lost.refused < LOST_ROW && (cmd.type === 'send' || cmd.type === 'send-all')) {
+                    lost.refused++;
+                    next = { value: cmd.type === 'send' ? NOT_SENT : cmd.actions.map(() => NOT_SENT) };
+                } else {
+                    next = await runForward(cmd);
+                    if (!('kind' in next) && lostSend(cmd, next)) lost = { tick: driver.state().tick, refused: 0 };
+                }
             } catch (e) {
                 // A guard, onTick or the driver threw: the op still gets its cleanup before the error propagates.
                 await cancel(`error: ${errMessage(e)}`);

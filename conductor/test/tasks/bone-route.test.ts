@@ -1,7 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
-import boneRoute, { DIRTY_TICKS, LEAVE_HP_FRACTION, MIN_HITPOINTS, RESPAWN_TICKS } from '../../tasks/bone-route';
+import boneRoute, {
+    COMPANY_TICKS,
+    CROWDED_TICKS,
+    DIRTY_TICKS,
+    HIDDEN_TICKS,
+    LEAVE_HP_FRACTION,
+    MIN_HITPOINTS,
+    RESPAWN_TICKS,
+    UNPROVEN_TICKS,
+} from '../../tasks/bone-route';
 import { consume, walking } from '../react';
 import { simulate } from '../simulate';
 import { type World, world } from '../world';
@@ -77,12 +86,12 @@ const struck = (w: World, hp: number) => {
 
 describe('bone-route: taking and burying', () => {
     test('takes each spawn in turn and buries it before the next', async () => {
-        const r = await run(both.series(1));
+        const r = await run(both.series(1), PARAMS, UNPROVEN_TICKS + 40);
         expect(r.sends.slice(0, 4)).toEqual(['take Big bones', 'bury Big bones', 'take Bones', 'bury Bones']);
     });
 
     test('passes over a tile with nothing on it', async () => {
-        const r = await run(reg(start).series(1), PARAMS, 10);
+        const r = await run(reg(start).series(1), PARAMS, UNPROVEN_TICKS + 10);
         expect(takes(r.sends)).toEqual(['take Bones']);
     });
 
@@ -111,7 +120,7 @@ describe('bone-route: taking and burying', () => {
             params: PARAMS,
             timeline: reg(start).series(1),
             react: walking(redrop),
-            stops: [{ kind: 'ticks', ticks: RESPAWN_TICKS.Bones - 5 }],
+            stops: [{ kind: 'ticks', ticks: UNPROVEN_TICKS + RESPAWN_TICKS.Bones - 5 }],
         });
         expect(r.result.status).toBe('done');
         expect(n).toBe(1);
@@ -130,7 +139,7 @@ describe('bone-route: taking and burying', () => {
             params: PARAMS,
             timeline: big(start).ground('Bones', 3200, 3700).series(1),
             react: walking(stuck),
-            stops: [{ kind: 'ticks', ticks: RESPAWN_TICKS['Big bones'] + 20 }],
+            stops: [{ kind: 'ticks', ticks: UNPROVEN_TICKS + RESPAWN_TICKS['Big bones'] + 20 }],
         });
         expect(takes(r.sends)).toEqual(['take Big bones']);
     });
@@ -144,7 +153,7 @@ describe('bone-route: taking and burying', () => {
     });
 
     test('fails no-bones when the route stays empty', async () => {
-        const r = await run(start.series(1), PARAMS, 700);
+        const r = await run(start.series(1), PARAMS, UNPROVEN_TICKS + 700);
         expect(r.result.status).toBe('failed');
         expect(r.result.code).toBe('no-bones');
         expect(r.result.reason).toContain('no bone to take anywhere on the route');
@@ -152,9 +161,160 @@ describe('bone-route: taking and burying', () => {
 
     test('runs to a spawn out of view', async () => {
         const far = { x: 3263, z: 3735, item: 'Big bones' as const };
-        const r = await run(start.ground(far.item, far.x, far.z).series(1), { route: [far, REG], leaveTo: LEAVE });
+        const r = await run(
+            start.ground(far.item, far.x, far.z).series(1),
+            { route: [far, REG], leaveTo: LEAVE },
+            UNPROVEN_TICKS + 40,
+        );
         expect(r.sends[0]).toBe('to the next spawn');
         expect(takes(r.sends)).toEqual(['take Big bones']);
+    });
+});
+
+/** The tick of the first take, counted from the first state. */
+const firstTake = async (timeline: BotWorldState[], ticks: number, params: unknown = PARAMS, moves = true) => {
+    const at: number[] = [];
+    const t0 = timeline[0]!.tick;
+    const react = (action: BotAction, state: BotWorldState) => {
+        if (action.type === 'pickupItem') at.push(state.tick - t0);
+        return game(action, state);
+    };
+    const r = await simulate(boneRoute, {
+        params,
+        timeline,
+        react: moves ? walking(react) : react,
+        stops: [{ kind: 'ticks', ticks }],
+    });
+    return { r, at };
+};
+/** `states` on one clock, from `from`. */
+const clocked = (states: BotWorldState[], from = 0) => states.map((s, i) => ({ ...s, tick: from + i }));
+/** What the client says of a respawn: put down for everyone while in view. */
+const fresh = (w: World) => {
+    const s = w.build();
+    return world({ ...s, groundItems: s.groundItems.map(g => ({ ...g, origin: 'public' as const })) });
+};
+
+/** Both tiles known, then `away` ticks out of their view, then back with a Big bones there. */
+const back = (away: number, company: 'none' | 'seen' | 'long-ago') => {
+    const there = big(start);
+    const other = { x: BIG.x + 5, z: BIG.z + 5 };
+    const early = company === 'long-ago' ? there.otherPlayer('Stranger', 7, other) : there;
+    const late = company === 'seen' ? there.otherPlayer('Stranger', 7, other) : there;
+    const gone = start.player({ at: { x: BIG.x + 40, z: BIG.z } });
+    const known = [...early.series(5), ...there.series(COMPANY_TICKS + 5), ...late.series(2)];
+    return { known: known.length, timeline: clocked([...known, ...gone.series(away), ...there.series(1)]) };
+};
+const takenAfterReturn = async (away: number, company: 'none' | 'seen' | 'long-ago') => {
+    const { known, timeline } = back(away, company);
+    const home = known + away;
+    // the script alone says where it stands
+    const { at } = await firstTake(timeline, home + UNPROVEN_TICKS + 60, PARAMS, false);
+    return at.filter(t => t >= home)[0]! - home;
+};
+const lasts = async (timeline: BotWorldState[]) => (await run(clocked(timeline), PARAMS, 2_000)).driver.ticksElapsed;
+describe('bone-route: a bone that may be a drop nobody saw made', () => {
+    test('lying there at the first look, it is left as long as the longest drop lies', async () => {
+        const { at } = await firstTake(big(start).series(1), UNPROVEN_TICKS + 20);
+        expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS);
+        expect(at[0]).toBeLessThan(UNPROVEN_TICKS + 5);
+    });
+    test('its respawn seen proves the tile: taken once the respawn time is over', async () => {
+        const w = clocked([...start.series(30), ...fresh(big(start)).series(1)]);
+        const { at } = await firstTake(w, UNPROVEN_TICKS);
+        expect(at[0]).toBeGreaterThanOrEqual(RESPAWN_TICKS['Big bones']);
+        expect(at[0]).toBeLessThan(RESPAWN_TICKS['Big bones'] + 5);
+    });
+    test('one that shows on an empty tile without being put down in view proves nothing', async () => {
+        const { at } = await firstTake(clocked([...start.series(30), ...big(start).series(1)]), UNPROVEN_TICKS + 20);
+        expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS);
+    });
+    test('another login, whose clock starts again, knows no tile', async () => {
+        // the hold of the first look would end at tick 300 of the old clock
+        const before = clocked(big(start).series(250));
+        const after = clocked(big(start).series(1), 10);
+        const { at } = await firstTake([...before, ...after], 250 + UNPROVEN_TICKS * 2);
+        expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS + 10);
+    });
+    test('a long way in does not count towards finding no bone', async () => {
+        const away = start.player({ at: { x: 3100, z: 3515 } });
+        const { r, at } = await firstTake([...away.series(400), ...big(start).series(1)], 1000);
+        expect(at.length).toBeGreaterThan(0);
+        expect(r.result.code).not.toBe('no-bones');
+    });
+
+    test('back on a tile out of view for long: left again if another player was about, else taken', async () => {
+        // what is left of the hold after its own last take there
+        const own = RESPAWN_TICKS['Big bones'];
+        const away = HIDDEN_TICKS + 5;
+        expect(await takenAfterReturn(away, 'none')).toBeLessThan(own);
+        expect(await takenAfterReturn(away, 'long-ago')).toBeLessThan(own);
+        // made by the 5th tick away and opened by the last, it lies 300 from there
+        expect(await takenAfterReturn(away, 'seen')).toBeGreaterThanOrEqual(UNPROVEN_TICKS - HIDDEN_TICKS);
+        expect(await takenAfterReturn(HIDDEN_TICKS - 20, 'seen')).toBeLessThan(own);
+    }, 60_000);
+    test('made in one short time out of view and opened in the next', async () => {
+        const there = big(start);
+        const gone = start.player({ at: { x: BIG.x + 40, z: BIG.z } });
+        const taken = async (between: World, seen: boolean) => {
+            const last = seen ? there.otherPlayer('Stranger', 7, { x: BIG.x + 5, z: BIG.z + 5 }) : there;
+            const known = [...there.series(COMPANY_TICKS + 5), ...last.series(2)];
+            const twice = [...known, ...gone.series(40), ...between.series(50), ...gone.series(40)];
+            const { at } = await firstTake(
+                clocked([...twice, ...there.series(1)]),
+                twice.length + UNPROVEN_TICKS + 60,
+                PARAMS,
+                false,
+            );
+            return at.filter(t => t >= twice.length)[0]! - twice.length;
+        };
+        const own = RESPAWN_TICKS['Big bones'];
+        const long = UNPROVEN_TICKS - 40 - 50 - 40;
+        expect(await taken(start, true)).toBeGreaterThanOrEqual(long);
+        // a bone lay there in between: it may have been taken since, and the drop have opened
+        expect(await taken(there, true)).toBeGreaterThanOrEqual(long);
+        expect(await taken(start, false)).toBeLessThan(own);
+    }, 60_000);
+    test('a drop still hidden when the respawn is seen may open later, once the map bone is gone', async () => {
+        const other = { x: BIG.x + 5, z: BIG.z + 5 };
+        const gone = start.player({ at: { x: BIG.x + 40, z: BIG.z } });
+        const at = async (last: World) => {
+            const past = [
+                ...start.series(COMPANY_TICKS),
+                ...last.series(2),
+                ...gone.series(80),
+                ...start.series(10),
+                ...fresh(big(start)).series(10),
+                ...gone.series(60),
+            ];
+            const r = await firstTake(clocked([...past, ...big(start).series(1)]), past.length + 300, PARAMS, false);
+            return r.at.filter(t => t >= past.length)[0]! - past.length;
+        };
+        expect(await at(start.otherPlayer('Stranger', 7, other))).toBeGreaterThan(100);
+        expect(await at(start)).toBeLessThan(RESPAWN_TICKS['Big bones']);
+    }, 60_000);
+    test('a player who passes through is waited out; one who stays ends the run', async () => {
+        const visit = start.otherPlayer('Stranger', 7, { x: BIG.x + 5, z: BIG.z + 5 });
+        // 500 with nothing after the first look, and the walk out
+        const alone = UNPROVEN_TICKS + 500 + 150;
+        expect(await lasts(start.series(1))).toBeLessThan(alone);
+        expect(await lasts([...start.series(200), ...visit.series(1)])).toBeLessThan(alone);
+        const passed = [...start.series(200), ...visit.series(100), ...start.series(1)];
+        expect(await lasts(passed)).toBeGreaterThan(300 + COMPANY_TICKS + UNPROVEN_TICKS);
+        const stays = await run(clocked([...start.series(200), ...visit.series(CROWDED_TICKS + 40)]), PARAMS, 2_000);
+        expect(stays.result.code).toBe('no-bones');
+        expect(stays.result.reason).toContain('another player about for 3');
+        expect(stays.driver.ticksElapsed).toBeLessThan(200 + CROWDED_TICKS + 200);
+    }, 60_000);
+    test('White berries, back in 10 ticks, are taken as before', async () => {
+        const berries = { x: BIG.x, z: BIG.z, item: 'White berries' as const };
+        const params = { route: [berries, { ...berries, x: berries.x + 3 }], leaveTo: LEAVE, count: 5 };
+        const { at } = await firstTake(
+            start.ground('White berries', BIG.x, BIG.z, 1, { id: 239 }).series(1),
+            20,
+            params,
+        );
+        expect(at[0]).toBeLessThan(5);
     });
 });
 
@@ -184,7 +344,7 @@ describe('bone-route: the Wilderness', () => {
                 .player({ hp: 60 })
                 .series(1),
         ];
-        const r = await run(timeline, PARAMS, 20);
+        const r = await run(timeline, PARAMS, UNPROVEN_TICKS + 20);
         expect(r.sends[0]).toMatch(/swordfish/i);
         expect(takes(r.sends).length).toBeGreaterThan(0);
     });
@@ -287,7 +447,7 @@ describe('bone-route: the Wilderness', () => {
             params: PARAMS,
             timeline: both.autoRetaliate(true).series(1),
             react: walking(deaf),
-            stops: [{ kind: 'ticks', ticks: 60 }],
+            stops: [{ kind: 'ticks', ticks: UNPROVEN_TICKS + 60 }],
         });
         expect(takes(r.sends).length).toBeGreaterThan(0);
     });

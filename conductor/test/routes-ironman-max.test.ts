@@ -594,7 +594,7 @@ describe('stock plans', () => {
         const short = { ...BLOCK_RUNES, Rope: 7, 'Shantay pass': 20, 'Ball of wool': 1 };
         const w = view(afterPart5(), short);
         // 20 Ropes are two trips' worth of pack
-        const asked = { ...w, runs: (phase: string) => (phase === 'buy-rope' ? 2 : 0) };
+        const asked = { ...w, count: (name: string) => (name === 'buy-rope' ? 2 : 0) };
         expect(slayerSupplies.until!({ ...w, runs: () => 0 })).toBe(false);
         expect(slayerSupplies.until!(asked)).toBe(true);
     });

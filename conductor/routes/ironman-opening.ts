@@ -13,7 +13,7 @@ export default defineRoute({
             plan: 'first-coins',
             // spent in the Waterfall leg, which the Ghost's Prayer level stands before
             until: v => enough(v) || v.level('Prayer') >= 43,
-            maxTicks: 200, // measured 18
+            maxTicks: 400, // 51 to 136: it hangs on the luck of the pickpocketing
         },
         {
             name: 'restless-ghost',

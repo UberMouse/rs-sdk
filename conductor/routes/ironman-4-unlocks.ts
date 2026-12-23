@@ -211,7 +211,8 @@ export default defineRoute({
                         ewPrepDone(v) ||
                         (begun(v, 'elemental_workshop') &&
                             (inWorkshop(v) || v.inv('Battered key') > 0 || v.inv('Elemental metal') > 0)),
-                    maxTicks: 1500,
+                    // some 600 alone, 1,279 among twelve others at the coal (public server, 2026-12-23)
+                    maxTicks: 3_000,
                 },
             ],
             until: v => v.questDone('elemental_workshop'),
