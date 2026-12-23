@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
-import type { PlanDef, PlanResult } from '../lib/plan';
+import { exactName } from '../lib/items';
+import type { PlanDef, PlanResult, PlanView } from '../lib/plan';
 import { seededRng } from '../lib/plan-equiv';
 import { type ShelfLack, restockBook } from '../lib/restock';
 import { shelfMemory } from '../lib/shelf-memory';
@@ -17,6 +18,7 @@ import {
     type LegSpec,
     type RouteDef,
     type RouteResult,
+    routeView,
     runRoute,
     taskLegPlan,
 } from '../lib/route';
@@ -90,10 +92,13 @@ export async function playAtShelves(o: ShelfOpts): Promise<ShelfRoute> {
         stages.set(game.facts.id, game.stage);
         const { clock } = game;
         const from = { ...game.shape(leg.name), stage: stages.get(facts.id) ?? 0 };
-        game = new Game(facts, from, seededRng(1), await o.learned?.(leg), shelves);
+        const learned = await o.learned?.(leg);
+        const shown = learned && atTheCounter(learned, () => waresOf(leg, o.plan, routeView(driver.state(), banked())));
+        game = new Game(facts, from, seededRng(1), shown, shelves);
         game.clock = clock;
         driver = new GameDriver(game, driver.tick + 1);
     };
+    const banked = () => new Map([...game.bank].map(([obj, n]) => [objName(obj), n]));
     const runs: ShelfRun[] = [];
     const waits: ShelfRoute['waits'] = [];
     const legOf = (run: LegRun) => route.legs.find(l => l.name === (run.prepFor ?? run.leg.name))!;
@@ -136,7 +141,7 @@ export async function playAtShelves(o: ShelfOpts): Promise<ShelfRoute> {
                 stops: [],
                 plan: spec => (spec.task ? taskLegPlan(spec) : o.plan(spec)),
                 readState: () => driver.state(),
-                bank: new Map([...game.bank].map(([obj, n]) => [objName(obj), n])),
+                bank: banked(),
                 runLeg: play,
                 runPrep: play,
                 appendJournal: () => {},
@@ -165,6 +170,37 @@ export async function playAtShelves(o: ShelfOpts): Promise<ShelfRoute> {
         rmSync(dir, { recursive: true, force: true });
     }
 }
+
+/** What the shop phases of the leg's plans ask for, as the account stands. */
+function waresOf(leg: Leg, plan: ShelfOpts['plan'], view: PlanView): RegExp[] {
+    return [leg, ...(leg.prep ?? [])]
+        .flatMap(spec => (spec.task ? taskLegPlan(spec) : plan(spec)).phases)
+        .filter(p => p.task.name === 'shop')
+        .flatMap(p => {
+            try {
+                const params = typeof p.params === 'function' ? p.params(view) : p.params;
+                return (params as { buy?: { item: string }[] }).buy ?? [];
+            } catch {
+                // params only worked out once the phase is due
+                return [];
+            }
+        })
+        .map(b => exactName(b.item));
+}
+
+/**
+ * Recorded runs, without what they bought on the side: the runner may buy between two phases, and the record then counts
+ * the wares to the one before. Here they come off a shelf or not at all.
+ */
+const atTheCounter =
+    (learned: Learned, wares: () => RegExp[]): Learned =>
+    (task, params, game, phase) => {
+        const effect = learned(task, params, game, phase);
+        if (!effect?.loses.coins || task === 'shop') return effect;
+        const sold = wares();
+        const gains = Object.entries(effect.gains).filter(([obj]) => !sold.some(w => w.test(objName(obj))));
+        return { ...effect, gains: Object.fromEntries(gains) };
+    };
 
 const kitEnd = (row: string, reason: string): PlanResult =>
     ({

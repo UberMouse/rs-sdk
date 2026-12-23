@@ -8,6 +8,7 @@ import { NO_QUEST, type Shape } from '../../rehearse/game';
 import { playAtShelves, type ShelfOpts } from '../../rehearse/shelf-route';
 import { OTHERS_TAKE, shelfRule, Shelves } from '../../rehearse/shelves';
 import items from '../../tasks/items';
+import mining from '../../tasks/mining';
 import shop from '../../tasks/shop';
 
 const PESTLE = 'Pestle and mortar';
@@ -131,4 +132,43 @@ test("a kit tool is the runner's to buy: at an empty shelf the plan ends for wan
     const at = (rule: string) => play([rule], [leg], { plan: () => plan, most: 1 });
     expect((await at('empty')).runs[0]).toMatchObject({ code: 'plan-kit', soldOut: [] });
     expect((await at('full')).runs[0]!.phases[0]).toMatchObject({ phase: 'drop', status: 'done' });
+});
+
+test('a recorded run does not hand over what a shop phase of the leg buys', async () => {
+    const plan = definePlan({
+        name: 'dig-and-buy',
+        until: v => owned(v, PESTLE) > 0,
+        phases: [
+            phase(mining, { rock: 'clay' }, { name: 'dig', when: v => v.runs('dig') === 0 }),
+            phase(shop, { ...JATIX, buy: [{ item: PESTLE, count: 1 }] }, { name: 'buy' }),
+        ],
+    });
+    const leg: Leg = { name: 'dig-and-buy', plan: plan as never, until: v => owned(v, PESTLE) > 0 };
+    const at = start.at!;
+    // the record holds the purchase the runner made after the digging
+    const learned = async () => (task: string) =>
+        task === 'mining'
+            ? {
+                  loses: { coins: 10 },
+                  gains: { pestle_and_mortar: 1, clay: 2 },
+                  off: [],
+                  on: [],
+                  levels: {},
+                  trains: false,
+                  talks: false,
+                  asks: false,
+                  said: [],
+                  fails: null,
+                  at,
+              }
+            : null;
+    const r = await play(['empty'], [leg], {
+        start: { ...start, held: { coins: 1_000, bronze_pickaxe: 1 } },
+        plan: () => plan,
+        learned,
+        most: 1,
+    });
+    expect(r.game.held.get('clay')).toBe(2);
+    expect(r.game.held.get('pestle_and_mortar')).toBeUndefined();
+    expect(r.runs[0]!.soldOut[0]?.item).toBe(PESTLE);
 });
