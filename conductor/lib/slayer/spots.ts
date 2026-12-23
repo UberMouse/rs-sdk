@@ -395,6 +395,20 @@ export const HARD = { take: 24, min: 7 };
 const DEEP_FOOD = { take: 24, min: 10 };
 const CRAWLER_FOOD = { take: 16, min: 5 };
 
+/** What the two Hellhound rooms of the Taverley Dungeon share (level 122, melee, single combat). */
+const HELLHOUNDS = {
+    key: 'hellhounds',
+    target: 'Hellhound',
+    bank: 'falador-west-bank',
+    minCombat: 90,
+    food: HARD,
+    item: DUSTY_KEY,
+    way: BLUE_DRAGONS_WAY,
+    gap: 50,
+    respawn: 60,
+    via: FALADOR_VIA,
+} satisfies Omit<SlayerSpot, 'area'>;
+
 /**
  * What Vannaka hands out that the bot can fight with the catalog as it is (no head or hand gear, no use-item
  * finisher, no Slayer level), at combat 60 to 90. Weights and amounts: skill_slayer/configs/slayer_master_tasks.dbrow.
@@ -471,17 +485,18 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         via: FALADOR_VIA,
     },
     {
-        key: 'hellhounds',
-        target: 'Hellhound',
-        area: { x: 2859, z: 9845, radius: 19 },
-        bank: 'falador-west-bank',
-        minCombat: 90,
-        food: HARD,
-        item: DUSTY_KEY,
-        way: BLUE_DRAGONS_WAY,
-        gap: 50,
-        respawn: 60,
-        via: FALADOR_VIA,
+        ...HELLHOUNDS,
+        // The north room: its eight spawns with their wander, and none of the south room's.
+        area: { x: 2859, z: 9845, radius: 14 },
+    },
+    // The south room, some 30 tiles on: five spawns (wiki/npcs/hellhound.md). Behind the first on purpose: not played yet, and only taken
+    // once other players hold that one (`bestSpot`).
+    {
+        ...HELLHOUNDS,
+        area: { x: 2870, z: 9824, radius: 10 },
+        // Poison spiders (level 64, they hunt any player beside them) wander in from the south: Protect from Melee stops their hits, not
+        // the poison (npc_combat_melee.rs2 poisons on a landed roll, whatever the prayer took off it).
+        poisons: true,
     },
 ];
 

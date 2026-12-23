@@ -1478,6 +1478,10 @@
                 "minimum": 0,
                 "maximum": 600
             },
+            "lone": {
+                "default": false,
+                "type": "boolean"
+            },
             "prayers": {
                 "default": [],
                 "type": "array",
@@ -3213,6 +3217,12 @@
                     },
                     "required": ["item", "count"]
                 }
+            },
+            "patience": {
+                "default": 200,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1050
             }
         },
         "required": ["npc"]

@@ -10,6 +10,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
+import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
@@ -22,6 +23,7 @@ import {
     FINISH_MAX_TICKS,
     KEEP,
     MAX_ENTRIES,
+    paceOf,
     QUICK_TICKS,
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
@@ -32,7 +34,16 @@ import { SLAYER_WEAPON } from '../../lib/slayer/rules';
 import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
 import bankTask from '../../tasks/bank';
-import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
+import {
+    KIND_YIELD,
+    killXp,
+    PRAYER_XP_PER_TICK,
+    REFERENCE_XP_PER_TICK,
+    REROLL_TICKS,
+    skipVerdict,
+    TURAEL_TASK,
+} from '../../lib/slayer/yield';
+import { inArea } from '../../lib/area';
 import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
@@ -113,6 +124,10 @@ interface Opts {
     hp?: [number, number];
     /** Kills the task asks (and has left): default 30. */
     kills?: number;
+    /** Spots other players hold, by their target or `target@x`, as `v.outpaced` says (lib/pace.ts): the XP a tick made there. */
+    crowd?: Record<string, number>;
+    /** Slayer XP gained since the master said the kills. */
+    slayerXp?: number;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -136,7 +151,7 @@ function view(o: Opts = {}): PlanView {
             ? undefined
             : o.task === null
               ? null
-              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30 };
+              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30, xp: 0 };
     const packed = (name: string) =>
         (o.pack ?? []).reduce<number>(
             (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
@@ -192,7 +207,12 @@ function view(o: Opts = {}): PlanView {
                     : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
             nearbyPlayers: [],
-            skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
+            skills: [
+                ...Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
+                ...(o.slayerXp === undefined
+                    ? []
+                    : [{ name: 'Slayer', level: 99, baseLevel: 99, experience: o.slayerXp }]),
+            ],
             tick: 1,
             player: {
                 worldX: x,
@@ -210,6 +230,18 @@ function view(o: Opts = {}): PlanView {
         },
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
+        outpaced: (spec: PaceSpec) => {
+            const measured = o.crowd?.[`${spec.target}@${spec.area.x}`] ?? o.crowd?.[spec.target];
+            if (measured === undefined) return undefined;
+            return {
+                why: measured ? 'slow' : 'taken',
+                measured,
+                planned: plannedRate(spec),
+                ticks: 1200,
+                others: 0.9,
+                at: 0,
+            };
+        },
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
         // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
@@ -281,6 +313,217 @@ const GOBLINS = { task: 'Goblins', at: [3000, 3208] as [number, number], combat:
 const skill = (levels: Opts['levels']) => paramsOf(vannaka, view({ task: 'Hill Giants', levels })).skill;
 const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: key, combat: 126, pip: true }));
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
+
+describe('a task other players hold', () => {
+    const TOP = { at: [3419, 3566] as [number, number], level: 2, pip: true, combat: 126, worn: ['Nose peg'] };
+    const demons = { ...TOP, task: 'Abyssal demons', kills: 70, slayer: 99, prayer: { points: 80, level: 99 } };
+    const OUT = { at: [3094, 3492] as [number, number], level: 0 };
+    const paramsOut = (o: Opts) => paramsOf(chaeldar, view({ ...demons, ...OUT, ...o }));
+
+    test('Abyssal demons with every spawn taken: the fight ends, the bot leaves the Tower and rerolls, and the log says why', () => {
+        const until = phaseOf(chaeldar, 'fight').until!;
+        expect(until(view(demons))).toBe(false);
+        const crowd = { 'Abyssal demon': 0 };
+        expect(until(view({ ...demons, crowd }))).toBe(true);
+        expect(chosen(chaeldar, view({ ...demons, crowd }))).not.toBe('fight');
+        expect(chosen(chaeldar, view({ ...demons, ...OUT, crowd }))).toBe('reroll');
+        expect(paramsOut({ crowd }).note).toContain('[slayer-crowded] abyssal demons: every target taken');
+        expect(paramsOut({ crowd: { 'Abyssal demon': 3 } }).note).toContain(
+            '3.0 xp/tick over 1200 ticks (planned 13.5)',
+        );
+    });
+
+    test('the fight in hand is finished first', () => {
+        const v = view({ ...demons, crowd: { 'Abyssal demon': 0 } });
+        const me = v.state.player!;
+        const own = {
+            ...v,
+            state: {
+                ...v.state,
+                nearbyNpcs: [
+                    { index: 7, name: 'Abyssal demon', hp: 90, distance: 1, options: ['Attack'], targetIndex: -1 },
+                ],
+                player: { ...me, combat: { ...me.combat, inCombat: true, targetType: 'npc', targetIndex: 7 } },
+            },
+        } as unknown as PlanView;
+        expect(phaseOf(chaeldar, 'fight').until!(own)).toBe(false);
+    });
+
+    test('a slow spot is fought out when the kills left cost less there than a reroll, by the XP gained since the master spoke', () => {
+        const slow = { ...demons, crowd: { 'Abyssal demon': 5 } };
+        const until = phaseOf(chaeldar, 'fight').until!;
+        expect(until(view(slow))).toBe(true);
+        // 68 of the 70 killed: two at 5 XP a tick are 600 ticks, against 1,140 for a reroll
+        expect(until(view({ ...slow, slayerXp: 68 * 1500 }))).toBe(false);
+        // every target taken: no rate at which the last two would ever come
+        expect(until(view({ ...slow, crowd: { 'Abyssal demon': 0 }, slayerXp: 68 * 1500 }))).toBe(true);
+    });
+
+    test('no reroll again once one failed, and none for a task of Turael or a plan that never rerolls', () => {
+        const until = phaseOf(chaeldar, 'fight').until!;
+        const crowd = { 'Abyssal demon': 0, Goblin: 0, Nechryael: 0 };
+        const missed = { 'reroll-missed:abyssal demons': 1, 'reroll-missed:abyssal demons@3': 1 };
+        const o = { ...demons, crowd, counts: missed };
+        expect(until(view({ ...o, ran: { 'slayer-assign': 3 } }))).toBe(false);
+        // the next assignment is another try
+        expect(until(view({ ...o, ran: { 'slayer-assign': 4 } }))).toBe(true);
+        expect(until(view({ ...GOBLINS, crowd }))).toBe(false);
+    });
+
+    describe('rerolls for a crowd loosen no limit of the kind', () => {
+        const { counts } = phaseOf(chaeldar, 'reroll');
+        /** The counts after `n` rerolls, each made in the state `o` with `crowd` at the spots. */
+        const after = (n: number, o: Opts, crowd: Record<string, number>, from: Record<string, number> = {}) => {
+            const now = { ...from };
+            for (let i = 0; i < n; i++)
+                for (const k of counts!(ended('done'), view({ ...o, crowd, counts: { ...now } })))
+                    now[k] = (now[k] ?? 0) + 1;
+            return now;
+        };
+        const hounds: Opts = { ...OUT, task: 'Hellhounds', combat: 126, key: true, prayer: { points: 80, level: 89 } };
+        const black: Opts = {
+            ...OUT,
+            task: 'Black demons',
+            combat: 126,
+            key: true,
+            kills: 5,
+            prayer: { points: 80, level: 89 },
+        };
+        const slugs: Opts = { ...OUT, task: 'Rockslugs', combat: 120, kills: 67, coins: 5000 };
+
+        test.each([1, 2, 3])('after %i: two lost fights still park the Hellhounds', n => {
+            const now = after(n, hounds, { Hellhound: 0 });
+            expect(now).toEqual({});
+            const lost = (times: number) =>
+                chosen(chaeldar, view({ ...hounds, counts: { ...now, 'lost:hellhounds': times } }));
+            expect(lost(1)).not.toBe('reroll');
+            expect(lost(2)).toBe('reroll');
+        });
+
+        test.each([1, 2, 3])(
+            'after %i: a spot that reached nothing is still parked, and only until its own reroll',
+            n => {
+                const now = after(n, black, { 'Black Demon': 0 });
+                const parked = { ...now, 'parked:black demons': 1 };
+                expect(chosen(chaeldar, view({ ...black, counts: now }))).not.toBe('reroll');
+                expect(chosen(chaeldar, view({ ...black, counts: parked }))).toBe('reroll');
+                // parked and crowded at once: the reroll answers the park, so the next assignment is tried again
+                const both = after(1, black, { 'Black Demon': 0 }, parked);
+                expect(both['rerolled:black demons']).toBe(1);
+                expect(chosen(chaeldar, view({ ...black, counts: both }))).not.toBe('reroll');
+            },
+        );
+
+        test.each([1, 2, 3])('after %i: a slow task is still skipped, twice', n => {
+            // few kills are no slow task, but a crowd rerolls them
+            const now = after(n, { ...slugs, kills: 2 }, { Rockslug: 0 });
+            expect(now).toEqual({});
+            expect(chosen(chaeldar, view({ ...slugs, counts: now }))).toBe('reroll');
+            const skipped = after(2, slugs, {}, now);
+            expect(skipped).toEqual({ 'rerolled:rockslugs': 2 });
+            expect(chosen(chaeldar, view({ ...slugs, counts: skipped }))).not.toBe('reroll');
+        });
+    });
+
+    test('another spot of the same task comes first; with both held, the first again and a reroll', () => {
+        const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
+        const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
+        const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], prayer: { points: 70, level: 80 } };
+        expect(bestSpot(spots, view(o))).toBe(adult);
+        expect(bestSpot(spots, view({ ...o, crowd: { [adult.target]: 0 } }))).toBe(baby);
+        expect(bestSpot(spots, view({ ...o, crowd: { [adult.target]: 0, [baby.target]: 0 } }))).toBe(adult);
+    });
+
+    test('the Hellhounds have a second room, taken only once the first is held, and no reroll before it was tried', () => {
+        const spots = chaeldarSpec.spots.filter(s => s.key === 'hellhounds');
+        const [north, south] = [spots[0]!, spots[1]!];
+        const o = { task: 'Hellhounds', combat: 126, key: true, prayer: { points: 80, level: 89 } };
+        const at = (s: typeof north) => ({ at: [s.area.x, s.area.z] as [number, number] });
+        const held = { [`Hellhound@${north.area.x}`]: 0 };
+        expect(bestSpot(spots, view(o))).toBe(north);
+        expect(bestSpot(spots, view({ ...o, crowd: held }))).toBe(south);
+        expect(bestSpot(spots, view({ ...o, crowd: { Hellhound: 0 } }))).toBe(north);
+        const { until, counts } = phaseOf(chaeldar, 'fight');
+        expect(until!(view({ ...o, ...at(north), crowd: held }))).toBe(true);
+        expect(until!(view({ ...o, ...at(south), crowd: held }))).toBe(false);
+        // The respawn wait ends a run at a held spot before the gate does: parked only with nowhere left to go.
+        const nothing = {
+            status: 'failed',
+            code: 'nothing-reached',
+            reason: '',
+            xpGained: {},
+        } as unknown as TaskResult;
+        const park = (crowd: Record<string, number>, s: typeof north) =>
+            counts!(nothing, view({ ...o, ...at(s), crowd }))!.includes('parked:hellhounds');
+        expect(park(held, north)).toBe(false);
+        expect(park(held, south)).toBe(true);
+        expect(park({ Hellhound: 0 }, north)).toBe(true);
+    });
+
+    test('each Hellhound spawn is in one room only', () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const map = readFileSync(join(REPO_ROOT, 'server/content/maps/m44_153.jm2'), 'utf8');
+        const id = /^(\d+)=hellhound$/m.exec(readFileSync(join(REPO_ROOT, 'server/content/pack/npc.pack'), 'utf8'))![1];
+        const spawns = [...map.matchAll(new RegExp(`^0 (\\d+) (\\d+): ${id}$`, 'gm'))].map(m => ({
+            x: 44 * 64 + Number(m[1]),
+            z: 153 * 64 + Number(m[2]),
+        }));
+        const inNorth = spawns.filter(p => inArea(north, p));
+        const inSouth = spawns.filter(p => inArea(south, p));
+        expect([inNorth.length, inSouth.length]).toEqual([8, 5]);
+        expect(spawns.filter(p => inNorth.includes(p) === inSouth.includes(p))).toEqual([]);
+    });
+
+    test('a slow spot is left for another only when the kills left cost more there than the way', () => {
+        const [zoo, karamja] = turaelSpec.spots.filter(s => s.key === 'monkeys');
+        const crowd = { [`Monkey@${zoo!.area.x}`]: 1.5 };
+        const o = { task: 'Monkeys', combat: 126, at: [zoo!.area.x, zoo!.area.z] as [number, number], crowd };
+        const best = (kills: number, more: Partial<Opts> = {}) =>
+            bestSpot([zoo!, karamja!], view({ ...o, kills, ...more }));
+        expect(best(12)).toBe(zoo!);
+        expect(best(40)).toBe(karamja!);
+        // from elsewhere the way is walked in any case, and nothing at all is no rate to finish at
+        expect(best(12, { at: [3094, 3492] })).toBe(karamja!);
+        expect(best(12, { crowd: { [`Monkey@${zoo!.area.x}`]: 0 } })).toBe(karamja!);
+    });
+
+    test('every kind that is rerolled or has a second spot has the XP of its kill, 10 for each Hitpoint', () => {
+        const kinds = new Map<string, number>();
+        for (const s of ALL_SPOTS) kinds.set(s.key, (kinds.get(s.key) ?? 0) + 1);
+        const wanted = ALL_SPOTS.filter(
+            s => !TURAEL_KINDS.includes(s.key) || spotsOf(turael).filter(t => t.key === s.key).length > 1,
+        );
+        for (const s of wanted) expect(killXp(s.kind ?? s.key), s.key).toBeGreaterThan(0);
+        // one kill to go is never worth a reroll
+        const last = { task: 'Bloodveld', kills: 1, slayer: 99, combat: 126, crowd: { Bloodveld: 2 } };
+        const spot = spotOfKey('bloodveld');
+        const v = view({
+            ...last,
+            at: [spot.area.x, spot.area.z],
+            ...(spot.area.level !== undefined && { level: spot.area.level }),
+        });
+        expect(phaseOf(chaeldar, 'fight').until!(v)).toBe(false);
+    });
+
+    test('the ticks a slow spot may lose are what a reroll costs, its own XP taken off', () => {
+        const cost = REROLL_TICKS + TURAEL_TASK.ticks - TURAEL_TASK.xp / REFERENCE_XP_PER_TICK.bones;
+        expect(Math.abs(LOST_TICKS - cost)).toBeLessThan(50);
+    });
+
+    test('an attacker on the bot is fought before the spot is left', () => {
+        const v = view({ ...demons, crowd: { 'Abyssal demon': 0 }, fighting: 'Abyssal demon' });
+        expect(phaseOf(chaeldar, 'fight').until!(v)).toBe(false);
+    });
+
+    test('every spot has a key of its own and a pace', () => {
+        const paces = [...new Set(ALL_SPOTS)].map(paceOf);
+        for (const p of paces) expect(plannedRate(p), p.key).toBeGreaterThan(0);
+        for (const plan of [vannaka, turael, chaeldar]) {
+            const keys = spotsOf(plan).map(s => paceOf(s).key);
+            expect(new Set(keys).size, plan.name).toBe(keys.length);
+        }
+    });
+});
 
 describe('the plans are a few phases, not one per monster', () => {
     test('every plan has fewer than 50 phases, each with its own name', () => {
@@ -634,11 +877,13 @@ describe('after a lost fight', () => {
         });
         expect(chosen(chaeldar, again)).not.toBe('reroll');
         // Counted when the reroll ends, whatever its status; one that ended failed is also a miss (the slow-task skip is not retried).
-        expect(phaseOf(chaeldar, 'reroll').counts!(result(), again)).toEqual([
+        const twice = view({ ...tower, at: [3094, 3492], level: 0, counts: { 'lost:bloodveld': 2 } });
+        expect(phaseOf(chaeldar, 'reroll').counts!(result(), twice)).toEqual([
             'rerolled:bloodveld',
             'reroll-missed:bloodveld',
+            'reroll-missed:bloodveld@0',
         ]);
-        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), again)).toEqual(['rerolled:bloodveld']);
+        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), twice)).toEqual(['rerolled:bloodveld']);
     });
 
     test('a loss of a Turael kind keeps its recovery only: it cannot be rerolled', () => {
@@ -2277,9 +2522,11 @@ describe('the spot tables against the content', () => {
         const keys = ALL_SPOTS.map(s => s.key);
         // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones. Monkeys: the zoo's with a bow, else Karamja's.
         // Blue dragons: the adults with the Dragonfire shield, else the babies. Bears: by Seers' Village, else west of the Goblin Village road.
+        // Hellhounds: the south room once other players hold the north one.
         expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual([
             'bears',
             'blue dragons',
+            'hellhounds',
             'monkeys',
             'spiders',
         ]);
@@ -2998,7 +3245,9 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const close = ['trolls', 'black demons', 'abyssal demons', 'crawling hands'];
         for (const kills of [55, 70, 85]) {
             expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
-            for (const kind of Object.keys(KIND_YIELD).filter(k => k !== 'rockslugs' && !close.includes(k)))
+            for (const kind of Object.keys(KIND_YIELD).filter(
+                k => k !== 'rockslugs' && !close.includes(k) && !TURAEL_KINDS.includes(k),
+            ))
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
             for (const kind of close) {
                 const c = skipVerdict(kind, kills)!;
@@ -3062,7 +3311,11 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const reroll = phaseOf(chaeldar, 'reroll');
         const counted = (status: string) => reroll.counts!(ended(status), slugs());
         expect(counted('done')).toEqual(['rerolled:rockslugs']);
-        expect(counted('failed')).toEqual(['rerolled:rockslugs', 'reroll-missed:rockslugs']);
+        expect(counted('failed')).toEqual([
+            'rerolled:rockslugs',
+            'reroll-missed:rockslugs',
+            'reroll-missed:rockslugs@0',
+        ]);
         // A stop or an interrupt is not a miss: the skip may be tried again.
         expect(counted('stopped')).toEqual(['rerolled:rockslugs']);
         expect(counted('error')).toEqual(['rerolled:rockslugs']);
