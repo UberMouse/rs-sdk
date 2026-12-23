@@ -8,6 +8,10 @@
 // - A zone that comes into range is reset (UPDATE_ZONE_FULL_FOLLOWS) and all that lies in it is sent as private items
 //   are, whoever's it is. What was known of an item from before the reset is kept for as long as it must still hold.
 //
+// - The bot's own drop is opened to everyone after 100 ticks too (an OBJ_REVEAL naming the bot). From then on the server
+//   merges into it what a player who dies there had of the same item, and it is no longer the bot's alone: all the client
+//   sees of that is the stack growing (OBJ_COUNT). While it is private only the bot's own drops merge into it.
+//
 // The server takes the OLDEST visible item of an id on a tile, so one of another player's makes every item of that id
 // there his: both are marked.
 //
@@ -31,6 +35,8 @@ interface Known {
     count: number;
     /** The tick it was added or revealed. */
     since: number;
+    /** The bot's own, open to everyone by now. */
+    open?: true;
 }
 
 export class GroundOrigins {
@@ -71,10 +77,15 @@ export class GroundOrigins {
         else {
             const from = same.length === 0 ? this.recall(key, obj.count) : null;
             obj.origin = from?.origin ?? 'unseen';
-            // still the old item, with its old age
-            if (from) return;
+            if (from) {
+                // still the old item, with its old age; its reveal may have gone by unseen
+                if (this.tick - from.since >= PRIVATE_TICKS) from.open = true;
+                return;
+            }
         }
-        this.known.set(key, { origin: obj.origin, count: obj.count, since: this.tick });
+        // an older one of the bot's on the tile stays open
+        const open = same.length > 0 && this.known.get(key)?.open;
+        this.known.set(key, { origin: obj.origin, count: obj.count, since: this.tick, ...(open && { open }) });
     }
 
     /** OBJ_REVEAL of another player's `obj`, before it joins `stack`. */
@@ -83,10 +94,17 @@ export class GroundOrigins {
         this.known.set(itemKey(obj.id, level, x, z), { origin: 'revealed', count: obj.count, since: this.tick });
     }
 
-    /** OBJ_COUNT: the stack grew where it lies. */
-    counted(id: number, level: number, x: number, z: number, count: number): void {
+    /** OBJ_REVEAL of the bot's own drop of `id`: it lies there for everyone now. */
+    opened(id: number, level: number, x: number, z: number): void {
         const k = this.known.get(itemKey(id, level, x, z));
-        if (k) k.count = count;
+        if (k?.origin === 'own') k.open = true;
+    }
+
+    /** OBJ_COUNT: the stack grew where it lies. */
+    counted(obj: ClientObj, level: number, x: number, z: number, stack: LinkList<ClientObj> | null): void {
+        const k = this.known.get(itemKey(obj.id, level, x, z));
+        if (k?.open) this.revealed(obj, level, x, z, stack);
+        else if (k) k.count = obj.count;
     }
 
     /** OBJ_DEL, with `stack` as it is after it. */

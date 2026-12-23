@@ -10070,6 +10070,8 @@ export class Client extends GameShell {
                 this.groundOrigins.revealed(obj, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, this.groundObj[this.minusedlevel][x][z]);
                 this.groundObj[this.minusedlevel][x][z]?.push(obj);
                 this.showObject(x, z);
+            } else if (x >= 0 && z >= 0 && x < BuildArea.SIZE && z < BuildArea.SIZE) {
+                this.groundOrigins.opened(id, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z);
             }
         } else if (opcode === ServerProt.P_LOCMERGE) {
             const info: number = buf.g1();
@@ -10150,7 +10152,7 @@ export class Client extends GameShell {
                     for (let obj = objs.head(); obj !== null; obj = objs.next()) {
                         if (obj.id === (type & 0x7fff) && obj.count === ocount) {
                             obj.count = count;
-                            this.groundOrigins.counted(obj.id, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, count);
+                            this.groundOrigins.counted(obj, this.minusedlevel, this.mapBuildBaseX + x, this.mapBuildBaseZ + z, objs);
                             break;
                         }
                     }

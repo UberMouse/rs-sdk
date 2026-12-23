@@ -85,7 +85,7 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number, enclosed 
                     for (let obj = objs.head(); obj !== null; obj = objs.next()) {
                         if (obj.id === (type & 0x7fff) && obj.count === oldCount) {
                             obj.count = count;
-                            c.groundOrigins.counted(obj.id, level, worldX, worldZ, count);
+                            c.groundOrigins.counted(obj, level, worldX, worldZ, objs);
                             break;
                         }
                     }
@@ -107,6 +107,8 @@ export function zonePacket(c: LiteClient, buf: Packet, opcode: number, enclosed 
                 const obj = new ClientObj(id, count);
                 c.groundOrigins.revealed(obj, level, worldX, worldZ, c.groundObj[level][x][z]);
                 c.groundObj[level][x][z]?.push(obj);
+            } else if (inArea) {
+                c.groundOrigins.opened(id, level, worldX, worldZ);
             }
             return;
         }

@@ -212,6 +212,60 @@ describe('GroundItem.origin', () => {
         expect(origins(c)).toContain('unseen');
     });
 
+    describe('the bot\'s own stack that grows', () => {
+        const COINS = 995;
+        const grow = (c: LiteClient, from: number, to: number) => {
+            send(c, ServerProt.UPDATE_ZONE_PARTIAL_FOLLOWS, zone);
+            send(c, ServerProt.OBJ_COUNT, b => {
+                b.p1(POS);
+                b.p2(COINS);
+                b.p2(from);
+                b.p2(to);
+            });
+        };
+        const open = (c: LiteClient, count: number) =>
+            enclosed(c, ServerProt.OBJ_REVEAL, b => {
+                item(b, count, COINS);
+                b.p2(ME);
+            });
+
+        test('while it is private: only the bot adds to it', () => {
+            const c = started();
+            add(c, 5, COINS);
+            grow(c, 5, 9);
+            expect(origins(c)).toEqual(['own']);
+        });
+
+        test('once it is open to all: a player who died there added to it, and the server calls it shared', () => {
+            const c = started();
+            add(c, 5, COINS);
+            open(c, 5);
+            expect(origins(c)).toEqual(['own']);
+            grow(c, 5, 9);
+            expect(origins(c)).toEqual(['revealed']);
+        });
+
+        test('a fresh drop on the tile does not hide that the older one is open', () => {
+            const c = started();
+            add(c, 5, COINS);
+            open(c, 5);
+            add(c, 3, COINS);
+            grow(c, 5, 9);
+            expect(origins(c)).toEqual(['revealed', 'revealed']);
+        });
+
+        test('one known again after a rebuild, its private time over', () => {
+            const c = started();
+            add(c, 5, COINS);
+            tick(c, 120);
+            reset(c);
+            add(c, 5, COINS);
+            expect(origins(c)).toEqual(['own']);
+            grow(c, 5, 9);
+            expect(origins(c)).toEqual(['revealed']);
+        });
+    });
+
     test('a new login knows nothing', () => {
         const c = started();
         add(c, 6);
