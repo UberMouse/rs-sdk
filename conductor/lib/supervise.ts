@@ -96,17 +96,18 @@ export class LoginRefused extends Error {
  * client's table has.
  */
 export const REFUSED_FOR_GOOD: readonly number[] = [3, 4, 18];
+/** The longest wait between logins that do not hold. */
+const LOGIN_REST_MS = 10 * 60_000;
 /**
- * The codes that ask for fewer logins: 9, a login limit, which our engine has a code for and never sends; 16, too many tries from
- * this address (a count that lives on for a minute after each try) or a login of this name that is still being handled.
+ * How long at least after the codes that ask for fewer logins: 9, a login limit, which our engine has a code for and never sends;
+ * 16, too many tries from this address, counts that live on for a minute and for 15 s, but also the answer while a login of this
+ * name is still being handled, where the bot may stand in a fight.
  *
  * Every other code waits by the count of LOGIN_WAIT_MS alone, as each can pass: 5, the last session is still logging out, or was
  * taken over a moment ago; 6, another revision; 7, the world is full; 8, no login server; 11, a login server that asks for another
  * try, but a ban of this address too; 13, a save that does not load.
  */
-export const TOO_MANY_LOGINS: readonly number[] = [9, 16];
-/** How long at least after one of those, and the longest wait between logins that do not hold. */
-export const LOGIN_REST_MS = 10 * 60_000;
+export const LEAST_WAIT_MS: Readonly<Record<number, number>> = { 9: LOGIN_REST_MS, 16: 75_000 };
 /**
  * The wait before the next login, by the logins in a row that did not hold, the last one kept: a dropped line is picked up at
  * once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one.
@@ -114,7 +115,7 @@ export const LOGIN_REST_MS = 10 * 60_000;
 export const LOGIN_WAIT_MS = [0, 0, 5_000, 60_000, 5 * 60_000, LOGIN_REST_MS] as const;
 /** A login that lasted less than this did not hold. */
 const LOGIN_SHORT_MS = 60_000;
-/** One that lasted this long clears the count. One between the two counts, but for no more than a wait of a minute. */
+/** One that lasted this long clears the count. One between the two counts too, but leaves no more than a wait of a minute. */
 const LOGIN_HELD_MS = 10 * 60_000;
 const LOGIN_MIDDLING = 3;
 /** After a refusal nothing is tried at once. */
@@ -204,7 +205,7 @@ export async function supervise(
         loginAt = null;
         if (lasted >= LOGIN_HELD_MS) shortLogins = 0;
         else if (lasted < LOGIN_SHORT_MS) shortLogins++;
-        else shortLogins = Math.max(shortLogins, Math.min(shortLogins + 1, LOGIN_MIDDLING));
+        else shortLogins = Math.min(shortLogins + 1, LOGIN_MIDDLING);
         holdLogins(0);
     };
     /** `startClient`, counted. */
@@ -216,7 +217,7 @@ export async function supervise(
         } catch (e) {
             if (e instanceof LoginRefused) {
                 shortLogins++;
-                holdLogins(TOO_MANY_LOGINS.includes(e.code ?? -1) ? LOGIN_REST_MS : REFUSED_WAIT_MS);
+                holdLogins(LEAST_WAIT_MS[e.code ?? -1] ?? REFUSED_WAIT_MS);
             }
             throw e;
         }
@@ -226,6 +227,8 @@ export async function supervise(
         let said = false;
         let saidAt: number | null = null;
         const downAt = d.now();
+        /** A route-reload ends the wait for a login, once: its file stays until a route starts. */
+        let hurried = false;
         /** The tries at a server that could not be asked. */
         let unasked = 0;
         for (let tries = 0; !d.stopped();) {
@@ -243,7 +246,12 @@ export async function supervise(
             if (rest > 0) {
                 if (shortLogins > 0 && rest > REFUSED_WAIT_MS)
                     d.log(`${shortLogins} logins in a row did not hold: the next in ${Math.round(rest / 1000)}s`);
-                await pause(rest);
+                const asked = () => !hurried && d.codeChanged(Number.POSITIVE_INFINITY);
+                await pause(rest, asked);
+                if (d.now() < nextLogin && asked()) {
+                    hurried = true;
+                    nextLogin = d.now();
+                }
                 // looked at again: someone may have the bot by now
                 continue;
             }

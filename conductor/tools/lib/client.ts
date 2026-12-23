@@ -18,16 +18,18 @@ const STOP_GRACE_MS = 5_000;
 const PID_FILE = 'lite-client.pid';
 /** In conductor/runs/<bot>/: its output. */
 const LOG_FILE = 'lite-client.log';
+/** Printed by the runner right before the first byte of a login. */
+const LOGGING_IN = 'sending the login';
 /**
- * What the start of a client that exited was: a LoginRefused with the server's code where the runner printed one (its exit 3 is
- * login code 6, an outdated client). An Error only where the client got no answer to its first question, the archives'
- * checksums (server/webclient/src/lite/cache.ts): the server is down or the line is, and it saw no login.
+ * What the start of a client that failed was: a LoginRefused with the server's code where the runner printed one (its exit 3 is
+ * login code 6, an outdated client), or without one where the login was sent. An Error where it was not: the line or the server is
+ * down, and the server saw no login.
  */
 export function startFailure(message: string, exitCode: number | null, clientLog: string): Error {
     const code = /login refused \((-?\d+)\)/.exec(clientLog)?.[1];
     if (code !== undefined) return new LoginRefused(`${message}: login refused (${code})`, Number(code));
     if (exitCode === 3) return new LoginRefused(message, 6);
-    return /^\s+at (async )?fetchChecksums /m.test(clientLog) ? new Error(message) : new LoginRefused(message);
+    return clientLog.includes(LOGGING_IN) ? new LoginRefused(message) : new Error(message);
 }
 
 /** Is `pid` still this bot's lite runner? Checks the command line, so a recycled pid is never signalled. */
@@ -155,5 +157,9 @@ export async function startLiteClient(
     });
     if (ready) return { pid, log, stop };
     await stop();
-    throw new LoginRefused(`lite client for ${botName} did not connect within ${timeoutMs / 1000}s; see ${log}`);
+    throw startFailure(
+        `lite client for ${botName} did not connect within ${timeoutMs / 1000}s; see ${log}`,
+        proc.exitCode,
+        readFileSync(log, 'utf8'),
+    );
 }
