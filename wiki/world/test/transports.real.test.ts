@@ -53,9 +53,9 @@ describe('the Entrana loadout rule', () => {
     test('is read from has_entrana_restricted_items', () =>
         expect(entrana?.source).toBe('areas/area_port_sarim/scripts/monk_of_entrana.rs2:26'));
 
-    test('bans 24 armour and weapon categories carried or worn, and cannon parts carried', () => {
+    test('bans 25 armour and weapon categories carried or worn, and cannon parts carried', () => {
         const categories = Object.entries(entrana!.forbidCategories);
-        expect(categories.filter(([, scope]) => scope === 'both').map(([c]) => c)).toHaveLength(24);
+        expect(categories.filter(([, scope]) => scope === 'both').map(([c]) => c)).toHaveLength(25);
         expect(categories.filter(([c]) => !/^(armour|weapon)_/.test(c))).toEqual([['cannon_parts', 'carried']]);
         // By category, not equip slot: axes and pickaxes are weapons to the monk.
         expect(entrana!.forbidCategories).toMatchObject({ weapon_axe: 'both', weapon_pickaxe: 'both' });
@@ -64,10 +64,11 @@ describe('the Entrana loadout rule', () => {
 
 describe('the loadout rules read from procs that return true when the player is clear', () => {
     const rules = deriveLoadoutRules(LOADOUT_PROCS, callables);
-    // The 22 armour and weapon categories both procs ban carried or worn.
+    // The 23 armour and weapon categories both procs ban carried or worn.
     const arms = Object.fromEntries(
         [
             'armour_body',
+            'armour_feet',
             'armour_hands',
             'armour_helmet',
             'armour_legs',

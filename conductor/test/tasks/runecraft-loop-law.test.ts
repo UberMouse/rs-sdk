@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { LOOP_ALTARS, TO_MONKS, VARROCK_STOP, FALADOR_STOP, AUBURY } from '../../lib/runecraft-loop';
 import runecraftLoop from '../../tasks/runecraft-loop';
-import { kitMoves, kitReady, MINE_KIT, SHIP_KIT } from '../../tasks/runecraft-loop/law';
+import { kitMoves, kitReady, MINE_KIT, refusedWorn, SHIP_KIT } from '../../tasks/runecraft-loop/law';
 import { logged, simulate, type SimulateOptions } from '../simulate';
 import { type World, world } from '../world';
 
@@ -31,6 +31,11 @@ interface Game {
     /** A monk who finds something in his search, or one who says nothing; a gangplank that takes nobody ashore. */
     fault?: 'refusal' | 'silent monk' | 'dead gangplank' | 'dead booth' | 'no wield' | 'stuck pickaxe';
 }
+/** Of one worn item, what the monk refuses. */
+const refused = (name: string, slot: number) => {
+    const s = world().equipment({ name, id: 1 }).build();
+    return refusedWorn({ ...s, equipment: s.equipment.map(i => ({ ...i, name, slot })) }).map(i => i.name);
+};
 const VARROCK = { x: 3213, z: 3424, level: 0 };
 const FALADOR = { x: 2965, z: 3378, level: 0 };
 const BY_FALADOR_BOOTH = { x: 3013, z: 3355, level: 0 };
@@ -284,6 +289,12 @@ describe('runecraft-loop law: ends', () => {
         expect(r.result.reason).toBe('preflight: the monk of Entrana refuses Mithril scimitar: take it off');
     });
 
+    test('metal and Mystic boots are refused, Climbing boots and a ring are not', () => {
+        expect(refused('Rune boots', 10)).toEqual(['Rune boots']);
+        expect(refused('Mystic boots', 10)).toEqual(['Mystic boots']);
+        expect(refused('Climbing boots', 10)).toEqual([]);
+        expect(refused('Ring of recoil', 12)).toEqual([]);
+    });
     test('Runecraft 53 is refused', async () => {
         const w = world().skill('Runecraft', 53, 0).skill('Magic', 66, 0).skill('Mining', 60, 0);
         const r = await simulate(runecraftLoop, { params: { altar: 'law' }, timeline: w.series(2) });

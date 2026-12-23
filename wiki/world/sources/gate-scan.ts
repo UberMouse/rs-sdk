@@ -92,7 +92,7 @@ export const DOOR_PROCS = 'doors/scripts/';
  * Where a move is not passage: a random event takes the player away and back (macro events/), a ring of
  * life saves a dying player (general/scripts/enchanted_jewellry/ring_of_life.rs2), equipping an item
  * in the Tourist Trap camp gets the player searched and thrown out (player/scripts/equip.rs2:23), and a death
- * respawns the player ([queue,player_death], player/scripts/death.rs2:50). A callable there never counts as
+ * respawns the player ([queue,player_death], player/scripts/death.rs2:52). A callable there never counts as
  * moving, nor does one that moves only through it.
  */
 const INCIDENTAL = [
