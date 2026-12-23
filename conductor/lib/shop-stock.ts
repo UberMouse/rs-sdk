@@ -135,6 +135,16 @@ export function shopAdvantage(
     return sum;
 }
 
+/**
+ * The fewest ticks until `units` more of `line` are on the shelf, with nobody else buying; null where none come back, or the
+ * shop is not known. The slowest of the shops that fit.
+ */
+export function refillTicks(shop: BotWorldState['shop'], line: Pick<ShopItem, 'id'>, units: number): number | null {
+    const own = layoutsOf(shop).flatMap(l => l.stock.filter(i => i.id === line.id && i.count > 0));
+    if (!own.length || own.some(i => i.rate <= 0 || i.count < units)) return null;
+    return units * Math.max(...own.map(i => i.rate));
+}
+
 /** What `amount` units cost, the first with `line.count` on the shelf (shop.rs2 buy_item). */
 export function orderCost(
     line: Pick<ShopItem, 'count' | 'baseCost'>,

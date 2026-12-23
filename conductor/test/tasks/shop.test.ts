@@ -6,6 +6,8 @@ import { walkBudgetTicks } from '../../actions/walk';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
+import { configId } from '../../lib/packs';
+import { shopLayouts } from '../../lib/shop-stock';
 import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import shop from '../../tasks/shop';
 import { door, fakePaths, noCrossings, withoutInterim } from '../paths';
@@ -1087,6 +1089,7 @@ describe('shop: purchases sent together', () => {
         const r = await simulate(shop, {
             params: {
                 ...NPC,
+                patience: 0,
                 buy: [
                     { item: 'Hammer', count: 8 },
                     { item: 'Pot', count: 1 },
@@ -1325,5 +1328,86 @@ describe('shop: a shelf players overfilled', () => {
         expect(r.sends.indexOf(CLOSE)).toBeLessThan(r.sends.indexOf('Eat Shrimps'));
         expect([waits(r), bought(r)]).toEqual([2, 1]);
         expect(took(r)).toBeLessThan(110);
+    });
+});
+
+describe('shop: a sold-out line comes back', () => {
+    /** Bob's, by its real layout: its rates are read from it. */
+    const AXES = shopLayouts().find(l => l.name === 'axeshop')!;
+    const PICK = { name: 'Bronze pickaxe', id: configId('obj', 'bronze_pickaxe')! };
+    const bob = world()
+        .player({ at: KEEPER })
+        .npc('Bob', KEEPER.x, KEEPER.z + 1, { index: 4, options: ['Talk-to', 'Trade'] })
+        .inv('Coins', 100);
+    const axes = (pickaxes: number) =>
+        AXES.stock.map(l => ({
+            name: l.id === PICK.id ? PICK.name : `Axe ${l.id}`,
+            id: l.id,
+            count: l.id === PICK.id ? pickaxes : l.count,
+            buyPrice: 1,
+        }));
+    /** The shop with its pickaxes at `shelf(tick)`. */
+    const restocking =
+        (shelf: (tick: number) => number): TimelineOptions['react'] =>
+        (action, state) => {
+            if (action.type === 'interactNpc')
+                return s =>
+                    s.shop.isOpen
+                        ? s
+                        : world(s)
+                              .shop(axes(shelf(s.tick)), {}, "Bob's Brilliant Axes")
+                              .build();
+            return react(action, state);
+        };
+    const run = (shelf: (tick: number) => number, more: object = {}, count = 1) =>
+        simulate(shop, {
+            params: { npc: 'Bob', buy: [{ item: PICK.name, count }], ...more },
+            timeline: bob.series(1),
+            react: restocking(shelf),
+        });
+
+    test('one back within the patience is waited for at the counter and bought as it comes', async () => {
+        const r = await run(t => (t >= 90 ? 1 : 0));
+        expect(r.result.status).toBe('done');
+        expect(r.driver.state().tick).toBeLessThan(100);
+        expect(r.driver.state().shop.isOpen).toBe(false);
+    });
+
+    test('a guard that cuts the wait leaves it on, with what is left of the patience', async () => {
+        const hungry = bob.inv('Shrimps', 1);
+        const r = await simulate(shop, {
+            params: { npc: 'Bob', buy: [{ item: PICK.name, count: 1 }] },
+            timeline: hungry.series(400, (w, i) => w.player({ hp: i >= 40 && i < 43 ? 3 : 10 })),
+            react: restocking(t => (t >= 120 ? 1 : 0)),
+        });
+        expect(r.sends.some(x => /eat/i.test(x))).toBe(true);
+        expect(r.result.status).toBe('done');
+        expect(r.driver.state().tick).toBeLessThan(135);
+    });
+
+    test('the run ends once the patience is over, and at once with none', async () => {
+        const gone = await run(() => 0);
+        expect(gone.result.reason).toContain('buy Bronze pickaxe x1 failed (out-of-stock, got 0)');
+        expect(gone.driver.state().tick).toBeGreaterThan(195);
+        expect(gone.driver.state().tick).toBeLessThan(215);
+        const none = await run(() => 0, { patience: 0 });
+        expect(none.driver.state().tick).toBeLessThan(10);
+    });
+
+    test('nothing is waited for that the shelf cannot have in time, nor past the minCount', async () => {
+        // 100 ticks a pickaxe: three take 300
+        const three = await run(() => 0, {}, 3);
+        expect(three.result.status).toBe('failed');
+        expect(three.driver.state().tick).toBeLessThan(20);
+        const enough = await run(() => 1, { buy: [{ item: PICK.name, count: 3, minCount: 1 }] });
+        expect(enough.result.status).toBe('done');
+        expect(enough.driver.state().tick).toBeLessThan(20);
+    });
+
+    test('a full shelf costs no tick more for the patience', async () => {
+        const [patient, not] = [await run(() => 5), await run(() => 5, { patience: 0 })];
+        expect(patient.result.status).toBe('done');
+        expect(patient.driver.state().tick).toBe(not.driver.state().tick);
+        expect(patient.sends).toEqual(not.sends);
     });
 });
