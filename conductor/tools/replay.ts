@@ -10,9 +10,11 @@
 // Recordings of bank, shop and item-on-item runs made before their clicks were sent in batches (core/op sendAll)
 // are expected to diverge. A conversation recorded before the talk burst replays as it was: its client state has no
 // `dialogPagesKept`.
+// It waits its turn among the machine's heavy commands (tools/onetest.sh).
 import { parseArgs } from 'node:util';
 import { readRecording, type Recording } from '../core/drivers/recording';
 import { loadTask, TASKS_DIR } from '../lib/catalog';
+import { inTurn } from './lib/one-test';
 import { replayRun } from './lib/replay';
 import { canonical, errMessage } from '../lib/util';
 
@@ -34,6 +36,8 @@ if (!file || extra.length) {
     console.error(usage);
     process.exit(2);
 }
+
+inTurn('replay');
 
 let recording: Recording;
 try {
