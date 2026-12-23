@@ -3,15 +3,19 @@ import type { ShopItem } from '../../../sdk/types';
 import { readConfigs } from '../../../wiki/world/sources/configs';
 import { readScripts } from '../../../wiki/world/sources/triggers';
 import { configId } from '../../lib/packs';
+import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import {
     buyRefusal,
     defaultStock,
+    orderCost,
     shopAdvantage,
     shopLayouts,
     shopPrices,
-    setShopAdvantage,
     surplusTicks,
 } from '../../lib/shop-stock';
+import { SLAYER_GEAR } from '../../lib/slayer/spots';
+import { AXE_COINS } from '../../plans/fm-wc-99';
+import { MELEE_WEAPON } from '../../plans/lib/ironman';
 
 const VIAL = 229;
 const NEWT = 221;
@@ -43,6 +47,7 @@ describe('defaultStock', () => {
     test('every shop of the game is known by its layout and title, whatever players sold to it', () => {
         expect(shopLayouts().length).toBeGreaterThan(100);
         for (const { name, stock } of shopLayouts()) {
+            if (name === 'regicide_general_shop_2') continue;
             const found = defaultStock(open(name, {}, [{ id: 1, count: 3 }]));
             expect({ name, stock: [...found!] }).toEqual({ name, stock: stock.map(s => [s.id, s.count]) });
         }
@@ -72,6 +77,15 @@ test('what players sold to a shop does not make it the longer one of the same st
     expect(refuse(sold, extra.at(-1)!.id)).toBe('unstocked');
 });
 
+test('two stocks under one title: the smaller holds, as what a player sold may make up the larger', () => {
+    const DRAGON_HALBERD = 3204;
+    const before = open('regicide_general_shop', {}, [{ id: DRAGON_HALBERD, count: 1 }]);
+    expect(refuse({ ...before, title: "Quartermaster's Stores" }, DRAGON_HALBERD)).toBe('unstocked');
+    // a free world's shop is none of them: Rommik's sickle mould is his own
+    const rommik = open('craftingshop');
+    expect(refuse(rommik, rommik.shopItems.at(-1)!.id)).toBeNull();
+});
+
 describe('buyRefusal', () => {
     test("the shop's own stock is bought, down to the last", () => {
         const shop = open('herbloreshop');
@@ -96,11 +110,18 @@ describe('buyRefusal', () => {
         const shop = open('herbloreshop', { [VIAL]: 801 });
         const twoCoins = { ...shop.shopItems.find(i => i.id === VIAL)!, baseCost: 2 };
         expect(buyRefusal(shop, twoCoins, 1)).toBeNull();
-        setShopAdvantage(500);
+        serverSum(500);
         try {
             expect(buyRefusal(shop, twoCoins, 1)?.reason).toBe('overstocked');
+            resetShopLedger();
+            // 4 over saves 12 coins, 5 over 15
+            const over = (count: number, n: number) => refuse(open('herbloreshop', { [NEWT]: count }), NEWT, n);
+            serverSum(0);
+            expect([over(804, 1), over(805, 2)]).toEqual([null, 'overstocked']);
+            serverSum(null);
+            expect(over(804, 1)).toBe('overstocked');
         } finally {
-            setShopAdvantage(0);
+            resetShopLedger();
         }
     });
 
@@ -136,7 +157,8 @@ describe('shopAdvantage', () => {
     });
 });
 
-const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) => surplusTicks(shop, lineOf(shop, id), amount);
+const wait = (shop: ReturnType<typeof open>, id: number, amount = 1) =>
+    surplusTicks(shop, lineOf(shop, id), amount, 300);
 
 describe('surplusTicks', () => {
     test("the units that have to go, at the item's own rate", () => {
@@ -260,5 +282,31 @@ describe("against the server's own configs and formula", () => {
     test('a shop no config fits has no known prices', () => {
         const stranger = { ...open('herbloreshop'), title: 'Nowhere', shopItems: [line(0, { id: 1 })] };
         expect(shopPrices(stranger)).toEqual([]);
+    });
+});
+
+/** `take` of `obj` with only those left on the shelf `inv`. */
+const last = (inv: string, obj: string, take: number) => {
+    const shop = open(inv);
+    const id = configId('obj', obj)!;
+    const cost = Number(readConfigs('obj').get(obj)!.cost![0]);
+    const base = shopLayouts()
+        .find(l => l.name === inv)!
+        .stock.find(l => l.id === id)!.count;
+    return Math.max(...shopPrices(shop).map(p => orderCost({ count: take, baseCost: cost }, base, take, p)));
+};
+describe('the coins drawn for a dear purchase', () => {
+    test('buy the last of the shelf too', () => {
+        const objs: Record<string, string> = {
+            Earmuffs: 'slayer_earmuffs',
+            'Nose peg': 'slayer_nosepeg',
+            'Mirror shield': 'slayer_mirror_shield',
+            'Leaf-bladed spear': 'slayer_leafbladed_spear',
+            'Bag of salt': 'slayer_bag_of_salt',
+        };
+        for (const { item, cost, take = 1, atEmpty = cost * take } of SLAYER_GEAR)
+            expect([item, atEmpty >= last('slayershop', objs[item]!, take)]).toEqual([item, true]);
+        expect(last('dragonswordshop', 'dragon_dagger', 1)).toBe(MELEE_WEAPON.coins);
+        expect(last('axeshop', 'steel_axe', 1) + 1).toBeLessThanOrEqual(AXE_COINS);
     });
 });

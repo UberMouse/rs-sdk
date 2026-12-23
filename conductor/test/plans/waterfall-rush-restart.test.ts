@@ -165,3 +165,60 @@ describe('waterfall-rush after a death', () => {
         },
     );
 });
+
+// Public server, 2026-12-23: another customer had emptied Betty's shelf, where a rune then costs 24 coins and not 4; the
+// 22 coins held bought none, and the leg failed the same way until the route stopped.
+describe('waterfall-rush at an empty rune shelf', () => {
+    const SHOP = { x: 3012, z: 3259 };
+    const fresh = { Rope: 1, 'Air rune': 6, 'Water rune': 6, 'Earth rune': 4 };
+    const at = (coins: number, held: Record<string, number>, runs: Record<string, number>) => {
+        const w = Object.entries({ ...fresh, ...held, Coins: coins }).reduce(
+            (sum, [name, n], i) => (n > 0 ? sum.inv(name, n, { id: 10 + i }) : sum),
+            world().player({ at: SHOP }),
+        );
+        return planView(w.build(), {
+            def: waterfallRush,
+            summaries: new Map(waterfallRush.phases.map(p => [p.name, { runs: runs[p.name!] ?? 0 }])),
+            last: null,
+            bank: null,
+            journal: { text: () => undefined, age: () => undefined },
+            slayer: undefined,
+            counted: new Map(),
+        });
+    };
+    const nextAt = (...a: Parameters<typeof at>) => {
+        const v = at(...a);
+        return waterfallRush.phases.find(p => !p.when || p.when(v))?.name;
+    };
+
+    test('the first try is made with the coins of a full shelf', () => {
+        expect(nextAt(22, {}, { 'start-bank': 1 })).toBe('buy-runes');
+    });
+
+    test('after a try that brought too little, the coins for 24 a rune come from the Man nearby, then the counter again', () => {
+        const tried = { 'start-bank': 1, 'buy-runes': 1 };
+        expect(nextAt(22, {}, tried)).toBe('rune-coins');
+        expect(nextAt(52, {}, tried)).toBe('rune-coins');
+        // 5 stay for the Khali brew of the next leg
+        expect(nextAt(53, {}, tried)).toBe('buy-runes');
+        expect(nextAt(29, { 'Earth rune': 5 }, tried)).toBe('buy-runes');
+        expect(nextAt(0, { 'Earth rune': 6 }, tried)).toBe('mountain-foot');
+        const coins = waterfallRush.phases.find(p => p.name === 'rune-coins')!;
+        expect(coins.until!(at(52, {}, tried))).toBe(false);
+        expect(coins.until!(at(53, {}, tried))).toBe(true);
+    });
+
+    test('it takes what the shelf has and asks again: one back in 10 ticks', () => {
+        const buying = waterfallRush.phases.find(p => p.name === 'buy-runes')!;
+        const params = buying.params as (v: ReturnType<typeof at>) => unknown;
+        expect(params(at(48, {}, {}))).toMatchObject({ buy: [{ item: 'Earth rune', count: 2, minCount: 1 }] });
+        expect(params(at(48, { 'Earth rune': 5 }, {}))).toMatchObject({ buy: [{ item: 'Earth rune', count: 1 }] });
+        expect(buying.onFail).toBe('retry');
+    });
+
+    test('after a death the same: no walk back to Lumbridge for the higher price', () => {
+        const runs = { 'again-bank': 1, 'again-runes': 1 };
+        expect(next({ Coins: 30, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-rune-coins');
+        expect(next({ Coins: 293, Rope: 1, 'Air rune': 6 }, SHOP, { runs })).toBe('again-runes');
+    });
+});

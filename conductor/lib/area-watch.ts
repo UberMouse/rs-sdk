@@ -1,10 +1,12 @@
-// Diagnostic only, never a decision: a task that works targets inside an `area` and sits idle waiting for one
+// A task that works targets inside an `area` and sits idle waiting for one
 // counts the idle ticks in which a matching, free target stood in view outside the area. Runs have sat idle for
-// minutes with the spot they wanted a few tiles beyond the radius; the result now says so and names the tile.
+// minutes with the spot they wanted a few tiles beyond the radius; the result now says so and names the tile (diagnostic only).
+// The same watch knows whether other players were there while the task waited, which its failure then says (`orOthers`).
 import type { BotWorldState } from '../../sdk/types';
 import type { Op } from '../core/op';
 import type { Area } from './area';
 import { inArea } from './area';
+import { OTHERS_THERE } from './lost';
 import { distance } from './util';
 import { squareReachesWilderness } from './wilderness';
 
@@ -29,9 +31,16 @@ export interface AreaWatch {
     seenOutsideAreaTicks: number;
     /** The closest such target seen over the run. */
     nearest: Sighting | null;
+    /** The last tick another player was in view during such a wait. */
+    playersAt: number | null;
 }
 
-export const newAreaWatch = (): AreaWatch => ({ idleTicks: 0, seenOutsideAreaTicks: 0, nearest: null });
+export const newAreaWatch = (): AreaWatch => ({
+    idleTicks: 0,
+    seenOutsideAreaTicks: 0,
+    nearest: null,
+    playersAt: null,
+});
 
 /**
  * The nearest of `items` that `isTarget` accepts (everything but the area test) and that lies outside the
@@ -85,12 +94,21 @@ export function* trackIdle<T>(
     } finally {
         try {
             const after = ctx.state();
+            const crowd = [after, before].find(s => s.nearbyPlayers.length > 0);
+            if (crowd) watch.playersAt = crowd.tick;
             noteIdle(watch, after.tick - before.tick, seen(before), seen(after));
         } catch {
             // A diagnostic never masks Cancelled or the step's own error.
         }
     }
 }
+
+/** What another player took is back within this long: the default respawn (server NpcType and ObjType). */
+const RESPAWN_TICKS = 100;
+
+/** The failure of a wait for a target: marked OTHERS_THERE when a player was in view within the last respawn of it. */
+export const orOthers = (ctx: { state(): BotWorldState }, watch: AreaWatch, fail: string): string =>
+    watch.playersAt !== null && ctx.state().tick - watch.playersAt <= RESPAWN_TICKS ? fail + OTHERS_THERE : fail;
 
 /** The result's diagnostics and warnings for a watch; both empty when the task never idled. */
 export function areaWatchReport(

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import pickup from '../../tasks/pickup';
+import pickup, { LOST_CASTS_LIMIT, RIVAL_TICKS } from '../../tasks/pickup';
 import { StateDecoder } from '../../core/drivers/recording';
 import leaveFixture from '../fixtures/goutweed-leave-dragons.json';
-import type { BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { isAttacked } from '../../lib/interrupts';
 import type { TimelineOptions } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
@@ -739,5 +739,89 @@ describe('pickup: leaveBy', () => {
             stops: [{ kind: 'ticks', ticks: 3 }],
         });
         expect(r.sends).not.toContain(CAST);
+    });
+});
+
+/** Runes for `laws` casts, and those of Falador Teleport. */
+const casting = (laws: number) => inside.inv('Law rune', laws).inv('Air rune', 100).inv('Water rune', 5);
+/** The server takes a Law rune for each cast, and `got` of them (by number, from 1) bring the knife too. */
+const server = (laws: number, got: (cast: number) => boolean = () => false) => {
+    let casts = 0;
+    let knives = 0;
+    const react: TimelineOptions['react'] = (action: BotAction) => {
+        if (action.type !== 'spellOnGroundItem') return undefined;
+        const now = ++casts;
+        if (got(now)) knives++;
+        const have = knives;
+        return s => {
+            const w = world(s).inv('Law rune', laws - now);
+            return (have ? w.inv('Knife', have) : w).build();
+        };
+    };
+    return { react, casts: () => casts };
+};
+/** A knife lies there 3 ticks out of 20, then somebody has it. */
+const raced = (w: World, n = 1400) => w.series(n, (f, i) => (i % 20 < 3 ? f.ground('Knife', KNIFE.x, KNIFE.z) : f));
+
+describe('pickup: telegrab with other players about', () => {
+    const many = { area: AREA, items: [{ item: 'Knife', count: 9 }], telegrab: true };
+
+    test('ends `outraced` once it lost LOST_CASTS_LIMIT more runes than it got items', async () => {
+        const all = server(20);
+        const r = await simulate(pickup, { params: many, timeline: raced(casting(20)), react: all.react });
+        expect(r.result.code).toBe('outraced');
+        expect(all.casts()).toBe(LOST_CASTS_LIMIT);
+
+        const half = server(20, n => n % 2 === 0);
+        const shared = await simulate(pickup, { params: many, timeline: raced(casting(20)), react: half.react });
+        expect(shared.result.reason).toBe('finish: holding every requested item');
+    });
+
+    test('never casts the runes `leaveBy` needs', async () => {
+        const some = server(3, () => true);
+        const r = await simulate(pickup, {
+            params: { ...many, leaveBy: 'falador' },
+            timeline: raced(casting(3), 200),
+            react: some.react,
+        });
+        expect([r.result.status, r.result.code, some.casts()]).toEqual(['done', 'runes-kept', 2]);
+
+        const none = server(1);
+        const last = await simulate(pickup, {
+            params: { ...many, leaveBy: 'falador' },
+            timeline: raced(casting(1), 200),
+            react: none.react,
+        });
+        expect([last.result.status, last.result.code, none.casts()]).toEqual(['failed', 'runes-kept', 0]);
+
+        // Without the Water rune there is no way out to keep them for.
+        const stranded = server(1, () => true);
+        await simulate(pickup, {
+            params: { ...PARAMS, telegrab: true, leaveBy: 'falador' },
+            timeline: raced(inside.inv('Law rune', 1).inv('Air rune', 100), 60),
+            react: stranded.react,
+        });
+        expect(stranded.casts()).toBe(1);
+    });
+
+    test('leaves the item to a player beside it for a moment, and casts if he does not want it', async () => {
+        const beside = (w: World) => w.otherPlayer('Rival', 2, { x: KNIFE.x + 1, z: KNIFE.z });
+        const taking = server(20);
+        const r = await simulate(pickup, {
+            params: many,
+            timeline: raced(beside(casting(20))),
+            react: taking.react,
+            stops: [{ kind: 'ticks', ticks: 300 }],
+        });
+        expect([r.result.reason, taking.casts()]).toEqual(['reached 300 ticks', 0]);
+
+        const idle = server(20, () => true);
+        const got = await simulate(pickup, {
+            params: { ...PARAMS, telegrab: true },
+            timeline: beside(casting(20)).ground('Knife', KNIFE.x, KNIFE.z).series(30),
+            react: idle.react,
+        });
+        expect([got.result.status, idle.casts()]).toEqual(['done', 1]);
+        expect(got.driver.state().tick).toBeGreaterThan(RIVAL_TICKS);
     });
 });

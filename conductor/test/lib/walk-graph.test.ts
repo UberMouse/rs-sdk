@@ -200,6 +200,19 @@ const crossed = (w: ReturnType<typeof nearestWay>) =>
 /** Run ticks of a way of `steps` steps (half a tick each) and crossings of `crossing` ticks, rounded up once. */
 const ticks = (steps: number, crossing: number) => Math.ceil((steps + 2 * crossing) / 2);
 
+describe('a target nothing leads to is not searched for', () => {
+    test('a tile in a wall is refused after a look at its neighbours, not after a flood of the map', () => {
+        const wall = at(0, 3210, 3210);
+        const graph = graphOf({}, sea().block(wall));
+        const masks = graph.graph.stepMask;
+        let read = 0;
+        graph.graph.stepMask = i => (read++, masks(i));
+        expect(nearestWay(WEST, [wall], search(graph))).toBeUndefined();
+        expect(read).toBeLessThanOrEqual(8);
+        expect(nearestWay(WEST, [wall, at(0, 3211, 3210)], search(graph))?.target).toBe(1);
+    });
+});
+
 describe('the walk search ignores every edge kind it does not walk', () => {
     test('a ship to the island: the fill reaches it, the walk does not', () => {
         const ship: Transport = {

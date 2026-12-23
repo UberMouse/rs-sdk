@@ -192,6 +192,8 @@ interface ShopMemory {
     inFlight: Baseline | null;
     /** Purchases that counted as made short of `count` (`minCount`), for the done reason. */
     short: string[];
+    /** Purchases the empty shelf stopped short: the trades after them are made, then the run fails with these. */
+    soldOut: string[];
 }
 type Ctx = TaskContext<ShopParams, ShopMemory>;
 
@@ -202,13 +204,10 @@ type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
 /** The outcomes a purchase that failed ends the run with. */
-type FailCode = 'pack-full' | 'unstocked' | 'overstocked';
+const IRONMAN_CODES = ['unstocked', 'overstocked', 'status-at-risk', 'status-in-doubt'] as const;
+type FailCode = 'pack-full' | (typeof IRONMAN_CODES)[number];
 const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
-    r.reason === 'no-inventory-space'
-        ? 'pack-full'
-        : r.reason === 'unstocked' || r.reason === 'overstocked'
-          ? r.reason
-          : undefined;
+    r.reason === 'no-inventory-space' ? 'pack-full' : IRONMAN_CODES.find(c => c === r.reason);
 /**
  * How the trades in the shop ended, if they did not all go through: a failure that ends the run, a
  * trade cut off unfinished that the step's next run resumes, or (`yield`) a long price-limited buy
@@ -284,9 +283,16 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
     };
 }
 
+/** Whether a purchase came up short as the shelf has none left, whatever else is on sale beside it. */
+function shelfEmpty(s: BotWorldState, t: BuyTrade, reason: string): boolean {
+    if (reason === 'out-of-stock') return true;
+    const line = s.shop.isOpen ? s.shop.shopItems.find(i => exactName(t.item).test(i.name)) : undefined;
+    return reason === 'partial-fill' && line?.count === 0;
+}
+
 /**
  * A purchase that stopped short of `t.count`: made if `minCount` arrived (noted for the done reason,
- * with `note`), else the run fails with `failure`.
+ * with `note`), else the run fails with `failure`; where the shelf is `empty`, once the trades after it are made.
  */
 function* shortBuy(
     ctx: Ctx,
@@ -296,10 +302,18 @@ function* shortBuy(
     note: string,
     failure: string,
     code?: FailCode,
+    empty = false,
 ): Op<Ending | null> {
-    if (t.minCount !== undefined && got >= t.minCount) {
+    // no short shelf: the run has to say so
+    const unsafe = code === 'status-at-risk' || code === 'status-in-doubt';
+    if (!unsafe && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
+        return null;
+    }
+    if (empty) {
+        yield* log(failure);
+        ctx.memory.soldOut.push(failure);
         return null;
     }
     return { kind: 'fail', message: failure, ...(code && { code }) };
@@ -366,6 +380,7 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                 '',
                 `buy ${t.item} x${t.count} failed (${r.reason}, got ${total}): ${r.message}; ${coins} coins left`,
                 failCode(r),
+                shelfEmpty(ctx.state(), t, r.reason),
             );
         }
         if (limit === undefined) break;
@@ -459,6 +474,7 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
                     '',
                     `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
                     failCode(r),
+                    shelfEmpty(ctx.state(), t, r.reason),
                 );
                 failed ??= short;
             }
@@ -544,12 +560,14 @@ function* walkToKeeper(ctx: Ctx): Op<void> {
     yield* log(`walk to ${keeper.name} (${keeper.x},${keeper.z}) to open the shop: ${r.message}`);
 }
 
+const soldOut = (ctx: Ctx) => ({ fail: ctx.memory.soldOut.join('; ') });
+
 export default defineTask({
     name: 'shop',
     description:
         'Sells inventory items to a shop, then buys from it. ' +
         'It walks to `at` if given, opens the shop via the shopkeeper `npc` and closes it; done when every trade is made. Sells first so a run funds its own purchases. Only trades with a shop this run opened. ' +
-        'Fails (no looping) if the shop has no stock, coins run out, or it will not buy an item; the reason reports coins received. A purchase with a `minCount` is made once that many arrived; with `maxUnitPrice` it also stops at that price.',
+        'Fails (no looping) if the shop has no stock, coins run out, or it will not buy an item; the reason reports coins received. A sold-out line does not keep it from the ones after it: they are bought first. A purchase with a `minCount` is made once that many arrived; with `maxUnitPrice` it also stops at that price.',
     rules: [
         'Needs at least one sell or buy; with nothing to sell it needs coins in the inventory. A shop in the Wilderness (`at`) is refused.',
         'Every `sell` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
@@ -558,10 +576,21 @@ export default defineTask({
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
         overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,
+        'status-at-risk':
+            'What others may sell to the shelf before the purchase lands could end the status of an Iron Man account that has saved much already. A route stops for it, for good.',
+        'status-in-doubt':
+            'What earlier purchases saved is not known, and the server gave no answer while the task waited: nothing was bought, as it could end the status of an Iron Man account. Try again.',
     },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,
-    memory: (): ShopMemory => ({ tradesMade: 0, coinsReceived: 0, coinsSpent: 0, inFlight: null, short: [] }),
+    memory: (): ShopMemory => ({
+        tradesMade: 0,
+        coinsReceived: 0,
+        coinsSpent: 0,
+        inFlight: null,
+        short: [],
+        soldOut: [],
+    }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 
@@ -668,12 +697,15 @@ export default defineTask({
                 }
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
+                if (!nextTrade(ctx) && ctx.memory.soldOut.length) return soldOut(ctx);
             },
         },
         {
             name: 'finish',
             when: ctx => !nextTrade(ctx),
             run: ctx => {
+                // a step cut off behind its last trade
+                if (ctx.memory.soldOut.length) return soldOut(ctx);
                 const short = ctx.memory.short.length ? `; short: ${ctx.memory.short.join(', ')}` : '';
                 return {
                     done: `all ${tradesOf(ctx.params).length} trades made; coins received ${ctx.memory.coinsReceived}, spent ${ctx.memory.coinsSpent}${short}`,

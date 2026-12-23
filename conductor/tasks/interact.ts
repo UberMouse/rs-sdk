@@ -138,6 +138,15 @@ const Params = z
             .min(0)
             .default(WILDERNESS_MIN_FOOD)
             .describe('The food count for `wilderness` (at least 1 whatever is set).'),
+        waitTicks: z
+            .number()
+            .int()
+            .min(1)
+            .max(INTERACT_WAIT_TICKS)
+            .optional()
+            .describe(
+                `Ticks to wait for the effect, the walk up to the target included (default and most: ${INTERACT_WAIT_TICKS}). Fewer for an op sent from beside the target that the server can refuse without a word, in a phase that tries again.`,
+            ),
     })
     .refine(p => (p.option === undefined) !== (p.use === undefined), 'give an option, or a use (not both)')
     .refine(p => p.use === undefined || p.target === 'loc' || p.target === 'npc', 'a use works on a loc or an NPC')
@@ -377,6 +386,7 @@ export default defineTask({
                     wilderness,
                     opIndex,
                     allowDestructiveOption,
+                    waitTicks,
                 } = ctx.params;
                 const optionRx = option === undefined ? undefined : matcher(option);
                 const what = use ? `use ${itemLabel(use.item)}` : option;
@@ -433,6 +443,7 @@ export default defineTask({
                 const effects = {
                     settle: takeUnreachable,
                     ...(expect === undefined ? {} : { expect: matcher(expect) }),
+                    ...(waitTicks === undefined ? {} : { waitTicks }),
                 };
                 // The params guarantee one of the two: a use (on a loc or an NPC) or an option.
                 const attempt =

@@ -120,8 +120,10 @@ describe('catalogEntry', () => {
             'losing-fight',
             'low-hp',
             'no-prayer',
+            'outraced',
             'pack-full',
             'players-near',
+            'runes-kept',
         ]);
         expect(await codes('talk')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
         expect(await codes('combat')).toEqual([

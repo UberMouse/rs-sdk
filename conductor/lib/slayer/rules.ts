@@ -6,15 +6,28 @@ import { attackers, inFight, isAttacked } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
-import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
+import {
+    bankedFish,
+    bankedFood,
+    FISH,
+    fishForHp,
+    fishHealing,
+    fishPattern,
+    foodHeal,
+    foodOf,
+    FOODS,
+    KEBAB,
+    leastBite,
+    takeFish,
+} from '../food';
 import { worn as wornBy } from '../items';
-import { poisonedAt } from '../poison';
+import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
-import { ZANARIS_AREA } from '../connectors';
+import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
-import { armourAt, AXE, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
+import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
@@ -96,19 +109,22 @@ export const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
 export const VANNAKA_WEST_X = 3070;
 /** A finishing fight runs this long at most (a fire giant takes ~60 ticks): then the bot leaves whatever is still on it. */
 export const FINISH_MAX_TICKS = 150;
-/** Food the plan eats (lib/food.ts): the fish, best heal first (a pack of the best kind lasts longest), then kebabs. */
+/** Food the plan eats (lib/food.ts): what is sure to heal, the fullest slot first, then kebabs. */
 export const FOOD: string[] = [...FOODS];
 /** The plans' `bankNeeds`: some of the food the restock withdraws, in the pack, worn or the bank. */
-export const SLAYER_BANK_NEEDS: PlanNeed[] = [
-    { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `food (${FOOD.join(', ')})` },
-];
+export const SLAYER_BANK_NEEDS: PlanNeed[] = [{ item: fishPattern(), count: 4, label: `food (${FOOD.join(', ')})` }];
 /**
  * The least fish, pack and bank together, a plan leaves a bank with (more where the spot's own minimum is higher): a
  * shortage ends the plan at the bank, not in the field.
  */
 export const MIN_TRIP_FISH = 10;
+/** What a trip eats: any food, kebabs last, and where a bite must not fail (`sureOnly`) only what is sure to heal. */
+const ANY_FOOD = foodOf();
+const SURE_FOOD = foodOf(1);
+/** The kinds in the pack, for what picks a bite. */
+export const packFoods = (v: PlanView) => FOODS.filter(f => v.inv(f) > 0).map(name => ({ name }));
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
-export const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
+export const bankHasFood = (v: PlanView) => (bankedFood(v, ANY_FOOD) ?? 1) > 0;
 
 /** Tiles past a bank's area that still count as at it: the booth the bank task stopped by. */
 const BANK_MARGIN = 3;
@@ -171,7 +187,7 @@ const fishFor = (v: PlanView, hp: number, onlyFish: boolean) =>
  */
 export const flickedFish = (v: PlanView, hp: number, floor: number, full: number, onlyFish = false) => {
     // The floor fish at the best heal there is, so a stock of one kind comes to the floor plus the fish for `hp`.
-    const best = (onlyFish ? FISH : FOODS).find(f => v.inv(f) > 0 || bankedFish(v, f) > 0) ?? FISH.at(-1)!;
+    const best = (onlyFish ? fishHealing(1) : FOODS).find(f => v.inv(f) > 0 || bankedFish(v, f) > 0) ?? FISH.at(-1)!;
     return Math.min(full, Math.max(floor, MIN_TRIP_FISH, fishFor(v, hp + floor * foodHeal(best), onlyFish)));
 };
 /** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
@@ -330,9 +346,9 @@ export const TELEPORT_RUNES = [
     { item: 'Fire rune', count: 10, block: 40 },
 ] as const;
 /** +2 Strength, 12 coins from Tenzing once Death Plateau is done (the game refuses them before). */
-export const CLIMBING_BOOTS = 'Climbing boots';
+export const CLIMBING_BOOTS = exact('Climbing boots', 'the Strength of Rune boots for 12 coins');
 /** +6 to every melee attack and Strength: made from a Diamond amulet, no shop stocks one by default. */
-export const AMULET = 'Amulet of power';
+export const AMULET = exact('Amulet of power', 'the best the route makes, for its melee and Strength');
 /** The slots no Slayer gear goes in: whatever is worn there gives way to a better one owned. */
 const FREE_SLOTS = [wornAt('feet', FOUGHT_MOST), wornAt('neck', FOUGHT_MOST)];
 /** The best piece owned for each, where it beats the one worn: a restock takes it out and keeps it. */
@@ -516,6 +532,17 @@ const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >
 const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 /** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
+/**
+ * The coins to buy a piece with: its full-shelf price, which the errand does with on coins already in the pack until it
+ * has failed; one that goes to the bank for them (`draw`), or has failed, takes what a shelf others have emptied asks too, as
+ * far as the bank is known to have it.
+ */
+const gearCoins = (g: Gear, v: PlanView, draw: boolean) => {
+    const most = Math.min(g.atEmpty ?? 0, v.inv(COINS) + (inMorytania(v) ? 0 : (v.bank(COINS) ?? 0)));
+    return draw ? Math.max(gearCost(g), most) : gearCost(g);
+};
+/** The most one costs, the last on the shelf. */
+const gearLimit = (g: Gear) => Math.max(g.cost, Math.ceil((g.atEmpty ?? 0) / (g.take ?? 1)));
 /** Failed gear errands in one assignment after which a task that can be rerolled is, instead of tried again. */
 export const BUY_TRIES = 2;
 /**
@@ -608,26 +635,27 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
 const minFood = (s: SlayerSpot, v: PlanView) => {
     const short = s.way ? wayShort(v.state, s.way) : 0;
     if (short === 0) return baseFood(s, v);
-    const heal = foodHeal(FOODS.find(f => v.inv(f) > 0) ?? FISH.at(-1)!);
-    return baseFood(s, v) + Math.ceil(short / heal);
+    return baseFood(s, v) + bitesFor(short, v);
 };
+/** Bites of the best food held (a Trout with none) that heal `hp`. */
+const bitesFor = (hp: number, v: PlanView) => Math.ceil(hp / foodHeal(packFoods(v)[0]?.name ?? FISH.at(-1)!));
 /**
- * A kebab's bite can heal nothing, so at some spots only sure food (the fish) may carry the fight: a monster whose hardest
+ * A kebab's bite can heal nothing, so at some spots only sure food (`SURE_FOOD`) may carry the fight: a monster whose hardest
  * hit is over a fifth of the account's Hitpoints level, or a `sureFood` spot. A Turael kind is exempt: it cannot be
  * rerolled, so refusing its spot would strand the plan.
  */
 const sureOnly = (s: SlayerSpot, v: PlanView) =>
     !TURAEL_KINDS.includes(s.key) && (s.sureFood === true || (npcMaxHit(s.target) ?? 0) > v.level('Hitpoints') / 5);
-/** The fish such a spot wants in the pack and the bank before kebabs may make up a trip's food. */
+/** The sure food such a spot wants in the pack and the bank before kebabs may make up a trip's food. */
 const tripFloor = (s: SlayerSpot, v: PlanView) => Math.max(MIN_TRIP_FISH, minFood(s, v));
 const kebabsOwned = (v: PlanView) => v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) > 0;
 /** A bank never seen open counts as enough. */
 const enoughFish = (s: SlayerSpot, v: PlanView) =>
-    FISH.reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) >= tripFloor(s, v);
+    v.inv(SURE_FOOD) + (bankedFood(v, SURE_FOOD) ?? Infinity) >= tripFloor(s, v);
 /** Kebabs do not keep the bot from fighting the spot. A stock with none is left to the food checks. */
 const kebabsEnough = (s: SlayerSpot, v: PlanView) => !sureOnly(s, v) || !kebabsOwned(v) || enoughFish(s, v);
 /**
- * Only the fish count as food for the spot's trip. With too few of them the task is rerolled instead, and every food
+ * Only sure food counts for the spot's trip. With too little of it the task is rerolled instead, and every food
  * counts for that walk, or a restock would loop.
  */
 const fishOnly = (s: SlayerSpot, v: PlanView) => sureOnly(s, v) && kebabsOwned(v) && enoughFish(s, v);
@@ -733,15 +761,15 @@ export const slayerWays = (spec: SlayerPlanSpec): Way[] => [...new Set(spec.spot
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
-    /** The kinds that count as food for the current task's trip (`fishOnly`). */
-    const foodKinds = (v: PlanView): readonly string[] => {
+    /** What counts as food for the current task's trip. */
+    const tripFood = (v: PlanView): Intent => {
         const s = spotOf(v);
-        return s && fishOnly(s, v) ? FISH : FOOD;
+        return s && fishOnly(s, v) ? SURE_FOOD : ANY_FOOD;
     };
     /** The food in the pack that counts. */
-    const foodN = (v: PlanView) => foodKinds(v).reduce((n, f) => n + v.inv(f), 0);
+    const foodN = (v: PlanView) => v.inv(tripFood(v));
     /** The food the bank is known to hold (0 until it was seen open: a top-up needs it seen, a restock does not). */
-    const bankFood = (v: PlanView) => foodKinds(v).reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+    const bankFood = (v: PlanView) => bankedFood(v, tripFood(v)) ?? 0;
     /**
      * `minFood` as far as a restock can fill it: a hurt bot's crowded pack holds fewer fish than its way asks for, and the restock
      * would be due again at once. It sets out on what fits, eats that on the way, and turns back for more if it must.
@@ -869,6 +897,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
 
     /** What a failed gear errand counts under, for the current assignment. */
     const buyFailedKey = (v: PlanView) => `buyFailed:${assignment(v)}`;
+    /** The same of a failed purchase alone, not of a failed bank visit for its coins. */
+    const unsoldKey = (v: PlanView) => `unsold:${assignment(v)}`;
+    /** The coins in the pack the errand goes to the shop with. */
+    const gearPurse = (g: Gear, v: PlanView) => gearCoins(g, v, v.count(unsoldKey(v)) > 0);
     /**
      * The gear errands give up: the bank could not supply the coins just now, or `BUY_TRIES` errands failed this assignment.
      * Only for a task that can be rerolled: any other is tried again (after a bank visit), as giving up would leave the plan
@@ -1026,7 +1058,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const roomParams = (v: PlanView) => {
         const keep = [...keepNow(v).filter(i => !POTION_ITEMS.includes(i) && !ANTIDOTE_ITEMS.includes(i)), ...FOOD];
-        const fish = FOOD.find(f => v.inv(f) > 0);
+        const fish = leastBite(packFoods(v))?.name;
         const frees = fish !== undefined || v.state.inventory.some(i => !keep.includes(i.name));
         const essential = [COINS, GEM_ITEM, DRAMEN_STAFF, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item)];
         const stacks = TELEPORT_RUNES.map(r => r.item);
@@ -1092,7 +1124,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
         const floor = s && fishOnly(s, v) ? tripFloor(s, v) : Math.max(MIN_TRIP_FISH, s?.food.min ?? 0);
-        return foodKinds(v).reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) < floor;
+        return foodN(v) + (bankedFood(v, tripFood(v)) ?? Infinity) < floor;
     };
     /** At the bank a restock goes to (or just restocked): where a fish shortage is told. */
     const atRestockBank = (v: PlanView) => {
@@ -1116,12 +1148,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const n = foodN(v);
         const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), restockSlots(v));
         const flicked = flickReady(s.attack, v);
+        // Poisoned with no cure, the walk to its `way` eats what the fight there is left at.
+        const drained =
+            s.way !== undefined &&
+            v.z < UNDERGROUND_Z &&
+            isPoisoned(v.state) &&
+            !heldAntidote(v) &&
+            n < minNow(s, v) + bitesFor(POISON_ON_THE_WAY, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
-        if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
+        if (flicked && !drained && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
         // The restock's own amount, so the two never disagree: the trip brings what is asked for, and none is due after it.
         const want = restockTake(v, bankNow(v), reach);
-        // Flicked: a trip for a pack well under it only; unflicked: for any fish short.
-        const due = flicked ? n < want * TOPUP_UNDER_SHARE && want - n >= TOPUP_MIN_SHORT : n < want;
+        // Flicked: a trip for a pack well under it only; unflicked or drained: for any fish short.
+        const due = flicked && !drained ? n < want * TOPUP_UNDER_SHARE && want - n >= TOPUP_MIN_SHORT : n < want;
         if (n < minNow(s, v) || !due || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -1224,7 +1263,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
             depositAllExcept: potionsKept(v, potions) ? keep : keep.filter(i => !POTION_ITEMS.includes(i)),
             // this visit fills the runes up again
             spells: runesLow(v) || walkCasts(v),
-            // The shortfall of the first kind the bank holds, then the next.
             // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.
             withdraw: [
                 ...TELEPORT_RUNES.map(({ item, count }) => ({
@@ -1235,7 +1273,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 })),
                 ...potionWithdrawals(potions),
                 ...(antidoteWanted(v) ? antidoteWithdrawals(v) : []),
-                ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+                ...takeFish(v, take),
                 ...extrasWanted(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {
                     const shoot = spotOf(v)?.shoot;
@@ -1390,11 +1428,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
         fightSpent,
         entriesKey,
         buyFailedKey,
+        unsoldKey,
         unreachable,
         denied,
         drezelDue,
         castOut,
-        gearCost,
+        gearCoins,
+        gearLimit,
+        gearPurse,
         ready,
         fightOn,
         fightable,

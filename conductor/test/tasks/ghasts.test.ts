@@ -416,6 +416,23 @@ describe('ghasts: one ghast that will not do', () => {
     });
 });
 
+describe("ghasts: invisible ones in other players' fights", () => {
+    test('are each left alone for a while, and are no failures of the bot', async () => {
+        // Several, as with one the step stops applying between two tries, which starts its count again.
+        const r = await run(
+            {
+                refuse: 'Someone else is fighting that.',
+                ghasts: Array.from({ length: 14 }, (_, i) => ghast(i)),
+            },
+            { loot: false },
+        );
+        expect(r.result.status).toBe('done');
+        expect(new Set(r.sim.uses.map(u => u.index)).size).toBe(14);
+        for (const { tick, index } of r.sim.uses)
+            expect(r.sim.uses.filter(u => u.index === index && Math.abs(u.tick - tick) < 20)).toHaveLength(1);
+    });
+});
+
 describe('ghasts: setup steps that get nowhere', () => {
     test('Rotten food that will not drop', async () => {
         const r = await run({ rot: 2, ignore: ['drop'] }, {}, 400);

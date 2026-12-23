@@ -6,6 +6,7 @@ import { walkBudgetTicks } from '../../actions/walk';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
+import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import shop from '../../tasks/shop';
 import { door, fakePaths, noCrossings, withoutInterim } from '../paths';
 import { shopReact, walking } from '../react';
@@ -569,7 +570,7 @@ describe('shop: a price-limited buy', () => {
 
     test('a lot that runs out of stock ends the buy', async () => {
         const r = await run({ ...ARROWS, maxUnitPrice: 40 }, rampingShop({ stock: 25 }));
-        expect(amounts(r)).toEqual([1, 10, 10, 10]);
+        expect(amounts(r)).toEqual([1, 10, 10, 1, 1, 1, 1]);
         expect(r.result.reason).toEndWith('; short: Iron arrow 25 of 80');
     });
 
@@ -1048,6 +1049,21 @@ describe('shop: a long trip', () => {
     }, 120_000);
 });
 
+/** Three lines, the first of them sold out. */
+const emptyFirst = (minCount?: number) =>
+    simulate(shop, {
+        params: {
+            ...NPC,
+            buy: [
+                { item: 'Tinderbox', count: 1, minCount },
+                { item: 'Hammer', count: 2 },
+                { item: 'Pot', count: 1 },
+            ],
+        },
+        timeline: carrying.series(1),
+        react,
+    });
+
 describe('shop: purchases sent together', () => {
     test('every item goes in one send with the close behind it', async () => {
         const r = await simulate(shop, {
@@ -1067,7 +1083,7 @@ describe('shop: purchases sent together', () => {
         expect(r.result.reason).toBe('finish: all 2 trades made; coins received 0, spent 22');
     });
 
-    test('nothing is bought past the first item the shop runs short of', async () => {
+    test('a shelf that runs out ends the run failed, with what comes after it bought', async () => {
         const r = await simulate(shop, {
             params: {
                 ...NPC,
@@ -1082,6 +1098,29 @@ describe('shop: purchases sent together', () => {
         expect(r.result.reason).toBe(
             'trade: buy Hammer x8 failed (partial-fill, got 5): Bought Hammer x5 of 8 requested; 90 coins left',
         );
+        expect(r.sends).toContain('buy Pot');
+    });
+
+    test('an empty first line hides none of the lines after it, and one nobody needs fails nothing', async () => {
+        const all = await emptyFirst();
+        expect(all.result.reason).toStartWith('trade: buy Tinderbox x1 failed (out-of-stock, got 0)');
+        expect([...new Set(all.sends.filter(s => s.startsWith('buy')))]).toEqual(['buy Hammer', 'buy Pot']);
+        expect((await emptyFirst(0)).result.status).toBe('done');
+    });
+
+    test('a line that fails for its price still ends the visit', async () => {
+        const r = await simulate(shop, {
+            params: {
+                ...NPC,
+                buy: [
+                    { item: 'Hammer', count: 1, maxUnitPrice: 0 },
+                    { item: 'Pot', count: 1 },
+                ],
+            },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.status).toBe('failed');
         expect(r.sends).not.toContain('buy Pot');
     });
 });
@@ -1176,6 +1215,28 @@ describe('shop: what an Iron Man may not buy', () => {
         expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
         expect(r.sends.at(-1)).toBe(CLOSE);
         expect(r.sends.filter(s => s === OPEN)).toHaveLength(1);
+    });
+
+    test('nothing of the status left to risk fails the run, however little would have done', async () => {
+        serverSum(1000);
+        try {
+            const r = await simulate(shop, {
+                params: { ...NPC, buy: [{ item: 'Pestle and mortar', count: 1, minCount: 0 }] },
+                timeline: carrying.series(30),
+                react: (action, state) => {
+                    const effect = shopReact(
+                        JATIX.map(l => ({ ...l, buyPrice: 40 })),
+                        {},
+                    )(action, state);
+                    const shopConfig = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
+                    return effect && (st => ({ ...effect(st), shop: { ...effect(st).shop, shopConfig } }));
+                },
+            });
+            expect(r.result).toMatchObject({ status: 'failed', code: 'status-at-risk' });
+            expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
+        } finally {
+            resetShopLedger();
+        }
     });
 
     test("a shelf players filled past the shop's own stock ends it the same way", async () => {

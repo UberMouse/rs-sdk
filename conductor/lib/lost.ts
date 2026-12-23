@@ -2,6 +2,13 @@
 // failure of the bot's, however often it happens. Only a long time with every one lost ends the run. The tasks' windows
 // for a walk back to the area (WALK_TO_AREA_SILENT_TICKS) are longer, so the watchdog does not fire first.
 
+/**
+ * Ends the reason of a run that found nothing to work on while other players were about: they had it, and it comes back.
+ * The task cannot know what its failure costs, so it gives up as soon as its caller wants (a Slayer spot is changed for
+ * another). A plan that would end on it tries the phase again for LOST_GIVE_UP_TICKS (lib/plan/rails.ts).
+ */
+export const OTHERS_THERE = '; other players were there';
+
 interface LostContext {
     readonly memory: object;
     state(): { tick: number };

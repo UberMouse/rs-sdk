@@ -1,5 +1,5 @@
 // Fresh Iron Man, part 9: Herblore 99 on the herbs Slayer dropped, then conductor5's body-rc route: law runes, a Body
-// talisman, Plague City for the Ardougne Teleport, then the teleport loop to Runecraft 99 (plans/body-runecraft.ts), whose
+// talisman, then the teleport loop (its Ardougne Teleport is part 4's Plague City) to Runecraft 99 (plans/body-runecraft.ts), whose
 // essence also ends Mining. Runecraft is last because it takes two thirds of the law runes, which the Magic Guild needs the
 // Slayer block to restock.
 import { stealHp } from '@conductor/plans/goutweed-food';
@@ -22,16 +22,12 @@ import {
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
-import { plagueKitHeld } from '@conductor/plans/plague-kit';
-import { begun } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
-import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
 
-const SCROLL = 'A magic scroll';
 // Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
 // estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
 const lawBought = (v: PlanView) =>
@@ -143,35 +139,6 @@ export default defineRoute({
             spells: LEFT,
             until: v => done(v) || owned(v, 'Body talisman') > 0,
             maxTicks: 6_000, // mean 1,160 (3 in 128 a Guard, 27.2 ticks a kill); 3,159 was the longest hunt recorded
-        },
-        {
-            name: 'plague-kit',
-            plan: 'plague-kit',
-            until: v => begun(v, 'elena') || plagueKitHeld(v),
-            maxTicks: 4_000,
-        },
-        {
-            name: 'plague-city',
-            plan: 'plague-city',
-            prep: [
-                {
-                    name: 'to-east-ardougne',
-                    task: travel,
-                    params: { to: { x: 2575, z: 3333, level: 0 }, tolerance: 8 },
-                    until: v => begun(v, 'elena') || v.within({ x: 2575, z: 3333, radius: 100 }),
-                    maxTicks: 2_000,
-                },
-            ],
-            until: v => v.questDone('elena'),
-            maxTicks: 8_000, // measured 2,668 with two reruns
-        },
-        {
-            name: 'read-scroll',
-            spells: LEFT,
-            task: interact,
-            params: { target: 'item', name: `^${SCROLL}$`, option: 'Read' },
-            until: v => v.questDone('elena') && v.inv(SCROLL) === 0,
-            maxTicks: 200, // measured 13
         },
         {
             name: 'body-runecraft-99',

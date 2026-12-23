@@ -1,5 +1,6 @@
 // The two settings of the lite client that change how many ticks the same work takes. The tools start every client with both
-// (tools/lib/client.ts); a run records what it was played with, so that runs of one kind are compared.
+// (tools/lib/client.ts); a run records what it was played with, so that runs of one kind are compared. A third only shortens
+// its logins.
 import type { TickRate } from './tick-rate';
 
 /** What the tools start a lite client with where neither bot.env nor the environment sets it. */
@@ -8,6 +9,8 @@ export const CLIENT_DEFAULTS = {
     LITE_PUBLISH: 'tick-end',
     // Opposite prayer clicks in one packet (server/webclient/src/lite/prayer-pair.ts).
     LITE_PAIR_PRAYERS: '1',
+    // Else each login to a server elsewhere waits up to 5 s, which spreads a fleet's: after a dropped line the bot stands there for it.
+    LITE_LOGIN_JITTER_MS: '0',
 } as const;
 
 type Env = Record<string, string | undefined>;

@@ -32,7 +32,7 @@ import {
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deathsPath, dropDeaths } from '../lib/deaths';
-import { FETCH_TIMEOUT_MS, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
+import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
@@ -67,23 +67,7 @@ const ping = (line: string) => {
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => (stopping = true));
 
-async function status(): Promise<BotStatus | null> {
-    try {
-        const res = await fetch(`${env.webOrigin}/status/${encodeURIComponent(env.username)}`, {
-            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        });
-        if (!res.ok) return null;
-        const s = (await res.json()) as { inGame?: unknown; stateAge?: unknown; controllers?: unknown };
-        if (typeof s.inGame !== 'boolean') return null;
-        return {
-            inGame: s.inGame,
-            stateAge: typeof s.stateAge === 'number' ? s.stateAge : null,
-            controllers: Array.isArray(s.controllers) ? s.controllers.length : 0,
-        };
-    } catch {
-        return null;
-    }
-}
+const status = (): Promise<BotStatus | null> => gatewayStatus(env).catch(() => null);
 
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this

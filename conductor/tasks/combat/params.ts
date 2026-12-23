@@ -95,10 +95,12 @@ export const MAX_RESPAWN_WAIT_TICKS = 600;
 export const DEFAULT_RESPAWN_WAIT_TICKS = 120;
 const ATTACK_FAIL_LIMIT = 6;
 export const ATTACK_RETRY_TICKS = 1;
+/** The same while something the bot may not fight locks it out of combat: a streak of these outlasts a lock that ends. */
+export const LOCKED_RETRY_TICKS = 3;
 /** The attack's own send takes a tick; walkTo's reserveTicks must count it (WALK_RESERVE_TICKS). */
 const SEND_TICKS = 1;
 /** What the fight step does after its walk to an NPC: the attack's send, its wait, then the retry wait on a failure. */
-export const AFTER_WALK_TICKS = SEND_TICKS + ATTACK_WAIT_TICKS + ATTACK_RETRY_TICKS;
+export const AFTER_WALK_TICKS = SEND_TICKS + ATTACK_WAIT_TICKS + LOCKED_RETRY_TICKS;
 /**
  * An NPC further than this is walked to first, to within this: the walkTo op opens the doors and gates
  * on the way, which the client's own pathing for the attack does not.
@@ -159,7 +161,7 @@ export const MAKE_ROOM_FAILS = failStreak({
 export const CAST_FAILS = failStreak({
     name: 'castFails',
     limit: CAST_FAIL_LIMIT,
-    worstTicks: CAST_WAIT_TICKS + 1,
+    worstTicks: CAST_WAIT_TICKS + LOCKED_RETRY_TICKS,
     what: 'casts',
 });
 /** One auto-retaliate click that did not take. */
@@ -604,8 +606,8 @@ export const Params = z
             .default(false)
             .describe(
                 'Fight an NPC that attacks the bot even when it is not the target, from any distance (a ranged one) and within the level limit; while the bot is being hit, before the target. ' +
-                    'Without it the bot keeps attacking its target and the server refuses every attack ("I\'m already under attack!") ' +
-                    'while the stray one hits on, for as long as the stray lives (wild dogs in the Brimhaven Dungeon). The target is ' +
+                    'Without it the stray is fought only once the server has refused an attack for it ("I\'m already under attack!"), ' +
+                    'as it does while the stray one hits on (wild dogs in the Brimhaven Dungeon). The target is ' +
                     'still picked once nothing else attacks; `onlyAttackers` is the other way, never picking a free one.',
             ),
         onFull: z

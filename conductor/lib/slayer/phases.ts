@@ -1,6 +1,7 @@
 // The Slayer plans' phases, in the order a plan tries them (urgent states first). Each is one phase for every task: its params are
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
+import { leastBite, nextBite } from '../food';
 import { bankInView } from '../../actions/bank';
 import type { CastRule } from '../../actions/context';
 import { INVENTORY_SLOTS } from '../util';
@@ -105,6 +106,7 @@ import {
     missedKey,
     ZANARIS_EXIT,
     bankHasFood,
+    packFoods,
     MASTER_BANK,
     MELEE,
 } from './rules';
@@ -188,9 +190,9 @@ function keyPhases(r: SlayerRules): Phase[] {
             },
         ),
         // Velrak hands the key over whatever the pack holds: with no slot free it falls to the ground.
-        phase(items, (v: PlanView) => ({ drop: [{ item: `^${FOOD.findLast(f => v.inv(f) > 0)}$`, count: 1 }] }), {
+        phase(items, (v: PlanView) => ({ drop: [{ item: `^${leastBite(packFoods(v))!.name}$`, count: 1 }] }), {
             name: 'key-room',
-            when: v => r.keyDue(v) && jail(v) > 0 && v.free === 0 && FOOD.some(f => v.inv(f) > 0),
+            when: v => r.keyDue(v) && jail(v) > 0 && v.free === 0 && packFoods(v).length > 0,
             onFail: 'continue',
             maxFails: 3,
         }),
@@ -235,7 +237,6 @@ function keyPhases(r: SlayerRules): Phase[] {
                 // Slayer sets out with a full pack: a fish makes room for the key.
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
-                respawnWaitTicks: 40,
                 spells: r.walkCasts(v),
             }),
             {
@@ -563,12 +564,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             phase(
                 eat,
-                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, tollHp(tolled(v)!, v) / v.hp.max) }),
+                v => ({
+                    food: nextBite(packFoods(v), v.hp.max - v.hp.current)!.name,
+                    to: Math.min(1, tollHp(tolled(v)!, v) / v.hp.max),
+                }),
                 {
                     name: 'eat-up',
                     when: v => {
                         const s = tolled(v);
-                        if (!s?.toll || !r.outside(v) || inCombat(v) || !FOOD.some(f => v.inv(f) > 0)) return false;
+                        if (!s?.toll || !r.outside(v) || inCombat(v) || packFoods(v).length === 0) return false;
                         if (v.hp.current >= tollHp(s, v)) return false;
                         // Across already, it is the way out that needs the HP: not between two fights.
                         const cur = r.spotOf(v);
@@ -800,7 +804,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     area: bankArea(r.masterBankNow(v)),
                     depositAllExcept: KEEP,
                     spells: r.walkCasts(v),
-                    withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
+                    withdraw: [{ item: COINS, count: r.gearCoins(r.missingGear(v)!, v, true) - v.inv(COINS) }],
                 }),
                 {
                     name: 'gear-coins',
@@ -808,7 +812,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     obtains: [COINS],
                     when: v => {
                         const g = r.missingGear(v);
-                        return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearCost(g);
+                        return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearPurse(g, v);
                     },
                     counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
                     onFail: 'retry',
@@ -823,18 +827,18 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     return {
                         npc: spec.master,
                         at: shopAt,
-                        buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: g.cost }],
+                        buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: r.gearLimit(g) }],
                     };
                 },
                 {
                     name: 'gear-buy',
                     when: v => {
                         const g = r.missingGear(v);
-                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearCost(g) && !r.roomDue(v);
+                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearPurse(g, v) && !r.roomDue(v);
                     },
                     obtains: gears.map(g => g.item),
                     // Tried again after a bank visit (`roomDue`); after `BUY_TRIES` a task that can be is rerolled (`acquireFailed`).
-                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
+                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v), r.unsoldKey(v)]),
                     onFail: 'continue',
                     maxFails: GEAR_MAX_FAILS,
                 },
@@ -1160,7 +1164,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             toFalador(v => {
                 const g = r.missingGear(v);
-                return r.assignDue(v) || r.gemDue(v) || (g !== undefined && v.inv(COINS) >= r.gearCost(g));
+                return r.assignDue(v) || r.gemDue(v) || (g !== undefined && v.inv(COINS) >= r.gearPurse(g, v));
             }),
         );
     phases.push(

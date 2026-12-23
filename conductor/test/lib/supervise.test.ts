@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
+import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
@@ -10,6 +10,7 @@ import {
     type BotStatus,
     IDLE_RETRY_MS,
     PUT_OFF_TRIES,
+    UNANSWERED_BACKOFF_MS,
     routeOutput,
     type RunEnd,
     supervise,
@@ -126,6 +127,16 @@ const triesUntil = async (back: number, error: () => Error) => {
 };
 const gaps = (at: number[]) => at.slice(1).map((t, i) => t - at[i]!);
 
+/** A route whose client is not in the game from `from`, for `ms`; a new client ends the trouble. */
+const troubled = (from: number, ms: number) =>
+    run({
+        runs: [
+            { ms: MIN, end: end('complete') },
+            { ms: MIN, end: end('complete') },
+        ],
+        status: (now, w) => ({ ...FINE, inGame: w.clients > 0 || now < from || now >= from + ms }),
+    });
+
 describe('supervise', () => {
     test('a complete route ends it, as does its own --until', async () => {
         expect(await run({ runs: [{ ms: 5000, end: end('complete') }] })).toMatchObject({
@@ -134,7 +145,7 @@ describe('supervise', () => {
         });
         expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
         // for good: not started again
-        for (const kind of ['ironman-lost', 'xp-rate', 'gateway']) {
+        for (const kind of ['ironman-lost', 'ironman-at-risk', 'xp-rate', 'gateway']) {
             const lost = await run({ runs: [{ ms: 5000, end: end(kind) }] });
             expect(lost.how).toBe('for-good');
             expect(lost.starts).toHaveLength(1);
@@ -211,6 +222,18 @@ describe('supervise', () => {
         expect(r.pings[0]).toContain('the client has exited: starting both again');
     });
 
+    test('trouble that is over within END_WAIT_MS leaves the route alone; trouble that stays starts both again', async () => {
+        // at the start of the route, as after a login, and in the middle of it
+        for (const from of [1, 10_000]) {
+            const over = await troubled(from, END_WAIT_MS);
+            expect(over).toMatchObject({ how: 'complete', starts: [0], clients: [], pings: ['route complete'] });
+            const stays = await troubled(from, MIN);
+            expect(stays.starts).toHaveLength(2);
+            expect(stays.clients).toHaveLength(1);
+            expect(stays.pings[0]).toBe('the client is not in the game: starting both again');
+        }
+    });
+
     test('a client with no state for hangMs is replaced; a gateway that does not answer is no reason', async () => {
         const hangs = await run({
             runs: [
@@ -238,10 +261,14 @@ describe('supervise', () => {
         expect(r.pings.filter(p => p.includes('does not start'))).toHaveLength(1);
     });
 
-    test('while the line is down a login is tried at most LINE_DOWN_WAIT_MS apart', async () => {
-        const tries = await triesUntil(2 * MIN, () => new Error('connection refused'));
-        expect(Math.max(...gaps(tries))).toBe(LINE_DOWN_WAIT_MS);
-        expect(tries.at(-1)! - 2 * MIN).toBeLessThanOrEqual(LINE_DOWN_WAIT_MS);
+    test('a dropped line is tried every LINE_DOWN_WAIT_MS; a server that stays down is knocked at less and less', async () => {
+        const tries = await triesUntil(30 * MIN, () => new Error('connection refused'));
+        const longest = (from: number, to: number) =>
+            Math.max(...gaps(tries).filter((_, i) => tries[i]! >= from && tries[i + 1]! <= to));
+        expect(longest(0, MIN)).toBe(LINE_DOWN_WAIT_MS);
+        expect(longest(3 * MIN, 9 * MIN)).toBeCloseTo(30_000);
+        expect(longest(12 * MIN, 30 * MIN)).toBeCloseTo(60_000);
+        expect(tries.filter(t => t < 8 * MIN).length).toBeLessThan(40);
     });
 
     test('a server that refuses the login is backed off from, to the longest wait', async () => {
@@ -411,6 +438,34 @@ describe('supervise', () => {
         // one that did a leg is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);
+    });
+
+    test('a server that only answers from its database: the same growing pause, and it gets quiet', async () => {
+        const notLive = { ms: 10_000, end: end('ironman-not-live') };
+        notLive.end.result!.stop.code = 'ironman-not-live';
+        const r = await run({ runs: Array.from({ length: 400 }, () => notLive), stopAt: 20 * 3_600_000 });
+        expect(gaps(r.starts).slice(0, 3)).toEqual(UNANSWERED_BACKOFF_MS.slice(0, 3).map(ms => ms + 10_000));
+        expect(r.starts.length).toBeLessThan(125);
+        expect(r.pings.length).toBeLessThan(30);
+        const back = await run({ runs: [notLive, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+    });
+
+    test('a server that never says what was saved: a pause of its own that grows, whatever the route did meanwhile', async () => {
+        // each start does a leg and runs for six minutes: neither brings the answer nearer
+        const silent = { ms: 6 * MIN, end: end('put-off', 1) };
+        silent.end.result!.stop.code = STATUS_IN_DOUBT_CODE;
+        const r = await run({ runs: Array.from({ length: 50 }, () => silent), stopAt: 5 * 3_600_000 });
+        expect(r.how).toBe('stopped');
+        const pauses = gaps(r.starts).map(g => g - 6 * MIN);
+        for (const [i, ms] of pauses.entries())
+            expect(ms).toBeGreaterThanOrEqual(UNANSWERED_BACKOFF_MS[Math.min(i, UNANSWERED_BACKOFF_MS.length - 1)]!);
+        expect(r.starts.length).toBeLessThan(25);
+        // once it answers the route goes on; after another end the pauses start again
+        const other = { ms: 1000, end: end('failed', 1) };
+        const back = await run({ runs: [silent, silent, other, silent, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+        expect(gaps(back.starts).at(-1)).toBeLessThan(6 * MIN + UNANSWERED_BACKOFF_MS[1]);
     });
 
     test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {

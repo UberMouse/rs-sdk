@@ -110,6 +110,11 @@ export const reservedFood = (v: PlanView, f: string) => (f === 'Trout' && !v.que
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
 export const bankedFish = (v: PlanView, f: string) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));
+/** The same of all the food an intent means; undefined while the bank has not been seen. */
+export const bankedFood = (v: PlanView, food: Intent) => {
+    const n = v.bank(food);
+    return n && n - Math.min(v.bank('Trout') ?? 0, reservedFood(v, 'Trout'));
+};
 const hp = (kinds: readonly string[], n: (f: string) => number) =>
     kinds.reduce((sum, f) => sum + n(f) * foodHeal(f), 0);
 /** Fish of `kinds` in the pack. */

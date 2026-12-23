@@ -57,6 +57,7 @@ conductor can tell whether a spot is safe for the bot's current combat level.
 - Aberrant specters drain Prayer, Attack, Strength and Defence on every hit (`aberrant_specter.rs2` stat_drain): next to one with protection off, Prayer went 41 -> 2. Wear the Nose peg. [v 2026-12-21 worker local]
 - Taverley Dungeon area `{2904,9802,r17}` for baby blues pulls the Lesser demons and Blue dragons near the gate: ~240 food/h against 35 food/h in the dragon room alone. [v 2026-12-21 worker local]
 - Chaos druids (Edgeville Dungeon) are aggressive casters (attackrange 8) but cost 0 food over 39 min at melee 99. [v 2026-12-21 worker local]
+- A stall owner robbed in the last 1,500 ticks who is talked to or traded with sets every guard within 5 tiles on the thief: Guard, Knight of Ardougne (46), Paladin (62), Hero (69) in the East Ardougne market. One Trade click with the Baker at (2651, 3315) took a bot from 19 to 6 of 32 Hitpoints in 15 ticks, food eaten meanwhile. Never open his shop after a theft (`baker.rs2`, `stealing.rs2`); see [Thieving](thieving.md). [v 2026-12-23 public]
 
 ## A plan that ends mid-fight leaves the bot unguarded
 
