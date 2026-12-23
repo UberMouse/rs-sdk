@@ -209,6 +209,7 @@ export default defineRoute({
             spells: false,
             until: magicSmithingDone,
             deadEnds: ['no-natures'],
+            standIn: 'smithing-furnace',
             maxTicks: 15_000,
         },
         {

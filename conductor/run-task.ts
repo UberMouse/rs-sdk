@@ -87,7 +87,7 @@ import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
-import { restockBook, restocksPath } from './lib/restock';
+import { type RestockBook, restockBook, restocksPath } from './lib/restock';
 import { paceRecordPath, paceStore } from './lib/pace-record';
 import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
 import { GainWatch } from './lib/gain-watch';
@@ -207,6 +207,8 @@ interface RouteRun {
 }
 /** The route, once its file and its legs' plans have loaded. */
 let route: RouteRun | null = null;
+/** What a `--go-on` route keeps for the processes after this one: told of a signal at once, as its RESULT may not come. */
+let routeBook: RestockBook | null = null;
 /** The last leg status written to the route's status file. */
 let lastRouteStatus: RouteStatusUpdate | null = null;
 
@@ -429,6 +431,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
         // A repeated signal, or one after the RESULT line, adds nothing.
         if (resultLine.printed) return;
+        routeBook?.said();
         // The kill path (SIGTERM, SIGHUP) owns the RESULT: a SIGINT during its epilogue prints what it holds, and
         // builds no new killed result.
         if (killSignalled) {
@@ -683,6 +686,7 @@ function handleKillSignals(sdk: BotSDK): void {
                 process.exit(code);
             }
             killSignalled = true;
+            routeBook?.said();
             if (args.route !== undefined) {
                 routeSignal(sdk, signal, () => finish(code));
                 return;
@@ -1169,6 +1173,9 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         lastLegLog = handles.log;
         return found.length > 0 ? { ...result, watchdog: found } : result;
     };
+    const restocks = args.goOn ? restockBook({ path: restocksPath(botName), warn }) : null;
+    routeBook = restocks;
+    if (restocks) sdk.onStateUpdate(s => restocks.seen(s.tick));
     try {
         r.result = await runRoute(r.def, {
             keptCounts: () => new Map(Object.entries(paceKept(sdk).kept().counts ?? {})),
@@ -1226,10 +1233,10 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             xpRate,
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
-            ...(args.goOn && {
+            ...(restocks && {
                 goOn: {
                     ...(deaths && { deaths }),
-                    restocks: restockBook({ path: restocksPath(botName), warn }),
+                    restocks,
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
                     reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),

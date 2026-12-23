@@ -3,7 +3,8 @@
 // supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
 import type { RouteBankOpen } from './route-bank';
 import type { BotWorldState } from '../../sdk/types';
-import { type DeathBook, memoryDeaths, ROUTE_DEATHS } from './deaths';
+import { NO_BANK_REACHED } from './banks';
+import { asAfterDeath, type DeathBook, memoryDeaths, ROUTE_DEATHS } from './deaths';
 import { type Epilogue, needsEpilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
 import { NO_GAIN_CODE } from './gain-watch';
@@ -32,7 +33,7 @@ import { lacksText, refillMs, LEFT_MS, RESTOCK_CODE, RESTOCK_TRIES, type Restock
 import { type Holdings, gains, isQuest, midQuest, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { BASE_TICK_MS, type TickRate, tickRateFields } from './tick-rate';
-import { errMessage, findSkill, skillXpGained } from './util';
+import { chebyshev, errMessage, findSkill, skillXpGained } from './util';
 import { standsInWilderness } from './wilderness';
 
 const ROUTE_NAME = /^[a-z0-9-]+$/;
@@ -128,9 +129,14 @@ export interface Leg extends LegSpec {
     once?: { errand: string; made?: Predicate };
     /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
-     * runs the leg again.
+     * runs the leg again, but for `standIn`.
      */
     deadEnds?: readonly string[];
+    /**
+     * The later leg that does the rest after one of the `deadEnds`: until that one has reached its goal no `--go-on` process
+     * plays this leg again. It waits for this one no longer than a retry of it can still come.
+     */
+    standIn?: string;
     /**
      * How many times a run of the leg that ends `died` is started again by itself (a plan whose death costs little and
      * whose restart is the whole recovery). Default none: a death stops the route.
@@ -905,6 +911,20 @@ export const CLIENT_GONE_CODE = 'client-gone';
 export const STATUS_IN_DOUBT_CODE = 'status-in-doubt';
 /** The stops only the server can end, by an answer it does not give now: a new start is worth little for a while. */
 export const NO_ANSWER_CODES: readonly string[] = [STATUS_IN_DOUBT_CODE, 'ironman-not-live' satisfies RouteStopKind];
+/** What a run says that found no way from where the bot stood: the walk's `no-path` and `no-connector`, and no bank to walk to. */
+const NO_WAY = /\bNo path to \(|\bNo connector from level /;
+/** Of those the one that is the leg's own fault, a wrong target: no path leads to it from anywhere. */
+const BLOCKED = 'destination tile is blocked';
+const noWay = (reason: string) =>
+    (NO_WAY.test(reason) && !reason.includes(BLOCKED)) || reason.includes(NO_BANK_REACHED);
+/** How far a run that found none may have moved the bot: one that got further away than that found a way, and failed on it. */
+const SAME_PLACE = 16;
+/**
+ * How long such a run may have taken, preps apart. Of the recorded ones with no phase done, those that found none at once took 1 to 61
+ * ticks, on Entrana 1 to 5; from 103 on they had walked or waited. A long one that costs no failure is asked again in every
+ * process, and passes for work done in the supervisor's eyes, which then never pauses.
+ */
+const NO_WAY_TICKS = 100;
 const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
 /** The resume of a `--go-on` route with nothing left to play. */
 export const PUT_OFF_RESUME = 'fix the legs named (a changed plan is tried again), then rerun the same command';
@@ -1212,6 +1232,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         ...(deps.goOn?.source && { source: deps.goOn.source }),
     };
     const waits = new Map<string, string | null>();
+    /** The leg that does the rest of `leg` after a dead end (Leg.standIn), where this route has it. */
+    const standInOf = (leg: Leg) => route.legs.find(l => l.name === leg.standIn);
     /** The first leg before `leg` still to be played, and not `besides`, that it may need something of, and what. */
     function waitingFor(leg: Leg, besides?: ReadonlySet<Leg>): { for: string; why: string } | null {
         let now: Holdings | undefined;
@@ -1462,7 +1484,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         lr: LegRun,
         index: number,
     ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null; unjudged: string; restock?: RouteResult }> => {
-        const before = readState().tick;
+        const { tick: before, player: from } = readState();
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
         const name = rowName(lr);
@@ -1522,8 +1544,19 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const { waits: limit, wants } = lr.leg as Leg;
         const forWant =
             (limit !== undefined && !!r.soldOut?.length) || (r.deadEnd !== undefined && wants?.includes(r.deadEnd));
+        const to = v?.state.player;
+        // nothing was done, and the bot stands where it stood: the place is at fault, and the leg may be sound
+        misplaced =
+            r.status !== 'done' &&
+            noWay(r.reason) &&
+            lastEnd - before <= NO_WAY_TICKS &&
+            !r.phases.some(p => p.statuses.done) &&
+            !!from &&
+            !!to &&
+            from.level === to.level &&
+            chebyshev({ x: from.worldX, z: from.worldZ }, { x: to.worldX, z: to.worldZ }) <= SAME_PLACE;
         const faultless =
-            refill || (deps.goOn && forWant) || deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
+            refill || (deps.goOn && (forWant || misplaced || clientGone(r.reason))) || deps.ironman?.unanswered();
         const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r, due === 'used up');
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
@@ -1670,10 +1703,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let unfit = false;
     /** The bot died in the last run, or in its epilogue. */
     let fatal = false;
+    /** The last run found no way from where the bot stands: no fault of its leg's. */
+    let misplaced = false;
     /** The deaths of a `--go-on` route. */
     let book: DeathBook | undefined;
     try {
-        return await legs();
+        const ended = await legs();
+        // a client that went, or an error thrown (below), is a crash in the leg for all the RESULT says
+        if (ended.stop.code !== CLIENT_GONE_CODE) deps.goOn?.restocks?.said();
+        return ended;
     } catch (e) {
         if (!(e instanceof StateReadFailed)) throw e;
         return result('failed', 'failed', current, `state read failed: ${e.message}`);
@@ -1887,8 +1925,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         /** What a leg and its preps run, as one text. */
         const asItIs = (leg: Leg) => [leg, ...(leg.prep ?? [])].map(l => fingerprintOf(l, l.name)).join('|');
         // The process before went past these: until a leg is done they would end where they did, each walk and wait again.
-        const behind = (leg: Leg) =>
-            deps.from === undefined && leg.skip === undefined && !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
+        const behind = (leg: Leg) => {
+            if (deps.from !== undefined || leg.skip !== undefined) return false;
+            const rest = standInOf(leg);
+            if (rest && known(rest.until, readView()) === true) return false;
+            return !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
+        };
         /** The errands made once in this process (Leg.once). */
         const errands = new Set<string>();
         const isMade = (leg: Leg) =>
@@ -1909,7 +1951,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         open.push(...pending.filter(leg => !made.includes(leg) && !left.includes(leg)));
         if (left.length)
             warnings.push(
-                `not played, left behind by an earlier process with no leg done since: ${left.map(l => l.name).join(', ')}`,
+                `not played, left behind by an earlier process, no leg done since or its stand-in still to do: ${left.map(l => l.name).join(', ')}`,
             );
         /** The legs that ran to their end: a put-off one is tried again only when one more has. */
         let done = 0;
@@ -1955,10 +1997,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const v = readView();
             return deathsOf.refuses(leg.name) ?? needsLost(leg, deathsOf.lost, legSources, v);
         };
-        const playable = (leg: Leg) =>
+        const playable = (leg: Leg, besides?: ReadonlySet<Leg>) =>
             leg.skip !== undefined ||
             known(leg.until, readView()) === true ||
-            (barred(leg) === null && waitingFor(leg) === null);
+            (barred(leg) === null && waitingFor(leg, besides) === null);
+        /** The leg took process after process down: tried again when no other can be played, so it holds none up. */
+        const last = (leg: Leg) => deps.from === undefined && !!goOn.restocks?.isLast(leg.name, asItIs(leg));
+        /** Whether the leg can be played but for those it stands in for, which will not come. */
+        const instead = (leg: Leg) =>
+            playable(leg, new Set(open.filter(l => l.standIn === leg.name || l.name === leg.insteadOf)));
         // once: a capped leg costs its whole cap again. A death is no fault of the leg's, so it waits for no other to be
         // done first: `barred` counts those.
         const retryable = (leg: Leg) => {
@@ -1967,15 +2014,24 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return was.at !== done || was.said.code === 'died';
         };
         /** Come back for its shelf: before the legs in front of it, which this route has passed already. */
-        let waited = goOn.restocks?.waiting() ?? null;
-        // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk
+        const resume = [goOn.restocks?.waiting()];
+        // Or cut off in it with the process before: nothing says the legs in front of it can be played from there. After a
+        // death it takes its turn again, behind those that get back what was lost.
+        if (deps.from === undefined && !asAfterDeath(readState())) resume.push(goOn.restocks?.cutOff());
+        // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk. Then only a leg
+        // is left that stands in for one put off, and then one that goes down with its process.
         const next = (): Leg | undefined => {
             if (undo) reopen();
-            const back = waited === null ? undefined : open.find(l => l.name === waited);
-            waited = null;
-            if (back && back.skip === undefined && !known(back.until, readView()) && !barred(back)) return back;
+            const back = resume
+                .splice(0)
+                .map(name => open.find(l => l.name === name))
+                .find(l => l && l.skip === undefined && !last(l) && !known(l.until, readView()) && !barred(l));
             return (
-                open.find(leg => !off.has(leg) && playable(leg)) ?? open.find(leg => retryable(leg) && playable(leg))
+                back ??
+                open.find(leg => !off.has(leg) && playable(leg) && !last(leg)) ??
+                open.find(leg => retryable(leg) && playable(leg)) ??
+                open.find(leg => !off.has(leg) && instead(leg) && !last(leg)) ??
+                open.find(leg => !off.has(leg) && playable(leg))
             );
         };
         const putOff = (leg: Leg, stop: RouteResult['stop'], ran: boolean) => {
@@ -2006,8 +2062,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const ranBefore = legsRun;
             unfit = false;
             fatal = false;
+            misplaced = false;
             relogs = false;
             const playing = leg;
+            if (leg.skip === undefined && known(leg.until, readView()) !== true)
+                goOn.restocks?.playing(leg.name, asItIs(leg), readState().tick);
             deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
             if (stop?.stop.kind !== 'restock' && stop?.stop.kind !== 'killed') goOn.restocks?.played(leg.name);
@@ -2018,6 +2077,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 deathsOf.died(leg.name);
             }
             if (!stop) {
+                goOn.restocks?.ended(leg.name);
                 open.splice(open.indexOf(leg), 1);
                 if (leg.skip === undefined && known(leg.until, readView()) === true) passed.add(leg);
                 off.delete(leg);
@@ -2034,12 +2094,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     if (known(leg.until, v) !== false) goOn.restocks?.reached();
                     // one that has enough brings a supply, which the leg after it may use up
                     else if (leg.onlySaves || !leg.enough || known(leg.enough, v) !== true)
-                        goOn.restocks?.leave(leg.name, asItIs(leg));
+                        goOn.restocks?.leave(leg.name, asItIs(leg), standInOf(leg)?.name);
                 }
                 continue;
             }
             // the same leg is played next, once the shelf is full: no other before it
-            if (stop.stop.kind === 'restock') return stop;
+            if (stop.stop.kind === 'restock') {
+                goOn.restocks?.ended(leg.name);
+                return stop;
+            }
             // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
             if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || deps.killed?.()) return stop;
             const s = readState();
@@ -2050,6 +2113,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
             // under attack: the route ends, and its end looks after the bot
             const gone = clientGone(stop.stop.reason);
+            // it ended by itself; cut off by the line it is gone on with
+            if (!gone || fatal) goOn.restocks?.ended(leg.name);
             if (gone || unfit) {
                 // never `cap`: that says the route reached its own `--until`, and this was one leg's
                 const cap = stop.stop.kind === 'cap';
@@ -2064,9 +2129,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     },
                 };
             }
+            // the bank could not be read from here, so nothing was run
+            misplaced ||= stop.stop.resume === BANK_RESUME && noWay(stop.stop.reason);
             // unmet requires ran nothing, and say nothing of the bot; nor does a server that did not answer
-            if (stop.stop.kind !== 'requires-unmet' && stop.stop.code !== STATUS_IN_DOUBT_CODE) inARow++;
-            putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, true);
+            if (stop.stop.kind !== 'requires-unmet' && stop.stop.code !== STATUS_IN_DOUBT_CODE && !misplaced) inARow++;
+            // not from here: no try of it, and tried again as any once a leg has been done
+            putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, !misplaced);
         }
         const failed = [...off.values()].map(p => p.said);
         const worst = failed[0];

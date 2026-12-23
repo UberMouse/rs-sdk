@@ -259,12 +259,13 @@ export default defineRoute({
             until: prayerDone,
             // other players take the bones: ghast-prayer does the rest
             deadEnds: ['crowded'],
+            standIn: 'ghast-prayer',
             // 17,048 measured from Prayer 89. An account that cannot hunt the ghasts stays with whoever comes: about 62,000 with two
             // others there all along.
             maxTicks: 70_000,
         },
-        // Met, but where other players had the Bone Yard. A restart in the middle of it asks the yard's plan first, which ends at once
-        // while it still holds the yard for crowded (lib/pace.ts CROWD_KEPT_MS), and tries the yard again after. A death costs the pouch,
+        // Met, but where other players had the Bone Yard. A restart in the middle of it goes on
+        // here, and the yard is not asked again until Prayer is done (`standIn`). A death costs the pouch,
         // which nobody gives again; the plan takes one of its charges with it and leaves the rest banked, so it is started again.
         {
             name: 'ghast-prayer',

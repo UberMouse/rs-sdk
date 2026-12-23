@@ -2,6 +2,7 @@
 // its supervisor sits the refill out with the bot logged out, where no playtime runs, then starts the route again at the
 // same leg. The count and the leg are kept in conductor/runs/<bot>/restocks.json, for the processes that follow; once they
 // are used up the leg ends as it would without (its dead end, put off, another shop).
+// The same file holds what else of a route outlives its process: the leg it was playing, the legs it left behind, the errands made.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { REPO_ROOT } from './env';
@@ -69,14 +70,29 @@ export interface RestockBook {
     waiting(): string | null;
     /** It was played, and ended otherwise. */
     played(leg: string): void;
-    /** It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran. */
-    leave(leg: string, as: string): void;
-    /** Whether `leg` was left behind as it is now, and no leg has been done since. */
+    /** `leg`, `as` its fingerprint, is being played from now on, the game at `tick`. */
+    playing(leg: string, as: string, tick: number): void;
+    /** `leg` has ended by itself, however; nothing to a leg passed without being played. */
+    ended(leg: string): void;
+    /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS). */
+    seen(tick: number): void;
+    /** The process ends for a reason of its own (a kill, a new login, the route's end): not one that took it or its client away. */
+    said(): void;
+    /** Whether `leg`, as it is now, took CRASHES processes or more in a row down: it is played after all the others. */
+    isLast(leg: string, as: string): boolean;
+    /** The leg the process before was cut off in (a lost line, a kill, a crash): a new one goes on with it. */
+    cutOff(): string | null;
+    /**
+     * It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran, `standIn` the
+     * leg that does the rest of it (Leg.standIn).
+     */
+    leave(leg: string, as: string, standIn?: string): void;
+    /** Whether `leg` was left behind as it is now, and stays so: with a stand-in whatever is done since, else till a leg is. */
     isLeft(leg: string, as: string): boolean;
     /** An errand of the kind made once (Leg.once) was made: for good. */
     made(errand: string): void;
     isMade(errand: string): boolean;
-    /** A leg reached its goal: what the others lacked may be there now. */
+    /** A leg reached its goal: what the others lacked may be there now, but for those another leg stands in for. */
     reached(): void;
     /** A whole process did nothing: what was left behind over LEFT_MS ago may be what is missing. */
     idle(): void;
@@ -92,14 +108,37 @@ interface Row {
     /** The lines the last one was for. */
     items: string[];
 }
+interface Behind {
+    as: string;
+    at: number;
+    standIn?: string;
+}
+interface Playing {
+    leg: string;
+    as: string;
+    /** Its process has not said how it ended, nor has the leg got well under way: gone now, it went down in the leg. */
+    silent: boolean;
+}
 interface Kept {
     waiting: string | null;
+    playing: Playing | null;
+    /** The processes in a row that went down soon after they began a leg, by leg. */
+    crashes: Record<string, { as: string; count: number }>;
     rows: Record<string, Row>;
     /** The legs left behind, each with its fingerprint and when. */
-    behind: Record<string, { as: string; at: number }>;
+    behind: Record<string, Behind>;
     /** The errands made once. */
     made: string[];
 }
+
+/** So many processes in a row down in one leg, themselves or their client, and it goes last. */
+export const CRASHES = 3;
+/**
+ * A leg played for this long is well under way: a crash after it is not one of those that keep the route on one spot. The way to
+ * the bank and to the work takes up to some 660 ticks (lib/bank-record.ts), so a leg that got this far has mostly gained something,
+ * which the next process goes on from; and the three crashes cost under 3,000 ticks, not 1% of a run.
+ */
+export const UNDER_WAY_TICKS = 1_000;
 
 const NO_WAITS: Row = { tries: 0, bare: 0, all: 0, items: [] };
 const mayWait = (r: Row, limit?: number) =>
@@ -124,12 +163,14 @@ export const dropRestocks = (path: string): void => rmSync(path, { force: true }
 
 export function restockBook(o: { path: string; warn(msg: string): void; now?(): number }): RestockBook {
     const now = o.now ?? Date.now;
-    let kept: Kept = { waiting: null, rows: {}, behind: {}, made: [] };
+    let kept: Kept = { waiting: null, playing: null, crashes: {}, rows: {}, behind: {}, made: [] };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
         if (file?.rows) {
             kept = {
                 waiting: file.waiting ?? null,
+                playing: file.playing ?? null,
+                crashes: file.crashes ?? {},
                 rows: file.rows,
                 behind: file.behind ?? {},
                 made: file.made ?? [],
@@ -150,10 +191,20 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             return false;
         }
     };
-    /** Drops the legs left behind at a time `which` holds for. */
-    const forget = (which: (at: number) => boolean) => {
+    /** The tick the leg being played was begun at. */
+    let begun = 0;
+    if (kept.playing?.silent) {
+        const { leg, as } = kept.playing;
+        const was = kept.crashes[leg];
+        kept.crashes[leg] = { as, count: was?.as === as ? was.count + 1 : 1 };
+        // counted once, however many processes end before they play a leg
+        kept.playing.silent = false;
+        keep();
+    }
+    /** Drops the legs left behind that `which` holds for. */
+    const forget = (which: (left: Behind) => boolean) => {
         const legs = Object.entries(kept.behind);
-        const still = legs.filter(([, l]) => !which(l.at));
+        const still = legs.filter(([, l]) => !which(l));
         if (still.length === legs.length) return;
         kept.behind = Object.fromEntries(still);
         keep();
@@ -185,8 +236,32 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             kept.waiting = null;
             keep();
         },
-        leave(leg, as) {
-            kept.behind[leg] = { as, at: now() };
+        playing(leg, as, tick) {
+            kept.playing = { leg, as, silent: true };
+            begun = tick;
+            keep();
+        },
+        ended(leg) {
+            if (kept.playing?.leg !== leg) return;
+            delete kept.crashes[leg];
+            kept.playing = null;
+            keep();
+        },
+        seen(tick) {
+            if (!kept.playing?.silent || tick - begun < UNDER_WAY_TICKS) return;
+            delete kept.crashes[kept.playing.leg];
+            kept.playing.silent = false;
+            keep();
+        },
+        said() {
+            if (!kept.playing?.silent) return;
+            kept.playing.silent = false;
+            keep();
+        },
+        isLast: (leg, as) => kept.crashes[leg]?.as === as && kept.crashes[leg].count >= CRASHES,
+        cutOff: () => kept.playing?.leg ?? null,
+        leave(leg, as, standIn) {
+            kept.behind[leg] = { as, at: now(), ...(standIn !== undefined && { standIn }) };
             keep();
         },
         isLeft: (leg, as) => kept.behind[leg]?.as === as,
@@ -196,7 +271,7 @@ export function restockBook(o: { path: string; warn(msg: string): void; now?(): 
             keep();
         },
         isMade: errand => kept.made.includes(errand),
-        reached: () => forget(() => true),
-        idle: () => forget(at => now() - at >= LEFT_MS),
+        reached: () => forget(l => l.standIn === undefined),
+        idle: () => forget(l => now() - l.at >= LEFT_MS),
     };
 }

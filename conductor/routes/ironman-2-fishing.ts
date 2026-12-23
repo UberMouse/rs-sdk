@@ -58,6 +58,7 @@ export default defineRoute({
             coins: v => (v.level('Magic') >= 66 ? 0 : runesCostEmpty(v, TELEPORT_VISIT)),
             // No staff and too few Air runes: put off to `magic-to-66` in part 4, before the yews need Magic 66.
             deadEnds: ['no-cast'],
+            standIn: 'magic-to-66',
             // The staffs are the dearest things held: a death loses runes and fish, and the plan starts again from the bank.
             restartsOnDeath: 1,
             // Not from among the Paladins, whose fight the plan leaves for the bank first.
