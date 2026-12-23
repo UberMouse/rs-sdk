@@ -68,6 +68,7 @@ an assumption.
 For a build, complete required pre-commit checks, including task review for
 task code. Commit each topic on your own branch before independent review.
 Name the same paths in `git add -- <paths>` and `git commit -- <paths>`.
+Write the subject the way the log does, for example `fix(plan-view): …`.
 After a blank line, add `Co-Authored-By: Codex <noreply@openai.com>`.
 
 Send the hashes, paths, checks and remaining gaps. Never push or merge.
@@ -88,7 +89,8 @@ plannotator inbox coordinator close "$thread"
 
 Memory is shared. Within the brief, run one or two small test files at a time
 on your own. Put larger checks through the shared queue named in the brief.
-Follow the [build-slot rules](../AGENTS.md) for heavy commands. If the brief
+Follow the [build-slot rules](../AGENTS.md) for heavy commands. `kx-build-slot`
+and `git commit` write outside the sandbox and need escalation. If the brief
 forbids a check, report the gap.
 
 With `approvals_reviewer = "auto_review"` and escalation allowed, submit the
