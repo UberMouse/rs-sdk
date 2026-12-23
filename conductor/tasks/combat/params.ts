@@ -1,5 +1,6 @@
 // The combat task's params schema, memory types and constants (limits, waits, fail streaks, finishers, bones).
 import type { Refusals } from './refusals';
+import type { Outside } from './outside';
 import { z } from 'zod/v4';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { CAST_WAIT_TICKS } from '../../actions/cast';
@@ -739,6 +740,8 @@ export interface CombatMemory {
     fought: boolean;
     /** The tick a busy `lone` target was last attacked. */
     loneTriedAt: number | null;
+    /** The attacker outside the area the bot goes for (./outside.ts), or the last one. */
+    outside: Outside | null;
     /** NPCs whose attacks were refused (./refusals.ts): passed over for another while there is one. */
     refusals: Refusals;
     /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */

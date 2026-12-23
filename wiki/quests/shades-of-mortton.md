@@ -49,6 +49,12 @@ unless a line carries a run tag.
 - The Smashed table gives its herbs once per account. One Tarromin and one Ashes make 3 doses; the quest takes two
   serums, so 2 Ashes. With none, two own fires in town give them in about 160 ticks (Ashes lie 100-200 ticks after the
   light, for 100 ticks). [v 2026-12-23 mortton5 local]
+- No shop sells Tarromin, Razmire's neither. The ghasts of Mort Myre drop a grimy one in 1 of 28 kills and the Afflicted in
+  1 of 40 (`ghast.rs2`, `quest_mortton.rs2`, `shared_droptables.rs2`) [server data 2026-12-24]. Each trip to a sick Razmire
+  takes a dose, so before the altar shows it is the sets a trip that decide whether the serum lasts, and a full pack makes
+  them few: a public run bought 2 a trip with 7 Swordfish held and ended with one holy dose for two men. It is Razmire's:
+  without him there is no shop. [v 2026-12-23 mPfVqXgFu public]
+- After the quest a plain serum can still be made holy, with the altar lit by oneself. [v 2026-12-24 ebowa local]
 - A trade with a Razmire who looks cured can fail to open, three tries in a row [v 2026-12-23 mortton5 local]. By
   `razmire_keelgan.rs2` he turns back when the player's own dose has worn off; not confirmed as the cause of that run.
 - Paste is 31 coins and rises about 1.2 a unit bought; one comes back in 10 ticks. Planks 1, bricks 21.
