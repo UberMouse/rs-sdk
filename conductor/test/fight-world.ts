@@ -15,7 +15,7 @@ export interface Foe extends Tile {
     hp: number;
     /** What it leaves on its tile. */
     drop?: string[];
-    /** Only its item kills it: at 0 HP it heals 1 (rockslug.rs2). */
+    /** Only its item kills it: at 0 HP it heals 1 (rockslug.rs2), and the client goes on showing 0 (conductor4, 2026-12-21). */
     finisher?: string;
     /** Turns on the bot once no other monster it fought is alive, and stays on it. */
     aggressive?: boolean;
@@ -264,7 +264,7 @@ export class FightDriver extends TimelineDriver {
             w = w.npc(this.fight.name ?? 'Chicken', f.x, f.z, {
                 index: f.index,
                 options: ['Attack'],
-                hp: f.hp,
+                hp: f.finisher && f.hp === 1 ? 0 : f.hp,
                 maxHp: 10,
                 inCombat,
                 attacking,

@@ -187,14 +187,17 @@ export function pickTarget(state: BotWorldState, p: CombatParams) {
     return { target, tooStrong: candidates.find(n => n.combatLevel > limit), limit };
 }
 
-/** The NPC the bot is fighting if it is a `finisher` target at or under its finishing HP, with its finisher. */
+/**
+ * The NPC the bot is fighting if it is a `finisher` target at or under its finishing HP, with its finisher. At 0 too: the server heals
+ * it to 1, which the client does not show until the next hit.
+ */
 export function finishDue(ctx: Ctx, state: BotWorldState) {
     const { params: p, memory: m } = ctx;
     const fin = p.finisher ? finisherFor(p.target) : undefined;
     const me = state.player;
     if (!fin || !me || me.combat.targetType !== 'npc' || me.combat.targetIndex < 0) return undefined;
     const npc = state.nearbyNpcs.find(n => n.index === me.combat.targetIndex);
-    if (!npc || !matches(npc, p) || npc.hp === null || npc.hp <= 0 || npc.hp > fin.hp) return undefined;
+    if (!npc || !matches(npc, p) || npc.hp === null || npc.hp > fin.hp) return undefined;
     if (m.finishedUse?.index === npc.index && state.tick - m.finishedUse.tick < FINISH_COOLDOWN_TICKS) return undefined;
     return { npc, ...fin };
 }
