@@ -7,6 +7,7 @@ import { NO_BANK_REACHED } from './banks';
 import { asAfterDeath, type DeathBook, memoryDeaths, ROUTE_DEATHS } from './deaths';
 import { type Epilogue, needsEpilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
+import { NO_GAIN_CODE } from './gain-watch';
 import {
     definePlan,
     invalidParams,
@@ -495,6 +496,8 @@ export type RouteStopKind =
     | 'reload'
     // `--go-on` only: the leg wants what a shelf has run out of, to be waited for logged out (lib/restock.ts)
     | 'restock'
+    // `--go-on` only: the leg gained nothing for too long (lib/gain-watch.ts) and is to be tried once more after a new login
+    | 'relog'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
     // it still has it, but what it has to buy next could cost it (RouteDeps.ironman): for a person to look at
@@ -656,11 +659,16 @@ export interface LegFailure {
      * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
      */
     unmet?: { state: string; detail: string };
+    /**
+     * The leg or a prep of it has ended for want of a gain and had its new login for it: the next such end puts it off. Till the
+     * leg is done or its plan changed. On the leg's own row, whatever ended.
+     */
+    relogged?: true;
     /** It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it. */
     waitsUsed?: true;
     /**
-     * Of a `--go-on` route's run that ended for want of what a shelf was out of in it: it is refused till this time (wall clock,
-     * ms), LEFT_MS after it. The shelf may be full by then, and nobody be there to change the plan. Longer than the pauses
+     * Of a `--go-on` route's run that ended for want of what a shelf was out of in it, or of any gain (NO_GAIN_CODE): it is
+     * refused till this time (wall clock, ms), LEFT_MS after it. The shelf may be full or the crowd gone by then, and nobody be there to change the plan. Longer than the pauses
      * between a supervisor's starts, or every other start would walk to the empty shelf again.
      */
     refusedTill?: number;
@@ -1282,6 +1290,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return '';
         }
     };
+    /** The leg just played ended for want of a gain and has had no new login for it (LegFailure.relogged). */
+    let relogs = false;
     /** Whether a ledger write has failed: the first failure is warned, the rest would only repeat it. */
     let ledgerFailed = false;
     const setRecord = async (row: string, rec: LegFailure | null) => {
@@ -1298,10 +1308,24 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /** LegFailure.refusedTill of a failure of `r`. */
     const lapseOf = (r: PlanResult): number | undefined =>
         deps.goOn && r.soldOut?.length ? wallNow() + LEFT_MS : undefined;
+    const legNamed = (name: string) => route.legs.find(l => l.name === name)!;
+    /** Whether the leg `lr` is or prepares has had its one new login (LegFailure.relogged), with its plan as it is now. */
+    const loginSpent = (lr: LegRun): boolean => {
+        const leg = lr.prepFor === undefined ? lr.leg : legNamed(lr.prepFor);
+        const rec = records.get(leg.name);
+        return rec?.relogged === true && rec.planFingerprint === fingerprintOf(leg, leg.name);
+    };
+    /** Notes on the leg's own row the login that its prep asked for: the prep's row goes when it is done. */
+    const spendLogin = async (leg: string, lastRunId: string) => {
+        const none = { leg, phase: 'plan', reason: 'none yet', count: 0, lastRunId };
+        const planFingerprint = fingerprintOf(legNamed(leg), leg);
+        await setRecord(leg, { ...none, ...records.get(leg), planFingerprint, relogged: true });
+    };
     /**
      * Records a run's end in the ledger and returns the failure record it leaves (null for none). A `done` run clears
      * its row. A failed, stuck or error run of the same signature and plan as the record adds 1 to `count`, or when it
-     * gained XP sets `count` to 1 and adds 1 to `progressedRuns`; any other failure starts a record. A kill, or a cap
+     * gained XP sets `count` to 1 and adds 1 to `progressedRuns`; any other failure starts a record. One without a gain for
+     * too long, after its new login, has repeated out at once. A kill, or a cap
      * the plan did not end `done`, is no failure: the record stays as it was. `waitsUsed`: LegFailure's.
      */
     const noteEnd = async (lr: LegRun, r: PlanResult, waitsUsed: boolean): Promise<LegFailure | null> => {
@@ -1314,8 +1338,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const phase = failedPhase(r);
         const reason = failureReason(r.reason);
         const planFingerprint = fingerprintOf(lr.leg, row);
-        const refusedTill = lapseOf(r);
         const prev = records.get(row);
+        const spent = loginSpent(lr);
+        // what held it up (a crowd, a trap) may be gone by then, and nobody be there to look
+        const refusedTill = lapseOf(r) ?? (deps.goOn && r.code === NO_GAIN_CODE ? wallNow() + LEFT_MS : undefined);
         const same =
             prev !== undefined &&
             prev.phase === phase &&
@@ -1325,7 +1351,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             prev.planFingerprint === planFingerprint;
         // a run that gained XP made progress: not the unproductive loop the cap is for
         const progressed = Object.values(r.xpGained).some(xp => xp > 0);
-        const count = same && !progressed ? prev.count + 1 : 1;
+        // after its new login it is put off, whatever it gained: here, as a run that logged the bot out never reaches putOff
+        const again = same && !progressed ? prev.count + 1 : 1;
+        const count = r.code !== NO_GAIN_CODE ? again : spent ? REPEAT_FAILURES : 1;
+        relogs = r.code === NO_GAIN_CODE && !spent;
         const progressedRuns = (same ? (prev.progressedRuns ?? 0) : 0) + (progressed ? 1 : 0);
         const rec: LegFailure = {
             leg: row,
@@ -1334,11 +1363,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             count,
             progressedRuns,
             ...(waitsUsed && { waitsUsed }),
+            ...((relogs || spent) && !lr.prepFor && { relogged: true as const }),
             ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
         };
         await setRecord(row, rec);
+        if (relogs && lr.prepFor) await spendLogin(lr.prepFor, r.runId);
         return rec;
     };
     /**
@@ -1924,8 +1955,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 fingerprintOf,
                 now: wallNow(),
             });
+        /** Its rows let it have no retry: the ceiling is reached, or the time they refuse it for is not over. */
         const spent = (leg: Leg) =>
-            blockOn(leg)?.rows.some(({ rec }) => rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING) ?? false;
+            blockOn(leg)?.rows.some(
+                ({ rec }) => rec.refusedTill !== undefined || rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING,
+            ) ?? false;
         /** Why deaths keep a leg from being played, or null. */
         const barred = (leg: Leg): string | null => {
             const v = readView();
@@ -1992,6 +2026,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             unfit = false;
             fatal = false;
             misplaced = false;
+            relogs = false;
             const playing = leg;
             if (leg.skip === undefined && known(leg.until, readView()) !== true) goOn.restocks?.playing(leg.name);
             deathsOf.playing(leg.name, () => gains(playing, readView()));
@@ -2034,6 +2069,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
+            // the supervisor logs the bot in anew and the same leg is played again; not where that cannot be written down
+            if (relogs && !fatal && ledger && !ledgerFailed)
+                return { ...stop, stop: { ...stop.stop, kind: 'relog', code: NO_GAIN_CODE, resume: RESUME } };
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
             // under attack: the route ends, and its end looks after the bot
             const gone = clientGone(stop.stop.reason);

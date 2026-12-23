@@ -112,7 +112,7 @@ export type Rec =
      * around it line up as in a recording without it. `n`/`w` are `never` rather than left out, so
      * code reading them off any record still type-checks.
      */
-    | { k: 'stop'; tick: number; check: number; reason: string; n?: never; w?: never };
+    | { k: 'stop'; tick: number; check: number; reason: string; code?: string; n?: never; w?: never };
 
 /** Encodes each state as the top-level keys that differ from the previous one. */
 class StateEncoder {
@@ -290,6 +290,7 @@ export class Recorder {
                             tick: Number(e.tick),
                             check: Number(e.check),
                             reason: String(e.reason),
+                            ...(e.code !== undefined && { code: String(e.code) }),
                         }),
                     );
                 if (e.type === 'result') {

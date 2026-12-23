@@ -18,6 +18,7 @@ import { PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, ticks, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
+import { NO_GAIN_CODE } from './gain-watch';
 import {
     deathGuard,
     findFood,
@@ -211,9 +212,10 @@ export interface ExecuteOptions {
     progressEveryMs?: number;
     /**
      * A stop from outside the task (a plan's `until` and its own stops), checked after `stops` at the
-     * same points. A non-null return ends the run `done` with it as the reason.
+     * same points. A non-null return ends the run: a string `done` with it as the reason, an ExternalEnd
+     * `stuck` with its code.
      */
-    externalStop?: (s: BotWorldState) => string | null;
+    externalStop?: (s: BotWorldState) => string | ExternalEnd | null;
     /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
     handsOver?: (end: EndedRun) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
@@ -252,6 +254,12 @@ export type EngineCode =
     | 'command-cap'
     | 'refused'
     | 'unexpected';
+
+/** An external stop for a run that got nowhere: it ends `stuck`, so no fight is waited out. */
+export interface ExternalEnd {
+    reason: string;
+    code: string;
+}
 
 /** An End the engine makes itself. */
 const engineEnd = (status: TaskStatus, code: EngineCode, reason: string): End => ({ status, reason, code });
@@ -665,19 +673,21 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
-        const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
+        const done = endStatus === 'done';
+        const fightOn = (done || endCode === NO_GAIN_CODE) && !!atStop && inFight(atStop) && !keepsDialog;
         const ownHandOver = fightOn && !!def.handsOver?.(ctx);
         const fightTaken =
             fightOn &&
             !ownHandOver &&
             !!opts.handsOver?.({
-                status: 'done',
+                status: endStatus,
                 reason: endReason,
                 ...(endCode !== undefined && { code: endCode }),
                 ...(endBy !== undefined && { endedBy: endBy }),
                 ...gainsSince(ledger, atStop),
             });
-        const settles = fightOn && !ownHandOver && !fightTaken;
+        // one that gained nothing waits for no fight: the plan chooses again or gets the bot away
+        const settles = done && fightOn && !ownHandOver && !fightTaken;
         if (settles) await runCleanup('beforeSettle');
         const { status, reason, by, code } = settles ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
@@ -911,9 +921,14 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             const check = ++externalChecks;
             const external = opts.externalStop(s);
             if (external !== null) {
+                const end: End =
+                    typeof external === 'string'
+                        ? { status: 'done', reason: external }
+                        : { status: 'stuck', ...external };
+                const { reason, code } = end;
                 // The recorder writes this as the record a replay stops at (core/drivers/recording.ts).
-                emit({ type: 'external-stop', reason: external, tick: s.tick, check });
-                return { status: 'done', reason: external };
+                emit({ type: 'external-stop', reason, ...(code !== undefined && { code }), tick: s.tick, check });
+                return end;
             }
         }
         if (t - lastReportAt >= progressEveryMs) {

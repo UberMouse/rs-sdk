@@ -133,6 +133,16 @@ describe('replay of a recorded run', () => {
         expect(ran.divergence?.expected).toBe('no command; the run ended (done: until: 2 logs)');
     });
 
+    test('a run ended for want of a gain replays to the same end, its code included', async () => {
+        const { result, recording } = await recordRun(chopper(), new FakeGame(), {
+            externalStop: s => (untilTwoLogs(s) ? { reason: 'no gain', code: 'no-gain' } : null),
+        });
+        expect(result).toMatchObject({ status: 'stuck', reason: 'no gain', code: 'no-gain' });
+        const report = await replayRun(recording!, chopper());
+        expect(report.divergence).toBeNull();
+        expect(report.replayed).toEqual(result);
+    });
+
     test('the item actions a run carried are given to its replay', async () => {
         const { recording } = await recorded();
         const carry = [{ label: 'mix', use: 249, on: 227, skill: 'Herblore', level: 3 }];

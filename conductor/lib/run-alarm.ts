@@ -33,6 +33,10 @@ export interface AlarmState {
     /** The XP and the legs at the last gain of either, and how long ago that is. */
     gain: { xp: number; legs: number };
     noGainMs: number;
+    /** The game ticks without a gain as the run itself last said them (lib/gain-watch.ts): from 1,000 on, else 0. */
+    noGainTicks?: number;
+    /** What the run last said of a leg that gains next to nothing beside its own pace before; absent when it does not. */
+    slow?: string;
     /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
     shared: { told: number; names: string[]; owed: Record<string, string> };
     /** The other conditions that were said: when each was last true, and last said. */
@@ -85,6 +89,11 @@ const WAITS_FOR_EVER = /^waiting for changed code or a route-reload: /;
 const NOTHING_LEFT = /^nothing left to play until this is fixed: /;
 /** A wait it goes on from by itself, for so many minutes. */
 const WAITS_A_WHILE = /^waiting (\d+) minutes for /;
+/** What the supervisor passes on of lib/gain-watch.ts, and what ends it. */
+const NO_GAIN = /^no gain for (\d+) ticks at /;
+const GAIN_SAID = /^(no gain for \d+ ticks at |gaining again at |route started$)/;
+const SLOW = /^hardly any gain for /;
+const PACE_SAID = /^(hardly any gain for |back at its pace at |route started$)/;
 /** The first word of a try at going on. */
 const GOES_ON = /^(route started$|starting a client: )/;
 
@@ -200,6 +209,10 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     // out of the game too, and in the waits for a shelf: one after another, or thrown out again and again, it gets nowhere either
     else if (p !== undefined && !waitsForSomebody) s.noGainMs += step;
     s.gain = gain;
+    // a new route counts from 0
+    s.noGainTicks = Number(NO_GAIN.exec(lines[lastOf(GAIN_SAID)]?.text ?? '')?.[1] ?? 0);
+    const pace = lines[lastOf(PACE_SAID)]?.text;
+    s.slow = pace && SLOW.test(pace) ? pace : undefined;
     trouble(
         'blind',
         !over && s.blindMs >= BLIND_MS,

@@ -293,6 +293,11 @@ export class Rails {
         return this.skip !== null && this.skip === this.loneSkip;
     }
 
+    /** Leaves `name` out of the next selection, unless no other phase applies. */
+    skipIfOther(name: string): void {
+        this.skip = this.loneSkip = name;
+    }
+
     /** Adds a run to `loneTotal`, afresh when the plan has got on since the last. A long time at other phases counts little. */
     private addLone({ before, now, progress }: LoneRun): number {
         if (this.loneTotal?.progress !== progress.before)

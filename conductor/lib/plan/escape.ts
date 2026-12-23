@@ -83,7 +83,12 @@ export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedR
 export async function escapeAfterFailure(run: PlanRun, name: string, result: TaskResult): Promise<PlanEnd | null> {
     const s = stateOrNull(run);
     if (result.status === 'done' || !s || !isAttacked(s) || !lowForAttackers(s)) return null;
-    run.say(`phase ${name} left the bot under attack at hp ${s.player?.hp}/${s.player?.maxHp}: disengaging`);
+    return leaveFight(run, name, `left the bot under attack at hp ${s.player?.hp}/${s.player?.maxHp}`);
+}
+
+/** Disengages after a run of `name` that `why`: the plan's end when that died or broke, else null. */
+export async function leaveFight(run: PlanRun, name: string, why: string): Promise<PlanEnd | null> {
+    run.say(`phase ${name} ${why}: disengaging`);
     run.emit({ type: 'under-attack', phase: name, attempt: 0 });
     return escapeEnd(name, await disengage(run));
 }
