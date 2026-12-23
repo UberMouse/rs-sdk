@@ -11,6 +11,7 @@ import { FLICK_PRAYERS, prayerFlickGuard } from '../lib/prayer-flick';
 import { FINAL_WALK_FAILURES } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
+import { CastRuleSchema } from '../lib/cast-rule';
 import { isInWilderness, squareReachesWilderness, WILDERNESS_MIN_FOOD, wildernessFoodRefusal } from '../lib/wilderness';
 
 /** A far trip is many walks of WALK_MAX_TICKS; one step is one walk, so the step budget covers a walk and a gate. */
@@ -87,12 +88,9 @@ const Params = z.object({
         .describe(
             'Opt in to the Wilderness: `to` and the waypoints may lie in it, and the Wilderness guard stands down (death still ends the run).',
         ),
-    spells: z
-        .boolean()
-        .default(false)
-        .describe(
-            'Let the walk cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. It spends law and other runes a plan may need later, so set it only when none are carried for another purpose.',
-        ),
+    spells: CastRuleSchema.default(false).describe(
+        'Let the walk cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. It spends law and other runes a plan may need later, so set it only when none are carried for another purpose.',
+    ),
     minFood: z
         .number()
         .int()

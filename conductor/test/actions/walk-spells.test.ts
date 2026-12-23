@@ -72,6 +72,10 @@ async function leaveCasts(
     return driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickComponent').length;
 }
 
+/** A pack that casts Lumbridge, with Water runes besides. */
+const runePack = (law: number, air: number, water: number) =>
+    base.inv('Earth rune', 1).inv('Law rune', law).inv('Air rune', air).inv('Water rune', water);
+
 describe('walkTo by spell teleport', () => {
     test('with the runes and the level it casts, then walks on from the landing', async () => {
         const w = await walk(equipped.build(), game());
@@ -179,6 +183,28 @@ describe('walkTo by spell teleport', () => {
     test('in the Wilderness above level 20 it is not planned', async () => {
         const w = await walk(equipped.player({ at: { x: 3200, z: 3700 } }).build(), game());
         expect(w.casts).toEqual([]);
+    });
+
+    describe('a cast that must leave runes in the pack', () => {
+        // Lumbridge takes an Earth, 3 Air and a Law
+        const leaves = { 'Water rune': 1, 'Air rune': 3, 'Law rune': 1 };
+        const castsOf = async (law: number, air: number, water: number) =>
+            (await walk(runePack(law, air, water).build(), game(), { spells: { leaves } })).casts;
+
+        test('is judged by the runes it takes: one Water rune stays, as the cast takes none', async () => {
+            expect(await castsOf(2, 6, 1)).toEqual(['cast Lumbridge Teleport']);
+        });
+
+        test('is not made when it would leave too few', async () => {
+            expect(await castsOf(1, 6, 1)).toEqual([]);
+            expect(await castsOf(2, 5, 1)).toEqual([]);
+        });
+
+        test("is made out of a fight too: the word is the plan's own", async () => {
+            const first = runePack(2, 6, 1);
+            const fighting = first.player({ inCombat: true, lastDamageTick: first.build().tick }).build();
+            expect((await walk(fighting, game(), { spells: { leaves } })).casts).toHaveLength(1);
+        });
     });
 
     describe("on the route's leave (ctx.walkSpells)", () => {

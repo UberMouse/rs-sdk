@@ -10,7 +10,10 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
-import { buyRefusal } from '../../lib/shop-stock';
+import { noteBuy } from '../../lib/shop-audit';
+import { countSaved, dearMayGo, leftInLife } from '../../lib/shop-ledger';
+import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
+import { errMessage } from '../../lib/util';
 import { poisonPin } from '../../lib/poison';
 import { settleCombatFlags } from '../../lib/combat-flag';
 
@@ -23,14 +26,6 @@ function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): A
     const s = sdk.getState();
     const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
     return why ? { success: false, message: why } : null;
-}
-
-/** The same for a purchase: one that would count against an Iron Man, or in a shop whose own stock is not known. */
-function ironmanBuyRefusal(sdk: BotSDK, a: { slot: number; amount: number }): ActionResult | null {
-    const shop = sdk.getState()?.shop;
-    const line = shop?.isOpen ? shop.shopItems.find(i => i.slot === a.slot) : undefined;
-    const why = shop && line && buyRefusal(shop, line, a.amount, true);
-    return why ? { success: false, message: why.message } : null;
 }
 
 /**
@@ -64,6 +59,8 @@ export class LiveDriver implements Driver {
     private pending: Pending | null = null;
     private closed: Error | null = null;
     private readonly pin: (s: BotWorldState) => BotWorldState;
+    /** The units asked for on one state, by shop slot: its shelf does not show them gone yet. */
+    private asked: { on: BotWorldState | null; units: Map<number, number> } = { on: null, units: new Map() };
     private readonly unsubscribe: (() => void)[];
 
     /**
@@ -183,6 +180,39 @@ export class LiveDriver implements Driver {
         }
     }
 
+    /**
+     * The same as `othersItem` for a purchase: one that would count too much against an Iron Man, or in a shop whose own
+     * stock is not known. What one that goes out saves is counted first (lib/shop-ledger.ts).
+     */
+    private refusedBuy(a: { slot: number; amount: number }): ActionResult | null {
+        const s = this.sdk.getState();
+        const line = s?.shop.isOpen ? s.shop.shopItems.find(i => i.slot === a.slot) : undefined;
+        if (!s || !line) return { success: false, message: `no shop open with anything on slot ${a.slot}: not bought` };
+        if (this.asked.on !== s) this.asked = { on: s, units: new Map() };
+        const asked = this.asked.units.get(a.slot) ?? 0;
+        const left = { ...line, count: line.count - asked };
+        const why = buyRefusal(s.shop, left, a.amount, true);
+        if (why) return { success: false, message: why.message };
+        const most = mostSaved(s.shop, line, a.amount);
+        const dearOne = a.amount === 1 && isDear(s.shop, line);
+        if (dearOne ? !dearMayGo(most) : most > leftInLife()) {
+            const message = `${a.amount} ${line.name} not bought: could save ${most} coins, and an Iron Man's status has ${leftInLife()} left`;
+            return { success: false, message };
+        }
+        const saves = orderAdvantage(s.shop, left, a.amount);
+        if (saves > 0) {
+            try {
+                countSaved(s.shop.title, line.id, saves);
+            } catch (e) {
+                const message = `${line.name} not bought: the ${saves} coins it saves cannot be kept (${errMessage(e)})`;
+                return { success: false, message };
+            }
+        }
+        noteBuy(this.sdk, s, line, a.amount, saves);
+        this.asked.units.set(a.slot, asked + a.amount);
+        return null;
+    }
+
     /** Each action through the SDK's public `send*` method for it, so the SDK's own checks still apply. */
     private async dispatch(a: BotAction): Promise<ActionResult> {
         const sdk = this.sdk;
@@ -226,7 +256,7 @@ export class LiveDriver implements Driver {
             case 'interactLoc':
                 return sdk.sendInteractLoc(a.x, a.z, a.locId, a.optionIndex);
             case 'shopBuy':
-                return ironmanBuyRefusal(sdk, a) ?? sdk.sendShopBuy(a.slot, a.amount);
+                return this.refusedBuy(a) ?? sdk.sendShopBuy(a.slot, a.amount);
             case 'shopSell':
                 return sdk.sendShopSell(a.slot, a.amount);
             case 'closeShop':

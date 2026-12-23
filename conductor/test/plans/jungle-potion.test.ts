@@ -2,17 +2,17 @@
 import { describe, expect, test } from 'bun:test';
 import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
-import plan from '../../plans/jungle-potion';
+import plan, { CURES, JUNGLE_COINS } from '../../plans/jungle-potion';
 import interact from '../../tasks/interact';
 import { simulate } from '../simulate';
 import { type World, world } from '../world';
 
 const CAVE = { x: 2866, z: 9517 };
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World) =>
+const viewOf = (w: World, runs: Record<string, number> = {}) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: runs[p.name] ?? 0 }])),
         last: null,
         bank: null,
         journal: noJournal as never,
@@ -75,6 +75,36 @@ describe('jungle-potion: the cave herb', () => {
 
     test('above ground it is identified', () => {
         expect(picks(viewOf(found({ x: 2830, z: 3118 })))).toBe('identify');
+    });
+});
+
+describe('jungle-potion: the cures for the Cave crawlers', () => {
+    const out = world()
+        .player({ at: { x: 2824, z: 3117 } })
+        .quests({ junglepotion: 'started' })
+        .recentDialog(['It grows in darkness.'])
+        .inv('Rogues purse', 1, { id: 1534 });
+    const rich = out.inv('Coins', JUNGLE_COINS);
+
+    test('bought once with the last herb in hand, then it is handed in', () => {
+        expect(picks(viewOf(rich))).toBe('cures');
+        expect(params('cures')).toMatchObject({ npc: 'Jiminua', buy: [{ item: 'Antipoison(3)', count: CURES }] });
+        expect(picks(viewOf(rich.inv('Antipoison(3)', 1, { id: 175 })))).toBe('hand-in');
+    });
+
+    test('without the coins, or after a shop that sold none, the quest goes on', () => {
+        expect(picks(viewOf(out.inv('Coins', 300)))).toBe('hand-in');
+        expect(picks(viewOf(rich, { cures: 1 }))).toBe('hand-in');
+        expect(plan.phases.find(p => p.name === 'cures')?.onFail).toBe('continue');
+    });
+
+    test('not for an earlier herb', () => {
+        const first = world()
+            .player({ at: { x: 2809, z: 3086 } })
+            .quests({ junglepotion: 'started' })
+            .inv('Coins', JUNGLE_COINS)
+            .inv('Snake weed', 1, { id: 1526 });
+        expect(picks(viewOf(first.recentDialog(['kisses the ground'])))).toBe('hand-in');
     });
 });
 

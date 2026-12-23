@@ -85,6 +85,8 @@ import { ticksFromBank } from './lib/bank-away';
 import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
+import { auditPurchases } from './lib/shop-audit';
+import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
 import { xpRateWatch } from './lib/xp-rate';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
@@ -801,6 +803,13 @@ const run = await runScript(
             warn,
             ticksFromBank,
         });
+        openShopLedger({
+            path: shopLedgerPath(botName),
+            server: env.server ?? '',
+            noStatus: args.notIronman,
+            warn,
+        });
+        auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
         keptBank = recorder.kept;
         oldBank = recorder.old;
         // every end but SIGKILL, the signal paths' included

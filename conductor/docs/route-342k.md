@@ -64,10 +64,10 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | slayer-food: none if the banked fish cover 800 HP, else at most 75 kebabs | 0 | model |
 | slayer-supplies and preps | 1,004 | model: 1,839 (c5time5) less the 835 to Shantay |
 | Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
-| Slayer 80 to 99 | 52,000 | model on a measured base: 54,017 for 731,400 XP, 13.5 a tick (c5time5, by the play time of its saves slayer-80 and slayer-99; Dragon longsword, no amulet, no potions). Off it: about 1,600 for the Dragon dagger and Amulet of power (4% of the swinging, from `slayer-rate.md`'s bench of one run each, whose own error is 3 to 4%), about 290 for teleports cast inside Zanaris (estimate, not rerun), 0 to 900 for Super attack (model): 51,200 to 52,100. Task luck is about 2,500 either way, one standard deviation, from this one run's 17 tasks |
+| Slayer 80 to 99 | 52,200 | model on a measured base: the proof run took 54,718 with the old code (c6fresh1, by the play time of its saves: 99 at 186,880; Dragon dagger, Amulet of power, super potions; a stop of 1,237 for food and Air runes in it, not taken off). Off it 2,546 for the fixes since: what two runs a side saved a task (conductor5s, 2026-12-23, the same task from the same save, `LITE_PUBLISH=tick-end` and paired prayers), scaled by kills to its two Kurask tasks (540 a task of 70: 1,257), two Cave crawler tasks (1,144: played from its own two starts, the pack with 0 and 2 slots free and the cures in the bank, 1,726 to 1,235 ticks, and with the one vial the first task leaves 2,375 to 1,722; its own took 1,700 and 2,595) and one of Basilisks (132 a task of 70, about the spread of one code's runs: 145). The one before it took 54,017 (c5time5). Task luck is about 2,500 either way, one standard deviation, from c5time5's 17 tasks |
 | ranged-dragons, only when a death took the Druid pouch (from Ranged 40 at most about 17,000 of fighting) | 0 | model: met by the ghasts |
-| burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 700 | model: about 225 bones at 3 ticks |
-| Bone Yard, Prayer 89 to 99 less Slayer's bones | 13,059 | model: 370,900 XP at 28.4 a tick; 16,000 in a poor draw (1 in 20), 12,000 if bronze dragons are fought |
+| burying Slayer's bones (its measured rows ran at Prayer 99 and buried none) | 970 | model on measured drops: the 132 Big and 17 Babydragon bones c6fresh1's block showed (62,250 XP; its recordings of 2026-12-22T23-57 to 2026-12-23T01-23), at the 6 to 7 ticks a buried one cost there. Plain Bones are left: 112.5 XP saves 4 ticks of the yard. The 116,000 XP here before counted 3 ticks a bone; c6fresh1 itself got 40,275, with 83 Big bones left for a full pack |
+| Bone Yard, Prayer 89 to 99 less Slayer's bones | 14,952 | model: 424,650 XP at 28.4 a tick, for c6fresh1's draw of tasks; how far another draw moves it is not modelled again |
 | **Part 9** | | |
 | body-talisman | 1,160 | model: 3 in 128 a Guard is 42.7 kills, at 27.2 ticks a kill (199 kills in 5,426 ticks: conductor5 2026-12-21T22-53-55-731Z 65 in 1,508, conductor4w7 2026-12-22T00-11-04-853Z 93 in 3,155, conductor4w5 2026-12-22T13-48-01-845Z 23 in 424 and 14-25-48-404Z 18 in 339). The 3,159 here before was conductor4w7's long hunt |
 | plague-kit, plague-city, scroll | 3,249 | model: the quest measured 2,668, the kit estimated without the 451 to Funch |
@@ -75,7 +75,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **245,382** | 136,264 measured, 109,118 modelled |
+| **Total** | **247,745** | 136,264 measured, 111,481 modelled |
 
 Planned and not in the route yet (modelled):
 
@@ -87,9 +87,9 @@ Planned and not in the route yet (modelled):
 | On `next`: eadgars-ruse with the spare Tinderbox, not yet played, not in the total | about -500 |
 | On `next`: Merlin's Bread bought in opening-coins and Death Plateau's ten in silver-bar, and Camelot Teleport for get-shears and for guild-runes' way to Yanille, not in the total (measured leg by leg from c6fresh1's saves, conductor4w9 and c5quest2 live on a fast server, 2026-12-23: get-shears 136 ticks for 354, the way to Yanille 222 for 477, death-plateau 1,239 for 1,654, Merlin's bread and start 98 for 169, less 40 at the baker) | about -920 |
 | On `next`: every walk of the route casts when the runes are in the pack, 50 Laws bought at the start for 35, the runes taken along at bank stops, and the sickle cast at Ardougne; not in the total (the changed phases played from c6fresh1's saves, conductor4w9 and c5quest2 live on a fast server, 2026-12-23: shantay-shopping 300 ticks for 463, Druidic's bear 92 for 172, Merlin's altar and lady 257 for 659, Holy Grail's four walks 477 for 1,014, Sanfew 86 for 302, kebabs 165 for 249, slayer-supplies 382 for 790, amulet bank 82 for 277, less about 50 for the Laws' price; Nature Spirit's start with the sickle in the bank 172 for 478, less 45 for the cast at Ardougne) | about -2,290 |
-| **Total with these** | **243,565** |
+| **Total with these** | **245,928** |
 
-Against 342,000: 245,382 leaves 96,618 (28%) for failures and idle, 243,565 leaves 98,435 (29%). At conductor5's 11% overhead they are 272,400 and 270,400.
+Against 342,000: 247,745 leaves 94,255 (28%) for failures and idle, 245,928 leaves 96,072 (28%). At conductor5's 11% overhead they are 275,000 and 273,000.
 
 Measured and not taken:
 - Fire altar trips by Ring of dueling for the body trips (prototype on branch `fire-trip`): 138 ticks a trip (8 trips in 1,105 ticks by play time, conductor4w9), 24 essence, 4,200 XP, 2 Law and 2 Water runes, against the body trip's 177.5 ticks and 4,500 XP. That saves about 229 ticks a ring of 8. A Fire talisman (2 in 128 from dark wizards and skeletons, 64 kills) costs about 1,000 to 1,700 ticks (estimate), the saving of 5 to 8 rings, and each ring takes an Emerald, a Gold bar and a Cosmic rune. Reopen only if a Fire talisman drops during Slayer.

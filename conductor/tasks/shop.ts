@@ -202,13 +202,10 @@ type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
 /** The outcomes a purchase that failed ends the run with. */
-type FailCode = 'pack-full' | 'unstocked' | 'overstocked';
+const IRONMAN_CODES = ['unstocked', 'overstocked', 'status-at-risk', 'status-in-doubt'] as const;
+type FailCode = 'pack-full' | (typeof IRONMAN_CODES)[number];
 const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
-    r.reason === 'no-inventory-space'
-        ? 'pack-full'
-        : r.reason === 'unstocked' || r.reason === 'overstocked'
-          ? r.reason
-          : undefined;
+    r.reason === 'no-inventory-space' ? 'pack-full' : IRONMAN_CODES.find(c => c === r.reason);
 /**
  * How the trades in the shop ended, if they did not all go through: a failure that ends the run, a
  * trade cut off unfinished that the step's next run resumes, or (`yield`) a long price-limited buy
@@ -297,7 +294,9 @@ function* shortBuy(
     failure: string,
     code?: FailCode,
 ): Op<Ending | null> {
-    if (t.minCount !== undefined && got >= t.minCount) {
+    // no short shelf: the run has to say so
+    const unsafe = code === 'status-at-risk' || code === 'status-in-doubt';
+    if (!unsafe && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;
@@ -558,6 +557,10 @@ export default defineTask({
         'pack-full': 'The pack had no slot for the first purchase: nothing was sold or bought.',
         unstocked: 'The shop has the item only because a player sold it: buying it ends an Iron Man account.',
         overstocked: `Players filled the shelf past the shop's own stock: the lower price counts against an Iron Man account. It falls back by itself, and is waited for once when that takes at most ${SURPLUS_WAIT_TICKS} ticks.`,
+        'status-at-risk':
+            'What others may sell to the shelf before the purchase lands could end the status of an Iron Man account that has saved much already. A route stops for it, for good.',
+        'status-in-doubt':
+            'What earlier purchases saved is not known, and the server gave no answer while the task waited: nothing was bought, as it could end the status of an Iron Man account. Try again.',
     },
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,

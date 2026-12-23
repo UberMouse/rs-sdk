@@ -14,6 +14,7 @@ import {
     type RouteDeps,
     type RouteResult,
     runRoute,
+    STATUS_IN_DOUBT_CODE,
 } from '../../lib/route';
 import { defineTask } from '../../lib/task';
 import { z } from 'zod/v4';
@@ -59,10 +60,12 @@ interface Setup {
     start?: BotWorldState;
     /** Fields a failed run's result carries too. */
     end?: Partial<PlanResult>;
+    /** Called as a leg is run. */
+    onRun?(leg: string): void;
 }
 
 /** One process of the route on a mutable state, with what it ran and put off. */
-async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, end }: Setup = {}) {
+async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, end, onRun }: Setup = {}) {
     let state =
         start ??
         world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 1).skill('Mining', 1).build();
@@ -80,6 +83,7 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
         const list = tries[name] ?? ['done'];
         const how = list[Math.min(ran.filter(r => r === name).length, list.length - 1)]!;
         ran.push(name);
+        onRun?.(name);
         state = { ...state, tick: state.tick + 50 };
         const skill = { agility: 'Agility', wood: 'Woodcutting', thief: 'Thieving', mine: 'Mining' }[name];
         if (how === 'done' && skill) state = { ...world(state).skill(skill, 10).build(), tick: state.tick };
@@ -381,6 +385,10 @@ const lostAfter = (after: number) => {
             waits.push(waitMs);
             return asked > after ? 'the account is no Iron Man any more: ground_pickup' : null;
         },
+        atRisk: () => null as string | null,
+        legStarts: () => {},
+        unanswered: () => false,
+        notLive: async () => null as string | null,
     };
     return { ironman, asked: () => asked, waits };
 };
@@ -407,6 +415,73 @@ describe("runRoute and the account's Iron Man status", () => {
     test('lost in the last leg: the route is not complete', async () => {
         const { result } = await play([WOOD], { over: { ironman: lostAfter(1).ironman } });
         expect(result.stop.kind).toBe('ironman-lost');
+    });
+
+    test('a purchase in a leg could cost it: a stop of its own, for good, with --go-on as without', async () => {
+        for (const goOn of [undefined, {}]) {
+            const { ironman } = lostAfter(Infinity);
+            let legs = 0;
+            const { result, ran, putOff } = await play([WOOD, THIEF], {
+                over: { ironman: { ...ironman, atRisk: () => (legs++ ? 'not one Law rune bought' : null) }, goOn },
+            });
+            expect(result).toMatchObject({ status: 'failed', stop: { kind: 'ironman-at-risk', leg: 'thief' } });
+            expect(ran).toEqual(['wood', 'thief']);
+            expect(putOff).toEqual([]);
+        }
+    });
+
+    test('a server that did not say what was saved: the leg is put off and tried again, and never refused for it', async () => {
+        /** Silent through the first `times` tries at thieving. */
+        const silentFor = (times: number) => {
+            let tries = 0;
+            let on = false;
+            const ironman = {
+                ...lostAfter(Infinity).ironman,
+                legStarts: () => void (on = false),
+                unanswered: () => on,
+            };
+            return { ironman, runs: () => (on = tries++ < times) };
+        };
+        const silent = async (times: number, more: Setup = {}, legs = [WOOD, THIEF, AGILITY]) => {
+            const w = silentFor(times);
+            const tries = { thief: [...Array.from({ length: times }, () => 'fails' as const), 'done' as const] };
+            const state = { runs: 0 };
+            const source = (spec: LegSpec) => {
+                if (spec.name === 'thief') state.runs++;
+                return '';
+            };
+            return play(legs, {
+                tries,
+                ...more,
+                onRun: name => name === 'thief' && w.runs(),
+                over: { ironman: w.ironman, fingerprintOf: source },
+            });
+        };
+        const once = await silent(1);
+        expect(once.ran).toEqual(['wood', 'thief', 'agility', 'thief']);
+        expect(once.result.stop.kind).toBe('complete');
+        // silent on: the rest is played, and the end says why
+        const on = await silent(9);
+        expect(on.ran).toEqual(['wood', 'thief', 'agility', 'thief']);
+        expect(on.result.stop).toMatchObject({ kind: 'put-off', leg: 'thief', code: STATUS_IN_DOUBT_CODE });
+        expect(on.records).toEqual({});
+        // nor is it a repeat after many starts, and once the server is back the leg is played
+        for (let i = 0; i < 6; i++) await silent(9, { records: on.records }, [THIEF]);
+        expect(on.records).toEqual({});
+        expect((await silent(0, { records: on.records }, [THIEF])).result.stop.kind).toBe('complete');
+        // three such legs in a row say nothing of the bot
+        const all = await play([WOOD, THIEF, AGILITY, leg('mine', 'Mining')], {
+            tries: { wood: ['fails'], thief: ['fails'], agility: ['fails'] },
+            over: { ironman: { ...lostAfter(Infinity).ironman, unanswered: () => true } },
+        });
+        expect(all.ran).toContain('mine');
+    });
+
+    test('a server that never answers from the live world: nothing is run', async () => {
+        const ironman = { ...lostAfter(Infinity).ironman, notLive: async () => 'from its database only' };
+        const { result, ran } = await play([WOOD], { over: { ironman } });
+        expect(result).toMatchObject({ status: 'failed', stop: { kind: 'ironman-not-live' } });
+        expect(ran).toEqual([]);
     });
 
     test('kept: asked for once at the start and once a leg, and the route completes', async () => {

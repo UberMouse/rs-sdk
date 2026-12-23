@@ -1,6 +1,7 @@
 // "Stay near here": the area param, the walk back to it, and which targets count as inside it. Every task that works one
 // spot (trees, rocks, fishing spots, monsters) shares this. And which side of a shut door a tile is on (sameSideOfDoor).
 import { z } from 'zod/v4';
+import type { CastRule } from '../actions/context';
 import { collisionPaths, type Pathfinder } from '../actions/paths';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
@@ -127,13 +128,13 @@ export function* walkToArea(
     ctx: TaskContext<unknown, object>,
     area: Area,
     onFail?: () => void,
-    options: { spells?: boolean } = {},
+    options: { spells?: CastRule } = {},
 ): Op<string | null> {
     assertWindowCovers(ctx, 'the area walk (WALK_TO_AREA_SILENT_TICKS)', WALK_TO_AREA_SILENT_TICKS);
     const before = ctx.distanceTo(area.x, area.z);
     const r = yield* walkTo(ctx, area.x, area.z, Math.min(MAX_WALK_TOLERANCE, area.radius - 1), {
         level: area.level,
-        ...(options.spells ? { spells: true } : {}),
+        ...(options.spells ? { spells: options.spells } : {}),
     });
     const fails = ctx.counter('area.walkFails');
     if (r.ok) {

@@ -61,7 +61,13 @@ const RC_LAWS = runecraftLaws(routeView(world().skill('Runecraft', 1, 0).build()
  */
 const FACTOR = 2;
 const MEASURED: { name: string; constant: number; used: number; run: string }[] = [
-    { name: 'Slayer Air runes', constant: SLAYER_RUNES['Air rune'], used: slayerUse(45), run: C5 },
+    // more than c5time5's 168: it is the use the block was short for
+    {
+        name: 'Slayer Air runes',
+        constant: SLAYER_RUNES['Air rune'],
+        used: Math.round((205 * 998_458) / 735_670),
+        run: 'c6fresh1, 1 to 94, 2026-12-23',
+    },
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
     { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },

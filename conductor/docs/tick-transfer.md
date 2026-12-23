@@ -77,29 +77,31 @@ save's own units. One run an arm, three for knights; load 7-21 on 16 cores.
 
 ## The 3-tick legs at 400 ms with 215 ms delay
 
-Measured 2026-12-23 on `next` (2612cc549), as the seven blocks above: the same mid-leg save, the 3-tick method already
-running, the same plan, 1,500 ticks, two runs an arm (and a third delayed run of the two slower legs).
+Measured 2026-12-23 as the seven blocks above: one mid-leg save per leg, the 3-tick method already running, the same
+plan, 1,500 ticks. XP a tick, one figure a run. "Before" is 2612cc549, each of a beat's packets sent on its own; "now"
+sends a beat as one batch (3c30023e6) and, for fm-wc-99, has the walk fix below (60f54f99a).
 
-| leg (the beat) | `--fast` XP/tick | 400 ms + 215 ms | difference |
+| leg (the beat) | `--fast` | 215 ms delay, before | 215 ms delay, now |
 | --- | --- | --- | --- |
-| fly-85, fly fishing and cooking (beat every 3) | 215.8, 212.8 | 209.6, 220.5 | +0.4% |
-| fm-wc-99, willows chopped and burnt (beat every 3) | 313.5, 341.6 | 302.5, 302.5, 299.3 | **-8%** |
-| harpoon-99, harpoon and cooking (beat every tick) | 343.2, 354.5 | 276.9, 298.4, 316.0 | **-15%** (Fishing XP alone -16%) |
+| harpoon-99, harpoon and cooking (every tick) | 343.2, 354.5, 332.6, 351.5 | 276.9, 298.4, 316.0 | 332.2, 312.6 |
+| fm-wc-99, willows chopped and burnt (every 3) | 308.8, 330.0, 323.1, 310.6 | 302.5, 302.5, 299.3 | 310.1, 294.6 |
+| yew-alch, yews cut to bows (every 3) | 274.3, 259.6 | not measured | 275.0, 291.4 |
+| fly-85, fly fishing and cooking (every 3) | 215.8, 212.8 | 209.6, 220.5 | (not run again) |
 
-- **The bot sends on time.** The gap between beats is 1.01 ticks for harpoon and 3.00 for the others in both arms. A
-  full load takes longer all the same: 24 fish 27-33% longer by harpoon, 19 willow logs about 13% longer.
-- **The sends arrive against the tick boundary.** A packet log of one more run of each at the relay: a beat's first
-  send reaches the engine about 290 ms after the engine's last tick output and its last about 355 ms (p95 385) of the
-  400. The beat's sends go out one at a time, each waiting for the client's answer, which spreads them over 66-89 ms.
-  With harpoon about 8% of the engine's ticks that had a beat had two, and a harpoon beat that shares a tick catches
-  nothing, nor does the tick left empty.
-- **Proposed, not built.** (1) Send a beat's three or four packets together, so they leave in one client cycle: about
-  70 ms of margin. (2) Then hold the beat in the lite client so that it arrives mid-tick (roughly 150-200 ms after it
-  would now). A beat is periodic, so it is shifted once and keeps its period. (2) depends on the real server's ping;
-  measure it there. A wider beat does not fit harpoon, whose click rolls only on the due tick.
-- **Route**, if each leg's rate holds for all of it (an upper bound): harpoon-99 4,384 ticks to about 5,150 (+770),
-  fm-wc-99 5,381 to about 5,850 (+470), fly-85 unchanged. The yew leg (7,242) uses the same 3-tick chop as the
-  willows and was not measured.
+- **A run's XP is noisy** (fish caught, logs chopped, whole burn cycles in the window): runs of one arm differ by up to
+  10%. Read the beats below, not a difference of that size.
+- **The send time was the harpoon loss.** A beat's packets sent one at a time reached the engine 290 to 355 ms after its
+  tick's output, of the 400. Batched, the one packet arrives at 286 ms (p95 310, p99 329).
+- **A search the fast clock hid.** fm-wc-99's fire area centre at Seers is inside a house, and a walk to a tile nothing
+  leads to searched the whole map (0.5 s, twice). A standing clock waits for that; a real one does not: every burn began
+  3 to 4 ticks late. With the fix the first fire comes within a tick of the fast clock's (15 against 15, 19 against 18).
+- **What is left is the relay's late packets** (1% of chunks held 150 ms more, about 5% of the engine's ticks): the beat
+  they delay lands in the next tick. Harpoon, delayed, 506 beat ticks of one run: 27 without a send, 25 with two.
+  Two runs with no late packets: 5 of 860 and 4 of 947 beat ticks without a send, one tick in all with two
+  (XP 384.8, 331.0).
+- **Not fixable by the bot**: a send 286 ms into the tick has 114 ms to spare, less than such a hold. Over a real line
+  the figure to watch is the ping: a beat is on time while the round trip stays under about 330 ms.
+- **Not done**: holding a beat so that it arrives mid-tick. It has no room to gain anything at 215 ms.
 
 ## A dropped connection
 

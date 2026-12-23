@@ -2,6 +2,7 @@
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
 import { bankInView } from '../../actions/bank';
+import type { CastRule } from '../../actions/context';
 import { INVENTORY_SLOTS } from '../util';
 import type { Phase, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
@@ -22,7 +23,18 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
-import { BREW_FAILED, dosesDue, heldAntidote, STRENGTH_INPUTS, STRENGTH_PAIR, strengthBrewable } from './potions';
+import {
+    BREW_FAILED,
+    CURE_PAIRS,
+    cureBrewable,
+    cureInputs,
+    cureKitHeld,
+    dosesDue,
+    heldAntidote,
+    STRENGTH_INPUTS,
+    STRENGTH_PAIR,
+    strengthBrewable,
+} from './potions';
 import {
     bankArea,
     BARRIER,
@@ -108,11 +120,12 @@ function towerPhases(r: SlayerRules): Phase[] {
             onFail: 'continue',
             maxFails: 2,
         }),
-        phase(
-            interact,
-            { ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET, spells: true } },
-            { name: BARRIER_PHASE, when: v => enter(v) && !r.drezelDue(v), onFail: 'continue', maxFails: 3 },
-        ),
+        phase(interact, v => ({ ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET, spells: r.walkCasts(v) } }), {
+            name: BARRIER_PHASE,
+            when: v => enter(v) && !r.drezelDue(v),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         // Out by a teleport when the pack holds its runes: the trapdoor and the dungeon's ladder cost ~160 ticks.
         phase(teleport, v => ({ spell: r.castOut(v) ?? 'lumbridge' }), {
             name: CAST_OUT_PHASE,
@@ -223,7 +236,7 @@ function keyPhases(r: SlayerRules): Phase[] {
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
                 respawnWaitTicks: 40,
-                spells: true,
+                spells: r.walkCasts(v),
             }),
             {
                 name: 'key-jailer',
@@ -263,17 +276,24 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
+/**
+ * Bones worth their 6 to 7 ticks: 375 XP and up, against the 27 a tick of the Bone Yard. Plain Bones (112.5) lose 2 to 3
+ * ticks each (c6fresh1's whole block, 2026-12-23: wiki/skills/prayer.md).
+ */
+const WORTH_BURYING: ('Big bones' | 'Babydragon bones' | 'Dragon bones')[] = [
+    'Big bones',
+    'Babydragon bones',
+    'Dragon bones',
+];
+/** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
+const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
+
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
 /** Gem reads in a row that may fail before the plan ends. */
 const CHECK_MAX_FAILS = 4;
-const STRENGTH_KIT_PHASE = 'strength-kit';
-/** Super strength potions one kit makes: a slot for each ingredient beside what the restock keeps, one slot left free. */
-const brewCount = (v: PlanView) => {
-    const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
-    return Math.min(strengthBrewable(v), Math.floor((INVENTORY_SLOTS - 1 - kept) / STRENGTH_INPUTS.length));
-};
+const BREW_KIT_PHASE = 'potion-kit';
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
 const ISLE_EXIT_TOLERANCE = 2;
@@ -290,10 +310,10 @@ const SAIL_HOME_PHASE = 'sail-home';
 const LEAVE_ZANARIS_PHASE = 'leave-zanaris';
 const SAIL_IN_PHASE = 'sail-in';
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
-const sail = (leg: Leg) => ({
+const sail = (leg: Leg, spells: CastRule) => ({
     npc: leg.sailor.npc,
     // A walk from the far side of the map casts its teleport.
-    at: { ...leg.sailor.at, spells: true },
+    at: { ...leg.sailor.at, spells },
     choices: leg.sailor.choices,
     travels: true,
 });
@@ -327,6 +347,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
     const restockDue = (v: PlanView) => r.outside(v) && (restockForOther(v) || (r.runesDue(v) && restockLoopGuard(v)));
+
+    /** What the bank of a due restock is brewed into first: a cure for the task's poison, then Super strength. */
+    const brewNow = (v: PlanView): { inputs: readonly string[]; count: number } => {
+        const cures = r.antidoteWanted(v) ? cureBrewable(v) : 0;
+        const [inputs, count] = cures > 0 ? [cureInputs(v), cures] : [STRENGTH_INPUTS, strengthBrewable(v)];
+        // A slot for each ingredient beside what the restock keeps, one slot left free.
+        const kept = v.state.inventory.filter(i => KEEP.includes(i.name)).length;
+        return { inputs, count: Math.min(count, Math.floor((INVENTORY_SLOTS - 1 - kept) / inputs.length)) };
+    };
 
     /** Where the phases after `leave-zanaris` go first, in their order: the altar, the bank, the task's spot, Turael. */
     const onward = (v: PlanView): { to: { x: number; z: number; level?: number }; met?: string[] } => {
@@ -555,7 +584,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             // On an island with nothing to fight there (the task is done or not fought here, the fish are low, a fight was lost): the
             // boat back, since no walk leaves it and the bank is on the mainland. Out of combat only: the talk is refused in one.
-            phase(talk, v => sail(r.isleHere(v)!.out), {
+            phase(talk, v => sail(r.isleHere(v)!.out, r.walkCasts(v)), {
                 name: SAIL_HOME_PHASE,
                 when: v => {
                     const isle = r.isleHere(v);
@@ -577,7 +606,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
             // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.
-            phase(travel, v => ({ tolerance: 3, spells: true, flee: true, ...onward(v) }), {
+            phase(travel, v => ({ tolerance: 3, spells: r.walkCasts(v), flee: true, ...onward(v) }), {
                 name: LEAVE_ZANARIS_PHASE,
                 when: v => inZanaris(v) && !r.zanarisDue(v),
                 until: v => !inZanaris(v),
@@ -604,7 +633,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 // The Druids' Circle's is an "Altar of Guthix".
                 name: '^Altar( of Guthix)?$',
                 option: '^Pray-at$',
-                at: { ...r.altarOf(v).at({ tolerance: 2 }), spells: true },
+                at: { ...r.altarOf(v).at({ tolerance: 2 }), spells: r.walkCasts(v) },
             }),
             {
                 name: ALTAR_PHASE,
@@ -770,7 +799,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => ({
                     area: bankArea(r.masterBankNow(v)),
                     depositAllExcept: KEEP,
-                    spells: true,
+                    spells: r.walkCasts(v),
                     withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
                 }),
                 {
@@ -835,33 +864,39 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // the restock is still due after it.
         phase(
             herblore,
-            { mode: 'all' as const, pairs: [STRENGTH_PAIR] },
+            { mode: 'all' as const, pairs: [...CURE_PAIRS, STRENGTH_PAIR] },
             {
-                name: 'strength-brew',
-                when: v => v.lastDone(STRENGTH_KIT_PHASE) && STRENGTH_INPUTS.every(i => v.inv(i) > 0) && !inCombat(v),
+                name: 'potion-brew',
+                when: v =>
+                    v.lastDone(BREW_KIT_PHASE) &&
+                    (cureKitHeld(v) || STRENGTH_INPUTS.every(i => v.inv(i) > 0)) &&
+                    !inCombat(v),
                 counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',
             },
         ),
         phase(
             bank,
-            v => ({
-                area: bankArea(r.bankNow(v)),
-                depositAllExcept: KEEP,
-                spells: true,
-                withdraw: STRENGTH_INPUTS.map(item => ({ item, count: brewCount(v), upTo: true })),
-            }),
+            v => {
+                const { inputs, count } = brewNow(v);
+                return {
+                    area: bankArea(r.bankNow(v)),
+                    depositAllExcept: KEEP,
+                    spells: r.walkCasts(v),
+                    withdraw: inputs.map(item => ({ item, count, upTo: true })),
+                };
+            },
             {
-                name: STRENGTH_KIT_PHASE,
+                name: BREW_KIT_PHASE,
                 keeps: KEEP,
                 when: v =>
                     (restockDue(v) || (r.outside(v) && r.topUpDue(v))) &&
                     !inCombat(v) &&
                     !inMorytania(v) &&
                     !inPaterdomusDungeon(v) &&
-                    !v.lastDone(STRENGTH_KIT_PHASE) &&
-                    !v.lastFailed(STRENGTH_KIT_PHASE) &&
-                    brewCount(v) > 0,
+                    !v.lastDone(BREW_KIT_PHASE) &&
+                    !v.lastFailed(BREW_KIT_PHASE) &&
+                    brewNow(v).count > 0,
                 // Tried once: an errand for a few potions must not be what ends the plan.
                 counts: res => (res.status === 'done' ? [] : [BREW_FAILED]),
                 onFail: 'continue',
@@ -889,7 +924,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // An island spot, stocked and ready on the mainland: the boat over (its fare is in the pack: `carryDue`).
         ...(r.isles.length
             ? [
-                  phase(talk, v => sail(r.spotOf(v)!.isle!.in), {
+                  phase(talk, v => sail(r.spotOf(v)!.isle!.in, r.walkCasts(v)), {
                       name: SAIL_IN_PHASE,
                       when: v => {
                           const s = r.spotOf(v);
@@ -926,7 +961,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     to: { x: via.x, z: via.z, ...(via.level !== undefined && { level: via.level }) },
                     tolerance: 6,
                     met: via.met ?? [],
-                    spells: true,
+                    spells: r.walkCasts(v),
                 };
             },
             {
@@ -975,12 +1010,17 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             skill: trainSkill(v),
             thenSkills: [...MELEE],
             ...slayerLoot(s, v.level('Herblore')),
+            // Food the kills left may take is not eaten for loot: that ended the fight with a bank trip at full Hitpoints.
+            roomFood: r.roomFood(s, v),
+            lootJunk: ['Vial'],
             allowMaxed: true,
             special: true,
             food: FOOD,
             eatBelow: 0.5,
             // A bury costs ticks for nothing once Prayer is 99.
             buryBones: s.bones === true && v.level('Prayer') < 99,
+            bones: WORTH_BURYING,
+            boneSlot: true,
             // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
@@ -996,7 +1036,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             handOver: true,
             respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,
             // The first walk: from Turael to the Dwarves Falador's teleport saves 45 ticks. A walk back in a fight is too short for one.
-            spells: true,
+            spells: r.walkCasts(v),
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
             ...prayerParams(s.attack, v),
@@ -1028,6 +1068,25 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             onFail: 'continue',
             counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
+        // A two-handed weapon wielded over a one-handed one and a shield needs a slot for the shield: refused with a full pack.
+        phase(
+            items,
+            (v: PlanView) => ({ drop: [{ item: `^${ROOM_FOR_SHIELD.find(i => v.inv(i) > 0)}$`, count: 1 }] }),
+            {
+                name: 'shield-room',
+                when: v => {
+                    const s = r.spotOf(v);
+                    return (
+                        s !== undefined &&
+                        fightHere(s, v) &&
+                        r.shieldInWay(s, v) &&
+                        ROOM_FOR_SHIELD.some(i => v.inv(i) > 0)
+                    );
+                },
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         phase(combat, fightParams, {
             name: 'fight',
             // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.
@@ -1059,6 +1118,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => ({
                     master: 'Turael' as const,
                     reroll: true,
+                    spells: r.walkCasts(v),
                     note: r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
                 }),
                 {
@@ -1079,7 +1139,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             v => ({
                 area: bankArea(r.masterBankNow(v)),
                 depositAllExcept: KEEP,
-                spells: true,
+                spells: r.walkCasts(v),
                 withdraw: [
                     { item: GEM_ITEM, count: 1, upTo: true, fillTo: { items: [GEM_ITEM], count: 1 } },
                     { item: COINS, count: GEM_MAX_PRICE, upTo: true, fillTo: { items: [COINS], count: GEM_MAX_PRICE } },
@@ -1117,7 +1177,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         ),
         phase(
             slayerMaster,
-            { master: spec.master },
+            v => ({ master: spec.master, spells: r.walkCasts(v) }),
             // An attacker still on the bot when the task ended refuses the master's talk: tried again once it is gone.
             { name: ASSIGN_PHASE, when: r.assignDue, onFail: 'retry', maxFails: 4 },
         ),

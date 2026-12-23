@@ -328,6 +328,10 @@ export type RouteStopKind =
     | 'reload'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
+    // it still has it, but what it has to buy next could cost it (RouteDeps.ironman): for a person to look at
+    | 'ironman-at-risk'
+    // the server never answers for the account from the live world (RouteDeps.ironman): nothing ran
+    | 'ironman-not-live'
     // the game client runs without a setting the route is timed with (lib/client-settings.ts): nothing ran
     | 'client-settings'
     // a server elsewhere is played through a gateway that is not on this machine (lib/client-settings.ts): nothing ran
@@ -609,7 +613,12 @@ export interface RouteDeps extends TickRate {
 }
 
 /** The ends no leg caused and no new start mends (a gateway: only an edit of bot.env does): nothing is played on. */
-export const ENDS_FOR_GOOD: readonly string[] = ['ironman-lost', 'xp-rate', 'gateway'] satisfies RouteStopKind[];
+export const ENDS_FOR_GOOD: readonly string[] = [
+    'ironman-lost',
+    'ironman-at-risk',
+    'xp-rate',
+    'gateway',
+] satisfies RouteStopKind[];
 
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
 export const SHADOW_SKIP = 'shadow skip';
@@ -682,6 +691,10 @@ export const DIED_TWICE_CODE = 'died-twice';
 export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
 /** The stop code of a `--go-on` route ended because the client stopped or left. */
 export const CLIENT_GONE_CODE = 'client-gone';
+/** The stop code of a leg that could not buy as the server did not say what earlier purchases saved: no fault of the leg. */
+export const STATUS_IN_DOUBT_CODE = 'status-in-doubt';
+/** The stops only the server can end, by an answer it does not give now: a new start is worth little for a while. */
+export const NO_ANSWER_CODES: readonly string[] = [STATUS_IN_DOUBT_CODE, 'ironman-not-live' satisfies RouteStopKind];
 const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
 /** The resume of a `--go-on` route with nothing left to play. */
 export const PUT_OFF_RESUME = 'fix the legs named (a changed plan is tried again), then rerun the same command';
@@ -1118,6 +1131,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             planFingerprint,
             lastRunId: r.runId,
         };
+        if (deps.ironman?.unanswered()) return { ...rec, count: 1, progressedRuns: 0 };
         await setRecord(row, rec);
         return rec;
     };
@@ -1194,7 +1208,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
         // `--go-on`: the client's silence is no failure of the leg, and two bad lines are not a repeat
-        const failure = deps.goOn && r.status !== 'done' && clientGone(r.reason) ? null : await noteEnd(lr, r);
+        const faultless = deps.ironman?.unanswered() || (deps.goOn && clientGone(r.reason));
+        const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
             try {
@@ -1351,11 +1366,17 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return null;
     }
 
-    /** Plays one leg (playToEnd); an XP rate found wrong in it ends the route, however the leg itself ended. */
+    /** Plays one leg (playToEnd); an XP rate found wrong in it, or a purchase too risky, ends the route however it ended. */
     async function playLeg(leg: Leg): Promise<RouteResult | null> {
+        deps.ironman?.legStarts();
         const stop = await playToEnd(leg);
-        const wrong = stop?.stop.kind === 'killed' ? null : xpRate?.wrong();
-        return wrong ? result('xp-rate', 'failed', leg.name, wrong, 'xp-rate') : stop;
+        if (stop && (stop.stop.kind === 'killed' || stop.stop.kind === 'ironman-lost')) return stop;
+        const risk = deps.ironman?.atRisk();
+        if (risk) return result('ironman-at-risk', 'failed', leg.name, risk, 'ironman-at-risk');
+        const wrong = xpRate?.wrong();
+        if (wrong) return result('xp-rate', 'failed', leg.name, wrong, 'xp-rate');
+        const unanswered = stop && stop.stop.kind !== 'cap' && stop.stop.code !== 'died' && deps.ironman?.unanswered();
+        return unanswered ? { ...stop, stop: { ...stop.stop, code: STATUS_IN_DOUBT_CODE } } : stop;
     }
 
     /** Plays one leg, its preps first; null once it is done (or left out), else the stop it ends in. */
@@ -1495,6 +1516,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         deps.ironman?.ask();
         const lost = await statusLost(null, IRONMAN_START_WAIT_MS);
         if (lost) return lost;
+        const notLive = await deps.ironman?.notLive();
+        if (notLive) return result('ironman-not-live', 'failed', null, notLive, 'ironman-not-live');
         if (deps.goOn) return playOn(deps.goOn);
         for (const leg of pending) {
             const stop = await playLeg(leg);
@@ -1616,8 +1639,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     },
                 };
             }
-            // unmet requires ran nothing, and say nothing of the bot
-            if (stop.stop.kind !== 'requires-unmet') inARow++;
+            // unmet requires ran nothing, and say nothing of the bot; nor does a server that did not answer
+            if (stop.stop.kind !== 'requires-unmet' && stop.stop.code !== STATUS_IN_DOUBT_CODE) inARow++;
             putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, true);
         }
         const failed = [...off.values()].map(p => p.said);
@@ -1647,12 +1670,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                         say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
                     }
                   : null;
+        const unanswered = failed.some(p => p.code === STATUS_IN_DOUBT_CODE) ? STATUS_IN_DOUBT_CODE : undefined;
         const ended = result(
             'put-off',
             'failed',
             worst?.leg ?? without[0]!.leg,
             `${early?.say ?? ''}not done: ${said}${held.length ? `; waiting: ${held.join(', ')}` : ''}${lacking}`,
-            early?.code ?? worst?.code,
+            early?.code ?? unanswered ?? worst?.code,
             PUT_OFF_RESUME,
         );
         return { ...ended, ...(deaths && { deaths }) };
