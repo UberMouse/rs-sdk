@@ -8,6 +8,9 @@ A code review or offline test needs no game connection.
 Ask early about route changes, risks before a long run or a problem that has
 stalled. Skip routine fixes and questions already settled by measurements.
 Second opinions and independent reviews have each taken about two minutes.
+The first two reviews gave six findings. One was a risk to the Iron Man status
+that nobody had seen. Where a deeper review read the same change, it found four
+more.
 For large changes or anything that could cost the account, use Codex as a
 second reader alongside a deeper review.
 
@@ -44,8 +47,9 @@ commit it.
 
 > Read only. Review `<base>..<head>` by hash. Expected behaviour ….
 > In run …, the bot had already … before reaching leg …. Logs and tests ….
-> Check … especially. Rank findings by impact with file and line, failure
-> case and fix. If none, say what remains untested.
+> Check … especially. These side effects are acceptable: …. Rank findings by
+> impact with file and line, failure case and fix. If none, say what remains
+> untested.
 
 **Small build**
 
