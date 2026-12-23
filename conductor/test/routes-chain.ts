@@ -61,7 +61,7 @@ export function chainAccounts(): Account[] {
 const objOf = (id: number) => objInfo(configName('obj', id) ?? '');
 let byName: Map<string, number> | undefined;
 /** The id of an item only ever seen banked: the first obj of that name. */
-function idByName(name: string): number {
+export function idByName(name: string): number {
     if (!byName) {
         byName = new Map();
         for (let id = 0; id < 6_000; id++) {

@@ -245,6 +245,19 @@ test('a thing that is gone is got again by the leg, a prep or an earlier leg', (
 
 // ---- a death ----
 
+/** What a stub's run ends as. */
+const ended = (name: string, how: object) =>
+    Promise.resolve({
+        task: `plan:${name}`,
+        runId: name,
+        status: 'done',
+        reason: 'stub',
+        xpGained: {},
+        phases: [],
+        recent: [],
+        ...how,
+    }) as unknown as ReturnType<Parameters<typeof runRoute>[1]['runLeg']>;
+
 /** What a death in some leg has the route play again. */
 const AFTER_DEATH: Record<string, string> = {
     'first-coins': 'the coins',
@@ -273,7 +286,7 @@ const AFTER_DEATH: Record<string, string> = {
  * Plays the route from `a`, whose leg ends in a death, with every leg and prep a stub that does its work at once. Returns
  * what ran from the death to that leg's second run, and why the route ended if it had none.
  */
-async function playedAfterDeath(a: Account): Promise<{ ran: string[]; ended?: string }> {
+async function playedAfterDeath(a: Account): Promise<{ ran: string[]; over?: string }> {
     const after = dead(a);
     const met = new Set<string>();
     const ran: string[] = [];
@@ -295,17 +308,6 @@ async function playedAfterDeath(a: Account): Promise<{ ran: string[]; ended?: st
         return s;
     });
     const of = (spec: LegSpec) => real.get(spec) ?? spec;
-    const ended = (name: string, how: object) =>
-        Promise.resolve({
-            task: `plan:${name}`,
-            runId: name,
-            status: 'done',
-            reason: 'stub',
-            xpGained: {},
-            phases: [],
-            recent: [],
-            ...how,
-        }) as unknown as ReturnType<Parameters<typeof runRoute>[1]['runLeg']>;
     const lost = names(a).filter(n => a.bank.every(s => s.name !== n) && !names(after).includes(n));
     const back = [...a.pack, ...a.worn].filter(s => lost.includes(s.name));
     const book = Object.assign(memoryDeaths(), { lost });
@@ -344,7 +346,7 @@ async function playedAfterDeath(a: Account): Promise<{ ran: string[]; ended?: st
         },
         goOn: { deaths: book, source: (spec: LegSpec) => plans.get(of(spec))?.source },
     } as Parameters<typeof runRoute>[1]);
-    return ran.at(-1) === a.leg ? { ran } : { ran, ended: `${end.code}: ${end.reason}` };
+    return ran.at(-1) === a.leg ? { ran } : { ran, over: `${end.code}: ${end.reason}` };
 }
 
 test('a death anywhere in a leg gets back what was lost, no more, and plays the leg again', async () => {
@@ -353,8 +355,8 @@ test('a death anywhere in a leg gets back what was lost, no more, and plays the 
         const leg = legOf(a);
         // the bank alone ends the leg: there is nothing to go back for
         if (leg.until(viewOf(a)) || leg.until(viewOf(dead(a)))) continue;
-        const { ran, ended } = await playedAfterDeath(a);
-        if (ended) found.push(`${a.leg} is not played again: ${ended}`);
+        const { ran, over } = await playedAfterDeath(a);
+        if (over) found.push(`${a.leg} is not played again: ${over}`);
         // a leg after it may be played first, and its preps are its own affair
         found.push(...ran.filter(r => legNo(r) >= 0 && legNo(r) < legNo(a.leg)));
     }
