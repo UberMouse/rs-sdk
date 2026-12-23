@@ -4,12 +4,15 @@
 import type { CastRule } from '../../actions/context';
 import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
+import { z as zod } from 'zod/v4';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { send, wait as waitFor } from '../../core/op';
 import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
+import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
 import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
 import {
     definePlan,
@@ -74,9 +77,10 @@ import {
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
-import type { EndedRun, TaskResult } from '../../lib/task';
+import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
+import { act } from '../core/fixtures';
 import { simulate, simulatePlan } from '../simulate';
 import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
@@ -428,7 +432,7 @@ describe('a task other players hold', () => {
                 expect(chosen(chaeldar, view({ ...black, counts: parked }))).toBe('reroll');
                 // parked and crowded at once: the reroll answers the park, so the next assignment is tried again
                 const both = after(1, black, { 'Black Demon': 0 }, parked);
-                expect(both['rerolled:black demons']).toBe(1);
+                expect(both['rerolled-parked:black demons']).toBe(1);
                 expect(chosen(chaeldar, view({ ...black, counts: both }))).not.toBe('reroll');
             },
         );
@@ -477,6 +481,10 @@ describe('a task other players hold', () => {
         expect(park(held, north)).toBe(false);
         expect(park(held, south)).toBe(true);
         expect(park({ Hellhound: 0 }, north)).toBe(true);
+        // A fight without a gain (lib/gain-watch.ts) is no matter of who holds which room: parked in either, at once.
+        const parks = (crowd: Record<string, number>, s: typeof north) =>
+            counts!(result('no-gain'), view({ ...o, ...at(s), crowd }))!.includes('parked:hellhounds');
+        expect([parks({}, north), parks(held, north), parks(held, south)]).toEqual([true, true, true]);
     });
 
     describe('the players counted at a spot before the walk (world feed)', () => {
@@ -1030,17 +1038,17 @@ describe('after a lost fight', () => {
             ...tower,
             at: [3094, 3492],
             level: 0,
-            counts: { 'lost:bloodveld': 2, 'rerolled:bloodveld': 1 },
+            counts: { 'lost:bloodveld': 2, 'rerolled-lost:bloodveld': 1 },
         });
         expect(chosen(chaeldar, again)).not.toBe('reroll');
         // Counted when the reroll ends, whatever its status; one that ended failed is also a miss (the slow-task skip is not retried).
         const twice = view({ ...tower, at: [3094, 3492], level: 0, counts: { 'lost:bloodveld': 2 } });
         expect(phaseOf(chaeldar, 'reroll').counts!(result(), twice)).toEqual([
-            'rerolled:bloodveld',
+            'rerolled-lost:bloodveld',
             'reroll-missed:bloodveld',
             'reroll-missed:bloodveld@0',
         ]);
-        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), twice)).toEqual(['rerolled:bloodveld']);
+        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), twice)).toEqual(['rerolled-lost:bloodveld']);
     });
 
     test('a loss of a Turael kind keeps its recovery only: it cannot be rerolled', () => {
@@ -3506,6 +3514,158 @@ describe("monkeys over the zoo's fence", () => {
     });
 });
 
+/** Scripted runs change little: the rails for a plan whose runs leave everything as it was are not what is played with them. */
+const NO_RAILS = { maxIdlePhases: 99, maxNoProgressDones: 99, maxWaits: 99 };
+/** How a scripted fight ends: lost, never (the plan ends it as one without a gain, lib/gain-watch.ts), or with XP after `walk` ticks. */
+type FightEnd = 'losing-fight' | 'no-gain' | 'xp';
+interface Script {
+    /** The first task, as the game words it, and its kind: the bot stands at the kind's spot throughout. */
+    task: string;
+    kind: string;
+    /** How the fights end, in turn; the last one holds for all after it. */
+    fights: FightEnd[];
+    /** The tasks Turael gives in turn. */
+    swaps?: string[];
+    /** The ticks a swap takes, and those a fight that gains XP takes first. */
+    swapTicks?: number;
+    walk?: number;
+    until: (v: PlanView) => boolean;
+}
+/** How a step of a scripted run ends it, and what it sends first. */
+const scriptedEnd = (ends: { done: string } | { fail: string; code: string }, sends?: string) =>
+    ({ ends, sends }) as { ends: typeof ends; sends?: string } | undefined;
+const assigned = (name: string) => `Your new task is to kill 75 ${name}.`;
+/** A task of one step, asked every 3 ticks till it ends: `step` gets the ticks its run has taken. */
+const scripted = (name: string, step: (ticks: number) => ReturnType<typeof scriptedEnd>) => {
+    const began = new WeakMap<object, number>();
+    return defineTask({
+        name,
+        description: `slayer test: a scripted ${name}`,
+        params: zod.object({}).loose(),
+        outcomes: { 'losing-fight': 'the script says so' },
+        steps: [
+            {
+                name,
+                when: () => true,
+                *run(ctx) {
+                    const { tick } = ctx.state();
+                    if (!began.has(ctx)) began.set(ctx, tick);
+                    const end = step(tick - began.get(ctx)!);
+                    yield* send(act(end?.sends ?? 'attack'));
+                    yield* waitFor('what comes of it', () => false, 3);
+                    return end?.ends;
+                },
+            },
+        ],
+    });
+};
+/** Chaeldar's own fights, restock and reroll, chosen and counted as they are there, with scripted runs in place of their tasks. */
+const playScript = async ({ task, kind, fights, swaps = [], swapTicks = 2, walk = 0, until }: Script) => {
+    const { area } = spotOfKey(kind);
+    const [ends, given] = [[...fights], [...swaps]];
+    const fight = scripted('fight', ticks => {
+        const end = ends[0]!;
+        if (end === 'no-gain' || (end === 'xp' && ticks < walk)) return undefined;
+        if (ends.length > 1) ends.shift();
+        return end === 'xp' ? scriptedEnd({ done: 'killed one' }, 'xp') : scriptedEnd({ fail: 'lost', code: end });
+    });
+    const swap = scripted('swap', ticks => {
+        if (ticks < swapTicks) return undefined;
+        // The stuck fight before it is over.
+        if (ends[0] === 'no-gain' && ends.length > 1) ends.shift();
+        return scriptedEnd({ done: 'swapped' }, 'swap');
+    });
+    const tasks: Record<string, Phase['task']> = { fight, 'fight-sparse': fight, reroll: swap, restock: waitTask };
+    const phases = chaeldar.phases.map((p): Phase => {
+        const stand = tasks[p.name];
+        return stand
+            ? { ...p, task: stand, params: stand === waitTask ? { ticks: 1 } : {} }
+            : { ...p, when: () => false };
+    });
+    const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
+    const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+        .reduce((w, name) => w.skill(name, 99), world())
+        .inv('Lobster', 24, { id: 379 });
+    const timeline = start.series(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 200, (w, i) => {
+        const walked = w.player({ at: { x: area.x + (i % 2), z: area.z }, combatLevel: 126 });
+        return i === 1 ? walked.message(assigned(task)) : walked;
+    });
+    const r = await simulatePlan(definePlan({ name: 'test-plan', phases: [gem, ...phases], until }), {
+        timeline,
+        ...NO_RAILS,
+        react: (a, s) => {
+            if (a.reason === 'swap') {
+                const said = world(s).message(assigned(given.shift()!)).build().gameMessages.slice(-1);
+                return now => ({ ...now, gameMessages: [...now.gameMessages, ...said] });
+            }
+            if (a.reason === 'xp')
+                return now => ({ ...now, skills: now.skills.map(k => ({ ...k, experience: k.experience + 1 })) });
+            return consume(a, s);
+        },
+    });
+    const ran = r.runs.map(x => x.phase).filter(p => p !== 'gem' && p !== 'restock');
+    return { ran, result: r.result, ticks: r.driver.state().tick };
+};
+
+const otherThan = (kind: string) => (v: PlanView) => !!v.slayer && v.slayer.key !== kind;
+
+describe('a fight that gains nothing (lib/gain-watch.ts)', () => {
+    const TROLLS = { task: 'Trolls', kind: 'trolls', until: otherThan('trolls') };
+    const [fought, swapped] = ['fight-sparse', 'reroll'];
+
+    test('trolls: the task is swapped at Turael after the first one, not fought at the same spot again', async () => {
+        const r = await playScript({ ...TROLLS, fights: ['no-gain'], swaps: ['Bats'] });
+        expect(r.ran).toEqual([fought, swapped]);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
+    });
+
+    test("one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time", async () => {
+        const r = await playScript({
+            task: 'Skeletons',
+            kind: 'skeletons',
+            fights: ['no-gain'],
+            until: otherThan('skeletons'),
+        });
+        expect(r.ran).toEqual(['fight', 'fight']);
+        expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
+        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
+    });
+
+    test('a swap for two lost fights answers the losses alone: the first one without a gain after it is swapped too', async () => {
+        const r = await playScript({
+            ...TROLLS,
+            fights: ['losing-fight', 'losing-fight', 'no-gain'],
+            swaps: ['Trolls', 'Bats'],
+        });
+        expect(r.ran).toEqual([fought, fought, swapped, fought, swapped]);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+
+    test('a swap for a fight without a gain answers that alone: two lost fights after it are enough, not four', async () => {
+        const r = await playScript({ ...TROLLS, fights: ['no-gain', 'losing-fight'], swaps: ['Trolls', 'Bats'] });
+        expect(r.ran).toEqual([fought, swapped, fought, fought, swapped]);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+    });
+
+    test.each([
+        [1000, { status: 'done', reason: 'plan until met' }],
+        [NO_GAIN_AGAIN_TICKS + 100, { status: 'stuck', code: NO_GAIN_CODE }],
+    ])('the swap and the way to the new spot take %i ticks without a gain', async (ticks, end) => {
+        const r = await playScript({
+            ...TROLLS,
+            fights: ['no-gain', 'xp'],
+            swaps: ['Skeletons'],
+            swapTicks: 300,
+            walk: ticks - 300,
+            until: v => v.timesDone('fight') > 0,
+        });
+        expect(r.ran).toEqual([fought, swapped, 'fight']);
+        expect(r.result).toMatchObject(end);
+        expect(r.ticks).toBeGreaterThan(NO_GAIN_TICKS + Math.min(ticks, NO_GAIN_AGAIN_TICKS));
+    });
+});
+
 /** Chaeldar's own reroll, fights and assignment, as waits, with the masters' lines at the ticks `said` gives. */
 const phasesPlayed = async (said: Record<number, string>, ticks: number) => {
     const wait = (name: string, when: Predicate, until?: Predicate) =>
@@ -3548,9 +3708,7 @@ const phasesPlayed = async (said: Record<number, string>, ticks: number) => {
             const walked = w.player({ at: { x: 3094 + Math.floor(i / 10), z: 3492 } });
             return said[i] ? walked.message(said[i]!) : walked;
         });
-    // Waits gain nothing: the rails for a plan that gets nowhere are not what is played here.
-    const rails = { maxIdlePhases: 99, maxNoProgressDones: 99, maxWaits: 99 };
-    const r = await simulatePlan(plan, { timeline, stops: [{ kind: 'ticks', ticks: ticks - 10 }], ...rails });
+    const r = await simulatePlan(plan, { timeline, stops: [{ kind: 'ticks', ticks: ticks - 10 }], ...NO_RAILS });
     return r.runs.map(x => x.phase).filter(p => p !== 'gem');
 };
 
