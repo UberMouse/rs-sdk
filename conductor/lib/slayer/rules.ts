@@ -4,7 +4,7 @@
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { attackers, inFight, isAttacked } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
-import type { TaskResult } from '../task';
+import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
 import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
@@ -748,7 +748,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
-    const fightCounts = (r: TaskResult, v: PlanView): string[] => {
+    const fightCounts = (r: EndedRun, v: PlanView): string[] => {
         const quick = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
         const s = spotOf(v);

@@ -166,7 +166,14 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
 }
 
 /** The view of `s` a plan run's predicates read: its phases' runs, its last run and its memories as they stand. */
-export const viewOf = (run: PlanRun, s: BotWorldState): PlanView =>
+export const viewOf = (run: PlanRun, s: BotWorldState): PlanView => viewWith(run, s, {});
+
+/** `viewOf` with some of what the run has done so far put otherwise. */
+export const viewWith = (
+    run: PlanRun,
+    s: BotWorldState,
+    other: Partial<Pick<PlanViewContext, 'summaries' | 'last' | 'counted'>>,
+): PlanView =>
     planView(s, {
         def: run.def,
         summaries: run.summaries,
@@ -175,4 +182,5 @@ export const viewOf = (run: PlanRun, s: BotWorldState): PlanView =>
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
         counted: run.counted,
+        ...other,
     });

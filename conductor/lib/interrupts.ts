@@ -481,6 +481,10 @@ export const ownFight = (s: BotWorldState): boolean => {
     return !!target && target.healthPercent !== 0 && target.options.some(o => ATTACK_OPTION.test(o));
 };
 
+/** The only NPC fighting the bot is the one it targets itself: a fight it chose, not one it was dragged into. */
+export const onlyOwnFight = (s: BotWorldState): boolean =>
+    ownFight(s) && attackers(s).every(n => n.index === s.player?.combat.targetIndex);
+
 /**
  * Attacked, or still fighting its own target (one that is not hitting back, or not yet). What a plan's `inCombat` reads:
  * the client's flag alone stays up long after the last hit (COMBAT_FLAG_TICKS).

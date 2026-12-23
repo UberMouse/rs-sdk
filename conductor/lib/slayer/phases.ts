@@ -4,7 +4,7 @@
 import { bankInView } from '../../actions/bank';
 import { INVENTORY_SLOTS } from '../util';
 import type { Phase, PlanView } from '../plan';
-import type { TaskResult } from '../task';
+import type { EndedRun, TaskResult } from '../task';
 import { phase } from '../plan';
 import { guardLabel, isAttacked, ownFight } from '../interrupts';
 import { SLAYER_MASTERS } from '../slayer';
@@ -320,7 +320,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         (r.foodLow(v) && r.fishShort(v) && !r.atRestockBank(v)) ||
         (r.wayInDue(v) && restockLoopGuard(v));
     /** Counts a recovery's bank trip as made, whatever way it ended, and a failed trip made for the runes alone. */
-    const restockCounts = (res: TaskResult, v: PlanView) => [
+    const restockCounts = (res: EndedRun, v: PlanView) => [
         ...(r.recovering(v) ? ['recovered'] : []),
         ...(res.status === 'failed' && !restockForOther(v) && r.runesDue(v) ? [RUNE_TRIP_FAILED] : []),
     ];

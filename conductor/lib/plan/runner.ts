@@ -31,6 +31,7 @@ import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './roo
 import { addRun, finish, killedResult } from './result';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
+import { fightGoesOn } from './fight-on';
 import { type Selection, selectPhase } from './select';
 import { settleCombatFlag, settlePhase } from './settle';
 import { type Reads, recordReads, viewOf } from './view';
@@ -136,8 +137,14 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 },
                 {
                     externalStop: st => stop.check(st),
-                    // A plan ending here leaves a fight it has a way out of to that phase: waiting it out only loses HP.
-                    handsOver: () => stop.planEnd?.status === 'done' && !!wayOutNow(run),
+                    // A fight the next phase can take, or that a plan ending here has a way out of, is that phase's:
+                    // waiting it out only costs ticks and HP.
+                    handsOver: end => {
+                        if (stop.error) return false;
+                        if (stop.planEnd) return stop.planEnd.status === 'done' && !!wayOutNow(run);
+                        const now = stateOrNull(run);
+                        return !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
+                    },
                     now: stop.now,
                     ...(phase.carry && { carry: phase.carry }),
                 },
