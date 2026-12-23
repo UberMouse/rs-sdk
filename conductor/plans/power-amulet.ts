@@ -6,7 +6,7 @@
 // block (conductor/tools/damage.ts).
 import { FOODS, takeFish } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
+import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { AMULET, prayerParams } from '@conductor/lib/slayer/rules';
 import { owned } from '@conductor/plans/lib/ironman';
 import { buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
@@ -38,6 +38,7 @@ const PIECES: { item: string; count: number }[] = [
     { item: 'Ball of wool', count: 1 },
 ];
 const RUNES = { item: 'Earth rune', count: EARTH_RUNES };
+const WEAPON = against('otherworldly_being', { where: STRONG });
 const made = (v: PlanView) => v.held(AMULET) > 0;
 const holds = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
 const begun = (v: PlanView) => holds(v, UNSTRUNG) || holds(v, STRUNG);
@@ -47,7 +48,7 @@ const packed = (v: PlanView) =>
     v.inv(RUNES.item) >= RUNES.count &&
     (holds(v, STRUNG) || v.inv('Ball of wool') > 0) &&
     (begun(v) || (v.inv('Diamond') > 0 && v.inv('Gold bar') > 0)) &&
-    (v.inv(COSMIC) > 0 || (v.held(STAFF) > 0 && v.held(DRAGON_WEAPON) > 0));
+    (v.inv(COSMIC) > 0 || (v.held(STAFF) > 0 && v.held(WEAPON) > 0));
 /** The amulet lacks only the rune. */
 const runeless = (v: PlanView) => holds(v, STRUNG) && v.inv(COSMIC) === 0 && packed(v);
 
@@ -81,7 +82,7 @@ export default definePlan({
                 withdraw: [
                     // with an amulet already made only the wool is asked for: a bank without it skips it
                     ...[DIAMOND_AMULET, 'Diamond', 'Gold bar', 'Ball of wool', COSMIC, STAFF].map(i => upTo(i, 1)),
-                    ...takeDragonWeapon(),
+                    WEAPON,
                     upTo(RUNES.item, RUNES.count),
                     upTo('Coins', COINS),
                     ...takeFish(v, FISH),
@@ -111,7 +112,7 @@ export default definePlan({
                 target: 'Otherworldly being',
                 skill: 'Strength' as const,
                 allowMaxed: true,
-                weapon: dragonWeapon(v),
+                weapon: WEAPON,
                 special: true,
                 // none with no prayer points, which the task refuses
                 ...prayerParams('melee', v),

@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe"]
+                                    "enum": ["axe", "pickaxe", "weapon"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -121,7 +121,9 @@
                                                     "tradeable",
                                                     "stackable",
                                                     "poisoned",
-                                                    "special"
+                                                    "special",
+                                                    "melee",
+                                                    "slashes"
                                                 ]
                                             },
                                             {
@@ -215,6 +217,19 @@
                                             },
                                             "required": ["low"],
                                             "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "against": {
+                                                    "type": "string"
+                                                },
+                                                "rested": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": ["against"],
+                                            "additionalProperties": false
                                         }
                                     ]
                                 }
@@ -239,7 +254,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe"]
+                                    "enum": ["axe", "pickaxe", "weapon"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -277,7 +292,9 @@
                                                     "tradeable",
                                                     "stackable",
                                                     "poisoned",
-                                                    "special"
+                                                    "special",
+                                                    "melee",
+                                                    "slashes"
                                                 ]
                                             },
                                             {
@@ -370,6 +387,19 @@
                                                 }
                                             },
                                             "required": ["low"],
+                                            "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "against": {
+                                                    "type": "string"
+                                                },
+                                                "rested": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": ["against"],
                                             "additionalProperties": false
                                         }
                                     ]
@@ -448,7 +478,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe", "pickaxe"]
+                                            "enum": ["axe", "pickaxe", "weapon"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -486,7 +516,9 @@
                                                             "tradeable",
                                                             "stackable",
                                                             "poisoned",
-                                                            "special"
+                                                            "special",
+                                                            "melee",
+                                                            "slashes"
                                                         ]
                                                     },
                                                     {
@@ -579,6 +611,19 @@
                                                         }
                                                     },
                                                     "required": ["low"],
+                                                    "additionalProperties": false
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "against": {
+                                                            "type": "string"
+                                                        },
+                                                        "rested": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": ["against"],
                                                     "additionalProperties": false
                                                 }
                                             ]
@@ -779,7 +824,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe", "pickaxe"]
+                                "enum": ["axe", "pickaxe", "weapon"]
                             },
                             "where": {
                                 "type": "object",
@@ -817,7 +862,9 @@
                                                 "tradeable",
                                                 "stackable",
                                                 "poisoned",
-                                                "special"
+                                                "special",
+                                                "melee",
+                                                "slashes"
                                             ]
                                         },
                                         {
@@ -910,6 +957,19 @@
                                             }
                                         },
                                         "required": ["low"],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "against": {
+                                                "type": "string"
+                                            },
+                                            "rested": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": ["against"],
                                         "additionalProperties": false
                                     }
                                 ]
@@ -1951,7 +2011,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe", "pickaxe"]
+                                    "enum": ["axe", "pickaxe", "weapon"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -1989,7 +2049,9 @@
                                                     "tradeable",
                                                     "stackable",
                                                     "poisoned",
-                                                    "special"
+                                                    "special",
+                                                    "melee",
+                                                    "slashes"
                                                 ]
                                             },
                                             {
@@ -2082,6 +2144,19 @@
                                                 }
                                             },
                                             "required": ["low"],
+                                            "additionalProperties": false
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "against": {
+                                                    "type": "string"
+                                                },
+                                                "rested": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": ["against"],
                                             "additionalProperties": false
                                         }
                                     ]

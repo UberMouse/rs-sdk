@@ -8,7 +8,7 @@ import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { errandsDone } from '@conductor/plans/gnome-errands';
 import { shantayDone } from '@conductor/plans/shantay-shopping';
-import { scimitarPreps } from '@conductor/plans/lib/scimitar';
+import { against, weaponPreps } from '@conductor/plans/lib/weapon';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -76,7 +76,7 @@ export default defineRoute({
                         begun(v, 'priestperil') ||
                         (v.inv('Pot') > 0 && v.held(PICKAXE) > 0 && v.inv('Coins') >= 300 && v.inv('Swordfish') >= 10),
                 },
-                ...scimitarPreps('priestperil'),
+                ...weaponPreps('priestperil', against('priestperilguarddog', { rested: true })),
             ],
             until: v => v.questDone('priestperil'),
             maxTicks: 6_000, // est 1,800, measured 2,998

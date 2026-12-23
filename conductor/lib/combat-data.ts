@@ -96,6 +96,8 @@ export interface ItemData {
     poisoned: boolean;
     /** It has a special attack (`sa_energy`). */
     special: boolean;
+    /** It cuts webs, cacti and the workshop's book: its obj param `slashattack_anim` is not the bare fist's (slash_checker.rs2). */
+    slashes: boolean;
     /** The obj param `mining_rate`, 0 for none. */
     mineDelay: number;
     /** Skill levels a wield needs, from the `levelrequire` scripts. */
@@ -106,6 +108,9 @@ export interface ItemData {
 
 /** The attack rate of an item with no `attackrate` param (the engine's default weapon speed). */
 export const DEFAULT_ATTACK_RATE = 4;
+
+/** The default of the param `slashattack_anim` (combat.param). */
+const UNARMED = 'human_unarmedpunch';
 
 const num = (c: Config, key: string): number => {
     for (const p of c.param ?? []) {
@@ -196,6 +201,7 @@ function loadItems(): Map<string, ItemData> {
             value: Number(c.cost?.[0] ?? 1),
             poisoned: num(c, 'poison_severity') > 0,
             special: num(c, 'sa_energy') > 0,
+            slashes: (paramValue(c, 'slashattack_anim') ?? UNARMED) !== UNARMED,
             mineDelay: num(c, 'mining_rate'),
             requires: Object.entries(worn?.wield?.levels ?? {}).map(([skill, level]) => ({
                 skill: skill as Skill,

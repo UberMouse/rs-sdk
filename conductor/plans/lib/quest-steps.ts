@@ -3,9 +3,8 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
-import { type Intent, isIntent, type ItemSpec } from '@conductor/lib/intents';
+import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
-import { exactName } from '@conductor/lib/items';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -572,17 +571,18 @@ export const eat = (name: string, food: string, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => eatPhase(name, food, when, opts));
 export const wear = (name: string, gear: Parameters<typeof wearPhase>[1], w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => wearPhase(name, gear, when, opts));
-/** Wield the best melee weapon held when it is not in hand: before a fight that answers an attack with what is worn. */
-export const wieldBest = (name: string, w?: If | O, o?: O): Step =>
+/** Wield the best of `weapon` held when it is not in hand: before a fight that answers an attack with what is worn. */
+export const wieldBest = (name: string, weapon: Intent, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) =>
-        phase(items, v => ({ equip: [exactName(view.bestWeapon(v)!).source] }), {
-            ...opts,
+        wearPhase(
             name,
-            when: v => {
-                const best = view.bestWeapon(v);
+            [weapon],
+            v => {
+                const best = toWield(weapon, v);
                 return best !== undefined && v.worn(best) === 0 && (when?.(v) ?? true);
             },
-        }),
+            opts,
+        ),
     );
 /** Drop pack items: names (anchored), or `{ item, count }`. */
 export const drop = (

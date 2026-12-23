@@ -156,7 +156,7 @@ const RC_LAWS_WITH_ALTAR = 40;
 export const GUILD_LAWS = LAW_TRIPS ? 150 : 350;
 /**
  * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
- * ledger test and the plan that buys it read this. The fights take any of lib/melee-weapon.ts, which says why it is the dagger.
+ * ledger test and the plan that buys it read this. The fights take any weapon of Attack 60; docs/slayer-rate.md says why it is the dagger.
  */
 export const MELEE_WEAPON = { name: 'Dragon dagger', price: 30_000 };
 /** Part 4's armour (waterfall-armour), which the glass, magic and prayer legs leave banked. */

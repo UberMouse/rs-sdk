@@ -179,6 +179,30 @@ export function kill(set: GearSet, npc: NpcCombat, losses: Losses = NO_LOSS, swa
     return { hit: main.hit, max: main.max, rate: main.rate, swings, ticks, perTick: hp / ticks };
 }
 
+/** Longer than any energy takes to come back: the special is ready at every kill. */
+const RESTED: Losses = { switchTicks: 1000 / ENERGY_PER_TICK, missShare: 0 };
+/**
+ * Ticks a kill takes with `weapon` alone, no prayer and nothing else worn, its own special counted (a fight that leaves the
+ * special off is 1 to 3% slower with a Dragon dagger than this says): from one kill to the
+ * next with no wait between them, or `rested` from the first swing to the last with the special ready every time, as
+ * against an npc that is fought once or is slow to come back.
+ */
+export function ticksToKill(
+    weapon: { name: string; style: MeleeStyle; type: DamageType },
+    npc: NpcCombat,
+    levels: { attack: number; strength: number },
+    rested = false,
+): number {
+    const set: GearSet = {
+        ...weapon,
+        weapon: weapon.name,
+        worn: [],
+        boosts: { ...levels, ranged: 1, attackPrayer: 100, strengthPrayer: 100 },
+        ...(SPECIALS[item(weapon.name).config] && { special: weapon.name }),
+    };
+    return rested ? kill(set, npc, RESTED).ticks - RESTED.switchTicks : kill(set, npc).ticks;
+}
+
 /** Severity of a poisoned weapon's poison, and the ticks between two of its hits (weapon configs, npc_poison.rs2). */
 const POISON_SEVERITY = 20;
 const POISON_TICKS = 30;

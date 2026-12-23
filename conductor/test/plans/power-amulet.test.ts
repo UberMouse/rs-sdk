@@ -9,7 +9,7 @@ const ZANARIS = { x: 3153, z: 9548 };
 const KIT = { 'Earth rune': 10, Coins: 90, 'Dramen staff': 1, 'Dragon dagger(p)': 1 };
 const STRUNG = { 'Diamond amulet': 1700 };
 const next = (held: Record<string, number>, at = AL_KHARID, ids: Record<string, number> = {}, worn: string[] = []) =>
-    resumed(powerAmulet, { quest: 'waterfall', at, held, ids, worn });
+    resumed(powerAmulet, { quest: 'waterfall', done: ['zanaris'], at, held, ids, worn });
 
 describe('power-amulet', () => {
     const pieces = { Diamond: 1, 'Gold bar': 1, 'Ball of wool': 1, ...KIT };

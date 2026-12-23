@@ -8,7 +8,7 @@ import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { HeldRecipe } from '../actions/held-queue';
 import type { FloorResult } from './floor-check';
-import type { ItemSpec } from './intents';
+import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
 import type { SlayerTask } from './slayer';
@@ -180,7 +180,7 @@ export interface Phase {
      * The runner frees a pack slot for one before a talk or an interaction, and has combat make room for one it loots
      * (lib/plan/room.ts).
      */
-    obtains?: string[];
+    obtains?: (string | Intent)[];
     /**
      * Items this phase withdraws or wields only when they are there, the plan doing without or using another in their
      * place (one bow of several, armour worn if held). The `assumed-items` warning asks for no declaration of them.

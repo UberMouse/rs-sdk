@@ -1,7 +1,7 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
 // with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
 // Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
-import { DRAGON_WEAPON, takeDragonWeapon } from '@conductor/lib/melee-weapon';
+import { against, STRONG, wieldPrep } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
@@ -15,6 +15,7 @@ import { inEntranaBounds } from '@conductor/tasks/crafting';
 import items from '@conductor/tasks/items';
 import travel from '@conductor/tasks/travel';
 
+const GHAST_WEAPON = against('ghast_vis', { where: STRONG });
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 /** The foot of the ladder up to the Lumbridge Swamp. */
 const ZANARIS_LADDER = { x: 3222, z: 9586, level: 0 };
@@ -91,7 +92,7 @@ export default defineRoute({
                                 upTo: true,
                                 fillTo: { items: ['Ashes', 'Logs'], count: 3 },
                             },
-                            ...takeDragonWeapon(),
+                            GHAST_WEAPON,
                             { item: 'Adamant full helm', count: 1, upTo: true },
                             { item: 'Ghostspeak amulet', count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
@@ -105,18 +106,19 @@ export default defineRoute({
                         natureBegun(v) ||
                         (v.inv('Coins') <= MORTTON_COINS &&
                             (v.inv('Coins') >= MORTTON_COINS - MOULD_COINS || bankOf(v, 'Coins') === 0) &&
-                            v.held(DRAGON_WEAPON) > 0 &&
+                            v.held(GHAST_WEAPON) > 0 &&
                             v.inv('Swordfish') > 0 &&
                             sickleKit(v)),
                     maxTicks: 3_000,
                 },
-                ...[DRAGON_WEAPON, /^Adamant full helm$/].map((item, i) => ({
-                    name: i === 0 ? 'wear-weapon' : 'wear-helm',
+                wieldPrep(GHAST_WEAPON),
+                {
+                    name: 'wear-helm',
                     task: items,
-                    params: { equip: [item.source] },
-                    until: (v: PlanView) => v.worn(item) > 0 || v.inv(item) === 0,
+                    params: { equip: ['^Adamant full helm$'] },
+                    until: v => v.worn('Adamant full helm') > 0 || v.inv('Adamant full helm') === 0,
                     maxTicks: 100,
-                })),
+                },
             ],
             until: v => v.questDone('druidspirit'),
             // the plan ends when the quest cannot be finished

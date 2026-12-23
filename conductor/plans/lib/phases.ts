@@ -3,7 +3,6 @@
 // out. Nothing is defaulted that a hand-written phase would not get: onFail and maxFails are the caller's (`F(n)`
 // spells the usual pair), and an omitted `at`, `tile`, `expect` or bank list is absent, not an empty value.
 import { type Phase, type PhaseOptions, phase, type Predicate } from '@conductor/lib/plan';
-import { MELEE_WEAPONS } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -204,11 +203,6 @@ export const topUp = (item: string, count: number): Withdraw => ({
     ...upTo(item, count),
     fillTo: { items: [item], count },
 });
-/** The best melee weapon the bank holds, one in all. */
-export const takeBestWeapon: Withdraw[] = MELEE_WEAPONS.map(w => ({
-    ...upTo(w, 1),
-    fillTo: { items: MELEE_WEAPONS, count: 1 },
-}));
 /** Top the pack up to `count` of `food`, what the bank is short of it made up in Shark (the Catherby legs bank many). */
 export const orShark = (food: string, count: number): Withdraw[] => [
     upTo(food, count),

@@ -1,7 +1,9 @@
 // nature-spirit: a death leaves the bot in Lumbridge, west of the Salve, with the quest begun and three items.
 import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
+import { toWield } from '../../lib/intents';
 import plan from '../../plans/nature-spirit';
+import { against } from '../../plans/lib/weapon';
 import { type World, world } from '../world';
 
 const viewOf = (w: World, ran: string[] = [], text?: string) =>
@@ -20,7 +22,11 @@ const picks = (w: World, ran: string[] = [], text = 'I need to look for Filliman
 const LUMBRIDGE = { x: 3222, z: 3218 };
 const AMULET = { name: 'Ghostspeak amulet', id: 552 };
 const SICKLE = ['Silver sickle', 1, { id: 2961 }] as const;
-const dead = world().player({ at: LUMBRIDGE }).quests({ priestperil: 'done', druidspirit: 'started' });
+/** It wields the Dragon dagger, whose quest is Lost City. */
+const fighter = () => world().skill('Attack', 85).skill('Strength', 85);
+const dead = fighter()
+    .player({ at: LUMBRIDGE })
+    .quests({ priestperil: 'done', zanaris: 'done', druidspirit: 'started' });
 
 /** The world with that many prayer points left. */
 const low = (w: World, points = 10): World => {
@@ -46,7 +52,7 @@ describe('nature-spirit after a death', () => {
     });
 
     test('an amulet lost in an earlier quest is fetched before this one starts', () => {
-        const fresh = world()
+        const fresh = fighter()
             .player({ at: LUMBRIDGE })
             .quests({ priestperil: 'done' })
             .inv('Coins', 100)
@@ -69,7 +75,7 @@ describe('nature-spirit after a death', () => {
     });
 
     test('the prayer points are topped up after the sickle is made, on the way to Drezel, once', () => {
-        const fresh = world().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
+        const fresh = fighter().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
         const errand = fresh.player({ at: LUMBRIDGE }).inv('Silver bar', 1, { id: 2355 });
         expect(picks(low(errand))).toBe('mould');
         const made = fresh.player({ at: { x: 3274, z: 3184 } }).inv(...SICKLE);
@@ -98,7 +104,8 @@ describe('nature-spirit after a death', () => {
         for (const w of [armed, armed.equipment(BOW)]) {
             expect(picks(w)).toBe('wield');
             const { params } = plan.phases.find(p => p.name === 'wield')!;
-            expect(typeof params === 'function' && params(viewOf(w))).toEqual({ equip: ['^Dragon dagger$'] });
+            expect(params).toEqual({ equip: [against('ghast_vis')] });
+            expect(toWield(against('ghast_vis'), viewOf(w))).toBe('Dragon dagger');
         }
         expect(picks(ready.equipment({ name: 'Dragon dagger', id: 1215 }))).not.toBe('wield');
         // none at all: it goes on with what is worn
@@ -109,7 +116,7 @@ describe('nature-spirit after a death', () => {
         const bow = dead.equipment(BOW);
         expect(picks(bow, ['refit'])).toBe('arm');
         const { params } = plan.phases.find(p => p.name === 'arm')!;
-        expect((params as { withdraw: { item: string }[] }).withdraw.map(w => w.item)).toContain('Dragon dagger');
+        expect((params as { withdraw: unknown[] }).withdraw).toEqual([against('ghast_vis')]);
         expect(picks(bow, ['refit', 'arm'])).toBe('amulet');
         expect(picks(bow.inv(...DAGGER), ['refit'])).toBe('amulet');
     });

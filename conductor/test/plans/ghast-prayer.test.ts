@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { shortBankNeeds } from '../../lib/plan/kit';
-import { DRAGON_WEAPON } from '../../lib/melee-weapon';
+import { against, STRONG } from '../../plans/lib/weapon';
 import plan, {
     BRONZE,
     FOOD_HELD,
@@ -15,6 +15,7 @@ import plan, {
     SWORD,
 } from '../../plans/ghast-prayer';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
+import { world } from '../world';
 
 const SWAMP = { x: 3462, z: 3382 };
 const BANK = { x: 3512, z: 3480 };
@@ -182,7 +183,7 @@ describe('ghast-prayer', () => {
     });
 
     test('550 Steel and 500 Iron arrows are enough to start', () => {
-        const state = { equipment: [], inventory: [] };
+        const state = world().skill('Attack', 85).skill('Strength', 85).quests({ zanaris: 'done' }).build();
         const bank = new Map([
             ['Swordfish', 95],
             ['Tuna', 159],
@@ -191,9 +192,9 @@ describe('ghast-prayer', () => {
             [STEEL, 550],
             [IRON, 500],
         ]);
-        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([]);
+        expect(shortBankNeeds(state, bank, plan.bankNeeds!)).toEqual([]);
         bank.delete(IRON);
-        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([expect.stringContaining('600 arrows')]);
+        expect(shortBankNeeds(state, bank, plan.bankNeeds!)).toEqual([expect.stringContaining('600 arrows')]);
     });
 
     test('ends at Prayer 99', () => {
@@ -239,6 +240,6 @@ describe('ghast-ranged', () => {
         expect(ranged.until!(atLevel(98))).toBe(false);
         expect(ranged.until!(atLevel(99))).toBe(true);
         expect(ranged.bankNeeds!.map(n => n.item)).not.toContain(SWORD);
-        expect(plan.bankNeeds!.map(n => n.item)).toContainEqual(DRAGON_WEAPON);
+        expect(plan.bankNeeds!.map(n => n.item)).toContainEqual(against('ghast_vis', { where: STRONG }));
     });
 });

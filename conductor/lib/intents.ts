@@ -5,7 +5,9 @@
 // in FAMILIES. A plan that wants exactly one item goes on naming it.
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
+import { npc, ticksToKill } from './damage';
 import { gameItems, type Item, type Needs } from './item-props';
+import { wornCount } from './items';
 import { questProgress } from './quests';
 import { exactName, findSkill } from './util';
 
@@ -15,7 +17,9 @@ const NUMBERS = [
     ...(['stabDef', 'slashDef', 'crushDef', 'magicDef', 'rangeDef'] as const),
 ] satisfies readonly (keyof Item)[];
 const WORDS = ['slot', 'category', 'styles', 'tool'] as const satisfies readonly (keyof Item)[];
-const FLAGS = ['members', 'tradeable', 'stackable', 'poisoned', 'special'] as const satisfies readonly (keyof Item)[];
+const FLAGS = [
+    ...(['members', 'tradeable', 'stackable', 'poisoned', 'special', 'melee', 'slashes'] as const),
+] satisfies readonly (keyof Item)[];
 type NumberProp = (typeof NUMBERS)[number];
 type Word<T> = T extends readonly (infer U)[] ? U : T;
 
@@ -23,18 +27,26 @@ type Word<T> = T extends readonly (infer U)[] ? U : T;
 export type Where = { readonly [K in NumberProp]?: number | { readonly min?: number; readonly max?: number } } & {
     readonly [K in (typeof WORDS)[number]]?: Word<NonNullable<Item[K]>>;
 } & { readonly [K in (typeof FLAGS)[number]]?: boolean };
-/** The property the best has most of; `low`: least of. */
-export type Order = NumberProp | { readonly low: NumberProp };
+/**
+ * What makes one better. A property: the most of it; `low`: the least. `against`: the fewest ticks to kill that npc (by
+ * config name) by hand at the account's own levels, the weapon's special counted (lib/damage.ts); `rested`: the special
+ * is ready every time, for one fought once or slow to come back.
+ */
+export type Order = NumberProp | { readonly low: NumberProp } | { readonly against: string; readonly rested?: boolean };
 
 export interface Family {
     where: Where;
     by: Order;
     /** What using it needs: to `wield` it, or to `use` the tool. */
     gate: 'wield' | 'use';
+    /** The share by which a banked one must be better to be taken in place of the one held; absent: any. */
+    margin?: number;
 }
 export const FAMILIES = {
     axe: { where: { tool: 'axe' }, by: 'chop', gate: 'use' },
     pickaxe: { where: { tool: 'pickaxe' }, by: { low: 'mineDelay' }, gate: 'use' },
+    // the model's own error is about as large as the margin
+    weapon: { where: { melee: true }, by: 'strength', gate: 'wield', margin: 0.05 },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
 
@@ -82,9 +94,18 @@ export const IntentSchema = z.strictObject({
         .optional()
         .describe('What it must be besides, by item property (lib/item-props.ts): `{ hands: 1, tier: { min: 6 } }`.'),
     by: z
-        .union([z.enum(NUMBERS), z.strictObject({ low: z.enum(NUMBERS).describe('The property.') })])
+        .union([
+            z.enum(NUMBERS),
+            z.strictObject({ low: z.enum(NUMBERS).describe('The property.') }),
+            z.strictObject({
+                against: z.string().describe('The npc, by config name.'),
+                rested: z.boolean().optional().describe('The special attack is ready at every kill.'),
+            }),
+        ])
         .optional()
-        .describe("The property that makes one better, instead of the family's; `low`: the least of it is best."),
+        .describe(
+            "The property that makes one better, instead of the family's; `low`: the least of it is best; `against`: the fewest ticks to kill that npc.",
+        ),
 }) as unknown as z.ZodType<Intent, Intent>;
 /** An item as plans name it: one exact name, a pattern, or an intent. */
 export type ItemSpec = string | RegExp | Intent;
@@ -110,28 +131,43 @@ function familyOf({ best }: Intent<string>, { families }: Catalogue): Family {
     return family;
 }
 
-/** The family's items that serve the intent whoever uses them, best first; of two alike the cheaper one first. */
-function ranked(intent: Intent<string>, data: Catalogue): readonly Item[] {
+type Levels = Pick<Able, 'level'>;
+/** How good an item is by an order: more is better, and twice as much is twice as good. */
+function worthBy(by: Order, who: Levels): (i: Item) => number {
+    if (typeof by === 'string') return i => i[by] ?? -Infinity;
+    if ('low' in by) return i => 1 / (i[by.low] ?? Infinity);
+    const target = npc(by.against);
+    const levels = { attack: who.level('attack'), strength: who.level('strength') };
+    return i => (i.strike ? 1 / ticksToKill({ name: i.name, ...i.strike }, target, levels, by.rested) : 0);
+}
+interface Ranked {
+    item: Item;
+    worth: number;
+}
+/** The family's items that serve the intent, whether `who` can use them or not, best first; of two alike the cheaper one first. */
+function ranked(intent: Intent<string>, data: Catalogue, who: Levels): readonly Ranked[] {
     const family = familyOf(intent, data);
-    const by = intent.by ?? family.by;
-    const [prop, sign] = typeof by === 'string' ? [by, -1] : [by.low, 1];
-    const worth = (i: Item) => sign * (i[prop] ?? -sign * Infinity);
+    const worth = worthBy(intent.by ?? family.by, who);
     return data.items
         .filter(i => !failed(i, family.where).length && !failed(i, intent.where).length)
-        .toSorted((a, b) => worth(a) - worth(b) || a.value - b.value || (a.name < b.name ? -1 : 1));
+        .map(item => ({ item, worth: worth(item) }))
+        .toSorted((a, b) => b.worth - a.worth || a.item.value - b.item.value || (a.item.name < b.item.name ? -1 : 1));
 }
-const known = new Map<string, readonly Item[]>();
-function candidates(intent: Intent<string>, data?: Catalogue): readonly Item[] {
-    if (data) return ranked(intent, data);
-    const key = JSON.stringify(intent);
-    const seen = known.get(key) ?? ranked(intent, game());
+/** Who an intent is read for when nobody is named. */
+const MAXED: Levels = { level: () => 99 };
+const known = new Map<string, readonly Ranked[]>();
+function candidates(intent: Intent<string>, data?: Catalogue, who: Levels = MAXED): readonly Ranked[] {
+    if (data) return ranked(intent, data, who);
+    const fight = typeof intent.by === 'object' && 'against' in intent.by;
+    const key = JSON.stringify(fight ? [intent, who.level('attack'), who.level('strength')] : intent);
+    const seen = known.get(key) ?? ranked(intent, game(), who);
     known.set(key, seen);
     return seen;
 }
 
 /** The names of the items that serve the intent, best first, whatever the account can use. Throws when the game has none. */
 export function tiers(intent: Intent<string>, data?: Catalogue): readonly string[] {
-    const names = candidates(intent, data).map(i => i.name);
+    const names = candidates(intent, data).map(r => r.item.name);
     if (!names.length) throw new Error(`no item of the game fits ${describe(intent)}`);
     return names;
 }
@@ -142,6 +178,8 @@ export interface Able {
     level(skill: string): number;
     /** By quest id (lib/quests.ts). */
     questDone(id: string): boolean;
+    /** How many are worn. */
+    worn?(name: string): number;
 }
 /** What `resolve` reads: a `PlanView` has it all; the bank task gives the open bank's. */
 export interface Stock extends Able {
@@ -153,21 +191,24 @@ export interface Stock extends Able {
 export const ableOf = (s: BotWorldState): Able => ({
     level: skill => findSkill(s, skill)?.baseLevel ?? 1,
     questDone: id => questProgress(s, id) === 'done',
+    worn: name => wornCount(s, exactName(name)),
 });
 
 const lacks = ({ levels, quests }: Needs, who: Able): string[] => [
     ...levels.filter(l => who.level(l.skill) < l.level).map(l => `${l.skill} ${l.level}, have ${who.level(l.skill)}`),
     ...quests.filter(q => !who.questDone(q)).map(q => `the quest ${q}`),
 ];
-const needsOf = (item: Item, { gate }: Family): Needs => item[gate] ?? item.wield;
+/** What `who` lacks to use the item as the family is used. What is worn needs nothing more to be wielded. */
+const missing = (item: Item, gate: Family['gate'], who: Able): string[] =>
+    gate === 'wield' && who.worn?.(item.name) ? [] : lacks(item[gate] ?? item.wield, who);
 
-/** The names of the items that serve the intent and `who` can use, best first. */
-export function usable(intent: Intent<string>, who: Able, data?: Catalogue): readonly string[] {
+function usableBy(intent: Intent<string>, who: Able, data?: Catalogue): readonly Ranked[] {
     const family = familyOf(intent, data ?? game());
-    return candidates(intent, data)
-        .filter(i => !lacks(needsOf(i, family), who).length)
-        .map(i => i.name);
+    return candidates(intent, data, who).filter(r => !missing(r.item, family.gate, who).length);
 }
+/** The names of the items that serve the intent and `who` can use, best first. */
+export const usable = (intent: Intent<string>, who: Able, data?: Catalogue): readonly string[] =>
+    usableBy(intent, who, data).map(r => r.item.name);
 
 /** The intent in words: "axe (tier 31 or more)". */
 export function describe({ best, where }: Intent<string>): string {
@@ -212,14 +253,15 @@ export type Choice =
 
 /** The item the intent means for this account now. What is held serves; whether `better` is worth a trip is the plan's to say. */
 export function resolve(intent: Intent<string>, stock: Stock, data?: Catalogue): Choice {
-    const names = usable(intent, stock, data);
-    const held = names.find(n => stock.held(n) > 0);
-    const banked = names.find(n => (stock.bank(n) ?? 0) > 0);
-    if (held !== undefined) {
-        const better = banked !== undefined && names.indexOf(banked) < names.indexOf(held);
-        return { from: 'held', item: held, ...(better && { better: banked }) };
+    const can = usableBy(intent, stock, data);
+    const held = can.find(r => stock.held(r.item.name) > 0);
+    const banked = can.find(r => (stock.bank(r.item.name) ?? 0) > 0);
+    if (held) {
+        const { margin = 0 } = familyOf(intent, data ?? game());
+        const better = banked && banked.worth > held.worth + margin * Math.abs(held.worth);
+        return { from: 'held', item: held.item.name, ...(better && { better: banked.item.name }) };
     }
-    if (banked !== undefined) return { from: 'bank', item: banked };
+    if (banked) return { from: 'bank', item: banked.item.name };
     const { best } = intent;
     if (stock.bank(tiers({ best }, data)[0]!) === undefined)
         return { from: 'unseen', reason: `no ${describe(intent)} held${nearest(intent, stock, data)}` };
@@ -229,14 +271,14 @@ export function resolve(intent: Intent<string>, stock: Stock, data?: Catalogue):
 /** The owned item of the family that comes closest to serving, and what it fails: ": Steel axe banked has tier 6". */
 function nearest(intent: Intent<string>, stock: Stock, data?: Catalogue): string {
     const family = familyOf(intent, data ?? game());
-    const owned = candidates({ best: intent.best, ...(intent.by && { by: intent.by }) }, data).flatMap(item => {
+    const owned = candidates({ best: intent.best, ...(intent.by && { by: intent.by }) }, data).flatMap(({ item }) => {
         const at = stock.held(item.name) > 0 ? 'held' : (stock.bank(item.name) ?? 0) > 0 ? 'banked' : undefined;
         if (!at) return [];
         const has = failed(item, intent.where).map(([prop]) => {
             const value = item[prop];
             return `has ${prop} ${Array.isArray(value) ? value.join(' and ') : String(value ?? 'none')}`;
         });
-        const needs = lacks(needsOf(item, family), stock).map(n => `needs ${n}`);
+        const needs = missing(item, family.gate, stock).map(n => `needs ${n}`);
         return [{ name: item.name, at, why: [...has, ...needs] }];
     });
     const [best] = owned.toSorted((a, b) => a.why.length - b.why.length);
@@ -261,5 +303,7 @@ export function toWield(
     stock: Pick<Stock, 'held'> & Able,
     data?: Catalogue,
 ): string | undefined {
-    return candidates(intent, data).find(i => stock.held(i.name) > 0 && !lacks(i.wield, stock).length)?.name;
+    return candidates(intent, data, stock).find(
+        ({ item }) => stock.held(item.name) > 0 && !missing(item, 'wield', stock).length,
+    )?.item.name;
 }

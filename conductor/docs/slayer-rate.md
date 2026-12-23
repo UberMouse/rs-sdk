@@ -156,7 +156,7 @@ run's error is 3 to 4%). Poison pays no XP, so kills compare the sets.
 With 54 ms added each way (a 215 ms round trip at 400 ms ticks, scaled), 3,000 ticks of hellhounds: longsword 43 kills, the last set 50, both with all
 99 prayer points at the end. The dagger's own arms above ran before its special's flick was fixed and had spent their points by the end.
 
-- **The dagger replaces the longsword** (`lib/melee-weapon.ts`): about 1,500 ticks slower over the block (model), worst on lesser demons (6 to 13%), but
+- **The dagger replaces the longsword**: about 1,500 ticks slower over the block (model), worst on lesser demons (6 to 13%), but
   70,000 coins cheaper: the yews' coins then cover the route, and the knight leg (67,000 coins, about 5,800 ticks) is skipped. An unpoisoned one is about 1,060 worse.
 - **Amulet of power: about 2,500 over the block** (model), as good as an Amulet of strength or better, as it also adds attack. The gem and bar are Waterfall's.
   The Cosmic rune comes from part 5's ghasts (1/128 a kill, about 216 kills: 4 routes in 5), else from the Otherworldly beings. Shantay's shop to the

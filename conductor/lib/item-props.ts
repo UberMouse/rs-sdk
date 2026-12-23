@@ -1,6 +1,7 @@
 // The items of the game as flat records of properties, all read from the server's own content (through combat-data.ts
 // and the wiki's readers): what an intent (lib/intents.ts) restricts and orders items by. A property added here can be
 // used in every intent at once.
+import type { MeleeStyle } from '../../wiki/world/model/combat';
 import { type DamageType } from '../../wiki/world/model/npcs';
 import { readCombatStyles } from '../../wiki/world/model/items';
 import { toolCheckers } from '../../wiki/world/sources/conditions';
@@ -40,6 +41,12 @@ export interface Item extends Bonuses {
     poisoned: boolean;
     /** It has a special attack. */
     special: boolean;
+    /** A weapon to fight with by hand: it has a melee style, asks an Attack level to wield, and is no tool and no staff. */
+    melee: boolean;
+    /** Of a weapon: the style the combat task trains Strength with (tasks/combat/fight.ts `styleFor`). */
+    strike?: { style: MeleeStyle; type: DamageType };
+    /** It cuts webs, cacti and the workshop's book. */
+    slashes: boolean;
     /** Hitpoints a bite heals; absent for what is no food. */
     heals?: number;
     /** What the woodcutting or the mining script takes it for. */
@@ -104,6 +111,9 @@ export function gameItems(): readonly Item[] {
         const heals = foodHeal(d.name);
         const tool = tools.get(d.config);
         const weapon = d.slot === 'weapon';
+        const styles = weapon ? stylesOf(d.category).styles : [];
+        const training = styles.filter(s => s.kind === 'melee' && s.skills.includes('strength'));
+        const strike = training.find(s => s.skills.length === 1) ?? training[0];
         return {
             name: d.name,
             ...d.bonus,
@@ -111,8 +121,9 @@ export function gameItems(): readonly Item[] {
             ...(weapon && {
                 hands: d.twoHanded ? 2 : 1,
                 speed: d.attackRate,
-                styles: [...new Set(stylesOf(d.category).styles.map(s => s.damageType))],
+                styles: [...new Set(styles.map(s => s.damageType))],
             }),
+            ...(strike && { strike: { style: strike.style as MeleeStyle, type: strike.damageType } }),
             ...(d.category && { category: d.category }),
             ...(d.tier !== undefined && { tier: d.tier }),
             level: Math.max(0, ...d.requires.map(r => r.level)),
@@ -122,6 +133,12 @@ export function gameItems(): readonly Item[] {
             value: d.value,
             poisoned: d.poisoned,
             special: d.special,
+            melee:
+                strike !== undefined &&
+                d.requires.some(r => r.skill === 'attack') &&
+                !d.skillingTool &&
+                d.category !== 'weapon_staff',
+            slashes: d.slashes,
             ...(heals > 0 && { heals }),
             ...tool,
             ...(tool?.tool === 'axe' && { chop: chops.get(d.config)! }),

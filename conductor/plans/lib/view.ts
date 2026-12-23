@@ -5,7 +5,6 @@
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
 import type { ItemSpec } from '@conductor/lib/intents';
 import { inFight } from '@conductor/lib/interrupts';
-import { DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
 
@@ -81,18 +80,6 @@ export const dialogOpen = (v: PlanView) => v.state.dialog.isOpen;
 export const nearNpc = (v: PlanView, re: RegExp) => v.state.nearbyNpcs.some(n => re.test(n.name));
 /** A loc nearby whose name `re` matches. */
 export const nearLoc = (v: PlanView, re: RegExp) => v.state.nearbyLocs.some(l => re.test(l.name));
-
-/** Melee weapons, best first: a plan takes or wields the first one it has. */
-export const MELEE_WEAPONS = [
-    ...DRAGON_WEAPONS,
-    'Rune scimitar',
-    'Adamant longsword',
-    'Adamant scimitar',
-    'Mithril scimitar',
-    'Steel scimitar',
-];
-/** The best of them held or worn. */
-export const bestWeapon = (v: PlanView) => MELEE_WEAPONS.find(w => v.held(w) > 0);
 
 /** The Karamja surface, which only the ferry leaves eastward of: no walk or bank trip starts from it. */
 export const onKaramja = (v: PlanView): boolean => px(v) >= 2720 && px(v) <= 2970 && pz(v) >= 2870 && pz(v) < 3200;

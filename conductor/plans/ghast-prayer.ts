@@ -2,7 +2,8 @@
 // and prays at the grotto; the plan banks the Herbs and takes food at Canifis. Below Ranged 99 the kills are made by bow,
 // which trains Ranged on the same ghasts; the bot picks its own arrows up again.
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
-import { DRAGON_WEAPON, DRAGON_WEAPONS, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
+import { resolve } from '@conductor/lib/intents';
+import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { exactName } from '@conductor/lib/util';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
 import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer/spots';
@@ -19,7 +20,7 @@ const BANK = { x: 3512, z: 3480 };
 
 export const MAGIC_BOW = 'Magic shortbow';
 export const STARTER_BOW = 'Shortbow';
-/** Stands for whichever Dragon longsword or dagger the account has (`weaponOf`). */
+/** Stands for whichever weapon of Attack 60 the account has (`weaponOf`). */
 export const SWORD = MELEE_WEAPON.name;
 export const BRONZE = 'Bronze arrow';
 export const IRON = 'Iron arrow';
@@ -66,7 +67,13 @@ const LOADOUTS: Loadout[] = [
 const ALL_ARROWS = 5000;
 
 const held = (v: PlanView, item: string) => v.held(exactName(item)) > 0;
-const weaponOf = (v: PlanView, l: Loadout) => (l.weapon === SWORD ? (dragonWeapon(v) ?? SWORD) : l.weapon);
+/** The sword's loadout, with whatever beats a ghast best. */
+const MELEE = against('ghast_vis', { where: STRONG });
+const weaponOf = (v: PlanView, l: Loadout) => {
+    if (l.weapon !== SWORD) return l.weapon;
+    const best = resolve(MELEE, v);
+    return 'item' in best ? best.item : SWORD;
+};
 const itemsOf = (v: PlanView, l: Loadout) => (l.ammo ? [weaponOf(v, l), l.ammo] : [weaponOf(v, l)]);
 
 /** Held, or the bank may hold it: it has not been seen, or has some. */
@@ -122,25 +129,22 @@ const restock = (l: Loadout) =>
             keep: [
                 'Silver sickle(b)',
                 'Druid pouch',
-                ...(l.weapon === SWORD ? DRAGON_WEAPONS : [l.weapon]),
+                ...(l.weapon === SWORD ? [MELEE] : [l.weapon]),
                 ...(l.ammo ? [l.ammo] : []),
             ],
             take: [
                 ...FOODS.map(f => ({ ...upTo(f, FOOD_HELD), fillTo: { items: FOODS, count: FOOD_HELD } })),
-                ...(l.weapon === SWORD
-                    ? takeDragonWeapon()
-                    : [{ ...upTo(l.weapon, 1), fillTo: { items: [l.weapon], count: 1 } }]),
+                ...(l.weapon === SWORD ? [MELEE] : [{ ...upTo(l.weapon, 1), fillTo: { items: [l.weapon], count: 1 } }]),
                 ...(l.ammo ? [upTo(l.ammo, ALL_ARROWS)] : []),
             ],
         },
         v => needsBank(v) && atBank(v) && gear(v) === l,
-        l.weapon === SWORD ? { optionalItems: [...DRAGON_WEAPONS] } : {},
     );
 
 const RANGED_ONLY = 'ghast-ranged';
 
 /**
- * The ghast hunt as `ghast-prayer` (to Prayer 99, a Dragon longsword or dagger once Ranged is 99) or `ghast-ranged` (to Ranged 99
+ * The ghast hunt as `ghast-prayer` (to Prayer 99, a melee weapon of Attack 60 once Ranged is 99) or `ghast-ranged` (to Ranged 99
  * only: Prayer goes on faster at the Bone Yard, plans/bone-yard-prayer.ts).
  */
 export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
@@ -150,13 +154,13 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         description:
             name === RANGED_ONLY
                 ? 'Ranged to 99 on Mort Myre ghasts after Nature Spirit (with 750 Prayer XP a kill): a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, then Mithril, then Iron; Bronze once those are gone; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis'
-                : 'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, then Mithril, then Iron; Bronze once those are gone) and by Dragon longsword or dagger after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
+                : 'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, then Mithril, then Iron; Bronze once those are gone) and by a melee weapon of Attack 60 after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
         requires: {
             'Nature Spirit done': v => v.questDone('druidspirit'),
             'Lost City done': v => v.questDone('zanaris'),
             ...levelAtLeast('attack', 60),
             // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
-            [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} or ${BRONZE} below 50, ${MAGIC_BOW} and ${STEEL}, ${MITHRIL}, ${IRON} or ${BRONZE} below 99, then a Dragon longsword or dagger; Lowe in Varrock sells arrows)`]:
+            [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} or ${BRONZE} below 50, ${MAGIC_BOW} and ${STEEL}, ${MITHRIL}, ${IRON} or ${BRONZE} below 99, then a melee weapon of Attack 60; Lowe in Varrock sells arrows)`]:
                 v => !atBank(v) || itemsOf(v, gear(v)).every(i => stocked(v, i)),
             [`food held or banked (${FOODS.join(', ')})`]: v => !atBank(v) || FOODS.some(f => stocked(v, f)),
         },
@@ -165,7 +169,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         // levels below 50 (ranged-prep leaves it) is in `requires`.
         bankNeeds: [
             { item: new RegExp(`^(${FOODS.join('|')})$`, 'i'), count: FOOD_HELD, label: `fish (${FOODS.join(', ')})` },
-            ...(name === RANGED_ONLY ? [] : [{ item: DRAGON_WEAPON, count: 1, label: 'Dragon longsword or dagger' }]),
+            ...(name === RANGED_ONLY ? [] : [{ item: MELEE, count: 1, label: 'a melee weapon of Attack 60' }]),
             { item: MAGIC_BOW, count: 1 },
             {
                 item: new RegExp(`^(${STEEL}|${MITHRIL}|${IRON})$`, 'i'),

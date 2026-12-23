@@ -1,6 +1,8 @@
 // The dusty-key plan's cell door: unlocked once, and left again by the same key once Velrak has given the Dusty key.
 import { describe, expect, test } from 'bun:test';
+import { type Intent, toWield } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
+import { routeView } from '../../lib/route';
 import plan from '../../plans/dusty-key';
 import interact from '../../tasks/interact';
 import { simulate } from '../simulate';
@@ -36,14 +38,20 @@ describe('dusty-key: the cell door', () => {
 describe('dusty-key: the Jailer weapon', () => {
     const jailer = plan.phases.find(p => p.name === 'jailer')!;
     const weapon = (...held: string[]) => {
-        const v = { held: (name: string) => held.filter(n => n === name).length } as unknown as PlanView;
-        return (jailer.params as (v: PlanView) => { weapon?: string })(v).weapon;
+        const w = held.reduce(
+            (sum, name, i) => sum.inv(name, 1, { id: 10 + i }),
+            world().skill('Attack', 85).skill('Strength', 85).quests({ zanaris: 'done' }),
+        );
+        const v = routeView(w.build(), null);
+        const { weapon: intent } = (jailer.params as (v: PlanView) => { weapon?: Intent })(v);
+        return intent && toWield(intent, v);
     };
 
     test('the best weapon held or worn, and none named when none is', () => {
         expect(weapon('Adamant longsword', 'Dragon longsword')).toBe('Dragon longsword');
-        expect(weapon('Adamant longsword', 'Mithril scimitar')).toBe('Adamant longsword');
-        expect(weapon('Bronze sword')).toBeUndefined();
+        expect(weapon('Adamant longsword', 'Mithril scimitar')).toBe('Mithril scimitar');
+        expect(weapon('Bronze sword')).toBe('Bronze sword');
+        expect(weapon('Rune pickaxe', 'Dramen staff')).toBeUndefined();
     });
 });
 

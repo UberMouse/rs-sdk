@@ -31,7 +31,7 @@ import type { CombatParams } from '../tasks/combat/params';
 import { itemData } from './combat-data';
 import { isIntent, pattern, tiers } from './intents';
 import { coverageWarnings } from './plan-coverage';
-import { earnsCoins, unsuppliedCoins, unsuppliedItems } from './plan-supply';
+import { earnsCoins, obtainedNames, unsuppliedCoins, unsuppliedItems } from './plan-supply';
 import {
     ARMOUR_SLOTS,
     auditSetup,
@@ -154,7 +154,7 @@ function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
     const names = (key: string) => listOf(params, key).flatMap(namesIn);
     const isTool = (name: string) => tool.is.test(name);
     // Computed params cannot be read here: a phase says what it fetches with `obtains`.
-    if (typeof phase.params === 'function' && phase.obtains?.some(isTool)) return true;
+    if (typeof phase.params === 'function' && obtainedNames(phase).some(isTool)) return true;
     switch (phase.task.name) {
         case 'bank':
             return names('withdraw').some(isTool) || names('kit').some(isTool);
@@ -386,7 +386,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
             const obtained =
                 def.phases.slice(0, i).some(q => search(q).includes(lower)) ||
                 optional.has(lower) ||
-                def.phases.some(q => q.obtains?.some(o => o.toLowerCase() === lower));
+                def.phases.some(q => obtainedNames(q).some(o => o.toLowerCase() === lower));
             if (!obtained && !missing.includes(item)) missing.push(item);
         }
     });

@@ -5,7 +5,7 @@ import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
-import { scimitarPreps } from '@conductor/plans/lib/scimitar';
+import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
 import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
@@ -16,7 +16,6 @@ import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
 import { bankHp, FOODS } from '@conductor/lib/food';
-import { dragonWeapon } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
@@ -29,7 +28,7 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 /** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
 const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
-const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
+const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPON) ?? 0) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
@@ -117,8 +116,8 @@ export default defineRoute({
             name: 'elemental-workshop',
             plan: 'elemental-workshop',
             prep: [
-                // its key is cut with a blade: only an account that comes without the scimitar goes for it here
-                ...scimitarPreps('elemental_workshop'),
+                // its key is cut with a blade: only an account that comes without one goes for it here
+                ...weaponPreps('elemental_workshop', against('elemental_earth', { where: SLASHES })),
                 {
                     name: 'ew-prep',
                     plan: 'ew-prep',

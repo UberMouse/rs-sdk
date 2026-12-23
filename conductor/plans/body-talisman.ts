@@ -1,16 +1,18 @@
 // A Body talisman for the Runecraft loop, dropped by the Guards of East Ardougne.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { orShark, takeBestWeapon, upTo } from '@conductor/plans/lib/phases';
-import { bestWeapon, foodCount, MELEE_WEAPONS } from '@conductor/plans/lib/view';
+import { orShark, upTo } from '@conductor/plans/lib/phases';
+import { foodCount } from '@conductor/plans/lib/view';
+import { against } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 
 const TALISMAN = 'Body talisman';
 const FOOD = ['Tuna', 'Swordfish', 'Salmon', 'Shark'];
+const WEAPON = against('ardougne_guard');
 const food = (v: PlanView) => foodCount(v, FOOD);
 /** No melee weapon worn or carried: a leg before took everything off, or left a staff in the hand. */
-const unarmed = (v: PlanView) => bestWeapon(v) === undefined;
+const unarmed = (v: PlanView) => v.held(WEAPON) === 0;
 
 export default definePlan({
     name: 'body-talisman',
@@ -22,11 +24,11 @@ export default definePlan({
     phases: [
         phase(
             bank,
-            v => ({
+            {
                 area: place('bank:ardougne-south-bank').area(5),
-                depositAllExcept: ['Coins', ...MELEE_WEAPONS],
-                withdraw: [upTo('Tuna', 10), ...orShark('Swordfish', 4), ...(unarmed(v) ? takeBestWeapon : [])],
-            }),
+                depositAllExcept: ['Coins', WEAPON],
+                withdraw: [upTo('Tuna', 10), ...orShark('Swordfish', 4), WEAPON],
+            },
             { name: 'bank', when: v => food(v) < 3 || (unarmed(v) && v.runs('bank') === 0) },
         ),
         phase(
@@ -34,7 +36,7 @@ export default definePlan({
             v => ({
                 target: 'Guard',
                 skill: 'Strength' as const,
-                weapon: bestWeapon(v),
+                weapon: v.held(WEAPON) > 0 ? WEAPON : undefined,
                 allowMaxed: true,
                 area: { x: 2659, z: 3308, radius: 26 },
                 food: FOOD,
