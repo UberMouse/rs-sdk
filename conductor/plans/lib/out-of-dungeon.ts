@@ -14,6 +14,8 @@ const canWalkOut = (v: PlanView) =>
 /** The Falador Teleport's runes are in the pack, or the worn staff stands in for the Air runes (the Herblore trips'). */
 export const canTeleport = (v: PlanView) =>
     v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && (v.inv('Air rune') >= 3 || v.worn('Staff of air') > 0);
+/** The bot stands where the way out is a cast, and has its runes. */
+export const castsOut = (v: PlanView) => !canWalkOut(v) && canTeleport(v);
 
 /** Falador Teleport, else a walk, unless `done` holds or a walk already starts from here. */
 export const outOfDungeon = (done: (v: PlanView) => boolean): PrepLeg[] => [
@@ -22,7 +24,7 @@ export const outOfDungeon = (done: (v: PlanView) => boolean): PrepLeg[] => [
         name: 'teleport-out',
         task: teleport,
         params: { spell: 'falador' },
-        until: v => done(v) || canWalkOut(v) || !canTeleport(v),
+        until: v => done(v) || !castsOut(v),
         maxTicks: 100,
     },
     {
