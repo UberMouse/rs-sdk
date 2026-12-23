@@ -16,7 +16,7 @@ Every new account starts as an Iron Man and loses it silently and for good: one 
 | `pvp_loot` | taking what a killed player carried | the same; and the bot kills none |
 | `party_room` | taking a party room drop | the same |
 | `shop_unstocked` | buying one unit of what the shop's default stock lacks **or lists as 0** (Hickton's mithril arrows; anything sold to a general store) | `conductor/lib/shop-stock.ts`: outcome `unstocked` |
-| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save 5 coins or more |
+| `shop_price_manipulation` | over 1,000 coins saved in all, counted for a unit bought at 90% or less of the price at default stock | the same: outcome `overstocked` when an order would save more than 5 coins |
 | `pvp_xp` | over 10,000 XP from fighting players in all | auto-retaliate off while a player who may attack is in view (`playerFightGuard`, `conductor/lib/interrupts.ts`); no task attacks a player |
 | `trade`, `duel_stake`, `grand_exchange` | completing a trade or a staked duel, placing an offer | no task does |
 | `legacy` | a save older than the status | not for a new account |
