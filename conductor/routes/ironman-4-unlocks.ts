@@ -37,6 +37,7 @@ import {
     REDBERRY_PIE,
     STARTER_BOW,
     STEEL_ARROW,
+    YEW_LONGBOW,
 } from '@conductor/plans/lib/named';
 
 /** Plague City's reward, which teaches the Ardougne Teleport. */
@@ -335,7 +336,7 @@ export default defineRoute({
             name: 'knight-coins',
             plan: 'knight-coins',
             // alchs longbows in the stuns, when it has all it takes
-            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', 'Yew longbow'],
+            doesWithout: ['Staff of fire', 'Nature rune', 'longbow', YEW_LONGBOW],
             refills: true,
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
