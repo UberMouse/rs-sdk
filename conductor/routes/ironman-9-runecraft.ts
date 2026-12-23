@@ -22,12 +22,11 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
-import { midTrip } from '@conductor/plans/body-runecraft';
 import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
-import { midTrip as goutweedMidTrip } from '@conductor/plans/goutweed-potions';
+import { midTrip } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
@@ -54,7 +53,7 @@ const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 300));
 
 /** On a goutweed trip: a restart there goes on with it. */
-const atWork = (v: PlanView) => north(v) || goutweedMidTrip(v);
+const atWork = (v: PlanView) => north(v) || midTrip(v);
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -63,7 +62,6 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
-            bankOnDemand: goutweedMidTrip,
             prep: [
                 ...outOfDungeon(atWork),
                 {
@@ -171,8 +169,6 @@ export default defineRoute({
         {
             name: 'body-runecraft-99',
             plan: 'body-runecraft',
-            // A restart in the essence mine walked about 700 ticks to a bank first.
-            bankOnDemand: midTrip,
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips
         },

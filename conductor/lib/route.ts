@@ -75,14 +75,6 @@ export interface Leg extends LegSpec {
      */
     restartsOnDeath?: number;
     /**
-     * Holds while the leg is mid-way and the bot can go on where it stands, its plan opening the bank when its own work
-     * needs it. It must read no bank. While it holds the route reads none for this leg unless a predicate's answer hangs
-     * on what it holds, and passes over earlier legs that only an unread bank leaves open: a restart does not walk to a
-     * bank first. An earlier leg that is unmet whatever the bank holds is still played. Only for a leg that is run for
-     * long and restarted mid-way.
-     */
-    bankOnDemand?: Predicate;
-    /**
      * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
      * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
      * with its until unmet. A main run ignores it.
@@ -211,31 +203,10 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
         // an until that hangs on an unread bank is not met: runRoute reads the bank before it judges the leg
         start = legs.findIndex(l => l.skip === undefined && decide(l.until, view) !== true);
         if (start < 0) start = legs.length;
-        else start = underway(legs, start, view);
     }
-    const before = (leg: Leg) => {
-        if (from !== undefined) return `before --from ${from}`;
-        return decide(leg.until, view) === true
-            ? UNTIL_MET
-            : `passed over: ${legs[start]!.name} is mid-way, bank unread`;
-    };
-    const skipped = legs.slice(0, start).map(leg => ({ leg, reason: leg.skip ?? before(leg) }));
+    const before = from !== undefined ? `before --from ${from}` : UNTIL_MET;
+    const skipped = legs.slice(0, start).map(leg => ({ leg, reason: leg.skip ?? before }));
     return { skipped, pending: legs.slice(start) };
-}
-
-/**
- * The leg to start at, given the first one not met: a later leg that is mid-way (`bankOnDemand`) when everything from
- * that first one up to it only hangs on the unread bank.
- */
-function underway(legs: Leg[], first: number, view: PlanView): number {
-    for (let i = first; i < legs.length; i++) {
-        const leg = legs[i]!;
-        if (leg.skip !== undefined) continue;
-        const met = decide(leg.until, view);
-        if (met !== true && leg.bankOnDemand?.(view)) return i;
-        if (met === false) break;
-    }
-    return first;
 }
 
 /** Every PlanView member, so a predicate's source text can be checked for the ones it names. */
@@ -288,8 +259,7 @@ const textReads = (f: Predicate): Set<string> => {
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    const run = pending.filter(l => l.skip === undefined);
-    return !run[0]?.bankOnDemand?.(view) && run.some(legReadsBank);
+    return pending.some(l => l.skip === undefined && legReadsBank(l));
 }
 
 /** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
@@ -1339,7 +1309,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const lost = await statusLost(leg.name);
         if (lost) return lost;
         // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
-        if (!leg.bankOnDemand?.(readView()) && legReadsBank(leg)) {
+        if (legReadsBank(leg)) {
             const noBank = await openBank(leg.name);
             if (noBank) return noBank;
         }

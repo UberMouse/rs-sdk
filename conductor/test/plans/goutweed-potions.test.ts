@@ -3,8 +3,6 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
-import { REPO_ROOT } from '../../lib/env';
-import { loadRoute } from '../../lib/run-cli';
 import plan, { midTrip, xpInHand } from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 
@@ -364,17 +362,14 @@ describe('goutweed-potions: trips', () => {
 });
 
 describe("goutweed-potions: Slayer's drops", () => {
-    test('a restart opens no bank first among the dragons or in the storeroom, else it does', async () => {
-        const legs = (await loadRoute('ironman', REPO_ROOT)).def.legs;
-        for (const name of ['herblore-to-slayer', 'herblore-99'])
-            expect(legs.find(l => l.name === name)!.bankOnDemand).toBe(midTrip);
+    test('a trip goes on where it stands among the dragons and in the storeroom', () => {
         const kit = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, Swordfish: 4 };
         const under = (s: Setup, eadgar = true) =>
             midTrip({ ...view({ bank: null, ...s }), questDone: id => id !== 'eadgar' || eadgar });
         const trip = { ...kit, 'Blue dragon scale': 3 };
         const room = { at: DRAGON_ROOM, held: trip, magicOn: true };
         expect(under(room)).toBe(true);
-        // whatever the bank holds, the herbs are not counted on a trip: that would open the bank
+        // whatever the bank holds, a trip is finished first
         for (const bank of [{ Kwuarm: 0 }, { Kwuarm: 5000 }])
             expect(leftToSlayer(slayer(view({ ...room, bank }), 1))).toBe(false);
         expect(leftToSlayer(slayer(view({ bank: { Kwuarm: 5000 } }), 1))).toBe(true);
