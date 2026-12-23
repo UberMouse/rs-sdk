@@ -20,8 +20,13 @@ export interface RunEnd {
     code: number | null;
     /** Null when it ended without a RESULT (killed outright, a crash). */
     result: RouteEnd | null;
-    /** `LEG` lines of status done. */
-    legsDone: number;
+    /**
+     * The legs that met their goal (RouteLegRow.goalMet). One that went on short of it (a shelf that gave too little) would do
+     * so in every process, and so would a prep of a leg that then fails: neither says that the route got anywhere.
+     */
+    legsMet: number;
+    /** At least one leg went on short of its goal, none met its own and none failed: a longer run of these got no further. */
+    onlyShort: boolean;
 }
 
 export interface Run {
@@ -121,11 +126,11 @@ const LOGIN_HELD_MS = 10 * 60_000;
 const LOGIN_MIDDLING = 3;
 /** After a refusal nothing is tried at once. */
 const REFUSED_WAIT_MS = 5_000;
-/** A run this long got somewhere, though no leg ended in it. */
+/** A run this long got somewhere, though no leg ended in it; not one that ended by itself with nothing but short legs. */
 const PRODUCTIVE_MS = 5 * 60_000;
 /** A route with nothing left to play is started again after this long even with no code changed. */
 export const IDLE_RETRY_MS = 10 * 60_000;
-/** The starts in a row that end `put-off` with no leg done before the supervisor waits for changed code. */
+/** The starts in a row that end `put-off` with no leg's goal met before the supervisor waits for changed code. */
 export const PUT_OFF_TRIES = 3;
 /** How often a client that still does not start is said again: it may stay down for hours. */
 export const SAY_AGAIN_MS = 10 * 60_000;
@@ -402,7 +407,7 @@ export async function supervise(
             run.stop(d.stopped() ? STOP_GRACE_MS : TROUBLE_GRACE_MS);
             await run.done;
         }
-        const { code, result, legsDone } = await run.done;
+        const { code, result, legsMet, onlyShort } = await run.done;
         if (d.stopped()) break;
         const kind = result?.stop.kind;
         const reason = result ? `${result.stop.leg ?? 'route'}: ${result.stop.reason}` : `exit ${code ?? 'by signal'}`;
@@ -435,7 +440,10 @@ export async function supervise(
             await waitOut(ms, () => d.now() - from >= RESTOCK_MIN_MS && d.codeChanged(startedAt));
             continue;
         }
-        futile = legsDone > 0 || d.now() - startedAt >= PRODUCTIVE_MS ? 0 : futile + 1;
+        // one cut off in the middle of a leg (a reload, a dropped line, a kill) counts by its length whatever ended before
+        const shortOnly = onlyShort && kind === 'put-off' && !trouble;
+        const productive = legsMet > 0 || (!shortOnly && d.now() - startedAt >= PRODUCTIVE_MS);
+        futile = productive ? 0 : futile + 1;
         if (kind === 'reload') {
             d.ping(`loading changed code (${reason})`);
             continue;
@@ -488,26 +496,37 @@ const parse = (json: string): Record<string, unknown> | null => {
 const deathLine = ({ leg, tile, by, lost }: Death): string =>
     `died in ${leg ?? 'no leg'}${tile ? ` at (${tile.x},${tile.z},${tile.level})` : ''}, last hit by ${by ?? 'nothing seen'}: lost ${lost.join(', ') || 'nothing seen'}`;
 
-/** Reads a route's output line by line: its RESULT, the legs it did, and what is worth a ping. */
+/** Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. */
 export function routeOutput(ping: (line: string) => void): {
     line(l: string): void;
     result(): RouteEnd | null;
-    legsDone(): number;
+    legsMet(): number;
+    onlyShort(): boolean;
 } {
     let result: RouteEnd | null = null;
-    let legs = 0;
+    let met = 0;
+    let short = 0;
+    /** Failed, stopped, or not to be judged. */
+    let other = 0;
     return {
         line(l) {
             const m = /^(LEG|PUT-OFF|DEATH|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
-            else if (m[1] === 'LEG') legs += v.status === 'done' ? 1 : 0;
-            else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
+            else if (m[1] === 'LEG') {
+                const done = v.status === 'done';
+                // a prep that is done says nothing of its leg
+                if (done && String(v.leg).includes('/')) return;
+                if (done && v.goalMet === true) met++;
+                else if (done && v.goalMet === false) short++;
+                else other++;
+            } else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
         },
         result: () => result,
-        legsDone: () => legs,
+        legsMet: () => met,
+        onlyShort: () => short > 0 && met === 0 && other === 0,
     };
 }
 

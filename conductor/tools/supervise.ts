@@ -104,7 +104,7 @@ function startRun(): Run {
         });
         // `close`, not `exit`: the output is all read by then
         child.once('close', code => resolve({ code }));
-    }).then(({ code }) => ({ code, result: read.result(), legsDone: read.legsDone() }));
+    }).then(({ code }) => ({ code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() }));
     return {
         done,
         stop(graceMs) {
