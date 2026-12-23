@@ -130,6 +130,11 @@ Seed `invariants` with the list below on the first write.
   proves nothing, and the main bot reports its own result.
 - A runner's state file is the runner's: read it, never write it.
 - Every task-author change goes through the `task-review` skill before it is committed.
+- **A second reader from another model.** A change that can cost the account (a death, the Iron Man
+  status, a stop for good) and a route decision also go to Codex, without your own view or the
+  other reviewers' findings; a code change still gets its `task-review`. Commands and briefs:
+  `docs/codex.md` §Claude as coordinator and §Coordinator follow-up. Check each claim in the server
+  source, send the confirmed ones to the author, then finish the thread.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
