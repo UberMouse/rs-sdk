@@ -320,6 +320,8 @@ const killable = (runId: string, onTick: (kill: (reason: string) => PlanResult) 
                         return s;
                     },
                     midTick: () => d.midTick(),
+                    noteBank: n => d.noteBank(n),
+                    robbed: o => d.robbed(o),
                     send: a => d.send(a),
                     scan: r => d.scan(r),
                     log: (m, x) => d.log(m, x),

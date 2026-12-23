@@ -20,7 +20,7 @@ interface Look {
     back?: { units: number; ticks: number };
 }
 /** Shop title -> item name in lower case -> look. */
-type Looks = Map<string, Map<string, Look>>;
+export type Looks = Map<string, Map<string, Look>>;
 
 /** What `PlanView.shelf` tells of a line. */
 export interface ShelfSeen {

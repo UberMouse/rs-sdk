@@ -35,9 +35,9 @@ export interface ActionContext {
     /**
      * Ticks the running step has left before the engine ends the run for overrunning its budget
      * (`stepTimeoutMs` as ticks): waiting this many more is still within it, one more is not. Undefined
-     * outside a generator step, and where there is no engine (a test, an op run on its own).
+     * outside a generator step, and where there is no engine (`OP_ALONE`).
      */
-    stepTicksLeft?(): number | undefined;
+    stepTicksLeft(): number | undefined;
     /**
      * The bank's count of an item (by name, as the bank names it) as last seen open: the plan's record before this
      * run (lib/plan.ts PlanView.bank), then what the run itself has seen (lib/bank-memory.ts); 0 for an item the
@@ -48,17 +48,24 @@ export interface ActionContext {
     readonly walkSpells?: WalkSpells;
     /**
      * Tells of an op's moves what an open bank may not show, as a transfer can close the bank behind itself (BankNote).
-     * Absent where nothing keeps a bank record.
+     * A no-op where nothing keeps a bank record.
      */
-    noteBank?(note: BankNote): void;
+    noteBank(note: BankNote): void;
     /**
      * This market owner still knows the account stole from his stall (lib/theft-memory.ts): spoken to he sets the guards on
-     * it, so openShop does not open his shop. Absent where nothing keeps the thefts.
+     * it, so openShop does not open his shop. Null: not known, nothing keeps the thefts here.
      */
-    robbed?(owner: string): boolean;
+    robbed(owner: string): boolean | null;
     /**
      * Item actions the run does on the way: walkTo steps the queue on every tick of its legs, and the bank task works
      * what is left before it opens the bank. Absent when the run carries none (a plan phase's `carry`).
      */
     readonly carry?: HeldQueue;
 }
+
+/** The context of an op run without the engine (a test, a tool): no step budget, no bank record, no thefts known. */
+export const OP_ALONE: Pick<ActionContext, 'stepTicksLeft' | 'noteBank' | 'robbed'> = {
+    stepTicksLeft: () => undefined,
+    noteBank: () => {},
+    robbed: () => null,
+};

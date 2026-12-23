@@ -3,6 +3,7 @@
 // across at z 3220 or by a free log balance far north at z 3231.
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { locSizes } from '../../../wiki/world/place';
 import { at, Grid } from '../../../wiki/world/test/grid';
@@ -120,6 +121,7 @@ async function walk(first: BotWorldState, walkWorld: WalkWorld, react: ReturnTyp
     const driver = new TimelineDriver([first], { react });
     const end = first.tick + (setup.stepTicks ?? 0);
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: setup.paths ?? straightPaths(),
         walkWorld,
@@ -193,6 +195,7 @@ const eastBlocked = fakePaths((from, to) =>
 async function twoWalks(first: BotWorldState, react: ReturnType<typeof game>, runs: (mk: () => WalkCtx) => WalkCtx[]) {
     const driver = new TimelineDriver([first], { react });
     const mk = (): WalkCtx => ({
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: eastBlocked,
         walkWorld: island([talisman()]),

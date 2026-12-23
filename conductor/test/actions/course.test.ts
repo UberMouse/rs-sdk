@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { courseSectionOf, crossObstacle, GNOME, LEAVE_ATTEMPT_TICKS, leaveCourse } from '../../actions/course';
 import type { Effect } from '../../core/drivers/timeline';
@@ -62,7 +63,7 @@ describe('leaveCourse', () => {
 
     test('with too few ticks left it is no-time and sends nothing', async () => {
         const r = await runOp(states(onSection.build()), ctx =>
-            leaveCourse({ state: () => ctx.state(), stepTicksLeft: () => LEAVE_ATTEMPT_TICKS }, 1),
+            leaveCourse({ ...OP_ALONE, state: () => ctx.state(), stepTicksLeft: () => LEAVE_ATTEMPT_TICKS }, 1),
         );
         expect(r.result).toMatchObject({ ok: false, reason: 'no-time' });
         expect(r.sends).toEqual([]);

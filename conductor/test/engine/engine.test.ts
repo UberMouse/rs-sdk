@@ -803,6 +803,7 @@ describe('onTick during a generator step', () => {
         class Holds extends TimelineDriver {
             override async midTick() {
                 sentAtHold.push(this.commands.length);
+                return true;
             }
         }
         const r = await runTask([step('beat', oneBeat)], [], { driver: new Holds(timeline(5)) });

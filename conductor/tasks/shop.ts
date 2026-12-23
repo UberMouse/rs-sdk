@@ -717,7 +717,7 @@ export default defineTask({
         const over = buys.find(b => (b.minCount ?? 0) > b.count);
         if (over) return `buy ${over.item}: minCount ${over.minCount} is above count ${over.count}`;
         if (at && isInWilderness(0, at.x, at.z)) return `shop location (${at.x},${at.z}) is in the Wilderness`;
-        if (ctx.robbed?.(ctx.params.npc.replace(/[\^$]/g, ''))) return robbedText(ctx.params.npc);
+        if (ctx.robbed(ctx.params.npc.replace(/[\^$]/g, ''))) return robbedText(ctx.params.npc);
         // read here and not with the shop open: it takes a moment, once
         if (buys.length) shopLayouts();
         const s = ctx.state();

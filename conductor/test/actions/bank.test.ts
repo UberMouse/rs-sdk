@@ -1,3 +1,4 @@
+import { OP_ALONE } from '../../actions/context';
 import type { BankNote } from '../../actions/context';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
@@ -768,7 +769,9 @@ describe('transfer', () => {
         const memory = bankMemory();
         const driver = watchBank(new TimelineDriver([full.build(), opened.bank(false).tick(1).build()], {}), memory);
         const r = await interpret(
-            transfer(driver, [{ deposit: full.build().inventory[0]!, amount: 'all' }], { close: true }),
+            transfer({ ...OP_ALONE, ...driver }, [{ deposit: full.build().inventory[0]!, amount: 'all' }], {
+                close: true,
+            }),
             { driver, onTick: s => (s.inventory.length === 0 ? 'plan until met' : null) },
         );
         expect(r.kind).toBe('cancelled');
@@ -822,9 +825,12 @@ describe('transfer', () => {
             .build();
         const timeline = new TimelineDriver([full.build(), stale, updated], {});
         const driver = watchBank(timeline, memory);
-        const r = await interpret(transfer(driver, [{ deposit: full.build().inventory[0]!, amount: 'all' }]), {
-            driver,
-        });
+        const r = await interpret(
+            transfer({ ...OP_ALONE, ...driver }, [{ deposit: full.build().inventory[0]!, amount: 'all' }]),
+            {
+                driver,
+            },
+        );
         expect(r.kind).toBe('returned');
         expect(timeline.state().tick).toBe(1);
         expect(memory.counts()?.get('Logs')).toBe(3);

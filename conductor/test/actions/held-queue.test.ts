@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     HELD_BUDGET_RESERVE_TICKS,
@@ -209,7 +210,7 @@ describe('workQueue', () => {
         const queue = new HeldQueue([FEATHERS]);
         const driver: TimelineDriver = new TimelineDriver([stacks(60_000)], { react: assemble });
         const budget = 50;
-        const ctx = { state: () => driver.state(), stepTicksLeft: () => budget - driver.state().tick };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), stepTicksLeft: () => budget - driver.state().tick };
         await interpret(workQueue(ctx, queue), { driver });
         expect(budget - driver.state().tick).toBe(HELD_BUDGET_RESERVE_TICKS);
         expect(queue.hasWork(driver.state())).toBe(true);
@@ -251,6 +252,7 @@ async function walkCarrying(s: BotWorldState, recipes: HeldRecipe[], opts: Param
     });
     const queue = new HeldQueue(recipes);
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: straightPaths(...opts),
         carry: queue,
@@ -291,7 +293,7 @@ async function stepping(
             return undefined;
         },
     });
-    const ctx = { state: () => driver.state(), stepTicksLeft: () => undefined };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), stepTicksLeft: () => undefined };
     const r = await interpret(
         (function* () {
             for (let i = 0; i < ticks; i++) {
@@ -356,7 +358,7 @@ describe('a queued cast', () => {
 async function castingNow(s: BotWorldState, maxHold: number, times: number, every: number, react = alched) {
     const queue = new HeldQueue([ALCH]);
     const driver: TimelineDriver = new TimelineDriver([s], { react });
-    const ctx = { state: () => driver.state(), stepTicksLeft: () => undefined };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), stepTicksLeft: () => undefined };
     const r = await interpret(
         (function* () {
             const got: ({ hold: number } | null)[] = [];
@@ -470,6 +472,7 @@ async function walkCasting(
         },
     });
     const ctx = {
+        ...OP_ALONE,
         state: () => driver.state(),
         pathfinder: straightPaths(),
         carry: new HeldQueue(recipes),
@@ -658,6 +661,7 @@ describe('a walk carrying a queue', () => {
             },
         });
         const ctx = {
+            ...OP_ALONE,
             state: () => driver.state(),
             pathfinder: fakePaths(
                 () => ({

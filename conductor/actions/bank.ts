@@ -559,7 +559,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 const tail = behind.length > 0 || !closing ? behind : [close];
                 const cursor = messageCursor(s);
                 const refused = (st: BotWorldState) => messageSince(st, cursor, REFUSED) !== null;
-                if (!sent) ctx.noteBank?.('moving');
+                if (!sent) ctx.noteBank('moving');
                 sent = true;
                 unanswered = [...unanswered.filter(p => !sending.includes(p)), ...sending];
                 const results = yield* sendAll([...actions, ...tail]);
@@ -610,7 +610,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
         if (sent) {
             const now = ctx.state();
             const counts = bankAfter(listed, now, pending, asNote);
-            ctx.noteBank?.({ counts, sure: unanswered.every(p => over(now, p, asNote)) });
+            ctx.noteBank({ counts, sure: unanswered.every(p => over(now, p, asNote)) });
         }
     }
     return pending.map(p => moveResult(s, p, asNote));

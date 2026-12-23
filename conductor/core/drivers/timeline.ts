@@ -2,6 +2,7 @@
 // resolves in a microtask, so a test runs as fast as the op's logic.
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { TICK_MS } from '../../lib/util';
+import type { BankNote } from '../../actions/context';
 import type { Driver } from '../interpret';
 import type { Command } from '../op';
 
@@ -24,6 +25,8 @@ export interface TimelineOptions {
     react?: (action: BotAction, state: BotWorldState) => Effect | undefined;
     /** What `scan` returns; default none. */
     scan?: (radius?: number) => NearbyLoc[];
+    /** Whether an owner knows of a theft; default null, not known. */
+    robbed?: (owner: string) => boolean | null;
     /** Reject `nextTick` past the last state instead of repeating it with the tick advanced. */
     strict?: boolean;
 }
@@ -31,6 +34,8 @@ export interface TimelineOptions {
 export class TimelineDriver implements Driver {
     /** Every command the interpreter forwarded, in order (waits are not forwarded, only their ticks). */
     readonly commands: Command[] = [];
+    /** What ops said of the bank, in order. */
+    readonly bankNotes: BankNote[] = [];
     private readonly states: BotWorldState[];
     private index = 0;
     /** The scripted (or repeated) state of this tick, before the sends' effects. */
@@ -70,7 +75,21 @@ export class TimelineDriver implements Driver {
         return this.pending;
     }
 
-    async midTick(): Promise<void> {}
+    /** No time passes in a script: nothing to wait for. */
+    async midTick(): Promise<boolean> {
+        return false;
+    }
+
+    /** For an op run on the driver itself (ActionContext): no engine, so no step whose ticks run out. */
+    stepTicksLeft(): undefined {}
+
+    noteBank(note: BankNote): void {
+        this.bankNotes.push(note);
+    }
+
+    robbed(owner: string): boolean | null {
+        return this.opts.robbed?.(owner) ?? null;
+    }
 
     private advance(): BotWorldState {
         this.index++;

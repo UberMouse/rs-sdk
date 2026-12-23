@@ -97,6 +97,11 @@ export type Rec =
     | ({ k: 'e'; msg: string; stall?: boolean } & Timing)
     /** A wait for the middle of the tick (Driver.midTick) ended; absent when there was none, and in recordings before 2026-12-23. */
     | ({ k: 'm' } & Timing)
+    /**
+     * The answer to "has this owner been robbed" (Driver.robbed), in the order asked; recordings before 2026-12-24 have
+     * none. Untimed, as `stop` is.
+     */
+    | { k: 'robbed'; tick: number; owner: string; v: boolean | null; n?: never; w?: never }
     /** The run's result. */
     | ({ k: 'end'; status: string; reason: string } & Timing)
     /**
@@ -254,6 +259,10 @@ export class Recorder {
 
     tickError(msg: string, stall: boolean): void {
         this.guard(() => this.write({ k: 'e', msg, ...(stall && { stall }) }));
+    }
+
+    robbed(owner: string, v: boolean | null): void {
+        this.guard(() => this.line({ k: 'robbed', tick: this.tick, owner, v }));
     }
 
     /** A wait for the middle of the tick is over: states may have come during it. */

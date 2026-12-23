@@ -78,9 +78,9 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
      */
     bank?(item: string): number;
     /** What an op says of the moves it makes in the bank (ActionContext.noteBank). */
-    noteBank?(note: BankNote): void;
+    noteBank(note: BankNote): void;
     /** ActionContext.robbed. */
-    robbed?(owner: string): boolean;
+    robbed(owner: string): boolean | null;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
     readonly carry?: HeldQueue;
     /**

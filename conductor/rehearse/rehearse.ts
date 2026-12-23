@@ -27,7 +27,15 @@ class GameDriver implements Driver {
     publish(): void {
         this.seen = this.game.state(this.n);
     }
-    async midTick(): Promise<void> {}
+    async midTick(): Promise<boolean> {
+        return false;
+    }
+    /** The model holds the bank itself. */
+    noteBank(): void {}
+    /** The model steals nothing and has no guards to call: not known here. */
+    robbed(): null {
+        return null;
+    }
 
     nextTick(): Promise<BotWorldState> {
         this.pending ??= Promise.resolve().then(() => {

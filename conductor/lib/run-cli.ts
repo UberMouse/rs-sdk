@@ -579,7 +579,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         TICK_STALL_MS,
         recorder ?? undefined,
         note => noteBank(sdk, note),
-        owner => theftsOf(sdk)?.robbed(owner) ?? false,
+        owner => theftsOf(sdk)?.robbed(owner) ?? null,
     );
     return {
         runId,

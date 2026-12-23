@@ -1,6 +1,7 @@
 // The crossing smoke tests' walk: walkTo on a live fixture bot with the task engine's dialog guard (it clears the
 // "continue" pages a move's dialogue shows and leaves the choices to cross), walked again while a walk runs out of
 // ticks still on its way, as a task's step would, keeping every send and log line.
+import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import type { ActionResult, BotAction } from '../../../../sdk/types';
 import { WALK_MAX_TICKS, type WalkOptions, type WalkResult, walkTo } from '../../../actions/walk';
@@ -33,7 +34,12 @@ class Recording extends LiveDriver {
 
 /** The task engine's dialog guard, as an interpreter guard. */
 function dialogGuardOn(sdk: BotSDK): Guard {
-    const run: GuardRun = { state: () => sdk.getState()!, startTick: sdk.getState()!.tick, previousPos: null };
+    const run: GuardRun = {
+        ...OP_ALONE,
+        state: () => sdk.getState()!,
+        startTick: sdk.getState()!.tick,
+        previousPos: null,
+    };
     const episode = dialogGuard.episode();
     return {
         name: 'dialog',
@@ -69,7 +75,7 @@ export async function walkLive(
     for (let i = 0; i < walks; i++) {
         const driver = new Recording(sdk, SINKS, TICK_STALL_MS);
         try {
-            const ctx = { state: () => driver.state(), ...(bank && { bank }) };
+            const ctx = { ...OP_ALONE, state: () => driver.state(), ...(bank && { bank }) };
             const walk = walkTo(ctx, to.x, to.z, tolerance, { level: to.level ?? 0, ...opts });
             const r = await interpret(walk, { driver, guards: [dialogGuardOn(sdk)] });
             if (r.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(r)}`);

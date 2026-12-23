@@ -1394,7 +1394,7 @@ describe('shop: a sold-out line comes back', () => {
             constructor(private readonly unknown: number) {
                 super(bob.series(400), { react: restocking(() => 1) });
             }
-            robbed(owner: string) {
+            override robbed(owner: string) {
                 return owner === 'Bob' && ++this.asked > this.unknown;
             }
         }

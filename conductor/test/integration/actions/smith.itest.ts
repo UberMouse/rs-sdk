@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import type { BotWorldState, NearbyLoc } from '../../../../sdk/types';
@@ -67,7 +68,12 @@ function furnaceNear(sdk: BotSDK): NearbyLoc {
 
 /** A shared guard as the engine runs it, counting its runs. */
 function counted<E extends object>(shared: TaskGuard<E>, sdk: BotSDK): { guard: Guard; runs: () => number } {
-    const run: GuardRun = { state: () => sdk.getState()!, startTick: sdk.getState()!.tick, previousPos: null };
+    const run: GuardRun = {
+        ...OP_ALONE,
+        state: () => sdk.getState()!,
+        startTick: sdk.getState()!.tick,
+        previousPos: null,
+    };
     const episode = shared.episode();
     let runs = 0;
     const guard: Guard = {

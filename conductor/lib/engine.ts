@@ -457,7 +457,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
         ...(opts.walkSpells && { walkSpells: opts.walkSpells }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
-        noteBank: note => driver.noteBank?.(note),
+        noteBank: note => driver.noteBank(note),
         robbed: owner => driver.robbed?.(owner) ?? false,
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
@@ -483,7 +483,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         scan: radius => driver.scan(radius),
         log: ctx.log,
         screenshot: takeScreenshot,
-        noteBank: note => driver.noteBank?.(note),
+        noteBank: note => driver.noteBank(note),
         robbed: owner => driver.robbed?.(owner) ?? false,
         now: () => driver.now(),
     };

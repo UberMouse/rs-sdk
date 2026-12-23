@@ -82,10 +82,10 @@ export class LiveDriver implements Driver {
         private readonly sinks: Sinks,
         private readonly stallMs: number,
         private readonly recorder?: Recorder,
-        /** Driver.noteBank: the process keeps the bank for the next one (lib/bank-record.ts). */
-        readonly noteBank?: (note: BankNote) => void,
-        /** Driver.robbed: the thefts the process keeps (lib/theft-memory.ts). */
-        readonly robbed?: (owner: string) => boolean,
+        /** The process keeps the bank for the next one (lib/bank-record.ts); without it a note is dropped. */
+        private readonly bankKeeper?: (note: BankNote) => void,
+        /** The thefts the process keeps (lib/theft-memory.ts); null, or without it: not known. */
+        private readonly thefts?: (owner: string) => boolean | null,
     ) {
         this.pin = pinOf(sdk);
         const raw = sdk.getState();
@@ -132,13 +132,27 @@ export class LiveDriver implements Driver {
         return promise;
     }
 
-    async midTick(): Promise<void> {
-        if (this.gaps.length < GAPS_NEEDED) return;
+    /** For an op run on the driver itself (ActionContext): no engine, so no step whose ticks run out. */
+    stepTicksLeft(): undefined {}
+
+    noteBank(note: BankNote): void {
+        this.bankKeeper?.(note);
+    }
+
+    robbed(owner: string): boolean | null {
+        const known = this.thefts?.(owner) ?? null;
+        this.recorder?.robbed(owner, known);
+        return known;
+    }
+
+    async midTick(): Promise<boolean> {
+        if (this.gaps.length < GAPS_NEEDED) return false;
         const tickMs = this.gaps.toSorted((a, b) => a - b)[this.gaps.length >> 1]!;
         const left = this.lastTickAt + Math.min(tickMs / 2, HOLD_MOST_MS) - performance.now();
-        if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return;
+        if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return false;
         await new Promise(r => setTimeout(r, left));
         this.recorder?.held();
+        return true;
     }
 
     /** A tick request refused on the spot, recorded like one rejected while pending. */

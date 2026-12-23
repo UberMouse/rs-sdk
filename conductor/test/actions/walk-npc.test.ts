@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { OP_ALONE } from '../../actions/context';
 import type { BotWorldState } from '../../../sdk/types';
 import { type WalkResult, npcTiles, walkTo } from '../../actions/walk';
 import { TimelineDriver } from '../../core/drivers/timeline';
@@ -32,7 +33,7 @@ const router: Router = (_from, to, _avoid, occupied = []) => {
 
 async function walk(paths: ReturnType<typeof fakePaths>) {
     const driver = new TimelineDriver(crateWorld(), { react: walking(undefined, blockedByNpc) });
-    const ctx = { state: () => driver.state(), pathfinder: paths };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
     const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
     if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
     const result: WalkResult = run.value;
@@ -63,7 +64,7 @@ describe('walkTo: blockwalk NPCs on the route', () => {
                 .series(40, (w, i) => (i < 4 ? w.npc('Crate', CRATE.x, CRATE.z, { id: CRATE_ID }) : w)),
             { react: walking(undefined, blockedByNpc) },
         );
-        const ctx = { state: () => driver.state(), pathfinder: plain };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: plain };
         const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
         expect(run.kind).toBe('returned');
         expect(plain.queries.some(q => q.occupied.length === 0 && q.from.x === START.x)).toBe(true);
@@ -75,7 +76,7 @@ describe('walkTo: blockwalk NPCs on the route', () => {
             world().player({ at: START }).npc('Cow', CRATE.x, CRATE.z, { id: COW_ID }).series(1),
             { react: walking() },
         );
-        const ctx = { state: () => driver.state(), pathfinder: paths };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
         const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
         expect(run.kind).toBe('returned');
         expect(paths.queries.every(q => q.occupied.length === 0)).toBe(true);
@@ -85,7 +86,7 @@ describe('walkTo: blockwalk NPCs on the route', () => {
     test('no NPCs: the pathfinder is asked once without occupied tiles', async () => {
         const paths = fakePaths(router);
         const driver = new TimelineDriver(world().player({ at: START }).series(1), { react: walking() });
-        const ctx = { state: () => driver.state(), pathfinder: paths };
+        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
         const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
         expect(run.kind).toBe('returned');
         expect(paths.queries.every(q => q.occupied.length === 0)).toBe(true);

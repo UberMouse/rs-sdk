@@ -581,7 +581,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             yield* log(`walk: ${rec.failed}; planning without it`);
             continue;
         }
-        const left = ctx.stepTicksLeft?.();
+        const left = ctx.stepTicksLeft();
         if (left !== undefined && left - reserve < hopTicks(next)) {
             const message = `No time for the ${name}: the step has ${left} ticks left and needs ${hopTicks(next) + reserve}`;
             return failedLeg({ ok: false, reason: 'no-time', message }, progressed);

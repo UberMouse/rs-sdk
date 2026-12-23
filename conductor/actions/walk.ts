@@ -242,7 +242,7 @@ function* leaveGnomeStronghold(
         const nearer = !!now && chebyshev(posOf(now), stand) < before;
         return failedLeg(walked, nearer, `walking to ${what}: `);
     }
-    const left = ctx.stepTicksLeft?.();
+    const left = ctx.stepTicksLeft();
     if (left !== undefined && left < GATE_OUT_TICKS + reserve)
         return { ok: false, reason: 'no-time', message: `No time to pass ${what}: ${left} ticks left` };
     const through = yield* passGate(ctx, g, 'out', GATE_OUT_ATTEMPTS);
