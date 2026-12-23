@@ -49,6 +49,15 @@ export const bareLines = (r: EndedRun): string[] =>
         const got = r.inventoryDelta[l.item] ?? 0;
         return got < Math.min(WORTH_A_VISIT, got + l.short) ? [line(l.shop, l.item)] : [];
     });
+/**
+ * For a shop phase's `counts`: the shelf's `items` a failed visit was for and did not bring, whatever it failed on. Players
+ * may have filled the shelf past its own stock, which an Iron Man may not buy, or taken the last one off the open counter:
+ * neither is told as sold out, and the next shop is the answer to both.
+ */
+export const missedLines = (r: EndedRun, shelf: Shelf, items: readonly string[]): string[] =>
+    r.status === 'done'
+        ? []
+        : items.filter(i => (r.inventoryDelta[i] ?? 0) < WORTH_A_VISIT).map(i => line(shelf.npc, i));
 /** The first of `shelves` that sells `item` to this account and was not found bare. */
 export const nextShelf = (v: PlanView, item: string, shelves: readonly Shelf[]): Shelf | undefined =>
     shelves.find(s => s.sells[item] !== undefined && !isBare(v, s, item) && (s.serves?.(v) ?? true));

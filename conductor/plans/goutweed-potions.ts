@@ -57,7 +57,7 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
 import * as shelves from '@conductor/plans/lib/shelves';
-import { bareLines, isBare, nextShelf } from '@conductor/plans/lib/shelves';
+import { bareLines, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
 import boneRoute from '@conductor/tasks/bone-route';
@@ -204,6 +204,8 @@ const POTIONS: readonly Potion[] = [
     { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
     { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
+/** The cleaned herbs it banks until they are brewed. */
+export const LEAVES = [...new Set(POTIONS.map(p => p.leaf))];
 type Secondary = Potion['secondary'];
 /** Other plans' leavings only: a leaf counts no further than the ones banked. */
 const NOT_FETCHED: readonly Secondary[] = ['roots', 'ashes', 'horn'];
@@ -256,9 +258,11 @@ const leaves = (v: PlanView, s: Secondary) =>
 /** Banked unfinished potions, which only another run leaves: a batch takes its group's by obj id until one finds none. */
 const bankedUnf = (v: PlanView, s: Secondary) =>
     unlocked(v, s).length > 0 && v.count(`unf-none-${s}`) === 0 ? banked(v, UNF) : 0;
-/** Potions a batch of the group can make now. */
-const potions = (v: PlanView, s: Secondary) =>
+/** Potions a batch of the group can make, given Vials for the leaves. */
+const mixable = (v: PlanView, s: Secondary) =>
     Math.min(leaves(v, s) + bankedUnf(v, s), Math.max(0, banked(v, SECONDARY[s]) - grassKept(v, s)));
+/** Those it can make now: an unfinished potion has its Vial. */
+const potions = (v: PlanView, s: Secondary) => (dry(v) ? Math.min(bankedUnf(v, s), mixable(v, s)) : mixable(v, s));
 /** The Snape grass Plague City's kit takes (plans/plague-kit.ts), kept while that costs no trip: once finishing, a grass trip picks it on top. */
 const grassKept = (v: PlanView, s: Secondary) => (s === 'snape' && !v.questDone('elena') && !finishing(v) ? 1 : 0);
 /** Leaves (banked and held) the group lacks a secondary for. */
@@ -353,8 +357,13 @@ const berriesToHold = (v: PlanView) => {
     const last = finishing(v) ? Math.ceil((xpForLevel(99) - xp) / SUPER_DEFENCE_XP) - have(v, SECONDARY.berries) : 28;
     return Math.max(1, held + Math.min(v.free, deficit(v, 'berries'), last));
 };
-/** The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). */
-const batchGroup = (v: PlanView) => GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH));
+/**
+ * The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). Where the shelves leave the
+ * next one short for good, the first that makes a potion at all.
+ */
+const batchGroup = (v: PlanView) =>
+    GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH)) ??
+    (dry(v) || newtsGone(v) ? GROUPS.find(s => potions(v, s) > 0) : undefined);
 
 const wild = (v: PlanView) => isInWilderness(v.floor, px(v), pz(v));
 /** Just south of the Wilderness above Edgeville: the berry run's way out, where a walk home would cross back into it. */
@@ -392,10 +401,18 @@ const cargo = (v: PlanView) => v.state.inventory.filter(i => !KEPT.has(i.name.to
 const atRest = (v: PlanView) => home(v) && v.inv('Goutweed') === 0 && v.inv('Vial') === 0 && !brewable(v);
 export const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefined && cargo(v) === 0;
 
-/** The next batch's group and its size, for what it lacks of vials and newts. */
+/** The next batch's group and its size, for what it lacks of vials and newts: every leaf of one is worth newts to buy. */
 const nextBatch = (v: PlanView) => {
-    const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
-    return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
+    const now = batchGroup(v);
+    const s = now ?? GROUPS.find(g => mixable(v, g) >= atLeast(v, BATCH)) ?? (newtLeaves(v) ? 'newt' : undefined);
+    if (!s) return undefined;
+    const most = now && (dry(v) || newtsGone(v)) ? potions(v, s) : s === 'newt' ? leaves(v, s) : mixable(v, s);
+    return { s, n: Math.min(BATCH, most) };
+};
+/** Vials the next batch takes: the unfinished potions go first and have theirs. */
+const vialsNeeded = (v: PlanView) => {
+    const b = nextBatch(v);
+    return b ? Math.max(0, b.n - bankedUnf(v, b.s)) : 0;
 };
 /** Vials the next batch has: the pack's empty ones are filled on the way to the bank. */
 const vialsHad = (v: PlanView) => have(v, 'Vial of water') + v.inv('Vial');
@@ -438,6 +455,8 @@ const NO_POURS = 2;
 const pourable = (v: PlanView, potion: string) => Math.max(0, banked(v, potionName(potion)) - potionsKept(v, potion));
 const potionsToPour = (v: PlanView) =>
     v.count(NO_POUR) < NO_POURS ? POURED.reduce((n, potion) => n + pourable(v, potion), 0) : 0;
+/** Vials the bank gives for a walk to the fountain: empty ones, and those of its potions. */
+const ownVials = (v: PlanView) => banked(v, 'Vial') + potionsToPour(v);
 
 /** Visits to Razmire that sold nothing for another reason than a bare shelf: he is still ill, or the way there failed. */
 const NO_RAZMIRE = 'no-razmire';
@@ -449,29 +468,35 @@ const razmireOpen = (v: PlanView) =>
     have(v, 'Water rune') >= 1 &&
     have(v, 'Fire rune') > 2 &&
     have(v, 'Coins') >= MIN_COINS;
+const jatixVials = (v: PlanView) =>
+    nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && have(v, 'Coins') >= MIN_COINS;
+/** No Vial left, and none to be had: only an unfinished potion can still be brewed. */
+const dry = (v: PlanView): boolean =>
+    vialsHad(v) === 0 && !canBuyVials(v) && ownVials(v) === 0 && !jatixVials(v) && !razmireOpen(v);
 /**
- * Where the next batch's Vials come from, by ticks a Vial banked: Aemad 2; the bot's own potions, poured out and filled at
- * the Falador fountain, 2.8 at 28 a load and some 4 at a batch; Jatix's empties about 6; Razmire in Mort'ton 16 (390 for
+ * Where the next batch's Vials come from, by ticks a Vial banked: Aemad 2; the bot's own empty ones and potions, poured out
+ * and filled at the Falador fountain, 2.8 at 28 a load and some 4 at a batch; Jatix's empties about 6; Razmire in Mort'ton 16 (390 for
  * 24, measured 2026-12-24), once, as those Vials are then poured out in their turn. The few potions that make no batch
  * come last. Undefined: every one is bare.
  */
 const vialsFrom = (v: PlanView): 'aemad' | 'pour' | 'jatix' | 'razmire' | undefined => {
     if (canBuyVials(v)) return 'aemad';
-    const own = potionsToPour(v);
-    if (own > 0 && own >= (nextBatch(v)?.n ?? 1) - vialsHad(v)) return 'pour';
-    if (nextShelf(v, 'Vial', [shelves.JATIX]) && have(v, 'Coins') >= MIN_COINS) return 'jatix';
+    const own = ownVials(v);
+    if (own > 0 && own >= vialsNeeded(v) - vialsHad(v)) return 'pour';
+    if (jatixVials(v)) return 'jatix';
     if (razmireOpen(v)) return 'razmire';
     return own > 0 ? 'pour' : undefined;
 };
 /** Vials the next batch lacks and the way to 99 still takes. */
-const vialsShort = (v: PlanView) => {
-    const b = nextBatch(v);
-    return !!b && vialsHad(v) < b.n && vialsWanted(v) > 0;
-};
+const vialsShort = (v: PlanView) => vialsHad(v) < vialsNeeded(v) && vialsWanted(v) > 0;
 /** They are fetched first. With every source bare it brews with those there are, then pours those potions out. */
 const vialsLack = (v: PlanView) => vialsShort(v) && (vialsFrom(v) !== undefined || vialsHad(v) === 0);
 /** Jatix's Eyes of newt (about 108 ticks a visit), else Betty's in Port Sarim (some 200). */
 const newtsFrom = (v: PlanView) => nextShelf(v, 'Eye of newt', [shelves.JATIX, shelves.BETTY]);
+/** Leaves for a batch wait for newts. */
+const newtLeaves = (v: PlanView) => leaves(v, 'newt') >= atLeast(v, BATCH);
+/** They get no more than are banked. */
+const newtsGone = (v: PlanView): boolean => newtLeaves(v) && newtsFrom(v) === undefined;
 const newtsLack = (v: PlanView) => {
     const b = nextBatch(v);
     return b?.s === 'newt' && have(v, 'Eye of newt') < b.n;
@@ -509,13 +534,12 @@ const atJatix = (v: PlanView) => home(v) && v.within({ ...shelves.JATIX.at, radi
  * A visit that brings fewer than this of an item is no use: the next batch would send the bot straight back. With coins
  * for fewer it takes those.
  */
-const batchLacks = (v: PlanView, had: number) =>
-    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - had, Math.floor(v.inv('Coins') / NEWT_PRICE)));
+const batchLacks = (v: PlanView, needed: number, had: number) =>
+    Math.max(1, Math.min(needed - had, Math.floor(v.inv('Coins') / NEWT_PRICE)));
 /** Eyes of newt to buy at Jatix; empty Vials take the other slots where no nearer source has them. */
 const newtsToBuy = (v: PlanView, slots: number) => {
     if (isBare(v, shelves.JATIX, 'Eye of newt')) return 0;
-    const vialsNearer =
-        canBuyVials(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH || potionsToPour(v) >= VIALS_ENOUGH;
+    const vialsNearer = canBuyVials(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH || ownVials(v) >= VIALS_ENOUGH;
     return vialsNearer || isBare(v, shelves.JATIX, 'Vial') ? slots : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
 };
 
@@ -669,16 +693,16 @@ const batch = (s: Secondary) =>
         (v: PlanView) => {
             const names = unlocked(v, s);
             // No more than the secondary finishes: the rest would be mixed and banked unfinished.
-            // Nor than the Vials there are, once every source is bare.
-            const water = banked(v, 'Vial of water');
-            const count = Math.max(1, Math.min(BATCH, potions(v, s), water > 0 ? water + bankedUnf(v, s) : BATCH));
+            // Nor than the Vials there are, once every source is bare: without one only what is mixed already.
+            const vialled = banked(v, 'Vial of water') + bankedUnf(v, s);
+            const count = Math.max(1, Math.min(BATCH, potions(v, s), vialled > 0 ? vialled : BATCH));
             const fillTo = { items: [UNF, ...names.map(p => p.leaf)], count };
             return {
                 area: BANK,
                 depositAllExcept: [],
                 withdraw: [
                     ...(bankedUnf(v, s) > 0 ? [{ item: UNF, ids: names.map(unfId), count, upTo: true, fillTo }] : []),
-                    ...names.map(p => ({ item: p.leaf, count, upTo: true, fillTo })),
+                    ...(dry(v) ? [] : names.map(p => ({ item: p.leaf, count, upTo: true, fillTo }))),
                     { item: 'Vial of water', count, upTo: true },
                     { item: SECONDARY[s], count, upTo: true },
                 ],
@@ -969,7 +993,7 @@ export default definePlan({
                                       count: newts,
                                       minCount: Math.min(
                                           newts,
-                                          newtsLack(v) ? batchLacks(v, have(v, 'Eye of newt')) : 0,
+                                          newtsLack(v) ? batchLacks(v, nextBatch(v)!.n, have(v, 'Eye of newt')) : 0,
                                       ),
                                   },
                               ]
@@ -981,7 +1005,9 @@ export default definePlan({
                                       count: empties,
                                       minCount: Math.min(
                                           empties,
-                                          vialsLack(v) && vialsFrom(v) === 'jatix' ? batchLacks(v, vialsHad(v)) : 0,
+                                          vialsLack(v) && vialsFrom(v) === 'jatix'
+                                              ? batchLacks(v, vialsNeeded(v), vialsHad(v))
+                                              : 0,
                                       ),
                                       maxUnitPrice: shelves.JATIX.sells.Vial,
                                   },
@@ -1003,12 +1029,18 @@ export default definePlan({
                             v.inv('Coins') >= MIN_COINS &&
                             v.free > 1)),
                 obtains: ['Pestle and mortar', 'Eye of newt', 'Vial'],
-                counts: bareLines,
+                counts: (r, v) => [
+                    ...bareLines(r),
+                    ...missedLines(r, shelves.JATIX, [
+                        ...(newtsLack(v) ? ['Eye of newt'] : []),
+                        ...(vialsLack(v) && vialsFrom(v) === 'jatix' ? ['Vial'] : []),
+                    ]),
+                ],
                 onFail: 'continue',
                 maxFails: 3,
             },
         ),
-        // The bot's own potions, poured out on the way to the fountain and on it, and filled there.
+        // The bot's own potions, with what empty Vials it has, poured out on the way to the fountain and on it, and filled there.
         phase(
             fill,
             { container: 'Vial', area: FALADOR_FOUNTAIN },
@@ -1121,7 +1153,7 @@ export default definePlan({
             },
         ),
         // Razmire's Vials: Varrock Teleport, the walk by Canifis (349 ticks), Falador Teleport home. A restart on the way goes on
-        // from Morytania, and from Varrock home for a new kit.
+        // from Morytania when fit for it, else home; from Varrock home for a new kit.
         phase(
             shop,
             (v: PlanView) => ({
@@ -1176,6 +1208,9 @@ export default definePlan({
                     v.count(NO_RAZMIRE) === 0 &&
                     vials(v) === 0 &&
                     v.inv('Coins') >= MIN_COINS &&
+                    hpFrac(v) >= TRIP_HP &&
+                    v.questDone('mortton') &&
+                    canTeleport(v) &&
                     ((inVarrock(v) && v.lastDone('razmire-cast')) || (inMorytania(v) && v.last === null)),
                 counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
                 onFail: 'continue',
@@ -1280,7 +1315,7 @@ export default definePlan({
                                   item: 'Eye of newt',
                                   // a slot for the runes
                                   count: Math.max(1, Math.min(BUY_SLOTS, v.free - 1)),
-                                  minCount: batchLacks(v, have(v, 'Eye of newt')),
+                                  minCount: batchLacks(v, nextBatch(v)?.n ?? 1, have(v, 'Eye of newt')),
                                   maxUnitPrice: NEWT_PRICE,
                               },
                           ]
@@ -1291,7 +1326,10 @@ export default definePlan({
                 name: 'runes',
                 when: v => home(v) && v.lastDone('rune-kit'),
                 obtains: ['Eye of newt'],
-                counts: bareLines,
+                counts: (r, v) => [
+                    ...bareLines(r),
+                    ...missedLines(r, shelves.BETTY, bettyNewts(v) ? ['Eye of newt'] : []),
+                ],
                 onFail: 'continue',
                 maxFails: 3,
             },
@@ -1385,16 +1423,20 @@ export default definePlan({
         phase(
             bank,
             (v: PlanView) => {
-                const load = Math.min(28, potionsToPour(v), vialsWanted(v));
+                const load = Math.min(28, ownVials(v), vialsWanted(v));
+                const pours = v.count(NO_POUR) < NO_POURS;
                 return {
                     area: BANK,
                     depositAllExcept: [],
-                    withdraw: POURED.filter(p => pourable(v, p) > 0).map(p => ({
-                        item: potionName(p),
-                        count: Math.min(load, pourable(v, p)),
-                        upTo: true,
-                        fillTo: { items: BREWED, count: load },
-                    })),
+                    withdraw: [
+                        ...(banked(v, 'Vial') > 0 ? [{ item: 'Vial', count: load, upTo: true }] : []),
+                        ...POURED.filter(p => pours && pourable(v, p) > 0).map(p => ({
+                            item: potionName(p),
+                            count: Math.min(load, pourable(v, p)),
+                            upTo: true,
+                            fillTo: { items: ['Vial', ...BREWED], count: load },
+                        })),
+                    ],
                 };
             },
             {
@@ -1406,12 +1448,13 @@ export default definePlan({
             bank,
             {
                 area: BANK,
-                depositAllExcept: ['Law rune', 'Water rune', 'Fire rune', 'Coins'],
+                // a death out there costs what the trip takes, not the stacks
+                depositAllExcept: [],
                 withdraw: [
-                    { item: 'Law rune', count: 2, upTo: true, fillTo: { items: ['Law rune'], count: 2 } },
-                    { item: 'Water rune', count: 1, upTo: true, fillTo: { items: ['Water rune'], count: 1 } },
-                    { item: 'Fire rune', count: 1, upTo: true, fillTo: { items: ['Fire rune'], count: 1 } },
-                    { item: 'Coins', count: COINS, upTo: true, fillTo: { items: ['Coins'], count: COINS } },
+                    { item: 'Law rune', count: 2 },
+                    { item: 'Water rune', count: 1 },
+                    { item: 'Fire rune', count: 1 },
+                    { item: 'Coins', count: COINS, upTo: true },
                 ],
             },
             {
@@ -1562,8 +1605,7 @@ export default definePlan({
         { item: 'Water rune', count: 1, optional: true },
         { item: 'Fire rune', count: 2 },
         GOUTWEED_FOOD_NEED,
-        { item: 'Coins', count: 100 },
-        // the Vials of the whole way
+        // the Vials of the whole way; without coins it pours its own potions out
         { item: 'Coins', count: 3000, optional: true },
         { item: 'Dusty key' },
     ],

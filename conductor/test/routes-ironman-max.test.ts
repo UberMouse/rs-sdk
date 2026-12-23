@@ -440,6 +440,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Prayer potion(3)': 9 })).toBe(false);
         // jungle-potion's Vials are no potion trip yet
         expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 20 })).toBe(false);
+        // at bare shelves only the herbs of a trip tell: no potion, few Vials
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Ranarr weed': 5, 'Irit leaf': 4 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Guam leaf': 3 })).toBe(false);
         expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 21 })).toBe(false);
     });
     test('the quests are stocked with fish first, and never fished for mid-quest', () => {
