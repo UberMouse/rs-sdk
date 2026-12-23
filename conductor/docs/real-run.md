@@ -82,11 +82,13 @@ A message comes once for each of these: the route is complete, has stopped for g
 more than 5 restarts in an hour; 400 s (1,000 ticks) with no XP, no new tile and no new task while the route plays; 40 minutes
 (6,000 ticks) with neither XP nor a leg done; nobody has played the bot for 10 minutes; it could not be seen for 10 minutes; all
 its processes were gone; under 3 GB of disk. The 40 minutes are three times the longest such stretch of a whole route `[run]`:
-1,849 and 1,866 ticks, the Waterfall Quest, in the recordings of c6fresh1 and c6fresh2. One that lasts is said again each hour, and
-one that comes back after five minutes is a new one. A message that cannot be sent is tried again each minute, and neither the run
+1,849 and 1,866 ticks, the Waterfall Quest, in the recordings of c6fresh1 and c6fresh2. Restarts, nothing left
+to play, no progress, no gain, nobody plays, not seen and processes gone but started again share one message an hour: it names all
+that is on, and what began since the last one, also where it is over by now. The others come at once, and again each hour while they
+last. A wait for a shelf is no "nobody plays", but it counts towards the 40 minutes. A message that cannot be sent is tried again each minute, and neither the run
 nor the other messages wait for it. The conditions are in `lib/run-alarm.ts`.
 
-A check that fails is said by a unit of its own (`rs-run-<name>-check-failed`), once until a check ends well. Nothing watches the
+A check that fails is said by a unit of its own (`rs-run-<name>-check-failed`), once an hour until a check ends well. Nothing watches the
 timer itself: whoever conducts the real run looks at `at` in `conductor/runs/<name>/alarm.json` each hour, or at the age that
 `status` prints. Over two minutes old, it is dead: `run-host.ts start <name>` starts it again and leaves the run alone.
 

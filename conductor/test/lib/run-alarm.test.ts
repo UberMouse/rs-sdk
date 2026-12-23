@@ -51,6 +51,12 @@ const shelfWait = (until: number) =>
 
 const toAndFro = (m: number) => ({ playing: { ...AT, x: m % 2 } });
 
+const every6 = (m: number) =>
+    Array.from({ length: Math.floor(m / 6) + 1 }, (_, i) => [
+        line(i * 6, 'route started'),
+        line(i * 6 + 1, 'waiting 5 minutes for a shelf (leg: why)'),
+    ]).flat();
+
 describe('the messages of a run', () => {
     test('a run that plays says nothing', () => {
         expect(watch(1, 300, () => ({})).texts).toEqual([]);
@@ -119,12 +125,12 @@ describe('the messages of a run', () => {
         expect(texts[0]).toContain('does not start');
     });
 
-    test('what stopped, went on and stopped again is said both times', () => {
+    test('what stopped, went on and stopped again is said both times, an hour apart', () => {
         // away 12 minutes, back for 40, then away for good
         const away = watch(1, 90, m => ({ playing: m <= 12 || m > 52 ? null : { ...AT, xp: m } }));
         expect(away.texts).toHaveLength(2);
         // stands still for 8 minutes, plays for 30, then stands still for good
-        const idle = watch(1, 70, m => ({ playing: { ...AT, xp: m <= 8 ? 1 : Math.min(m, 38) } }));
+        const idle = watch(1, 75, m => ({ playing: { ...AT, xp: m <= 8 ? 1 : Math.min(m, 38) } }));
         expect(idle.texts).toHaveLength(2);
     });
 
@@ -170,6 +176,41 @@ describe('the messages of a run', () => {
         expect(shelfWait(40)).toHaveLength(1);
     });
 
+    test('waits for a shelf one after another get nowhere, and are no restarts', () => {
+        const { texts } = watch(1, 100, m => ({
+            log: every6(m).filter(l => Date.parse(l.split(' ')[0]!) <= T0 + m * MIN),
+            playing: m % 6 ? null : { ...AT, x: m },
+        }));
+        expect(texts).toHaveLength(1);
+        expect(texts[0]).toContain('no XP and no leg done');
+    });
+
+    test('troubles share one message an hour, and one that began in it is named in the next, over or not', () => {
+        const { texts } = watch(1, 75, m => ({
+            playing: m < 3 || m > 40 ? AT : undefined,
+            revived: m === 20 ? { up: true } : null,
+        }));
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).toContain('could not be seen for 10 minutes');
+        expect(texts[0]).not.toContain('were gone');
+        expect(texts[1]).toContain('no progress');
+        expect(texts[1]).toContain('Over by now: all its processes were gone');
+    });
+
+    test('after an outage that was told of, the time without a gain starts anew', () => {
+        const { texts } = watch(1, 300, m => ({
+            playing: m < 30 ? { ...AT, xp: m } : m < 90 ? null : { ...AT, xp: 29 + Math.max(0, m - 95), x: m },
+        }));
+        expect(texts).toHaveLength(1);
+        expect(texts[0]).toContain('nobody has played');
+    });
+
+    test('a clock set back three hours does not silence it', () => {
+        const { state } = watch(1, 20, () => ({ playing: AT }));
+        const later = watch(-160, -140, () => ({ playing: AT }), { ...state, outbox: [] });
+        expect(later.texts.length).toBeGreaterThan(0);
+    });
+
     test('a unit that was gone is said, and that it could not be started again also right after', () => {
         const { texts } = watch(1, 10, m => ({
             revived: m === 2 ? { up: true } : m === 4 ? { up: false, why: 'b2 already plays' } : null,
@@ -188,6 +229,6 @@ describe('the messages of a run', () => {
     test('every message has a key of its own', () => {
         const { state } = watch(1, 100, m => ({ playing: AT, diskFreeGb: 1, revived: m === 5 ? { up: true } : null }));
         expect(new Set(state.outbox.map(m => m.key)).size).toBe(state.outbox.length);
-        expect(state.outbox).toHaveLength(5);
+        expect(state.outbox).toHaveLength(4);
     });
 });

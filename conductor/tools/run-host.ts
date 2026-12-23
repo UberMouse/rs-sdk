@@ -87,24 +87,29 @@ const save = (name: string, value: unknown) => {
 };
 const lastLine = (): string =>
     existsSync(file('supervise.log')) ? readFileSync(file('supervise.log'), 'utf8').trimEnd().split('\n').at(-1)! : '';
-const load = <T>(name: string): T | null => {
+/** What a JSON file holds; null where it is not there, or damaged. */
+const parseFile = <T>(path: string): T | null => {
     try {
-        return JSON.parse(readFileSync(file(name), 'utf8')) as T;
+        return JSON.parse(readFileSync(path, 'utf8')) as T;
     } catch {
         return null;
     }
 };
+const load = <T>(name: string): T | null => parseFile<T>(file(name));
 
 /** Where the alarm's state goes when the disk takes nothing: without it each check would say the same again. */
 const RUNTIME = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid!()}`;
 const ALARM_IN_MEMORY = join(RUNTIME, `rs-run-${bot}-alarm.json`);
 const saveAlarm = (state: AlarmState): void => {
     if (tryWrite(() => save('alarm.json', state))) rmSync(ALARM_IN_MEMORY, { force: true });
-    else tryWrite(() => writeFileSync(ALARM_IN_MEMORY, JSON.stringify(state)));
+    else
+        tryWrite(() => {
+            writeFileSync(`${ALARM_IN_MEMORY}.new`, JSON.stringify(state));
+            renameSync(`${ALARM_IN_MEMORY}.new`, ALARM_IN_MEMORY);
+        });
 };
 const loadAlarm = (): AlarmState | null => {
-    const [disk, memory] = [load<AlarmState>('alarm.json'), existsSync(ALARM_IN_MEMORY) ? ALARM_IN_MEMORY : null];
-    const kept = memory && (JSON.parse(readFileSync(memory, 'utf8')) as AlarmState);
+    const [disk, kept] = [load<AlarmState>('alarm.json'), parseFile<AlarmState>(ALARM_IN_MEMORY)];
     return kept && kept.at > (disk?.at ?? 0) ? kept : disk;
 };
 /** What tells of a check that fails: a unit of this login only, written anew by each start. */
@@ -112,6 +117,11 @@ const RUNTIME_UNITS = join(RUNTIME, 'systemd/user');
 const FAILED_DIR = join(RUNTIME, `rs-run-${bot}`);
 const FAILED_MARK = join(FAILED_DIR, 'told');
 const CHECK_FAILED = `${CHECK}-failed.service`;
+const removeRuntimeFiles = (): void => {
+    rmSync(join(RUNTIME_UNITS, CHECK_FAILED), { force: true });
+    rmSync(FAILED_DIR, { recursive: true, force: true });
+    rmSync(ALARM_IN_MEMORY, { force: true });
+};
 
 const systemctl = (...args: string[]) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' });
 const isActive = (unit: string): boolean => systemctl('is-active', unit).stdout.trim() === 'active';
@@ -129,7 +139,11 @@ const until = async (done: () => boolean, ms: number): Promise<boolean> => {
     return done();
 };
 /** Ends the check and one that is running, and waits for it: it may be about to start the unit, or to stop it. */
-const stopCheck = () => systemctl('stop', `${CHECK}.timer`, `${CHECK}.service`);
+const stopCheck = () => {
+    // systemd takes a check ended by SIGTERM for one that failed: this one is not told of
+    if (existsSync(FAILED_DIR)) tryWrite(() => writeFileSync(FAILED_MARK, ''));
+    systemctl('stop', `${CHECK}.timer`, `${CHECK}.service`);
+};
 /** Ends the unit; false when it is still there. A frozen one takes no stop. */
 const stopScope = (): boolean => {
     systemctl('thaw', SCOPE);
@@ -210,10 +224,11 @@ function writeCheckFailed(host: Host): void {
     const input = { reply_to: host.thread ?? undefined, body: text, idempotency_key: `${bot}-check-HOUR` };
     const tell = host.notify ? `sh -c ${quote(host.notify)}` : 'plannotator inbox call send_message -';
     mkdirSync(FAILED_DIR, { recursive: true, mode: 0o700 });
+    rmSync(FAILED_MARK, { force: true });
     writeFileSync(
         join(FAILED_DIR, 'tell.sh'),
-        // once for each time it breaks: a check that ends well removes the mark
-        `[ -e ${quote(FAILED_MARK)} ] && exit 0\nprintf %s ${quote(JSON.stringify(input))} | sed "s/-check-HOUR/-check-$(date +%Y%m%d%H)/" | ${tell} && : > ${quote(FAILED_MARK)}\n`,
+        // once an hour while it is broken: a check that ends well removes the mark
+        `[ -n "$(find ${quote(FAILED_MARK)} -mmin -60 2> /dev/null)" ] && exit 0\nprintf %s ${quote(JSON.stringify(input))} | sed "s/-check-HOUR/-check-$(date +%Y%m%d%H)/" | ${tell} && : > ${quote(FAILED_MARK)}\n`,
         { mode: 0o700 },
     );
     const kept = KEPT_ENV.flatMap(k =>
@@ -325,9 +340,7 @@ async function stop(): Promise<void> {
         () => null,
     );
     const down = stopScope();
-    rmSync(join(RUNTIME_UNITS, CHECK_FAILED), { force: true });
-    rmSync(FAILED_DIR, { recursive: true, force: true });
-    rmSync(ALARM_IN_MEMORY, { force: true });
+    removeRuntimeFiles();
     if (!down) fail(`${bot} is NOT stopped: ${SCOPE} is still up (systemctl --user status ${SCOPE})`);
     console.log(
         inGame === false
@@ -459,6 +472,7 @@ async function check(): Promise<void> {
     // started anew by hand while the messages went out: that run is not over
     if (load<Host>('host.json')?.startedAt !== host.startedAt) return;
     stopScope();
+    removeRuntimeFiles();
     systemctl('stop', `${CHECK}.timer`);
 }
 

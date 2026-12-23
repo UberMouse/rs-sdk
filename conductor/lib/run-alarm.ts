@@ -33,7 +33,9 @@ export interface AlarmState {
     /** The XP and the legs at the last gain of either, and how long ago that is. */
     gain: { xp: number; legs: number };
     noGainMs: number;
-    /** Conditions that were said: when each was last true, and last said. */
+    /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
+    shared: { told: number; names: string[]; owed: Record<string, string> };
+    /** The other conditions that were said: when each was last true, and last said. */
     said: Record<string, { on: number; told: number }>;
     /** Lines of the log that were said. */
     lines: string[];
@@ -51,6 +53,7 @@ export const freshAlarm = (now: number): AlarmState => ({
     blindMs: 0,
     gain: { xp: 0, legs: 0 },
     noGainMs: 0,
+    shared: { told: 0, names: [], owed: {} },
     said: {},
     lines: [],
     outbox: [],
@@ -72,7 +75,7 @@ export const DISK_LOW_GB = 3;
 const LOOK_MS = 90_000;
 /** A condition that was gone this long is a new one when it comes back. */
 export const REARM_MS = 5 * 60_000;
-/** One that lasts is said again this often, and what comes and goes by itself no more than this often. */
+/** One that lasts is said again this often, and the troubles that share their messages speak no more than this often. */
 export const REMIND_MS = 60 * 60_000;
 
 /** The supervisor's lines (lib/supervise.ts) after which it has ended for good. */
@@ -118,19 +121,21 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     const step = Math.min(Math.max(0, l.now - prev.at), LOOK_MS);
     const tell = (key: string, text: string) =>
         s.outbox.push({ key: `${bot}-${key}`, text: `The run of ${bot}: ${text}` });
-    /**
-     * Says `text` when `on` turns true, and again each REMIND_MS while it stays so. `still`: it is not over, though under its limit
-     * again. `comesAndGoes`: a number near its limit, which is not said again sooner when it crosses it anew.
-     */
-    const condition = (name: string, on: boolean, text: () => string, { still = false, comesAndGoes = false } = {}) => {
+    // also where the clock was set back
+    const anHourSince = (told: number) => l.now < told || l.now - told >= REMIND_MS;
+    /** Says `text` when `on` turns true, and again each hour while it stays so. */
+    const condition = (name: string, on: boolean, text: () => string) => {
         const was = s.said[name];
         if (on) {
-            const say = was === undefined || l.now - was.told >= REMIND_MS;
+            const say = was === undefined || anHourSince(was.told);
             if (say) tell(`${name}-${l.now}`, text());
             s.said[name] = { on: l.now, told: say ? l.now : was!.told };
-        } else if (was && still) s.said[name] = { ...was, on: l.now };
-        else if (was && l.now - was.on >= REARM_MS && (!comesAndGoes || l.now - was.told >= REMIND_MS))
-            delete s.said[name];
+        } else if (was && l.now - was.on >= REARM_MS) delete s.said[name];
+    };
+    const now: Record<string, string> = {};
+    /** A trouble that is on now. All of them share one message an hour, as one cause shows in several. */
+    const trouble = (name: string, on: boolean, text: () => string) => {
+        if (on) now[name] = text();
     };
 
     const lines = l.log.map(parseLine);
@@ -153,37 +158,31 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     // said by the supervisor every ten minutes, its reason never quite the same: a condition while it is that fresh
     const left = lines[lastOf(NOTHING_LEFT)];
     const nothingLeft = left !== undefined && l.now - left.at < NOTHING_LEFT_MS;
-    condition(
+    trouble(
         'nothing-left',
         !over && nothingLeft,
         () => `it has nothing left to play and tries again every ten minutes, logged out: ${clip(left!.text)}`,
-        { comesAndGoes: true },
     );
 
     const recent = lines.filter(x => l.now - x.at < 60 * 60_000);
     const count = (text: RegExp) => recent.filter(x => text.test(x.text)).length;
     const first = lines.length > 0 && l.now - lines[0]!.at < 60 * 60_000 ? 1 : 0;
-    // a new start for changed code, or after ten minutes with nothing to play, is as it should be
-    const meant = count(/^loading changed code/) + count(NOTHING_LEFT);
+    // a new start for changed code, after ten minutes with nothing to play or for a shelf, is as it should be
+    const meant = count(/^loading changed code/) + count(NOTHING_LEFT) + count(WAITS_A_WHILE);
     // a supervisor that dies before its route starts writes the second line alone
     const restarts = Math.max(count(/^route started$/) - meant, count(/^supervising route /)) - first;
     const lastText = lines.at(-1)?.text ?? 'none';
-    condition(
-        'restarts',
-        !over && restarts > RESTARTS_AN_HOUR,
-        () => {
-            const why = recent.findLast(x => /starting (it|both) again/.test(x.text))?.text ?? lastText;
-            return `it was started again ${restarts} times in the last hour. The last reason: ${clip(why)}`;
-        },
-        { comesAndGoes: true },
-    );
+    trouble('restarts', !over && restarts > RESTARTS_AN_HOUR, () => {
+        const why = recent.findLast(x => /starting (it|both) again/.test(x.text))?.text ?? lastText;
+        return `it was started again ${restarts} times in the last hour. The last reason: ${clip(why)}`;
+    });
 
     // one that waits for a look was said above
     const shelf = lines[lastOf(WAITS_A_WHILE)];
     const shelfMs = 60_000 * Number(shelf && WAITS_A_WHILE.exec(shelf.text)![1]) + LOGIN_MS;
+    const waitsForSomebody = nothingLeft || lastOf(WAITS_FOR_EVER) > lastOf(GOES_ON);
     const waits =
-        nothingLeft ||
-        lastOf(WAITS_FOR_EVER) > lastOf(GOES_ON) ||
+        waitsForSomebody ||
         (shelf !== undefined && l.now - shelf.at < shelfMs && lastOf(WAITS_A_WHILE) > lastOf(/^route started$/));
 
     const p = l.playing;
@@ -198,10 +197,10 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     }
     const gain = { xp: p?.xp ?? s.gain.xp, legs: l.legs ?? s.gain.legs };
     if (gain.xp !== s.gain.xp || gain.legs !== s.gain.legs) s.noGainMs = 0;
-    // out of the game too, but for the waits: a bot that is thrown out again and again gets nowhere either
-    else if (p !== undefined && !waits) s.noGainMs += step;
+    // out of the game too, and in the waits for a shelf: one after another, or thrown out again and again, it gets nowhere either
+    else if (p !== undefined && !waitsForSomebody) s.noGainMs += step;
     s.gain = gain;
-    condition(
+    trouble(
         'blind',
         !over && s.blindMs >= BLIND_MS,
         () =>
@@ -209,30 +208,29 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     );
     const idle = !over && s.idleMs >= IDLE_MS;
     const away = !over && !waits && s.awayMs >= AWAY_MS;
-    condition(
+    // that time was told of: what it plays after an outage starts anew
+    if (away) s.noGainMs = 0;
+    trouble(
         'idle',
         idle,
         () =>
             `no progress for ${Math.round(s.idleMs / 60_000)} minutes: no XP, no new step, and it stands at (${s.last!.x},${s.last!.z}). It says it is playing ${s.last!.phase}`,
-        { still: s.idleMs > 0 },
     );
-    condition(
+    trouble(
         'away',
         away,
         () =>
             `nobody has played the bot for ${Math.round(s.awayMs / 60_000)} minutes. The last line of its log: ${clip(lastText)}`,
-        { still: s.awayMs > 0 },
     );
-    // what those two say needs no second message
-    condition(
+    // what those two say needs no second name
+    trouble(
         'no-gain',
         !over && !idle && !away && s.noGainMs >= NO_GAIN_MS,
         () =>
             `no XP and no leg done for ${Math.round(s.noGainMs / 60_000)} minutes. It was last at (${s.last?.x},${s.last?.z}), at ${s.last?.phase}`,
-        { comesAndGoes: true },
     );
     // two names: that it could not be started is news also just after a time that it could
-    condition(
+    trouble(
         'unit',
         l.revived?.up === true,
         () => `all its processes were gone at ${clock(l.now)}. They were started again and it goes on`,
@@ -247,7 +245,23 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         'disk',
         l.diskFreeGb < DISK_LOW_GB,
         () => `only ${l.diskFreeGb.toFixed(1)} GB of disk is free. With none left the run stops`,
-        { comesAndGoes: true },
     );
+    const { told, names, owed } = s.shared;
+    if (anHourSince(told)) {
+        const said = { ...owed, ...now };
+        const begun = Object.keys(said);
+        s.shared = { told, names: [], owed: {} };
+        if (begun.length > 0) {
+            // what is on now first
+            const texts = begun
+                .toSorted((a, b) => Number(b in now) - Number(a in now))
+                .map(n => (n in now ? said[n] : `Over by now: ${said[n]}`));
+            tell(`${begun.join('-')}-${l.now}`, texts.join('. Also: '));
+            s.shared = { told: l.now, names: begun, owed: {} };
+        }
+    } else {
+        const others = Object.entries(now).filter(([n]) => !names.includes(n));
+        s.shared = { told, names, owed: { ...owed, ...Object.fromEntries(others) } };
+    }
     return s;
 }
