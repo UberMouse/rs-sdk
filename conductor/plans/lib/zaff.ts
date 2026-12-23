@@ -3,7 +3,6 @@
 // shelf; it holds two of each and one comes back in 1,000 ticks.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, F, upTo } from '@conductor/plans/lib/phases';
-import { owned } from '@conductor/plans/lib/ironman';
 import shop from '@conductor/tasks/shop';
 import wait from '@conductor/tasks/wait';
 
@@ -13,13 +12,16 @@ export const STAFF_COINS = 2_000;
 const WAITS = 40;
 
 const short = (v: PlanView) => v.coins < STAFF_COINS && v.runs('coins') === 0;
+/** Held counts a worn one, which the legs that need a staff wear for their whole length. */
+export const staffOwned = (v: PlanView, staff: 'Staff of air' | 'Staff of fire') =>
+    v.held(staff) + (v.bank(staff) ?? 0);
 
 export const zaffStaff = (name: string, staff: 'Staff of air' | 'Staff of fire') =>
     definePlan({
         name,
         description: `Buys a ${staff} from Zaff if the account owns none, waiting for his shelf`,
-        until: v => owned(v, staff) > 0,
-        progress: v => [owned(v, staff), v.runs('await'), v.coins].join('|'),
+        until: v => staffOwned(v, staff) > 0,
+        progress: v => [staffOwned(v, staff), v.runs('await'), v.coins].join('|'),
         maxIdlePhases: 6,
         phases: [
             bankAt('coins', undefined, { keep: ['Coins'], take: [upTo('Coins', STAFF_COINS)] }, short),

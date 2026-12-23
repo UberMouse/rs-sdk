@@ -18,6 +18,7 @@ import {
     owned,
 } from '@conductor/plans/lib/ironman';
 import { midTrip } from '@conductor/plans/goutweed-potions';
+import { staffOwned } from '@conductor/plans/lib/zaff';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
@@ -159,7 +160,7 @@ export default defineRoute({
         {
             name: 'zaff-air',
             plan: 'zaff-air',
-            until: v => owned(v, 'Staff of air') > 0 || v.level('Herblore') >= 99,
+            until: v => staffOwned(v, 'Staff of air') > 0 || leftToSlayer(v),
             maxTicks: 3_000,
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).

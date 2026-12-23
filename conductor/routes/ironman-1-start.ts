@@ -35,7 +35,7 @@ export default defineRoute({
                 v.level('Fishing') >= 85 &&
                 v.level('Cooking') >= 60 &&
                 ((banked(v, FLY_FISH[0]) + banked(v, FLY_FISH[1]) >= 100 && banked(v, 'Logs') >= 10) ||
-                    owned(v, MITHRIL_SCIMITAR) > 0 ||
+                    v.held(MITHRIL_SCIMITAR) + banked(v, MITHRIL_SCIMITAR) > 0 ||
                     (owned(v, 'Harpoon') > 0 && v.x < MOUNTAIN_EAST) ||
                     v.level('Fishing') >= 99),
             maxTicks: 14_000,
