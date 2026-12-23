@@ -459,6 +459,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             name: LEAVE_CAST_PHASE,
             // Not between a paid entrance click and the landing: a cast there would lose the entry.
             when: v => !(entryPending(v) && r.ladderHere(v) === undefined) && r.leaveCast(v) !== undefined,
+            atOnce: r.leavingSwarm,
             onFail: 'continue',
             // High: a cast is never chosen right after a failed one and a failure falls through to the flee or the walk out,
             // so this must not be what ends the plan in a fight.
@@ -479,6 +480,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             when: r.mustFlee,
             // A plan that ends in a toll zone walks out first: the monsters there never let a fight settle.
             atStop: r.inTollZone,
+            atOnce: r.leavingSwarm,
             counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
             onFail: 'continue',
             maxFails: 3,

@@ -115,6 +115,14 @@ describe('a phase that ends done in a fight', () => {
         expect(await first(def, fight({ own: true, hp: 8, food: 0 }))).toBe('go: went');
     });
 
+    test('before a walk away that is due at once: not waited out, the bot winning or not', async () => {
+        const [due, notDue] = [true, false].map(at => plan(phase(work, {}, once('work')), away({ atOnce: () => at })));
+        expect(await first(notDue!, fight({ own: true }))).toContain(WAITED);
+        const r = await play(due!, fight({ own: true }));
+        expect(r.runs[0]!.result.reason).toBe('go: went');
+        expect(r.runs.map(x => x.phase).slice(0, 2)).toEqual(['work', 'away']);
+    });
+
     test('before a walk away: not waited out with a bow that has nothing to shoot', async () => {
         const def = plan(phase(work, {}, once('work')), away());
         const bow = { name: 'Magic shortbow', id: 861 };

@@ -1081,8 +1081,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /** Among a `swarm` spot's monsters, or with one on the bot. */
     const inSwarm = (v: PlanView) => spec.spots.some(s => s.swarm && (v.within(s.area) || v.attackedBy(s.target) > 0));
-    /** Hit by a `swarm` spot's monsters with the fight there over (too few fish, or the task done): walked out at once. */
-    const leavingSwarm = (v: PlanView) => inSwarm(v) && doneWith(v) && hit(v);
+    /** In a fight among a `swarm` spot's monsters with the work there over (too few fish, or the task done): walked out at once. */
+    const leavingSwarm = (v: PlanView) => inCombat(v) && inSwarm(v) && doneWith(v);
     /** A finish fight applies, outside a ladder's dungeon (the phase's own check): an attacker on the bot, fish left. Never among a swarm. */
     const finishable = (v: PlanView) => foodN(v) > FINISH_FOOD_FLOOR && inCombat(v) && attackerNear(v) && !inSwarm(v);
     /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (made once; due again unless a known attacker is on the bot with fish left). */
@@ -1717,6 +1717,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         finishKey,
         walkOutDue,
         inTollZone,
+        leavingSwarm,
         ladders,
         ladderHere,
         isles,

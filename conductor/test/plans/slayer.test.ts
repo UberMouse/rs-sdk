@@ -4106,7 +4106,13 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
                 const v = view({ ...hit, fish: left, last });
                 expect(chosen(chaeldar, v), `${left} fish`).toBe('flee');
                 expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true });
+                // one specter only and the bot winning: not waited out, more of them join
+                expect(phaseOf(chaeldar, 'flee').atOnce!(v)).toBe(true);
             }
+            // elsewhere a fight that is being won is waited out before a flee
+            const hound = view({ task: 'Hellhounds', combat: 126, key: true, fighting: 'Hellhound', fish: 1, last });
+            expect(chosen(chaeldar, hound)).toBe('flee');
+            expect(phaseOf(chaeldar, 'flee').atOnce!(hound)).toBe(false);
         });
 
         test('the task just done, and after a flee that failed', () => {

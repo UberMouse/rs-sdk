@@ -52,7 +52,7 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
  * being waited out; `skip` names the phase that selection leaves out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
  * - the plan is over, no phase applies or the next cannot start in combat;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
- *   (not after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
+ *   (not with that phase's `atOnce`; nor after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
  * - a predicate throws: the selection after the wait reports it.
  */
 export function fightGoesOn(
@@ -72,7 +72,7 @@ export function fightGoesOn(
         const { task } = next;
         if (PASSES_ON.has(task.name)) return false;
         const winning = onlyOwnFight(s) && !lowForAttackers(s) && !castSpells(run, phase, s, v) && !emptyBow(s);
-        if (LEAVES.has(task.name) && winning) return false;
+        if (LEAVES.has(task.name) && winning && !next.atOnce?.(after)) return false;
         const params = task.params.safeParse(keepKit(def, next, s, after));
         return params.success && task.startInCombat?.(params.data, s) === true;
     } catch {
