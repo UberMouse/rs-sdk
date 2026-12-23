@@ -259,6 +259,7 @@ export const TAKEN_OVER: Readonly<Record<string, string>> = {
     'yew-kit': 'fm-wc-99',
     'mortton-temple': 'entrana-glass',
     'magic-smithing-99': 'magic-smithing-rest',
+    'herblore-to-slayer': 'herblore-99',
 };
 
 /** Legs played beside the route, started by hand, that do the rest of one left in a dead end, as `TAKEN_OVER`'s do. */
