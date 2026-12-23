@@ -18,11 +18,11 @@ const MELEE = prayerIndex('Protect from Melee')!;
 const { worldX: x, worldZ: z } = world().build().player!;
 const FIGHT = {
     target: 'Hill giant',
-    skill: 'Attack',
+    skill: 'Attack' as const,
     food: ['Swordfish'],
     area: { x, z, radius: 10 },
     prayers: ['Protect from Melee'],
-    flick: 'Protect from Melee',
+    flick: 'Protect from Melee' as const,
     keepPrayersOn: 'next-fight' as const,
 };
 /** Starts in a fight and hands it on, as a flight or a drink does, without fighting. */
@@ -102,11 +102,11 @@ describe("a prayer handed to the plan's next fight", () => {
         const short = phase(
             combat,
             { ...FIGHT, weapon: 'Rune scimitar' },
-            { name: 'short', when: v => v.runs('short') === 0, onFail: 'skip' },
+            { name: 'short', when: v => v.runs('short') === 0, onFail: 'continue' },
         );
         const r = await play([first(), short, last]);
-        expect(names(r)).toEqual(['first', 'short']);
-        expect(r.result.reason).toContain('Rune scimitar is neither worn');
+        expect(names(r)).toEqual(['first', 'short', 'last']);
+        expect(r.runs[1]!.result.reason).toContain('Rune scimitar is neither worn');
         expect(handed(r)).toBe(true);
         expect(isOn(r)).toBe(false);
     });
@@ -115,7 +115,7 @@ describe("a prayer handed to the plan's next fight", () => {
         const second = phase(
             combat,
             { ...FIGHT, respawnWaitTicks: 10 },
-            { name: 'second', when: v => v.runs('second') === 0, onFail: 'skip' },
+            { name: 'second', when: v => v.runs('second') === 0, onFail: 'continue' },
         );
         const r = await play([first(), second, last], { timeline: giant(20) });
         expect(names(r)).toContain('second');

@@ -1249,7 +1249,7 @@ describe('a stop in a fight', () => {
             params: z.object({}),
             *onEnd(_, { fightTaken }) {
                 told.push(fightTaken);
-                yield* log('end');
+                yield* ticks(0);
             },
             steps: [step('fight', attackAndWait)],
         });
