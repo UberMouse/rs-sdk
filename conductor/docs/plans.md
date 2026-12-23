@@ -306,8 +306,8 @@ or ended by its `until`, with no XP and the plan's `progress` unmoved) is no str
 chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
 `LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
 `repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
-ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the last real gain
-or progress. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
+ticks of other phases start the wait anew, but such runs end the plan at `LONE_TOTAL_TICKS` (3,000) since the plan's
+`progress` last changed, by whichever phase. A combat run the server refused for 500 ticks ("Someone else is fighting that.") waits on in the same way. A
 failure that does not name another player ("You need a key") lets the phases below go first when the phase `'continue'`s;
 with none that applies, it is tried again. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
 target that only shows as busy, every 4 ticks. What the server does at each such place:
