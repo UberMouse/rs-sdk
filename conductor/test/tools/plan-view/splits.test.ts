@@ -12,6 +12,7 @@ import {
     type SplitRow,
     splits,
     type SplitsInput,
+    type SplitsView,
     TARGET_TICKS,
 } from '../../../tools/plan-view/splits';
 
@@ -151,6 +152,8 @@ const run = (leg: string, status: LegRunEnd['status'], prep = false): LegRunEnd 
     reason: null,
 });
 
+const states = (v: SplitsView) => v.parts.flatMap(p => p.rows).map(r => [r.leg, r.state, r.left, r.gold]);
+
 describe('splits', () => {
     const parts: RoutePart[] = [
         { name: 'ironman-1-start', legs: ['waterfall-rush', 'fight-arena', 'mithril-scimitar'] },
@@ -182,7 +185,7 @@ describe('splits', () => {
         },
     ];
     const view = (legs: Record<string, number>, runs: LegRunEnd[], more: Partial<SplitsInput & RunCount> = {}) => {
-        const { bot = 'mPfVqXgFu', met = [], complete = false, ...count } = more;
+        const { bot = 'mPfVqXgFu', complete = false, ...count } = more;
         const ticks = Object.values(legs).reduce((a, b) => a + b, 0);
         const current = runs.at(-1)?.leg ?? null;
         const v = splits({
@@ -190,7 +193,6 @@ describe('splits', () => {
             parts,
             references,
             runs,
-            met,
             complete,
             count: { ticks, legs, before: 0, current, ticking: true, msPerTick: 400, loginsUnchecked: 0, ...count },
         })!;
@@ -252,6 +254,20 @@ describe('splits', () => {
         expect(later.v.delta).toBe(316);
     });
 
+    test('a leg stopped from outside is done once the route goes on to a later one, not when it goes back', () => {
+        // mPfVqXgFu: stopped with Agility at 99, and the next route started at rune-mysteries
+        const on = view({ 'harpoon-99': 5703, 'agility-99': 100 }, [
+            run('harpoon-99', 'open'),
+            run('agility-99', 'open'),
+        ]);
+        expect(on.row('harpoon-99')).toMatchObject({ state: 'done', delta: 1655 });
+        const back = view({ 'harpoon-99': 807, 'mithril-scimitar': 2 }, [
+            run('harpoon-99', 'open'),
+            run('mithril-scimitar', 'open'),
+        ]);
+        expect(back.row('harpoon-99')).toMatchObject({ state: 'put-off', left: 4048 - 807 });
+    });
+
     test('a leg left in a dead end is not done: the forecast still counts its rest', () => {
         const { v, row } = view({ 'harpoon-99': 807, 'agility-99': 100 }, [
             run('harpoon-99', 'passed'),
@@ -259,6 +275,55 @@ describe('splits', () => {
         ]);
         expect(row('harpoon-99')).toMatchObject({ state: 'passed', left: 4048 - 807 });
         expect(v.parts[1]!.done).toBe(false);
+    });
+
+    test('the leg that takes a dead end over uses up its rest, then settles it: no gold, no saving before', () => {
+        const magic = (legs: Record<string, number>, rest: LegRunEnd[]) =>
+            splits({
+                bot: 'mPfVqXgFu',
+                parts: [
+                    { name: 'ironman-2-fishing', legs: ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99'] },
+                    { name: 'ironman-4-unlocks', legs: ['magic-to-66'] },
+                ],
+                references: [
+                    {
+                        name: 'c6fresh2',
+                        ticks: 9266,
+                        legs: [
+                            ['magic-to-66-blast', 1763],
+                            ['guild-runes-teleport', 501],
+                            ['agility-99', 7002],
+                        ],
+                    },
+                ],
+                runs: [run('magic-to-66-blast', 'passed'), run('agility-99', 'done'), ...rest],
+                complete: false,
+                count: {
+                    ticks: Object.values(legs).reduce((a, b) => a + b, 0),
+                    legs,
+                    before: 0,
+                    current: rest.at(-1)?.leg ?? 'agility-99',
+                    ticking: true,
+                    msPerTick: 400,
+                    loginsUnchecked: 0,
+                },
+            })!;
+        const played = { 'magic-to-66-blast': 933, 'agility-99': 7002 };
+        const open = magic(played, []);
+        expect(open.delta).toBe(0);
+        // the Guild's door needs the Magic too, so its runes are not saved yet
+        expect(states(open).slice(0, 2)).toEqual([
+            ['magic-to-66-blast', 'passed', 830, false],
+            ['guild-runes-teleport', 'todo', 501, false],
+        ]);
+        const under = magic({ ...played, 'magic-to-66': 600 }, [run('magic-to-66', 'open')]);
+        expect(under.delta).toBe(0);
+        const done = magic({ ...played, 'magic-to-66': 1000 }, [run('magic-to-66', 'done')]);
+        expect(done.delta).toBe(933 + 1000 - 1763 - 501);
+        expect(states(done).slice(0, 2)).toEqual([
+            ['magic-to-66-blast', 'done', 0, false],
+            ['guild-runes-teleport', 'met', 0, false],
+        ]);
     });
 
     test('a leg the best run never had is all extra, and shows only once played', () => {

@@ -87,24 +87,23 @@ export function supervisorMarks(text: string): Mark[] {
     });
 }
 
-/** What supervise-route.log adds to the plan logs: legs left in a dead end, and those last found met. */
-export function routeLogFacts(text: string): { passed: Set<string>; met: string[] } {
+/**
+ * The runs supervise-route.log says were left in a dead end, which their own logs call failed. Its RESULT lines also name
+ * legs "until met", but that is no word that a goal was reached: a leg's `until` also holds where it is not worth
+ * going back for.
+ */
+export function passedRuns(text: string): Set<string> {
     const passed = new Set<string>();
-    let met: string[] = [];
-    for (const line of text.split('\n')) {
-        const m = /^(LEG|RESULT) (\{.*\})$/.exec(line);
-        if (!m) continue;
-        let x: { runId?: string; reason?: string; legs?: { leg: string; status: string; reason: string }[] };
-        try {
-            x = JSON.parse(m[2]!) as typeof x;
-        } catch {
-            continue;
-        }
-        if (m[1] === 'LEG' && x.runId && x.reason?.endsWith(GOES_ON)) passed.add(x.runId);
-        if (m[1] === 'RESULT' && x.legs)
-            met = x.legs.filter(l => l.status === 'skipped' && l.reason === 'until met').map(l => l.leg);
-    }
-    return { passed, met };
+    for (const x of parseNdjson<{ runId: string; reason: string }>(
+        text
+            .split('\n')
+            .filter(l => l.startsWith('LEG '))
+            .map(l => l.slice('LEG '.length))
+            .join('\n'),
+        e => typeof e.runId === 'string' && typeof e.reason === 'string',
+    ))
+        if (x.reason.endsWith(GOES_ON)) passed.add(x.runId);
+    return passed;
 }
 
 /** A save's playtime as a mark: exact where the route took it before a leg, `loose` where someone took it by hand. */
@@ -164,7 +163,7 @@ export class SplitsLogs {
         if (!plans.length) return null;
         const parts = await this.routeParts(dir);
         const legs = new Set(parts.flatMap(p => p.legs));
-        const facts = this.text(join(dir, 'supervise-route.log'), 'route', routeLogFacts);
+        const passedIds = this.text(join(dir, 'supervise-route.log'), 'route', passedRuns);
         const realTime = !plans.some(p => p.plan.fast);
         const marks: Mark[] = [];
         const runs: LegRunEnd[] = [];
@@ -176,8 +175,9 @@ export class SplitsLogs {
             const [leg, prep] = named.split('/') as [string, string?];
             if (plan.leg || legs.has(leg)) {
                 marks.push({ at: stamp, kind: 'play', leg });
-                const status = !plan.end ? 'open' : plan.end.status === 'done' ? 'done' : 'failed';
-                const passed = facts?.passed.has(runId);
+                const cutOff = !plan.end || plan.end.reason.startsWith('killed by ');
+                const status = cutOff ? 'open' : plan.end!.status === 'done' ? 'done' : 'failed';
+                const passed = passedIds?.has(runId);
                 const reason = plan.end?.reason ?? null;
                 runs.push({ leg, prep: prep !== undefined, status: passed ? 'passed' : status, reason });
             }
@@ -211,7 +211,6 @@ export class SplitsLogs {
             references,
             count: countRun(marks, { now, alive, realTime }),
             runs,
-            met: facts?.met ?? [],
             complete,
             maxed: this.maxed(dir, files, saves),
         };

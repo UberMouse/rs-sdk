@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { stampTime } from '../../../tools/plan-view/model';
 import { splits } from '../../../tools/plan-view/splits';
-import { gainedXp, routeLogFacts, SplitsLogs, supervisorMarks } from '../../../tools/plan-view/splits-logs';
+import { gainedXp, passedRuns, SplitsLogs, supervisorMarks } from '../../../tools/plan-view/splits-logs';
 
 const root = mkdtempSync(join(tmpdir(), 'splits-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -132,12 +132,12 @@ describe('SplitsLogs', () => {
             'agility-99': 1,
         });
         expect(r.count).toMatchObject({ ticking: false, loginsUnchecked: 3 });
-        expect(r.runs.map(x => x.status)).toEqual(['failed', 'done', 'failed', 'passed', 'open']);
+        expect(r.runs.map(x => x.status)).toEqual(['failed', 'done', 'open', 'passed', 'open']);
         const rows = splits(r)!.parts[0]!.rows;
         expect(rows.map(x => [x.leg, x.state])).toEqual([
             ['fly-85', 'met'],
             ['mithril-scimitar', 'done'],
-            ['harpoon-99', 'put-off'],
+            ['harpoon-99', 'done'],
             ['magic-to-66-blast', 'passed'],
             ['agility-99', 'stopped'],
         ]);
@@ -149,6 +149,31 @@ describe('SplitsLogs', () => {
         expect(playing.count).toMatchObject({ ticking: true, current: 'agility-99' });
         expect(playing.count.legs['agility-99']).toBe(51);
         expect((await logs.read('b', dir, at('09:47:25')))!.count.ticking).toBe(false);
+    });
+
+    // the 09:48 logout: the route's RESULT calls every leg behind "until met", the Magic leg with Magic at 1 too
+    test('a logout changes no figure but by the ticks that passed', async () => {
+        status(process.pid);
+        const end = at('08:47:45.140');
+        const before = splits((await logs.read('b', dir, end))!)!;
+        const met = legs.map(leg => ({ leg, status: 'skipped', reason: 'until met' }));
+        const files = { route: join(dir, 'supervise-route.log'), supervisor: join(dir, 'supervise.log') };
+        appendFileSync(files.route, `RESULT ${JSON.stringify({ status: 'stopped', legs: met })}\n`);
+        appendFileSync(files.supervisor, `${new Date(end).toISOString()} the bot is out of the world\n`);
+        writeFileSync(join(dir, 'route-status.json'), JSON.stringify({ routeEnded: 'killed', lastLeg: null }));
+        const after = splits((await logs.read('b', dir, at('08:50:00')))!)!;
+        const figures = (v: typeof before) => ({
+            ...v,
+            parts: v.parts.map(p => ({
+                ...p,
+                rows: p.rows.map(r => ({ ...r, state: r.state === 'playing' ? 'stopped' : r.state })),
+            })),
+        });
+        expect(figures(after)).toEqual(figures(before));
+        expect(after.parts[0]!.rows.find(r => r.leg === 'magic-to-66-blast')).toMatchObject({
+            state: 'passed',
+            gold: false,
+        });
     });
 
     test('skills at 99: the newest recording and what its run gained since', async () => {
@@ -204,12 +229,15 @@ test('supervisorMarks reads logins and logouts, and nothing else', () => {
     expect(supervisorMarks(lines.join('\n')).map(m => m.kind)).toEqual(['stopped', 'gone', 'in']);
 });
 
-const result = (met: string[]) =>
-    `RESULT ${JSON.stringify({ legs: [...met.map(leg => ({ leg, status: 'skipped', reason: 'until met' })), { leg: 'observatory', status: 'skipped', reason: 'no source' }] })}`;
+const legLine = (runId: string, reason: string) => `LEG ${JSON.stringify({ runId, reason })}`;
 
-test('routeLogFacts takes the legs the last RESULT found met, and skips a line cut short', () => {
-    const f = routeLogFacts([result(['a']), 'LEG {"leg":"b","run}', result(['a', 'b']), 'RESULT {"legs":['].join('\n'));
-    expect(f.met).toEqual(['a', 'b']);
+test('passedRuns takes the runs the route went on after, and skips a line cut short', () => {
+    const log = [
+        legLine('a', 'plan until met'),
+        legLine('b', 'dead end "x"; the leg goes on after it'),
+        'LEG {"runId":"c","rea',
+    ];
+    expect([...passedRuns(log.join('\n'))]).toEqual(['b']);
 });
 
 test('gainedXp prefers the result to the progress lines', () => {
