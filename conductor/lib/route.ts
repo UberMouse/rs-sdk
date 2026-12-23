@@ -121,7 +121,7 @@ export interface Leg extends LegSpec {
     wants?: readonly string[];
     /**
      * An errand made once and no more (`--go-on`): when a leg of it ends with `made` (absent: however it ended), every leg of
-     * that errand stays closed in the processes after this one, whatever has been used up since. For a purchase whose `until`
+     * that errand stays closed, in the processes after this one too, whatever has been used up since. For a purchase whose `until`
      * reads what the later legs spend.
      */
     once?: { errand: string; made?: Predicate };
@@ -1769,15 +1769,22 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // The process before went past these: until a leg is done they would end where they did, each walk and wait again.
         const behind = (leg: Leg) =>
             deps.from === undefined && leg.skip === undefined && !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
-        const made = pending.filter(
-            leg =>
-                deps.from === undefined &&
-                leg.skip === undefined &&
-                leg.once !== undefined &&
-                !!goOn.restocks?.isMade(leg.once.errand),
-        );
-        if (made.length)
-            warnings.push(`not played, made once by an earlier process: ${made.map(l => l.name).join(', ')}`);
+        /** The errands made once in this process (Leg.once). */
+        const errands = new Set<string>();
+        const isMade = (leg: Leg) =>
+            deps.from === undefined &&
+            leg.skip === undefined &&
+            leg.once !== undefined &&
+            (errands.has(leg.once.errand) || !!goOn.restocks?.isMade(leg.once.errand));
+        const noteMade = ({ once }: Leg) => {
+            if (!once) return;
+            errands.add(once.errand);
+            goOn.restocks?.made(once.errand);
+        };
+        // what the visit brought is held: it was made, by a process that kept no note of it
+        for (const { leg } of skipped) if (leg.once?.made && known(leg.once.made, readView()) === true) noteMade(leg);
+        const made = pending.filter(isMade);
+        if (made.length) warnings.push(`not played, made once before: ${made.map(l => l.name).join(', ')}`);
         const left = pending.filter(leg => !made.includes(leg) && behind(leg));
         open.push(...pending.filter(leg => !made.includes(leg) && !left.includes(leg)));
         if (left.length)
@@ -1807,7 +1814,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 if (is === undefined) undo = true;
                 if (is !== false) continue;
                 passed.delete(leg);
-                open.push(leg);
+                if (!isMade(leg)) open.push(leg);
             }
             open.sort((a, b) => route.legs.indexOf(a) - route.legs.indexOf(b));
         };
@@ -1889,12 +1896,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 open.splice(open.indexOf(leg), 1);
                 if (leg.skip === undefined && known(leg.until, readView()) === true) passed.add(leg);
                 off.delete(leg);
+                // with `made`, a leg found done on the bank counts too
+                const { made: is = () => legsRun > ranBefore } = leg.once ?? {};
+                if (leg.once && known(is, readView()) === true) {
+                    noteMade(leg);
+                    for (const other of open.filter(isMade)) open.splice(open.indexOf(other), 1);
+                }
                 if (legsRun > ranBefore) {
                     done++;
                     inARow = 0;
                     const v = readView();
-                    if (leg.once && (!leg.once.made || known(leg.once.made, v) === true))
-                        goOn.restocks?.made(leg.once.errand);
                     if (known(leg.until, v) !== false) goOn.restocks?.reached();
                     // one that has enough brings a supply, which the leg after it may use up
                     else if (leg.onlySaves || !leg.enough || known(leg.enough, v) !== true)

@@ -231,6 +231,16 @@ describe('the visit for the teleport runes counts once', () => {
     test('nor does an empty shelf send every restart there again', async () => {
         expect(await twice(0)).toEqual([true, false]);
     });
+    test('runes in hand say it was made, in a process that kept no note of it', async () => {
+        const leg12 = named('guild-runes-teleport');
+        const r = route([...leg12, ...LEGS], withRunes(early, 'Law rune', 5), (_, a) => ({
+            account: withRunes(a, 'Law rune', 0),
+            status: 'failed',
+            reason: 'stub',
+        }));
+        expect((await r.process()).ran).not.toContain('guild-runes-teleport-late');
+        expect((await r.process()).ran).not.toContain('guild-runes-teleport-late');
+    });
     test("part 2's closes it too, unless it brought no Law rune", async () => {
         const [first] = named('guild-runes-teleport');
         const beforeAgility = withXp(early, { Agility: 0, Magic: xpForLevel(66), Firemaking: 0, Fletching: 0 });

@@ -267,7 +267,6 @@ const AFTER_DEATH: Record<string, string> = {
     crafting80: 'the Bow strings',
     'gnome-errands': 'what the next legs are given',
     'opening-coins': "the coins of the Knight's Sword and the yews",
-    'guild-runes-teleport-late': "one visit for Law runes at each death until Merlin's Crystal: about 500 ticks",
     'yew-kit': 'the axe and the runes',
     'plague-kit': 'the Rope and the Snape grass',
     'knight-coins': 'the coins of the next purchase',
