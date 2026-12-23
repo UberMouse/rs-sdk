@@ -22,6 +22,9 @@ export interface WalkSpells {
     keep: Readonly<Record<string, number>>;
 }
 
+/** A walk's own word on casting: `true` freely, `{ leaves }` only a cast after which the pack still holds these runes (name -> count). */
+export type CastRule = boolean | { leaves: Readonly<Record<string, number>> };
+
 export interface ActionContext {
     /** The latest state. Ops read the game through it, never through the SDK. */
     state(): BotWorldState;

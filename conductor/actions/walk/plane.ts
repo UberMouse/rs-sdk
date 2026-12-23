@@ -5,7 +5,7 @@ import { barredDoors } from '../../lib/barred-doors';
 import { chebyshev, UNDERGROUND_Z } from '../../lib/connectors';
 import { npcBlocksPlayers } from '../../lib/packs';
 import { isInWilderness, squareReachesWilderness, wildernessBorder } from '../../lib/wilderness';
-import type { ActionContext, Failure } from '../context';
+import type { ActionContext, CastRule, Failure } from '../context';
 import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
 import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
 import {
@@ -167,9 +167,9 @@ export interface WalkOptions {
      * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
      * decide, and it spends the runes (law runes above all, which a plan may carry for something else, such as a
      * teleport out of a quest area). Default false: opt in with `true` for a cast the plan counts on, which keeps no runes
-     * back for later legs. A route's `spells` (lib/route.ts RouteDef) lets every walk cast besides, whatever this says.
+     * back for later legs, or with the runes a cast must leave in the pack. A route's `spells` (lib/route.ts RouteDef) lets every walk cast besides, whatever this says.
      */
-    spells?: boolean;
+    spells?: CastRule;
 }
 
 /**

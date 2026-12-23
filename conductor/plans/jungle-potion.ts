@@ -13,6 +13,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
     any,
+    buy,
     floor,
     go,
     inBox,
@@ -23,6 +24,7 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
     refit,
     search,
     started,
@@ -66,6 +68,20 @@ const needCaveHerb = all(noHerb, asked.is(CAVE_HERB_STAGE));
 /** Fit to search among the Jogres: food to eat, or over half HP without it. */
 const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max / 2;
 
+/**
+ * Antipoison(3) for the Cave crawler tasks of Slayer 1 to 99: two a task (a dose lasts some 185 ticks, lib/slayer/potions.ts), 2.0 tasks
+ * a block. The crawlers' own Unicorn horn dust is brewed first (`cureBrewable`), but it comes only with the crawlers. Of the 10.5 doses
+ * a block wants, 6.1, 3.5, 1.4, 0.7 and 0.2 stay open with 0 to 4 bought (40,000 modelled blocks). A dose saves some 66 ticks
+ * of food and trips (an 84-kill task with three vials against one, 2026-12-23), a vial costs 25 of coins: the third pays, the fourth only
+ * just gets its price back. No other shop sells it.
+ */
+export const CURES = 3;
+/** What the last of them costs at most: 432 coins, 6 more for each one the stock is short. */
+const CURE_PRICE = 460;
+/** Coins the leg sets out with: the cures, and the ferries there and back. */
+export const JUNGLE_COINS = CURES * CURE_PRICE + 60;
+const cures = inv(/^Antipoison\(3\)$/i);
+
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
 const herb = (name: string, n: number, x: number, z: number, loc: string) =>
     search(name, loc, [x, z, 4], [noHerb, asked.is(n), karamja]);
@@ -97,6 +113,15 @@ export default questSteps(ID, {
             escape: true,
             retry: 4,
         }),
+        // From the cave, the nearest the errands come to her shop; the quest goes on without it.
+        buy(
+            'cures',
+            'Jiminua',
+            { x: 2767, z: 3122 },
+            [{ item: 'Antipoison(3)', count: CURES, maxUnitPrice: CURE_PRICE }],
+            [karamja, inv('Rogues purse').some, cures.none, ran('cures').none, inv('Coins').ge(JUNGLE_COINS - 30)],
+            { skip: true },
+        ),
         talk('hand-in', TRUFITUS, [on, holds, not(underground)], { ch: ['Of course'] }),
         // --- the herbs ---
         herb('vine', 0, 2761, 3016, 'Marshy jungle vine'),

@@ -1,6 +1,7 @@
 // The Slayer plans (plans/slayer-*.ts, lib/slayer-plan.ts): which phase each state picks and with which computed params, the
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
+import type { CastRule } from '../../actions/context';
 import { FOODS } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -27,8 +28,8 @@ import {
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
+import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
-import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
@@ -206,12 +207,15 @@ function view(o: Opts = {}): PlanView {
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
-        level: (skill: string) =>
-            skill === 'Slayer'
-                ? (o.slayer ?? 80)
-                : skill === 'Prayer'
-                  ? (o.prayer?.level ?? 80)
-                  : ((o.levels as Record<string, number> | undefined)?.[skill] ?? 80),
+        // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
+        level: (skill: string) => {
+            const levels: Record<string, number | undefined> = {
+                ...o.levels,
+                Slayer: o.slayer,
+                Prayer: o.prayer?.level,
+            };
+            return Object.entries(levels).find(([k]) => k.toLowerCase() === skill.toLowerCase())?.[1] ?? 80;
+        },
         last: o.last ? { ...o.last, reason: 'x' } : null,
         lastDone: (...names: string[]) =>
             o.last?.status === 'done' && (names.length === 0 || names.includes(o.last.phase)),
@@ -349,6 +353,11 @@ describe('choosing the phase', () => {
         ] as const) {
             const v = view({ task: 'Hill Giants', prayer: { points: 40, level } });
             expect(paramsOf(vannaka, v).buryBones).toBe(buries);
+            // Plain Bones cost more ticks than their Prayer XP saves.
+            expect(paramsOf(vannaka, v)).toMatchObject({
+                bones: ['Big bones', 'Babydragon bones', 'Dragon bones'],
+                boneSlot: true,
+            });
         }
     });
 
@@ -785,9 +794,15 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
             expect(chosen(chaeldar, dropped)).not.toBe('restock');
         });
 
-        test('not with no room in the pack for them', () => {
-            const full = Array.from({ length: 27 }, (_, i) => `Junk${i}`);
-            expect(chosen(chaeldar, view({ ...TAKE_24, ...ENOUGH, pack: full, at: [3000, 3208] }))).not.toBe('restock');
+        test('loot is no want of room, the restock banks it; a pack full of what it keeps is', () => {
+            const [loot, gear] = ['Herb', 'Mirror shield'].map(name =>
+                chosen(
+                    chaeldar,
+                    view({ ...TAKE_24, ...ENOUGH, pack: Array.from({ length: 27 }, () => name), at: [3000, 3208] }),
+                ),
+            );
+            expect(loot).toBe('restock');
+            expect(gear).not.toBe('restock');
         });
     });
 
@@ -891,6 +906,177 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
             equip: ['^Rune scimitar$', '^Rune kiteshield$'],
         });
     });
+});
+
+/** A pack of `n` entries: these, then looted swords. */
+const fill = (n: number, ...pack: (string | [string, number])[]) => [
+    ...pack,
+    ...Array<string>(n - pack.length).fill('Rune longsword'),
+];
+
+describe('a two-handed weapon needs a slot for the shield it takes off', () => {
+    const last = { phase: 'restock', status: 'done' as const };
+    // As c6fresh1 stood at the cave: Dramen staff and Mirror shield worn, no slot free (28 pack entries).
+    const worn = ['Dramen staff', 'Mirror shield'];
+    const cave = {
+        task: 'Kurask',
+        combat: 124,
+        slayer: 94,
+        fish: 10,
+        at: [2797, 3611] as [number, number],
+        worn,
+        last,
+    };
+    const levels = { Attack: 99, Strength: 99, Defence: 99, Ranged: 99 };
+    const zoo = {
+        task: 'Monkeys',
+        kills: 40,
+        combat: 126,
+        levels,
+        at: [2598, 3280] as [number, number],
+        fish: 6,
+        worn,
+        last,
+    };
+    for (const [what, at, weapon] of [
+        ['spear', cave, ['Leaf-bladed spear']],
+        ['bow', zoo, ['Magic shortbow', ['Iron arrow', 200]]],
+    ] as [string, Opts, (string | [string, number])[]][]) {
+        const room = (o: Opts) => chosen(chaeldar, view({ ...at, ...o }));
+        const given = (...pack: string[]) => {
+            const v = view({ ...at, pack: fill(28, ...weapon, ...pack) });
+            expect(chosen(chaeldar, v)).toBe('shield-room');
+            return paramsOf(chaeldar, v);
+        };
+        test(`${what}: a full pack gives up ashes, else a vial, a kebab, a fish`, () => {
+            expect(given('Kebab', 'Vial', 'Ashes')).toEqual({ drop: [{ item: '^Ashes$', count: 1 }] });
+            expect(given('Vial', 'Kebab')).toEqual({ drop: [{ item: '^Vial$', count: 1 }] });
+            expect(given('Kebab', 'Trout')).toEqual({ drop: [{ item: '^Kebab$', count: 1 }] });
+            expect(given()).toEqual({ drop: [{ item: '^Lobster$', count: 1 }] });
+        });
+        test(`${what}: nothing with a slot free, no shield on, or the weapon on`, () => {
+            expect(room({ pack: fill(27, ...weapon, 'Vial') })).toStartWith('fight');
+            expect(room({ pack: fill(28, ...weapon, 'Vial'), worn: ['Dramen staff'] })).toStartWith('fight');
+            expect(room({ pack: fill(28, ...weapon.slice(1), 'Vial'), worn: [weapon[0] as string] })).toStartWith(
+                'fight',
+            );
+        });
+    }
+});
+
+/** What Chaeldar's restock keeps in the pack. */
+const deposit = (v: PlanView) =>
+    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { depositAllExcept: string[] })(v).depositAllExcept;
+
+describe('a restock banks looted weapons, never the kit', () => {
+    const at = {
+        task: 'Kurask',
+        combat: 124,
+        slayer: 94,
+        levels: { Attack: 99, Strength: 99 },
+        at: [2945, 3368] as [number, number],
+    };
+    const kept = (worn: string[], pack: string[]) => deposit(view({ ...at, worn, pack }));
+    test('the Dragon weapon stays in the pack while the staff or the spear is wielded', () => {
+        for (const weapon of ['Dragon dagger', 'Dragon dagger(p)', 'Dragon longsword'])
+            for (const wielded of ['Dramen staff', 'Leaf-bladed spear', 'Magic shortbow']) {
+                const keep = kept([wielded], [weapon, 'Rune longsword', 'Rune longsword']);
+                expect(keep).toContain(weapon);
+                expect(keep).not.toContain('Rune longsword');
+                expect(keep).toContain('Leaf-bladed spear');
+                expect(keep).toContain('Dramen staff');
+            }
+    });
+    test('with the Dragon weapon worn the loot is banked; without one the best metal is the kit', () => {
+        expect(kept(['Dragon dagger'], ['Rune longsword'])).not.toContain('Rune longsword');
+        expect(kept(['Dragon dagger'], ['Iron dagger'])).not.toContain('Iron dagger');
+        const keep = kept(['Dramen staff'], ['Rune longsword', 'Mithril longsword']);
+        expect(keep).toContain('Rune longsword');
+        expect(keep).not.toContain('Mithril longsword');
+        // a looted scimitar beats the dagger, which the route still asks for (Attack 60)
+        const both = kept(['Dramen staff'], ['Rune scimitar', 'Dragon dagger', 'Rune longsword']);
+        expect(both).toEqual(expect.arrayContaining(['Rune scimitar', 'Dragon dagger', 'Rune axe']));
+        expect(both).not.toContain('Rune longsword');
+        // shields and helms are not judged
+        expect(kept(['Dragon dagger'], ['Rune kiteshield'])).toContain('Rune kiteshield');
+    });
+    test('a Dragon weapon the bot cannot wield does not make its own weapon loot', () => {
+        const v = view({
+            ...at,
+            levels: { Attack: 40 },
+            worn: ['Dramen staff'],
+            pack: ['Dragon longsword', 'Rune longsword'],
+        });
+        expect(deposit(v)).toEqual(expect.arrayContaining(['Dragon longsword', 'Rune longsword']));
+    });
+});
+
+test('after a food trip banked the pack and the kit came back, a Kurask task restocks and goes on', () => {
+    const v = view({
+        task: 'Kurask',
+        kills: 85,
+        combat: 124,
+        slayer: 94,
+        fish: 0,
+        at: [3269, 3167],
+        worn: ['Dramen staff', 'Mirror shield'],
+        pack: ['Dragon dagger', 'Leaf-bladed spear'],
+        levels: { Attack: 99 },
+        bankItems: { Kebab: 130, Trout: 4, 'Law rune': 57, Coins: 50_000 },
+    });
+    expect(chosen(chaeldar, v)).toBe('restock');
+    // Camelot's bank, beside the cave by its teleport: the runes for it come out with the weapon (ironman-8-slayer.ts)
+    expect(paramsOf(chaeldar, v)).toMatchObject({ area: { x: 2727, z: 3493 } });
+});
+
+test('a fight eats for loot only the food its kills left cannot take, and drops empty vials first', () => {
+    for (const task of ['Hellhounds', 'Kurask', 'Goblins']) {
+        const v = view({ task, combat: 126, key: true, slayer: 94, prayer: { points: 80, level: 89 } });
+        const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number; lootJunk: string[] };
+        const { roomFood, lootJunk } = params(v);
+        expect(roomFood, task).toBeGreaterThanOrEqual(4);
+        expect(lootJunk).toEqual(['Vial']);
+    }
+    // Crawlers cost 160 HP and 5 a kill: with 60 left no Lobster of a full pack is spare. Basilisks behind the prayer cost 1.
+    const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number };
+    const kept = (task: string, kills: number) =>
+        params(
+            view({
+                task,
+                kills,
+                combat: 126,
+                slayer: 94,
+                fish: 24,
+                prayer: { points: 80, level: 89 },
+                counts: { quickTicks: 1 },
+            }),
+        ).roomFood;
+    expect(kept('Cave Crawlers', 60)).toBe(28);
+    expect(kept('Cave Crawlers', 2)).toBeLessThan(28);
+    expect(kept('Basilisks', 60)).toBeLessThan(kept('Cave Crawlers', 2));
+    expect(kept('Basilisks', 2)).toBeLessThan(kept('Basilisks', 60));
+});
+
+test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {
+    const at = {
+        task: 'Basilisks',
+        combat: 126,
+        slayer: 90,
+        worn: ['Mirror shield'],
+        prayer: { points: 80, level: 89 },
+        at: [2742, 10010] as [number, number],
+        bankFish: 40,
+    };
+    const fights = (o: Opts) => chosen(chaeldar, view({ ...at, ...o }))?.startsWith('fight') === true;
+    expect(fights({ fish: 2, hp: [99, 99] })).toBe(true);
+    expect(fights({ fish: 1, hp: [99, 99] })).toBe(false);
+    expect(fights({ fish: 3, hp: [70, 99] })).toBe(false);
+    expect(fights({ fish: 4, hp: [70, 99] })).toBe(true);
+    // Set out with the full minimum.
+    expect(chosen(chaeldar, view({ ...at, fish: 3, hp: [99, 99], at: [2722, 3493] }))).toBe('restock');
+    // With no prayer to stop the hits the minimum stands.
+    expect(fights({ fish: 3, hp: [99, 99], prayer: { points: 0, level: 89 } })).toBe(false);
+    expect(chosen(chaeldar, stung(view({ ...at, fish: 3, hp: [99, 99] })))).toBe('restock');
 });
 
 describe('Taverley: the Dusty key', () => {
@@ -2782,24 +2968,25 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
     });
 
     test('the bones buried come off the ticks of a kill, until Prayer is 99', () => {
-        const y = KIND_YIELD['blue dragons']!;
+        const y = KIND_YIELD['bronze dragons']!;
         const [fresh, done] = [
-            skipVerdict('blue dragons', 70)!,
-            skipVerdict('blue dragons', 70, { prayerDone: true })!,
+            skipVerdict('bronze dragons', 70)!,
+            skipVerdict('bronze dragons', 70, { prayerDone: true })!,
         ];
-        expect(done.ticks).toBe(y.overhead + 70 * y.ticks);
+        expect(done.ticks).toBe(y.overhead + 70 * (y.ticks - y.loot!));
         expect(done.ticks - fresh.ticks).toBeCloseTo((70 * y.prayer!) / PRAYER_XP_PER_TICK, -1);
         expect([fresh.skip, done.skip]).toEqual([false, true]);
+        // The baby blue dragons are quick enough to be fought without their bones.
         const babies = {
             task: 'Blue Dragons',
-            kills: 70,
+            kills: 15,
             combat: 126,
             key: true,
             fish: 16,
             bankItems: { 'Dragonfire shield': 0 },
         };
-        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 80, level: 80 } }))).not.toBe('reroll');
-        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 99, level: 99 } }))).toBe('reroll');
+        for (const level of [80, 99])
+            expect(chosen(chaeldar, view({ ...babies, prayer: { points: level, level } }))).not.toBe('reroll');
     });
 
     test('the way in is not charged again to a bot at the spot: the last trolls are killed', () => {
@@ -2991,6 +3178,14 @@ const stung = (v: PlanView): PlanView =>
         state: { ...v.state, gameMessages: [{ type: 0, text: 'You have been poisoned!', tick: 1 }] },
     }) as unknown as PlanView;
 
+/** A brew kit's withdrawals for `count` potions. */
+const kitOf =
+    (count: number) =>
+    (...items: string[]) =>
+        items.map(item => ({ item, count, upTo: true }));
+const one = kitOf(1);
+const two = kitOf(2);
+
 describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
     const CRAWLERS = { task: 'Cave Crawlers', combat: 126, fish: 10, at: [2788, 9996] as [number, number] };
     const BANKED = { bankItems: { 'Antipoison(4)': 2 }, bankFish: 40 };
@@ -3031,6 +3226,143 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(trip(view({ ...away, fish: 24 }))).toBe(true);
         expect(trip(view({ ...away, fish: 24, bankItems: { 'Antipoison(4)': 0 } }))).toBe(false);
         expect(chosen(chaeldar, view({ ...away, at: CRAWLERS.at }))).toBe('fight');
+    });
+
+    test('cures a vial short of the task are fetched, the best first; a smaller gap is no reason for a trip', () => {
+        // 80 kills are some 1,100 ticks: two vials of Antipoison(3), or a Superantipoison(2).
+        const away = { ...CRAWLERS, kills: 80, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+        const bankItems = { 'Superantipoison(3)': 1, 'Antipoison(4)': 2 };
+        const short = view({ ...away, bankItems, pack: ['Antipoison(2)'] });
+        expect(['topup', 'restock']).toContain(chosen(chaeldar, short)!);
+        const cures = (
+            paramsOf(chaeldar, view({ ...away, fish: 2, bankItems, pack: ['Antipoison(2)'] })).withdraw as {
+                item: string;
+            }[]
+        ).filter(w => ANTIDOTE_ITEMS.includes(w.item));
+        expect(cures[1]).toMatchObject({ item: 'Superantipoison(3)', count: 1, fillTo: { count: 2 } });
+        for (const pack of [['Antipoison(3)', 'Antipoison(1)'], ['Superantipoison(1)']])
+            expect(chosen(chaeldar, view({ ...away, bankItems, pack }))).toBe('via');
+        // Fewer kills left want fewer: one dose does for the last 20.
+        const few = { ...away, kills: 20, bankItems, pack: ['Antipoison(1)'] };
+        expect(chosen(chaeldar, view(few))).toBe('via');
+        // A restock takes as many vials as the task is short of.
+        const plain = { bankItems: { 'Antipoison(3)': 5 }, pack: ['Antipoison(3)'] };
+        expect(paramsOf(chaeldar, view({ ...away, fish: 2, ...plain })).withdraw).toContainEqual({
+            item: 'Antipoison(3)',
+            count: 1,
+            upTo: true,
+            fillTo: { items: ANTIDOTE_ITEMS, count: 2 },
+        });
+    });
+
+    describe('a pack full of kit, loot and food', () => {
+        // c6fresh1's pack at its two crawler assignments: 0 and 2 slots free.
+        const kit = ['Dragon dagger', 'Mirror shield', 'Leaf-bladed spear', 'Dusty key', 'Bronze axe'];
+        const runes = RUNES.map(([item]) => [item, 100] as [string, number]);
+        const packOf = (loot: number, tuna: number) => [
+            ...kit,
+            ...runes,
+            ...Array.from({ length: loot }, () => 'Herb'),
+            ...Array.from({ length: tuna }, () => 'Tuna'),
+        ];
+        const bound = {
+            task: 'Cave Crawlers',
+            combat: 126,
+            fish: 0,
+            at: [2722, 3493] as [number, number],
+            bankFish: 60,
+            worn: ['Rune full helm', 'Dramen staff', 'Rune kiteshield'],
+            prayer: { points: 80, level: 90 },
+            levels: { Hitpoints: 99 },
+            coins: 5000,
+            key: true,
+        };
+        const at = (kills: number, free: number, tuna: number, more: Opts = {}) => {
+            const pack = packOf(28 - free - kit.length - runes.length - tuna, tuna);
+            return view({ ...bound, kills, pack, bankItems: { 'Antipoison(3)': 3 }, ...more });
+        };
+
+        test.each([
+            [68, 0, 10],
+            [84, 2, 12],
+            [84, 1, 12],
+        ])('%i kills, %i free, %i food: the banked cures are fetched first', (kills, free, tuna) => {
+            const v = at(kills, free, tuna);
+            expect(v.free).toBe(free);
+            expect(chosen(chaeldar, v)).toBe('restock');
+            const params = paramsOf(chaeldar, v);
+            expect(params.withdraw).toContainEqual(expect.objectContaining({ item: 'Antipoison(3)' }));
+            expect(params.depositAllExcept).not.toContain('Herb');
+            // the vials come before the food, which takes what they leave
+            const items = (params.withdraw as { item: string }[]).map(w => w.item);
+            expect(items.indexOf('Antipoison(3)')).toBeLessThan(items.indexOf('Tuna'));
+        });
+
+        test('once they are held the bot goes on', () => {
+            const held = [...packOf(3, 12), 'Antipoison(3)', 'Antipoison(3)'];
+            expect(chosen(chaeldar, view({ ...bound, kills: 68, pack: held, bankItems: { 'Antipoison(3)': 1 } }))).toBe(
+                'via',
+            );
+        });
+
+        test('a pack of kit and just the food to set out with has no room for them', () => {
+            const pack = [
+                ...kit,
+                ...runes,
+                ...Array.from({ length: 28 - kit.length - runes.length - 4 }, () => 'Mirror shield'),
+                ...packOf(0, 4).slice(-4),
+            ];
+            const v = view({ ...bound, kills: 68, pack, bankItems: { 'Antipoison(3)': 3 } });
+            expect(v.free).toBe(0);
+            expect(chosen(chaeldar, v)).not.toBe('restock');
+        });
+
+        test.each(['Hellhounds', 'Fire Giants'])('%s: four fish and a pack of loot are topped up', task => {
+            for (const free of [0, 1])
+                expect(chosen(chaeldar, at(70, free, 4, { task, at: [3212, 3175] }))).toBe('topup');
+        });
+    });
+
+    test('with none left the banked horn dust is brewed on the way: Superantipoison with Irit, else Antipoison', () => {
+        const away = { ...CRAWLERS, kills: 60, fish: 24, at: [2722, 3493] as [number, number], bankFish: 40 };
+        const dust = { 'Unicorn horn dust': 2, 'Vial of water': 5, Marrentill: 86 };
+        const inputs = (o: Opts) => {
+            const v = view({ ...away, ...o });
+            expect(chosen(chaeldar, v)).toBe('potion-kit');
+            return paramsOf(chaeldar, v).withdraw;
+        };
+        expect(inputs({ bankItems: dust })).toEqual(two('Marrentill', 'Vial of water', 'Unicorn horn dust'));
+        // One Superantipoison lasts the task.
+        expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 } })).toEqual(
+            one('Irit leaf', 'Vial of water', 'Unicorn horn dust'),
+        );
+        expect(inputs({ bankItems: { ...dust, 'Irit leaf': 3 }, levels: { Herblore: 47 } })).toEqual(
+            two('Marrentill', 'Vial of water', 'Unicorn horn dust'),
+        );
+        const kitted = view({
+            ...away,
+            bankItems: { ...dust, 'Unicorn horn dust': 0 },
+            pack: ['Marrentill', 'Vial of water', 'Unicorn horn dust'],
+            last: { phase: 'potion-kit', status: 'done' },
+        });
+        expect(chosen(chaeldar, kitted)).toBe('potion-brew');
+        // Not with a cure in the pack or the bank, for a task that does not poison, or after a failed brew.
+        for (const o of [
+            { bankItems: dust, pack: ['Antipoison(3)'] },
+            { bankItems: { ...dust, 'Antipoison(3)': 3 } },
+            { bankItems: dust, ...GOBLINS, fish: 2 },
+            { bankItems: dust, counts: { brewFailed: 1 } },
+        ])
+            expect(chosen(chaeldar, view({ ...away, ...o }))).not.toBe('potion-kit');
+    });
+
+    test('a restock banks the vials the task does not need, whose slots go to the fish', () => {
+        const low = { ...CRAWLERS, fish: 2, at: [2722, 3493] as [number, number], bankFish: 90 };
+        const params = (n: number) =>
+            paramsOf(chaeldar, view({ ...low, pack: Array.from({ length: n }, () => 'Superantipoison(3)') }));
+        expect(params(3).deposit).toEqual([{ item: 'Superantipoison(3)', count: 2 }]);
+        expect(params(1).deposit).toBeUndefined();
+        expect(params(3).withdraw).toEqual(params(1).withdraw);
     });
 
     test('poisoned with no food and no task, the restock is the nearest bank (Seers beside it), not Zanaris', () => {
@@ -3663,7 +3995,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50, 'Super attack(3)': 5 };
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         const kit = view(low);
-        expect(chosen(chaeldar, kit)).toBe('strength-kit');
+        expect(chosen(chaeldar, kit)).toBe('potion-kit');
         const { withdraw } = paramsOf(chaeldar, kit) as { withdraw: { item: string; count: number }[] };
         expect(withdraw.map(w => w.item)).toEqual(['Kwuarm', 'Vial of water', 'Limpwurt root']);
         const { count } = withdraw[0]!;
@@ -3671,22 +4003,25 @@ describe('with one of the two boosts missing, the other is used', () => {
         expect(count).toBeGreaterThan(6);
         expect(count * 3).toBeLessThan(28);
         const pack = ['Kwuarm', 'Vial of water', 'Limpwurt root'];
-        const kitted = { ...low, pack, last: { phase: 'strength-kit', status: 'done' as const } };
-        expect(chosen(chaeldar, view(kitted))).toBe('strength-brew');
+        const kitted = { ...low, pack, last: { phase: 'potion-kit', status: 'done' as const } };
+        expect(chosen(chaeldar, view(kitted))).toBe('potion-brew');
         const brewed = { ...low, pack: ['Super strength(3)'] };
         for (const [status, counts] of [
             ['done', {}],
             ['failed', { brewFailed: 1 }],
         ] as const)
-            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'strength-brew', status } }))).toBe(
-                status === 'done' ? 'strength-kit' : 'restock',
+            expect(chosen(chaeldar, view({ ...brewed, counts, last: { phase: 'potion-brew', status } }))).toBe(
+                status === 'done' ? 'potion-kit' : 'restock',
             );
         // After a failed brew the ingredients are no reason for a trip: no restock for Strength alone, at full fish.
         const full = { ...away, bankItems: store, pack: ['Super attack(3)'] };
         expect(strengthDue(view(full))).toBe(true);
         expect(strengthDue(view({ ...full, counts: { brewFailed: 1 } }))).toBe(false);
+        // Nor once the task is begun: a brew comes along with a restock then, it is not one's reason.
+        const begun = view(full);
+        expect(strengthDue({ ...begun, slayer: { ...begun.slayer!, left: begun.slayer!.left - 1 } })).toBe(false);
         const spent = { ...store, 'Limpwurt root': 0 };
-        const last = { phase: 'strength-brew', status: 'done' as const };
+        const last = { phase: 'potion-brew', status: 'done' as const };
         expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
     });
 
@@ -3695,7 +4030,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
         // every task drinks, so a restock on a short one brews as well
-        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('strength-kit');
+        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('potion-kit');
         expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
         // the bank not seen yet
         expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');
@@ -3917,6 +4252,17 @@ describe('the walk-in by Falador ends where the teleport lands', () => {
 const spellsAt = (name: string, o: Opts) =>
     (phaseOf(chaeldar, name).params as (v: PlanView) => { at: { spells?: boolean } })(view(o)).at.spells;
 
+const casts = (name: string, v: PlanView) =>
+    (phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: CastRule })(v).spells;
+/** Runes enough of each kind but Air. */
+const airLow = (air: number): [string, number][] => [
+    ['Law rune', 9],
+    ['Air rune', air],
+    ['Water rune', 9],
+    ['Earth rune', 9],
+    ['Fire rune', 9],
+];
+
 describe('the legs that may cast a teleport say so', () => {
     const rich = { task: 'Fire Giants', combat: 100, bankFish: 40, bankCoins: 5000, fish: 12 };
     const at = (xz: [number, number]) => ({ ...rich, prayer: { points: 80, level: 88 }, at: xz });
@@ -3924,7 +4270,39 @@ describe('the legs that may cast a teleport say so', () => {
         expect(spellsAt('altar', at([2679, 3275]))).toBe(true);
         expect(spellsAt('sail-in', at([2679, 3275]))).toBe(true);
         expect(spellsAt('sail-home', at([2745, 3152]))).toBe(true);
-        expect(phaseOf(chaeldar, 'tower-barrier').params).toMatchObject({ at: { spells: true } });
+        expect(spellsAt('tower-barrier', rich)).toBe(true);
+    });
+
+    test('ordinary walks leave the Falador escape its runes, a restock that refills them casts', () => {
+        const pack = (law: number, air: number, water: number) => {
+            const runes: Record<string, number> = { 'Law rune': law, 'Air rune': air, 'Water rune': water };
+            const v = view({ ...rich, at: [2679, 3275], pack: Object.entries(runes) });
+            const inventory = Object.entries(runes).map(([name, count]) => ({ name, count }));
+            return { ...v, state: { ...v.state, inventory } } as PlanView;
+        };
+        // each cast is judged by the runes it takes (walk-spells.test.ts)
+        const escape = { leaves: { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 } };
+        for (const held of [pack(9, 90, 9), pack(2, 8, 1), pack(1, 3, 1)])
+            expect(casts('buy-room', held)).toEqual(escape);
+        // no escape to keep: what is left is spent
+        expect(casts('buy-room', pack(5, 2, 9))).toBe(true);
+        expect(casts('buy-room', pack(5, 9, 0))).toBe(true);
+        // from behind the Taverley gate every walk out casts, the restock too
+        const deep = { ...pack(1, 3, 1), x: 2859, z: 9845 };
+        for (const name of ['buy-room', 'restock']) expect(casts(name, deep), name).toBe(true);
+        const stocked = view({ ...rich, at: [2679, 3275], bankItems: { 'Air rune': 100 } });
+        const low = pack(3, 7, 3);
+        expect(casts('restock', { ...low, bank: stocked.bank })).toBe(true);
+        expect(casts('restock', low)).toEqual(escape);
+    });
+
+    test('a pack low on runes is filled up on the way, while the bank has them', () => {
+        const low = { ...rich, at: [3094, 3492] as [number, number], fish: 24 };
+        const due = (air: number, banked: number) =>
+            chosen(chaeldar, view({ ...low, pack: airLow(air), bankItems: { 'Air rune': banked } }));
+        expect(due(7, 100)).toBe('restock');
+        expect(due(8, 100)).not.toBe('restock');
+        expect(due(7, 7)).not.toBe('restock');
     });
 
     test('the coin and room errands at the bank', () => {

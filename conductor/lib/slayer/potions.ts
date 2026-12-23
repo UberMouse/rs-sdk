@@ -58,11 +58,69 @@ const ANTIDOTES = ['Superantipoison', 'Antipoison'];
 export const ANTIDOTE_ITEMS = ANTIDOTES.flatMap(p => DOSES.map(d => `${p}(${d})`));
 /** The cure the pack holds, by the name the `drink` task takes. */
 export const heldAntidote = (v: PlanView): string | undefined => ANTIDOTES.find(p => heldPotion(v.state, p));
-/** The bank was seen to hold a cure the pack lacks. */
-export const antidoteBanked = (v: PlanView) => !heldAntidote(v) && ANTIDOTE_ITEMS.some(i => (v.bank(i) ?? 0) > 0);
-/** One cure from the bank, whatever doses it is held in (none there: skipped). */
-export const antidoteWithdrawals = () =>
-    ANTIDOTE_ITEMS.map(item => ({ item, count: 1, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count: 1 } }));
+/**
+ * Ticks a dose lasts among a crowd that bites all the time: 150 of immunity for a plain one, 600 for a super one (antipoison.rs2),
+ * and about 35 until the next bite that poisons and the drink (Cave crawlers, 2026-12-23: 10 plain doses, 158 to 230, mean 186).
+ */
+const DOSE_TICKS = { plain: 185, super: 635 };
+/** Ticks a kill of the poisonous kinds takes, from the first poison to the task's last kill (two Cave crawler tasks, 12.9 and 14.6). */
+const POISONOUS_KILL_TICKS = 13.7;
+const coverOf = (item: string) =>
+    Number(/\((\d)\)$/.exec(item)![1]) * (item.startsWith('Super') ? DOSE_TICKS.super : DOSE_TICKS.plain);
+type Vials = { item: string; count: number }[];
+const cover = (vials: Vials) => vials.reduce((n, s) => n + s.count * coverOf(s.item), 0);
+const heldCures = (v: PlanView): Vials => ANTIDOTE_ITEMS.map(item => ({ item, count: v.inv(item) }));
+/** Ticks the task's kills left are fought for: what its cures are to cover. */
+const poisonTicks = (v: PlanView) => (v.slayer?.left ?? 0) * POISONOUS_KILL_TICKS;
+/** The best vials of `from` that cover `ticks`, and at least `least` of them. */
+const vialsFor = (from: Vials, ticks: number, least = 0): Vials => {
+    let short = ticks;
+    let vials = least;
+    return from.flatMap(({ item, count }) => {
+        const n = Math.min(count, Math.max(vials, Math.ceil(short / coverOf(item))));
+        short -= n * coverOf(item);
+        vials -= n;
+        return n > 0 ? [{ item, count: n }] : [];
+    });
+};
+/** Ticks of the task the held cures leave open. */
+const uncovered = (v: PlanView) => Math.max(0, poisonTicks(v) - cover(heldCures(v)));
+/** The pack holds a cure, and enough for the task but for one plain dose (some 40 Hitpoints: four fish, not a trip). */
+export const cureHeld = (v: PlanView) => cover(heldCures(v)) > 0 && uncovered(v) <= DOSE_TICKS.plain;
+/** The vials to add from the bank as last seen: what the task is short of, one at least for a pack with none. */
+const bankCures = (v: PlanView): Vials =>
+    cureHeld(v)
+        ? []
+        : vialsFor(
+              ANTIDOTE_ITEMS.map(item => ({ item, count: v.bank(item) ?? 0 })),
+              uncovered(v),
+              heldAntidote(v) ? 0 : 1,
+          );
+const vialCount = (vials: Vials) => vials.reduce((n, s) => n + s.count, 0);
+/** Slots the cures a restock takes from the bank need. */
+export const cureSlots = (v: PlanView) => vialCount(bankCures(v));
+/**
+ * Cures are worth a bank trip of their own: none held, or a whole vial's cover short (its poison, some 120 Hitpoints, is a food trip in
+ * the middle of the task), and the bank has them or what makes them. Fewer come along with the next restock.
+ */
+export const cureTripDue = (v: PlanView) =>
+    (heldAntidote(v) === undefined || uncovered(v) > coverOf('Antipoison(3)')) && cureSlots(v) + cureBrewable(v) > 0;
+/** The best vials there first, as many as the task is short of; a bank never seen is taken to hold full plain ones. */
+export const antidoteWithdrawals = (v: PlanView) => {
+    const unseen = v.bank('Coins') === undefined;
+    const more = unseen ? Math.max(1, Math.ceil(uncovered(v) / coverOf('Antipoison(3)'))) : cureSlots(v);
+    const count = vialCount(heldCures(v)) + more;
+    return more === 0
+        ? []
+        : ANTIDOTE_ITEMS.map(item => ({ item, count: more, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count } }));
+};
+/** The vials beyond what the task needs, one kept in any case: a restock banks them. */
+export const spareCures = (v: PlanView): Vials => {
+    const kept = vialsFor(heldCures(v), poisonTicks(v), 1);
+    return heldCures(v)
+        .map(({ item, count }) => ({ item, count: count - (kept.find(k => k.item === item)?.count ?? 0) }))
+        .filter(s => s.count > 0);
+};
 
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
 const banked = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + (v.bank(name) ?? 0), 0);
@@ -82,21 +140,49 @@ export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldC
 export const STRENGTH_PAIR = { unf: 'kwuarm', secondary: 'Limpwurt root' };
 const STRENGTH_HERB = 'Kwuarm';
 const STRENGTH_LEVEL = 55;
-export const STRENGTH_INPUTS = [STRENGTH_HERB, 'Vial of water', STRENGTH_PAIR.secondary];
+const WATER = 'Vial of water';
+export const STRENGTH_INPUTS = [STRENGTH_HERB, WATER, STRENGTH_PAIR.secondary];
 /** Kwuarm goutweed-potions leaves banked for them: Slayer 1 to 99 drops about 19 roots, 16 of them picked up. */
 export const STRENGTH_KWUARM = 16;
-/** What a failed brew or kit counts: neither is tried again that run, and nothing is counted as brewable. */
+/** What a failed brew or kit counts: none is tried again that run, and nothing is counted as brewable. */
 export const BREW_FAILED = 'brewFailed';
 /** Super strength potions the bank can be brewed into now: each saves about 200 fight ticks for some 6 of brewing (modelled). */
 export const strengthBrewable = (v: PlanView) =>
     potionTask(v) && v.level('Herblore') >= STRENGTH_LEVEL && v.count(BREW_FAILED) === 0
         ? Math.min(...STRENGTH_INPUTS.map(i => v.bank(i) ?? 0))
         : 0;
-/** A long fight, no Strength potion held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
+const HORN = 'Unicorn horn dust';
+/** What the horn dust Cave crawlers drop (2 in 128) brews into a cure, best first: Superantipoison, then Antipoison. */
+const CURE_BREWS = [
+    { unf: 'irit', herb: 'Irit leaf', level: 48, makes: 'Superantipoison(3)' },
+    { unf: 'marrentill', herb: 'Marrentill', level: 5, makes: 'Antipoison(3)' },
+];
+export const CURE_PAIRS = CURE_BREWS.map(({ unf }) => ({ unf, secondary: HORN }));
+/** The brew the bank has the most cure for now: its ingredients, and the potions they make. */
+const cureBrew = (v: PlanView) =>
+    CURE_BREWS.filter(b => v.level('Herblore') >= b.level)
+        .map(b => ({ makes: b.makes, inputs: [b.herb, WATER, HORN] }))
+        .map(b => ({ ...b, count: Math.min(...b.inputs.map(i => v.bank(i) ?? 0)) }))
+        .find(b => b.count > 0);
+/** The cures to brew: the vials the task is still short of with every one held and banked, as far as the ingredients go. */
+export const cureBrewable = (v: PlanView) => {
+    const brew = v.count(BREW_FAILED) === 0 ? cureBrew(v) : undefined;
+    const short = uncovered(v) - cover(bankCures(v));
+    if (!brew || cureHeld(v) || short <= DOSE_TICKS.plain) return 0;
+    return Math.min(brew.count, Math.ceil(short / coverOf(brew.makes)));
+};
+export const cureInputs = (v: PlanView) => cureBrew(v)?.inputs ?? [];
+/** The pack holds what a cure is brewed from. */
+export const cureKitHeld = (v: PlanView) =>
+    v.inv(HORN) > 0 && v.inv(WATER) > 0 && CURE_BREWS.some(b => v.inv(b.herb) > 0);
+/**
+ * A long fight, no Strength potion held and the bank has one, or what makes one: worth a restock on the way. Attack's alone is not, it comes along with the next,
+ * nor is a brew once the task is begun: right after a restock it cost a second one, some 190 ticks (Cave crawlers, 2026-12-23).
+ */
 export const strengthDue = (v: PlanView) =>
     LONG_FIGHTS.includes(v.slayer?.key ?? '') &&
     heldCount(BOOSTS[0]!, v) === 0 &&
-    banked(BOOSTS[0]!, v) + strengthBrewable(v) > 0;
+    banked(BOOSTS[0]!, v) + (v.slayer?.left === v.slayer?.count ? strengthBrewable(v) : 0) > 0;
 /**
  * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
  * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.
