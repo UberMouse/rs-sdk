@@ -1,12 +1,29 @@
 // The Waterfall Quest from nothing at 10 Hitpoints (conductor/docs/route-342k.md, Part I): the prayer in each hostile place, the runes
 // left outside the tomb, and the 18 runes on the pillars before the amulet (a wrong statue costs 20 Hitpoints).
 import { describe, expect, test } from 'bun:test';
+import { dropWatch } from '../../lib/hidden-drops';
+import type { BotWorldState } from '../../../sdk/types';
+import type { PlanView } from '../../lib/plan';
+import type { WatchedItem } from '../../lib/ground-owner';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/waterfall-rush';
-import { world } from '../world';
+import pickup from '../../tasks/pickup';
+import { consume, type React } from '../react';
+import { simulate } from '../simulate';
+import { world, type World } from '../world';
 
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const names = plan.phases.map(p => p.name);
+const planOf = (w: World, summaries = new Map()) =>
+    planView(w.build(), {
+        def: plan,
+        summaries,
+        last: null,
+        bank: null,
+        journal: { text: () => null, age: () => null } as never,
+        slayer: undefined,
+    });
+const runesParams = (v: PlanView) => (phaseOf('take-runes').params as (v: PlanView) => object)(v);
 const before = (a: string, b: string) => expect(names.indexOf(a)).toBeLessThan(names.indexOf(b));
 
 describe('waterfall-rush', () => {
@@ -67,7 +84,7 @@ describe('waterfall-rush', () => {
         expect(phaseOf('drop-runes').params).toMatchObject({
             drop: [{ item: '^Air rune$' }, { item: '^Earth rune$' }, { item: '^Water rune$' }],
         });
-        expect(phaseOf('take-runes').params).toMatchObject({ ignoreAttackers: true });
+        expect(runesParams(planOf(world()))).toMatchObject({ ignoreAttackers: true, maxWaitTicks: 5 });
     });
 
     test('six pillars take an Air, an Earth and a Water rune each', () => {
@@ -81,5 +98,77 @@ describe('waterfall-rush', () => {
     test('the uses among monsters hand a fight on: waited out, the unflicked prayer drained 24 points', () => {
         for (const name of ['tombstone', 'statue', 'pillar-1-air', 'chalice'])
             expect(phaseOf(name).params).toMatchObject({ handOver: true, flick: 'Protect from Melee' });
+    });
+});
+
+const DROP = { x: 2560, z: 3444 };
+const RUNES = { 'Air rune': 556, 'Earth rune': 557, 'Water rune': 555 };
+/** The tick of the drop, 10 after the bot came to the tombstone; it is below from 12 after it (c6fresh2, the public run). */
+const DROPPED = 20;
+
+/** A rune taken goes from the ground to the pack. */
+const taking: React = (action, state) => {
+    if (action.type !== 'pickupItem') return consume(action, state);
+    const g = state.groundItems.find(i => i.id === action.itemId)!;
+    return s =>
+        world({ ...s, groundItems: s.groundItems.filter(i => i.id !== g.id) })
+            .inv(g.name, g.count)
+            .build();
+};
+
+/** The dropped runes looked for `back` ticks after the drop, Bob standing about; they lie there for `lie` ticks. */
+async function runesTaken(back: number, lie = 300) {
+    const scene = (tick: number): World => {
+        if (tick >= DROPPED + 12 && tick < DROPPED + back) return world().player({ at: { x: 2554, z: 9844 } });
+        const at = tick < DROPPED - 10 ? { x: 2566, z: 3396 } : DROP;
+        let w = world().player({ at }).otherPlayer('Bob', 2, { x: 2565, z: 3450 });
+        if (tick >= DROPPED && tick < DROPPED + lie)
+            for (const [name, id] of Object.entries(RUNES))
+                w = w.ground(name, DROP.x, DROP.z, 6, { id, origin: 'own' });
+        return w;
+    };
+    const watch = dropWatch();
+    const states = Array.from({ length: DROPPED + 340 }, (_, tick) => watch(scene(tick).tick(tick).build()));
+    const timeline = states.slice(DROPPED + back);
+    return simulate(pickup, { params: runesParams(planOf(world(timeline[0]!))), timeline, react: taking });
+}
+
+describe('the runes at the tombstone, another player in view', () => {
+    const takes = ['take Air rune', 'take Earth rune', 'take Water rune'];
+
+    // free from 92 to 104 ticks after the drop, and again once the bot has been back for 101
+    test.each([88, 92, 98, 104, 120])('back %i ticks after the drop: taken, after a wait if need be', async back => {
+        const r = await runesTaken(back);
+        expect(r.result.reason).toBe('finish: holding every requested item');
+        expect(r.sends).toEqual(takes);
+    });
+
+    test('none lying there is known in 5 ticks', async () => {
+        const r = await runesTaken(120, 100);
+        expect(r.result.reason).toContain('no Air rune appeared in the area within 2s');
+    });
+
+    test('new ones are fetched after two looks, but not while they lie there', () => {
+        const twice = new Map([['take-runes', { runs: 2 }]]);
+        const left = phaseOf('back-for-runes').when!;
+        const there = world()
+            .player({ at: DROP })
+            .inv("Glarial's amulet", 1, { id: 295 })
+            .inv("Glarial's urn", 1, { id: 296 });
+        expect(left(planOf(there, twice))).toBe(true);
+        const lying = there.ground('Air rune', DROP.x, DROP.z, 6, { id: 556, origin: 'own' });
+        expect(left(planOf(lying, twice))).toBe(false);
+    });
+
+    test('the prayer is flicked through a wait', () => {
+        const held = (w: World) => {
+            const s = w.ground('Air rune', DROP.x, DROP.z, 6, { id: 556, origin: 'own' }).build();
+            return world({ ...s, groundItems: s.groundItems.map((g): WatchedItem => ({ ...g, hidden: 'unwatched' })) });
+        };
+        const prayers = { activePrayers: [], prayerPoints: 40, prayerLevel: 47 } as BotWorldState['prayers'];
+        prayers.activePrayers[14] = true;
+        const praying = world({ ...world().player({ at: DROP }).build(), prayers });
+        expect(runesParams(planOf(held(praying)))).toMatchObject({ maxWaitTicks: 110, protect: 'Protect from Melee' });
+        expect(runesParams(planOf(held(world().player({ at: DROP }))))).not.toHaveProperty('protect');
     });
 });
