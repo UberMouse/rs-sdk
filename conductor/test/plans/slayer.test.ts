@@ -1005,7 +1005,7 @@ test('after a food trip banked the pack and the kit came back, a Kurask task res
     expect(paramsOf(chaeldar, v)).toMatchObject({ area: { x: 2727, z: 3493 } });
 });
 
-test('a fight eats for loot down to the fish it starts with, not under, and drops empty vials first', () => {
+test('a fight eats for loot only the food its kills left cannot take, and drops empty vials first', () => {
     for (const task of ['Hellhounds', 'Kurask', 'Goblins']) {
         const v = view({ task, combat: 126, key: true, slayer: 94, prayer: { points: 80, level: 89 } });
         const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number; lootJunk: string[] };
@@ -1013,6 +1013,14 @@ test('a fight eats for loot down to the fish it starts with, not under, and drop
         expect(roomFood, task).toBeGreaterThanOrEqual(4);
         expect(lootJunk).toEqual(['Vial']);
     }
+    // Crawlers cost 160 HP and 5 a kill: with 60 left no Lobster of a full pack is spare. Basilisks behind the prayer cost 1.
+    const params = phaseOf(chaeldar, 'fight').params as (v: PlanView) => { roomFood: number };
+    const kept = (task: string, kills: number) =>
+        params(view({ task, kills, combat: 126, slayer: 94, fish: 24, prayer: { points: 80, level: 89 } })).roomFood;
+    expect(kept('Cave Crawlers', 60)).toBe(28);
+    expect(kept('Cave Crawlers', 2)).toBeLessThan(28);
+    expect(kept('Basilisks', 60)).toBeLessThan(kept('Cave Crawlers', 2));
+    expect(kept('Basilisks', 2)).toBeLessThan(kept('Basilisks', 60));
 });
 
 test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned or on the way it does not', () => {

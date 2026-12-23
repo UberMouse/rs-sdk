@@ -679,6 +679,15 @@ const tripHp = (s: SlayerSpot, v: PlanView): number | undefined => {
     if (points < Math.max(FLICK_TRIP_POINTS, PRAYER_FLOOR_SHARE * v.level('Prayer'))) return undefined;
     return cost.reserve + cost.kill * v.slayer.left;
 };
+/**
+ * The food loot is never eaten for: what the kills left can cost on top of the fight's minimum, where that is known. At the
+ * minimum alone the next hits end the fight with a bank trip all the same (Cave crawlers, 2026-12-23: 10 Tuna eaten for herbs, then a trip).
+ */
+const roomFood = (s: SlayerSpot, v: PlanView): number => {
+    const hp = tripHp(s, v);
+    const floor = minFood(s, v);
+    return hp === undefined ? floor : flickedFish(v, hp, floor, INVENTORY_SLOTS);
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
@@ -1318,6 +1327,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         outside,
         recovering,
         shieldInWay,
+        roomFood,
         walkCasts,
         fledOnce,
         mustFlee,
