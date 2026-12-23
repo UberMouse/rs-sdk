@@ -111,6 +111,23 @@ What a user can do about memory, and what not:
 | The user's service manager ends                                        | the unit, the check and all else of the user's go with it. Lingering is on, so a logout does not do it                                                                                                     | the start command                                                                      |
 | The machine is off, or waits for the disk's password after a reboot    | nothing here can tell anybody                                                                                                                                                                              | the start command                                                                      |
 
+Drills of `run-host.ts` on our own server at 400 ms, stealing from knights, 2026-12-23. Ticks are the longest time without XP:
+
+| What                                                                                                   | Ticks                                                |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Client killed; gateway killed                                                                          | 44; 44                                               |
+| Supervisor killed                                                                                      | 14, which play has by itself                         |
+| Supervisor killed, and the client 8 s later                                                            | 155; 499 before the check ended the route left alone |
+| The whole unit stopped                                                                                 | 117, up to a minute of it until the next check       |
+| Memory of the unit filled by another process                                                           | 8: that process was killed                           |
+| Its limit under what the run needs: route, client and supervisor killed                                | 56                                                   |
+| Frozen for 60 s                                                                                        | 168, of them 150 the freeze                          |
+| Every process killed and the timer gone, a minute's pause, the start command from an empty environment | 198, of them 150 the pause                           |
+| Server stopped for 403 s                                                                               | 1,085, of them 1,007 the stop                        |
+
+`[not run]`: a message while the Inbox is down, those for no progress and for a bot nobody plays (unit tests alone), `--looked`,
+which `supervise.ts` must know, and a real reboot.
+
 What needs root, and so the person's own configuration:
 
 - `oom_score_adj` under 0 for the run. `earlyoom` and the kernel then never pick it.
