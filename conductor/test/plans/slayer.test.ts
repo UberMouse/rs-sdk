@@ -837,7 +837,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(chosen(vannaka, view({ ...banshees, ...at }))).toBe('gear-buy');
         expect(paramsOf(vannaka, view({ ...banshees, ...at }))).toMatchObject({
             npc: 'Vannaka',
-            buy: [{ item: 'Earmuffs', count: 1, maxUnitPrice: EARMUFFS.cost }],
+            buy: [{ item: 'Earmuffs', count: 1, maxUnitPrice: EARMUFFS.atEmpty! }],
         });
         const poor = view({ ...banshees, ...at, coins: 10, bankCoins: 5000 });
         expect(chosen(vannaka, poor)).toBe('gear-coins');
@@ -861,8 +861,25 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(params.depositAllExcept).toEqual(expect.arrayContaining(['Coins', 'Earmuffs']));
         expect(params.depositAllExcept).not.toContain('Elemental shield');
         expect(params.depositAllExcept).not.toContain('Grimy guam');
-        expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.cost - 10 }]);
+        // the last on the shelf costs more
+        expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.atEmpty! - 10 }]);
+        const known = (bankCoins: number | undefined, coins = 10) =>
+            (paramsOf(vannaka, view({ ...banshees, at: [3094, 3492], level: 0, coins, bankCoins })) as typeof params)
+                .withdraw[0]!.count;
+        expect([known(195), known(191)]).toEqual([195, 191]);
         expect(p.keeps).toEqual(params.depositAllExcept);
+    });
+
+    test('a refused purchase on the full-shelf price goes back for the rest before the task is given away', () => {
+        const at = { ...banshees, at: [3094, 3492] as [number, number], level: 0, bankCoins: 5000 };
+        // the coins in the pack do until a purchase has failed
+        expect(chosen(vannaka, view({ ...at, coins: EARMUFFS.cost }))).not.toBe('gear-coins');
+        const refused = view({ ...at, coins: EARMUFFS.cost, counts: { 'buyFailed:0': 1, 'unsold:0': 1 } });
+        expect(chosen(vannaka, refused)).toBe('gear-coins');
+        expect(paramsOf(vannaka, refused)).toMatchObject({ withdraw: [{ item: 'Coins', count: 9 }] });
+        // the bank has no more: the pack's coins try again
+        const poor = view({ ...at, bankCoins: 0, coins: EARMUFFS.cost, counts: { 'unsold:0': 1 } });
+        expect(chosen(vannaka, poor)).not.toBe('gear-coins');
     });
 
     test('a failed coins errand rerolls a task that can be, and is tried again for one that cannot', () => {
@@ -4129,7 +4146,9 @@ describe('a gear purchase', () => {
         const v = view({ ...owner, task: 'Banshees' });
         for (const name of ['gear-buy', 'gear-coins']) {
             const p = phaseOf(vannaka, name);
-            expect(p.counts!(ended('failed'), v)).toEqual(['buyFailed:0']);
+            expect(p.counts!(ended('failed'), v)).toEqual(
+                name === 'gear-buy' ? ['buyFailed:0', 'unsold:0'] : ['buyFailed:0'],
+            );
             expect(p.counts!(ended('done'), v)).toEqual([]);
             expect(p.maxFails).toBeGreaterThan(2);
         }

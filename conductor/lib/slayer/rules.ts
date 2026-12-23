@@ -527,6 +527,17 @@ const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >
 const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 /** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
+/**
+ * The coins to buy a piece with: its full-shelf price, which the errand does with on coins already in the pack until it
+ * has failed; one that goes to the bank for them (`draw`), or has failed, takes what a shelf others have emptied asks too, as
+ * far as the bank is known to have it.
+ */
+const gearCoins = (g: Gear, v: PlanView, draw: boolean) => {
+    const most = Math.min(g.atEmpty ?? 0, v.inv(COINS) + (inMorytania(v) ? 0 : (v.bank(COINS) ?? 0)));
+    return draw ? Math.max(gearCost(g), most) : gearCost(g);
+};
+/** The most one costs, the last on the shelf. */
+const gearLimit = (g: Gear) => Math.max(g.cost, Math.ceil((g.atEmpty ?? 0) / (g.take ?? 1)));
 /** Failed gear errands in one assignment after which a task that can be rerolled is, instead of tried again. */
 export const BUY_TRIES = 2;
 /**
@@ -871,6 +882,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
 
     /** What a failed gear errand counts under, for the current assignment. */
     const buyFailedKey = (v: PlanView) => `buyFailed:${assignment(v)}`;
+    /** The same of a failed purchase alone, not of a failed bank visit for its coins. */
+    const unsoldKey = (v: PlanView) => `unsold:${assignment(v)}`;
+    /** The coins in the pack the errand goes to the shop with. */
+    const gearPurse = (g: Gear, v: PlanView) => gearCoins(g, v, v.count(unsoldKey(v)) > 0);
     /**
      * The gear errands give up: the bank could not supply the coins just now, or `BUY_TRIES` errands failed this assignment.
      * Only for a task that can be rerolled: any other is tried again (after a bank visit), as giving up would leave the plan
@@ -1398,11 +1413,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
         fightSpent,
         entriesKey,
         buyFailedKey,
+        unsoldKey,
         unreachable,
         denied,
         drezelDue,
         castOut,
-        gearCost,
+        gearCoins,
+        gearLimit,
+        gearPurse,
         ready,
         fightOn,
         fightable,

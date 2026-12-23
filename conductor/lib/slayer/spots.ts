@@ -109,6 +109,8 @@ export interface Gear {
     item: string;
     /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master sells it at that price). */
     cost: number;
+    /** What `take` cost once others have bought the shelf all but empty: 1 in 1,000 more for each unit gone. */
+    atEmpty?: number;
     slot: 'head' | 'shield' | 'weapon' | 'stack';
     take?: number;
     min?: number;
@@ -355,23 +357,25 @@ export const bankArea = (id: BankId) => ({ ...place(`bank:${id}`).area(4), level
  * The Slayer shop's gear (skill_slayer/configs/slayershop.inv, slayer.obj, scripts/slayer_equipment.rs2 for the wear
  * levels), sold at the same price by every master. Default stock only: nothing here needs a player's trade.
  */
-export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, slot: 'head' };
-export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, slot: 'head' };
+export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, atEmpty: 209, slot: 'head' };
+export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, atEmpty: 209, slot: 'head' };
 export const MIRROR_SHIELD: Gear = {
     item: 'Mirror shield',
     cost: 5000,
+    atEmpty: 5245,
     slot: 'shield',
     wield: { skill: 'Defence', level: 20 },
 };
 export const LEAF_BLADED_SPEAR: Gear = {
     item: 'Leaf-bladed spear',
     cost: 31000,
+    atEmpty: 32519,
     slot: 'weapon',
     twoHanded: true,
     wield: { skill: 'Attack', level: 50 },
 };
 /** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
-export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, slot: 'stack', take: 70, min: 5 };
+export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, atEmpty: 4130, slot: 'stack', take: 70, min: 5 };
 export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
 /** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
 export const JAILER_COMBAT = 60;

@@ -333,7 +333,11 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const w = low().skill('Fishing', 88).skill('Cooking', 70);
         expect(await met('ironman-1-start', 'fly-85', w, { Trout: 100 })).toBe(false);
         expect(await met('ironman-1-start', 'fly-85', w, { Trout: 60, Salmon: 40, Logs: 10 })).toBe(true);
-        expect(await met('ironman-1-start', 'fly-85', w.inv('Harpoon', 1, { id: 311 }))).toBe(true);
+        // the leg itself buys the Harpoon: it says so only west of the mountain, or with the next leg's scimitar
+        const harpoon = w.inv('Harpoon', 1, { id: 311 });
+        expect(await met('ironman-1-start', 'fly-85', harpoon.player({ at: { x: 3239, z: 3245 } }))).toBe(false);
+        expect(await met('ironman-1-start', 'fly-85', harpoon.player({ at: { x: 2840, z: 3436 } }))).toBe(true);
+        expect(await met('ironman-1-start', 'fly-85', w, { 'Mithril scimitar': 1 })).toBe(true);
         expect(await met('ironman-1-start', 'fly-85', w.skill('Fishing', 99))).toBe(true);
     });
 

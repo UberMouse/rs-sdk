@@ -37,7 +37,7 @@ describe('buy-dragon-dagger', () => {
         const { name, params } = next(questEnd);
         expect(name).toBe('bank-kit');
         expect(params).toMatchObject({ area: { x: 3153, z: 9578 }, depositAllExcept: [] });
-        expect(taken(params)).toMatchObject({ Coins: 30_000, Diamond: 1, Shortbow: 1, 'Iron arrow': STARTER_ARROWS });
+        expect(taken(params)).toMatchObject({ Coins: 30_300, Diamond: 1, Shortbow: 1, 'Iron arrow': STARTER_ARROWS });
         expect(taken(params)).not.toHaveProperty('Dramen staff');
     });
 
@@ -57,10 +57,12 @@ describe('buy-dragon-dagger', () => {
     });
 
     test('the Diamond pays the door, Jakut is next, and the plan ends with the dagger worn', () => {
-        const kit = questEnd.inv('Coins', 30_000, COINS);
+        const kit = questEnd.inv('Coins', 30_300, COINS);
         expect(next(kit.inv('Diamond', 1, { id: 1601 })).name).toBe('pay-door');
         const inside = kit.player({ at: { x: 3238, z: 9558 } });
         expect(next(inside).name).toBe('buy');
+        // in there with what a full shelf asks: the bank is behind the door, and another Diamond
+        expect(next(questEnd.inv('Coins', 30_000, COINS).player({ at: { x: 3238, z: 9558 } })).name).toBe('buy');
         expect(plan.needsUnless!(viewOf(inside))).toBe(true);
         expect(next(questEnd.inv('Dragon dagger', 1, { id: 1215 })).name).toBe('wield-dagger');
         // before the door, coins and no Diamond: the bank is asked, and says so when it has none
