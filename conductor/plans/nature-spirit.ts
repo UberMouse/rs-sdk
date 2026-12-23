@@ -110,22 +110,26 @@ const journal = inv('Journal');
 const spell = inv('Druidic spell');
 const used = inv('A used spell');
 const fungi = inv('Mort myre fungi');
-/** What the quest hands out or has made. The bank stop of a leg played while this one is put off banks it. */
-const KIT = [
-    'Mirror',
-    'Journal',
-    'Druidic spell',
-    'A used spell',
-    'Mort myre fungi',
-    'Silver sickle',
-    'Silver sickle(b)',
-    'Druid pouch',
-];
+/**
+ * What the quest hands out or has made, and how much of it to fetch. The bank stop of a leg played while this one is put
+ * off banks it. What stays in the bank sends a later start back there once the pack has none (`kitBanked`).
+ */
+const KIT: Record<string, number> = {
+    Mirror: 1,
+    Journal: 1,
+    'Druidic spell': 1,
+    'A used spell': 1,
+    'Mort myre fungi': 3,
+    'Silver sickle': 1,
+    'Silver sickle(b)': 1,
+    // a filled one is a stack of its charges, up to 9 a fill
+    'Druid pouch': 90,
+};
 const banked =
     (name: string): Cond =>
     v =>
         (v.bank(name) ?? 0) > 0;
-const kitBanked = any(...KIT.map(name => all(banked(name), inv(name).none)));
+const kitBanked = any(...Object.keys(KIT).map(name => all(banked(name), inv(name).none)));
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
@@ -262,9 +266,9 @@ export default questSteps(ID, {
         // ---- after a death, here or in an earlier quest, or a put-off try: what is missing, then the way back over the Salve ----
         refit(
             undefined,
-            [['Coins', 400], ['Silver bar', 1], ...KIT.map((name): [string, number] => [name, 1]), [PLAIN_FOOD, 10]],
+            [['Coins', 400], ['Silver bar', 1], ...Object.entries(KIT), [PLAIN_FOOD, 10]],
             [begun(ID), any(all(west, sickleLost), kitBanked)],
-            [...KIT, 'Sickle mould', 'Silver bar', GHOSTSPEAK],
+            [...Object.keys(KIT), 'Sickle mould', 'Silver bar', GHOSTSPEAK],
         ),
         bank('arm', undefined, { take: [WEAPON] }, [
             begun(ID),

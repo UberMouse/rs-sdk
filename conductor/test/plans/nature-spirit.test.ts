@@ -110,6 +110,24 @@ describe('nature-spirit after a death', () => {
         expect(picks(back, ['refit'])).toBe('back-to-barrier');
     });
 
+    test('all of what was banked is fetched, so that a later start with the pack used up does not go back to the bank', () => {
+        const bank: Record<string, number> = { 'Mort myre fungi': 3, 'Druid pouch': 27, 'Silver sickle(b)': 1 };
+        const swamp = dead.player({ at: { x: 3440, z: 3349 } }).equipment(AMULET, { name: 'Dragon dagger', id: 1215 });
+        const refit = plan.phases.find(p => p.name === 'refit')!;
+        expect(refit.when!(viewOf(swamp, [], undefined, bank))).toBe(true);
+        const { withdraw } = refit.params as { withdraw: { item?: string; count?: number; upTo?: boolean }[] };
+        const left = Object.fromEntries(
+            Object.entries(bank).map(([name, held]) => {
+                const entry = withdraw.find(w => w.item === name)!;
+                expect(entry.upTo).toBe(true);
+                return [name, held - Math.min(held, entry.count!)];
+            }),
+        );
+        expect(left).toEqual({ 'Mort myre fungi': 0, 'Druid pouch': 0, 'Silver sickle(b)': 0 });
+        // another process, with nothing of it held
+        expect(refit.when!(viewOf(swamp, [], undefined, left))).toBe(false);
+    });
+
     test('the prayer points are topped up after the sickle is made, on the way to Drezel, once', () => {
         const fresh = fighter().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
         const errand = fresh.player({ at: LUMBRIDGE }).inv('Silver bar', 1, { id: 2355 });
