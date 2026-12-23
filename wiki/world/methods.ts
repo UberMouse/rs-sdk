@@ -490,6 +490,38 @@ export const METHODS: MethodDef[] = [
         notes: 'Kiteshields from Smithing 27; below that the plan smiths warhammers (24) and battleaxes (25), which this record leaves out. Unmeasured: its runs started below 27 or lasted under a cycle; seed it from stats.ts --methods after its next goal.',
     },
     {
+        id: 'iron-ardougne-furnace-platebody',
+        name: 'Iron south of East Ardougne, smelted at its furnace, smithed into platebodies at Yanille, banked there',
+        family: 'mining',
+        at: { level: 0, x: 2604, z: 3235 },
+        area: 6,
+        params: { rock: 'iron' },
+        sink: {
+            mode: 'process',
+            steps: [
+                { family: 'smelting', at: { level: 0, x: 2601, z: 3310 }, params: { bar: 'iron_bar' } },
+                { family: 'smithing', at: { level: 0, x: 2613, z: 3080 }, params: { product: 'iron_platebody' } },
+            ],
+            end: 'bank',
+            bank: { level: 0, x: 2615, z: 3092 },
+        },
+        plans: ['furnace-platebodies'],
+        measured: [
+            {
+                xpPerHour: { mining: 568_882, smithing: 299_072 },
+                level: { mining: 63, smithing: 87 },
+                tool: 'rune_pickaxe',
+                bot: 'conductor4w1',
+                date: '2026-12-23',
+                hours: 1.8411,
+                from: 'the RESULT of the run to Smithing 99, 16,570 ticks of 400 ms on a virtual clock, nobody else there',
+            },
+        ],
+        notes:
+            'No Nature rune and no Ring of forging: half the ore is lost. The plan banks the bars at Ardougne South until ' +
+            'there are enough for 99, then forges 25 a trip from the Yanille bank; the floor walks to Yanille with each load.',
+    },
+    {
         id: 'agility-wilderness-course',
         name: 'Laps of the Wilderness Agility Course, food from Edgeville',
         family: 'agility',

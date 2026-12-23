@@ -128,7 +128,8 @@ const WORST: Record<string, number> = {
     'slayer-supplies': 0,
     'power-amulet': 0,
     'herblore-99': 0,
-    'guild-natures': 0,
+    'magic-smithing-rest': 0,
+    'smithing-furnace': 0,
 };
 
 const bare = (stacks: Stack[]) => stacks.filter(i => i[0] !== 'Coins');
