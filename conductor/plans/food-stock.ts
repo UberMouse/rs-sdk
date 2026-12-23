@@ -10,6 +10,7 @@ import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plan
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import type { PlanView } from '@conductor/lib/plan';
+import { TROUT } from '@conductor/plans/lib/named';
 
 const cooked = fishPattern();
 const rawAny = /^raw /i;
@@ -44,7 +45,7 @@ export const foodStock = (
     return definePlan({
         name,
         description: `Cook the banked raw fish, then Catherby harpoon fishing and range cooking, until the banked ${banks} heal the target HP${also ? ` and ${also.what}` : ''}`,
-        until: v => v.bank('Swordfish') !== undefined && !short(v) && v.inv(cooked) === 0,
+        until: v => v.bank('Coins') !== undefined && !short(v) && v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
             'fishing 50+': v => v.level('Fishing') >= 50,
@@ -107,7 +108,7 @@ export const foodStock = (
                         name: `cook-${f.toLowerCase()}`,
                         when: v => v.inv(rawName(f)) > 0 && v.level('Cooking') >= COOK_LEVEL[f],
                         // the last kind fails the plan: it would be chosen again for ever
-                        onFail: f === 'Trout' ? undefined : 'continue',
+                        onFail: f === TROUT ? undefined : 'continue',
                     },
                 ),
             ),

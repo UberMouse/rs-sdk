@@ -13,9 +13,10 @@ import fletching, { stringing } from '@conductor/tasks/fletching';
 import spellItems, { alching } from '@conductor/tasks/spell-items';
 import { BEAT_LOG_STOCK, beatLogs } from '@conductor/plans/lib/tick3-logs';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { YEW_LONGBOW } from '@conductor/plans/lib/named';
 
-const YEW_LONGBOW = 855;
-const YEW_LONGBOW_UNSTRUNG = 66;
+const LONGBOW_ID = 855;
+const UNSTRUNG_ID = 66;
 const LOGS = 'Yew logs';
 const STRING = 'Bow string';
 const NATURE = 'Nature rune';
@@ -36,8 +37,8 @@ const FIXED_SLOTS = 4;
 /** Slots left for logs when the strings and bows are in the pack. */
 const LOG_SLOTS = 4;
 
-const bows = (v: PlanView) => idCount(v, YEW_LONGBOW);
-const unstrung = (v: PlanView) => idCount(v, YEW_LONGBOW_UNSTRUNG);
+const bows = (v: PlanView) => idCount(v, LONGBOW_ID);
+const unstrung = (v: PlanView) => idCount(v, UNSTRUNG_ID);
 const logs = (v: PlanView) => v.inv(LOGS);
 const strings = (v: PlanView) => v.inv(STRING);
 /** Every string held has its bow or log: no more chopping this trip. */
@@ -62,14 +63,14 @@ const keptAtStart = (v: PlanView, tick3: boolean) => [
     'Knife',
     'Staff of fire',
     NATURE,
-    'Yew longbow',
+    YEW_LONGBOW,
     'Coins',
     toKeep(AXE, v),
 ];
 const leftovers = (v: PlanView, tick3: boolean) => v.state.inventory.some(i => !keptAtStart(v, tick3).includes(i.name));
 const strung = stringing('long bow', LOGS);
-const alch = alching([YEW_LONGBOW]);
-const ALCH = { spell: 'high-alchemy' as const, item: '^Yew longbow$', ids: [YEW_LONGBOW] };
+const alch = alching([LONGBOW_ID]);
+const ALCH = { spell: 'high-alchemy' as const, item: '^Yew longbow$', ids: [LONGBOW_ID] };
 
 export interface Goal {
     /** End at this Fletching level (default 99). */
@@ -158,7 +159,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                         area: BANK,
                         // out of the pack the coins are safe
                         deposit: [
-                            ...(store ? [{ item: 'Yew longbow' }] : []),
+                            ...(store ? [{ item: YEW_LONGBOW }] : []),
                             ...(v.coins > 0 ? [{ item: 'Coins' }] : []),
                         ],
                         withdraw: [

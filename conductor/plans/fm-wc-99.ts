@@ -24,6 +24,7 @@ import firemaking from '@conductor/tasks/firemaking';
 import bank from '@conductor/tasks/bank';
 import pickup from '@conductor/tasks/pickup';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { exact } from '@conductor/lib/intents';
 
 const nearLumb = (v: PlanView) => nearSpot(v, { x: 3215, z: 3230 }, 45);
 const nearDraynor = (v: PlanView) => nearSpot(v, { x: 3090, z: 3240 }, 30);
@@ -151,7 +152,13 @@ export default definePlan({
             'buy-axe',
             'Bob',
             { x: 3232, z: 3203 },
-            [{ item: 'Steel axe', count: 1, maxUnitPrice: 250 }],
+            [
+                {
+                    item: exact('Steel axe', 'what the coins buy until yew-kit makes the Adamant one'),
+                    count: 1,
+                    maxUnitPrice: 250,
+                },
+            ],
             v => !hasAxe(v) && v.runs('bank-start') > 0,
         ),
         buy(

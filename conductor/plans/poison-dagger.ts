@@ -2,10 +2,11 @@
 // ticks (conductor/tools/damage.ts). The Herblore part brews Weapon poison for its XP and banks it.
 import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { bankAt, combine, unequipAll, upTo } from '@conductor/plans/lib/phases';
-import { owned } from '@conductor/plans/lib/ironman';
+import { MELEE_WEAPON, owned } from '@conductor/plans/lib/ironman';
+import { exact } from '@conductor/lib/intents';
 
-const PLAIN = 'Dragon dagger';
-const POISONED = 'Dragon dagger(p)';
+const PLAIN = MELEE_WEAPON.name;
+const POISONED = exact('Dragon dagger(p)', 'what the leg makes');
 const POISON = 'Weapon poison';
 
 /** A plain dagger is owned, no poisoned one, and a poison for it (a bank not seen yet counts as having one). */

@@ -44,6 +44,7 @@ import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
+import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 
 const ID = 'troll';
 /** Dad is the first fight and the hardest. */
@@ -462,7 +463,7 @@ export default questSteps(ID, {
             bankTask,
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
-                depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Climbing boots'],
+                depositAllExcept: ['Coins', ...FOOD, WEAPON, CLIMBING_BOOTS],
                 withdraw: [{ fill: foodOf(10), count: START_FISH }],
                 kit: [{ item: '^Coins$', count: 12 }],
             },

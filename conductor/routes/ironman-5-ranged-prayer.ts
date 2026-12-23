@@ -15,6 +15,7 @@ import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 import travel from '@conductor/tasks/travel';
+import { GHOSTSPEAK } from '@conductor/plans/lib/named';
 
 const GHAST_WEAPON = against('ghast_vis', { where: STRONG });
 const HELM = armourAt('head', 'ghast_vis');
@@ -97,7 +98,7 @@ export default defineRoute({
                             },
                             GHAST_WEAPON,
                             HELM,
-                            { item: 'Ghostspeak amulet', count: 1, upTo: true },
+                            { item: GHOSTSPEAK, count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
                             // a rerun after the furnace and before the quest began
                             { item: 'Silver sickle', count: 1, upTo: true },

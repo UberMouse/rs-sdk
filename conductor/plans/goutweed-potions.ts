@@ -38,7 +38,7 @@
 //
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
-import { usable } from '@conductor/lib/intents';
+import { exact, usable } from '@conductor/lib/intents';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
@@ -194,7 +194,7 @@ const GROUPS: readonly Secondary[] = [
     'wine',
 ];
 const RAW_SCALE = 'Blue dragon scale';
-const CHOCOLATE_BAR = 'Chocolate bar';
+const CHOCOLATE_BAR = exact('Chocolate bar', 'a secondary, ground to dust');
 /** What a secondary is banked or held as before it is ground. */
 const UNGROUND: Partial<Record<Secondary, string>> = { scale: RAW_SCALE, chocolate: CHOCOLATE_BAR };
 const UNF = 'Unfinished potion';

@@ -3,17 +3,18 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import shop from '@conductor/tasks/shop';
+import { BREAD } from '@conductor/plans/lib/named';
 
 /** The most one loaf costs of a visit's ten (12 at a full stall, more as it sells). */
 export const LOAF_GP = 20;
 
 /** A constant, as the plan lint reads a literal phase name against every plan importing this module. */
-const BREAD = 'bread';
+const ASK = 'bread';
 /** The stall has been asked this run. */
-export const bakerAsked = (v: PlanView) => v.runs(BREAD) > 0;
+export const bakerAsked = (v: PlanView) => v.runs(ASK) > 0;
 
 /** Loaves short of `count`, held or banked. */
-export const loavesShort = (v: PlanView, count: number) => count - owned(v, 'Bread');
+export const loavesShort = (v: PlanView, count: number) => count - owned(v, BREAD);
 
 /**
  * One look at the stall for `count` loaves held or banked, while `when` holds. A short stall or a failed buy goes on
@@ -26,13 +27,13 @@ export const bakerStop = (count: number, when: (v: PlanView) => boolean) => {
         (v: PlanView) => ({
             npc: 'Baker',
             at: { x: 2656, z: 3314 },
-            buy: [{ item: 'Bread', count: Math.max(1, short(v)), minCount: 0 }],
+            buy: [{ item: BREAD, count: Math.max(1, short(v)), minCount: 0 }],
         }),
         {
-            name: BREAD,
+            name: ASK,
             when: v =>
                 !bakerAsked(v) &&
-                v.bank('Bread') !== undefined &&
+                v.bank(BREAD) !== undefined &&
                 short(v) > 0 &&
                 v.free >= short(v) &&
                 v.coins >= short(v) * LOAF_GP &&

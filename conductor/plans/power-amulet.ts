@@ -15,11 +15,12 @@ import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import gemAmulet from '@conductor/tasks/gem-amulet';
 import spellItems from '@conductor/tasks/spell-items';
+import { exact } from '@conductor/lib/intents';
 
 /** Obj ids: the unstrung and the strung amulet are both named "Diamond amulet". */
 const UNSTRUNG = 1681;
 const STRUNG = 1700;
-const DIAMOND_AMULET = 'Diamond amulet';
+const DIAMOND_AMULET = exact('Diamond amulet', 'the Amulet of power is enchanted from it');
 const COSMIC = 'Cosmic rune';
 const STAFF = 'Dramen staff';
 const BANK = { x: 3269, z: 3167, radius: 6 };

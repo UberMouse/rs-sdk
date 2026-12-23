@@ -54,6 +54,8 @@ import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
+import { exact } from '@conductor/lib/intents';
+import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 
 const ID = 'waterfall';
 const PROTECT = 'Protect from Melee';
@@ -62,7 +64,7 @@ const RUN = { escape: true, flick: PROTECT, handOver: true } as const;
 const PROTECT_INDEX = 14;
 const RUNES = ['Air rune', 'Earth rune', 'Water rune'];
 
-const AMULET = "Glarial's amulet";
+const AMULET = exact("Glarial's amulet", 'it opens the way into the falls');
 const URN = "Glarial's urn";
 const PEBBLE = "Glarial's pebble";
 const BOOK = 'Book on baxtorian';
@@ -236,7 +238,7 @@ export default questSteps(ID, {
             task(
                 'again-coins',
                 thieving,
-                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: ['Shrimps', 'Bread'] },
+                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: TUTORIAL_FOOD },
                 poor,
                 {
                     until: not(poor),
@@ -251,7 +253,7 @@ export default questSteps(ID, {
                 'again-bank',
                 place('bank:draynor-bank').area(4),
                 {
-                    keep: [...RUNES, 'Coins', 'Rope', 'Shrimps', 'Bread', AMULET, URN, PEBBLE, BOOK, KEY],
+                    keep: [...RUNES, 'Coins', 'Rope', ...TUTORIAL_FOOD, AMULET, URN, PEBBLE, BOOK, KEY],
                     take: [upTo('Coins', 70), upTo('Rope', 1), ...RUNES.map(r => upTo(r, 6))],
                 },
                 ran('again-bank').none,
@@ -430,7 +432,7 @@ export default questSteps(ID, {
                 p: { flee: true, flick: PROTECT },
             }),
             bank('start-bank', place('bank:draynor-bank').area(4), {
-                keep: ['Earth rune', 'Water rune', 'Coins', 'Shrimps', 'Bread', 'Rope'],
+                keep: ['Earth rune', 'Water rune', 'Coins', ...TUTORIAL_FOOD, 'Rope'],
                 take: [upTo('Coins', 60), upTo('Air rune', 6)],
             }),
         ),

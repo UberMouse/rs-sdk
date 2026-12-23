@@ -11,6 +11,7 @@ import { COMBAT_SPELLS } from '@conductor/lib/spells';
 import { bankAt, buy, F, flee, itemOp, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import { TROUT } from '@conductor/plans/lib/named';
 
 const giants = { x: 3107, z: 9834, radius: 12 };
 const eastBank = place('bank:varrock-east-bank').area(3);
@@ -44,7 +45,7 @@ const trained = (v: PlanView) => v.level('Magic') >= GOAL;
 /** Salmon or the next better fish; Trout only for what those leave short, and never the ones Death Plateau takes. */
 const fish = [
     { fill: leastFood(9), count: PACK_FOOD },
-    { fill: leastFood(7), count: PACK_FOOD, leave: [{ item: 'Trout', count: DEATH_TROUT }] },
+    { fill: leastFood(7), count: PACK_FOOD, leave: [{ item: TROUT, count: DEATH_TROUT }] },
 ];
 const hasStaff = (v: PlanView) => v.inv('Staff of air') > 0 || wears(v, /^staff of air$/i);
 const below = (v: PlanView) => pz(v) > 9000;

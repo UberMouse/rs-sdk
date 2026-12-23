@@ -6,9 +6,9 @@ import { place } from '@conductor/lib/places';
 import { bankAt } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import thieving from '@conductor/tasks/thieving';
+import { STALL_FOOD } from '@conductor/plans/lib/named';
 
-const FOODS = ['Bread', 'Cake', '2/3 cake', 'Slice of cake', 'Chocolate slice'];
-const isFood = new RegExp(`^(${FOODS.join('|')})$`, 'i');
+const isFood = new RegExp(`^(${STALL_FOOD.join('|')})$`, 'i');
 const food = (v: PlanView) => v.inv(isFood);
 const KNIGHTS = { x: 2659, z: 3308, radius: 20 };
 
@@ -23,7 +23,7 @@ export default definePlan({
         bankAt(
             'stash',
             place('bank:ardougne-south-bank').area(4),
-            { keep: ['Coins', ...FOODS] },
+            { keep: ['Coins', ...STALL_FOOD] },
             v => v.runs('stash') === 0,
         ),
         phase(
@@ -33,9 +33,9 @@ export default definePlan({
                 at: { x: 2656, z: 3314 },
                 // Bread first: it restocks fastest, and a sold-out line ends the visit
                 buy: [
-                    { item: 'Bread', count: 10, minCount: 1 },
-                    { item: 'Cake', count: 3, minCount: 1 },
-                    { item: 'Chocolate slice', count: 8, minCount: 1 },
+                    { item: STALL_FOOD[0], count: 10, minCount: 1 },
+                    { item: STALL_FOOD[1], count: 3, minCount: 1 },
+                    { item: STALL_FOOD[4], count: 8, minCount: 1 },
                 ],
             },
             {
@@ -47,7 +47,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Knight of Ardougne', area: KNIGHTS, food: FOODS, eatBelow: 0.35 },
+            { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },
             {
                 name: 'knights',
                 // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat

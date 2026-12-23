@@ -118,7 +118,7 @@ export function accountOf(
     return {
         levels,
         worn: state.equipment.map(i => i.name),
-        // an unstrung bow is not the bow its name says (the bank record is by name alone)
+        // an unstrung bow is not the bow its name says (nor in the bank record, lib/items.ts `bankName`)
         inventory: state.inventory.filter(i => !isUnwearableTwin(i)).map(i => ({ name: i.name, count: i.count })),
         bank,
         ...(questDone && { questDone }),

@@ -7,15 +7,16 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import { buy } from '@conductor/plans/lib/phases';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import bank from '@conductor/tasks/bank';
+import { BREAD, EXCALIBUR } from '@conductor/plans/lib/named';
 
-const bread = (v: { inv(i: string): number }) => v.inv('Bread');
+const bread = (v: { inv(i: string): number }) => v.inv(BREAD);
 export default definePlan({
     name: 'merlins-prep',
     description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
     until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv(PLAIN_FOOD) >= 8,
     // No phase gets the food but the bank.
     bankNeeds: [{ item: PLAIN_FOOD, count: 8 }],
-    needsUnless: v => v.questDone('arthur') || v.held('Excalibur') > 0,
+    needsUnless: v => v.questDone('arthur') || v.held(EXCALIBUR) > 0,
     progress: v => [bread(v), v.inv('Tinderbox'), v.inv('Bucket'), v.runs('bank-prep')].join('|'),
     phases: [
         phase(
@@ -23,12 +24,12 @@ export default definePlan({
             {
                 depositAllExcept: [
                     'Coins',
-                    'Bread',
+                    BREAD,
                     'Tinderbox',
                     'Bucket',
                     ...tiers(PLAIN_FOOD),
                     // the quest's own items, should the prep run on a quest under way
-                    'Excalibur',
+                    EXCALIBUR,
                     'Insect repellent',
                     'Bucket of wax',
                     'Black candle',
@@ -39,7 +40,7 @@ export default definePlan({
                 withdraw: [
                     { item: 'Bucket', count: 1, upTo: true },
                     { item: 'Tinderbox', count: 1, upTo: true },
-                    { item: 'Bread', count: 1, upTo: true },
+                    { item: BREAD, count: 1, upTo: true },
                     { fill: PLAIN_FOOD, count: 12 },
                     // for whatever of bread, tinderbox and bucket the bank has none of
                     { item: 'Coins', count: 30, upTo: true },
@@ -52,9 +53,9 @@ export default definePlan({
             'buy-bread',
             'Baker',
             { x: 2656, z: 3314 },
-            [{ item: 'Bread', count: 1 }],
+            [{ item: BREAD, count: 1 }],
             v => bread(v) === 0 && v.runs('bank-prep') > 0,
-            { obtains: ['Bread'] },
+            { obtains: [BREAD] },
         ),
         buy(
             'buy-tinderbox-bucket',

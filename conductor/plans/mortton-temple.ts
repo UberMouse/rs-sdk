@@ -12,7 +12,7 @@
 // goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { mayTake } from '@conductor/lib/ground-owner';
-import { AXE, type ItemSpec, tiers } from '@conductor/lib/intents';
+import { exact, AXE, type ItemSpec, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inFight } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
@@ -58,6 +58,7 @@ import shop from '@conductor/tasks/shop';
 import temple, { TEMPLE_MIN_CRAFTING } from '@conductor/tasks/temple';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 
 const ID = 'mortton';
 const MET = ['quest:druidspirit>=1', 'quest:priestperil>=61'];
@@ -383,21 +384,18 @@ const SPENT = [
     'Logs',
     'Ashes',
     'Tinderbox',
-    'Steel axe',
+    exact('Steel axe', 'the one fm-wc-99 bought, left over'),
     REMAINS,
     'Olive oil(3)',
     ...[3, 2, 1].map(n => `Sacred oil(${n})`),
     // dropped, so never the Sharks
-    'Swordfish',
+    SWORDFISH,
 ];
 const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
 const spentHeld = (v: PlanView) => heldOf(v, SPENT);
 /** What Nature Spirit leaves in the pack; the Silver sickle(b) and the Druid pouch are for later legs. */
 const LEFTOVERS = [
-    'Meat pie',
-    'Half a meat pie',
-    'Apple pie',
-    'Half an apple pie',
+    ...exact(['Meat pie', 'Half a meat pie', 'Apple pie', 'Half an apple pie'], "what is left of Drezel's"),
     'Pie dish',
     'Rotten food',
     'Mirror',
@@ -409,7 +407,7 @@ const FISH_KEPT = 2;
 /** Fish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
 const surplusFish = (v: PlanView) => {
     const wanted = noSerumYet(v) && tarromin.none(v) ? 4 : hunting(v) ? 5 - remains(v) : 0;
-    return Math.min(wanted - v.free, v.inv('Swordfish') - FISH_KEPT);
+    return Math.min(wanted - v.free, v.inv(SWORDFISH) - FISH_KEPT);
 };
 const dropAll = (v: PlanView, names: string[]) => ({
     drop: names.map(i => ({ item: exactName(i).source, count: v.inv(i) })),
@@ -547,7 +545,7 @@ export default questSteps(ID, {
         ),
         go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
         raw(c => [
-            phase(items, v => ({ drop: [{ item: exactName('Swordfish').source, count: surplusFish(v) }] }), {
+            phase(items, v => ({ drop: [{ item: exactName(SWORDFISH).source, count: surplusFish(v) }] }), {
                 name: 'drop-fish',
                 when: v => c.stage.every(x => x(v)) && surplusFish(v) > 0,
             }),

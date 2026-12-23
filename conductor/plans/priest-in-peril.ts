@@ -15,7 +15,7 @@
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
-import { pattern, PICKAXE, tiers } from '@conductor/lib/intents';
+import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
@@ -67,6 +67,8 @@ import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
 import mining from '@conductor/tasks/mining';
+
+const ACCURACY = exact('Amulet of accuracy', 'all the account has for the neck here');
 
 const ID = 'priestperil';
 const FOOD = [...FOODS];
@@ -173,12 +175,18 @@ export default questSteps(ID, {
             [surface0, any(packLost, all(late, noPickaxe))],
         ),
         buy('pot-again', 'Shop keeper', { x: 3218, z: 3413 }, one('Pot'), [packLost, surface0]),
-        buy('pickaxe-again', 'Bob', { x: 3231, z: 3203 }, one('Bronze pickaxe'), [late, noPickaxe, surface0]),
+        buy(
+            'pickaxe-again',
+            'Bob',
+            { x: 3231, z: 3203 },
+            one(exact('Bronze pickaxe', 'the cheapest Bob sells, for the essence')),
+            [late, noPickaxe, surface0],
+        ),
         // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
         // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
-        wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], {
+        wear('wear-amulet', [ACCURACY], [begun(ID), ACCURACY], {
             skip: true,
-            optionalItems: ['Amulet of accuracy'],
+            optionalItems: [ACCURACY],
         }),
         raw(c =>
             phase(

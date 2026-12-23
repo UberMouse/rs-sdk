@@ -1,6 +1,7 @@
 // A save (tools/lib/saves.ts) as the world state and plan view a route's predicates read, so a leg's `until`, `requires`
 // and preps can be asked of a save file with no server: what `load.ts <save> --check` of the route would say, bank known.
 import type { BotWorldState, InventoryItem, SkillState } from '../../../sdk/types';
+import { bankName } from '../../lib/items';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { PlanView } from '../../lib/plan';
 import { type QuestProgress, QUESTS } from '../../lib/quests';
@@ -25,7 +26,10 @@ const inventoryOf = (list: SaveItem[]): InventoryItem[] =>
 /** Each display name's total over the lists given, as the bank memory keys them. */
 export function itemTotals(...lists: SaveItem[][]): Map<string, number> {
     const out = new Map<string, number>();
-    for (const i of lists.flat()) out.set(displayName(i), (out.get(displayName(i)) ?? 0) + i.count);
+    for (const i of lists.flat()) {
+        const name = bankName({ id: i.id, name: displayName(i) });
+        out.set(name, (out.get(name) ?? 0) + i.count);
+    }
     return out;
 }
 

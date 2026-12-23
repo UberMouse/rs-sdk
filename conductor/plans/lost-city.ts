@@ -19,7 +19,7 @@
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
 import { exactName } from '@conductor/lib/util';
 import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
-import { AXE } from '@conductor/lib/intents';
+import { exact, AXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
 import { isInWilderness } from '@conductor/lib/wilderness';
@@ -213,7 +213,7 @@ export const caveSteps: Step[] = [
                 skill: 'Strength',
                 allowMaxed: true,
                 food: FOOD,
-                loot: ['Bronze axe', 'Iron axe'],
+                loot: exact(['Bronze axe', 'Iron axe'], 'what the Entrana zombies drop'),
                 maxLevelGap: 60,
             },
             until: hasAxe,
