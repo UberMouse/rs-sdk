@@ -718,6 +718,43 @@ describe('supervise', () => {
         expect(back.how).toBe('complete');
     });
 
+    test('a leg that gained nothing has the bot logged out and in, and the route goes on at once', async () => {
+        const r = await run({
+            runs: [
+                { ms: 30 * MIN, end: end('relog') },
+                { ms: 1000, end: end('complete') },
+            ],
+        });
+        expect(r.how).toBe('complete');
+        expect(r.logouts).toHaveLength(2);
+        expect(r.clients).toHaveLength(1);
+        expect(r.starts[1]! - 30 * MIN).toBeLessThan(5_000);
+        expect(r.pings.some(p => p.startsWith('logging the bot out and in again (leg: why)'))).toBe(true);
+    });
+
+    test('a bot that cannot be logged out is played on with', async () => {
+        const runs = [
+            { ms: 30 * MIN, end: end('relog') },
+            { ms: 1000, end: end('complete') },
+        ];
+        const r = await run({ runs, logOut: now => now > 31 * MIN });
+        expect(r.how).toBe('complete');
+        expect(r.clients).toHaveLength(0);
+    });
+
+    test('the ticks without a gain are in its log as the route says them', () => {
+        const said: string[] = [];
+        const out = routeOutput(l => said.push(l));
+        out.line('NO-GAIN {"ticks":1000,"at":"slayer/fight"}');
+        out.line('NO-GAIN {"ticks":3000,"at":"slayer/fight","step":"the run ends"}');
+        out.line('NO-GAIN {"ticks":0,"at":"slayer/fight"}');
+        expect(said).toEqual([
+            'no gain for 1000 ticks at slayer/fight',
+            'no gain for 3000 ticks at slayer/fight: the run ends',
+            'gaining again at slayer/fight',
+        ]);
+    });
+
     describe('a route that waits for a shelf', () => {
         const waits = (waitMs?: number): Script['runs'][number] => {
             const e = end('restock');

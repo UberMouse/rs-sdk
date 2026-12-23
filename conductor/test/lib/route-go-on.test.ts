@@ -9,6 +9,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { loadRoute } from '../../lib/run-cli';
 import { xpForLevel } from '../../lib/xp';
 import { memoryDeaths } from '../../lib/deaths';
+import { NO_GAIN_CODE } from '../../lib/gain-watch';
 import { legMayLogOut } from '../../lib/leaving';
 import { LEFT_MS, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
@@ -269,6 +270,51 @@ const logins = async (end: Partial<PlanResult>, legs = [AGILITY, WOOD]) => {
     p.clean();
     return { runs, records };
 };
+
+describe('a leg that gained nothing for too long', () => {
+    const NO_GAIN = { ...endOf(NO_GAIN_CODE), status: 'stuck' as const };
+    const setup = (more: Setup = {}): Setup => ({ tries: { agility: ['fails'] }, end: NO_GAIN, ...more });
+
+    test('ends the route for a new login once, and is put off for the next leg after that, over the processes', async () => {
+        const records: Record<string, LegFailure> = {};
+        const first = await play([AGILITY, WOOD], setup({ records }));
+        expect(first.ran).toEqual(['agility']);
+        expect(first.result.stop).toMatchObject({ kind: 'relog', leg: 'agility', code: NO_GAIN_CODE });
+        expect(first.putOff).toEqual([]);
+        expect(records.agility).toMatchObject({ relogged: true, count: 1 });
+
+        const second = await play([AGILITY, WOOD], setup({ records }));
+        expect(second.ran.slice(0, 2)).toEqual(['agility', 'wood']);
+        expect(second.putOff[0]).toMatchObject({ leg: 'agility', code: NO_GAIN_CODE });
+        expect(second.result.stop.kind).toBe('put-off');
+    });
+
+    test('gets no second login though it gained something each time, or failed another way between', async () => {
+        const records: Record<string, LegFailure> = {};
+        const gained = setup({ records, end: { ...NO_GAIN, xpGained: { Agility: 5 } } });
+        expect((await play([AGILITY, WOOD], gained)).result.stop.kind).toBe('relog');
+        await play([AGILITY, WOOD], setup({ records, end: endOf('no-phase') }));
+        expect(records.agility!.relogged).toBe(true);
+        const third = await play([AGILITY, WOOD], gained);
+        expect(third.ran).toContain('wood');
+        expect(third.result.stop.kind).toBe('put-off');
+    });
+
+    test('has it again once it has been done, and none where the ledger cannot be written', async () => {
+        const records: Record<string, LegFailure> = {};
+        await play([AGILITY], setup({ records }));
+        await play([AGILITY], { records });
+        expect(records).toEqual({});
+        const broken: FailureLedger = {
+            records: {},
+            set: () => {
+                throw new Error('disk full');
+            },
+        };
+        const r = await play([AGILITY, WOOD], setup({ over: { failures: broken } }));
+        expect(r.ran.slice(0, 2)).toEqual(['agility', 'wood']);
+    });
+});
 
 describe('runRoute with goOn', () => {
     test('a failed leg is put off, the legs that need nothing of it play on, and it is tried again after them', async () => {

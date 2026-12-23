@@ -38,6 +38,7 @@ import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
+import { whileTimePasses } from '../local/clock/stack';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
 
@@ -139,7 +140,8 @@ const how = await supervise(
             await stopLiteClient(bot!);
             await startLiteClient(bot!);
         },
-        logOut: () => logOutBot(env, log),
+        // a fast stack stands still while no run is on
+        logOut: () => whileTimePasses(env.server, () => logOutBot(env, log)),
         startRun,
         codeChanged,
         ping,

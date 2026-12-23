@@ -6,7 +6,7 @@
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
 import { endangered } from '../epilogue';
-import { diedSince, findFood, guardLabel, lowForAttackers, recentlyHit } from '../interrupts';
+import { diedSince, findFood, guardLabel, isAttacked, lowForAttackers, recentlyHit } from '../interrupts';
 import { poisonOnly } from '../poison';
 import {
     invalidParams,
@@ -19,6 +19,8 @@ import {
     type PlanResult,
     type PlanView,
 } from '../plan';
+import type { ExternalEnd } from '../engine';
+import { NO_GAIN_CODE, NO_GAIN_ENDS } from '../gain-watch';
 import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';
 import { tickRateFields } from '../tick-rate';
@@ -232,6 +234,9 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         now: now.state,
                         progress: { before: startedAt, after: progressAt(run, now) },
                     });
+                // the plan chooses again, whatever `onFail` and `maxFails` say: a leg that ends here would not get its new login
+                if (stop.noGain && decision === 'fail') decision = 'retry';
+                if (stop.noGain && decision === 'continue') rails.skip = phase.name;
                 waits = lone === true || (!planEnd && rails.waitsForOthers(phase, result, decision, now.state));
                 if (waits) run.ran.add(lone ? 'lone-wait' : 'crowded');
                 if (waits && decision) decision = 'retry';
@@ -242,7 +247,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const end =
                 planEnd ??
                 rails.refusedAgain(phase, result) ??
-                (typeof lone === 'object' ? lone : waits ? null : rails.failed(phase, result, decision));
+                (typeof lone === 'object' ? lone : waits || stop.noGain ? null : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase.name, result);
             if (hurt) return finish(run, hurt);
@@ -518,6 +523,8 @@ class PhaseStop {
     error: string | null = null;
     /** The phase's own `until` ended it. */
     phaseUntil = false;
+    /** It gained nothing for too long, and the plan may choose once more. */
+    noGain = false;
     /**
      * The phase's latest clock read. The engine reads the clock at the top of each check and then calls externalStop,
      * which uses that read rather than one of its own. The CLI's clock reads through the phase's driver, so its recording
@@ -536,7 +543,7 @@ class PhaseStop {
     /** One clock for the plan's stops and the phase's watchdog and durations. */
     readonly now = () => (this.checkedAt = this.run.now());
 
-    check(state: BotWorldState): string | null {
+    check(state: BotWorldState): string | ExternalEnd | null {
         const { run, phase } = this;
         const s = observe(run, state);
         const stopped = stopMet(run, s, this.checkedAt);
@@ -552,13 +559,27 @@ class PhaseStop {
                 this.planEnd = { status: 'done', reason: PLAN_UNTIL };
                 return PLAN_UNTIL;
             }
-            if (!phaseUntil || !ask(phase, 'until', () => phaseUntil(v))) return null;
+            if (!phaseUntil || !ask(phase, 'until', () => phaseUntil(v))) return this.gainless(s);
             this.phaseUntil = true;
             return PHASE_UNTIL;
         } catch (e) {
             this.error = errMessage(e);
             return this.error;
         }
+    }
+
+    /** The end of a run in a stretch without a gain that is too long (lib/gain-watch.ts), and in time the plan's. */
+    private gainless(s: BotWorldState): ExternalEnd | null {
+        const { gains, def } = this.run;
+        const { name } = this.phase;
+        if (!gains.over(def.noGain?.ticks)) return null;
+        // the low-HP guard eats first; with nothing left to eat there is no better moment to wait for
+        if (isAttacked(s) && lowForAttackers(s) && findFood(s)) return null;
+        const end = { reason: `no gain (XP, a quest, an item) for ${gains.quiet} ticks`, code: NO_GAIN_CODE } as const;
+        if (gains.strike(++this.run.gainlessEnds >= NO_GAIN_ENDS))
+            this.planEnd = { status: 'stuck', code: end.code, phase: name, reason: `${name}: ${end.reason}` };
+        else this.noGain = true;
+        return end;
     }
 }
 
@@ -571,7 +592,9 @@ function endsPlan({ name }: Phase, result: TaskResult, stop: PhaseStop): PlanEnd
         return { status: 'failed', reason: `${name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`, code: 'died' };
     // A phase that did not end done (a guard failing the settle, or any other failure on that tick) fails the ending plan.
     if (stop.planEnd)
-        return result.status === 'done' ? stop.planEnd : { status: result.status, reason: `${name}: ${result.reason}` };
+        return result.status === 'done' || result.code === NO_GAIN_CODE
+            ? stop.planEnd
+            : { status: result.status, reason: `${name}: ${result.reason}` };
     return null;
 }
 

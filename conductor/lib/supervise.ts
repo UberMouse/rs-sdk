@@ -6,6 +6,7 @@
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
 import type { Death } from './deaths';
+import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
 import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
 
@@ -448,6 +449,13 @@ export async function supervise(
             d.ping(`route stopped at its --until (${reason})`);
             return over('until');
         }
+        // the leg gained nothing for too long: a new login is the one thing not tried yet, and the route grants one a leg
+        if (kind === 'relog') {
+            d.ping(`logging the bot out and in again (${reason})`);
+            const why = await getOut();
+            if (why !== null) d.ping(stuck(why));
+            continue;
+        }
         // no failure of any kind, and the route has counted it
         // though it took long to end: logged out by itself, its client looks like one in trouble
         if (result?.stop.code === RESTOCK_CODE) {
@@ -520,6 +528,9 @@ const parse = (json: string): Record<string, unknown> | null => {
 const deathLine = ({ leg, tile, by, lost }: Death): string =>
     `died in ${leg ?? 'no leg'}${tile ? ` at (${tile.x},${tile.z},${tile.level})` : ''}, last hit by ${by ?? 'nothing seen'}: lost ${lost.join(', ') || 'nothing seen'}`;
 
+const quietLine = ({ ticks, at, step }: QuietLine): string =>
+    ticks > 0 ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}` : `gaining again at ${at}`;
+
 /** Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. */
 export function routeOutput(ping: (line: string) => void): {
     line(l: string): void;
@@ -534,7 +545,7 @@ export function routeOutput(ping: (line: string) => void): {
     let other = 0;
     return {
         line(l) {
-            const m = /^(LEG|PUT-OFF|DEATH|RESULT) (\{.*)$/.exec(l);
+            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
@@ -545,7 +556,8 @@ export function routeOutput(ping: (line: string) => void): {
                 if (done && v.goalMet === true) met++;
                 else if (done && v.goalMet === false) short++;
                 else other++;
-            } else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
+            } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
+            else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
         },
         result: () => result,

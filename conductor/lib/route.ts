@@ -6,6 +6,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { type DeathBook, memoryDeaths, ROUTE_DEATHS } from './deaths';
 import { type Epilogue, needsEpilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
+import { NO_GAIN_CODE } from './gain-watch';
 import {
     definePlan,
     invalidParams,
@@ -489,6 +490,8 @@ export type RouteStopKind =
     | 'reload'
     // `--go-on` only: the leg wants what a shelf has run out of, to be waited for logged out (lib/restock.ts)
     | 'restock'
+    // `--go-on` only: the leg gained nothing for too long (lib/gain-watch.ts) and is to be tried once more after a new login
+    | 'relog'
     // the account has lost its Iron Man status (RouteDeps.ironman): for good, so nothing is played on
     | 'ironman-lost'
     // it still has it, but what it has to buy next could cost it (RouteDeps.ironman): for a person to look at
@@ -650,6 +653,8 @@ export interface LegFailure {
      * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
      */
     unmet?: { state: string; detail: string };
+    /** The leg has ended for want of a gain and had its new login for it: the next such end puts it off. Till it is done. */
+    relogged?: true;
     /** It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it. */
     waitsUsed?: true;
     /**
@@ -1269,6 +1274,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return '';
         }
     };
+    /** The leg just played ended for want of a gain and has had no new login for it (LegFailure.relogged). */
+    let relogs = false;
     /** Whether a ledger write has failed: the first failure is warned, the rest would only repeat it. */
     let ledgerFailed = false;
     const setRecord = async (row: string, rec: LegFailure | null) => {
@@ -1313,6 +1320,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // a run that gained XP made progress: not the unproductive loop the cap is for
         const progressed = Object.values(r.xpGained).some(xp => xp > 0);
         const count = same && !progressed ? prev.count + 1 : 1;
+        relogs = r.code === NO_GAIN_CODE && !prev?.relogged;
         const progressedRuns = (same ? (prev.progressedRuns ?? 0) : 0) + (progressed ? 1 : 0);
         const rec: LegFailure = {
             leg: row,
@@ -1321,6 +1329,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             count,
             progressedRuns,
             ...(waitsUsed && { waitsUsed }),
+            ...((relogs || prev?.relogged) && { relogged: true as const }),
             ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
@@ -1352,6 +1361,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             unmet,
             count: same && !progressed ? same.count + 1 : 1,
             progressedRuns: (same?.progressedRuns ?? 0) + (progressed ? 1 : 0),
+            ...(prev?.relogged && { relogged: true as const }),
             ...(refusedTill !== undefined && { refusedTill }),
             planFingerprint,
             lastRunId: r.runId,
@@ -1953,6 +1963,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const ranBefore = legsRun;
             unfit = false;
             fatal = false;
+            relogs = false;
             const playing = leg;
             deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
@@ -1990,6 +2001,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
+            // the supervisor logs the bot in anew and the same leg is played again; not where that cannot be written down
+            if (relogs && !fatal && ledger && !ledgerFailed)
+                return { ...stop, stop: { ...stop.stop, kind: 'relog', code: NO_GAIN_CODE, resume: RESUME } };
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
             // under attack: the route ends, and its end looks after the bot
             const gone = clientGone(stop.stop.reason);

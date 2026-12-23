@@ -75,6 +75,8 @@ export async function runPhase(
         result: null,
     };
     run.inFlight = flight;
+    run.gains.at = `${run.def.name}/${phase.name}`;
+    run.gains.waiting = phase.task.waits === true;
     try {
         if ('threw' in given) throw given.threw;
         if (phase.forgetsPace) run.pace.forget();
@@ -93,6 +95,7 @@ export async function runPhase(
         run.pace.end(result);
         return { phaseRun, result, startTick: state.tick };
     } finally {
+        run.gains.waiting = false;
         run.pace.begin(undefined);
         await close(run, phase.name, phaseRun);
     }

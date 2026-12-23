@@ -57,9 +57,22 @@ const every6 = (m: number) =>
         line(i * 6 + 1, 'waiting 5 minutes for a shelf (leg: why)'),
     ]).flat();
 
+/** What the state holds of the ticks without a gain after these lines. */
+const after = (...said: string[]) =>
+    watch(1, 9, () => ({ log: [...START, ...said.map((t, i) => line(i + 1, t))] })).state.noGainTicks;
+
 describe('the messages of a run', () => {
     test('a run that plays says nothing', () => {
         expect(watch(1, 300, () => ({})).texts).toEqual([]);
+    });
+
+    test('holds the ticks without a gain that the run last said, until it gains again or a new route starts', () => {
+        const quiet = ['no gain for 1000 ticks at slayer/fight', 'no gain for 2000 ticks at slayer/fight'];
+        expect(after()).toBe(0);
+        expect(after(...quiet)).toBe(2000);
+        expect(after(...quiet, 'put off slayer (try 1): stuck: x')).toBe(2000);
+        expect(after(...quiet, 'gaining again at slayer/fight')).toBe(0);
+        expect(after(...quiet, 'route started')).toBe(0);
     });
 
     test('each end for good is said once, and tells the check it is over', () => {

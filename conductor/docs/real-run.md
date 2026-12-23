@@ -62,6 +62,9 @@ the game: check `GATEWAY_URL` and the gateway.
 
 - Watch: `run-host.ts status <name>`, and `tail -F` on `supervise.log` (every stop is a line) and on the `LEG`, `PUT-OFF` and
   `RESULT` lines of `supervise-route.log`. `gateway.log` and `supervisor.out` are beside them.
+- A loop that gains nothing (no XP, no quest step, no item more; `lib/gain-watch.ts`) ends by itself. `supervise.log` says
+  `no gain for N ticks at <plan>/<phase>` each 1,000 ticks. At 3,000 the run ends and the plan chooses again; 1,500 later, or at the
+  third such end in one plan run, the plan ends and the bot logs out and in; a second time, the leg is put off.
 - `[local]` Stop: `run-host.ts stop <name>`. The route ends, the bot is logged out, then everything ends. It says whether the bot
   is out of the world. Nothing else stops a run: a process that is killed, by SIGTERM too, is started again.
 - `status` says `check down` for a run that is up: nobody would be told of a stop. `run-host.ts start <name>` starts the check alone.

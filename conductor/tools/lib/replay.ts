@@ -55,7 +55,12 @@ export async function replayRun(
             ...(run.ways && { ways: run.ways }),
             ...(run.runStart && { runStart: { pending: true } }),
             handsOver: () => handedOver(end),
-            ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),
+            ...(stop && {
+                externalStop: () => {
+                    if (++externalChecks < stop.check) return null;
+                    return stop.code === undefined ? stop.reason : { reason: stop.reason, code: stop.code };
+                },
+            }),
         });
     } finally {
         driver.close();

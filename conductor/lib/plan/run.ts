@@ -17,6 +17,7 @@ import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type PaceMemory, paceMemory } from '../pace';
 import type { CrowdFeed } from '../crowd-feed';
 import type { PaceStore } from '../pace-record';
+import { GainWatch } from '../gain-watch';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
 import { walkOuts } from './walk-out';
@@ -73,6 +74,8 @@ export interface RunPlanOptions {
     bank?: ReadonlyMap<string, number>;
     /** Where what the phases' `pace` measured is kept over a restart; without it each run starts anew. */
     pace?: PaceStore;
+    /** How long the bot has gained nothing, over the process's plans; default this plan's own. */
+    gains?: GainWatch;
     /** The players in the areas the world feed counts, on a server that has one. */
     crowds?: CrowdFeed;
     /** `PlanView.purse` for the plan's predicates (a route leg's, LegRun.purse). */
@@ -184,6 +187,9 @@ export class PlanRun {
     readonly journalSeen: JournalMemory;
     /** The Slayer task as last said in any state the plan or a phase read. */
     readonly slayerSeen: SlayerMemory;
+    readonly gains: GainWatch;
+    /** The phase runs ended for want of a gain. */
+    gainlessEnds = 0;
     /** What the phases with a `pace` measured at their spots for the present Slayer task. */
     readonly pace: PaceMemory;
     /** Where the bot last stood out of combat, and the last poisoning seen: what a `disengage` run is told. */
@@ -265,6 +271,7 @@ export class PlanRun {
         this.emit = event => sinks.event(event);
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
         this.bankSeen = bankMemory(opts.bank);
+        this.gains = opts.gains ?? new GainWatch();
         this.shelves = opts.shelves ?? shelfMemory();
         this.thefts = opts.thefts ?? theftMemory();
         this.journalSeen = journalMemory(sight => {
@@ -325,6 +332,7 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.journalSeen.observe(s);
     run.slayerSeen.observe(s);
     run.pace.observe(s);
+    run.gains.observe(s);
     return s;
 }
 

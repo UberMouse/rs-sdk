@@ -90,6 +90,7 @@ import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/ban
 import { restockBook, restocksPath } from './lib/restock';
 import { paceRecordPath, paceStore } from './lib/pace-record';
 import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
+import { GainWatch } from './lib/gain-watch';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
@@ -827,6 +828,9 @@ const startWorldFeed = (): CrowdFeed | undefined => {
 };
 let crowds: CrowdFeed | undefined;
 
+/** How long the bot has gained nothing, over the route's legs; tools/supervise.ts reads the lines. */
+const gains = new GainWatch(line => print(`NO-GAIN ${JSON.stringify(line)}`));
+
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
 
@@ -967,6 +971,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 file: job.plan.path,
                 runStart,
                 pace: paceKept(sdk),
+                gains,
                 ...(crowds && { crowds }),
                 stops,
                 tickRate: rate,
@@ -1131,6 +1136,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 ...(loaded && { file: loaded.path }),
                 runStart,
                 pace: paceKept(sdk),
+                gains,
                 ...(crowds && { crowds }),
                 stops: lr.stops,
                 tickRate: rate,
