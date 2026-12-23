@@ -343,9 +343,16 @@ const patiences = async (more: Partial<PlanDef>, waitsOut?: true) => {
     const counter = defineTask({
         name: 'shop',
         description: 'plan test shop',
+        outcomes: { 'sold-out': 'the shelf was empty' },
         params: z.object({ patience: z.number().default(100) }),
         diagnostics: () => ({ diagnostics: { soldOut: [line] } }),
-        steps: [{ name: 'buy', when: () => true, run: ctx => (seen.push(ctx.params.patience), { fail: 'out' }) }],
+        steps: [
+            {
+                name: 'buy',
+                when: () => true,
+                run: ctx => (seen.push(ctx.params.patience), { fail: 'out', code: 'sold-out' as const }),
+            },
+        ],
     });
     const def = definePlan({
         name: 'test-plan',
@@ -1931,13 +1938,15 @@ describe('rails', () => {
             return defineTask({
                 name: 'shopping',
                 description: 'plan test shop',
+                outcomes: { 'sold-out': 'the shelf was empty' },
                 params: z.object({}),
                 diagnostics: () => (runs < from ? { diagnostics: { soldOut: [{ ...line, ...more }] } } : {}),
                 steps: [
                     {
                         name: 'shop',
                         when: () => true,
-                        run: () => (++runs < from ? { fail: 'sold out' } : { done: 'bought' }),
+                        run: () =>
+                            ++runs < from ? { fail: 'sold out', code: 'sold-out' as const } : { done: 'bought' },
                     },
                 ],
             });
