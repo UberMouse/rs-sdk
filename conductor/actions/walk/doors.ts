@@ -79,6 +79,8 @@ export interface Walk {
     tame?: boolean;
     /** The tile the bot was seen on before the one it is on now. */
     before?: Point;
+    /** Where a move of the way has just put the bot, until it is on its way from there (`offLanding`). */
+    landing?: Point;
 }
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
@@ -406,6 +408,37 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
     yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason });
 }
 
+/** Tiles of the way from `a` to `b`, or undefined with none. */
+function wayTiles(w: Walk, a: Point, b: Point): number | undefined {
+    const way = w.paths.findPath({ ...a, level: w.ctx.state().player?.level ?? 0 }, b, []);
+    if (!way.success || way.reachedDestination === false) return undefined;
+    let tiles = 0;
+    let at = a;
+    for (const wp of way.waypoints) {
+        tiles += chebyshev(at, wp);
+        at = wp;
+    }
+    return tiles;
+}
+
+/**
+ * Whether the click on `to` has to be sent again from a landing. A move's script may go on holding the bot there (rocks
+ * climbed: 3 ticks), and the server drops each click in that time, which the state after it says. A bot with no way of
+ * its own is then walked back to whoever hits it (auto-retaliate): a step that brings it no nearer is not the click's.
+ */
+function offLanding(w: Walk, to: Point, rejected: number, s: BotWorldState): boolean {
+    const from = w.landing;
+    if (!from || !s.player) return false;
+    const at = posOf(s.player);
+    if (chebyshev(at, from) === 0)
+        return (s.opFeedback?.opRejectedCount ?? 0) > rejected && !s.dialog.isOpen && !s.interface.isOpen;
+    // The hold is over once it moves, so one click more is enough.
+    w.landing = undefined;
+    const before = wayTiles(w, from, to);
+    const now = wayTiles(w, at, to);
+    return before !== undefined && now !== undefined && now >= before;
+}
+
 /**
  * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS,
  * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
@@ -413,7 +446,8 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
  * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
- * A standstill while a carried cast holds the bot is not a stop.
+ * A standstill while a carried cast holds the bot is not a stop, nor one in which a move's script does (offLanding): the
+ * click is sent again, and the leg counts from there.
  */
 export function* awaitLeg(
     w: Walk,
@@ -422,7 +456,7 @@ export function* awaitLeg(
     /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
     cut?: (s: BotWorldState) => boolean,
 ): Op<{ arrived: boolean; state: BotWorldState }> {
-    const start = w.ctx.state();
+    let start = w.ctx.state();
     if (!start.player) return { arrived: false, state: start };
     let last = posOf(start.player);
     const legTicks = Math.max(
@@ -461,6 +495,14 @@ export function* awaitLeg(
         // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile:
         // the leg ends the few tiles of `tolerance` later at most.
         if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
+        if (!cut?.(s) && !outOfTime(w, s) && offLanding(w, to, start.opFeedback?.opRejectedCount ?? 0, s)) {
+            yield* sendWalk(to);
+            w.ctx.carry?.walked();
+            start = s;
+            lastMoveTick = s.tick;
+            heldTicks = 0;
+            continue;
+        }
         const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }

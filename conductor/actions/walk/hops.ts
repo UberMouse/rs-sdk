@@ -549,6 +549,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         }
         const stalled = noProgress(ctx, dest, here, s.tick, madeMove, hop === 0);
         if (stalled) return stalled;
+        const landed = madeMove;
         madeMove = false;
         const way = planRoute(ctx, s, dest, tolerance, rec);
         if (rec.dry && !rec.saidDry) {
@@ -573,6 +574,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
                     maxTicks: deadline - s.tick,
                     reserveTicks: reserve,
                     met: rec.met,
+                    landed,
                     ...(opts.done && { done: opts.done }),
                     ...(opts.maxRouteTiles === undefined ? {} : { maxRouteTiles: opts.maxRouteTiles }),
                 });
@@ -607,6 +609,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             maxTicks: deadline - s.tick,
             reserveTicks: reserve + hopTicks(next),
             met: rec.met,
+            landed,
             ...((opts.done || sides.length) && {
                 done: (x: BotWorldState) => opts.done?.(x) === true || (sides.length > 0 && !over(s) && over(x)),
             }),
@@ -663,8 +666,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         madeMove = true;
         triedHop(ctx, `${name} (made)`);
         const after = ctx.state().player;
-        const landed = after ? `(${after.worldX}, ${after.worldZ}) level ${after.level}` : 'nowhere';
-        const cycle = repeatedHops(ctx, `${name} from (${here.x}, ${here.z}) level ${here.level} to ${landed}`);
+        const to = after ? `(${after.worldX}, ${after.worldZ}) level ${after.level}` : 'nowhere';
+        const cycle = repeatedHops(ctx, `${name} from (${here.x}, ${here.z}) level ${here.level} to ${to}`);
         if (cycle) return stuckOnHops(cycle);
     }
     const why = rec.failed ? `; the last hop that failed: ${rec.failed}` : '';

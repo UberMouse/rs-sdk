@@ -162,6 +162,8 @@ export interface WalkOptions {
      * after each door opened and each leg. For a walk whose goal is not a tile (actions/approach.ts).
      */
     done?: (s: BotWorldState) => boolean;
+    /** The walk starts where a move of its way has just put the bot, whose script may still hold it (`Walk.landing`). */
+    landed?: boolean;
     /**
      * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
      * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
@@ -274,6 +276,7 @@ export function* walkOnPlane(
         doorFails: new Map(),
         doorRetries: 0,
         ...(opts.done && { done: opts.done }),
+        ...(opts.landed && { landing: pos }),
     };
     const timedOut = (): WalkResult => {
         const p = ctx.state().player;
