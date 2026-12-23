@@ -8,6 +8,7 @@ import { locSizes } from '../../../wiki/world/place';
 import { at, Grid } from '../../../wiki/world/test/grid';
 import type { Crossing } from '../../../wiki/world/types';
 import { OP_ALONE } from '../../actions/context';
+import type { Pathfinder } from '../../actions/paths';
 import { type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
@@ -16,7 +17,7 @@ import { configId } from '../../lib/packs';
 import { defineTask } from '../../lib/task';
 import { walkGraph, type WalkWorld } from '../../lib/walk-graph';
 import travel from '../../tasks/travel';
-import { straightPaths } from '../paths';
+import { fakePaths, straightPaths } from '../paths';
 import { simulate } from '../simulate';
 import { world } from '../world';
 
@@ -57,6 +58,8 @@ interface Hold {
     hold: number;
     /** A hit in the hold: once let go, with no way of its own, the bot walks back a tile a tick from this many ticks after the landing. */
     turns?: number;
+    /** Its first step back is this many tiles east as well as one south: an attacker to the south-east. */
+    aslant?: number;
     refuse?: boolean;
     /** The bot is held where it stands from the start. */
     heldAt?: number;
@@ -65,6 +68,7 @@ interface Hold {
 /** The server, the tick of each walk click and the bot's tile on each tick. */
 function server(opts: Hold) {
     const clicks: number[] = [];
+    const targets: Tile[] = [];
     const tiles = new Map<number, Tile>();
     let here: Tile = STAND;
     let landed = opts.heldAt ?? Infinity;
@@ -91,7 +95,8 @@ function server(opts: Hold) {
             pending = undefined;
         }
         if (dest) toward(dest, 2);
-        else if (opts.turns !== undefined && s.tick >= landed + opts.turns) toward({ x: here.x, z: 3200 }, 1);
+        else if (opts.turns !== undefined && s.tick >= landed + opts.turns)
+            toward({ x: here.x + (s.tick === landed + opts.turns ? (opts.aslant ?? 0) : 0), z: 3200 }, 1);
         // the client counts a dropped click only when the bot did not move
         if (dropped && from.x === here.x && from.z === here.z) rejected++;
         tiles.set(s.tick, here);
@@ -109,9 +114,13 @@ function server(opts: Hold) {
     };
     let running = false;
     return {
+        targets,
         react(a: BotAction, s: BotWorldState): Effect | undefined {
             if (a.type !== 'walkTo' && a.type !== 'interactLoc') return undefined;
-            if (a.type === 'walkTo') clicks.push(s.tick);
+            if (a.type === 'walkTo') {
+                clicks.push(s.tick);
+                targets.push({ x: a.x, z: a.z });
+            }
             pending = a;
             if (running) return undefined;
             running = true;
@@ -126,10 +135,10 @@ function server(opts: Hold) {
     };
 }
 
-async function walk(opts: Hold, from = first, to = EAST) {
+async function walk(opts: Hold, from = first, to = EAST, pathfinder: Pathfinder = straightPaths()) {
     const game = server(opts);
     const driver = new TimelineDriver([from], { react: game.react });
-    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: overRocks };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder, walkWorld: overRocks };
     const run = await interpret(walkTo(ctx, to.x, to.z, 0), { driver });
     if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
     return { result: run.value as WalkResult, game };
@@ -142,14 +151,21 @@ describe('the first click after a move of the walk', () => {
         expect(result.ok).toBe(true);
         expect(game.since().clicks.slice(0, 4)).toEqual([0, 1, 2, 3]);
         expect(game.since().moved).toBe(4);
-        // no further click but the one a leg may end on
-        expect(game.since().clicks).toHaveLength(4);
+        // and once from its first step, which could have been auto-retaliate's
+        expect(game.since().clicks).toEqual([0, 1, 2, 3, 4]);
     });
 
-    test('a hold longer than three routes does not end the walk', async () => {
+    test('a hold longer than any known: four quick repeats, then a click a leg, and the walk goes on', async () => {
         const { result, game } = await walk({ hold: 12 });
         expect(result.ok).toBe(true);
-        expect(game.since().moved).toBe(13);
+        expect(game.since().clicks.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 6, 8]);
+        expect(game.since().moved).toBeLessThanOrEqual(14);
+    });
+
+    test('a refusal that lasts ends the walk stuck, after a dozen clicks', async () => {
+        const { result, game } = await walk({ hold: Infinity });
+        expect(result).toMatchObject({ ok: false, reason: 'stuck' });
+        expect(game.since().clicks.length).toBeLessThanOrEqual(12);
     });
 
     test('a hit in the hold: the bot is on its way before auto-retaliate turns it', async () => {
@@ -163,6 +179,37 @@ describe('the first click after a move of the walk', () => {
         expect(result.ok).toBe(true);
         expect(game.since().clicks.slice(0, 4)).toEqual([0, 1, 2, 3]);
         expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
+    });
+
+    test('turned back aslant, its first step nearer the goal: called on at once all the same', async () => {
+        const { result, game } = await walk({ hold: 3, turns: 3, aslant: 1 });
+        expect(result.ok).toBe(true);
+        expect(game.since().clicks.slice(0, 4)).toEqual([0, 1, 2, 3]);
+        expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
+    });
+
+    test('the click from the first step is planned from there: it keeps to the way round what lies between', async () => {
+        // From the tile it was turned to, the way to the goal goes far round by the south.
+        const round = { x: LANDING.x, z: 3206 };
+        const paths = fakePaths((from, to) => ({
+            success: true,
+            reachedDestination: true,
+            waypoints: (from.z === LANDING.z - 1 ? [round, to] : [to]).map(t => ({ ...t, level: 0 })),
+        }));
+        const { result, game } = await walk({ hold: 3, turns: 3 }, first, EAST, paths);
+        expect(result.ok).toBe(true);
+        expect(game.targets.at(game.since().clicks.indexOf(3))).toEqual(round);
+    });
+
+    test('a new plan whose route ends short where the last one did is walked, not taken for a dead end', async () => {
+        const short = { x: EAST.x - 4, z: EAST.z };
+        // The whole way shows only from close by, as a door's does.
+        const paths = fakePaths((from, to) => {
+            const all = short.x - from.x < 4;
+            return { success: true, reachedDestination: all, waypoints: [{ ...(all ? to : short), level: 0 }] };
+        });
+        const { result } = await walk({ hold: 3 }, first, EAST, paths);
+        expect(result.ok).toBe(true);
     });
 
     test('a move that lets go at once costs no tick and no second click', async () => {

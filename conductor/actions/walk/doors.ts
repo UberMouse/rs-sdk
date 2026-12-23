@@ -35,6 +35,8 @@ const LEG_SLACK = 1.5;
 /** A leg has stopped when the bot has not moved for this many ticks. */
 const STOPPED_TICKS = 2;
 const MIN_LEG_TICKS = 3;
+/** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
+const LANDING_REPEATS = 4;
 
 // The door ops the walker sends: Open, or Unlock (a door whose script lets a bot through unkeyed, or fails "You need a key.").
 const OPEN = /^(open|unlock)$/i;
@@ -79,8 +81,8 @@ export interface Walk {
     tame?: boolean;
     /** The tile the bot was seen on before the one it is on now. */
     before?: Point;
-    /** Where a move of the way has just put the bot, until it is on its way from there (`offLanding`). */
-    landing?: Point;
+    /** Where a move of the way has just put the bot, until its first step from there (`offLanding`). */
+    landing?: { at: Point; refused: boolean; repeats: number };
 }
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
@@ -377,6 +379,8 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
     if (!p) return false;
     const at = posOf(p);
     if (adjacent(at, door)) return true;
+    // A leg ended for a new plan would read as this side out of reach.
+    w.landing = undefined;
     const manhattan = (c: Point) => Math.abs(c.x - at.x) + Math.abs(c.z - at.z);
     const sides = [
         { x: door.x, z: door.z - 1 },
@@ -408,35 +412,25 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
     yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason });
 }
 
-/** Tiles of the way from `a` to `b`, or undefined with none. */
-function wayTiles(w: Walk, a: Point, b: Point): number | undefined {
-    const way = w.paths.findPath({ ...a, level: w.ctx.state().player?.level ?? 0 }, b, []);
-    if (!way.success || way.reachedDestination === false) return undefined;
-    let tiles = 0;
-    let at = a;
-    for (const wp of way.waypoints) {
-        tiles += chebyshev(at, wp);
-        at = wp;
-    }
-    return tiles;
-}
-
 /**
- * Whether the click on `to` has to be sent again from a landing. A move's script may go on holding the bot there (rocks
- * climbed: 3 ticks), and the server drops each click in that time, which the state after it says. A bot with no way of
- * its own is then walked back to whoever hits it (auto-retaliate): a step that brings it no nearer is not the click's.
+ * What the state after a click says of a bot that a move has put on `w.landing`. The move's script may go on holding it
+ * there (rocks climbed: 3 ticks), and the server drops each click in that time, which only a refusal tells: `again`, up
+ * to LANDING_REPEATS times. A bot with no way of its own is then walked back to whoever hits it (auto-retaliate), and its
+ * first step does not tell whose it is: `moved`, for a new plan from there.
  */
-function offLanding(w: Walk, to: Point, rejected: number, s: BotWorldState): boolean {
-    const from = w.landing;
-    if (!from || !s.player) return false;
-    const at = posOf(s.player);
-    if (chebyshev(at, from) === 0)
-        return (s.opFeedback?.opRejectedCount ?? 0) > rejected && !s.dialog.isOpen && !s.interface.isOpen;
-    // The hold is over once it moves, so one click more is enough.
-    w.landing = undefined;
-    const before = wayTiles(w, from, to);
-    const now = wayTiles(w, at, to);
-    return before !== undefined && now !== undefined && now >= before;
+function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'moved' | undefined {
+    const l = w.landing;
+    if (!l || !s.player) return undefined;
+    const refused = (s.opFeedback?.opRejectedCount ?? 0) > rejected;
+    if (chebyshev(posOf(s.player), l.at) > 0) {
+        w.landing = undefined;
+        return l.refused ? 'moved' : undefined;
+    }
+    if (!refused) return undefined;
+    l.refused = true;
+    if (l.repeats >= LANDING_REPEATS || s.dialog.isOpen || s.interface.isOpen) return undefined;
+    l.repeats++;
+    return 'again';
 }
 
 /**
@@ -447,7 +441,7 @@ function offLanding(w: Walk, to: Point, rejected: number, s: BotWorldState): boo
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
  * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
  * A standstill while a carried cast holds the bot is not a stop, nor one in which a move's script does (offLanding): the
- * click is sent again, and the leg counts from there.
+ * click is sent again, and the leg counts from there. `replan`: the leg ended on the first step off such a landing.
  */
 export function* awaitLeg(
     w: Walk,
@@ -455,7 +449,7 @@ export function* awaitLeg(
     tolerance: number,
     /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
     cut?: (s: BotWorldState) => boolean,
-): Op<{ arrived: boolean; state: BotWorldState }> {
+): Op<{ arrived: boolean; state: BotWorldState; replan?: boolean }> {
     let start = w.ctx.state();
     if (!start.player) return { arrived: false, state: start };
     let last = posOf(start.player);
@@ -492,10 +486,12 @@ export function* awaitLeg(
             lastMoveTick = s.tick;
             heldTicks++;
         }
+        const landing = offLanding(w, start.opFeedback?.opRejectedCount ?? 0, s);
         // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile:
         // the leg ends the few tiles of `tolerance` later at most.
         if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
-        if (!cut?.(s) && !outOfTime(w, s) && offLanding(w, to, start.opFeedback?.opRejectedCount ?? 0, s)) {
+        if (landing === 'moved') return { arrived: false, state: s, replan: true };
+        if (landing === 'again' && !cut?.(s) && !outOfTime(w, s)) {
             yield* sendWalk(to);
             w.ctx.carry?.walked();
             start = s;
