@@ -159,6 +159,10 @@ const banked = (v: PlanView, item: ItemSpec) => v.held(item) === 0 && v.bank(ite
 /** Every rune is cast and every bar forged, short of the 99s: the Guild's shelf was. */
 const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithingDone(v);
 
+/** Nor any staff at the Guild, its waits used up: the ore cannot be heated, and the bars held are forged first. */
+const noStaff = (v: PlanView) =>
+    !v.waitsOut && gone(v, STAFF) && v.runs('buy-staff') > 0 && !going(v) && !magicSmithingDone(v);
+
 /**
  * The platebodies held are alched: the Natures cover them on top of the ore still to cast. When they do not, an ore's cast
  * is worth more than the 336 coins (20 ticks of knights, and the furnace takes 27 a bar).
@@ -185,7 +189,7 @@ export default definePlan({
     bankNeeds: [{ item: PICK }],
     // the platebodies of the last forging are alched where the bot stands
     until: v => magicSmithingDone(v) && (v.inv(PLATE) === 0 || v.inv(NATURE) === 0),
-    deadEnds: { 'no-natures': noNatures },
+    deadEnds: { 'no-natures': noNatures, 'no-staff': noStaff },
     progress: v => `${xpOf(v, 'Magic')}|${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}`,
     requires: {
         ...levelAtLeast('Magic', 55),
@@ -197,7 +201,7 @@ export default definePlan({
     },
     phases: [
         // Lets the plan end by its `deadEnds`, judged after a phase that did nothing. First: no trip for a kit it has no use for.
-        phase(wait, { ticks: 1 }, { name: 'dead-end', when: noNatures }),
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => noNatures(v) || noStaff(v) }),
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
         phase(
             spellItems,
@@ -247,7 +251,7 @@ export default definePlan({
                 buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }],
                 patience: 1_050,
             },
-            { name: 'buy-staff', when: v => gone(v, STAFF) },
+            { name: 'buy-staff', when: v => gone(v, STAFF), onFail: 'continue' },
         ),
         phase(
             shop,

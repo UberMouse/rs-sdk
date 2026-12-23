@@ -381,6 +381,8 @@ test('back from the High Priest, an account without a Pestle goes round by Frinc
     const back = { text: textAt('grail_spoken_crone'), at: [2851, 3349] as const, pack: { Coins: 260 } };
     expect(next({ ...back, bank: {} })).toBe('pestle');
     expect(next({ ...back, bank: {}, ran: ['pestle'], failed: ['pestle'] })).toBe('entrana-back');
+    // his shop is on the island too: the way on is the Monk's boat
+    expect(next({ ...back, at: [2807, 3343], bank: {}, ran: ['pestle'] })).toBe('entrana-back');
     expect(next({ ...back, bank: { 'Pestle and mortar': 1 } })).toBe('entrana-back');
     expect(next(back)).toBe('entrana-back');
 });

@@ -167,7 +167,7 @@ export default defineRoute({
             prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
-            onlySaves: true,
+            enough: () => true, // no mould at Dommik's
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average
         },
         {

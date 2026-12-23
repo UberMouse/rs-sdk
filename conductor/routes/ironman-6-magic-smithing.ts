@@ -104,7 +104,7 @@ export default defineRoute({
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
-            deadEnds: ['no-natures'],
+            deadEnds: ['no-natures', 'no-staff'],
             standIn: 'magic-smithing-rest',
             maxTicks: 15_000,
         },

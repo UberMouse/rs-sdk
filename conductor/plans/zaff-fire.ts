@@ -4,13 +4,13 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { buyEntries, owned, yewFiresShort } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, upTo } from '@conductor/plans/lib/phases';
-import { staffOwned } from '@conductor/plans/lib/zaff';
 import shop from '@conductor/tasks/shop';
 
 const STAFF = 'Staff of fire';
 /** The staff, or the runes: what half the casts take, bought up from the shelf's low price. */
 export const FIRE_COINS = 9_500;
 
+const staffHeld = (v: PlanView) => v.held(STAFF) + (v.bank(STAFF) ?? 0);
 const asked = (v: PlanView) => v.runs('zaff') > 0;
 /** Twenty casts: with fewer the shelf is waited for. */
 const LEAST_FIRES = 100;
@@ -18,13 +18,13 @@ const LEAST_FIRES = 100;
 export const firesDo = (v: PlanView) => owned(v, 'Fire rune') >= LEAST_FIRES;
 /** The bows can be alched: with the staff, or with runes for all of them, or as many as the coins and the shelf gave. */
 const fired = (v: PlanView) =>
-    staffOwned(v, STAFF) > 0 || (asked(v) && (yewFiresShort(v) === 0 || (v.runs('fire-runes') > 0 && firesDo(v))));
+    staffHeld(v) > 0 || (asked(v) && (yewFiresShort(v) === 0 || (v.runs('fire-runes') > 0 && firesDo(v))));
 
 export default definePlan({
     name: 'zaff-fire',
     description: "A Staff of fire from Zaff, or Fire runes from Aubury for the yews' alching while his shelf is bare",
     until: fired,
-    progress: v => [staffOwned(v, STAFF), owned(v, 'Fire rune'), v.coins].join('|'),
+    progress: v => [staffHeld(v), owned(v, 'Fire rune'), v.coins].join('|'),
     phases: [
         bankAt(
             'coins',

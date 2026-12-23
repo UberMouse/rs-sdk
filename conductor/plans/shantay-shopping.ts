@@ -35,7 +35,7 @@ const short = (v: PlanView) =>
         // asked for once, taking what there is: six are back in 3,000 ticks, more than they save
         { item: BAR, count: v.inv(BAR) > 0 ? 0 : barsLeft(v), minCount: 0 },
     ].filter(b => b.count > 0);
-const visited = (v: PlanView) => v.runs('buy') > 0;
+const visited = (v: PlanView) => v.timesDone('buy') > 0;
 /** What is still asked for: the passes once, taking what there is. */
 const asked = (v: PlanView) => short(v).filter(b => b.item !== 'Shantay pass' || !visited(v));
 /** Nature Spirit's sickle: cast at Ardougne beside the bar's shop (plans/silver-bar.ts), so nobody comes back for the mould. */

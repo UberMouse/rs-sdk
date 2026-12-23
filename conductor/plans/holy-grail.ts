@@ -104,7 +104,7 @@ const realm = all(posZ.gt(4600), posX.ge(2600), posX.le(2850));
 const blighted = all(realm, posX.ge(2730));
 const restored = all(realm, posX.lt(2730));
 const west = posX.lt(2791);
-const island = inBox(2815, 2870, 3320, 3365, 0);
+const island = inBox(2800, 2870, 3320, 3365, 0); // from Frincos' shop in the west
 const karamja = inBox(2700, 2990, 3100, 3265, 0);
 const atHeads = inBox(2740, 2743, 3234, 3237, 0);
 const mainland = all(not(realm), not(karamja), not(island));
@@ -462,7 +462,7 @@ export default questSteps(ID, {
                 { x: 2808, z: 3342 },
                 one(PESTLE),
                 [toKing, noPestle, ran('pestle').none, v => v.coins >= 10],
-                { skip: 1 },
+                { skip: true },
                 { patience: 0 },
             ),
             talk('entrana-back', who('Monk of Entrana', [2835, 3336, 2]), toKing, {

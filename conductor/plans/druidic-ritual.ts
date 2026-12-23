@@ -4,7 +4,7 @@
 import { foodOf, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
-import { one } from '@conductor/plans/lib/phases';
+import { one, upTo } from '@conductor/plans/lib/phases';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import {
     all,
@@ -87,7 +87,7 @@ export default questSteps(ID, {
         bank(
             'bank-food',
             undefined,
-            { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes] },
+            { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes, upTo('Coins', 10)] }, // the coins: Jatix's Pestle
             [did('bank-food').none, food.lt(3)],
             { optionalItems: TELEPORT_KIT },
         ),
@@ -102,10 +102,10 @@ export default questSteps(ID, {
         buy(
             'pestle',
             'Jatix',
-            { x: 2899, z: 3427 },
+            { x: 2899, z: 3427, level: 0 },
             one(PESTLE),
             [on, not(anyRaw), not(anyEnchanted), not(meatsDue), ran('pestle').none, noPestle, v => v.coins >= 10],
-            { skip: 1 },
+            { skip: true },
             { patience: 0 },
         ),
         talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted), not(meatsDue)]),
