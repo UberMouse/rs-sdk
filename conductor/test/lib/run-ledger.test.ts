@@ -78,6 +78,7 @@ const TASK_RESULT = {
     inCombat: false,
     screenshots: [],
     logFile: '/logs/run-1.ndjson',
+    ran: {},
     diagnostics: { idleTicks: 2 },
     warnings: ['look here'],
 };
@@ -103,6 +104,7 @@ const PLAN_RESULT = {
     inCombat: false,
     screenshots: [],
     logFile: '/logs/plan-1.ndjson',
+    ran: {},
     phases: [
         {
             phase: 'watch',
@@ -178,7 +180,7 @@ describe('run results', () => {
         for (const absent of ['diagnostics', 'warnings', 'bankDelta', 'holdsDialog'])
             expect(keys).not.toContain(absent);
         expect(keys.join(',')).toBe(
-            'task,bot,runId,status,reason,endedBy,params,durationMs,loops,stepRuns,lastStep,xpGained,levelsGained,inventoryDelta,finalPos,hp,inCombat,screenshots,logFile',
+            'task,bot,runId,status,reason,endedBy,params,durationMs,loops,stepRuns,lastStep,xpGained,levelsGained,inventoryDelta,finalPos,hp,inCombat,screenshots,logFile,ran',
         );
         expect(JSON.stringify(r.result)).not.toMatch(/diagnostics|warnings|bankDelta|holdsDialog/);
         const plan = await simulatePlan(
