@@ -1352,29 +1352,28 @@ describe('onFail', () => {
             expect(rails().waitsForLone(run(0, 60, { after: 'b' }))).toBe(false);
         });
 
-        test('hits that never come to a real gain do not start the wait again for ever, nor does another phase', async () => {
+        test('the wait has a total, which hits and other phases do not start again but progress does', async () => {
             const p = phase(train, {}, { lone: true });
-            const rails = new Rails(plan([p]), {}, BASE.build());
-            let end: unknown = true;
-            let tick = 0;
-            for (let xp = 0; end === true && tick < 20_000; tick += 100, xp += 4)
-                end = rails.waitsForLone({
-                    phase: p,
-                    result: {
-                        status: 'failed',
-                        reason: `gone${OTHERS_THERE}`,
-                        xpGained: { Woodcutting: 4 },
-                    } as unknown as TaskResult,
-                    decision: 'retry',
-                    phaseUntil: false,
-                    before: RIVAL.skill('Woodcutting', 60, xp).tick(tick).build(),
-                    now: RIVAL.skill('Woodcutting', 60, xp + 4)
-                        .tick(tick + 100)
-                        .build(),
-                    progress: { before: 'a', after: 'a' },
-                });
-            expect(end).toMatchObject({ status: 'failed', code: 'repeat-fail' });
-            expect(tick).toBe(LONE_TOTAL_TICKS);
+            const lost = { status: 'failed', reason: `gone${OTHERS_THERE}`, xpGained: {} } as unknown as TaskResult;
+            /** The tick a wait of 100-tick runs ends at, each with `xp`; `stage` is the plan's progress at a tick. */
+            const endsAt = (xp: number, stage: (tick: number) => string) => {
+                const rails = new Rails(plan([p]), {}, BASE.build());
+                const at = (tick: number) =>
+                    RIVAL.skill('Woodcutting', 60, (tick / 100) * xp)
+                        .tick(tick)
+                        .build();
+                for (let tick = 0; tick < 20_000; tick += 100) {
+                    const progress = { before: stage(tick), after: stage(tick) };
+                    const run = { phase: p, result: lost, decision: 'retry' as const, phaseUntil: false, progress };
+                    if (rails.waitsForLone({ ...run, before: at(tick), now: at(tick + 100) }) !== true)
+                        return tick + 100;
+                }
+                return null;
+            };
+            for (const xp of [4, 400, 9000]) expect(endsAt(xp, () => 'a')).toBe(LONE_TOTAL_TICKS);
+            // A new stage every 1,000 ticks, come to between two of these runs.
+            expect(endsAt(4, tick => `stage ${Math.floor(tick / 1000)}`)).toBeNull();
+            expect(endsAt(4, tick => (tick < 2000 ? 'a' : 'b'))).toBe(2000 + LONE_TOTAL_TICKS);
 
             const r = await sim(
                 plan([

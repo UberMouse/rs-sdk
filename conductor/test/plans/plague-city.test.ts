@@ -44,6 +44,14 @@ describe('plague-city begun again', () => {
         expect(pick(at, items, journal)).toBe(next);
     });
 
+    test('a spare rope is not tied to a pipe that is open: only the pipe, busy with another player, is left', () => {
+        const rope = plagueCity.phases.find(p => p.name === 'rope')!;
+        const only = { ...plagueCity, phases: [rope] };
+        const at = { quest: 'elena', at: SEWER, held: ['Rope'], worn: ['Gas mask'] };
+        expect(resumed(only, { ...at, journal: `${SOFT} I've dug a tunnel into the sewers.` })).toBe('rope');
+        expect(resumed(only, { ...at, journal: CLEAR })).toBeUndefined();
+    });
+
     test('once clearance is needed it goes to the Clerk', () => {
         const said = `${MILLI} I need clearance from either the Head Mourner or Bravek to get into the Plague House`;
         expect(pick({ x: 2533, z: 3272 }, CURE, said)).toMatch(/clerk/);

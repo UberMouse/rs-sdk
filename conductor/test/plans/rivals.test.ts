@@ -193,6 +193,13 @@ describe('Nature Spirit at the logs', () => {
         expect(next(natureSpirit, bloom(refused), cast)).toBe('pick-fungi');
         // Not from a bloom that is not the bot's.
         expect(next(natureSpirit, bloom(refused), { ...cast, last: 'ghasts' })).toBe('bloom-over');
+        // With no slot for the pick one of the three makes room.
+        const packed = Array.from({ length: 21 }).reduce<World>(
+            (w, _, i) => w.inv(`Junk ${i}`, 1, { id: 5000 + i }),
+            refused,
+        );
+        expect(packed.build().inventory).toHaveLength(28);
+        expect(next(natureSpirit, bloom(packed), cast)).toBe('spare-fungi');
         const picked = refused.message('You pick a mushroom from the log.');
         expect(next(natureSpirit, picked, { ...cast, last: 'pick-fungi' })).toBe('fill');
     });
