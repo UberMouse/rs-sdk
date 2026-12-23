@@ -106,6 +106,7 @@ import {
     missedKey,
     ZANARIS_EXIT,
     bankHasFood,
+    paceOf,
     packFoods,
     MASTER_BANK,
     MELEE,
@@ -994,11 +995,14 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         until: (v: PlanView) =>
             finished(v) ||
             r.fightSpent(spotNow(v), v) ||
+            // Other players hold the spot: between two kills, for another spot of the task or a reroll.
+            (!ownFight(v.state) && r.crowdLeft(v)) ||
             (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
             // it at once would leave no phase to run.
             (!ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
+        pace: (v: PlanView) => paceOf(spotNow(v)),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
         // rerolled (`unreachable`); anything else (a respawn that took too long) is tried again.
@@ -1115,7 +1119,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     );
     if (spec.reroll)
         phases.push(
-            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing.
+            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing or that other players hold.
             phase(
                 slayerMaster,
                 // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
@@ -1123,7 +1127,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     master: 'Turael' as const,
                     reroll: true,
                     spells: r.walkCasts(v),
-                    note: r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
+                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
                 }),
                 {
                     name: 'reroll',

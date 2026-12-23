@@ -263,6 +263,7 @@ const VIEW_KEYS = Object.keys({
     journalText: 1,
     journalAge: 1,
     slayer: 1,
+    outpaced: 1,
 } satisfies Record<keyof PlanView, 1>);
 
 /** The PlanView members a predicate's source text names as words: every branch, but not what a helper reads. */

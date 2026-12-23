@@ -4,6 +4,7 @@ import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
+import { type PaceMemory, paceVerdict } from '../pace';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
 import { ableOf, type ItemSpec, pattern, stateless } from '../intents';
@@ -77,13 +78,15 @@ export interface PlanViewContext {
     bank: ReadonlyMap<string, number> | null;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
+    /** What was measured at the spots (`PlanView.outpaced`); nothing when absent. */
+    pace?: Pick<PaceMemory, 'seen'>;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
 }
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
 export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
-    const { def, summaries, last, bank: known, journal: journalSeen, slayer } = ctx;
+    const { def, summaries, last, bank: known, journal: journalSeen, slayer, pace } = ctx;
     const p = s.player;
     /** The previous run ended in one of `statuses` and, when `names` are given, was a run of one of them. */
     const lastWas = (statuses: TaskStatus[], names: string[]) => {
@@ -170,6 +173,10 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             return journalSeen.age(id);
         },
         slayer,
+        outpaced: spec => {
+            const seen = pace?.seen(spec.key);
+            return seen && paceVerdict(spec, seen);
+        },
     };
 }
 
@@ -189,6 +196,7 @@ export const viewWith = (
         bank: run.bankSeen.counts(),
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
+        pace: run.pace,
         counted: run.counted,
         ...other,
     });

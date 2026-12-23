@@ -3,6 +3,7 @@
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { attackers, inFight, isAttacked } from '../interrupts';
+import type { PaceSpec } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
@@ -22,7 +23,7 @@ import {
 } from '../food';
 import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
-import { exactName, INVENTORY_SLOTS } from '../util';
+import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -49,7 +50,7 @@ import {
     potionWithdrawals,
     strengthDue,
 } from './potions';
-import { skipNote, skipVerdict } from './yield';
+import { KIND_YIELD, rerollPays, skipNote, skipVerdict, UNKNOWN_KIND_XP_PER_TICK } from './yield';
 import {
     ANTI_DRAGON_SHIELD,
     type BankId,
@@ -713,7 +714,24 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
             // The adults pay for their bones: with Prayer 99 their task is rerolled and the babies' is not (yield.ts).
             (!s.shield || (hasShield(v) && v.level('Prayer') < 99)),
     );
-    return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
+    const strong = own.filter(s => v.combatLevel >= s.minCombat);
+    // One that other players do not hold comes first; with every one of them held the reroll decides (`crowdedOut`).
+    return strong.find(s => !v.outpaced(paceOf(s))) ?? strong[0] ?? own[0];
+};
+/** What a spot's fight should pay (`Phase.pace`): its row of yield.ts, or the low rate any kind makes. */
+export const paceOf = (s: SlayerSpot): PaceSpec => ({
+    key: `${s.key} ${s.target} ${s.area.x},${s.area.z}`,
+    skill: 'Slayer',
+    unit: KIND_YIELD[s.kind ?? s.key] ?? { xp: UNKNOWN_KIND_XP_PER_TICK, ticks: 1 },
+    target: s.target,
+    area: s.area,
+});
+/** The Slayer XP the kills left still pay, undefined for a kind with no row. The master's count goes down by the XP gained since. */
+const xpLeft = (s: SlayerSpot, v: PlanView): number | undefined => {
+    const kill = KIND_YIELD[s.kind ?? s.key]?.xp;
+    if (kill === undefined || !v.slayer) return undefined;
+    const since = v.slayer.xp === undefined ? 0 : (findSkill(v.state, 'Slayer')?.experience ?? 0) - v.slayer.xp;
+    return Math.max(kill, v.slayer.left * kill - Math.max(0, since));
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
 const flickedCost = (s: SlayerSpot, v: PlanView) =>
@@ -866,9 +884,40 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
     const lossParked = (s: SlayerSpot, v: PlanView) =>
         !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
-    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since. */
+    /**
+     * Other players hold the spot (lib/pace.ts) and a reroll pays better than the kills left at the rate it makes there. Not once a
+     * reroll of the kind has failed: the fight goes on instead, as for a slow task.
+     */
+    const crowdedOut = (s: SlayerSpot, v: PlanView) => {
+        if (!rerolls(s) || v.slayer?.key !== s.key || v.count(missedKey(s.key)) > 0) return undefined;
+        const crowd = v.outpaced(paceOf(s));
+        const xp = crowd && xpLeft(s, v);
+        const stays =
+            xp !== undefined && crowd!.measured > 0 && !rerollPays(xp, xp / crowd!.measured, v.level('Prayer') >= 99);
+        return stays ? undefined : crowd;
+    };
+    /** The fight the bot stands in is to be left for the crowd: for another spot of the task, or for a reroll. */
+    const crowdLeft = (v: PlanView) => {
+        const s = spotOf(v);
+        if (!s) return false;
+        if (crowdedOut(s, v)) return true;
+        return (
+            !v.within(s.area) &&
+            spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && v.outpaced(paceOf(o)) !== undefined)
+        );
+    };
+    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since, or other players hold it. */
     const parked = (s: SlayerSpot, v: PlanView) =>
-        !TURAEL_KINDS.includes(s.key) && v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+        !TURAEL_KINDS.includes(s.key) &&
+        (v.count(parkKey(s.key)) > v.count(rerollKey(s.key)) || crowdedOut(s, v) !== undefined);
+    /** The log line of a reroll made for the crowd; `[slayer-crowded]` is the tag to grep. */
+    const crowdNoteOf = (v: PlanView): string | undefined => {
+        const s = spotOf(v);
+        const c = s && crowdedOut(s, v);
+        if (!c) return undefined;
+        const paid = c.why === 'taken' ? 'every target taken, no XP' : `${c.measured.toFixed(1)} xp/tick`;
+        return `[slayer-crowded] ${s.key}: ${paid} over ${c.ticks} ticks (planned ${c.planned?.toFixed(1)}), others there ${Math.round(100 * c.others)}% of them: rerolled at Turael`;
+    };
     /**
      * A fight run at a spot with no respawn wait of its own (the default) that found no target and gained no XP: the targets are caged, behind a gate
      * the walker does not open or gone, which more runs will not change. Fails the plan, except one that ended
@@ -1406,6 +1455,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         attackerNear,
         fightCounts,
         rerollKey,
+        crowdNoteOf,
+        crowdLeft,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,

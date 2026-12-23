@@ -10,6 +10,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
+import { type PaceSpec, plannedRate } from '../../lib/pace';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
 import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
@@ -22,6 +23,7 @@ import {
     FINISH_MAX_TICKS,
     KEEP,
     MAX_ENTRIES,
+    paceOf,
     QUICK_TICKS,
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
@@ -113,6 +115,10 @@ interface Opts {
     hp?: [number, number];
     /** Kills the task asks (and has left): default 30. */
     kills?: number;
+    /** Spots other players hold, by their target, as `v.outpaced` says (lib/pace.ts): the XP a tick made there. */
+    crowd?: Record<string, number>;
+    /** Slayer XP gained since the master said the kills. */
+    slayerXp?: number;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -136,7 +142,7 @@ function view(o: Opts = {}): PlanView {
             ? undefined
             : o.task === null
               ? null
-              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30 };
+              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30, xp: 0 };
     const packed = (name: string) =>
         (o.pack ?? []).reduce<number>(
             (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
@@ -191,7 +197,12 @@ function view(o: Opts = {}): PlanView {
                     ? undefined
                     : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
-            skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
+            skills: [
+                ...Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
+                ...(o.slayerXp === undefined
+                    ? []
+                    : [{ name: 'Slayer', level: 99, baseLevel: 99, experience: o.slayerXp }]),
+            ],
             tick: 1,
             player: {
                 worldX: x,
@@ -209,6 +220,11 @@ function view(o: Opts = {}): PlanView {
         },
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
+        outpaced: (spec: PaceSpec) => {
+            const measured = o.crowd?.[spec.target];
+            if (measured === undefined) return undefined;
+            return { why: measured ? 'slow' : 'taken', measured, planned: plannedRate(spec), ticks: 1200, others: 0.9 };
+        },
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
         // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
@@ -280,6 +296,77 @@ const GOBLINS = { task: 'Goblins', at: [3000, 3208] as [number, number], combat:
 const skill = (levels: Opts['levels']) => paramsOf(vannaka, view({ task: 'Hill Giants', levels })).skill;
 const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: key, combat: 126, pip: true }));
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
+
+describe('a task other players hold', () => {
+    const TOP = { at: [3419, 3566] as [number, number], level: 2, pip: true, combat: 126, worn: ['Nose peg'] };
+    const demons = { ...TOP, task: 'Abyssal demons', kills: 70, slayer: 99, prayer: { points: 80, level: 99 } };
+    const OUT = { at: [3094, 3492] as [number, number], level: 0 };
+    const paramsOut = (o: Opts) => paramsOf(chaeldar, view({ ...demons, ...OUT, ...o }));
+
+    test('Abyssal demons with every spawn taken: the fight ends, the bot leaves the Tower and rerolls, and the log says why', () => {
+        const until = phaseOf(chaeldar, 'fight').until!;
+        expect(until(view(demons))).toBe(false);
+        const crowd = { 'Abyssal demon': 0 };
+        expect(until(view({ ...demons, crowd }))).toBe(true);
+        expect(chosen(chaeldar, view({ ...demons, crowd }))).not.toBe('fight');
+        expect(chosen(chaeldar, view({ ...demons, ...OUT, crowd }))).toBe('reroll');
+        expect(paramsOut({ crowd }).note).toContain('[slayer-crowded] abyssal demons: every target taken');
+        expect(paramsOut({ crowd: { 'Abyssal demon': 3 } }).note).toContain(
+            '3.0 xp/tick over 1200 ticks (planned 13.5)',
+        );
+    });
+
+    test('the fight in hand is finished first', () => {
+        const v = view({ ...demons, crowd: { 'Abyssal demon': 0 } });
+        const me = v.state.player!;
+        const own = {
+            ...v,
+            state: {
+                ...v.state,
+                nearbyNpcs: [
+                    { index: 7, name: 'Abyssal demon', hp: 90, distance: 1, options: ['Attack'], targetIndex: -1 },
+                ],
+                player: { ...me, combat: { ...me.combat, inCombat: true, targetType: 'npc', targetIndex: 7 } },
+            },
+        } as unknown as PlanView;
+        expect(phaseOf(chaeldar, 'fight').until!(own)).toBe(false);
+    });
+
+    test('a slow spot is fought out when the kills left cost less there than a reroll, by the XP gained since the master spoke', () => {
+        const slow = { ...demons, crowd: { 'Abyssal demon': 5 } };
+        const until = phaseOf(chaeldar, 'fight').until!;
+        expect(until(view(slow))).toBe(true);
+        // 68 of the 70 killed: two at 5 XP a tick are 600 ticks, against 1,140 for a reroll
+        expect(until(view({ ...slow, slayerXp: 68 * 1500 }))).toBe(false);
+        // every target taken: no rate at which the last two would ever come
+        expect(until(view({ ...slow, crowd: { 'Abyssal demon': 0 }, slayerXp: 68 * 1500 }))).toBe(true);
+    });
+
+    test('no reroll again once one failed, and none for a task of Turael or a plan that never rerolls', () => {
+        const until = phaseOf(chaeldar, 'fight').until!;
+        const crowd = { 'Abyssal demon': 0, Goblin: 0, Nechryael: 0 };
+        expect(until(view({ ...demons, crowd, counts: { 'reroll-missed:abyssal demons': 1 } }))).toBe(false);
+        expect(until(view({ ...GOBLINS, crowd }))).toBe(false);
+    });
+
+    test('another spot of the same task comes first; with both held, the first again and a reroll', () => {
+        const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
+        const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
+        const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], prayer: { points: 70, level: 80 } };
+        expect(bestSpot(spots, view(o))).toBe(adult);
+        expect(bestSpot(spots, view({ ...o, crowd: { [adult.target]: 0 } }))).toBe(baby);
+        expect(bestSpot(spots, view({ ...o, crowd: { [adult.target]: 0, [baby.target]: 0 } }))).toBe(adult);
+    });
+
+    test('every spot has a key of its own and a pace', () => {
+        const paces = [...new Set(ALL_SPOTS)].map(paceOf);
+        for (const p of paces) expect(plannedRate(p), p.key).toBeGreaterThan(0);
+        for (const plan of [vannaka, turael, chaeldar]) {
+            const keys = spotsOf(plan).map(s => paceOf(s).key);
+            expect(new Set(keys).size, plan.name).toBe(keys.length);
+        }
+    });
+});
 
 describe('the plans are a few phases, not one per monster', () => {
     test('every plan has fewer than 50 phases, each with its own name', () => {
