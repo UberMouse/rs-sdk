@@ -156,8 +156,8 @@ the user ruled it out). Before the commit, the unit tests that cover the touched
 `bun run fmt:check` and the integration tests named after the touched files
 (`bun run test:integration <name>`) are the gate.
 
-A commit on a branch is checked whole once, by its author, with `bun conductor/tools/check.ts <commit>`: rebased on the
-newest `next`, before it lands. The conductor lands it with `tools/land.ts`, which refuses a commit without that check.
+A commit on a branch, rebased on the newest `next`, is checked whole once, with `bun conductor/tools/check.ts <commit>`
+from any folder: the conductor starts it as the review starts, and lands with `tools/land.ts <commit> ... --check`.
 `bun run verify:conductor` is the lander's, once per build for main; nobody else runs it. Nobody repeats a check that has
 a result for the same hash: `check.ts --show <commit>` prints it.
 

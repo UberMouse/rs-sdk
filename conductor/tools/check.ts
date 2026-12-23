@@ -1,12 +1,14 @@
 // One check of one state of the code, in one place of the test queue (tools/onetest.sh), and never twice.
 //
-//   bun conductor/tools/check.ts <commit>            the commit this worktree is on, nothing uncommitted
+//   bun conductor/tools/check.ts <commit>            a commit, from any folder: here when this worktree is on it, with
+//                                                    nothing uncommitted, else in a checkout of its own (lib/checkout.ts)
 //   bun conductor/tools/check.ts .                   the files as they are, uncommitted ones too
 //       [--full-routes]     the route tests whole, also where the change does not reach them
 //       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
 //                           or, with nothing uncommitted, what the last commit touched); no whole check
 //       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
 //       [--again]           run it although the answer is on record
+//       [--apart]           in a checkout of its own also when this worktree is on it, whatever is uncommitted here
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
 //
@@ -64,6 +66,7 @@ import {
     type Git,
     gitIn,
     locked,
+    mainCheckout,
     readRecord,
     readRecords,
     stamp,
@@ -73,6 +76,7 @@ import {
     writeRecord,
 } from './lib/check-store';
 import { noteCheck } from './lib/next-note';
+import { type Checkout, takeCheckout } from './lib/checkout';
 import { TestGraph } from './lib/test-graph';
 
 /** A test process that says nothing for longer hangs, and the whole queue with it. */
@@ -90,8 +94,9 @@ class Refusal extends Error {}
 /** It has packages of its own, which a new worktree lacks. */
 const WEB = 'server/webclient';
 
-const root = gitIn(process.cwd())('rev-parse', '--show-toplevel');
-const git: Git = gitIn(root);
+/** The worktree the check runs in. */
+let root = gitIn(process.cwd())('rev-parse', '--show-toplevel');
+let git: Git = gitIn(root);
 const lines = (text: string): string[] => text.split('\n').filter(Boolean);
 const say = (text: string): void => console.log(text);
 
@@ -123,6 +128,20 @@ function subjectOf(ref: string): Subject {
     return { commit, tree: git('rev-parse', `${commit}^{tree}`), state: stateOf(git, commit) };
 }
 
+/** Goes on in a checkout of `commit`'s own. */
+function goApart(commit: string): Checkout {
+    let checkout: Checkout;
+    try {
+        checkout = takeCheckout(git, commit);
+    } catch (e) {
+        throw new Refusal(`no checkout for ${commit.slice(0, 9)}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    root = checkout.path;
+    git = gitIn(root);
+    say(`in a checkout of its own: ${root}`);
+    return checkout;
+}
+
 /** The test run is on the files on disk: they must be the ones asked about. */
 function requireFiles(subject: Subject, ref: string): void {
     const now = filesNow();
@@ -131,7 +150,7 @@ function requireFiles(subject: Subject, ref: string): void {
     throw new Refusal(
         git('status', '--porcelain')
             ? `the files here are not ${ref}'s: there are uncommitted changes. Commit them, or check them with '.'`
-            : `this worktree is on ${head}, not on ${ref}: check it out first, or run check.ts in its worktree`,
+            : `this worktree is on ${head}, not on ${ref}: check it out first`,
     );
 }
 
@@ -343,14 +362,14 @@ function keep(dir: string, key: string, change: (record: CheckRecord) => CheckRe
     });
 }
 
-/** The same command again, from inside the queue. */
-function throughQueue(what: string, first: boolean): never {
+/** The same command again, from inside the queue and from `cwd`. */
+function throughQueue(what: string, first: boolean, args: readonly string[], cwd: string): never {
     const label = `check-${what}`;
     say('waiting for a place in the test queue');
     const child = Bun.spawnSync(
-        [join(import.meta.dir, 'onetest.sh'), label, process.execPath, import.meta.path, ...process.argv.slice(2)],
+        [join(import.meta.dir, 'onetest.sh'), label, process.execPath, import.meta.path, ...args],
         {
-            cwd: process.cwd(),
+            cwd,
             stdout: 'inherit',
             stderr: 'inherit',
             env: { ...process.env, ...(first ? { ONETEST_FIRST: '1' } : {}) },
@@ -368,6 +387,7 @@ function main(): number {
             'full-routes': { type: 'boolean' },
             base: { type: 'string' },
             again: { type: 'boolean' },
+            apart: { type: 'boolean' },
             first: { type: 'boolean' },
         },
     });
@@ -392,6 +412,7 @@ function main(): number {
     let base: string | undefined;
     let grounded = false;
     let notes: string[] = [];
+    let checkout: Checkout | undefined;
     if (values.files) {
         requireFiles(subject, ref);
         const touched = named.length
@@ -408,6 +429,8 @@ function main(): number {
             say(`on record, nothing run: ${recordText(old)}`);
             return isGreen(old) ? 0 : 1;
         }
+        const elsewhere = git('rev-parse', 'HEAD') !== subject.commit && filesNow().state.key !== subject.state.key;
+        if (subject.commit && ref !== '.' && (values.apart || elsewhere)) checkout = goApart(subject.commit);
         requireFiles(subject, ref);
         const from = baseOf(subject, values.base, readRecords(dir));
         if (from.counts) base = from.base;
@@ -473,7 +496,16 @@ function main(): number {
             if (CODE_STEPS.some(s => ran.code[s]?.ok === false)) return finish(ran);
             if (ran.steps.length) keepRun(ran);
         }
-        throughQueue(subject.commit?.slice(0, 9) ?? 'files', values.first === true);
+        // `HEAD` may mean another commit by the time it runs, and the folder it was called in may be gone.
+        const args = process.argv.slice(2).map(a => (a === ref && ref !== '.' ? subject.commit! : a));
+        const home = checkout && mainCheckout(git);
+        checkout?.release();
+        throughQueue(
+            subject.commit?.slice(0, 9) ?? 'files',
+            values.first === true,
+            checkout && !values.apart ? [...args, '--apart'] : args,
+            home ?? process.cwd(),
+        );
     }
     if (isEmpty(todo)) return finish({ tests: {}, failures: [], code: {}, steps: [], seconds: 0 });
     const ran = runNow(false);

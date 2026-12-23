@@ -36,8 +36,11 @@ A new task (or a new or rewritten step in one; contract T8 in
 scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun conductor/tools/capture-state.ts <bot> --name <fixture>` records a fixture from a
 (throwaway) bot's live state.
 
-**Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` in its worktree (`.` for uncommitted
-files). It takes one place in the machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
+**Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` (`.` for uncommitted files). In a
+worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of three
+kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each, packages linked from Bun's cache): one
+check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It takes one place in the
+machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
 tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Types, format and lint come first, before the queue where a build slot and 4 GB are free;
 a red one ends the check without a test run. At most 8 test files a process, the web client's one by one. Every test step
@@ -63,8 +66,9 @@ module writes down is missed: write it as one string or one `join()`. A new way 
 
 **Landing** (the conductor's): `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<text>"` merges into
 `next` in its worktree, writes the journal line and `.durable-state/next.json` (what `next` holds, and whether it is
-checked). It refuses a commit without a verdict or a passed check; `--unchecked "<why>"` is for a batch that is checked
-together right after, with `check.ts HEAD` in the worktree of `next`.
+checked). It refuses a commit without a verdict or a passed check. `--check` makes the check, of the commit and of its merge
+with `next`, lands that merge and prints one line, which says so when `next` moved meanwhile. `--unchecked "<why>"` is
+for a batch that is checked together right after, with `check.ts HEAD` in the worktree of `next`.
 
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The

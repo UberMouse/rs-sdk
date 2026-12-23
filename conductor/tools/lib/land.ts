@@ -41,7 +41,7 @@ export function refusal(landing: Landing, record: CheckRecord | undefined): stri
     if (!landing.verdict.trim()) return `no review verdict for ${short}: --verdict "<text>"`;
     if (landing.review && !landing.task) return 'the numbers of a review need --task <name> beside them';
     if (landing.unchecked !== undefined) return landing.unchecked.trim() ? null : '--unchecked needs the reason';
-    const run = `run check.ts ${short} in its worktree, or --unchecked "<why>" for a batch that is checked together afterwards`;
+    const run = `land it with --check, run check.ts ${short}, or --unchecked "<why>" for a batch that is checked together afterwards`;
     if (!record) return `no check on record for ${short}: ${run}`;
     if (hasFailed(record)) {
         const names = record.failures.slice(0, 3).map(f => `${f.file} > ${f.name}`);
