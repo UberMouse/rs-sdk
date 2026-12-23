@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, { loadFor } from '../../plans/khazard-platebodies';
+import { withIntents } from '../stock';
 
 const ROCKS = { x: 2630, z: 3139 };
 const ANVIL = { x: 2613, z: 3081 };
@@ -34,10 +35,11 @@ function view({ inv = {}, bank = {}, worn = ['Staff of fire'], at = ROCKS, short
             skills: Object.entries(left).map(([name, n]) => ({ name, experience: MAX_XP - n })),
             groundItems: ground,
         },
-        inv: held,
-        held: (n: string) => held(n) + (worn.includes(n) ? 1 : 0),
+        inv: withIntents(held),
+        held: withIntents(n => held(n) + (worn.includes(n) ? 1 : 0)),
+        questDone: () => false,
         worn: (n: string) => (worn.includes(n) ? 1 : 0),
-        bank: (n: string) => bank[n] ?? 0,
+        bank: withIntents(n => bank[n] ?? 0),
         level: (s: string) => ((left as Record<string, number>)[s] === 0 ? 99 : 90),
         x: at.x,
         z: at.z,
@@ -121,10 +123,14 @@ describe('khazard-platebodies: one Hammer', () => {
         // wielding the staff put the bow in the pack, so the bank is opened again (c6fresh1, 2026-12-23)
         const o: Opts = { inv: { 'Magic shortbow': 1 }, bank: { Hammer: 1 }, at: BANK };
         expect(phaseOf(o)).toBe('fetch');
-        const names = (paramsOf('fetch', o) as { withdraw: { item: string }[] }).withdraw.map(w => w.item);
+        const names = (paramsOf('fetch', o) as { withdraw: object[] }).withdraw.flatMap(w =>
+            'item' in w ? w.item : [],
+        );
         expect(names).toEqual(['Nature rune']);
         const none = paramsOf('fetch', { inv: { Hammer: 0 }, bank: { Hammer: 2 }, at: BANK });
-        expect(none).toMatchObject({ withdraw: [{ item: 'Hammer', count: 1, upTo: true }, { item: 'Nature rune' }] });
+        expect(none).toMatchObject({
+            withdraw: [{ best: 'pickaxe' }, { item: 'Hammer', count: 1, upTo: true }, { item: 'Nature rune' }],
+        });
     });
 
     test('a spare one is dropped, and its slot takes the last ore', () => {

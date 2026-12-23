@@ -24,7 +24,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from '../lib/env';
 import type { PlanDef, PlanNeed, PlanView } from '../lib/plan';
 import { shortBankNeeds, shortNeeds } from '../lib/plan/kit';
-import { earnsCoins, wikiPrice } from '../lib/plan-supply';
+import { earnsCoins, obtainedNames, wikiPrice } from '../lib/plan-supply';
 import { QUESTS } from '../lib/quests';
 import { type LegSpec, routeView, type RouteDef, taskLegPlan } from '../lib/route';
 import { INVENTORY_SLOTS } from '../lib/util';
@@ -305,7 +305,7 @@ function gathered(def: PlanDef): [string, number][] {
         const counted = (list: unknown) =>
             entries(list).flatMap(e => (text(e.item) ? [[plain(e.item), Number(e.count) || 1] as const] : []));
         const named = [
-            ...(phase.obtains ?? []),
+            ...obtainedNames(phase),
             ...(phase.task.name === 'pick' ? [p.item] : []),
             ...(phase.task.name === 'combat' && Array.isArray(p.loot) ? (p.loot as unknown[]) : []),
         ];

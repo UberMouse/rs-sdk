@@ -7,6 +7,7 @@
 // for the last ore: they are dropped as it is mined and picked up on the way back, about 95 ticks later (another player
 // sees them from 100, and they vanish at 200). Every phase reads the pack and the position, so a restart goes on from
 // wherever the bot stands; one that misses the pile loses those coins.
+import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { MAX_XP } from '@conductor/lib/xp';
@@ -23,7 +24,8 @@ import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 
-const PICK = 'Rune pickaxe';
+/** The fastest swing, a Rune pickaxe's: with one the loop was measured, and the route's own leg buys it again after a death. */
+const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 2 } } };
 const HAMMER = 'Hammer';
 const STAFF = 'Staff of fire';
 const NATURE = 'Nature rune';
@@ -97,7 +99,7 @@ const isPlateCoins = (count: number) => count > 0 && count % PLATE_COINS === 0;
 const pile = (v: PlanView) =>
     v.state.groundItems.find(g => g.name === 'Coins' && isPlateCoins(g.count) && nearSpot(v, g, 30));
 const GEM = '^uncut ';
-const KIT = [PICK, HAMMER, NATURE, ORE, BAR, PLATE];
+const KIT = [HAMMER, NATURE, ORE, BAR, PLATE];
 /**
  * What a death took and no bank holds is bought again: the Hammer at the general store by the mine (1 coin), the Staff of
  * fire at the Magic Guild by the bank (1,500). The Rune pickaxe is the route's own leg.
@@ -113,15 +115,16 @@ const cluttered = (v: PlanView) =>
     v.state.inventory.some(
         i =>
             !KIT.includes(i.name) &&
+            i.name !== toKeep(PICK, v) &&
             i.name !== STAFF &&
             !new RegExp(GEM, 'i').test(i.name) &&
             !(i.name === 'Coins' && (isPlateCoins(i.count) || shopping(v) > 0)),
     );
 /** Held, worn or banked; not yet known while the bank has not been seen. */
-const has = (item: string) => (v: PlanView) => v.held(item) > 0 || v.bank(item) !== 0;
+const has = (item: ItemSpec) => (v: PlanView) => v.held(item) > 0 || v.bank(item) !== 0;
 const hasOrBuys = (item: string, coins: number) => (v: PlanView) => has(item)(v) || owned(v, 'Coins') >= coins;
 /** In the bank, or it has not been seen. */
-const banked = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) !== 0;
+const banked = (v: PlanView, item: ItemSpec) => v.held(item) === 0 && v.bank(item) !== 0;
 
 /** Every rune is cast and every bar forged, short of the 99s: the Guild's shelf was. */
 const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithingDone(v);
@@ -144,7 +147,7 @@ export default definePlan({
         ...levelAtLeast('Magic', 55),
         ...levelAtLeast('Smithing', 33),
         ...levelAtLeast('Mining', 41),
-        [`${PICK} held or banked`]: has(PICK),
+        'a Rune pickaxe held or banked': has(PICK),
         [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
     },
@@ -159,10 +162,11 @@ export default definePlan({
             bank,
             v => ({
                 area: yanilleBank,
-                depositAllExcept: shopping(v) ? [...KIT, 'Coins'] : KIT,
+                depositAllExcept: [PICK, ...KIT, ...(shopping(v) ? ['Coins'] : [])],
                 withdraw: [
                     // only what is neither held nor worn: a second Hammer would keep the last ore's slot
-                    ...[PICK, HAMMER, STAFF].filter(item => v.held(item) === 0).map(item => upTo(item, 1)),
+                    PICK,
+                    ...[HAMMER, STAFF].filter(item => v.held(item) === 0).map(item => upTo(item, 1)),
                     upTo(NATURE, 2000),
                     ...(shopping(v) ? [upTo('Coins', shopping(v))] : []),
                 ],

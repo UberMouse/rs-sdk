@@ -67,11 +67,15 @@ const MADE: Record<string, RegExp | undefined> = {
     'essence-mine': /./,
 };
 
+/** The names `phase.obtains` gives, an intent's every item among them. */
+export const obtainedNames = (phase: Phase): string[] =>
+    (phase.obtains ?? []).flatMap(o => (isIntent(o) ? tiers(o) : o));
+
 /** Whether `phase` produces the item (lower-case `name`): by a param naming it, or by what its task makes. */
 function produces(phase: Phase, name: string): boolean {
     const p = asParams(phase.params);
     const task = phase.task.name;
-    if (phase.obtains?.some(o => o.toLowerCase() === name)) return true;
+    if (obtainedNames(phase).some(o => o.toLowerCase() === name)) return true;
     const named: string[] = [];
     switch (task) {
         case 'pick':
@@ -210,7 +214,7 @@ export const wikiPrice: PriceOf = (npc, item) => {
 /** Whether the phase hands the plan coins of its own (thieving, a sale, loot or a pick-up of Coins). */
 export function earnsCoins(phase: Phase): boolean {
     const p = asParams(phase.params);
-    if (phase.obtains?.some(o => o.toLowerCase() === 'coins')) return true;
+    if (obtainedNames(phase).some(o => o.toLowerCase() === 'coins')) return true;
     switch (phase.task.name) {
         case 'thieving':
             return true;
