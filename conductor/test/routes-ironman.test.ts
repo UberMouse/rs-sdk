@@ -65,6 +65,8 @@ const FRESH: Account = {
 const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
+    // Zaff's two, when his shelf holds them (the plan takes what is there; zaff-staves backs it up)
+    'magic-to-66-blast': { items: { 'Staff of air': 1, 'Staff of fire': 1 }, source: 'plan magic-blast-giants' },
     'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
     'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
@@ -187,6 +189,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // the Guild's shelf held every Nature rune
                         'guild-natures',
                         'magic-smithing-rest',
+                        // part 2's magic leg again, only when it was put off for want of runes
+                        'magic-to-66',
+                        // the staves' backstop
+                        'zaff-staves',
                     ].includes(id),
             ),
         ).toEqual([]);
