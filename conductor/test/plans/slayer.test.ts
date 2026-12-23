@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
-import { poisonPin } from '../../lib/poison';
+import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
@@ -4371,10 +4371,13 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
             // 40 HP on the walk are four Lobsters
             const take = foodCount(paramsOf(chaeldar, v).withdraw);
             expect(take).toBeGreaterThanOrEqual(4 + 4);
-            const last = { phase: 'topup', status: 'done' as const };
-            for (let n = 5; n <= take; n++)
-                expect(chosen(chaeldar, stung(view({ ...least, fish: n, last }))), `${n} fish`).toBe('fight-sparse');
-            expect(chosen(chaeldar, stung(view({ ...least, fish: 8 })))).toBe('fight-sparse');
+            for (let n = 4; n <= take; n++)
+                expect(chosen(chaeldar, stung(view({ ...least, fish: n }))), `${n} fish`).toBe(
+                    n < 4 + 4 ? 'topup' : 'fight-sparse',
+                );
+            // the poison of the message at tick 1 has worn off
+            const later = { ...v, state: { ...v.state, tick: 2 + POISON_LASTS_TICKS } } as PlanView;
+            expect(chosen(chaeldar, later)).toBe('fight-sparse');
         });
         test('the near death at Slayer 91: 9 fish at 52 HP and a crowded pack go up to all it takes, a cure is brewed first', () => {
             const kit = [
@@ -4415,7 +4418,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
             for (const o of [{ at: GATE }, { bankFish: 0, bankItems: {} }])
                 expect(chosen(chaeldar, stung(view({ ...least, ...o })))).not.toBe('topup');
         });
-        test('however crowded the pack, a trip is made only for fish it can take: none is due after it', () => {
+        test('however crowded the pack, a trip is made only for fish it has the slots for', () => {
             for (let kit = 0; kit < 24; kit++) {
                 const v = stung(view({ ...least, pack: Array<string>(kit).fill('Mirror shield') }));
                 expect(chosen(chaeldar, v) === 'topup', `${28 - kit} slots`).toBe(28 - kit > 4);

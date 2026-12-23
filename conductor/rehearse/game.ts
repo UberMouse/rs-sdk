@@ -1300,7 +1300,8 @@ export class Game {
             const short = (k.count ?? 1) - count(is) - this.worn.filter(o => is(objName(o))).length;
             if (short <= 0) continue;
             if (!roomFor(slotsFor(is, short))) return `kit: no room for ${k.item} x${short} and nothing to deposit`;
-            if (fetch(is, short) < short && !k.optional) return `kit: bank holds too few ${k.item}`;
+            const got = fetch(is, short);
+            if (got < short && !(k.optional && got === 0)) return `kit: bank holds too few ${k.item}`;
         }
         return null;
     }
