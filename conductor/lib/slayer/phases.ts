@@ -83,6 +83,7 @@ import {
     OPEN_PHASE,
     PAY_PHASE,
     prayerParams,
+    tollHp,
     REST_HP_SHARE,
     REST_TICKS,
     RESTOCK_PHASE,
@@ -551,7 +552,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
-    // A spot whose way costs HP (`toll`) is walked to and from on full HP: the low-HP guard would otherwise eat in the middle
+    // A spot whose way costs HP (`toll`) is walked to and from on enough HP: the low-HP guard would otherwise eat in the middle
     // of the crossing, standing under fire. Before every walk, restock and the way out included; the fight waits for it (`fightOn`).
     if (spec.spots.some(s => s.toll)) {
         const tolled = (v: PlanView) => {
@@ -561,13 +562,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             phase(
                 eat,
-                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, tolled(v)!.toll!.hp / v.hp.max) }),
+                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, tollHp(tolled(v)!, v) / v.hp.max) }),
                 {
                     name: 'eat-up',
                     when: v => {
                         const s = tolled(v);
                         if (!s?.toll || !r.outside(v) || inCombat(v) || !FOOD.some(f => v.inv(f) > 0)) return false;
-                        if (v.hp.current >= Math.min(s.toll.hp, v.hp.max)) return false;
+                        if (v.hp.current >= tollHp(s, v)) return false;
                         // Across already, it is the way out that needs the HP: not between two fights.
                         const cur = r.spotOf(v);
                         return !(v.within(s.toll.zone) && cur && r.fightOn(cur, v));

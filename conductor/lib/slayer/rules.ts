@@ -10,7 +10,7 @@ import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
-import { type Way, wayHp, wayShort } from '../way';
+import { type Way, wayHp, wayLeast, wayShort } from '../way';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
@@ -182,9 +182,11 @@ const LOSS_LIMIT = 2;
 /** Rest after a lost fight until HP is at this share of the maximum, the wait capped at `REST_TICKS` (HP regenerates slowly; the low-HP guard eats the rest of the way). */
 export const REST_HP_SHARE = 0.9;
 export const REST_TICKS = 300;
-/** Too hurt to set out across a `toll` spot's way: under its HP, and not already past (inside its zone). */
+/** The Hitpoints the bot sets out across a `toll` spot's way with: fewer when it can pray through it. */
+export const tollHp = (s: SlayerSpot, v: PlanView) => (s.toll && s.way ? wayLeast(v.state, s.way) : 0);
+/** Too hurt to set out across it, and not already past (inside its zone). */
 const tollShort = (s: SlayerSpot, v: PlanView) =>
-    s.toll !== undefined && !v.within(s.toll.zone) && v.hp.current < Math.min(s.toll.hp, v.hp.max);
+    s.toll !== undefined && !v.within(s.toll.zone) && v.hp.current < tollHp(s, v);
 /** Consecutive failed runs of one fight before the plan gives up on it; a spot with a respawn wait (few spawns) ends runs `no free reachable` after every couple of kills, so it is given as many as kills. */
 export const FIGHT_MAX_FAILS = 8;
 export const SPARSE_MAX_FAILS = 60;

@@ -27,7 +27,7 @@ import {
 } from '../../lib/slayer/rules';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
 import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
-import { BLUE_DRAGONS_WAY } from '../../lib/way';
+import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
@@ -1942,7 +1942,7 @@ const besideTroll = (attacking: boolean, o: Parameters<typeof view>[0]) => {
     const npcs = world()
         .npcBeside('Mountain Troll', { attacking, options: ['Attack'] })
         .build().nearbyNpcs;
-    const player = { combat: { inCombat: true, lastDamageTick: 0 } };
+    const player = { ...base.state.player, combat: { inCombat: true, lastDamageTick: 0 } };
     return { ...base, state: { ...base.state, tick: 500, player, nearbyNpcs: npcs } } as unknown as PlanView;
 };
 
@@ -2024,6 +2024,32 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         // No fish anywhere: whatever runs then, it is not the fight.
         const none = view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [52, 99], fish: 0, bankFish: 0 });
         expect(pickPhase(chaeldar, none)?.name).not.toBe('fight-sparse');
+    });
+
+    test('with the points to pray through the range it sets out hurt, in and out; under the least it still eats first', () => {
+        const prayer = { points: 40, level: 80 };
+        for (const at of [TROLL_BANK, TROLL_POCKET]) {
+            const task = at === TROLL_POCKET ? null : 'Trolls';
+            expect(chosen(chaeldar, view({ ...TROLL_TRIP, at, task, prayer, hp: [60, 99] }))).not.toBe('eat-up');
+            const hurt = view({ ...TROLL_TRIP, at, task, prayer, hp: [55, 99] });
+            expect(chosen(chaeldar, hurt)).toBe('eat-up');
+            expect(paramsOf(chaeldar, hurt)).toMatchObject({ to: 60 / 99 });
+        }
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_BANK, prayer, hp: [60, 99] }))).toBe('fight-sparse');
+    });
+
+    test('the way covers every tile in reach of a Thrower spawn north of the fight, and its pocket holds the fight', () => {
+        const { zone, behind } = THROWER_TROLLS_WAY;
+        expect(trolls.way).toBe(THROWER_TROLLS_WAY);
+        for (const t of mapSpawns('m44_56', 'death_troll_thrower')) {
+            expect(zone.minX).toBeLessThanOrEqual(t.x - THROWER_HUNT_RANGE);
+            expect(zone.maxX).toBeGreaterThanOrEqual(t.x + THROWER_HUNT_RANGE);
+            expect(zone.maxZ).toBeGreaterThanOrEqual(t.z + THROWER_HUNT_RANGE);
+        }
+        expect(zone.minZ).toBe(area.z + area.radius + MELEE_REACH + 1);
+        expect(behind!.maxZ).toBe(zone.minZ - 1);
+        expect(behind!.minX).toBeLessThanOrEqual(area.x - area.radius - MELEE_REACH);
+        expect(behind!.maxX).toBeGreaterThanOrEqual(area.x + area.radius + MELEE_REACH);
     });
 
     test('the Throwers are prayed against, and the fish for the walk out are kept while it flicks', () => {
@@ -4233,7 +4259,10 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         const behind = chaeldarSpec.spots.filter(s => s.item === 'Dusty key').map(s => s.target);
         expect(behind.length).toBeGreaterThan(0);
         expect(chaeldarSpec.spots.filter(s => s.way === BLUE_DRAGONS_WAY).map(s => s.target)).toEqual(behind);
-        expect(chaeldar.ways).toEqual([BLUE_DRAGONS_WAY]);
+        expect(chaeldar.ways!.toSorted((a, b) => a.key.localeCompare(b.key))).toEqual([
+            BLUE_DRAGONS_WAY,
+            THROWER_TROLLS_WAY,
+        ]);
     });
 
     test('what a bot may eat before it leaves every fight behind it its least food', () => {
