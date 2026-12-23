@@ -33,7 +33,7 @@ import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOption
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
 import { type Selection, selectPhase } from './select';
-import { settleCombatFlag, settlePhase } from './settle';
+import { pauseLone, settleCombatFlag, settlePhase } from './settle';
 import { type Reads, recordReads, viewOf } from './view';
 
 /** `TaskResult.endedBy` of a run the death guard ended. */
@@ -190,17 +190,30 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const planEnd = endsPlan(phase, result, stop);
             let decision: OnFailDecision | undefined;
             let waits = false;
+            let lone: boolean | PlanEnd = false;
             try {
                 // onFail is consulted only for a failed or stuck run the plan can go on from.
                 if (result.status !== 'done' && !planEnd) decision = onFailOf(run, phase, result, v);
-                waits = !planEnd && rails.waitsForOthers(phase, result, decision, now.state);
-                if (waits) decision = 'retry';
+                lone =
+                    !planEnd &&
+                    rails.waitsForLone({
+                        phase,
+                        result,
+                        phaseUntil: stop.phaseUntil,
+                        before: s,
+                        now: now.state,
+                        progress: { before: startedAt, after: progressAt(run, now) },
+                    });
+                waits = lone === true || (!planEnd && rails.waitsForOthers(phase, result, decision, now.state));
+                if (waits && decision) decision = 'retry';
             } finally {
                 // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.
                 emitPhaseEnd(run, phase.name, ended, decision);
             }
             const end =
-                planEnd ?? rails.refusedAgain(phase, result) ?? (waits ? null : rails.failed(phase, result, decision));
+                planEnd ??
+                rails.refusedAgain(phase, result) ??
+                (typeof lone === 'object' ? lone : waits ? null : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase.name, result);
             if (hurt) return finish(run, hurt);
@@ -210,6 +223,10 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 walking,
                 ownEnd: result.status === 'done' && !cut,
             });
+            if (lone) {
+                await pauseLone(run);
+                continue;
+            }
             const nowhere = observes
                 ? rails.looked(phase.name, journalMoved)
                 : rails.acted({

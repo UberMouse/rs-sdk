@@ -68,6 +68,8 @@ export default questSteps(ID, {
     needs: [{ item: 'Plank', count: 3 }, { item: 'Bronze bar' }, { item: 'Molten glass' }],
     needsUnless: begun(ID),
     fails: { max: 3 },
+    // the key's chest: others close it between the open and the search
+    maxIdlePhases: 8,
     // The quest tab, the parts of the telescope in the pack, the professor's word and the place: the bank cycle is no progress.
     flags: {
         planks: planks.some,

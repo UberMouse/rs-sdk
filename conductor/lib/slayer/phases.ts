@@ -238,9 +238,11 @@ function keyPhases(r: SlayerRules): Phase[] {
                 lootMakeRoom: 'eat' as const,
                 area: JAILER_AREA,
                 spells: r.walkCasts(v),
+                lone: true,
             }),
             {
                 name: 'key-jailer',
+                lone: true,
                 when: v => r.keyDue(v) && jail(v) === 0 && r.foodN(v) >= 4,
                 until: v => jail(v) > 0,
                 onFail: 'continue',

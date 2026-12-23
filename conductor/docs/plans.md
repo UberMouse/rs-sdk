@@ -299,6 +299,16 @@ failure with no XP between. XP does not extend it for ever, as in a crowd a faul
 `lib/plan/rails.ts`). A real gain is 100 XP per level of the skill, over one run or several. A phase that `'continue'`s is left alone, as it has somewhere else to go. So
 `respawnWaitTicks` and `maxWaitTicks` need no slack for rivals.
 
+A phase with `lone: true` works on something the server has one of, or a few (a quest's boss, a pipe one player at a time
+uses, a herb patch searched empty), so another player may have it. A run that got nowhere (failed with no code of its own,
+or ended by its `until`, with no XP and the plan's `progress` unmoved) is no strike and not idle: after 2 ticks the plan
+chooses again. That goes on for `LONE_WAIT_TICKS` (1,500) while another player was in view in the last
+`LONE_RESPAWN_TICKS` (200), and for those 200 with nobody about, enough for a 100-tick respawn. Then the plan ends
+`repeat-fail`: `<phase>: other players had it for N ticks (last: ...)`, or `it was gone for N ticks`. XP, progress, or 100
+ticks of other phases start the wait anew. A `lone` `fight` of `questSteps` also gives `combat` its `lone`: it attacks a
+target that only shows as busy, every 4 ticks. What the server does at each such place:
+[`learnings/shared-quest-state.md`](../../learnings/shared-quest-state.md).
+
 ### The `wait` task
 
 `wait` (`conductor/tasks/wait.ts`, params `ticks` 1 to 1500 and `orFail`, default false) waits that

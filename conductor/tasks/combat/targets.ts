@@ -93,9 +93,20 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
     return !npc || npcDead(npc);
 };
 
-/** A matching NPC that is free, attackable and of a level the task wants, whether or not there is a route to it. */
-const wantedFree = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
-    matches(n, p) && !n.inCombat && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
+/** A living matching NPC of a level the task wants, attackable, whether or not it is free or there is a route to it. */
+const wanted = (n: NearbyNpc, p: CombatParams) =>
+    matches(n, p) && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
+
+const wantedFree = (n: NearbyNpc, p: CombatParams) => wanted(n, p) && !n.inCombat;
+
+/** With `lone`: the in-limit target in range that shows as busy, which may only be facing a player (LONE_RETRY_TICKS). */
+export function busyTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
+    if (!p.lone) return undefined;
+    const limit = levelLimit(state, p);
+    return state.nearbyNpcs.find(
+        n => n.inCombat && wanted(n, p) && n.reachable !== false && n.combatLevel <= limit && inRange(state, p, n),
+    );
+}
 
 /** A matching NPC the bot may attack now, wherever it stands: free and reachable (or shot at over the fence). */
 const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>

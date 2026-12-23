@@ -4,6 +4,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { XP_RATE } from '../../../wiki/world/model/server';
 import { PREFLIGHT_REASON } from '../engine';
 import { isAttacked } from '../interrupts';
+import { NOTHING_REACHED } from '../../tasks/combat/params';
 import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../lost';
 import type { OnFailDecision, Phase, PlanDef } from '../plan';
 import type { TaskResult, TaskStatus } from '../task';
@@ -37,6 +38,15 @@ export const CROWDED_TICKS = 1500;
  * kills or catches at any level (100 XP at level 1, 9,900 at 99). It may take several runs to come to it.
  */
 export const REAL_GAIN_XP_PER_LEVEL = 4 * XP_RATE;
+
+/**
+ * How long the plan goes on without progress (XP, the plan's `progress`) on `lone` phases: with another player in view
+ * within the last LONE_RESPAWN_TICKS, a queue of them each at his fight; with none, until what he took is back.
+ */
+export const LONE_WAIT_TICKS = 1500;
+export const LONE_RESPAWN_TICKS = 200;
+/** A `lone` run that starts this long after the last one's end is a wait of its own: the plan did other things between. */
+const LONE_GAP_TICKS = 100;
 
 /** A phase's failures in a row for want of what other players had. */
 interface Crowded {
@@ -75,6 +85,12 @@ export interface EndedRun {
     deadEnd: () => string | undefined;
 }
 
+/** A run as `waitsForLone` judges it: the states and the plan's `progress` at its choice and at its end. */
+export interface LoneRun extends Pick<EndedRun, 'phase' | 'result' | 'phaseUntil' | 'before'> {
+    now: BotWorldState;
+    progress: { before: string; after: string };
+}
+
 /** The code of a plan ended by one phase run's failure: only a preflight refusal has one. */
 const codeOf = ({ reason }: TaskResult) => (reason.startsWith(PREFLIGHT_REASON) ? { code: 'preflight' as const } : {});
 
@@ -85,6 +101,8 @@ export class Rails {
     private readonly fails = new Map<string, number>();
     /** By phase, cleared by any other end. */
     private readonly crowded = new Map<string, Crowded>();
+    /** The wait of the `lone` phases: what the plan had got to, since when, and when a player was last seen about. */
+    private lone: { mark: string; since: number; until: number; playersAt: number | null } | null = null;
     /** The reason of each phase's last preflight refusal, cleared by its next run of any other end. */
     private readonly refused = new Map<string, string>();
     /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
@@ -194,6 +212,53 @@ export class Rails {
         if (c.retries >= CROWDED_RETRIES && tick - c.since >= CROWDED_TICKS) return false;
         c.retries++;
         return true;
+    }
+
+    /**
+     * Whether a `lone` phase's run got nowhere for want of its target (Phase.lone): the plan then chooses again, outside
+     * every rail below, until the wait is over, which ends it.
+     */
+    waitsForLone(run: LoneRun): boolean | PlanEnd {
+        const { phase, result, phaseUntil, before, now, progress } = run;
+        if (!phase.lone) return false;
+        // A failure with a code of its own (no food, too strong) is not for want of the target.
+        const wanting =
+            result.status === 'done'
+                ? phaseUntil
+                : result.status === 'failed' &&
+                  (result.code === undefined || result.code === NOTHING_REACHED || result.code === 'unreachable');
+        const mark = `${totalXp(now)}|${progress.after}`;
+        if (!wanting) {
+            this.lone = null;
+            return false;
+        }
+        if (mark !== `${totalXp(before)}|${progress.before}`) {
+            this.lone = null;
+            // It got somewhere (hits on a boss) and then the target was somebody else's: no failure either.
+            return (
+                result.status === 'failed' && (result.code === NOTHING_REACHED || result.reason.endsWith(OTHERS_THERE))
+            );
+        }
+        // Another phase got on since the last wait, or was at something else for a while: a new one.
+        if (this.lone?.mark !== mark || before.tick - this.lone.until > LONE_GAP_TICKS)
+            this.lone = { mark, since: before.tick, until: now.tick, playersAt: null };
+        const wait = this.lone;
+        wait.until = now.tick;
+        if (now.nearbyPlayers.length > 0 || result.reason.endsWith(OTHERS_THERE)) wait.playersAt = now.tick;
+        const crowded = wait.playersAt !== null && now.tick - wait.playersAt <= LONE_RESPAWN_TICKS;
+        const waited = now.tick - wait.since;
+        if (waited < (crowded ? LONE_WAIT_TICKS : LONE_RESPAWN_TICKS)) {
+            // Nor do the other phases between two waits (a step out of a demon's way) add up to an idle plan.
+            this.idle = [];
+            this.noProgress = null;
+            this.prevDone = null;
+            return true;
+        }
+        return {
+            status: 'failed',
+            reason: `${phase.name}: ${crowded ? 'other players had it' : 'it was gone'} for ${waited} ticks (last: ${result.reason})`,
+            code: 'repeat-fail',
+        };
     }
 
     /** A failure ends the plan when `onFail` says so, or once the phase has failed `maxFails` times in a row. */

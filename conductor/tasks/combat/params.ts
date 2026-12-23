@@ -83,6 +83,11 @@ export const BURY_WAIT_TICKS = Math.ceil(5_000 / TICK_MS);
 export const NO_PLAYER_WAIT_TICKS = 1;
 export const NO_TARGET_LIMIT = 20;
 export const NO_TARGET_WAIT_TICKS = 3;
+/**
+ * `lone`: ticks between two attacks on a target that shows as busy. The server refuses one within 8 ticks of another
+ * player's hit, and a queue for it goes to who clicks first after that.
+ */
+export const LONE_RETRY_TICKS = 4;
 /** `onlyAttackers`: ticks to wait for another attacker to turn on the bot (they arrive one after another) before the run ends. */
 export const NO_ATTACKER_GRACE_TICKS = 6;
 /** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
@@ -546,6 +551,13 @@ export const Params = z
                     `slower respawn (a boss). The shortest wait is ${NO_TARGET_LIMIT} looks, about ` +
                     `${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks; a value under that changes nothing.`,
             ),
+        lone: z
+            .boolean()
+            .default(false)
+            .describe(
+                `The server has one of the target (a quest's boss): with none free, one that shows as busy is attacked anyway, every ${LONE_RETRY_TICKS} ticks. ` +
+                    'It also shows so while it only faces a player who talks beside it, and the server refuses the attack for as long as it is really fought.',
+            ),
         prayers: z
             .array(
                 z
@@ -696,6 +708,8 @@ export interface CombatMemory {
     lastCast: { tick: number; index: number } | null;
     /** An attack or cast has been sent this run (or a fight was found on): a dialog after that may be the fight's. */
     fought: boolean;
+    /** The tick a busy `lone` target was last attacked. */
+    loneTriedAt: number | null;
     /** NPCs whose attacks were refused (./refusals.ts): passed over for another while there is one. */
     refusals: Refusals;
     /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */

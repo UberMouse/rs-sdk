@@ -31,6 +31,7 @@ import {
     FIGHT_SLICE_TICKS,
     LEVEL_UP_WAIT_TICKS,
     LOCKED_RETRY_TICKS,
+    LONE_RETRY_TICKS,
     NO_AMMO_GRACE_TICKS,
     NO_FREE_REACHABLE,
     NO_TARGET_LIMIT,
@@ -45,6 +46,7 @@ import {
 import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
+    busyTarget,
     cappedWithoutFood,
     cutOffTargets,
     finishDue,
@@ -410,6 +412,13 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
                 code: 'too-strong',
             },
         };
+    }
+    const { tick } = ctx.state();
+    const busy = busyTarget(ctx.state(), ctx.params);
+    if (busy && tick - (ctx.memory.loneTriedAt ?? -Infinity) >= LONE_RETRY_TICKS) {
+        ctx.memory.loneTriedAt = tick;
+        noTarget.reset();
+        return { target: busy };
     }
     const cutOff = needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;
     if (cutOff) {

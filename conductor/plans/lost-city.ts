@@ -103,6 +103,13 @@ const stocked =
     v =>
         foodHeld(v) >= STOCK_FOOD || (v.runs('stock') > 0 && foodHeld(v) >= least);
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
+/**
+ * A Tree spirit in the bot's way to its first branch, raised by it or by another player (quest_zanaris.rs2 raises none
+ * beside another). Past the quest it is somebody else's.
+ */
+const spiritToFight = all(spiritNear, not(spiritDead), not(finished(ID)), `!${BRANCH}`, `!${STAFF}`);
+const fightsSpirit = (v: PlanView) =>
+    v.state.nearbyNpcs.some(n => /^Tree spirit$/i.test(n.name) && n.index === v.state.player?.combat.targetIndex);
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
 // What goes through the Magic door: the knife, the staffs and one food: a death keeps three of them, a staff at the least. The rest (the axe,
@@ -180,10 +187,12 @@ export const caveSteps: Step[] = [
         // of their spawns; this is the rescue.
         flee('dodge-demon', [2834, 9768], demonOnMe, { tol: 3, skip: 4 }),
         // --- the tree: fight the spirit it raises, then cut the branch ---
-        fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], [spiritNear, not(spiritDead)], {
+        // Another player's is waited for: dead by him, the next chop raises the bot's own. A demon may come for a bot that waits.
+        fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], spiritToFight, {
             p: { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.5, maxLevelGap: 60 },
-            until: spiritDead,
+            until: any(not(spiritToFight), all(demonOnMe, not(fightsSpirit))),
             max: 2,
+            lone: true,
         }),
         // Straight from the zombies to the tree passes the Greater demons (spawns (2861,9747), (2862,9751), wander 6): go round
         // them on the west side. The Black demons stand north of the zombies.
@@ -205,6 +214,9 @@ export const caveSteps: Step[] = [
             [hasAxe, `!${BRANCH}`, any(`!${STAFF}`, cutsSpare)],
             {
                 skip: 6,
+                lone: true,
+                // Raised, or another player's: either way the fight is next.
+                until: spiritToFight,
             },
         ),
         // The axe comes off the Entrana zombies.

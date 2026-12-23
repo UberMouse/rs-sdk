@@ -138,7 +138,11 @@ export default questSteps(ID, {
             stage(
                 ['Warrant', '!A small key'],
                 search('barrel', 'Barrel', [2535, 3268], insideHouse, { expect: 'small key' }),
-                open('enter-house', 'Door', [2533, 3274], [west, not(insideHouse)], { on: [2533, 3272], max: 4 }),
+                open('enter-house', 'Door', [2533, 3274], [west, not(insideHouse)], {
+                    on: [2533, 3272],
+                    max: 4,
+                    lone: true,
+                }),
             ),
             talk('bravek-cure', BRAVEK, ['Hangover cure', west], { ch: ["won't listen"] }),
             mix('cure-grass', 'Snape grass', 'Chocolaty milk', 'Hangover cure', ['Chocolaty milk', 'Snape grass'], {
@@ -179,10 +183,15 @@ export default questSteps(ID, {
             op('house-ask', 'Door', 'Open', [2533, 3274], [milliTalked, not(houseAsked), west], {
                 on: [2533, 3272],
                 ch: ['kidnap victim', 'check anyway'],
+                lone: true,
             }),
             talk('milli', who('Milli Rehnison', [2531, 3330, 2, 1]), [tedTalked, not(milliTalked)]),
             talk('ted', who('Ted Rehnison', [2531, 3331, 2]), [bookReturned, not(tedTalked), west]),
-            op('rehnisons', 'Door', 'Open', [2531, 3326], ['Book', west], { on: [2531, 3328], expect: 'missing that' }),
+            op('rehnisons', 'Door', 'Open', [2531, 3326], ['Book', west], {
+                on: [2531, 3328],
+                expect: 'missing that',
+                lone: true,
+            }),
             talk('jethick', who('Jethick', [2540, 3305, 2]), ['Picture', '!Book', not(shown), west], {
                 ch: ['looking for a woman'],
             }),
@@ -192,6 +201,8 @@ export default questSteps(ID, {
                 search('pipe', 'Sewer pipe', [2530, 9704, 2], [pipeOpen, not(freed), wearingMask], {
                     until: west,
                     skip: 6,
+                    // "The pipe is being used" for 6 ticks after another player
+                    lone: true,
                 }),
                 talk('edmond-sewer', who('Edmond', [2535, 9719, 2]), [ropeTied, not(pipeOpen)]),
                 use('rope', 'Rope', 'Sewer pipe', [2530, 9704, 2], 'Rope', { expect: 'tie the end of the rope' }),
