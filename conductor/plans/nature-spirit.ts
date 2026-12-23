@@ -26,6 +26,7 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     drop,
     fight,
     finished,
@@ -109,6 +110,22 @@ const journal = inv('Journal');
 const spell = inv('Druidic spell');
 const used = inv('A used spell');
 const fungi = inv('Mort myre fungi');
+/** What the quest hands out or has made. The bank stop of a leg played while this one is put off banks it. */
+const KIT = [
+    'Mirror',
+    'Journal',
+    'Druidic spell',
+    'A used spell',
+    'Mort myre fungi',
+    'Silver sickle',
+    'Silver sickle(b)',
+    'Druid pouch',
+];
+const banked =
+    (name: string): Cond =>
+    v =>
+        (v.bank(name) ?? 0) > 0;
+const kitBanked = any(...KIT.map(name => all(banked(name), inv(name).none)));
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
@@ -120,6 +137,11 @@ const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.id === UNSEEN_GHAST 
 // One that fights another player is not the bot's.
 const ghastVisible: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Ghast' && attackable(n) && (!n.inCombat || fightsBot(v, /^Ghast$/)));
+/**
+ * The game refuses every attack on a Ghast, visible or not, until a pouch has been filled once (`druidspirit_added_pouch`).
+ * That outlasts the charges: this run's fill or use of the pouch, or after a restart the journal, tells it.
+ */
+const pouchMade = any(pouchFilled, did('fill').some, ran('reveal').some, written(ID, /put them into a druid pouch/));
 const allThree = messages(/all three Ghasts/i);
 const lastCast = (v: PlanView) =>
     v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1);
@@ -213,7 +235,7 @@ const pick = (name: string, loc: string, option: string) =>
  * The pouch is given once, as the sickle is blessed, and a death never keeps it: without it no ghast can be made visible
  * and the quest cannot be finished. The journal, read as the plan starts, tells a blessing that is behind.
  */
-const pouchLost = all(on, pouch.none, written(ID, /has blessed the silver sickle/));
+const pouchLost = all(on, pouch.none, not(banked('Druid pouch')), written(ID, /has blessed the silver sickle/));
 
 export default questSteps(ID, {
     name: 'nature-spirit',
@@ -237,16 +259,12 @@ export default questSteps(ID, {
     steps: [
         readJournal(ID, 'start'),
         wear('wear-amulet', [GHOSTSPEAK], [GHOSTSPEAK, not(worn(/ghostspeak/i))], { retry: 2 }),
-        // ---- after a death, here or in an earlier quest: what it dropped, then the way back over the Salve ----
+        // ---- after a death, here or in an earlier quest, or a put-off try: what is missing, then the way back over the Salve ----
         refit(
             undefined,
-            [
-                ['Coins', 400],
-                ['Silver bar', 1],
-                ['Silver sickle', 1],
-                [PLAIN_FOOD, 10],
-            ],
-            [begun(ID), west, sickleLost],
+            [['Coins', 400], ['Silver bar', 1], ...KIT.map((name): [string, number] => [name, 1]), [PLAIN_FOOD, 10]],
+            [begun(ID), any(all(west, sickleLost), kitBanked)],
+            [...KIT, 'Sickle mould', 'Silver bar', GHOSTSPEAK],
         ),
         bank('arm', undefined, { take: [WEAPON] }, [
             begun(ID),
@@ -306,7 +324,7 @@ export default questSteps(ID, {
             // `reveal` starts the fight, which the bot answers with what it wields
             wieldBest('wield', WEAPON, undefined, { retry: 2 }),
             // as far as `reveal` follows one: outside its area the fight walks off, and the ghast heals and is unseen again
-            fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, roam], {
+            fight('ghasts', 'Ghast', [3436, 3350, 40], [ghastVisible, pouchMade, roam], {
                 p: {
                     level: 30,
                     skill: 'Strength',
@@ -500,6 +518,8 @@ export default questSteps(ID, {
             anySickle.some(v) ? (blessed.some(v) ? 'blessed-sickle' : 'sickle') : '',
             pouchFilled(v) ? 'pouch' : '',
             allThree(v) ? 'ghasts' : '',
+            // A cast of the sickle changes only the prayer points: without them a few that grow nothing end the plan as idle.
+            all(blessed.some, not(pouchFilled), not(allThree), atLogs)(v) ? `cast ${v.state.prayers.prayerPoints}` : '',
             inGrotto(v) ? 'grotto' : '',
         ].join('|'),
 });

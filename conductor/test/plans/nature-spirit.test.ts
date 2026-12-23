@@ -1,18 +1,20 @@
 // nature-spirit: a death leaves the bot in Lumbridge, west of the Salve, with the quest begun and three items.
 import { describe, expect, test } from 'bun:test';
+import { Rails } from '../../lib/plan/rails';
 import { planView } from '../../lib/plan/view';
+import type { TaskResult } from '../../lib/task';
 import { toWield } from '../../lib/intents';
 import plan from '../../plans/nature-spirit';
 import { against } from '../../plans/lib/weapon';
 import { ended } from '../view';
 import { type World, world } from '../world';
 
-const viewOf = (w: World, ran: string[] = [], text?: string) =>
+const viewOf = (w: World, ran: string[] = [], text?: string, bank: Record<string, number> | null = null) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
         last: null,
-        bank: null,
+        bank: bank && new Map(Object.entries(bank)),
         journal: { text: () => text, age: () => (text === undefined ? undefined : 1) } as never,
         slayer: undefined,
     });
@@ -85,6 +87,29 @@ describe('nature-spirit after a death', () => {
         expect(plan.until!(viewOf(dead))).toBe(false);
     });
 
+    test('the pouch and the sickle another leg banked are fetched: they are not lost', () => {
+        const blessed = 'Filliman has blessed the silver sickle for me.';
+        const kit = { 'Druid pouch': 1, 'Silver sickle(b)': 1 };
+        // off at another leg's shop, and in the swamp
+        for (const at of [
+            { x: 2593, z: 3089 },
+            { x: 3440, z: 3349 },
+        ]) {
+            const v = viewOf(dead.player({ at }).equipment(AMULET), [], blessed, kit);
+            expect(plan.until!(v)).toBe(false);
+            const next = plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))!;
+            expect(next.name).toBe('refit');
+            const { withdraw } = next.params as { withdraw: { item?: string }[] };
+            expect(withdraw.map(w => w.item)).toEqual(expect.arrayContaining(Object.keys(kit)));
+        }
+        const back = dead
+            .player({ at: { x: 2612, z: 3093 } })
+            .equipment(AMULET, { name: 'Dragon dagger', id: 1215 })
+            .inv('Druid pouch', 1, { id: 2957 })
+            .inv('Silver sickle(b)', 1, { id: 2963 });
+        expect(picks(back, ['refit'])).toBe('back-to-barrier');
+    });
+
     test('the prayer points are topped up after the sickle is made, on the way to Drezel, once', () => {
         const fresh = fighter().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
         const errand = fresh.player({ at: LUMBRIDGE }).inv('Silver bar', 1, { id: 2355 });
@@ -101,6 +126,84 @@ describe('nature-spirit after a death', () => {
         const ghast = (options: string[]) => viewOf(swamp.npc('Ghast', 3441, 3350, { options }));
         expect(until!(ghast(['Attack']))).toBe(false);
         expect(until!(ghast([]))).toBe(true);
+    });
+
+    test('a visible ghast is left alone until a pouch has been filled: the game refuses the attack', () => {
+        const swamp = dead
+            .player({ at: { x: 3440, z: 3349 } })
+            .inv('Silver sickle(b)', 1, { id: 2963 })
+            .equipment({ name: 'Dragon dagger', id: 1215 })
+            .npc('Ghast', 3441, 3350, { options: ['Attack'] });
+        const empty = swamp.inv('Druid pouch', 1, { id: 2957 });
+        expect(picks(empty)).toBe('cast-sickle');
+        expect(picks(swamp.inv('Druid pouch', 1, { id: 2958 }))).toBe('ghasts');
+        // the charge that made it visible was the last
+        expect(picks(empty, ['fill', 'reveal'])).toBe('ghasts');
+        // after a restart the journal tells, with the pouch empty
+        const wrote = 'I collected some bloomed items from the swamp';
+        expect(picks(empty, [], `${wrote}.`)).toBe('cast-sickle');
+        expect(picks(empty, [], `${wrote} and put them into a druid pouch.`)).toBe('ghasts');
+    });
+
+    describe('the bloom', () => {
+        const A = { x: 3438, z: 3349 };
+        const B = { x: 3439, z: 3351 };
+        const DONE = { status: 'done', reason: 'done', xpGained: {} } as TaskResult;
+        const swamp = dead.inv('Silver sickle(b)', 1, { id: 2963 }).inv('Druid pouch', 1, { id: 2957 });
+        const at = (tile: typeof A, points: number) => low(swamp.player({ at: tile }), points);
+        /** How the runner's rails end the plan after these runs, each from one state to the next. */
+        const endOf = (runs: [name: string, before: World, after: World][]) => {
+            const rails = new Rails(plan, {}, runs[0]![1].build());
+            for (const [i, [name, before, after]] of runs.entries()) {
+                const end = rails.acted({
+                    phase: plan.phases.find(p => p.name === name)!,
+                    result: DONE,
+                    decision: undefined,
+                    phaseUntil: false,
+                    before: before.build(),
+                    after: after.build(),
+                    progress: {
+                        before: String(plan.progress!(viewOf(before))),
+                        after: String(plan.progress!(viewOf(after))),
+                    },
+                    untilHolds: () => false,
+                    deadEnd: () => undefined,
+                });
+                if (end) return { run: i, reason: end.reason };
+            }
+            return null;
+        };
+
+        /** Casts of so many prayer points each, with the walk between the two tiles after each. */
+        const laps = (cost: number) =>
+            Array.from({ length: 8 }, (_, i): [string, World, World][] => {
+                const [from, to] = i % 2 ? [B, A] : [A, B];
+                const left = 80 - (i + 1) * cost;
+                return [
+                    ['cast-sickle', at(from, left + cost), at(from, left)],
+                    [i % 2 ? 'settle-b' : 'settle-a', at(from, left), at(to, left)],
+                ];
+            }).flat();
+
+        // mPfVqXgFu, 2026-12-23T15-22: the last of these cast grew a pear bush, listed a tick later
+        test('a cast is progress, though it leaves the pack, the tile and the XP as they were', () => {
+            const before = at(A, 79);
+            expect(
+                endOf([
+                    ['cast-sickle', at(A, 83), before],
+                    ['ghasts', before, at(B, 79)],
+                    ['to-logs-2', at(B, 79), before],
+                    ['ghasts', before, before],
+                    ['cast-sickle', before, at(A, 73)],
+                ]),
+            ).toBeNull();
+        });
+
+        test('casts that grow nothing go on between the two tiles, while each costs prayer points', () => {
+            expect(endOf(laps(3))).toBeNull();
+            // a sickle that does nothing still ends the plan
+            expect(endOf(laps(0))?.reason).toContain('nothing left to do');
+        });
     });
 
     test('one charge left is used, and an empty pouch, of the same name, is filled again', () => {
