@@ -292,12 +292,11 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('opening-coins', w, { 'Steel axe': 1 })).toBe(true);
         expect(met('opening-coins', at(world(), 'Firemaking', 30))).toBe(true);
     });
-    test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
-        const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
-        const w = afterPart5();
-        expect(gate(view(w, { Coins: 31_999 }))).toBe(false);
-        expect(gate(view(w, { Coins: 32_000 }))).toBe(true);
-        expect(gate(view(w, { 'Rune pickaxe': 1 }))).toBe(true);
+    test('a short bank earns the pickaxe before its coins are drawn, not at Nurmof', () => {
+        const names = legNamed('buy-pickaxe').prep!.map(p => p.name);
+        expect(names.indexOf('leg-coins')).toBeGreaterThan(names.indexOf('leave-danger'));
+        expect(names.indexOf('leg-coins')).toBeLessThan(names.indexOf('pickaxe-coins'));
+        expect(legNamed('buy-pickaxe').coins).toBe(32_000);
     });
     test('the herb legs once Herblore is 99', () => {
         const w = at(afterPart5(), 'Herblore', 99);
@@ -442,7 +441,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('quest-food', afterPart5().quests({ troll: 'started' }))).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'done' }), { Tuna: 2 })).toBe(false);
         expect(met('quest-food', afterPart5().quests({ troll: 'done', eadgar: 'started' }))).toBe(true);
-        const draw = legNamed('troll-stronghold').prep![0]!;
+        const draw = legNamed('troll-stronghold').prep!.find(p => p.name === 'troll-food')!;
         expect(draw.until(view(w.inv('Lobster', 23, { id: 379 })))).toBe(true);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
@@ -513,7 +512,7 @@ test('after a food trip in the middle of the block the spear and the gem come ba
 });
 
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
-    const prep = legNamed('death-plateau').prep![0]!;
+    const prep = legNamed('death-plateau').prep!.find(p => p.name === 'clear-pack')!;
     const rich = afterPart5().inv('Coins', 57_000, { id: 995 });
     expect(prep.until(view(rich))).toBe(false);
     expect(prep.until(view(afterPart5()))).toBe(true);

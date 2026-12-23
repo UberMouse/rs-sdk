@@ -3,8 +3,10 @@
 // rune in 300 ticks (an elemental one in 18), so a caller spreads a big purchase over visits far apart (conductor/docs/route-joint.md).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, upTo } from '@conductor/plans/lib/phases';
+import { upTo } from '@conductor/plans/lib/phases';
+import { spendable } from '@conductor/lib/purse';
 import { buyEntries, EMPTY_SHELF, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
+import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
@@ -46,9 +48,12 @@ export const runesCostEmpty = (v: PlanView, wants: Runes) =>
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** The store has been bought from once: what it was short of is left for a later visit. */
 const visited = (v: PlanView) => v.runs('buy') > 0;
-/** Coins still banked are all taken into the pack: the store's price climbs as it sells, so no sum is exact. */
-const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > 0;
+/** Coins still banked are all taken into the pack, but what later legs need: the store's price climbs as it sells, so no sum is exact. */
+const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > v.purse.keep;
+/** Coins the pack holds of what later legs need. */
+const keptHeld = (v: PlanView) => v.coins - spendable(v);
 
+/** `wants` in the order they are bought: with few coins or a dear shelf the last get what is left. */
 export function guildRunes(name: string, description: string, wants: Runes) {
     return definePlan({
         name,
@@ -57,16 +62,26 @@ export function guildRunes(name: string, description: string, wants: Runes) {
         progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}`,
         until: v => known(v) && (runesMet(v, wants) || visited(v)),
         phases: [
-            bankAt(
-                'bank-coins',
-                yanilleBank,
-                { keep: ['Coins', ...Object.keys(wants)], take: [upTo('Coins', 2_000_000)] },
-                // a bank known from the start (a route's record) still opens to clear the pack of anything but the trip's
-                v =>
-                    !known(v) ||
-                    coinsBanked(v) ||
-                    (v.runs('bank-coins') === 0 &&
-                        v.state.inventory.some(i => i.name !== 'Coins' && !(i.name in wants))),
+            phase(
+                bank,
+                (v: PlanView) => ({
+                    area: yanilleBank,
+                    depositAllExcept: ['Coins', ...Object.keys(wants)],
+                    ...(keptHeld(v) > 0 && { deposit: [{ item: 'Coins', count: keptHeld(v) }] }),
+                    ...((v.bank('Coins') === undefined || coinsBanked(v)) && {
+                        withdraw: [upTo('Coins', Math.max(1, (v.bank('Coins') ?? 2_000_000) - v.purse.keep))],
+                    }),
+                }),
+                {
+                    name: 'bank-coins',
+                    // a bank known from the start (a route's record) still opens to clear the pack of anything but the trip's
+                    when: v =>
+                        !known(v) ||
+                        coinsBanked(v) ||
+                        keptHeld(v) > 0 ||
+                        (v.runs('bank-coins') === 0 &&
+                            v.state.inventory.some(i => i.name !== 'Coins' && !(i.name in wants))),
+                },
             ),
             phase(
                 shop,

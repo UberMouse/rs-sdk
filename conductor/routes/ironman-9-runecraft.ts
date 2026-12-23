@@ -22,7 +22,7 @@ import {
     xpOf,
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
+import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip } from '@conductor/plans/goutweed-potions';
@@ -64,6 +64,7 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
+            spends: 28_000,
             spells: false, // it counts its casts itself
             prep: [
                 ...outOfDungeon(atWork),
@@ -127,14 +128,16 @@ export default defineRoute({
         {
             name: 'rc-coins',
             plan: 'knight-coins-rc',
-            // only when what the yews left is short of the runes
+            refills: true,
+            // only when what the yews left is short of the runes at an emptied shelf
             prep: outOfDungeonForRunes,
-            until: v => lawBought(v) || owned(v, 'Coins') >= runesCost(v, RC_VISIT),
+            until: v => lawBought(v) || owned(v, 'Coins') >= runesCostEmpty(v, RC_VISIT) + v.purse.keep,
             maxTicks: 20_000,
         },
         {
             name: 'rc-runes',
             plan: 'guild-runes-rc',
+            spends: v => runesCostEmpty(v, RC_VISIT),
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
             // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
@@ -158,6 +161,8 @@ export default defineRoute({
         {
             name: 'body-runecraft-99',
             plan: 'body-runecraft',
+            // its essence is what ends Mining: iron mined in its place would be ticks thrown away
+            trains: ['Runecraft', 'Mining'],
             spells: false, // the loop's own casts are its trips
             until: done,
             maxTicks: 90_000, // 176 ticks a trip measured, about 220 trips
@@ -167,6 +172,7 @@ export default defineRoute({
         {
             name: 'guild-natures',
             plan: 'guild-natures',
+            spends: 72_000,
             until: v => magicSmithingDone(v) || owned(v, 'Nature rune') >= naturesWanted(v),
             enough: v => owned(v, 'Nature rune') > 0,
             maxTicks: 3_000,
@@ -174,6 +180,7 @@ export default defineRoute({
         {
             name: 'magic-smithing-rest',
             plan: 'khazard-platebodies',
+            spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
             maxTicks: 15_000,

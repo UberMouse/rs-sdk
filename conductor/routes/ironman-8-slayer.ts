@@ -84,6 +84,7 @@ export default defineRoute({
             // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
             name: 'slayer-air-runes',
             plan: 'slayer-air-runes',
+            spends: 3_000,
             until: v =>
                 slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
             enough: () => true,
@@ -93,6 +94,7 @@ export default defineRoute({
         {
             name: 'slayer-supplies',
             plan: 'slayer-supplies',
+            spends: 41_000,
             prep: [runeKit],
             // past level 1 the block has begun and Kalphite trips use them up: a resume buys again only once one is out
             until: v =>
@@ -147,6 +149,9 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            spends: 43_000,
+            // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
+            trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],
             spells: false, // its walks say themselves which cast
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
@@ -204,6 +209,7 @@ export default defineRoute({
         {
             name: 'ranged-dragons',
             plan: 'ranged-dragons',
+            spends: 11_000,
             spells: false, // not played yet with casts
             prep: [
                 ...outOfDungeon(v => rangedDone(v) || atDragons(v)),
@@ -232,6 +238,7 @@ export default defineRoute({
         {
             name: 'bone-yard-prayer',
             plan: 'bone-yard-prayer',
+            spends: 30, // the Harpoon
             spells: false, // Wilderness laps and a death's way back
             // the last Slayer kill can be where the plan's walk to Edgeville does not start
             prep: [

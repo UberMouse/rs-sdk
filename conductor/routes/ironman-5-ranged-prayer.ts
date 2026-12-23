@@ -5,7 +5,7 @@ import { PLAIN_FOOD } from '@conductor/lib/food';
 import { armourAt } from '@conductor/lib/intents';
 import { against, STRONG, wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute } from '@conductor/lib/route';
+import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
@@ -44,8 +44,8 @@ export default defineRoute({
         {
             name: 'ranged-prep',
             plan: 'ranged-prep',
-            // only without the bow fletch-arrows bought
-            coins: v => (owned(v, STARTER_BOW) > 0 ? 0 : 3_100),
+            // only without the bow fletch-arrows bought, worn or not
+            coins: v => (v.held(STARTER_BOW) + (v.bank(STARTER_BOW) ?? 0) > 0 ? 0 : 3_100),
             prep: [
                 // Jakut's side of the Sturdy door: a walk to another floor sees no way through it, one to the ladder opens it
                 {
@@ -62,6 +62,7 @@ export default defineRoute({
                     until: v => v.z < 9000 || v.level('Ranged') >= 40,
                     maxTicks: 2_000,
                 },
+                COINS_PREP,
             ],
             until: v => v.level('Ranged') >= 40,
             maxTicks: 3_000, // est 995
@@ -71,6 +72,7 @@ export default defineRoute({
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
+            spends: 46_000,
             // not once the quest has begun: the stock plan banks the pack, the quest's items with it
             until: v => natureBegun(v) || ghastArrowsOwned(v),
             // Lowe sold short: the hunt goes on with what there is
@@ -80,6 +82,7 @@ export default defineRoute({
         {
             name: 'nature-spirit',
             plan: 'nature-spirit',
+            doesWithout: ['Logs'], // the temple's, which fetches them itself else
             coins: 20,
             prep: [
                 {
@@ -132,6 +135,7 @@ export default defineRoute({
         {
             name: 'mortton-temple',
             plan: 'mortton-temple',
+            spends: 80_000,
             until: v => v.level('Crafting') >= 99,
             // entrana-glass finishes Crafting then
             deadEnds: Object.keys(MORTTON_DEAD_ENDS),
@@ -144,6 +148,7 @@ export default defineRoute({
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',
+            trains: ['Ranged', 'Prayer'],
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },
@@ -153,6 +158,7 @@ export default defineRoute({
         {
             name: 'entrana-glass',
             plan: 'entrana-glass-ironman',
+            spends: 100, // the buckets
             prep: [
                 {
                     // the plan starts by taking everything off: not among the ghasts
