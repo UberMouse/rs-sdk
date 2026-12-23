@@ -302,7 +302,12 @@ export default questSteps(ID, {
                 op('ledge', 'Ledge', '^Open$', undefined, undefined, { on: [2511, 3464], expect: 'walk through' }),
             ),
             use('rope-tree', 'Rope', 'Dead tree', [2512, 3466], onIslet, { on: [2512, 3465], unreachable: true }),
-            use('rope-rock', 'Rope', 'Rock', [2512, 3477], onIsland, { on: [2512, 3468], unreachable: true }),
+            use('rope-rock', 'Rope', 'Rock', [2512, 3477], onIsland, {
+                on: [2512, 3468],
+                unreachable: true,
+                // another player's rope hangs there for 8 ticks
+                lone: true,
+            }),
             task(
                 'take-runes',
                 pickup,
@@ -314,6 +319,7 @@ export default questSteps(ID, {
                     maxWaitTicks: 5,
                 },
                 [surface, not(east), not(runes(6)), not(runesGone)],
+                { retry: 3 },
             ),
             go('back-for-runes', { x: 3222, z: 3218, level: 0 }, [surface, not(east), runesGone], {
                 tol: 4,
@@ -407,6 +413,7 @@ export default questSteps(ID, {
                 on: [2512, 3468],
                 unreachable: true,
                 expect: 'washed downstream',
+                lone: true,
             }),
             task(
                 'hudon',

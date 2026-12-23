@@ -44,6 +44,13 @@ export function facingPlayer(s: BotWorldState): BotWorldState['nearbyNpcs'] {
 }
 
 /**
+ * An NPC that faces another player in the client's list: that player's fight. One facing a player who is not listed may
+ * be the bot's own: its index is not published, and the list never has it.
+ */
+export const facesListedPlayer = (s: BotWorldState, n: NearbyNpc): boolean =>
+    s.nearbyPlayers.some(p => n.targetIndex === PLAYER_TARGET_OFFSET + p.index);
+
+/**
  * NPCs with no Attack option whose hits are their own all the same: the Ghast while invisible (ghast.rs2 `ghast_invis`)
  * and the Drunken Dwarf once angry, who throws rocks and offers only Talk-to (macro_event_drunken_dwarf.rs2).
  */

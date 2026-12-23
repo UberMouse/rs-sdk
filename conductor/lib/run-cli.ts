@@ -34,7 +34,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--not-ironman] [--any-client] [--any-gateway] [--any-xp-rate] [--shadow --journal <abs path>] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on [--looked]] [--not-ironman] [--any-client] [--any-gateway] [--any-xp-rate] [--shadow --journal <abs path>] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -47,6 +47,7 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again once
   nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
   changed and a rerun would load it;
+  --looked says that somebody has seen to the bot since its deaths: a --go-on route that they ended goes on;
   a route stops (ironman-lost) once the server says the account is no Iron Man any more, and (ironman-at-risk) before a
   purchase that could cost the status; it does not start (ironman-not-live) where the server only answers from its database;
   --not-ironman does none of these;
@@ -71,6 +72,8 @@ export interface RunArgs {
     check?: true;
     /** `--go-on`: a leg that fails is put off and the route plays on (RouteDeps.goOn). */
     goOn?: true;
+    /** `--looked`: somebody has seen to the bot since its deaths (lib/deaths.ts markLooked). */
+    looked?: true;
     /** `--retry`: run a leg the route's repeat-failure ledger refuses. */
     retry?: true;
     /** `--not-ironman`: the route plays an account that need not be an Iron Man (a rehearsal's save that lost it). */
@@ -135,6 +138,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             } else if (a === '--check') args.check = true;
             else if (a === '--retry') args.retry = true;
             else if (a === '--go-on') args.goOn = true;
+            else if (a === '--looked') args.looked = true;
             else if (a === '--not-ironman') args.notIronman = true;
             else if (a === '--any-client') args.anyClient = true;
             else if (a === '--any-gateway') args.anyGateway = true;
@@ -175,6 +179,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             else if (args.retry && args.check) error = '--retry runs a leg; --check acts on nothing';
             // a shadow runs one leg and a check none: there is nothing to go on to
             else if (args.goOn && (args.check || args.shadow)) error = '--go-on does not go with --check or --shadow';
+            else if (args.looked && !args.goOn) error = '--looked goes with --go-on';
             // a shadow's legs must not land in the conductor's journal unless asked for by name
             else if (args.shadow && !args.journal) error = '--shadow needs --journal <abs path>';
         } else if (
@@ -183,13 +188,14 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             args.retry ||
             args.shadow ||
             args.goOn ||
+            args.looked ||
             args.notIronman ||
             args.anyClient ||
             args.anyGateway ||
             args.anyXpRate
         )
             error =
-                '--from, --check, --retry, --go-on, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route';
+                '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';

@@ -38,7 +38,7 @@ export const BATCH_PACKETS = 20;
 
 export type Command =
     | { type: 'send'; action: BotAction }
-    | { type: 'send-all'; actions: readonly BotAction[] }
+    | { type: 'send-all'; actions: readonly BotAction[]; midTick?: boolean }
     | { type: 'wait'; label: string; until: Pred; ticks: number }
     | { type: 'scan'; radius?: number }
     | { type: 'log'; msg: string; data?: Record<string, unknown> }
@@ -74,9 +74,10 @@ export function* send(action: BotAction): Op<ActionResult> {
  * Sends `actions` in order without waiting for one before the next, so the client writes them together and the
  * server reads as many in one tick as it takes (5 player packets; the rest wait in order for the next tick). The
  * results come back in the order of `actions`. Confirm the whole batch from the state afterwards.
+ * `midTick` is for a beat, whose batches must be handled a set number of ticks apart: see Driver.midTick.
  */
-export function* sendAll(actions: readonly BotAction[]): Op<ActionResult[]> {
-    return (yield { type: 'send-all', actions }) as ActionResult[];
+export function* sendAll(actions: readonly BotAction[], opts: { midTick?: boolean } = {}): Op<ActionResult[]> {
+    return (yield { type: 'send-all', actions, ...(opts.midTick && { midTick: true }) }) as ActionResult[];
 }
 
 /**

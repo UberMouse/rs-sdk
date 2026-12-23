@@ -3,6 +3,7 @@
 // It never opens the Baker's shop: for 1,500 ticks after a theft, over a logout too, he calls the guards on the thief who
 // does (baker.rs2; one visit cost 13 Hitpoints of 19), and on the public server his shelves are empty anyway.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { isAttacked } from '@conductor/lib/interrupts';
 import { place } from '@conductor/lib/places';
 import { bankAt } from '@conductor/plans/lib/phases';
 import interact from '@conductor/tasks/interact';
@@ -34,6 +35,7 @@ const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && fo
 const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
 export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
+const underAttack = (v: PlanView) => isAttacked(v.state);
 
 export default definePlan({
     name: 'knights-99',
@@ -67,9 +69,26 @@ export default definePlan({
         phase(
             interact,
             { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 6 },
-            { name: 'steal', when: v => filling(v) && (stallFull(v) || starving(v)), onFail: 'retry', maxFails: 80 },
+            {
+                name: 'steal',
+                when: v => filling(v) && (starving(v) || (stallFull(v) && !underAttack(v))),
+                onFail: 'retry',
+                maxFails: 80,
+            },
         ),
-        phase(wait, { ticks: 100, orFail: true }, { name: 'refill', when: filling, until: stallFull }),
+        // Under attack the stall refuses every theft: this wait is refused too, and the plan then leaves the fight.
+        phase(
+            wait,
+            { ticks: 100, orFail: true },
+            {
+                name: 'refill',
+                when: filling,
+                until: v => stallFull(v) && !underAttack(v),
+                // An attack that begins during the wait holds it to its end, and it fails.
+                onFail: 'retry',
+                maxFails: 3,
+            },
+        ),
         phase(
             thieving,
             { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },

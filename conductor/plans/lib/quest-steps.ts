@@ -266,6 +266,8 @@ export interface O {
     bare?: boolean;
     until?: Predicate;
     settle?: boolean;
+    /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
+    lone?: true;
     obtains?: Phase['obtains'];
     optionalItems?: Phase['optionalItems'];
     leftOut?: Phase['leftOut'];
@@ -303,6 +305,7 @@ function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
+    if (o.lone) opts.lone = true;
     if (o.obtains) opts.obtains = o.obtains;
     if (o.optionalItems) opts.optionalItems = o.optionalItems;
     if (o.leftOut) opts.leftOut = o.leftOut;
@@ -551,8 +554,8 @@ export const give = (
     npc: string,
     it: string,
     spot: Spot | undefined,
-    w?: If | (O & { ch?: string[] }),
-    o?: O & { ch?: string[] },
+    w?: If | (O & { ch?: string[]; npcId?: number }),
+    o?: O & { ch?: string[]; npcId?: number },
 ): Step =>
     st(w, o, (x, when, opts) =>
         phase(
@@ -561,6 +564,7 @@ export const give = (
                 target: 'npc',
                 name: rx(npc),
                 use: { item: rx(it) },
+                ...(x.npcId === undefined ? {} : { npcId: x.npcId }),
                 ...(spot ? { at: sp(spot) as At } : {}),
                 ...(x.ch ? { choices: x.ch } : {}),
             },
@@ -639,7 +643,11 @@ export const fight = (
         const a = Array.isArray(area)
             ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
             : area;
-        return phase(combat, { target, area: a, ...x.p } as CombatIn, { ...opts, name, ...(when ? { when } : {}) });
+        return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
+            ...opts,
+            name,
+            ...(when ? { when } : {}),
+        });
     });
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>

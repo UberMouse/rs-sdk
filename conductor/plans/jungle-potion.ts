@@ -84,7 +84,8 @@ const cures = inv(/^Antipoison\(3\)$/i);
 
 const TRUFITUS = who('Trufitus', [2809, 3086, 3]);
 const herb = (name: string, n: number, x: number, z: number, loc: string) =>
-    search(name, loc, [x, z, 4], [noHerb, asked.is(n), karamja]);
+    // One another player searched has nothing for 100 ticks (its Search option is gone); two or three stand in view.
+    search(name, loc, [x, z, 4], [noHerb, asked.is(n), karamja], { lone: true });
 
 export default questSteps(ID, {
     name: 'jungle-potion',
@@ -140,6 +141,7 @@ export default questSteps(ID, {
                 // Only the find counts: a Jogre hit animates the player (the block) before the search does anything.
                 expect: 'You find a herb|no place to store',
                 retry: 4,
+                lone: true,
             },
         ),
         op('cave-in', 'Rocks', 'Search', [2824, 3117, 3], [needCaveHerb, karamja, fit], { ch: ['enter the cave'] }),

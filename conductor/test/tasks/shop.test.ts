@@ -533,6 +533,7 @@ describe('shop: a price-limited buy', () => {
     test('stops once a lot cost more than the limit, and is done with what arrived', async () => {
         const r = await run(ARROWS, rampingShop());
         expect(r.result.status).toBe('done');
+        expect(r.result.code).toBe('price-stop');
         // One to see the price, then tens: the lot of units 32 to 41 averages above 6.
         expect(amounts(r)).toEqual([1, 10, 10, 10, 10]);
         expect(r.result.inventoryDelta).toEqual({ 'Iron arrow': 41, Coins: -187 });

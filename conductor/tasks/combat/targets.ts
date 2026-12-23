@@ -3,7 +3,8 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, recentlyHit } from '../../lib/interrupts';
+import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
 import {
@@ -93,9 +94,20 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
     return !npc || npcDead(npc);
 };
 
-/** A matching NPC that is free, attackable and of a level the task wants, whether or not there is a route to it. */
-const wantedFree = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
-    matches(n, p) && !n.inCombat && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
+/** A living matching NPC of a level the task wants, attackable, whether or not it is free or there is a route to it. */
+const wanted = (n: NearbyNpc, p: CombatParams) =>
+    matches(n, p) && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
+
+const wantedFree = (n: NearbyNpc, p: CombatParams) => wanted(n, p) && !n.inCombat;
+
+/** With `lone`: the in-limit target in range that shows as busy, which may only be facing a player (LONE_RETRY_TICKS). */
+export function busyTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
+    if (!p.lone) return undefined;
+    const limit = levelLimit(state, p);
+    return state.nearbyNpcs.find(
+        n => n.inCombat && wanted(n, p) && n.reachable !== false && n.combatLevel <= limit && inRange(state, p, n),
+    );
+}
 
 /** A matching NPC the bot may attack now, wherever it stands: free and reachable (or shot at over the fence). */
 const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
@@ -134,11 +146,8 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
     // heuristic). Whatever the hit, an NPC facing a listed player, or one a listed player targets, is that player's fight.
     if (!recentlyHit(state) && state.nearbyPlayers.length > 0) return undefined;
     const othersFight = (n: NearbyNpc) =>
-        state.nearbyPlayers.some(
-            pl =>
-                n.targetIndex - PLAYER_TARGET_OFFSET === pl.index ||
-                (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
-        );
+        facesListedPlayer(state, n) ||
+        state.nearbyPlayers.some(pl => pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index);
     const limit = levelLimit(state, p);
     // With `fightBack`, a stray that is hitting the bot comes before a nearer target: a Thrower Troll beside the Mountain
     // Trolls stands tiles away, and once it has hit the bot every other attack is refused.

@@ -348,12 +348,14 @@ export default questSteps(ID, {
             p: { ...TITAN, ...TITAN_PRAYERS, foodless: true },
             until: any(all(blighted, west), beaten),
             retry: 3,
+            lone: true,
         }),
         // Only with no points to switch a prayer on: plain melee with food.
         fight('titan-melee', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.is(0)], {
             p: TITAN,
             until: any(all(blighted, west), beaten),
             max: 3,
+            lone: true,
         }),
 
         // --- the heads on Karamja ---

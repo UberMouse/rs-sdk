@@ -192,9 +192,10 @@ test('a restart on a goutweed trip goes on with the leg the trip was for, though
         const [leg] = nextLeg(legs, v).pending;
         return [leg!.name, ...(leg!.prep ?? []).filter(p => !p.until(v)).map(p => p.name)];
     };
-    const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3 };
+    // a trip wears the Staff of air, or the leg that buys one would be first
+    const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3, 'Staff of air': 1 };
     for (const [x, z, held] of [
-        [2858, 10074, { 'Law rune': 1, 'Water rune': 1 }],
+        [2858, 10074, { 'Law rune': 1, 'Water rune': 1, 'Staff of air': 1 }],
         [2906, 9803, scales],
     ] as const) {
         expect(start(1, 70, x, z, held)).toEqual(['herblore-to-slayer']);

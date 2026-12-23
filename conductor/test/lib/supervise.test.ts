@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
+import { DEATHS_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
@@ -14,6 +14,7 @@ import {
     routeOutput,
     type RunEnd,
     supervise,
+    withoutLooked,
 } from '../../lib/supervise';
 
 const end = (kind: string | null, legsDone = 0, reason = 'why'): RunEnd => ({
@@ -278,7 +279,7 @@ describe('supervise', () => {
 
     const died: RunEnd = {
         ...end('put-off', 1),
-        result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DIED_TWICE_CODE } },
+        result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DEATHS_CODE } },
     };
 
     test('a long wait is sat out of the world, and the client logs in again when it ends', async () => {
@@ -468,7 +469,7 @@ describe('supervise', () => {
         expect(gaps(back.starts).at(-1)).toBeLessThan(6 * MIN + UNANSWERED_BACKOFF_MS[1]);
     });
 
-    test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {
+    test('a route with nothing left to play after its deaths waits for code changed since it started', async () => {
         const asked: number[] = [];
         const r = await run({
             runs: [
@@ -481,8 +482,8 @@ describe('supervise', () => {
             },
         });
         expect(r.starts[1]).toBe(3_600_000);
-        // a change made while it ran says nothing
-        expect(asked.at(-1)).toBeGreaterThan(r.starts[0]!);
+        // a change made while it ran may be the fix already: its new process loads it
+        expect(asked.at(-1)).toBe(r.starts[0]!);
     });
 
     test('a route that ends by itself as its client leaves keeps its RESULT', async () => {
@@ -500,6 +501,11 @@ describe('supervise', () => {
     });
 });
 
+test('--looked holds for the first start alone', () => {
+    expect(withoutLooked(['--from', 'a', '--looked'])).toEqual({ more: ['--from', 'a'], looked: true });
+    expect(withoutLooked(['--from', 'a'])).toEqual({ more: ['--from', 'a'], looked: false });
+});
+
 test('routeOutput reads the RESULT, counts the legs done and says what is put off', () => {
     const pings: string[] = [];
     const out = routeOutput(l => void pings.push(l));
@@ -507,11 +513,17 @@ test('routeOutput reads the RESULT, counts the legs done and says what is put of
         'LEG {"leg":"a","status":"done"}',
         'LEG {"leg":"b","status":"failed"}',
         'PUT-OFF {"leg":"b","kind":"failed","reason":"no axe","tries":2}',
+        'DEATH {"leg":"b","tile":{"x":1,"z":2,"level":0},"by":"Kurask","lost":["Shark","Rope"]}',
+        'DEATH {"leg":null,"tile":null,"by":null,"lost":[]}',
         'LEG {broken',
         'RESULT {"task":"route:r","status":"failed","stop":{"kind":"put-off","leg":"b","reason":"x"}}',
     ])
         out.line(l);
     expect(out.legsDone()).toBe(1);
     expect(out.result()?.stop.kind).toBe('put-off');
-    expect(pings).toEqual(['put off b (try 2): failed: no axe']);
+    expect(pings).toEqual([
+        'put off b (try 2): failed: no axe',
+        'died in b at (1,2,0), last hit by Kurask: lost Shark, Rope',
+        'died in no leg, last hit by nothing seen: lost nothing seen',
+    ]);
 });

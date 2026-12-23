@@ -150,6 +150,25 @@ describe('crafting glass: refusals and limits', () => {
         expect(r.result.reason).toBe(`pick: no reachable seaweed nearby for ${(SEAWEED_GIVE_UP_TICKS * 400) / 1000}s`);
     });
 
+    test('seaweed rivals keep taking is waited for, long past one respawn', async () => {
+        const BACK = 900;
+        const bare = patch({ seaweed: false }).otherPlayer('Rival', 7).build();
+        const up = patch().build().groundItems;
+        const timeline = Array.from({ length: BACK + 60 }, (_, i) => ({
+            ...bare,
+            tick: bare.tick + i,
+            groundItems: i < BACK ? [] : up,
+        }));
+        const r = await simulate(crafting, {
+            params: { method: 'glass', laps: 1 },
+            timeline,
+            react: walking(island()),
+            stops: [{ kind: 'ticks', ticks: BACK + 50 }],
+        });
+        expect(r.result.reason).toBe(`reached ${BACK + 50} ticks`);
+        expect(r.sends.some(s => /seaweed/i.test(s))).toBe(true);
+    });
+
     test('a station missing fails after the streak', async () => {
         const r = await run(patch({ stations: false }).inv('Soda ash', 8, { id: 1781 }));
         expect(r.result.status).toBe('failed');

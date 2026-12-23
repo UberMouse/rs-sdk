@@ -49,7 +49,15 @@ interface Pending {
     timer: ReturnType<typeof setTimeout>;
 }
 
+/** Below this a tick is a fast local clock's: nothing is far away there, and half a tick is less than a busy machine's delays. */
+const HOLD_FROM_TICK_MS = 300;
+/** The arrivals a tick's length is taken from (their median), and the fewest that give one. */
+const GAPS_KEPT = 15;
+const GAPS_NEEDED = 5;
+
 export class LiveDriver implements Driver {
+    /** Milliseconds between the last ticks that came one after another. */
+    private readonly gaps: number[] = [];
     /** The newest tick seen and when it arrived; tracked even with no caller waiting, so a stall counts from it. */
     private lastTick: number;
     private lastTickAt: number;
@@ -122,6 +130,13 @@ export class LiveDriver implements Driver {
         return promise;
     }
 
+    async midTick(): Promise<void> {
+        if (this.gaps.length < GAPS_NEEDED) return;
+        const tickMs = this.gaps.toSorted((a, b) => a - b)[this.gaps.length >> 1]!;
+        const left = this.lastTickAt + tickMs / 2 - performance.now();
+        if (tickMs >= HOLD_FROM_TICK_MS && left > 0) await new Promise(r => setTimeout(r, left));
+    }
+
     /** A tick request refused on the spot, recorded like one rejected while pending. */
     private refuse(e: Error): Promise<never> {
         if (e instanceof TickStall) this.stalled = true;
@@ -139,8 +154,11 @@ export class LiveDriver implements Driver {
         const s = this.pin(raw);
         this.recorder?.publish(s);
         if (s.tick <= this.lastTick) return;
+        const now = performance.now();
+        if (s.tick === this.lastTick + 1) this.gaps.push(now - this.lastTickAt);
+        if (this.gaps.length > GAPS_KEPT) this.gaps.shift();
         this.lastTick = s.tick;
-        this.lastTickAt = performance.now();
+        this.lastTickAt = now;
         this.stalled = false;
         this.settle(p => p.resolve(s));
     }
