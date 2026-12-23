@@ -144,7 +144,6 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
-    'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',
     'mortton-temple: pack room for vial':
         "quest-gear banked the pack for Nature Spirit; the plan sheds that quest's leftovers",
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
@@ -778,6 +777,10 @@ describe('dk-prep', () => {
     });
 });
 
+/** An account of level 40 Magic with these in the bank. */
+const holding = (banked: Record<string, number>) =>
+    routeView(world().skill('Magic', 40, xpForLevel(40)).build(), new Map(Object.entries(banked)));
+
 describe('a Magic leg put off for want of runes', async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
     const leg = (name: string) => def.legs.find(l => l.name === name)!;
@@ -804,6 +807,30 @@ describe('a Magic leg put off for want of runes', async () => {
                 true,
             ]);
         }
+    });
+
+    test('part 7 begins on what the waits bring from a bare shelf of Law runes, once they are used up', () => {
+        const visit = leg('guild-runes');
+        const says = [39, 40, 129, 130].map(n => [
+            visit.enough!(holding({ 'Law rune': n, 'Fire rune': 130 })),
+            visit.waitFor!(holding({ 'Law rune': n, 'Fire rune': 130 })),
+        ]);
+        expect(says).toEqual([
+            [false, false],
+            [true, false],
+            [true, false],
+            [true, true],
+        ]);
+    });
+
+    test('the Runecraft visit buys the Natures part 6 went without, not at the cost of a Herblore still to do', async () => {
+        const natures = (await import('../plans/guild-runes-rc')).VISIT['Nature rune'];
+        const at = (herblore: number, magic: number) => {
+            const w = world().skill('Herblore', herblore).skill('Magic', magic).skill('Smithing', magic);
+            return natures(routeView(w.build(), new Map()));
+        };
+        expect([at(99, 99), at(80, 80)]).toEqual([0, 0]);
+        expect(at(99, 80)).toBeGreaterThan(100);
     });
 
     test('a restart in the middle of part 3 does not walk back to it', () => {

@@ -38,8 +38,8 @@ const GOES_ON: Record<string, string> = {
     'magic-blast-giants/buy-mind': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
     'magic-blast-giants/buy-air': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
     'magic-blast-giants/buy-fire': 'Wind Strike, or waits at the counter as above',
-    'zaff-air/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
-    'zaff-fire/zaff': 'waits 50 ticks and asks again, up to 40 times: two restocks',
+    'zaff-air/zaff': 'waits 50 ticks and asks again, up to 20 times: one restock',
+    'zaff-fire/zaff': 'waits 50 ticks and asks again, up to 20 times: one restock',
     'jungle-potion/cures': 'goes without the cures',
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
@@ -60,7 +60,7 @@ const GOES_ON: Record<string, string> = {
 const STOPS: Record<string, string> = {
     // one Law or Nature rune is back in 300 ticks: what the shelf has is all there is
     'guild-runes-teleport/buy': 'waited for logged out, then the walks are on foot',
-    'guild-runes-ironman/buy': 'under 130 Law runes or 100 Fire runes',
+    'guild-runes-ironman/buy': 'under 40 Law runes or 100 Fire runes after the waits logged out',
     'slayer-supplies/buy-law-rune': 'under 20 Law runes after the waits logged out',
     'guild-runes-rc/buy': 'under 31 Law runes, or 9 short of the Water and Air runes',
     'guild-natures/buy': 'no Nature runes for the last of the Magic',
