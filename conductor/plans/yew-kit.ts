@@ -1,5 +1,5 @@
-// The Iron Man's errand before the yews, one round: an Adamant axe (about 27 ticks a yew log at Woodcutting 99 against
-// 39 with steel, by the engine's table) and the Nature runes the bows are alched with. 6 coal from the bank (ew-prep
+// The Iron Man's errand before the yews, one round: an Adamant axe (about 21 ticks a yew log at Woodcutting 99 against
+// 28 with steel, on the 3-tick beat) and the Nature runes the bows are alched with. 6 coal from the bank (ew-prep
 // mines it; else the rocks south of Seers), the Adamantite ore from the Ardougne Castle chest (level 1, Search for
 // traps, Thieving 72), the bar at the Ardougne furnace, the runes at the Magic Guild store in Yanille, Camelot Teleport
 // and the Seers anvil. The store visit also buys the first share of the route's Law runes (plans/lib/ironman.ts). With an
@@ -73,9 +73,27 @@ function toBuy(v: PlanView): [string, number][] {
     return Object.entries(wants).filter(([, count]) => count > 0);
 }
 const axeToGet = (v: PlanView) => !axeOwned(v) && !bar(v);
-const atChest = (v: PlanView) => axeToGet(v) && coal(v) && !ore(v);
-/** A looted chest refills in 800 ticks. */
+const CHEST = { x: 2587, z: 3291, level: 1 };
+/** The chest's objects: full, and as a looter leaves it (same name and options; trapped_chest.rs2). */
+const FULL_CHEST = 2570;
+const LOOTED_CHEST = 2572;
+const chestShows = (v: PlanView, id: number) =>
+    v.floor === CHEST.level &&
+    v.state.nearbyLocs.some(l => l.id === id && Math.abs(l.x - CHEST.x) <= 2 && Math.abs(l.z - CHEST.z) <= 2);
+/** A looted chest refills in 800 ticks, sooner with more players on. */
 const CHEST_WAIT = 850;
+/**
+ * Refills waited for (some 690 ticks each) before the kit goes on without the axe. Of two players at the chest the one
+ * earlier in the server's player order gets every refill, so a few lost say the next is lost too. The axe is worth some
+ * 2,700 ticks: a yew log takes 28 ticks with Steel against 21, on 240 logs, and by the
+ * engine's table 1,000 on the willows.
+ */
+const CHEST_WAITS = 2;
+const LOST = 'chest-lost';
+/** Others had the chest at every refill: the runes are bought, and the yews are cut with the Steel axe fm-wc-99 buys. */
+const chestLost = (v: PlanView) => axeToGet(v) && v.count(LOST) > 0;
+const forChest = (v: PlanView) => axeToGet(v) && coal(v) && !ore(v) && !chestLost(v);
+const givenUp = (v: PlanView) => chestLost(v) && shopped(v);
 
 export default definePlan({
     name: 'yew-kit',
@@ -91,6 +109,9 @@ export default definePlan({
     needsUnless: axeOwned,
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
     until: v => v.bank('Coins') !== undefined && axeOwned(v) && shopped(v),
+    deadEnds: { 'chest-camped': givenUp },
+    // the waits at the chest change nothing
+    maxIdlePhases: 12,
     phases: [
         bankAt(
             'kit',
@@ -125,7 +146,10 @@ export default definePlan({
         phase(
             travel,
             { to: GUILD_STORE, tolerance: 3 },
-            { name: 'to-store', when: v => !visited(v) && (bar(v) || axeOwned(v)) && toBuy(v).length > 0 },
+            {
+                name: 'to-store',
+                when: v => !visited(v) && (bar(v) || axeOwned(v) || chestLost(v)) && toBuy(v).length > 0,
+            },
         ),
         // the store had no teleport runes left: the anvil is walked to
         phase(
@@ -142,19 +166,39 @@ export default definePlan({
             'castle-chest',
             '^Chest$',
             '^Search for traps$',
-            { x: 2587, z: 3291, level: 1, tolerance: 2 },
-            atChest,
-            // one wait for a refill: a second failure ends the plan with the chest's own reason
-            F(2),
+            { ...CHEST, tolerance: 2 },
+            v => forChest(v) && !chestShows(v, LOOTED_CHEST),
+            // A search can come to nothing at a full chest too: the server spends the first click of a bot that stood idle
+            // on a random event (trapped_chest.rs2, afk_event). It is made again at once.
+            F(2 * CHEST_WAITS + 2),
             { expect: 'find treasure inside' },
         ),
-        // chosen only when the chest has just failed
-        phase(wait, { ticks: CHEST_WAIT }, { name: 'chest-respawn', when: atChest }),
+        phase(
+            wait,
+            { ticks: 1 },
+            {
+                name: 'give-up',
+                when: v => forChest(v) && !chestShows(v, FULL_CHEST) && v.runs('chest-respawn') >= CHEST_WAITS,
+                counts: () => [LOST],
+            },
+        ),
+        phase(
+            wait,
+            { ticks: CHEST_WAIT },
+            {
+                name: 'chest-respawn',
+                when: v => forChest(v) && !chestShows(v, FULL_CHEST),
+                // the first to search it has it
+                until: v => chestShows(v, FULL_CHEST),
+            },
+        ),
         // only an account ew-prep did not mine the coal for
         phase(
             mining,
             { rock: 'coal', onFull: 'stop', area: { x: 2702, z: 3332, radius: 17, level: 0 } },
             { name: 'coal', when: v => axeToGet(v) && !ore(v) && !coal(v) && v.held(PICKAXE) > 0, until: coal },
         ),
+        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: givenUp }),
     ],
 });
