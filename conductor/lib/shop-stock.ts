@@ -171,7 +171,7 @@ export function mostSaved(shop: BotWorldState['shop'], line: ShopItem, amount: n
 export const isDear = (shop: BotWorldState['shop'], line: ShopItem): boolean => mostSaved(shop, line, 1) > LIFE;
 
 export interface BuyRefusal {
-    reason: 'unstocked' | 'overstocked' | 'status-at-risk';
+    reason: 'unstocked' | 'overstocked' | 'status-at-risk' | 'status-in-doubt';
     message: string;
 }
 

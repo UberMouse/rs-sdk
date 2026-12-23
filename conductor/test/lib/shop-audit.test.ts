@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ActionResult, BotWorldState } from '../../../sdk/types';
+import type { ActionResult, BotWorldState, GameMessage } from '../../../sdk/types';
 import { type BuyResult, buyAll } from '../../actions/shop';
 import { LiveDriver } from '../../core/drivers/live';
 import { interpret } from '../../core/interpret';
@@ -10,13 +10,16 @@ import type { IronmanStatus } from '../../lib/ironman-status';
 import { configId } from '../../lib/packs';
 import { auditPurchases, savedByPaid } from '../../lib/shop-audit';
 import {
+    answerMissed,
     buyingStopped,
+    forgetStops,
     leftInAll,
     leftInLife,
     openShopLedger,
     resetShopLedger,
     savedSoFar,
     serverSum,
+    stopBuying,
 } from '../../lib/shop-ledger';
 import { shopLayouts } from '../../lib/shop-stock';
 import { world } from '../world';
@@ -58,12 +61,17 @@ class Guild {
     /** Packets leave the client and never arrive. */
     loses = false;
     ironman = true;
+    source: IronmanStatus['source'] = 'live';
+    /** Prices asked for, and what the server has said of them. */
+    prices = 0;
+    private said: GameMessage[] = [];
     private readonly over = new Map<string, number>();
     private readonly held = new Map<string, number>();
+    /** In order, whatever each is; `units` 0 asks for the price. */
     private queue: { obj: string; units: number; from: number }[] = [];
     readonly sent: { obj: string; units: number; from: number }[] = [];
     private readonly listeners = new Set<(s: BotWorldState) => void>();
-    state = this.build();
+    state: BotWorldState = this.build();
     readonly sdk = {
         getState: () => this.state,
         getConnectionState: () => 'connected',
@@ -75,13 +83,24 @@ class Guild {
             this.sent.push(packet);
             return { success: true, message: 'ok' };
         },
+        sendClickComponentWithOption: async (
+            component: number,
+            option: number,
+            slot: number,
+        ): Promise<ActionResult> => {
+            expect([component, option]).toEqual([3900, 1]);
+            this.prices++;
+            const obj = objOf.get(GUILD.stock[slot]!.id) ?? `other ${GUILD.stock[slot]!.id}`;
+            if (!this.loses) this.queue.push({ obj, units: 0, from: this.tick + this.late() });
+            return { success: true, message: 'ok' };
+        },
     };
 
     constructor(private readonly others: Others = () => []) {
         const read = async (): Promise<IronmanStatus> => {
             this.asks++;
             if (!this.answers) throw new Error('HTTP 502');
-            const none = { ironman: this.ironman, reason: 'none', pvpXp: 0, pvpXpLimit: 10_000 };
+            const none = { ironman: this.ironman, reason: 'none', pvpXp: 0, pvpXpLimit: 10_000, source: this.source };
             return { ...none, shopAdvantageGp: this.saved, shopAdvantageGpLimit: 1_000 };
         };
         auditPurchases(this.sdk, { read, warn: () => {} });
@@ -101,7 +120,17 @@ class Guild {
         for (const [obj, n] of this.held) w = w.inv(NAME[obj]!, n, { id: idOf(obj) });
         const s = w.shop(this.tick >= this.shutsAt ? false : lines, {}, TITLE).build();
         const shopConfig = { buyMultiplier: 600, sellMultiplier: 1000, haggle: 10 };
-        return { ...s, tickEnd: true, shop: s.shop.isOpen ? { ...s.shop, shopConfig } : s.shop };
+        return {
+            ...s,
+            gameMessages: this.said,
+            tickEnd: true,
+            shop: s.shop.isOpen ? { ...s.shop, shopConfig } : s.shop,
+        };
+    }
+
+    private say(text: string) {
+        const m = { type: 0, text, sender: '', tick: this.tick, observationId: this.said.length + 1, fromSelf: false };
+        this.said = [m, ...this.said];
     }
 
     async pass(ticks: number) {
@@ -128,8 +157,13 @@ class Guild {
             this.queue.map(q => q.obj),
         );
         for (const o of theirs) if (!o.after) this.fill(o.obj, o.units);
-        const ready = this.queue.filter(q => q.from < this.tick).length;
-        for (const { obj, units } of this.queue.splice(0, Math.min(5, ready)))
+        // one that is late holds up all behind it
+        const waits = this.queue.findIndex(q => q.from >= this.tick);
+        for (const { obj, units } of this.queue.splice(0, Math.min(5, waits < 0 ? 5 : waits))) {
+            if (!units)
+                this.say(
+                    `${obj[0]!.toUpperCase()}${obj.slice(1)}: currently costs ${priceOf(COST[obj] ?? 5, this.over.get(obj) ?? 0)}gp.`,
+                );
             for (let i = 0; i < units; i++) {
                 const cost = COST[obj]!;
                 const paid = priceOf(cost, this.over.get(obj) ?? 0);
@@ -138,6 +172,7 @@ class Guild {
                 this.fill(obj, -1);
                 this.held.set(obj, (this.held.get(obj) ?? 0) + 1);
             }
+        }
         for (const o of theirs) if (o.after) this.fill(o.obj, o.units);
         if (this.tick >= this.shutsAt) this.queue = [];
         this.state = this.build();
@@ -280,6 +315,10 @@ describe('what a purchase really saved', () => {
         g.saved = 970;
         expect(await g.buy(['lawrune', 5])).toMatchObject([{ ok: false, reason: 'status-at-risk', amountBought: 0 }]);
         expect(buyingStopped()).toContain('still an Iron Man');
+        // and a silent server makes no difference to what is known
+        g.answers = false;
+        await g.pass(200);
+        expect(buyingStopped()).not.toBeNull();
         // cheaper ones still fit
         expect(await g.buy(['naturerune', 5])).toMatchObject([{ ok: true }]);
         expect(g.saved).toBe(970);
@@ -312,12 +351,12 @@ describe('what a purchase really saved', () => {
         // a new run asks by itself once they have
         const next = new Guild();
         next.saved = 260;
-        for (let i = 0; i < 9; i++) next.step();
-        await new Promise(r => setImmediate(r));
-        expect([next.asks, leftInAll()]).toEqual([0, 140]);
-        for (let i = 0; i < 4; i++) next.step();
-        await new Promise(r => setImmediate(r));
-        expect([next.asks, savedSoFar(), leftInAll()]).toEqual([1, 260, 240]);
+        next.late = () => 15;
+        await next.pass(9);
+        expect([next.asks, leftInAll()]).toEqual([1, 0]);
+        // the price asked for has come: whatever the last process sent is dealt with
+        await next.pass(20);
+        expect([next.asks, savedSoFar(), leftInAll()]).toEqual([2, 260, 240]);
         start();
         expect([savedSoFar(), leftInAll()]).toEqual([260, 240]);
     });
@@ -352,7 +391,7 @@ describe('what a purchase really saved', () => {
     });
 
     test('packets that land after ten ticks, on a flooded shelf: all are counted', async () => {
-        for (const late of [8, 11, 13, 16, 20]) {
+        for (const late of [8, 13, 20, 22, 23, 30, 45, 70, 100]) {
             clean();
             const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units: 5000 })));
             let n = 0;
@@ -361,7 +400,7 @@ describe('what a purchase really saved', () => {
             g.step();
             for (let i = 0; i < 2; i++) {
                 await g.buy(['lawrune', 150]);
-                await g.pass(30);
+                await g.pass(late + 30);
                 g.rest();
             }
             expect(g.saved).toBeGreaterThan(300);
@@ -387,21 +426,27 @@ describe('what a purchase really saved', () => {
         expect([leftInLife(), buyingStopped()]).toEqual([1000, null]);
     });
 
-    test('silent for the whole wait the order ends, but not for good: a later answer lets the route go on', async () => {
+    test('silent for the whole wait: the order fails, nothing is stopped, and the next try after an answer buys', async () => {
         const g = new Guild();
         g.answers = false;
         g.loses = true;
         await g.buy(['staff_of_air', 1]);
         g.loses = false;
-        expect(await g.buy(['airrune', 50])).toMatchObject([{ ok: false, reason: 'status-at-risk' }]);
-        expect(buyingStopped()).toContain('still an Iron Man');
-        g.answers = true;
-        await g.pass(60);
+        const silent = await g.buy(['airrune', 50], ['staff_of_air', 1]);
+        expect(silent).toMatchObject([
+            { ok: false, reason: 'status-in-doubt', amountBought: 0 },
+            { ok: false, reason: 'status-in-doubt', amountBought: 0 },
+        ]);
         expect(buyingStopped()).toBeNull();
+        // the route's next try, in a new process
+        start();
+        const again = new Guild();
+        expect(await again.buy(['airrune', 50], ['staff_of_air', 1])).toMatchObject([{ ok: true }, { ok: true }]);
+        expect(leftInLife()).toBe(1000);
     });
 
     test('a dear item is not sent again while one is under way', async () => {
-        for (const late of [0, 5, 9, 12, 16, 20]) {
+        for (const late of [0, 5, 12, 20, 22, 25, 40, 60]) {
             clean();
             const g = new Guild();
             g.late = () => late;
@@ -412,8 +457,79 @@ describe('what a purchase really saved', () => {
         }
     });
 
-    test('no ledger and a server that says nothing: no more than 100 coins at stake, in the next run too', async () => {
+    test('an order on time asks for no price; one that lost a packet asks for one with the next, and waits for nothing', async () => {
+        const g = new Guild();
+        await g.buy(['lawrune', 60]);
+        expect(g.prices).toBe(0);
+        g.loses = true;
+        await g.buy(['airrune', 1]);
+        g.loses = false;
+        await g.buy(['naturerune', 100]);
+        expect(leftInLife()).toBe(1000);
+        expect(g.sent.filter(q => q.obj === 'naturerune')).toHaveLength(10);
+    });
+
+    test('a price said before the packet given up was sent proves nothing', async () => {
+        const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units: 5000 })));
+        // given up, and its price asked for and held up; then another is sent and given up behind it
+        g.late = () => 25;
+        await g.buy(['airrune', 20]);
+        for (let i = 0; i < 3; i++) {
+            await g.buy(['naturerune', 200]);
+            expect(leftInLife()).toBeLessThanOrEqual(1000 - g.saved);
+        }
+        await g.pass(120);
+        expect(savedSoFar()).toBe(g.saved);
+        expect(g.saved).toBeLessThanOrEqual(1000);
+    });
+
+    test('nothing on disk and no answer: nothing is bought until the server says', async () => {
+        for (const back of [false, true]) {
+            clean(false);
+            const g = new Guild();
+            g.answers = false;
+            g.saved = 950;
+            g.fill('lawrune', -300);
+            g.step();
+            const order = g.buy(['lawrune', 150], ['staff_of_air', 1]);
+            if (back) g.saved = 0;
+            if (back) g.answers = true;
+            const r = await order;
+            if (back) expect(r).toMatchObject([{ ok: true }, { ok: true }]);
+            else expect(r.map(o => !o.ok && o.reason)).toEqual(['status-in-doubt', 'status-in-doubt']);
+            expect(answerMissed()).toBe(!back);
+            if (!back) expect(g.sent).toEqual([]);
+        }
+    });
+
+    test('a server that answers from its database: no word that there is no status, and nothing is settled', async () => {
         clean(false);
+        const g = new Guild();
+        g.source = 'database';
+        g.ironman = false;
+        expect(await g.buy(['lawrune', 60])).toMatchObject([{ ok: false, reason: 'status-in-doubt' }]);
+        g.source = 'live';
+        g.ironman = true;
+        g.saved = 940;
+        expect(await g.buy(['lawrune', 60])).toMatchObject([{ ok: true }]);
+        expect(leftInLife()).toBe(60);
+    });
+
+    test('what kept one leg from buying does not end a later one', () => {
+        serverSum(700);
+        stopBuying('not one Khazard bought', 390);
+        expect(buyingStopped()).toContain('Khazard');
+        forgetStops();
+        expect(buyingStopped()).toBeNull();
+        // nor once there is room for it
+        stopBuying('not one Law bought', 36);
+        expect(buyingStopped()).toBeNull();
+    });
+
+    test('a ledger of a run that never had an answer: no more than 100 coins at stake, in the next run too', async () => {
+        clean(false);
+        writeFileSync(join(dir, 'l.json'), JSON.stringify({ game: { sum: 0, visits: {}, doubt: 0, underWay: 0 } }));
+        start();
         for (let run = 0; run < 2; run++) {
             const g = new Guild((_, queued) => [...new Set(queued)].map(obj => ({ obj, units: 5000 })));
             g.answers = false;

@@ -5,14 +5,13 @@
 // of them, and with that each unit's price is known, as shop.rs2 and Ironman.ts work it out. Where they do not (two dumps
 // between two states, a sale in the same tick), the worst is held back at once and the server asked for its own sum.
 import type { BotWorldState, ShopItem } from '../../sdk/types';
-import type { IronmanStatus } from './ironman-status';
+import { type IronmanStatus, tellLedger } from './ironman-status';
 import {
     answerWanted,
     asked,
     countDoubt,
     countLanded,
     giveUpWaiting,
-    hasNoStatus,
     purchasesUnderWay,
     serverSum,
     strayLanded,
@@ -24,6 +23,11 @@ import { countItemId, errMessage } from './util';
 const COINS = 995;
 /** Ticks after the last send in which a purchase may land: later gains of the item have another cause. */
 const LANDS_WITHIN_TICKS = 10;
+/** The shelves of the open shop (shop_template:inv), and the option that has the server say an item's price. */
+const SHELVES = 3900;
+const PRICE_OPTION = 1;
+/** Ticks after which another price is asked for while the last has not come. */
+const PRICE_AGAIN_TICKS = 10;
 /** Ticks after which the server is asked again while something waits for its answer. */
 const ASK_AGAIN_TICKS = 50;
 
@@ -114,8 +118,9 @@ interface Sent {
     base: number;
     /** Asked for and not arrived. */
     units: number;
-    /** The tick of the last send. */
+    /** The tick of the last send, and its number among all of this process. */
     at: number;
+    seq: number;
     /** Counted before the sends, and by the coins paid since. */
     counted: number;
     saved: number;
@@ -125,9 +130,13 @@ interface Sent {
 export interface PurchaseSource {
     getState(): BotWorldState | null;
     onStateUpdate(listener: (s: BotWorldState) => void): () => void;
+    sendClickComponentWithOption(component: number, option: number, slot: number): Promise<unknown>;
 }
-/** What was sent by `tick` has landed by `s`, or never will. A lower tick is a new client's. */
+/** What was sent by `tick` is waited for no longer. A lower tick is a new client's. */
 const gone = (s: BotWorldState, tick: number): boolean => s.tick < tick || s.tick - tick > LANDS_WITHIN_TICKS;
+/** The last message seen (GameMessage.observationId). */
+const newest = (s: BotWorldState | null): number =>
+    Math.max(0, ...(s?.gameMessages ?? []).map(m => m.observationId ?? 0));
 interface Audit {
     sent(s: BotWorldState, line: ShopItem, units: number, counted: number): void;
 }
@@ -149,9 +158,18 @@ export function auditPurchases(
     let last = sdk.getState();
     /** The server's own sum is the better one: at the start, and once something was sold to a shelf meanwhile. */
     let doubtful = true;
-    /** The first state's tick, or that on which packets were given up: what was sent before lands soon after, or not at all. */
-    let start: number | null = null;
-    let askedAt = 0;
+    let askedAt = -Infinity;
+    // No number of ticks says that a packet given up is lost. The server reads a connection's packets in order, so it is
+    // when something sent after it has been answered, and only the server says a price; or when a new login has taken the
+    // connection's place. Nothing is asked for unless a packet was given up.
+    let seq = 0;
+    /** The last packet given up. */
+    let strayTo = 0;
+    /** The prices asked for and not said yet. */
+    let prices: { seq: number; name: string; at: number }[] = [];
+    let heard = newest(last);
+    /** The first tick of a new login, until what was sent before has had time to land. */
+    let newLogin: number | null = null;
     /** The last question had no answer: the next failure is not said again. */
     let failed = false;
     /** What the units under way may save at worst, besides what was counted of them. */
@@ -164,15 +182,40 @@ export function auditPurchases(
         const before = asked();
         o.read()
             .then(s => {
+                if (s.source !== 'live') throw new Error('the server knows the account from its database only');
                 failed = false;
-                if (!s.ironman) hasNoStatus();
-                serverSum(s.shopAdvantageGp, before);
+                tellLedger(s, before);
             })
             .catch(e => {
                 serverSum(null);
                 if (!failed) o.warn(`coins saved in shops not read, asked again when it matters: ${errMessage(e)}`);
                 failed = true;
             });
+    };
+    const askPrice = (s: BotWorldState) => {
+        const at = prices.at(-1);
+        if (!s.shop.isOpen || (at && at.seq > strayTo && s.tick - at.at < PRICE_AGAIN_TICKS)) return;
+        // of an item not asked about yet, so that its answer is told from an earlier one's
+        const there = s.shop.shopItems.filter(i => i.count > 0);
+        const line = there.find(i => !prices.some(p => p.name === i.name)) ?? there[0];
+        if (!line) return;
+        prices.push({ seq: ++seq, name: line.name, at: s.tick });
+        sdk.sendClickComponentWithOption(SHELVES, PRICE_OPTION, line.slot).catch(() => {});
+    };
+    /** Whether the server has dealt with all that was given up. */
+    const strayDone = (s: BotWorldState): boolean => {
+        const said = s.gameMessages
+            .filter(m => m.type === 0 && (m.observationId ?? 0) > heard)
+            .sort((a, b) => a.observationId! - b.observationId!);
+        heard = Math.max(heard, newest(s));
+        let upTo = 0;
+        for (const m of said) {
+            const i = prices.findIndex(p => m.text.startsWith(`${p.name}: currently costs `));
+            if (i < 0) continue;
+            upTo = prices[i]!.seq;
+            prices = prices.slice(i + 1);
+        }
+        return upTo > strayTo;
     };
     const settle = (was: BotWorldState, s: BotWorldState) => {
         const arrived = [...sent.values()].flatMap(b => {
@@ -184,10 +227,10 @@ export function auditPurchases(
             return [{ b, l: { line: { ...b.line, count: before }, base: b.base, units, after } }];
         });
         if (!arrived.length) return;
-        const prices = shopPrices(arrived[0]!.b.shop);
+        const asIs = shopPrices(arrived[0]!.b.shop);
         const landed = arrived.map(a => a.l);
         const paid = countItemId(was, COINS) - countItemId(s, COINS);
-        const saved = savedByPaid(landed, paid, prices);
+        const saved = savedByPaid(landed, paid, asIs);
         for (const [i, { b, l }] of arrived.entries()) {
             b.units -= l.units;
             if (!saved) continue;
@@ -201,7 +244,7 @@ export function auditPurchases(
         }
         if (saved) return;
         doubtful = true;
-        const most = landed.reduce((n, l) => n + Math.max(0, ...prices.map(p => mostPossible(l, p))), 0);
+        const most = landed.reduce((n, l) => n + Math.max(0, ...asIs.map(p => mostPossible(l, p))), 0);
         const what = arrived.map(({ b, l }) => `${l.units} ${b.line.name}`).join(', ');
         o.warn(`Iron Man: ${what} for ${paid} coins: ${most} coins held back until the server says what was saved`);
         countDoubt(most);
@@ -212,10 +255,11 @@ export function auditPurchases(
             if (b) {
                 b.units += units;
                 b.at = s.tick;
+                b.seq = ++seq;
                 b.counted += counted;
             } else {
                 const base = defaultStock(s.shop)?.get(line.id) ?? 0;
-                sent.set(line.id, { shop: s.shop, line, base, units, at: s.tick, counted, saved: 0 });
+                sent.set(line.id, { shop: s.shop, line, base, units, at: s.tick, seq: ++seq, counted, saved: 0 });
             }
             purchasesUnderWay(worst());
         },
@@ -223,7 +267,11 @@ export function auditPurchases(
     sdk.onStateUpdate(s => {
         const was = last;
         last = s;
-        start ??= s.tick;
+        if (was && s.tick < was.tick) {
+            newLogin = s.tick;
+            prices = [];
+            heard = 0;
+        }
         if (sent.size && was) {
             settle(was, s);
             const all = worst();
@@ -232,19 +280,26 @@ export function auditPurchases(
             for (const [id, b] of sent) {
                 if (b.units > 0 && !gone(s, b.at)) continue;
                 sent.delete(id);
-                if (b.units > 0) doubtful = late = true;
+                if (b.units <= 0) continue;
+                doubtful = late = true;
+                strayTo = Math.max(strayTo, b.seq);
             }
-            if (late) start = s.tick;
             const left = worst();
             giveUpWaiting(all - left, late);
             purchasesUnderWay(left);
         }
-        if (strayMayLand() && gone(s, start)) strayLanded();
-        // the server's sum has all of them only now
-        if (sent.size || strayMayLand()) return;
+        const done = strayDone(s) || (newLogin !== null && s.inGame && gone(s, newLogin));
+        if (done) newLogin = null;
+        if (strayMayLand()) {
+            if (done) strayLanded();
+            else askPrice(s);
+        }
+        if (sent.size) return;
+        // the server's sum has all of them only now: an answer before settles nothing that is in doubt
+        const settles = doubtful && !strayMayLand();
         const again = answerWanted() && (s.tick < askedAt || s.tick - askedAt >= ASK_AGAIN_TICKS);
-        if (!doubtful && !again) return;
-        doubtful = false;
+        if (!settles && !again) return;
+        if (settles) doubtful = false;
         askedAt = s.tick;
         ask();
     });

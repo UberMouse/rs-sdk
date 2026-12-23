@@ -17,7 +17,15 @@ import {
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc, ShopItem } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { BATCH_PACKETS, log, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
-import { heldBack, inDoubt, leftInLife, mayRisk, stopBuying } from '../lib/shop-ledger';
+import {
+    buyingUnanswered,
+    dearMayGo,
+    heldBack,
+    leftInLife,
+    lifeSettled,
+    mayRisk,
+    stopBuying,
+} from '../lib/shop-ledger';
 import {
     type BuyRefusal,
     buyRefusal,
@@ -360,7 +368,7 @@ export function buyPackets(
         if (!line || line.count <= 0 || b.refusal) continue;
         if (isDear(s.shop, line)) {
             // one that has not landed may do so yet: never two
-            if (out.length || boughtIn(s, b) >= b.requested || heldBack() >= mostSaved(s.shop, line, 1)) continue;
+            if (out.length || boughtIn(s, b) >= b.requested || !dearMayGo(mostSaved(s.shop, line, 1))) continue;
             return [{ b, action: { type: 'shopBuy', slot: line.slot, amount: 1, reason: `buy ${b.name}` } }];
         }
         const packets: { at: number; units: number }[] = [];
@@ -396,16 +404,31 @@ export function buyPackets(
 /** Ticks for what is in doubt to be settled: what was sent lands or is given up (lib/shop-audit.ts), then the server is
  * asked, and twice more should it not answer. */
 const DOUBT_WAIT_TICKS = 130;
-/** Stops the orders of which not one unit may go out any more, and with them the route. */
+/** What the shop has of an order that wants more and has not been refused. */
+function onShelf(s: BotWorldState, b: Buying): ShopItem | undefined {
+    if (b.refusal || boughtIn(s, b) >= b.requested) return undefined;
+    return s.shop.shopItems.find(i => i.id === b.id && i.count > 0);
+}
+
+/**
+ * Stops the orders of which not one unit may go out any more. Where the server's sum is settled the route stops with them;
+ * else it is a failure like any other: the server may answer the next try.
+ */
 function stopAtRisk(s: BotWorldState, buying: readonly Buying[]): void {
     for (const b of buying) {
-        const line = s.shop.shopItems.find(i => i.id === b.id);
-        if (!line || line.count <= 0 || b.refusal || boughtIn(s, b) >= b.requested) continue;
+        const line = onShelf(s, b);
+        if (!line) continue;
+        const what = `not one ${b.name} bought at ${s.shop.title}`;
+        if (!lifeSettled()) {
+            const message = `${what}: the server has not said what earlier purchases saved (${heldBack()} coins in doubt)`;
+            b.refusal = { reason: 'status-in-doubt', message };
+            buyingUnanswered();
+            continue;
+        }
         const most = mostSaved(s.shop, line, 1);
-        const dear = isDear(s.shop, line);
-        const message = `not one ${b.name} bought at ${s.shop.title}: should others fill the shelf up first it could save ${most} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
+        const message = `${what}: should others fill the shelf up first it could save ${most} coins, and ${leftInLife()} are left before the account, still an Iron Man, loses its status`;
         b.refusal = { reason: 'status-at-risk', message };
-        stopBuying(message, () => (dear ? heldBack() < most : leftInLife() >= most));
+        stopBuying(message, most);
     }
 }
 
@@ -476,10 +499,10 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
         stopOverstocked(s, buying);
         const round = buyPackets(s, buying, limit);
         if (round.length === 0) {
-            if (inDoubt() && !settled) {
+            if (!lifeSettled() && !settled && buying.some(b => onShelf(s, b))) {
                 const [left, held, from] = [leftInLife(), heldBack(), s.tick];
                 yield* log(`${left} coins may be saved until what is in doubt is settled: waiting for it`);
-                const more = () => leftInLife() > left || heldBack() < held;
+                const more = () => lifeSettled() || leftInLife() > left || heldBack() < held;
                 s = (yield* wait('what purchases saved', more, DOUBT_WAIT_TICKS)).state;
                 deadline += Math.max(0, s.tick - from);
                 settled = true;
@@ -537,7 +560,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
  * Buys `amount` of a shop item (a shop item, or the shortest-named match of a name or pattern): buyAll of one order.
  * Success needs the full amount: a short fill (out of stock, out of coins, a full inventory) is `partial-fill`, or
  * `timeout` when none arrived; a shop that closes before the full amount arrived is `shop-not-open`, with what had.
- * What would cost an Iron Man account its status is `unstocked`, `overstocked` or `status-at-risk` (lib/shop-stock.ts),
+ * What would cost an Iron Man account its status is `unstocked`, `overstocked`, `status-at-risk` or `status-in-doubt` (lib/shop-stock.ts),
  * a line with no stock on the shelf `out-of-stock` and a full inventory with no stack of the item
  * `no-inventory-space`, all before any send.
  */

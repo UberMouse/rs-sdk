@@ -183,6 +183,11 @@ describe('on disk', () => {
 
     test('until the server has answered once a send may risk the small part only', () => {
         start();
+        // nothing on disk either: nothing at all
+        expect(mayRisk()).toBe(0);
+        mkdirSync(join(dir, 'bot'), { recursive: true });
+        writeFileSync(path, JSON.stringify({ game: { sum: 0, visits: {}, doubt: 0, underWay: 0 } }));
+        start();
         expect(mayRisk()).toBe(100);
         serverSum(null);
         expect(mayRisk()).toBe(100);

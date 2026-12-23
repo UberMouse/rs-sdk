@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
+import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     LINE_DOWN_WAIT_MS,
@@ -10,6 +10,7 @@ import {
     type BotStatus,
     IDLE_RETRY_MS,
     PUT_OFF_TRIES,
+    UNANSWERED_BACKOFF_MS,
     routeOutput,
     type RunEnd,
     supervise,
@@ -385,6 +386,23 @@ describe('supervise', () => {
         // one that did a leg is run again at once
         const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
         expect(played.starts).toEqual([0, 1000]);
+    });
+
+    test('a server that never says what was saved: a pause of its own that grows, whatever the route did meanwhile', async () => {
+        // each start does a leg and runs for six minutes: neither brings the answer nearer
+        const silent = { ms: 6 * MIN, end: end('put-off', 1) };
+        silent.end.result!.stop.code = STATUS_IN_DOUBT_CODE;
+        const r = await run({ runs: Array.from({ length: 50 }, () => silent), stopAt: 5 * 3_600_000 });
+        expect(r.how).toBe('stopped');
+        const pauses = gaps(r.starts).map(g => g - 6 * MIN);
+        for (const [i, ms] of pauses.entries())
+            expect(ms).toBeGreaterThanOrEqual(UNANSWERED_BACKOFF_MS[Math.min(i, UNANSWERED_BACKOFF_MS.length - 1)]!);
+        expect(r.starts.length).toBeLessThan(25);
+        // once it answers the route goes on; after another end the pauses start again
+        const other = { ms: 1000, end: end('failed', 1) };
+        const back = await run({ runs: [silent, silent, other, silent, { ms: 1000, end: end('complete') }] });
+        expect(back.how).toBe('complete');
+        expect(gaps(back.starts).at(-1)).toBeLessThan(6 * MIN + UNANSWERED_BACKOFF_MS[1]);
     });
 
     test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {

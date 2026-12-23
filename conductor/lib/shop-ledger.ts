@@ -14,7 +14,10 @@ const PER_VISIT = 25;
 const PER_VISIT_UNREAD = 5;
 /** Past this in its life the server ends the account's status (Ironman.ts). */
 export const LIFE = 1000;
-/** What is taken for left of a life while no process has had an answer: the server may have counted more than is known. */
+/**
+ * What is taken for left of a life while no process has had an answer but one has bought before: the server may have
+ * counted more than is known. With nothing on disk either, nothing is left until it answers.
+ */
 const LIFE_UNSEEN = 100;
 /** What may be saved in all: half of what a life allows. */
 const IN_ALL = 500;
@@ -45,16 +48,22 @@ interface Account {
 /** By bot.env's SERVER: a worker moved to another stack is another account. Each is checked when it is used. */
 type LedgerFile = Record<string, unknown>;
 
-const none = (): Account => ({ sum: 0, visits: {}, doubt: 0, underWay: 0 });
-let account = none();
+const newAccount = (): Account => ({ sum: 0, visits: {}, doubt: 0, underWay: 0 });
+let account = newAccount();
 /** The last request for the server's sum was answered. */
 let known = false;
 /** One was, since the ledger was opened: until then the server may have counted more than is known here. */
 let answered = false;
-/** The account has no status to lose. */
-let noStatus = false;
-/** Why something could not be bought, and whether it may be by now. */
-let stopped: { why: string; over(): boolean } | null = null;
+/** The account was on disk as the ledger was opened. */
+let filed = false;
+/** The account has no status to lose: by the command line, or as the server says now. */
+let exempt = false;
+let none = false;
+const noStatus = (): boolean => exempt || none;
+/** What could not be bought without risking the status, by a sum that is known, and the coins it could have saved. */
+let stopped: { why: string; most: number } | null = null;
+/** Something could not be bought as the server had not said what earlier purchases saved. */
+let unanswered = false;
 /** Packets that nothing here waits for may still land: no answer of the server settles what is in doubt yet. */
 let strayLanding = false;
 /**
@@ -86,7 +95,7 @@ function readFile(path: string): LedgerFile {
 /** The account on `server`. Throws where it is there and cannot be read. */
 function accountIn(file: LedgerFile, server: string): Account {
     const a = file[server];
-    if (a === undefined) return none();
+    if (a === undefined) return newAccount();
     if (!isAccount(a)) throw new Error(`not an account: ${server}`);
     return a;
 }
@@ -108,17 +117,20 @@ export function openShopLedger(o: {
     warn(line: string): void;
 }): void {
     disk = o;
-    noStatus = !!o.noStatus;
-    known = answered = strayLanding = false;
+    exempt = !!o.noStatus;
+    known = answered = strayLanding = none = filed = unanswered = false;
     stopped = null;
     try {
-        const kept = accountIn(readFile(o.path), o.server);
+        const file = readFile(o.path);
+        const kept = accountIn(file, o.server);
+        filed = o.server in file;
         account = { ...kept, doubt: kept.doubt + kept.underWay, underWay: 0 };
         counted = settled = 0;
         doubted = account.doubt;
         strayLanding = account.doubt > 0;
     } catch (e) {
-        account = { ...none(), sum: IN_ALL };
+        account = { ...newAccount(), sum: IN_ALL };
+        filed = true;
         o.warn(
             `${o.path} cannot be read (${errMessage(e)}): nothing is bought from an overfull shelf while it is there`,
         );
@@ -142,10 +154,9 @@ export function dropShopLedger(path: string, server: string, warn: (line: string
 
 /** For tests: nothing counted, nothing on disk, the server not asked. */
 export function resetShopLedger(): void {
-    account = none();
+    account = newAccount();
     counted = doubted = settled = 0;
-    known = answered = strayLanding = false;
-    noStatus = false;
+    known = answered = strayLanding = exempt = none = filed = unanswered = false;
     stopped = null;
     disk = null;
 }
@@ -154,36 +165,52 @@ const visitKey = (title: string, id: number): string => `${title}|${id}`;
 /** A visit dated after now (the clock was set back) still counts. */
 const goesOn = (v: Visit): boolean => Date.now() - v.at < VISIT_MS;
 
-/** The server says the account is no Iron Man, for good: it buys on as one with nothing counted would, and never stops. */
-export function hasNoStatus(): void {
-    noStatus = true;
+/** Whether the server says the account is no Iron Man: then it buys as one with nothing counted would, and never stops. */
+export function hasNoStatus(so: boolean): void {
+    none = so;
 }
 
 /** The coins that may still be saved in all. */
-export const leftInAll = (): number => (noStatus ? IN_ALL : Math.max(0, IN_ALL - account.sum - account.doubt));
+export const leftInAll = (): number => (noStatus() ? IN_ALL : Math.max(0, IN_ALL - account.sum - account.doubt));
 /** What may have been saved and is not known to be: in doubt, or under way. */
-export const heldBack = (): number => (noStatus ? 0 : account.doubt + account.underWay);
+export const heldBack = (): number => (noStatus() ? 0 : account.doubt + account.underWay);
 /** Without a ledger open nothing is at stake (a replay). */
 const lifeKnown = (): boolean => answered || !!account.seen || !disk;
 /** The coins between the account and the end of its status, all that is in doubt or under way taken for saved. */
 export const leftInLife = (): number =>
-    noStatus ? LIFE : Math.max(0, (lifeKnown() ? LIFE : LIFE_UNSEEN) - account.sum - heldBack());
+    noStatus() ? LIFE : Math.max(0, (lifeKnown() ? LIFE : filed ? LIFE_UNSEEN : 0) - account.sum - heldBack());
+/** Whether that is a fact: this process has the server's answer, and nothing is in doubt or under way. */
+export const lifeSettled = (): boolean => noStatus() || ((answered || !disk) && heldBack() === 0);
+/** Whether one of an item that by itself could save `most`, more than a life allows, may go out: only one at a time. */
+export const dearMayGo = (most: number): boolean => noStatus() || (leftInLife() > 0 && heldBack() < most);
 /** The coins a send may save, should a player fill the shelf up before it lands. */
 export function mayRisk(): number {
     if (!lifeKnown()) return leftInLife();
     const floor = Math.min(ALWAYS_AT_RISK, leftInLife() / PART_AT_RISK);
-    return answered || noStatus || !disk ? Math.max(leftInAll(), floor) : floor;
+    return answered || noStatus() || !disk ? Math.max(leftInAll(), floor) : floor;
 }
-/** Whether an answer of the server, or a landing, may still leave more in a life than `leftInLife` has now. */
-export const inDoubt = (): boolean => !noStatus && (heldBack() > 0 || !lifeKnown());
 /** Whether only the server can say more: no answer yet, or something in doubt. */
-export const answerWanted = (): boolean => !noStatus && (account.doubt > 0 || !lifeKnown());
+export const answerWanted = (): boolean => !exempt && (account.doubt > 0 || (!!disk && !answered));
 
-/** Something could not be bought, `why`, and cannot until `over`. A route stops for it, unless that is so by then. */
-export function stopBuying(why: string, over: () => boolean): void {
-    stopped = { why, over };
+/** Something that could save `most` coins could not be bought, `why`, the sum being settled. A route stops for it. */
+export function stopBuying(why: string, most: number): void {
+    stopped = { why, most };
 }
-export const buyingStopped = (): string | null => (stopped && !noStatus && !stopped.over() ? stopped.why : null);
+/** Something could not be bought as the sum is not settled: the server may answer the next try. */
+export function buyingUnanswered(): void {
+    unanswered = true;
+}
+/** Another leg starts: what kept an earlier one from buying is over. */
+export function forgetStops(): void {
+    stopped = null;
+    unanswered = false;
+}
+export function buyingStopped(): string | null {
+    if (stopped && leftInLife() >= stopped.most) stopped = null;
+    return stopped?.why ?? null;
+}
+/** Whether the last purchase wanted went unmade for want of the server's answer. */
+export const answerMissed = (): boolean => unanswered && !noStatus();
 
 /** Writes the account. Of what the file has, by another process, the larger count holds. */
 function keep(): void {
@@ -230,6 +257,7 @@ export function countSaved(title: string, id: number, coins: number): void {
 
 /** What the purchases under way may save at worst, besides what is counted of them: set before one goes out. */
 export function purchasesUnderWay(coins: number): void {
+    if (coins > 0) unanswered = false;
     if (coins === account.underWay) return;
     account = { ...account, underWay: coins };
     keepOrWarn();
@@ -258,7 +286,7 @@ export function countDoubt(coins: number): void {
 
 /** Whether packets that nothing waits for may still land: an earlier process's, or sent before a new login. */
 export const strayMayLand = (): boolean => strayLanding;
-/** They have by now, or never will. */
+/** They have by now, or never will: the server has dealt with something sent after them (lib/shop-audit.ts). */
 export function strayLanded(): void {
     strayLanding = false;
 }
