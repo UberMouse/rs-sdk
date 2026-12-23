@@ -26,7 +26,7 @@ const textAt = (stage: string) =>
     FACTS.journal!.pages.find(p => p.stages.includes(FACTS.stages[stage]!))!.lines.join(' ');
 
 const HERB = 'Unidentified herb';
-const IDS: Record<string, number> = { [HERB]: 1534, 'Unidentified tarromin': 203, Tarromin: 253 };
+const IDS: Record<string, number> = { [HERB]: 1534, Herb: 201, 'Unidentified tarromin': 203, Tarromin: 253 };
 interface Setup {
     stage?: string;
     done?: boolean;
@@ -226,6 +226,8 @@ describe('mortton-temple: the quest', () => {
         const lit = { ...laid, last: { phase: 'light-pyre', status: 'done' } };
         expect(next({ ...lit, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('pyre-burns');
         expect(next({ ...run, stage: 'mortton_lit_pyre', pack: logs })).toBe('ulsquire-end-holy');
+        const one = { ...logs, 'Serum 207(p) (3)': 0, 'Serum 207(p) (1)': 1 };
+        expect(next({ ...run, stage: 'mortton_lit_pyre', pack: one })).toBe('razmire-cure-holy');
     });
     test('a new run finding the altar up swings before it lights it, for the sanctity a logout loses', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
@@ -546,5 +548,135 @@ describe('mortton-temple: the training', () => {
         expect(plan.until?.(view({ ...after, xp: MAX_XP }))).toBe(true);
         expect(plan.until?.(view({ xp: MAX_XP }))).toBe(true);
         expect(plan.until?.(view(after))).toBe(false);
+    });
+});
+
+describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-serum at Crafting 86)', () => {
+    const LATER = { 'Silver sickle(b)': 1, 'Druid pouch': 1, Diary: 1 };
+    const EMPTY = { Coins: 57_167, Ashes: 58, Tinderbox: 1, Logs: 12 };
+    const SPARE = { ...HAMMER, 'Loar remains': 1, 'Sacred oil(1)': 1 };
+    const lit = { stage: 'mortton_lit_pyre', at: [3503, 3277] as const, bank: EMPTY, counts: { sanctified: 1 } };
+    const told = (doses: Record<string, number>, counts = {}) =>
+        next({ ...lit, pack: { ...SPARE, ...doses }, counts: { ...lit.counts, ...counts } });
+    test('one holy dose goes to Razmire, a second or an ordinary one to Ulsquire', () => {
+        expect(told({ 'Serum 207(p) (1)': 1 })).toBe('razmire-cure-holy');
+        expect(told({ 'Serum 207(p) (2)': 1 })).toBe('ulsquire-end-holy');
+        expect(told({ 'Serum 207(p) (1)': 1, 'Serum 207 (1)': 1 })).toBe('ulsquire-end-serum');
+        expect(told({ 'Serum 207(p) (1)': 1 }, { 'razmire-holy': 1 })).toBe('ulsquire-end-holy');
+    });
+    test('Razmire cured and nothing left for Ulsquire: the walls are worked on to 99, no dead end', () => {
+        const spent = { sanctified: 1, 'razmire-holy': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };
+        const s = { ...lit, counts: spent, pack: { ...SPARE, Vial: 1 }, at: [3488, 3296] as const };
+        expect(deadEnd(s)).toBeUndefined();
+        expect(next({ ...s, npcs: ['Razmire Keelgan'] })).toBe('supplies');
+        expect(next({ ...s, pack: { ...s.pack, Plank: 6, 'Limestone brick': 6, 'Swamp paste': 30 } })).toBe('repair');
+        // Ulsquire's 50,000 XP is not counted on any more
+        const last = { ...s, xp: MAX_XP - 3 * XP_PER_SET };
+        expect(setsLeft(view(last))).toBe(3);
+        // with a Tarromin he is told
+        expect(next({ ...s, pack: { ...s.pack, Tarromin: 1 } })).toBe('fill-vial');
+    });
+    test('fish make room for the sets: a trip before the altar costs a dose', () => {
+        const fill = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`Junk ${i}`, 1]));
+        const pack = {
+            ...HAMMER,
+            ...LATER,
+            ...fill,
+            'Olive oil(3)': 1,
+            'Serum 207 (3)': 1,
+            Vial: 1,
+            'Loar remains': 1,
+        };
+        const s = {
+            stage: 'mortton_ulsquire_temple',
+            at: [3488, 3296] as const,
+            npcs: ['Razmire Keelgan'],
+            pack: { ...pack, Swordfish: 7 },
+        };
+        expect(next(s)).toBe('drop-fish');
+        const params = phaseOf('drop-fish').params as (v: PlanView) => { drop: { count: number }[] };
+        expect(params(view(s)).drop[0]!.count).toBe(5);
+        expect(next({ ...s, pack: { ...pack, Swordfish: 2 } })).toBe('supplies');
+        expect(
+            next({ ...s, pack: { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 1, Swordfish: 7 } }),
+        ).toBe('supplies');
+    });
+    test('a table found empty is not searched twice', () => {
+        const counts = phaseOf('table').counts!;
+        const failed = { status: 'failed', inventoryDelta: {} } as never;
+        const empty = {
+            ...view(),
+            said: (re: RegExp) => re.test('You search the table but find nothing.'),
+        } as PlanView;
+        expect(counts(failed, empty)).toEqual(['table-searched']);
+        expect(counts(failed, view())).toEqual([]);
+    });
+});
+
+describe('mortton-temple: a new run with the quest done and Razmire sick', () => {
+    const BANK = { Coins: 71_471, 'Flamtaer hammer': 1, Ashes: 58, Tinderbox: 2, Logs: 14 };
+    const FIELD = {
+        done: true,
+        xp: 427_475,
+        at: [3459, 3370] as const,
+        pack: { 'Druid pouch': 1, 'Silver sickle(b)': 1 },
+    };
+    const SICK = { 'razmire-sick': 1, 'table-searched': 1 };
+    test('without a Tarromin it ends at once, wherever it stands', () => {
+        for (const s of [
+            { ...FIELD, bank: BANK },
+            { ...FIELD, bank: BANK, counts: SICK },
+            {
+                ...FIELD,
+                bank: { ...BANK, 'Flamtaer hammer': 0 },
+                pack: { ...FIELD.pack, 'Flamtaer hammer': 1 },
+                counts: SICK,
+            },
+        ]) {
+            expect(next(s)).toBe('stranded');
+            expect(deadEnd(s)).toBe('no-serum');
+        }
+        expect(plan.keptCounts).toEqual(['razmire-holy', 'razmire-sick', 'table-searched']);
+    });
+    test('one who was cured for good is gone back to', () => {
+        const s = { ...FIELD, bank: BANK, counts: { 'razmire-holy': 1, ...SICK } };
+        expect(deadEnd(s)).toBeUndefined();
+        expect(next(s)).toBe('kit');
+    });
+    test("the ghasts' Tarromin takes it on: cleaned, the kit with the banked hammer, then a serum", () => {
+        const s = { ...FIELD, bank: BANK, pack: { ...FIELD.pack, 'Unidentified tarromin': 2 } };
+        expect(deadEnd(s)).toBeUndefined();
+        expect(next(s)).toBe('clean-tarromin');
+        const clean = { ...s, pack: { ...FIELD.pack, Tarromin: 2 } };
+        expect(next(clean)).toBe('kit');
+        expect(kitOf(clean).withdraw.map(w => w.item)).toContain('Flamtaer hammer');
+        expect(coinsWanted(view(clean))).toBeLessThan(21_000);
+        const inTown = { ...clean, at: [3488, 3296] as const, bank: { ...BANK, 'Flamtaer hammer': 0 } };
+        const pack = { ...HAMMER, Tarromin: 2 };
+        const dry = { stocked: 1, 'pool-empty': 1, ...SICK };
+        expect(next({ ...inTown, pack, counts: dry })).toBe('vial');
+        expect(next({ ...inTown, pack: { ...pack, 'Vial of water': 1 }, counts: dry })).toBe('brew');
+        expect(next({ ...inTown, pack: { ...pack, 'Serum 207 (3)': 1 }, counts: dry })).toBe('razmire-cure');
+    });
+    test('a grimy herb in the bank may be one: the kit asks for it by its id, once', () => {
+        const s = { ...FIELD, bank: { ...BANK, Herb: 9 } };
+        expect(deadEnd(s)).toBeUndefined();
+        expect(next(s)).toBe('kit');
+        expect(kitOf(s).withdraw).toContainEqual({ item: 'Herb', ids: [203], count: 1, upTo: true } as never);
+        const counts = phaseOf('kit').counts!(
+            { status: 'done', inventoryDelta: { 'Flamtaer hammer': 1 } } as never,
+            view(s),
+        );
+        expect(counts).toEqual(['herbs-looked', 'razmire-sick', 'table-searched']);
+        const looked = Object.fromEntries(counts.map(c => [c, 1]));
+        const back = { ...s, pack: { ...FIELD.pack, ...HAMMER }, bank: { ...BANK, Herb: 9, 'Flamtaer hammer': 0 } };
+        expect(deadEnd({ ...back, counts: looked })).toBe('no-serum');
+    });
+    test('after the quest a plain serum is made holy too: sanctity worked, it lights the altar itself', () => {
+        const pack = { ...HAMMER, 'Serum 207 (2)': 1, Tarromin: 1 };
+        const s = { done: true, at: STAND, pack, locs: [{ name: 'Fire altar' }], counts: { ...SICK, sanctified: 1 } };
+        expect(next(s)).toBe('light-altar');
+        expect(next({ ...s, counts: { ...s.counts, 'razmire-holy': 1 } })).not.toBe('light-altar');
+        expect(next({ ...s, counts: SICK })).not.toBe('light-altar');
     });
 });

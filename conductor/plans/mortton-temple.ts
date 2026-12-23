@@ -9,7 +9,9 @@
 //   * A set (1 Plank, 1 Limestone brick, 5 Swamp paste) is 800 units of wall, 10,000 XP. Paste rises 4% a unit bought and
 //     comes back one in 10 ticks: 8 sets a trip cost some 300 coins each, 12 some 360, for the ticks of a visit less.
 // The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on. A death
-// goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
+// goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin: no shop
+// sells one, the ghasts drop one in 28 kills. So the last holy dose is Razmire's, and the pack makes room for sets: each trip
+// before the altar costs a dose.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { mayTake } from '@conductor/lib/ground-owner';
 import { exact, AXE, type ItemSpec, tiers } from '@conductor/lib/intents';
@@ -118,6 +120,8 @@ const TOWN = { x: 3490, z: 3290 };
 /** Unidentified Tarromin and Rogue's purse share the name: told apart by id, in the order they are worked. */
 const HERB = 'Unidentified herb';
 const TARROMIN = [203, 253, 95];
+/** What the client calls any other grimy herb, Tarromin too; the bank is counted by names. */
+const GRIMY = 'Herb';
 const tarromin = tally(v => v.state.inventory.filter(i => TARROMIN.includes(i.id)).length);
 const grimyTarromin = tally(v => v.state.inventory.filter(i => i.id === TARROMIN[0]).length);
 const doses = (re: RegExp) =>
@@ -175,7 +179,10 @@ const toTell = stageIs(ID, 'mortton_lit_pyre');
 const done99: Cond = v => v.level('Crafting') >= 99;
 /** Sets still to work into the walls, the quest's reward counted. */
 export const setsLeft = (v: PlanView) =>
-    Math.max(0, Math.ceil((MAX_XP - xpOf(v, 'Crafting') - (v.questDone(ID) ? 0 : QUEST_CRAFTING)) / XP_PER_SET));
+    Math.max(
+        0,
+        Math.ceil((MAX_XP - xpOf(v, 'Crafting') - (v.questDone(ID) || untold(v) ? 0 : QUEST_CRAFTING)) / XP_PER_SET),
+    );
 
 // ---- places ----
 const inTown = inBox(3455, 3530, 3258, 3335, 0);
@@ -248,6 +255,18 @@ const oilDue = all(
 );
 /** Razmire is cured for good: a holy dose was given, or he answered a plain talk. */
 const razmireHoly: Cond = v => v.count('razmire-holy') > 0;
+/** The bank may hold some: not looked at yet, or seen there. */
+const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
+/** No Tarromin held, banked or left in the table: no Serum 207 can be made. */
+const noTarromin = all(
+    tarromin.none,
+    v => v.count('table-searched') > 0,
+    v => !banked(v, 'Tarromin') && (v.count('herbs-looked') > 0 || !banked(v, GRIMY)),
+);
+/** The last dose went to Razmire: the temple is worked to the end with Ulsquire never told, his XP made there too. */
+const untold = all(toTell, razmireHoly, noTarromin);
+/** One holy dose and no other: Razmire's, or his shop shuts for good. */
+const lastHoly = all(holySerum.is(1), serum.none, not(razmireHoly));
 const vialDue = all(
     shopOpen,
     not(finished(ID)),
@@ -273,7 +292,7 @@ const serumDue = all(
         askTemple,
         building,
         cremating,
-        toTell,
+        all(toTell, not(untold)),
         // after the quest he may be cured for good already: he is asked first
         all(
             shopDue,
@@ -282,9 +301,8 @@ const serumDue = all(
         ),
     ),
 );
-/** The bank may hold some: not looked at yet, or seen there. */
-const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
-const hammerCoins = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE);
+const hammerBanked: Cond = v => v.inv(HAMMER) === 0 && (v.bank(HAMMER) ?? 0) > 0;
+const hammerCoins = (v: PlanView) => (v.inv(HAMMER) > 0 || hammerBanked(v) ? 0 : HAMMER_PRICE);
 /** For all that is left: the hammer if it is gone, the sets, and the oil and vials. The rest stays banked for later legs. */
 export const coinsWanted = (v: PlanView) =>
     Math.min(MORTTON_COINS, hammerCoins(v) + setsLeft(v) * setCoins(v) + SMALL_COINS);
@@ -328,12 +346,7 @@ const remainsDue = any(
 const foodDue = all(any(hunting, remainsDue), v => v.inv(PLAIN_FOOD) === 0 && banked(v, PLAIN_FOOD));
 
 /** The table is spent: only a banked Tarromin makes another serum. */
-const tarrominDue = all(
-    serumDue,
-    tarromin.none,
-    v => v.count('table-searched') > 0,
-    v => banked(v, 'Tarromin'),
-);
+const tarrominDue = all(serumDue, tarromin.none, v => v.count('table-searched') > 0, not(noTarromin));
 /** A death in the rite took what lights the altar, or what the pyre logs are made of. */
 const riteDue = all(
     cremating,
@@ -355,6 +368,7 @@ const kitDue = all(
     not(all(finished(ID), v => setsLeft(v) === 0)),
     any(
         coinsDue,
+        hammerBanked,
         foodDue,
         tarrominDue,
         riteDue,
@@ -365,11 +379,25 @@ const kitDue = all(
 );
 
 /** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again. */
-const serumLost = all(
-    serumDue,
-    tarromin.none,
-    v => v.count('table-searched') > 0,
-    v => !banked(v, 'Tarromin'),
+const serumLost = all(serumDue, noTarromin);
+/**
+ * Nothing is known of Razmire and the hammer is banked, which no leg does before this one has ended: a run that kept no counts
+ * gave up here.
+ */
+const gaveUp: Cond = v => v.questDone(ID) && !razmireHoly(v) && v.count('razmire-sick') === 0;
+/** Razmire was found sick for good, by this run or an earlier one, and all he sold is used up: no walk there helps. */
+const stranded = all(
+    finished(ID),
+    not(razmireHoly),
+    serum.none,
+    holySerum.none,
+    sets.none,
+    v => v.count('pool-empty') >= v.count('stocked'),
+    v => setsLeft(v) > 0,
+    any(
+        all(v => v.count('razmire-sick') > 0, noTarromin),
+        all(gaveUp, hammerBanked, tarromin.none, v => !banked(v, 'Tarromin') && !banked(v, GRIMY)),
+    ),
 );
 const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
@@ -413,7 +441,7 @@ const shelvesEmpty = any(
 );
 /** The ends for a real cause, after which the glass leg finishes Crafting. */
 export const MORTTON_DEAD_ENDS = {
-    'no-serum': any(serumLost, ashesLost),
+    'no-serum': any(serumLost, ashesLost, stranded),
     'no-coins': broke,
     'shelves-empty': shelvesEmpty,
 };
@@ -452,9 +480,16 @@ const LEFTOVERS = [
 ];
 /** Fish the shade fights keep when the pack is short of room. */
 const FISH_KEPT = 2;
-/** Fish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
+/** Fish in the way: the table gives three things beside the Vial, combat leaves remains lying at a full pack, a set takes two slots. */
 const surplusFish = (v: PlanView) => {
-    const wanted = noSerumYet(v) && tarromin.none(v) ? 4 : hunting(v) ? 5 - remains(v) : 0;
+    const wanted =
+        noSerumYet(v) && tarromin.none(v)
+            ? 4
+            : hunting(v)
+              ? 5 - remains(v)
+              : buyDue(v)
+                ? 2 * Math.min(TRIP_SETS, setsLeft(v)) + 1
+                : 0;
     return Math.min(wanted - v.free, v.inv(SWORDFISH) - FISH_KEPT);
 };
 const dropAll = (v: PlanView, names: string[]) => ({
@@ -464,6 +499,7 @@ const QUEST_KIT = [
     topUp('Ashes', 2),
     // For a death that lost the serum: the table gives its Tarromin once.
     topUp('Tarromin', 1),
+    { item: GRIMY, ids: [TARROMIN[0]!], count: 1, upTo: true },
     topUp('Tinderbox', 1),
     topUp('Logs', FIRE_LOGS),
     AXE,
@@ -506,8 +542,19 @@ const cured = (name: string, man: 'Razmire' | 'Ulsquire', when: Cond, ch: string
             : [ulsquireUp, 'Afflicted(Ulsquire)', ULSQUIRE, 'Ulsquire Shauncy'];
     return [
         talk(name, who(well, spot), all(when, up), { ch, skip: 4 }),
-        // Only the holy serum cures for good: it goes to Razmire, whose shop is asked for to the end.
-        give(`${name}-holy`, sick, '^Serum 207\\(p\\)', spot, all(when, not(up), holySerum.some), { ch, skip: 4 }),
+        // Only the holy serum cures for good: the last dose is for Razmire, whose shop is asked for to the end.
+        give(
+            `${name}-holy`,
+            sick,
+            '^Serum 207\\(p\\)',
+            spot,
+            all(
+                when,
+                not(up),
+                man === 'Razmire' ? holySerum.some : any(holySerum.ge(2), all(holySerum.some, razmireHoly)),
+            ),
+            { ch, skip: 4 },
+        ),
         give(`${name}-serum`, sick, '^Serum 207 \\(', spot, all(when, not(up), serum.some), { ch, skip: 4 }),
     ];
 };
@@ -543,6 +590,8 @@ export default questSteps(ID, {
     until: done99,
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
+    // What a new run would walk to Mort'ton to ask.
+    keptCounts: ['razmire-holy', 'razmire-sick', 'table-searched'],
     fails: { skip: 4 },
     // A shelf others emptied is asked again every 100 ticks, ten times: a look and a wait each, and what ends it.
     maxIdlePhases: 24,
@@ -561,6 +610,7 @@ export default questSteps(ID, {
             v.inv('Pyre logs'),
         ].join('|'),
     steps: [
+        task('stranded', wait, { ticks: 1 }, stranded),
         // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
         task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 3 }),
@@ -570,6 +620,8 @@ export default questSteps(ID, {
                 when: v => c.stage.every(x => x(v)) && heldOf(v, LEFTOVERS).length > 0,
             }),
         ),
+        // Clean it has a name of its own, which the kit keeps.
+        task('clean-tarromin', herblore, { mode: 'clean', herbs: ['tarromin'] }, [kitDue, grimyTarromin.some]),
         // A death comes back in Lumbridge, west of the Salve: past the gates Priest in Peril opened, which `bank` does not know of.
         go('to-canifis', [3510, 3480], [kitDue, v => v.x < 3440], { tol: 4, retry: 3, p: { met: MET } }),
         // Before the walk over the swamp: the coins and Ashes come from the bank.
@@ -579,14 +631,27 @@ export default questSteps(ID, {
                 v => ({
                     area: CANIFIS,
                     depositAllExcept: KEEP,
-                    withdraw: [topUp('Coins', coinsWanted(v)), ...(settled(v) ? [] : QUEST_KIT)],
+                    withdraw: [
+                        topUp('Coins', coinsWanted(v)),
+                        ...(hammerBanked(v) ? [topUp(HAMMER, 1)] : []),
+                        ...(settled(v) ? [] : QUEST_KIT),
+                    ],
                 }),
                 {
                     name: 'kit',
                     // for the lint, which does not read withdrawals made at run time
                     obtains: ['Coins', 'Tinderbox'],
                     when: v => c.stage.every(x => x(v)) && kitDue(v),
-                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs'],
+                    optionalItems: ['Coins', 'Ashes', 'Tarromin', GRIMY, 'Tinderbox', 'Logs'],
+                    counts: (r, v) =>
+                        r.status !== 'done'
+                            ? []
+                            : [
+                                  'herbs-looked',
+                                  ...(gaveUp(v) && (r.inventoryDelta[HAMMER] ?? 0) > 0
+                                      ? ['razmire-sick', 'table-searched']
+                                      : []),
+                              ],
                     onFail: 'continue',
                     maxFails: 4,
                 },
@@ -649,7 +714,15 @@ export default questSteps(ID, {
                 not(sanctifyDue),
                 any(
                     all(cremating, inv(/^Olive oil/i).some, sacredOil.lt(LOG_DOSES), '!Pyre logs'),
-                    all(oiled, serum.some, holySerum.none, not(razmireHoly)),
+                    all(
+                        any(
+                            oiled,
+                            all(finished(ID), v => v.count('sanctified') > 0),
+                        ),
+                        serum.some,
+                        holySerum.none,
+                        not(razmireHoly),
+                    ),
                 ),
             ],
             { expect: 'light the temple fire', skip: 6 },
@@ -721,7 +794,8 @@ export default questSteps(ID, {
         ),
         search('table', 'Smashed table', [3481, 3278, 1], [serumDue, tarromin.none, not(serumLost)], {
             retry: 2,
-            counts: r => (r.status === 'done' ? ['table-searched'] : []),
+            counts: (r, v) =>
+                r.status === 'done' || v.said(/^You search the table but find nothing/i, 20) ? ['table-searched'] : [],
         }),
         // A take that failed: again, until the Ashes are gone.
         task('ashes-again', wait, { ticks: 40 }, [serumDue, v => fires(v) > 0, v => v.lastFailed('pick-ashes')]),
@@ -869,7 +943,7 @@ export default questSteps(ID, {
                 ch: [THANKS],
                 skip: 4,
             })(c)[0]!,
-            when: v => shopDue(v) && !razmireUp(v) && holySerum(v) > 0,
+            when: v => (shopDue(v) || (toTell(v) && lastHoly(v))) && !razmireUp(v) && holySerum(v) > 0,
             counts: r => (r.status === 'done' ? ['razmire-holy'] : []),
         })),
         give(
