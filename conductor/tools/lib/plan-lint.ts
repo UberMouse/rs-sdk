@@ -133,7 +133,6 @@ export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
     'plague-city',
     'poison-dagger',
     'power-amulet',
-    'prayer-99',
     'priest-in-peril',
     'recut-dramen',
     'shantay-shopping',
