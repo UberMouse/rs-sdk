@@ -82,6 +82,17 @@ Levels and XP (`rock_level`, `rock_exp` in tenths) from `server/content/scripts/
 
 Khazard iron beside other players: mine all nine rocks. The `khazard-platebodies` leg takes 6,367 ticks alone, 6,377 with the four northern rocks (2625-2626, 3149-3151) mined out by a rival, and 6,878-6,983 with one rival on the five southern ones. Kept to the southern five it takes 9,409 with a rival there of the same rule, and is not done at 14,000 with one that clicks the nearest rock (one run each). [v 2026-12-23 conductor4w6 local]
 
+Coal beside other players, the ten that `ew-prep` mines: ticks from the bank in Falador through the Elemental Workshop's bookcase, on a local server, our bot with a Bronze pickaxe at Mining 38 to 46, the rivals with Rune pickaxes at Mining 70. [v 2026-12-23 rsrc1 local]
+
+| Rivals | Dwarven Mine, 8 rocks by the stairs (3044, 9773) | Rocks west of Seers' Village, 18 (2582, 3480) |
+|---|---|---|
+| 0 | 511, 550, 597, 667 (4 runs) | about 570 (1 run) |
+| 1 | 739, 989 (2 runs) | 570 (1 run) |
+| 2 | 977, 1,312, 1,513; two more cut off a coal short after 1,497 and 2,998 (5 runs) | 484, 611, 798 (3 runs) |
+| 3 | 969, 1,012, 1,230 (3 runs) | 1,248, 1,362 (2 runs) |
+
+The mine runs had different rules for leaving it for Seers (300, 500 or 600 ticks without a coal). All three beside three rivals, and the 977 and 1,513, did leave, and then had the Seers rocks to themselves. `ew-prep` keeps the Seers rocks because of this: two others are usual in the mine (world feed, scorpion killers included). On the public server the prep at Seers took 1,279 ticks among twelve others (one run). [v 2026-12-23 mPfVqXgFu hosted]
+
 Rates marked "drop each ore" use the miner since 02b861cd5; the other rows used drop-when-full (about 25% slower at Al Kharid north). Why 4-rock layouts beat 3-rock ones: `learnings/mining.md` (Iron layouts).
 
 Copper, tin and iron rocks all lie within 1-4 tiles of the centre; no attackers at the mine. Do not walk in from Falador along z ~3376: the Varrock stone circle (~3223, 3373) has dark wizards (`learnings/hazards.md`); approach via (3260, 3335). See `learnings/mining.md` for identifying rocks.
