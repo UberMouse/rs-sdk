@@ -271,6 +271,7 @@ async function reads(walking: boolean) {
         thefts: { observe: () => {} },
         journalSeen: { observe: () => {} },
         slayerSeen: { observe: () => {} },
+        pace: { observe: () => {} },
         lastPlanTick: null,
     } as unknown as PlanRun;
     const bank = phase(bankTask, {}, { name: 'bank' });
