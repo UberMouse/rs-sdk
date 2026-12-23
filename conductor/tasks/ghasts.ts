@@ -10,7 +10,7 @@ import {
     type InventoryItem,
     type NearbyNpc,
 } from '../../sdk/types';
-import { attack, OTHERS_FIGHT } from '../actions/attack';
+import { attack, COMBAT_LOCK_TICKS, OTHERS_FIGHT } from '../actions/attack';
 import { drop } from '../actions/drop';
 import { equip } from '../actions/equip';
 import { interactItem, interactLoc, interactNpc, sendUseOnNpc } from '../actions/interact';
@@ -21,7 +21,7 @@ import { walkTo } from '../actions/walk';
 import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
-import { findFood } from '../lib/interrupts';
+import { attackers, findFood } from '../lib/interrupts';
 import type { WatchedItem } from '../lib/ground-owner';
 import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
@@ -161,7 +161,7 @@ export interface GhastMemory {
     fight: { index: number; x: number; z: number; hit: boolean; boosted: boolean } | null;
     refilling: boolean;
     skip: Record<number, number>;
-    /** Ghasts another player is fighting: skipped even while they target a player. */
+    /** Ghasts that are not the bot's to fight, another player's: skipped even while they target a player. */
     taken: Record<number, number>;
     /** The latest refused use of the pouch or attack since one worked, for the no-ghast failure. */
     lastRefusal: string | null;
@@ -642,7 +642,12 @@ function* engageStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
             ctx.memory.taken[npc.index] = ctx.state().tick + SKIP_TICKS;
             return;
         }
-        ctx.memory.skip[npc.index] = ctx.state().tick + (r.reason === 'under-attack' ? 2 : SKIP_TICKS);
+        // Not the one fighting the bot, so if it targets a player it is another's: left alone while the lock may last, for
+        // the bot's own, which this refusal says nothing against.
+        const underAttack = r.reason === 'under-attack';
+        const now = byIndex(ctx.state(), npc.index) ?? npc;
+        if (underAttack && attacksPlayer(now)) ctx.memory.taken[npc.index] = ctx.state().tick + COMBAT_LOCK_TICKS;
+        else ctx.memory.skip[npc.index] = ctx.state().tick + (underAttack ? 2 : SKIP_TICKS);
         yield* log(`attack failed: ${r.message}`);
         return ENGAGE_FAILS.miss(ctx, r.message);
     }
@@ -662,6 +667,7 @@ export default defineTask({
     rules: [
         'Needs Nature Spirit done, a Silver sickle(b) and a Druid pouch in the inventory, and a weapon worn or named as `weapon`.',
         'Ghasts rot food in the pack when the pouch is empty; a filled pouch is used up instead.',
+        'It starts in a fight only in the swamp, and only when nothing but ghasts attacks the bot.',
         "A drop is taken only if it first showed beside the bot's own fight; with another player in view no arrows are taken.",
     ],
     outcomes: {
@@ -688,6 +694,9 @@ export default defineTask({
     },
     // Out of food a ghast's weak hits are no emergency: the out-of-food step leaves in good time.
     keepGoingWithoutFood: () => true,
+    // The hunt before it may end with a ghast still on the bot (its last arrow shot): the engage step takes that one on.
+    startInCombat: (_params, s) =>
+        inSwamp(s) && attackers(s).every(n => n.id === GHAST_VISIBLE_ID || n.id === GHAST_INVISIBLE_ID),
     memory: (): GhastMemory => ({
         fight: null,
         refilling: false,
