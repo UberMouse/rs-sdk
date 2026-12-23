@@ -612,6 +612,9 @@ export default questSteps(ID, {
             remains(v),
             v.inv(/oil\(/i),
             v.inv('Pyre logs'),
+            // Asked once and found so: a failure that tells something. Taken for an idle one it hides the dead end behind it (lib/plan/rails.ts).
+            Math.min(1, v.count('razmire-sick')),
+            Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
         task('stranded', wait, { ticks: 1 }, stranded),

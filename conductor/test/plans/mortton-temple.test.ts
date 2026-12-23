@@ -129,6 +129,7 @@ const atShelf = (pack: Record<string, number>, counts = {}) => ({
     runs: { restock: 1 },
     counts: { ...SPENT, stocked: 0, ...counts },
 });
+const progressAt = (counts: Record<string, number>) => plan.progress!(view({ done: true, counts }));
 const waitingOut = (s: Setup) => {
     const v = { ...view(s), waitsOut: true } as PlanView;
     return [mayLogOut(v), plan.phases.find(p => p.when?.(v) ?? true)?.name];
@@ -620,6 +621,11 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         const rite = { stage: 'mortton_can_light_altar', at, pack: { ...pack, 'Olive oil(3)': 1, 'Loar remains': 1 } };
         expect(next({ ...rite, bank: EMPTY, counts })).toBe('dead-end');
         expect(deadEnd({ ...rite, bank: EMPTY, counts })).toBe('no-serum');
+    });
+    test('Razmire found sick, or the table empty, counts as progress: else the end behind it is stuck, not no-serum', () => {
+        expect(progressAt({ 'razmire-sick': 1 })).not.toBe(progressAt({}));
+        expect(progressAt({ 'table-searched': 1 })).not.toBe(progressAt({}));
+        expect(progressAt({ 'razmire-sick': 2 })).toBe(progressAt({ 'razmire-sick': 1 }));
     });
     test('a table found empty is not searched twice', () => {
         const counts = phaseOf('table').counts!;
