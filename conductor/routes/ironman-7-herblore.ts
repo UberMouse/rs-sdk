@@ -19,8 +19,9 @@ import { midTrip as eadgarMidTrip } from '@conductor/plans/eadgars-ruse';
 import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
+import { wearPreps } from '@conductor/plans/lib/weapon';
+import { toKeep } from '@conductor/lib/intents';
 import bank from '@conductor/tasks/bank';
-import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 
 const PESTLE = 'Pestle and mortar';
@@ -44,22 +45,17 @@ export default defineRoute({
                     // The plan needs the whole pack (it fills 27 slots), and reads its dice stage off the coins held: it starts
                     // with at most its own 5,000 and nothing else. Armour that is banked comes out here, to
                     // be worn for the trolls and the goutweed crossings.
-                    params: { depositAllExcept: [], withdraw: ARMOUR.map(item => ({ item, count: 1, upTo: true })) },
+                    params: { depositAllExcept: [], withdraw: ARMOUR },
                     until: v =>
                         begun(v, 'death') ||
-                        (v.state.inventory.every(i => i.name === 'Coins' || ARMOUR.includes(i.name)) &&
+                        (v.state.inventory.every(
+                            i => i.name === 'Coins' || ARMOUR.some(a => i.name === toKeep(a, v)),
+                        ) &&
                             v.inv('Coins') <= 5_000 &&
                             ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0)),
                     maxTicks: 3_000,
                 },
-                // one each: a piece the account does not own is skipped
-                ...ARMOUR.map(a => ({
-                    name: `wear-${a.split(' ')[1]}`,
-                    task: items,
-                    params: { equip: [`^${a}$`] },
-                    until: (v: PlanView) => v.worn(a) > 0 || v.inv(a) === 0,
-                    maxTicks: 100,
-                })),
+                ...wearPreps(ARMOUR),
             ],
             until: v => v.questDone('death'),
             maxTicks: 10_000,

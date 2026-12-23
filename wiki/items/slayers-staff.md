@@ -23,6 +23,7 @@
 | Crush Defence | +1 |
 | Magic Defence | +10 |
 | Strength Bonus | +35 |
+| Level to Wield | Slayer 55, Magic 50 |
 | Ticks per Attack | 4 |
 
 ## Sources

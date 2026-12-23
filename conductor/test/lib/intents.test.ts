@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+    armourAt,
     AXE,
     type Catalogue,
     describe as inWords,
@@ -17,8 +18,10 @@ import {
     tiers,
     toKeep,
     toTake,
+    toWear,
     toWield,
     usable,
+    wornAt,
 } from '../../lib/intents';
 import { gameItems, type Item } from '../../lib/item-props';
 
@@ -32,7 +35,21 @@ const account = (held: string[], bank?: string[], levels: Record<string, number>
 const STEEL_UP: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 
 describe('the families of the game', () => {
-    const listed = (Object.entries(FAMILIES) as [FamilyName, Family][]).map(([name, { by, gate }]) => {
+    /** The worn gear by slot, against the fire giant. */
+    const slots = (['head', 'body', 'legs', 'shield'] as const)
+        .map(slot => armourAt(slot, 'firegiant'))
+        .concat((['cape', 'neck', 'hands', 'feet'] as const).map(slot => wornAt(slot, 'firegiant')))
+        .map(intent => {
+            const rows = tiers(intent).map(n => {
+                const i = gameItems().find(x => x.name === n)!;
+                const bonus = [`slash ${i.slash}`, `strength ${i.strength}`, `slash defence ${i.slashDef}`].join(', ');
+                const gates = [...i.wield.levels.map(l => `${l.skill} ${l.level}`), ...i.wield.quests];
+                return `    ${n.padEnd(28)}${bonus.padEnd(44)}${gates.join(', ')}`.trimEnd();
+            });
+            return [`gear, ${intent.where!.slot}: against fire giants`, ...rows].join('\n');
+        });
+    const plain = (Object.entries(FAMILIES) as [FamilyName, Family][]).filter(([, f]) => !f.per);
+    const families = plain.map(([name, { by, gate }]) => {
         if (typeof by === 'object' && 'against' in by) throw new Error(`${name}: a family orders by a property`);
         const [prop, sign] = typeof by === 'string' ? [by, 'most'] : [by.low, 'least'];
         const rows = tiers({ best: name }).map(n => {
@@ -43,6 +60,7 @@ describe('the families of the game', () => {
         });
         return [`${name}: ${sign} ${prop} first, with what it asks to ${gate} it`, ...rows].join('\n');
     });
+    const listed = [...families, ...slots];
     test('are those of fixtures/item-families.txt', () => {
         const file = join(import.meta.dir, '../fixtures/item-families.txt');
         const now = `${listed.join('\n\n')}\n`;
@@ -91,6 +109,8 @@ describe('a made-up family', () => {
         poisoned: false,
         special: false,
         melee: false,
+        armour: false,
+        guard: 0,
         slashes: false,
         wield: { levels: [], quests: [] },
         ...props,
@@ -235,4 +255,36 @@ describe('a weapon against a named monster', () => {
         expect(blades).toContain('Mithril scimitar');
         expect(blades).not.toContain('Rune warhammer');
     });
+});
+
+/** `worn` on, the rest banked. */
+const wearing = (worn: string[], bank: string[], quests: string[] = []) => {
+    const on = (n: string) => worn.filter(w => w === n).length;
+    const levels = { attack: 70, strength: 70, defence: 40 };
+    return { ...account([], bank, levels, quests), held: on, worn: on, inv: () => 0 };
+};
+describe('gear against a named monster', () => {
+    const NECK = wornAt('neck', 'firegiant');
+    const FEET = wornAt('feet', 'firegiant');
+
+    test('the amulet that shortens the kill goes on over any other, and one of no help nowhere', () => {
+        for (const on of [[], ['Ghostspeak amulet'], ['Amulet of accuracy']])
+            expect(toWear(NECK, wearing(on, ['Amulet of power']))).toBe('Amulet of power');
+        expect(toWear(NECK, wearing(['Amulet of glory'], ['Amulet of power']))).toBeUndefined();
+        expect(toWear(NECK, wearing([], ['Ghostspeak amulet']))).toBeUndefined();
+    });
+    test('Strength comes before defence, and the quest an item asks is read', () => {
+        expect(toWear(FEET, wearing(['Steel boots'], ['Climbing boots'], ['death']))).toBe('Climbing boots');
+        expect(toWear(FEET, wearing(['Steel boots'], ['Climbing boots']))).toBeUndefined();
+        expect(toWear(FEET, wearing(['Climbing boots'], ['Rune boots'], ['death']))).toBe('Rune boots');
+    });
+    test('armour goes by the defence against how the monster hits, and is no mask, quest clothes or Slayer gear', () => {
+        const ids = tiers(armourAt('body', 'firegiant'));
+        expect(ids.indexOf('Mithril platebody')).toBeLessThan(ids.indexOf('Mithril chainbody'));
+        expect(ids).not.toContain('Khazard armour');
+        const shields = tiers(armourAt('shield', 'firegiant'));
+        for (const other of ['Mirror shield', 'Dragonfire shield', 'Wooden shield'])
+            expect(shields).not.toContain(other);
+    });
+    test('is asked for by slot', () => expect(IntentSchema.safeParse({ best: 'gear' }).success).toBe(false));
 });

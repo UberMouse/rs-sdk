@@ -7,6 +7,8 @@ import { inZanaris } from '@conductor/lib/slayer/rules';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
 import bank from '@conductor/tasks/bank';
+import items from '@conductor/tasks/items';
+import { armourFor, inUse } from '@conductor/plans/lib/weapon';
 import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { px, wears } from '@conductor/plans/lib/view';
 
@@ -17,6 +19,9 @@ const DOOR = tile(3238, 9558);
 /** Behind the Sturdy door, which has no way to the bank but out: the Diamond is paid. */
 const pastDoor = (v: PlanView) => inZanaris(v) && px(v) >= DOOR.x;
 const ZANARIS_BANK = { x: 3153, z: 9578, radius: 4 };
+/** The ghasts come next (part 5), and their leg takes the helmet. */
+const ARMOUR = armourFor('ghast_vis', ['body', 'legs']);
+const toPutOn = (v: PlanView) => ARMOUR.filter(a => !inUse(a)(v));
 const wornDagger = (v: PlanView) => v.worn(DAGGER) > 0;
 
 export default definePlan({
@@ -29,10 +34,11 @@ export default definePlan({
     needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
     until: wornDagger,
     phases: [
-        // The Mithril armour is worn when the bank has it; the errand does without.
-        wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {
+        // Worn when the bank has it; the errand does without.
+        phase(items, v => ({ equip: toPutOn(v) }), {
+            name: 'wear-armour',
+            when: v => toPutOn(v).length > 0,
             maxFails: 2,
-            optionalItems: ['Mithril platebody', 'Mithril platelegs'],
         }),
         wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { maxFails: 2 }),
         walk(
@@ -77,8 +83,7 @@ export default definePlan({
                     ...(wornStaff(v) ? [] : [upTo('Dramen staff', 1)]),
                     { item: 'Coins', count: PRICE },
                     upTo('Diamond', 1),
-                    upTo('Mithril platebody', 1),
-                    upTo('Mithril platelegs', 1),
+                    ...ARMOUR,
                     ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo('Iron arrow', STARTER_ARROWS)] : []),
                 ],
             }),

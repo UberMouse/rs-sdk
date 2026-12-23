@@ -383,6 +383,19 @@ describe('readWieldRequirements', () => {
         expect(wield.get('bronze_blade')).toMatchObject({ levels: { attack: 1 }, quests: [] });
     });
 
+    test("a check in the item's own script counts; one of another kind is not a gate", () => {
+        const own = readWieldRequirements([
+            ...LEVEL_SCRIPTS,
+            [
+                'skill_slayer/scripts/gear.rs2',
+                '\n[opheld2,mirror]\n// why\nif (stat_base(slayer) < 25 | stat_base(defence) < 20) {\n    return;\n}\n~equip(last_slot);\n\n[opheld2,boots]\nif(%boots_quest < ^boots_complete) {\n    return;\n}\n~equip(last_slot);\n\n[opheld2,cape]\nif (~free_of_staff(x) = true) ~equip(last_slot);',
+            ],
+        ]);
+        expect(own.get('mirror')).toMatchObject({ levels: { slayer: 25, defence: 20 }, quests: [] });
+        expect(own.get('boots')).toMatchObject({ levels: {}, quests: ['boots_quest'] });
+        expect(own.has('cape')).toBe(false);
+    });
+
     test('a varp read other than as `%var < ^const` throws naming its line', () => {
         expect(() =>
             readWieldRequirements([

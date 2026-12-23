@@ -22,6 +22,10 @@ const next = (w: World) => {
 const COINS = { id: 995 };
 const questEnd = world()
     .skill('Ranged', 1)
+    .skill('Attack', 84)
+    .skill('Strength', 84)
+    .skill('Defence', 84)
+    .skill('Magic', 66)
     .player({ at: { x: 3221, z: 9590 } })
     .equipment({ name: 'Dramen staff', id: 772 })
     .inv('Dramen staff', 2, { id: 772 });
@@ -41,6 +45,10 @@ describe('buy-dragon-dagger', () => {
         const { name, params } = next(
             world()
                 .skill('Ranged', 1)
+                .skill('Attack', 84)
+                .skill('Strength', 84)
+                .skill('Defence', 84)
+                .skill('Magic', 66)
                 .player({ at: { x: 3222, z: 3218 } }),
         );
         expect(name).toBe('bank-kit');

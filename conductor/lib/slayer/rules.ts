@@ -13,7 +13,7 @@ import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
-import { AXE, type Intent, tiers, toWield } from '../intents';
+import { armourAt, AXE, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
@@ -274,46 +274,27 @@ export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
 
-/**
- * The bot's own weapon: the best of Attack 60 for fire giants, the most common of Chaeldar's tasks that is fought by hand.
- * One hand: the shields of its spots go in the other.
- */
+/** The most common of Chaeldar's tasks that is fought by hand: what the bot's own kit is chosen for. */
+const FOUGHT_MOST = 'firegiant';
+/** The bot's own weapon: the best of Attack 60. One hand: the shields of its spots go in the other. */
 export const SLAYER_WEAPON: Intent = {
     best: 'weapon',
     where: { hands: 1, level: { min: 60 } },
-    by: { against: 'firegiant' },
+    by: { against: FOUGHT_MOST },
 };
 /** Any weapon of its own the bot may have come with. */
 const OWN_WEAPON: Intent = { ...SLAYER_WEAPON, where: { hands: 1 } };
-/** The bot's own armour, which the Slayer gear takes the place of in the pack, by the slot each piece fills. */
-const KIT_PIECES = {
-    head: ['full helm', 'med helm'],
-    shield: ['kiteshield', 'sq shield'],
-} as const;
-type KitSlot = keyof typeof KIT_PIECES;
-/** In the order they go back on: the weapon first (a two-handed one held the shield off). */
-const KIT_SLOTS = ['weapon', 'shield', 'head'] as const;
 /**
- * The metals in the order of their worth with the Defence the kit needs (levelrequire/scripts/tier*.rs2). Of Dragon only the
- * med helm is worn here: the square shield asks a quest the plan does not check (Legends' Quest).
+ * The bot's own kit, which the Slayer gear takes the place of, by the slot each piece fills and in the order they go back
+ * on: the weapon first (a two-handed one held the shield off).
  */
-const KIT_TIERS: { metal: string; level: number }[] = [
-    { metal: 'Bronze', level: 1 },
-    { metal: 'Iron', level: 1 },
-    { metal: 'Steel', level: 5 },
-    { metal: 'Black', level: 10 },
-    { metal: 'Mithril', level: 20 },
-    { metal: 'Adamant', level: 30 },
-    { metal: 'Rune', level: 40 },
-    { metal: 'Dragon', level: 60 },
-];
-const kitPieces = ({ metal }: (typeof KIT_TIERS)[number], slot: KitSlot) =>
-    KIT_PIECES[slot].filter(p => metal !== 'Dragon' || p === 'med helm');
-/** Every weapon to fight with, and every piece of every metal, worn here or not: the restock keeps them all. */
-const ALL_KIT_NAMES = [
-    ...tiers({ best: 'weapon' }),
-    ...KIT_TIERS.flatMap(t => Object.values(KIT_PIECES).flatMap(ps => ps.map(p => `${t.metal} ${p}`))),
-];
+const OWN_KIT = {
+    weapon: OWN_WEAPON,
+    shield: armourAt('shield', FOUGHT_MOST),
+    head: armourAt('head', FOUGHT_MOST),
+} as const;
+/** Every weapon to fight with and every piece of armour for those slots: the restock keeps them all. */
+const ALL_KIT_NAMES = [{ best: 'weapon' } as const, OWN_KIT.shield, OWN_KIT.head].flatMap(i => tiers(i));
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
@@ -329,28 +310,17 @@ export const TELEPORT_RUNES = [
     { item: 'Water rune', count: 15, block: 80 },
     { item: 'Fire rune', count: 10, block: 40 },
 ] as const;
-/** Climbing boots (+2 Strength, 12 coins from Tenzing once Death Plateau is done): worn by the fight when the feet are free. */
+/** +2 Strength, 12 coins from Tenzing once Death Plateau is done (the game refuses them before). */
 export const CLIMBING_BOOTS = 'Climbing boots';
-/**
- * The boots can be put on: nothing else on the feet, and Death Plateau is done (the game refuses them before). The restock
- * takes them out and the next fight wears them.
- */
-const bootsWearable = (v: PlanView) => v.questDone('death') && !v.state.equipment.some(i => i.slot === WORN_SLOTS.feet);
-/** Amulet of power (+6 to every melee attack and Strength): made from a Diamond amulet, no shop stocks one by default. */
+/** +6 to every melee attack and Strength: made from a Diamond amulet, no shop stocks one by default. */
 export const AMULET = 'Amulet of power';
-/** What a neck may hold that is worth less in a melee fight: the Ghostspeak amulet stays on from Nature Spirit and adds nothing. */
-const LESSER_AMULETS = ['Amulet of accuracy', 'Ghostspeak amulet'];
-/** The neck is free, or holds an amulet worth less in a melee fight. */
-const amuletWearable = (v: PlanView) => {
-    const on = v.state.equipment.find(i => i.slot === WORN_SLOTS.neck);
-    return on === undefined || LESSER_AMULETS.includes(on.name);
-};
-/** What a fight wears beside the kit, each while its slot is free for it; the restock takes them out. */
-const EXTRAS = [
-    { item: CLIMBING_BOOTS, wearable: bootsWearable },
-    { item: AMULET, wearable: amuletWearable },
-];
-export const extrasWearable = (v: PlanView) => EXTRAS.filter(e => e.wearable(v)).map(e => e.item);
+/** The slots no Slayer gear goes in: whatever is worn there gives way to a better one owned. */
+const FREE_SLOTS = [wornAt('feet', FOUGHT_MOST), wornAt('neck', FOUGHT_MOST)];
+/** The best piece owned for each, where it beats the one worn: a restock takes it out and keeps it. */
+const extrasWanted = (v: PlanView): string[] => FREE_SLOTS.flatMap(i => toWear(i, v) ?? []);
+/** What a fight puts on beside the kit: the best of what is held. */
+export const extrasToPutOn = (v: PlanView): string[] =>
+    FREE_SLOTS.flatMap(i => toWield(i, v) ?? []).filter(item => v.worn(item) === 0);
 /**
  * What a whole run of Slayer takes, for a route to bank first (`bankNeeds`, optional: a plan with less goes on and says so):
  * the teleport runes, the super potions, the boots and the amulet.
@@ -393,6 +363,7 @@ const CAST_OUTS = ['lumbridge', 'camelot'] as const;
 /** The restock's keep list: the Slayer gear, the kit it displaces, the teleport runes and the keys that open the way. */
 export const KEEP = [
     COINS,
+    // the two the route makes; a restock keeps any other it is about to wear (`keepNow`)
     CLIMBING_BOOTS,
     AMULET,
     ...TELEPORT_RUNES.map(r => r.item),
@@ -410,7 +381,10 @@ export const KEEP = [
     ...ANTIDOTE_ITEMS,
 ];
 /** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held. */
-const keepNow = (v: PlanView): string[] => (v.inv(DUSTY_KEY) > 0 ? KEEP.filter(i => i !== JAIL_KEY) : KEEP);
+const keepNow = (v: PlanView): string[] => [
+    ...(v.inv(DUSTY_KEY) > 0 ? KEEP.filter(i => i !== JAIL_KEY) : KEEP),
+    ...extrasWanted(v),
+];
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
 const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
@@ -936,7 +910,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      * stack: depositing 1 of it frees nothing). A pack with a free slot keeps its fish and spares.
      */
     const roomParams = (v: PlanView) => {
-        const keep = [...KEEP.filter(i => !POTION_ITEMS.includes(i) && !ANTIDOTE_ITEMS.includes(i)), ...FOOD];
+        const keep = [...keepNow(v).filter(i => !POTION_ITEMS.includes(i) && !ANTIDOTE_ITEMS.includes(i)), ...FOOD];
         const fish = FOOD.find(f => v.inv(f) > 0);
         const frees = fish !== undefined || v.state.inventory.some(i => !keep.includes(i.name));
         const essential = [COINS, GEM_ITEM, DRAMEN_STAFF, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item)];
@@ -1086,15 +1060,16 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
-        const extraSlots = extrasWearable(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
+        const extraSlots = extrasWanted(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
         const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + extraSlots;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
+        const keep = keepNow(v);
         const kept =
             v.state.inventory.filter(
-                i => keepNow(v).includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
+                i => keep.includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
             ).length - spareGems(v);
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
@@ -1147,7 +1122,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...potionWithdrawals(potions),
                 ...(antidoteWanted(v) && !heldAntidote(v) ? antidoteWithdrawals() : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
-                ...extrasWearable(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+                ...extrasWanted(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {
                     const shoot = spotOf(v)?.shoot;
                     const count = shoot?.ammo === item ? arrowsFor(shoot, v) : 1;
@@ -1195,7 +1170,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             (bankNow(v) === MASTER_BANK.Chaeldar && foodLow(v) && bankHasFood(v)));
 
     // --- The bot's own kit, put back once the Slayer gear is not needed -------------------------------------------------
-    /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best metal in the pack the bot can wield. */
+    /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best of the pack the bot can wield. */
     const regear = (v: PlanView): string[] => {
         const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
         const slayerGear = [...SLAYER_GEAR, BOW_GEAR, ...staff];
@@ -1209,7 +1184,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             slayerGear.push(SHIELD_GEAR);
             used.add(SHIELD_GEAR.item);
         }
-        return KIT_SLOTS.flatMap(slot => {
+        return (Object.keys(OWN_KIT) as (keyof typeof OWN_KIT)[]).flatMap(slot => {
             // A two-handed piece of Slayer gear takes the shield slot too.
             const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));
             if (!gear.some(g => used.has(g.item))) return [];
@@ -1219,14 +1194,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 return [];
             if (gear.some(g => needed.some(x => x.item === g.item))) return [];
             if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
-            if (slot === 'weapon') {
-                const own = toWield(OWN_WEAPON, v);
-                return own !== undefined && v.inv(own) > 0 ? [exactName(own).source] : [];
-            }
-            const tier = KIT_TIERS.toReversed().find(
-                t => v.level('Defence') >= t.level && kitPieces(t, slot).some(p => v.inv(`${t.metal} ${p}`) > 0),
-            );
-            return tier ? [`^${tier.metal} (${kitPieces(tier, slot).join('|')})$`] : [];
+            const own = toWield(OWN_KIT[slot], v);
+            return own !== undefined && v.inv(own) > 0 ? [exactName(own).source] : [];
         });
     };
 

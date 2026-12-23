@@ -16,6 +16,7 @@
 | Stat | Value |
 |------|-------|
 | Range Bonus | +28 |
+| Level to Wield | Slayer 55, Ranged 50 |
 | Bow Level Needed | 50 |
 
 ## Sources

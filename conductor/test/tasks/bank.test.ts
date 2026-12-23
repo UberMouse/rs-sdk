@@ -1,3 +1,4 @@
+import { wornAt } from '../../lib/intents';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { readFileSync } from 'node:fs';
@@ -967,6 +968,15 @@ describe('bank: an intent', () => {
         const w = holding(standing, 'Bronze axe', 'Steel axe').inv('Logs', 2);
         const r = await atBank({ depositAllExcept: [AXE] }, w, axes());
         expect(r.result.inventoryDelta).toEqual({ 'Bronze axe': -1, Logs: -2 });
+    });
+    test('a better amulet takes the place of the amulet, not of the rest of the gear', async () => {
+        const w = standing.inv('Amulet of accuracy', 1, { id: 1478 }).inv('Mithril platebody', 1, { id: 1121 });
+        const r = await atBank(
+            { withdraw: [wornAt('neck', 'firegiant')] },
+            w.skill('Attack', 60).skill('Strength', 60),
+            bankReact([{ name: 'Amulet of power', count: 1, id: 1731 }]),
+        );
+        expect(r.result.inventoryDelta).toEqual({ 'Amulet of accuracy': -1, 'Amulet of power': 1 });
     });
     test('as a kit entry it takes the best, whatever the stock of the others', async () => {
         const stocked = bankReact([

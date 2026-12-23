@@ -500,9 +500,9 @@ test('the sword already held still has its pack banked before the Slayer block',
         'bank-pack',
         'fetch-weapon',
         'wield-weapon',
-        'wear-full',
-        'wear-platebody',
-        'wear-platelegs',
+        'wear-head',
+        'wear-body',
+        'wear-legs',
     ]);
     // the armour part 4 left banked is fetched and worn again
     const armed = afterPart5().inv('Dragon longsword', 1, { id: 1305 });

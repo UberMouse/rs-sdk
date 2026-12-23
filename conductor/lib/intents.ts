@@ -5,6 +5,7 @@
 // in FAMILIES. A plan that wants exactly one item goes on naming it.
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
+import type { Slot } from './combat-data';
 import { npc, ticksToKill } from './damage';
 import { gameItems, type Item, type Needs } from './item-props';
 import { wornCount } from './items';
@@ -12,13 +13,13 @@ import { questProgress } from './quests';
 import { exactName, findSkill } from './util';
 
 const NUMBERS = [
-    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'chop', 'mineDelay'] as const),
+    ...(['hands', 'speed', 'tier', 'level', 'value', 'heals', 'chop', 'mineDelay', 'guard'] as const),
     ...(['stab', 'slash', 'crush', 'magic', 'range', 'strength', 'rangeStrength', 'prayer'] as const),
     ...(['stabDef', 'slashDef', 'crushDef', 'magicDef', 'rangeDef'] as const),
 ] satisfies readonly (keyof Item)[];
 const WORDS = ['slot', 'category', 'styles', 'tool'] as const satisfies readonly (keyof Item)[];
 const FLAGS = [
-    ...(['members', 'tradeable', 'stackable', 'poisoned', 'special', 'melee', 'slashes'] as const),
+    ...(['members', 'tradeable', 'stackable', 'poisoned', 'special', 'melee', 'slashes', 'armour'] as const),
 ] satisfies readonly (keyof Item)[];
 type NumberProp = (typeof NUMBERS)[number];
 type Word<T> = T extends readonly (infer U)[] ? U : T;
@@ -30,7 +31,8 @@ export type Where = { readonly [K in NumberProp]?: number | { readonly min?: num
 /**
  * What makes one better. A property: the most of it; `low`: the least. `against`: the fewest ticks to kill that npc (by
  * config name) by hand at the account's own levels, the weapon's special counted (lib/damage.ts); `rested`: the special
- * is ready every time, for one fought once or slow to come back.
+ * is ready every time, for one fought once or slow to come back. Of what is worn beside a weapon: how much sooner the
+ * npc dies with it on, then the defence against how that npc hits; a piece of no help is not in the running.
  */
 export type Order = NumberProp | { readonly low: NumberProp } | { readonly against: string; readonly rested?: boolean };
 
@@ -41,12 +43,16 @@ export interface Family {
     gate: 'wield' | 'use';
     /** The share by which a banked one must be better to be taken in place of the one held; absent: any. */
     margin?: number;
+    /** Only items alike in this take each other's place: a helmet is no better or worse than an amulet. */
+    per?: 'slot';
 }
 export const FAMILIES = {
     axe: { where: { tool: 'axe' }, by: 'chop', gate: 'use' },
     pickaxe: { where: { tool: 'pickaxe' }, by: { low: 'mineDelay' }, gate: 'use' },
     // the model's own error is about as large as the margin
     weapon: { where: { melee: true }, by: 'strength', gate: 'wield', margin: 0.05 },
+    // what is worn beside the weapon, in the slot the intent names
+    gear: { where: {}, by: 'guard', gate: 'wield', per: 'slot' },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
 
@@ -63,55 +69,66 @@ export interface Intent<F extends string = FamilyName> {
     readonly by?: Order;
 }
 const isIn = (props: readonly string[], prop: string) => props.includes(prop);
-export const IntentSchema = z.strictObject({
-    best: z
-        .enum(Object.keys(FAMILIES) as [FamilyName, ...FamilyName[]])
-        .describe('The kind of item: the best one the bot can use is meant.'),
-    where: z
-        .partialRecord(
-            z.enum([...NUMBERS, ...WORDS, ...FLAGS]),
-            z.union([
-                z.string(),
-                z.boolean(),
-                z.number(),
+export const IntentSchema = z
+    .strictObject({
+        best: z
+            .enum(Object.keys(FAMILIES) as [FamilyName, ...FamilyName[]])
+            .describe('The kind of item: the best one the bot can use is meant.'),
+        where: z
+            .partialRecord(
+                z.enum([...NUMBERS, ...WORDS, ...FLAGS]),
+                z.union([
+                    z.string(),
+                    z.boolean(),
+                    z.number(),
+                    z.strictObject({
+                        min: z.number().optional().describe('No less than this.'),
+                        max: z.number().optional().describe('No more than this.'),
+                    }),
+                ]),
+            )
+            .refine(
+                where =>
+                    Object.entries(where).every(([prop, want]) =>
+                        isIn(WORDS, prop)
+                            ? typeof want === 'string'
+                            : isIn(FLAGS, prop)
+                              ? typeof want === 'boolean'
+                              : typeof want === 'number' || typeof want === 'object',
+                    ),
+                'a value the property never has: a number or { min, max } for a number, a word, or true/false',
+            )
+            .optional()
+            .describe(
+                'What it must be besides, by item property (lib/item-props.ts): `{ hands: 1, tier: { min: 6 } }`.',
+            ),
+        by: z
+            .union([
+                z.enum(NUMBERS),
+                z.strictObject({ low: z.enum(NUMBERS).describe('The property.') }),
                 z.strictObject({
-                    min: z.number().optional().describe('No less than this.'),
-                    max: z.number().optional().describe('No more than this.'),
+                    against: z.string().describe('The npc, by config name.'),
+                    rested: z.boolean().optional().describe('The special attack is ready at every kill.'),
                 }),
-            ]),
-        )
-        .refine(
-            where =>
-                Object.entries(where).every(([prop, want]) =>
-                    isIn(WORDS, prop)
-                        ? typeof want === 'string'
-                        : isIn(FLAGS, prop)
-                          ? typeof want === 'boolean'
-                          : typeof want === 'number' || typeof want === 'object',
-                ),
-            'a value the property never has: a number or { min, max } for a number, a word, or true/false',
-        )
-        .optional()
-        .describe('What it must be besides, by item property (lib/item-props.ts): `{ hands: 1, tier: { min: 6 } }`.'),
-    by: z
-        .union([
-            z.enum(NUMBERS),
-            z.strictObject({ low: z.enum(NUMBERS).describe('The property.') }),
-            z.strictObject({
-                against: z.string().describe('The npc, by config name.'),
-                rested: z.boolean().optional().describe('The special attack is ready at every kill.'),
-            }),
-        ])
-        .optional()
-        .describe(
-            "The property that makes one better, instead of the family's; `low`: the least of it is best; `against`: the fewest ticks to kill that npc.",
-        ),
-}) as unknown as z.ZodType<Intent, Intent>;
+            ])
+            .optional()
+            .describe(
+                "The property that makes one better, instead of the family's; `low`: the least of it is best; `against`: the fewest ticks to kill that npc.",
+            ),
+    })
+    .refine(({ best, where }) => {
+        const { per }: Family = FAMILIES[best];
+        return !per || where?.[per] !== undefined;
+    }, "gear is asked for by slot: `where: { slot: 'neck' }`") as unknown as z.ZodType<Intent, Intent>;
 /** An item as plans name it: one exact name, a pattern, or an intent. */
 export type ItemSpec = string | RegExp | Intent;
 
 export const AXE: Intent = { best: 'axe' };
 export const PICKAXE: Intent = { best: 'pickaxe' };
+/** What helps most in a fight by hand with that npc (its config name), of all that goes in the slot. */
+export const wornAt = (slot: Slot, foe: string): Intent => ({ best: 'gear', where: { slot }, by: { against: foe } });
+/** The same of the armour alone: no masks, quest clothes or Slayer gear. */
+export const armourAt = (slot: Slot, foe: string): Intent => ({ ...wornAt(slot, foe), where: { slot, armour: true } });
 
 export const isIntent = (x: unknown): x is Intent => typeof x === 'object' && x !== null && 'best' in x;
 
@@ -138,7 +155,31 @@ function worthBy(by: Order, who: Levels): (i: Item) => number {
     if ('low' in by) return i => 1 / (i[by.low] ?? Infinity);
     const target = npc(by.against);
     const levels = { attack: who.level('attack'), strength: who.level('strength') };
-    return i => (i.strike ? 1 / ticksToKill({ name: i.name, ...i.strike }, target, levels, by.rested) : 0);
+    const ticks = (weapon: Item, worn: string[] = []) =>
+        weapon.strike
+            ? ticksToKill({ name: weapon.name, ...weapon.strike }, target, levels, by.rested, worn)
+            : Infinity;
+    let hand: { weapon: Item; bare: number } | undefined;
+    return i => {
+        if (i.slot === 'weapon') return 1 / ticks(i);
+        hand ??= handOf(levels.attack, ticks);
+        const sooner = hand.bare / ticks(hand.weapon, [i.name]) - 1;
+        return sooner + STRENGTH_WORTH * i.strength + GUARD_WORTH * i[`${target.damageType as 'stab'}Def`];
+    };
+}
+/**
+ * In shares of a kill, so that a faster kill comes first: a point of Strength that is short of the next max hit alone but
+ * not beside other gear, and a point of defence against the npc's hits.
+ */
+const STRENGTH_WORTH = 2e-4;
+const GUARD_WORTH = 1e-6;
+/** The weapon worn pieces are tried with: the best one-handed one of the Attack level, its quest aside. */
+function handOf(attack: number, ticks: (weapon: Item) => number): { weapon: Item; bare: number } {
+    const [best] = gameItems()
+        .filter(i => i.melee && i.hands === 1 && i.level <= attack)
+        .map(weapon => ({ weapon, bare: ticks(weapon) }))
+        .toSorted((a, b) => a.bare - b.bare);
+    return best!;
 }
 interface Ranked {
     item: Item;
@@ -151,6 +192,7 @@ function ranked(intent: Intent<string>, data: Catalogue, who: Levels): readonly 
     return data.items
         .filter(i => !failed(i, family.where).length && !failed(i, intent.where).length)
         .map(item => ({ item, worth: worth(item) }))
+        .filter(r => typeof (intent.by ?? family.by) === 'string' || r.worth > 0)
         .toSorted((a, b) => b.worth - a.worth || a.item.value - b.item.value || (a.item.name < b.item.name ? -1 : 1));
 }
 /** Who an intent is read for when nobody is named. */
@@ -170,6 +212,12 @@ export function tiers(intent: Intent<string>, data?: Catalogue): readonly string
     const names = candidates(intent, data).map(r => r.item.name);
     if (!names.length) throw new Error(`no item of the game fits ${describe(intent)}`);
     return names;
+}
+
+/** The intent without its own restrictions: every item that would take the place of the one it means. */
+export function rivals<F extends string>({ best, by, where }: Intent<F>, data?: Catalogue): Intent<F> {
+    const { per } = familyOf({ best }, data ?? game());
+    return { best, ...(by && { by }), ...(per && where?.[per] && { where: { [per]: where[per] } }) };
 }
 
 /** What decides whether an account can use an item; a `PlanView` has it. */
@@ -262,8 +310,7 @@ export function resolve(intent: Intent<string>, stock: Stock, data?: Catalogue):
         return { from: 'held', item: held.item.name, ...(better && { better: banked.item.name }) };
     }
     if (banked) return { from: 'bank', item: banked.item.name };
-    const { best } = intent;
-    if (stock.bank(tiers({ best }, data)[0]!) === undefined)
+    if (stock.bank(tiers(rivals(intent, data), data)[0]!) === undefined)
         return { from: 'unseen', reason: `no ${describe(intent)} held${nearest(intent, stock, data)}` };
     return { from: 'none', reason: `no ${describe(intent)} held or banked${nearest(intent, stock, data)}` };
 }
@@ -271,7 +318,7 @@ export function resolve(intent: Intent<string>, stock: Stock, data?: Catalogue):
 /** The owned item of the family that comes closest to serving, and what it fails: ": Steel axe banked has tier 6". */
 function nearest(intent: Intent<string>, stock: Stock, data?: Catalogue): string {
     const family = familyOf(intent, data ?? game());
-    const owned = candidates({ best: intent.best, ...(intent.by && { by: intent.by }) }, data).flatMap(({ item }) => {
+    const owned = candidates(rivals(intent, data), data).flatMap(({ item }) => {
         const at = stock.held(item.name) > 0 ? 'held' : (stock.bank(item.name) ?? 0) > 0 ? 'banked' : undefined;
         if (!at) return [];
         const has = failed(item, intent.where).map(([prop]) => {
@@ -306,4 +353,26 @@ export function toWield(
     return candidates(intent, data, stock).find(
         ({ item }) => stock.held(item.name) > 0 && !missing(item, 'wield', stock).length,
     )?.item.name;
+}
+
+/**
+ * The one to put on: in the pack or banked, and better than what is worn; undefined when none is. Of what is worn, only
+ * the family's own counts, so anything else in the slot gives way.
+ */
+export const toWear = (intent: Intent<string>, v: PlanStock, data?: Catalogue): string | undefined =>
+    toTake(
+        intent,
+        {
+            level: s => v.level(s),
+            questDone: q => v.questDone(q),
+            worn: n => v.worn(n),
+            held: n => v.worn(n),
+            bank: n => v.inv(n) + (v.bank(n) ?? 0),
+        },
+        data,
+    );
+interface PlanStock extends Stock {
+    worn(name: string): number;
+    /** How many are in the pack. */
+    inv(name: string): number;
 }

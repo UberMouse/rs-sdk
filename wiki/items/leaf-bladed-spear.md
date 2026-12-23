@@ -20,6 +20,7 @@
 | Stab Defence | +1 |
 | Slash Defence | +1 |
 | Strength Bonus | +50 |
+| Level to Wield | Slayer 55, Attack 50 |
 | Ticks per Attack | 5 |
 
 ## Sources

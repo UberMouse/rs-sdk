@@ -38,6 +38,7 @@
 //
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
+import { usable } from '@conductor/lib/intents';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
@@ -45,7 +46,7 @@ import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL 
 import { place } from '@conductor/lib/places';
 import { STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
 import { xpForLevel } from '@conductor/lib/xp';
-import { findSkill } from '@conductor/lib/util';
+import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
@@ -408,9 +409,9 @@ const prayerDue = (v: PlanView) => {
     if (choosing(v) && scaleDue(v)) return prayerPoints === 0;
     return berryTripNext(v) && prayerPoints < Math.min(BERRY_POINTS, prayerLevel);
 };
-/** A piece of the armour not worn, `count` of which says where it is. */
+/** The best piece for each slot of the armour with none on, `count` of which says where it is. */
 const missing = (v: PlanView, count: (item: string) => number) =>
-    ARMOUR.filter(piece => v.worn(piece) === 0 && count(piece) > 0);
+    ARMOUR.filter(piece => v.worn(piece) === 0).flatMap(piece => usable(piece, v).find(n => count(n) > 0) ?? []);
 /** Stripped for the berries, or by a death: only then, so that better gear is left on. */
 const armourOff = (v: PlanView) => !overdressed(v) && missing(v, piece => banked(v, piece)).length > 0;
 const wineDue = (v: PlanView) =>
@@ -667,7 +668,7 @@ export default definePlan({
         trip('walk-in'),
         trip('staff'),
         // Before `stash`, which would bank it again.
-        phase(items, v => ({ equip: [`^${missing(v, piece => v.inv(piece))[0]}$`] }), {
+        phase(items, v => ({ equip: [exactName(missing(v, piece => v.inv(piece))[0]!).source] }), {
             name: 'rearm',
             when: v => home(v) && v.lastDone('rearm-kit', 'rearm') && missing(v, piece => v.inv(piece)).length > 0,
             counts: r => (r.status === 'done' ? [] : ['no-armour']),

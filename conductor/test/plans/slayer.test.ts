@@ -157,6 +157,7 @@ function view(o: Opts = {}): PlanView {
         combatLevel: o.combat ?? 80,
         inv: withIntents(held),
         held: withIntents(n => held(n) + (o.worn ?? []).filter(w => w === n).length),
+        worn: (n: string) => (o.worn ?? []).filter(w => w === n).length,
         bank: withIntents((item: string) =>
             o.bankItems?.[item] !== undefined
                 ? o.bankItems[item]
@@ -864,7 +865,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         });
         expect(chosen(vannaka, v)).toBe('regear');
         expect(paramsOf(vannaka, v)).toEqual({
-            equip: ['^Rune (kiteshield|sq shield)$', '^Rune (full helm|med helm)$'],
+            equip: ['^Rune kiteshield$', '^Rune full helm$'],
         });
         // Still needed for banshees: kept on.
         expect(chosen(vannaka, view({ ...banshees, worn: ['Earmuffs'], pack: ['Rune full helm'] }))).not.toBe('regear');
@@ -875,7 +876,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
             pack: ['Rune scimitar', 'Rune kiteshield'],
         });
         expect(paramsOf(vannaka, spear)).toEqual({
-            equip: ['^Rune scimitar$', '^Rune (kiteshield|sq shield)$'],
+            equip: ['^Rune scimitar$', '^Rune kiteshield$'],
         });
     });
 });
@@ -2641,7 +2642,7 @@ describe('adult blue dragons with the Dragonfire shield', () => {
         });
         // Once the task is no dragon's, the bot's own shield goes back on.
         const own = { worn: [SHIELD], pack: ['Rune kiteshield'] };
-        expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune kiteshield$']);
         expect(slayerRegear(view({ ...TASK, ...own }))).toEqual([]);
         // Just finished, the bot may still be among the adults.
         expect(slayerRegear(view({ ...TASK, task: null, at: ROOM, ...own }))).toEqual([]);
@@ -2718,7 +2719,7 @@ describe("monkeys over the zoo's fence", () => {
             worn: ['Magic shortbow'],
             pack: ['Dragon longsword', 'Rune kiteshield'],
         });
-        expect(slayerRegear(v)).toEqual(['^Dragon longsword$', '^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(v)).toEqual(['^Dragon longsword$', '^Rune kiteshield$']);
     });
 });
 
@@ -3486,16 +3487,17 @@ const restockItems = (o: Opts) => {
     return (paramsOf(chaeldar, view({ ...away, ...o })) as { withdraw: { item: string }[] }).withdraw.map(w => w.item);
 };
 
-describe('the climbing boots are worn on free feet', () => {
+describe('the climbing boots are worn over nothing better', () => {
     const at = { task: 'Goblins', combat: 120, fish: 10, at: [3000, 3208] as [number, number] };
     const worn = (o: Opts) => paramsOf(chaeldar, view({ ...at, ...o })).wear;
     test('held: worn by the fight; not over other boots; kept in the pack by the restock', () => {
         expect(worn({ pack: [CLIMBING_BOOTS] })).toContain(CLIMBING_BOOTS);
         expect(worn({})).not.toContain(CLIMBING_BOOTS);
         expect(worn({ pack: [CLIMBING_BOOTS], worn: ['Rune boots'] })).not.toContain(CLIMBING_BOOTS);
+        expect(worn({ pack: [CLIMBING_BOOTS], worn: ['Leather boots'] })).toContain(CLIMBING_BOOTS);
         expect(KEEP).toContain(CLIMBING_BOOTS);
     });
-    test('banked: the restock takes them out for free feet only', () => {
+    test('banked: the restock takes them out unless better ones are on', () => {
         const bankItems = { [CLIMBING_BOOTS]: 1 };
         expect(restockItems({ bankItems })).toContain(CLIMBING_BOOTS);
         expect(restockItems({ bankItems, worn: ['Rune boots'] })).not.toContain(CLIMBING_BOOTS);
@@ -3505,7 +3507,7 @@ describe('the climbing boots are worn on free feet', () => {
     });
 });
 
-describe('the amulet of power is worn on a free neck or over a lesser amulet', () => {
+describe('the best amulet is worn', () => {
     const at = { task: 'Goblins', combat: 120, fish: 10, at: [3000, 3208] as [number, number] };
     const worn = (o: Opts) => paramsOf(chaeldar, view({ ...at, ...o })).wear;
     test('held: worn by the fight, not over a better amulet; kept in the pack by the restock', () => {
@@ -3513,6 +3515,10 @@ describe('the amulet of power is worn on a free neck or over a lesser amulet', (
         expect(worn({ pack: [AMULET], worn: ['Amulet of accuracy'] })).toContain(AMULET);
         expect(worn({ pack: [AMULET], worn: ['Ghostspeak amulet'] })).toContain(AMULET);
         expect(worn({ pack: [AMULET], worn: ['Amulet of glory'] })).not.toContain(AMULET);
+        // a better one banked is the restock's to fetch: until then the one held goes on
+        const glory = { pack: [AMULET], worn: ['Ghostspeak amulet'], bankItems: { 'Amulet of glory': 1 } };
+        expect(worn(glory)).toContain(AMULET);
+        expect(restockItems(glory)).toContain('Amulet of glory');
         expect(worn({})).not.toContain(AMULET);
         expect(KEEP).toContain(AMULET);
     });
@@ -3521,6 +3527,9 @@ describe('the amulet of power is worn on a free neck or over a lesser amulet', (
         expect(restockItems({ bankItems })).toContain(AMULET);
         expect(restockItems({ bankItems, worn: ['Ghostspeak amulet'] })).toContain(AMULET);
         expect(restockItems({ bankItems, worn: ['Amulet of glory'] })).not.toContain(AMULET);
+        expect(restockItems({ bankItems: { 'Amulet of glory': 1, [AMULET]: 1 }, worn: [AMULET] })).toContain(
+            'Amulet of glory',
+        );
     });
 });
 
@@ -3795,6 +3804,8 @@ async function buyEarmuffs(coins: number, fishHeld: number) {
         .skill('Attack', 80)
         .skill('Strength', 80)
         .skill('Defence', 80)
+        .skill('Ranged', 80)
+        .skill('Magic', 80)
         .inv('Coins', coins)
         .inv('Enchanted gem', 1, { id: 4155 })
         .inv('Dragon longsword', 1, { id: 1305 });

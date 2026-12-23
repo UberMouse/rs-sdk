@@ -2,7 +2,7 @@
 // weapon of Attack 60 and food.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { fishHealing, packHp, takeFish } from '@conductor/lib/food';
-import { against, STRONG } from '@conductor/plans/lib/weapon';
+import { against, armourFor, STRONG } from '@conductor/plans/lib/weapon';
 import { unequipAll, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 
@@ -14,6 +14,7 @@ const DK_FISH = 12;
 const DK_FOOD = fishHealing(1);
 
 const WEAPON = against('jailer', { rested: true, where: STRONG });
+const ARMOUR = armourFor('jailer', ['body', 'legs']);
 const staffWorn = (v: PlanView) => v.worn('Dramen staff') > 0;
 const hasSword = (v: PlanView) => v.held(WEAPON) > 0;
 /** Zanaris (wiki/world/areas.ts): other places underground, Taverley Dungeon among them, cannot walk to its bank. */
@@ -30,7 +31,7 @@ export const dkReady = (v: PlanView): boolean =>
 
 export default definePlan({
     name: 'dk-prep',
-    description: `Dusty key prep: staff banked, Dragon dagger or longsword and fish healing at least ${DK_MIN_HP} HP held (${DK_FISH} taken, strongest first); done at once with the Jail or Dusty key held.`,
+    description: `Dusty key prep: staff banked, a melee weapon of Attack 60 and fish healing at least ${DK_MIN_HP} HP held (${DK_FISH} taken, strongest first); done at once with the Jail or Dusty key held.`,
     until: dkReady,
     progress: v => [staffWorn(v), packHp(v, DK_FOOD), v.inv('Dramen staff'), hasSword(v)].join('|'),
     phases: [
@@ -42,7 +43,7 @@ export default definePlan({
             v => ({
                 // the Zanaris bank in Zanaris; elsewhere the nearest (the staff is off, Zanaris may be out of reach)
                 area: inZanaris(v) ? { x: 3153, z: 9578, radius: 4 } : undefined,
-                depositAllExcept: [WEAPON, 'Mithril platebody', 'Mithril platelegs'],
+                depositAllExcept: [WEAPON, ...ARMOUR],
                 withdraw: [WEAPON, ...takeFish(v, DK_FISH, { minHeal: 1 })],
             }),
             { name: 'bank-staff', when: v => !staffWorn(v) && (packHp(v, DK_FOOD) < DK_MIN_HP || !hasSword(v)) },
