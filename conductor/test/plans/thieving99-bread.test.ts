@@ -5,17 +5,18 @@ import thieving99 from '../../plans/thieving99';
 import { type World, world } from '../world';
 
 const noJournal = { text: () => null, age: () => null };
-const view = (w: World, bank: Record<string, number> | null) =>
+const view = (w: World, bank: Record<string, number> | null, robbed = false) =>
     planView(w.build(), {
         def: thieving99,
         summaries: new Map(thieving99.phases.map(p => [p.name, { runs: 0 }])),
         last: null,
         bank: bank && new Map(Object.entries(bank)),
+        thefts: { robbed: () => robbed },
         journal: noJournal as never,
         slayer: undefined,
     });
-const pick = (w: World, bank: Record<string, number> | null) => {
-    const v = view(w, bank);
+const pick = (w: World, bank: Record<string, number> | null, robbed = false) => {
+    const v = view(w, bank, robbed);
     return thieving99.phases.find(p => !p.when || p.when(v))?.name;
 };
 // Out of fish beside the knights.
@@ -33,6 +34,7 @@ describe('thieving99 bread', () => {
         expect(pick(out(), {})).toBe('buy-bread');
         expect(buys({ Bread: 10 })).toEqual([{ item: 'Bread', count: 1, minCount: 1 }]);
         expect(pick(out(), { Bread: 11 })).toBe('restock-ard');
+        expect(pick(out(), {}, true)).toBe('restock-ard');
     });
 
     test('with bread just bought in the pack it goes to the bank, not back to the empty stall', () => {

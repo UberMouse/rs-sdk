@@ -237,6 +237,7 @@ const VIEW_KEYS = Object.keys({
     free: 1,
     bank: 1,
     shelf: 1,
+    robbed: 1,
     level: 1,
     quest: 1,
     questDone: 1,

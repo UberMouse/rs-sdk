@@ -13,6 +13,7 @@ import type { Intent, ItemSpec } from './intents';
 import { unknownParamsReason } from './param-keys';
 import type { QuestProgress } from './quests';
 import type { ShelfSeen } from './shelf-memory';
+import type { StallOwner } from './theft-memory';
 import type { SlayerTask } from './slayer';
 import type { EndedRun, TaskDef, TaskResult, TaskStatus } from './task';
 import type { TimeShare, TimeShareResult } from './time-share';
@@ -32,6 +33,11 @@ export interface PlanView {
      * has been, and always in a route's own predicates. `shop` is the title it opens under. Others buy too: for sizing coins and picking a shop.
      */
     shelf(shop: string, item: string): ShelfSeen | undefined;
+    /**
+     * This market owner still knows the bot stole from his stall, in this run or an earlier one (lib/theft-memory.ts): talked
+     * to or traded with he sets the guards on it. Always false in a route's own predicates.
+     */
+    robbed(owner: StallOwner): boolean;
     /** Base level; throws on an unknown skill. */
     level(skill: string): number;
     /**

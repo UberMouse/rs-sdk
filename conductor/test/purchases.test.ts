@@ -29,7 +29,6 @@ const PARTS = [
 
 /** What the plan does with nothing from an empty shelf: the leg goes on. */
 const GOES_ON: Record<string, string> = {
-    'knights-99/buy-food': 'steals its food from the stall beside the Baker',
     'mithril-scimitar/buy': 'asks for the Steel scimitar next, then waits for an Iron one',
     'magic-blast-giants/aubury-mind': 'magic-any-rune (DelayBeats) has the leg',
     'magic-blast-giants/aubury-death': 'magic-any-rune (DelayBeats) has the leg',

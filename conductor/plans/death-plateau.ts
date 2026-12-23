@@ -12,7 +12,7 @@
 // counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { exact, PICKAXE } from '@conductor/lib/intents';
-import { phase, type PlanView } from '@conductor/lib/plan';
+import type { PlanView } from '@conductor/lib/plan';
 import {
     raw,
     all,
@@ -51,15 +51,8 @@ import mining from '@conductor/tasks/mining';
 import smithing from '@conductor/tasks/smithing';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import travel from '@conductor/tasks/travel';
-import wait from '@conductor/tasks/wait';
-import { atStall, EAST_OF_STALL, STALL, stallFull } from '@conductor/plans/knights-99';
-import { BREAD, CLIMBING_BOOTS, STALL_FOOD, TROUT } from '@conductor/plans/lib/named';
-
-/** What the stall gives besides Bread. */
-const OTHER_LOOT = STALL_FOOD.filter(i => i !== BREAD);
+import { BREAD, CLIMBING_BOOTS, TROUT } from '@conductor/plans/lib/named';
+import { breadToHold } from '@conductor/plans/lib/stall-bread';
 
 const ID = 'death';
 const on = started(ID);
@@ -337,55 +330,7 @@ export default questSteps(ID, {
         // What is short of the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp). It holds
         // ten, one back in 100 ticks, and the square is full of players: each visit takes what is there or waits for a loaf,
         // and where others are quicker the rest is stolen from the stall beside him, as knights-99 steals its food.
-        raw(c => {
-            const short = all(...c.stage, on, any('Combination', unlocked), inv(BREAD).lt(10), unpaid);
-            const steals = (v: PlanView) => short(v) && (v.count('no-bread') > 0 || v.coins < 120);
-            return [
-                phase(
-                    items,
-                    v => ({
-                        drop: OTHER_LOOT.filter(i => v.inv(i) > 0).map(i => ({ item: i, count: v.inv(i) })),
-                    }),
-                    {
-                        name: 'drop-cakes',
-                        when: v => steals(v) && v.free === 0 && OTHER_LOOT.some(i => v.inv(i) > 0),
-                    },
-                ),
-                phase(
-                    travel,
-                    {
-                        to: { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 },
-                        tolerance: EAST_OF_STALL.radius,
-                        flee: true,
-                    },
-                    { name: 'to-stall', when: v => steals(v) && !atStall(v) },
-                ),
-                phase(
-                    interact,
-                    { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true },
-                    { name: 'steal-bread', when: v => steals(v) && stallFull(v), onFail: 'retry', maxFails: 20 },
-                ),
-                phase(
-                    wait,
-                    { ticks: 100, orFail: true },
-                    { name: 'stall-refill', when: steals, until: v => stallFull(v) },
-                ),
-                phase(
-                    shop,
-                    v => ({
-                        npc: 'Baker',
-                        at: { x: 2656, z: 3314, level: 0 },
-                        buy: [{ item: BREAD, count: 10 - v.inv(BREAD), minCount: 1 }],
-                    }),
-                    {
-                        name: 'buy-bread',
-                        when: short,
-                        onFail: 'continue',
-                        counts: r => (r.status === 'failed' ? ['no-bread'] : []),
-                    },
-                ),
-            ];
-        }),
+        raw(c => breadToHold(10, all(...c.stage, on, any('Combination', unlocked), unpaid))),
         // From Lumbridge, after a death: the steps below walk from Burthorpe.
         go('back-to-burthorpe', { x: 2897, z: 3530, level: 0 }, [on, floor(0), not(cave), posX.ge(3000)], { tol: 5 }),
 

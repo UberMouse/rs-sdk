@@ -15,6 +15,7 @@ function view({
     held = {} as Record<string, number>,
     stored = {} as Record<string, number>,
     failed = '',
+    robbed = false,
 } = {}): PlanView {
     return {
         coins,
@@ -23,6 +24,7 @@ function view({
         bank: (item: string) => ({ Coins: banked, Bread: bread, ...stored })[item] ?? 0,
         questDone: () => death,
         worn: () => 0,
+        robbed: () => robbed,
         lastFailed: (name: string) => name === failed,
         runs: (name: string) => ({ buy: buys, bread: looks })[name] ?? 0,
     } as unknown as PlanView;
@@ -51,6 +53,8 @@ describe('silver-bar', () => {
         expect(params(view({ bread: 1 }))).toMatchObject({ buy: [{ item: 'Bread', count: 9, minCount: 0 }] });
         // a short stall is not asked again, and never holds up the bar
         expect(picked(view({ bread: 0, looks: 1 }))).toBe('buy');
+        // the Baker calls the guards on who stole from him
+        expect(picked(view({ bread: 0, robbed: true }))).toBe('buy');
     });
 
     test('coins that cover the bar alone are topped up while the bread is wanted', () => {
