@@ -1,5 +1,6 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
+import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
 import type { PlanDef } from '../lib/plan';
@@ -257,8 +258,17 @@ test('the Bone Yard has its fish and a lost pack of them before it starts, never
     expect(food.until(view(w, { Tuna: 39 }))).toBe(false);
     expect(food.until(view(w, { Tuna: 40 }))).toBe(true);
     const near = w.skill('Herblore', 98, MAX_XP - 10_000);
-    expect(goutweedHp(view(near))).toBeLessThan(400);
-    expect(food.until(view(near, { Tuna: Math.ceil(goutweedHp(view(near)) / 10) }))).toBe(true);
+    expect(stealHp(view(near))).toBeLessThan(400);
+    expect(food.until(view(near, { Tuna: Math.ceil(stealHp(view(near)) / 10) }))).toBe(true);
+    // kebabs are as good there (the skeletons hit little at 99 Hitpoints)
+    expect(food.until(view(w, { Kebab: 40 }))).toBe(true);
+});
+
+test('the leaves already banked are not fished for again', () => {
+    const w = at(afterPart5(), 'Herblore', 95);
+    const leaves: Record<string, number> = { Kwuarm: 100, 'Dragon scale dust': 100 };
+    expect(stealHp(view(w))).toBe(goutweedHp(view(w)));
+    expect(stealHp(view(w, leaves))).toBeLessThan(goutweedHp(view(w)));
 });
 
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);

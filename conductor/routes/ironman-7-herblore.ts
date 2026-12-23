@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 7: Herblore on goutweed herbs (plans/goutweed-potions-slayer.ts), as far as the herbs Slayer drops do
 // not take it; part 9 brews those to 99. That needs Eadgar's Ruse (so Death Plateau and Troll Stronghold), Magic 61,
 // Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
+import { stealHp } from '@conductor/plans/goutweed-food';
 import { defineRoute } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
@@ -13,7 +14,6 @@ import {
     GOUTWEED_EATEN,
     GOUTWEED_MIN_HEAL,
     goutweedFish,
-    goutweedHp,
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
@@ -135,7 +135,7 @@ export default defineRoute({
             until: v =>
                 leftToSlayer(v) ||
                 midTrip(v) ||
-                (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
+                (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
             maxTicks: 20_000,
         },
         // The potion trips' Dusty key (nothing before them uses one), from Velrak in Taverley Dungeon

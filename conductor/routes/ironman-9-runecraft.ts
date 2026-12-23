@@ -8,7 +8,6 @@ import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import {
     GOUTWEED_EATEN,
-    goutweedHp,
     goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
@@ -46,12 +45,6 @@ const DUNSTAN = { x: 2919, z: 3573 };
 /** What the talisman's trip keeps: the rest is banked, as Dunstan gives nothing to a full pack. */
 const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
-/**
- * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Never
- * over goutweedHp, where the food plan stops; the potions plan itself cannot fish, and ends the route short of it.
- */
-const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 300));
-
 /** On a goutweed trip: a restart there goes on with it. */
 const atWork = (v: PlanView) => north(v) || midTrip(v);
 
@@ -87,7 +80,9 @@ export default defineRoute({
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
-                    until: v => atWork(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
+                    until: v =>
+                        atWork(v) ||
+                        (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= Math.ceil(toSteal(v) / 300)),
                     maxTicks: 20_000,
                 },
             ],
