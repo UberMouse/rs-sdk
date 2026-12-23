@@ -114,6 +114,7 @@ import {
     targetLabel,
     taskCompleted,
 } from './combat/targets';
+import { lookOutside } from './combat/outside';
 import { noRefusals, noteAttack } from './combat/refusals';
 import {
     attackFailed,
@@ -358,6 +359,7 @@ export default defineTask({
         castTarget: null,
         lastCast: null,
         fought: false,
+        outside: null,
         refusals: noRefusals(),
         levelUpClickedAtTick: null,
         prayersTurnedOn: [],
@@ -947,6 +949,7 @@ export default defineTask({
                 }
                 observeGround(ctx, state);
                 settleKill(ctx, state);
+                lookOutside(ctx, state);
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
                 forgetGoneCastTarget(ctx, state);
@@ -1009,6 +1012,7 @@ export default defineTask({
                     return;
                 }
                 settleKill(ctx, state);
+                lookOutside(ctx, state);
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
                 if (fighting(state) && !attackLost(ctx, state)) return yield* waitForKill(ctx);

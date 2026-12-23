@@ -8,7 +8,7 @@ import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick, withoutReattack } from
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { orOthers, trackIdle } from '../../lib/area-watch';
-import { returnToAreaStep, walkToArea } from '../../lib/area';
+import { inArea, returnToAreaStep, walkToArea } from '../../lib/area';
 import { attackers, isLevelUp, lowForAttackers } from '../../lib/interrupts';
 import { gainedOne, lostOne } from '../../lib/lost';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
@@ -43,6 +43,7 @@ import {
     sameNpc,
 } from './params';
 import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
+import { heldOutside, noteOutside, withoutGivenUp } from './outside';
 import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
@@ -412,10 +413,20 @@ const pickParams = (ctx: Ctx): CombatParams => (locked(ctx) ? { ...ctx.params, f
  * the one hitting the bot, so of two that face it the other is meant.
  */
 function attackerNow(ctx: Ctx): NearbyNpc | undefined {
-    const s = ctx.state();
+    const s = withoutGivenUp(ctx, ctx.state());
+    const held = outsideFoe(ctx);
+    if (held) return held;
     if (!locked(ctx)) return attackingTarget(s, ctx.params);
     const refused = ctx.memory.refusals.refusedFight?.index;
     return attackingTarget({ ...s, nearbyNpcs: s.nearbyNpcs.filter(n => n.index !== refused) }, pickParams(ctx));
+}
+
+/** The attacker outside the area the bot is out for (./outside.ts), but for the one a lock has just refused. */
+function outsideFoe(ctx: Ctx): NearbyNpc | undefined {
+    // No state is read while there is none: a replay counts the reads.
+    if (!ctx.memory.outside) return undefined;
+    const held = heldOutside(ctx, ctx.state(), needsReach(ctx.params));
+    return locked(ctx) && held?.index === ctx.memory.refusals.refusedFight?.index ? undefined : held;
 }
 
 /** Ticks before the next try after a failed one: under a lock with nothing to fight, time for it to pass. */
@@ -445,13 +456,15 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
     const kept = locked(ctx) ? undefined : engaged;
     const params = pickParams(ctx);
     // An NPC refused several times over is passed over only while there is another.
-    const others = kept ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, ctx.state()), params);
-    const picked = kept ? undefined : others?.target ? others : pickTarget(ctx.state(), params);
-    const target = kept ?? (locked(ctx) ? attackerNow(ctx) : undefined) ?? picked?.target;
+    const seen = () => withoutGivenUp(ctx, ctx.state());
+    const others = kept ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, seen()), params);
+    const picked = kept ? undefined : others?.target ? others : pickTarget(seen(), params);
+    const target = kept ?? (locked(ctx) ? attackerNow(ctx) : outsideFoe(ctx)) ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
     if (!kept && busyInRange(ctx.state(), ctx.params).length) ctx.tally('busy skipped');
     if (target) {
         noTarget.reset();
+        if (!inArea(ctx.params.area, target)) noteOutside(ctx, ctx.state(), target, !returnToAreaBase.when(ctx));
         return { target };
     }
     if (picked?.tooStrong) {
@@ -527,7 +540,8 @@ export function countCast(ctx: Ctx, target: NearbyNpc) {
 const returnToAreaBase = returnToAreaStep<CombatParams>(params => params.area);
 /**
  * The walk back to the area. In `visible` mode the bot may have chased targets out of it: it keeps going
- * after what it sees (a target, or loot to pick up) and walks back only when there is none.
+ * after what it sees (a target, or loot to pick up) and walks back only when there is none. In `area` mode it stays out for
+ * the attacker it went out for (./outside.ts): walked back, it would only set out again.
  */
 export const returnToArea: Step<CombatParams, CombatMemory> = {
     ...returnToAreaBase,
@@ -539,11 +553,12 @@ export const returnToArea: Step<CombatParams, CombatMemory> = {
     },
     when: (ctx: Ctx) =>
         returnToAreaBase.when(ctx) &&
-        (ctx.params.targetRange === 'area' ||
-            (!fighting(ctx.state()) &&
-                attackers(ctx.state()).length === 0 &&
-                !pickTarget(ctx.state(), ctx.params).target &&
-                wantedGroundItems(ctx).length === 0)),
+        (ctx.params.targetRange === 'area'
+            ? !outsideFoe(ctx)
+            : !fighting(ctx.state()) &&
+              attackers(ctx.state()).length === 0 &&
+              !pickTarget(ctx.state(), ctx.params).target &&
+              wantedGroundItems(ctx).length === 0),
 };
 
 /** A `wilderness` fight whose combat XP has not moved for STALL_TICKS: walk to the area's centre (see STALL_TICKS). */
