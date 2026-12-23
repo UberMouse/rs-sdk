@@ -124,7 +124,7 @@ const BUY_SLOTS = 26;
 const NEWT_STOCK = 13;
 /** Banked Vials of water from which a visit is for Eyes of newt alone, which needs no fountain. */
 const VIALS_ENOUGH = 2 * BATCH;
-const COINS = 400;
+const COINS = 500;
 // White berries lie beside a Red dragon's ground in Wilderness level 37 (bone-route's spots).
 const BERRY_ROUTE = [
     { x: 3214, z: 3809, item: 'White berries' as const },
@@ -709,7 +709,7 @@ export default definePlan({
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
                         ...(newts > 0 ? [{ item: 'Eye of newt', count: newts, minCount: 1 }] : []),
-                        ...(empties > 0 ? [{ item: 'Vial', count: empties, minCount: 1 }] : []),
+                        ...(empties > 0 ? [{ item: 'Vial', count: empties, minCount: 1, maxUnitPrice: 12 }] : []),
                     ],
                 };
             },

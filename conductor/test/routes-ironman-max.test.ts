@@ -609,6 +609,9 @@ describe('death-plateau', () => {
         expect((params as (v: PlanView) => unknown)(view(w.inv('Bread', 3)))).toMatchObject({
             buy: [{ item: 'Bread', count: 7, minCount: 1 }],
         });
+        const without = deathPlateau.phases.find(p => p.name === 'buy-bread')!;
+        expect(without.onFail).toBe('continue');
+        expect(without.counts!({ status: 'failed' } as never, view(w))).toEqual(['no-bread']);
     });
     test('the banked bread is taken before the walk north, from the bank the supplies came from', () => {
         const names = picks(deathPlateau, afterPart5(), { Bread: 10 });
