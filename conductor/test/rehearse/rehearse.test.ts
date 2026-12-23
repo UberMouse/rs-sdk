@@ -4,11 +4,13 @@ import { expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import runemysteries from '../../../wiki/quest-facts/runemysteries.json';
 import zanaris from '../../../wiki/quest-facts/zanaris.json';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import { REPO_ROOT } from '../../lib/env';
 import type { Leg, RouteDef } from '../../lib/route';
 import lostCity from '../../plans/lost-city';
+import runeMysteries from '../../plans/rune-mysteries';
 import { kindOf, questOf, restartCases } from '../../rehearse/cases';
 import { holds } from '../../rehearse/conditions';
 import { Game } from '../../rehearse/game';
@@ -68,6 +70,18 @@ test(
         expect(plain!.game.stage).toBe(facts.complete);
         expect(restarts.length).toBe(plain!.result.phases.length - 1);
         expect(restarts.map(c => c.failure)).toEqual(restarts.map(() => null));
+    },
+    SLOW_MS,
+);
+
+test(
+    'a full pack has a slot freed before the Duke gives his talisman, which he would drop',
+    async () => {
+        const quest = runemysteries as unknown as QuestFacts;
+        const full = startsOf(runeMysteries, quest).find(s => s.name === 'a pack full of food')!;
+        const cases = await restartCases(runeMysteries, quest, full);
+        expect(cases[0]!.result.phases.map(p => p.phase).slice(0, 2)).toEqual(['free-slot', 'duke']);
+        expect(cases.map(c => c.failure)).toEqual(cases.map(() => null));
     },
     SLOW_MS,
 );

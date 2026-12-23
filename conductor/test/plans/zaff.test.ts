@@ -18,6 +18,9 @@ const view = (
     }) as unknown as PlanView;
 const first = (v: PlanView) => fire.phases.find(p => !p.when || p.when(v))?.name;
 
+/** The next phase after `n` waits and as many looks and one. */
+const looked = (n: number, waitsOut: boolean) => first({ ...view({}, { zaff: n + 1, await: n }), waitsOut });
+
 describe('zaff-fire and zaff-air', () => {
     test('each is met by its own staff alone, held or banked', () => {
         expect(fire.until!(view({ 'Staff of fire': 1 }))).toBe(true);
@@ -39,8 +42,17 @@ describe('zaff-fire and zaff-air', () => {
         expect(first(view({}, { zaff: 1, await: 1 }))).toBe('zaff');
     });
 
-    test('it buys that one staff, taking nothing from a bare shelf', () => {
+    test('it asks three times at most where the route may wait logged out', () => {
+        expect([looked(1, true), looked(2, true), looked(2, false), looked(20, false)]).toEqual([
+            'await',
+            undefined,
+            'await',
+            undefined,
+        ]);
+    });
+
+    test("it buys that one staff, with no wait of the shop task's own", () => {
         const zaff = fire.phases.find(p => p.name === 'zaff')!;
-        expect(zaff.params).toMatchObject({ buy: [{ item: 'Staff of fire', count: 1, minCount: 0 }] });
+        expect(zaff.params).toMatchObject({ buy: [{ item: 'Staff of fire', count: 1 }], patience: 0 });
     });
 });

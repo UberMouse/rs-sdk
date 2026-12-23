@@ -6,12 +6,13 @@
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
 import type { Death } from './deaths';
+import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
 import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
     status: string;
-    stop: { kind: string; leg: string | null; reason: string; code?: string };
+    stop: { kind: string; leg: string | null; reason: string; code?: string; waitMs?: number };
 }
 
 export interface RunEnd {
@@ -420,6 +421,19 @@ export async function supervise(
         if (kind === 'cap' && !trouble) {
             d.ping(`route stopped at its --until (${reason})`);
             return over('until');
+        }
+        // no failure of any kind, and the route has counted it
+        // though it took long to end: logged out by itself, its client looks like one in trouble
+        if (result?.stop.code === RESTOCK_CODE) {
+            const ms = Math.min(RESTOCK_MAX_MS, Math.max(RESTOCK_MIN_MS, result.stop.waitMs ?? 0));
+            const from = d.now();
+            d.ping(`waiting ${Math.round(ms / 60_000)} minutes for a shelf (${reason})`);
+            // out on purpose, and for longer than any pause between logins: no short login, but a good one still counts
+            if (loginAt !== null && wellAt - loginAt >= LOGIN_HELD_MS) shortLogins = 0;
+            loginAt = null;
+            // changed code does not bring the next login closer than any
+            await waitOut(ms, () => d.now() - from >= RESTOCK_MIN_MS && d.codeChanged(startedAt));
+            continue;
         }
         futile = legsDone > 0 || d.now() - startedAt >= PRODUCTIVE_MS ? 0 : futile + 1;
         if (kind === 'reload') {

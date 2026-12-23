@@ -4,6 +4,7 @@ import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
+import type { CrowdFeed } from '../crowd-feed';
 import type { PaceMemory } from '../pace';
 import type { TaskStatus } from '../task';
 import { heldCount, wornCount } from '../items';
@@ -86,11 +87,15 @@ export interface PlanViewContext {
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
     /** The crowds found at the spots (`PlanView.outpaced`); none when absent. */
-    pace?: Pick<PaceMemory, 'crowd'>;
+    pace?: Pick<PaceMemory, 'crowd' | 'seen'>;
+    /** The world feed (`PlanView.crowdAt`); none when absent. */
+    crowds?: CrowdFeed;
     /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
     counted?: ReadonlyMap<string, number>;
     /** Where `PlanView.tally` counts; nowhere when absent. */
     tally?: (name: string) => void;
+    /** RunPlanOptions.waitsOut. */
+    waitsOut?: boolean;
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
     purse?: PlanView['purse'];
 }
@@ -145,6 +150,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         },
         count: name => ctx.counted?.get(name) ?? 0,
         tally: name => ctx.tally?.(name),
+        ...(ctx.waitsOut && { waitsOut: true }),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -191,6 +197,8 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         },
         slayer,
         outpaced: spec => pace?.crowd(spec.key),
+        workedAt: spec => pace?.seen(spec.key) !== undefined,
+        crowdAt: area => ctx.crowds?.at(area),
     };
 }
 
@@ -213,8 +221,10 @@ export const viewWith = (
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
         pace: run.pace,
+        crowds: run.opts.crowds,
         counted: run.counted,
         tally: name => run.tally(name),
+        waitsOut: run.opts.waitsOut === true,
         ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,
     });

@@ -6,7 +6,9 @@ import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/yew-kit';
 import { EARLY_NATURES, YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
+import { simulatePlan } from '../simulate';
 import { countOf } from '../stock';
+import { world } from '../world';
 
 interface Opts {
     inv?: Record<string, number>;
@@ -14,23 +16,38 @@ interface Opts {
     bank?: Record<string, number>;
     at?: 'seers' | 'store' | 'elsewhere';
     runs?: Record<string, number>;
+    /** The castle chest as seen from beside it: its object's id. */
+    chest?: number;
+    lost?: boolean;
+    firemaking?: number;
 }
-const view = ({ inv = {}, worn = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts): PlanView => {
+const view = ({
+    inv = {},
+    worn = {},
+    bank = {},
+    at = 'elsewhere',
+    runs = { kit: 1 },
+    chest,
+    lost,
+    firemaking = 1,
+}: Opts): PlanView => {
     return {
         state: {
             inventory: Object.entries(inv).map(([name, c]) => ({ name, count: c })),
             equipment: [],
+            nearbyLocs: chest === undefined ? [] : [{ id: chest, x: 2588, z: 3291, name: 'Chest' }],
             skills: [{ name: 'Fletching', experience: xpForLevel(70) }],
         } as unknown as BotWorldState,
-        floor: at === 'store' ? 1 : 0,
+        floor: at === 'store' || chest !== undefined ? 1 : 0,
         coins: inv.Coins ?? 0,
         inv: countOf(inv),
         held: (i: ItemSpec) => countOf(inv)(i) + countOf(worn)(i),
         bank: (name: string) => bank[name] ?? 0,
         worn: () => 0,
         within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
-        level: () => 66,
+        level: (skill: string) => (skill === 'Firemaking' ? firemaking : 66),
         runs: (name: string) => runs[name] ?? 0,
+        count: (name: string) => (lost && name === 'chest-lost' ? 1 : 0),
     } as unknown as PlanView;
 };
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
@@ -41,6 +58,29 @@ const buys = (v: PlanView) => {
 const NATURES = YEW_BOWS + EARLY_NATURES;
 const natures = { 'Nature rune': NATURES };
 
+/** The plan at the chest, its object's id for so many ticks at a time, the runes held already. */
+const atChest = async (...spans: [id: number, ticks: number][]) => {
+    const items = { ...natures, Coal: 6, Hammer: 1, 'Law rune': YEW_KIT_LAWS };
+    const states = spans.flatMap(([id, n]) => {
+        const w = world()
+            .player({ at: { x: 2587, z: 3291, level: 1 } })
+            .skill('Thieving', 80)
+            .skill('Magic', 66)
+            .skill('Smithing', 71)
+            .skill('Firemaking', 1)
+            .skill('Fletching', 70, xpForLevel(70));
+        const s = Object.entries(items)
+            .reduce((x, [name, c]) => x.inv(name, c, { id: 3000 + name.length }), w)
+            .loc('Chest', 2588, 3291, { id, options: ['Open', 'Search for traps'] })
+            .build();
+        return Array.from({ length: n }, () => s);
+    });
+    const phases = plan.phases.filter(p => p.name !== 'kit');
+    const timeline = states.map((s, tick) => ({ ...s, tick }));
+    const r = await simulatePlan({ ...plan, phases }, { timeline, bank: new Map([['Coins', 0]]) });
+    return { ...r, ran: r.runs.map(x => x.phase) };
+};
+
 describe('yew-kit', () => {
     test('banks first', () => expect(first(view({ runs: {} }))).toBe('kit'));
     test('with coal and no ore it goes to the castle chest', () =>
@@ -48,12 +88,51 @@ describe('yew-kit', () => {
     test('with no coal it mines, when it has a pickaxe, worn or in the pack', () => {
         for (const on of ['inv', 'worn'] as const) expect(first(view({ [on]: { 'Bronze pickaxe': 1 } }))).toBe('coal');
     });
-    test('a looted chest is waited out', () => {
-        const v = view({ inv: { Coal: 6, Coins: 40_000 } });
-        const open = plan.phases.filter(p => !p.when || p.when(v));
-        // the search first, handing the turn to the wait when it fails
-        expect(open.slice(0, 2).map(p => p.name)).toEqual(['castle-chest', 'chest-respawn']);
-        expect(open[0]!.onFail).toBe('continue');
+    const kit = { Coal: 6, Coins: 40_000 };
+    test('a looted chest is watched until it is full, then searched', () => {
+        const looted = view({ inv: kit, chest: 2572 });
+        const full = view({ inv: kit, chest: 2570, runs: { kit: 1, 'chest-respawn': 1 } });
+        const watch = plan.phases.find(p => p.name === 'chest-respawn')!;
+        expect(first(looted)).toBe('chest-respawn');
+        expect([watch.until!(looted), watch.until!(full)]).toEqual([false, true]);
+        expect(first(full)).toBe('castle-chest');
+    });
+    test('a search that came to nothing at a full chest is made again, however often it was waited for', () => {
+        const v = view({ inv: kit, chest: 2570, runs: { kit: 1, 'chest-respawn': 2 } });
+        expect(plan.phases.filter(p => p.when!(v)).map(p => p.name)).toEqual(['castle-chest']);
+    });
+    test('one search in vain at a full chest does not end the plan', async () => {
+        const { ran } = await atChest([2570, 5000]);
+        expect(ran.length).toBeGreaterThan(1);
+        expect(new Set(ran)).toEqual(new Set(['castle-chest']));
+    });
+    test('a rival at every refill, the runes held: it ends camped, for the route to go on after', async () => {
+        const { result, ran } = await atChest([2572, 300], [2570, 20], [2572, 700], [2570, 20], [2572, 5000]);
+        expect(ran).toContain('give-up');
+        expect(result).toMatchObject({ ranOut: true, deadEnd: 'chest-camped' });
+    });
+    test('others had it at two refills: the runes are bought and the plan ends as camped, without the axe', () => {
+        const runs = { kit: 1, 'chest-respawn': 2 };
+        expect(first(view({ inv: kit, chest: 2572, runs }))).toBe('give-up');
+        const camped = plan.deadEnds!['chest-camped']!;
+        const left = view({ inv: kit, runs, lost: true });
+        expect([first(left), camped(left)]).toEqual(['to-store', false]);
+        const bought = view({ inv: kit, at: 'store', runs: { ...runs, buy: 1 }, lost: true });
+        expect([first(bought), camped(bought), plan.until!(bought)]).toEqual(['dead-end', true, false]);
+    });
+    test('camped, it is not logged out for a short rune shelf: that would cost the waits at the chest again', () => {
+        expect(plan.mayLogOut!(view({ inv: kit, lost: true }))).toBe(false);
+        expect(plan.mayLogOut!(view({ inv: { 'Adamant axe': 1 }, lost: true }))).toBe(true);
+    });
+    test('the willows begun with a Steel axe, it does not go back to the chest', () => {
+        const steel = { bank: { 'Steel axe': 1 }, inv: { ...kit, ...natures, 'Law rune': YEW_KIT_LAWS } };
+        expect([plan.until!(view(steel)), first(view(steel))]).toEqual([false, 'castle-chest']);
+        for (const firemaking of [2, 60, 99]) expect(plan.until!(view({ ...steel, firemaking }))).toBe(true);
+        // runes lost since are still bought
+        const short = view({ ...steel, inv: kit, firemaking: 99 });
+        expect([plan.until!(short), first(short)]).toEqual([false, 'to-store']);
+        // with no axe at all, the chest it is
+        expect(first(view({ inv: kit, firemaking: 99 }))).toBe('castle-chest');
     });
     test('smelts the ore', () => expect(first(view({ inv: { 'Adamantite ore': 1, Coal: 6 } }))).toBe('smelt'));
     test('takes the bar to the store', () =>
