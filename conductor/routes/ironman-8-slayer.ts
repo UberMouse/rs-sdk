@@ -147,7 +147,6 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
-            // Nothing guards the walk past the Taverley dragons here yet (branch eatmiss-walk): land the two together.
             spells: false, // its walks say themselves which cast
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,

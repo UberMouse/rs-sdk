@@ -138,6 +138,42 @@ describe('the low-HP guard and the eat delay', () => {
         expect(r.result.reason).toStartWith('idle: went on');
     });
 
+    test('dragon passage, c6fresh1 2026-12-23 tick 73037: the walk goes on between two bites', async () => {
+        const rows = [99, 53, 53, 53, 53, 53].map((hp, i) => ({ hp, attackers: i ? 3 : 0 }));
+        const { driver, taken, dropped } = server(states(rows, 99, 'Swordfish', 7), 9);
+        const walked: number[] = [];
+        const walk: Step = {
+            name: 'walk',
+            when: () => true,
+            *run(ctx) {
+                walked.push(ctx.state().tick);
+                yield* ticks(1);
+                return ctx.state().tick >= 12 ? { done: 'arrived' } : undefined;
+            },
+        };
+        const r = await runTask([walk], [], { driver });
+        expect(r.result.reason).toStartWith('walk: arrived');
+        expect(dropped).toEqual([]);
+        expect(taken.slice(0, 2)).toEqual([1, 4]);
+        expect(walked.filter(t => t > 1 && t < 4)).toEqual([2, 3]);
+    });
+
+    test('bites that gain nothing under fire still end the run as a losing fight: the wait ends no episode', async () => {
+        const rows = [85, ...Array<number>(40).fill(30)].map((hp, i) => ({ hp, attackers: i ? 1 : 0 }));
+        const { driver, taken } = server(states(rows, 85, 'Swordfish', 20), 0);
+        const endless: Step = {
+            name: 'go',
+            when: () => true,
+            *run(ctx) {
+                yield* ticks(1);
+                return ctx.state().tick >= 40 ? { done: 'went on' } : undefined;
+            },
+        };
+        const r = await runTask([endless], [], { driver });
+        expect(r.result.code).toBe('losing-fight');
+        expect(taken.length).toBeLessThan(8);
+    });
+
     test('an eat still wanted when its answer never comes is sent four times, then fails', async () => {
         const sent: number[] = [];
         const r = await runTask(

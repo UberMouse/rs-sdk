@@ -175,6 +175,9 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
 - `alerts` (optional, `Record<string, Predicate>`) says something loudly without ending the plan (a supply run dry): the
   first time a predicate holds, at a selection, its key is printed as `WARNING: ...`, emitted as a `warning` event and
   listed in the result's `warnings`, once a run.
+- `ways` (optional) names the dangerous stretches its walks may go through (`lib/way.ts`: what hits, the prayer that stops
+  it, the tiles, the Hitpoints). Every phase run then prays through them, in or out, eats up on the run before them, and
+  stops at the gate to eat only under the least Hitpoints. The Slayer plans take theirs from the spots' `way`.
 - Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
   spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
   - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that

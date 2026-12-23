@@ -1,6 +1,8 @@
 // A phase refused because the bot is under attack (lib/plan/escape.ts): the runner disengages and chooses again.
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { TickStall } from '../../core/interpret';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
@@ -29,6 +31,20 @@ const once = (when?: (v: PlanView) => boolean): PlanDef =>
     });
 const sim = (def: PlanDef, timeline: BotWorldState[], opts: Partial<SimulatePlanOptions> = {}) =>
     simulatePlan(def, { timeline, react: walking(), ...opts });
+
+/** The state without its fish. */
+const hungry = (s: BotWorldState): BotWorldState => ({
+    ...s,
+    inventory: s.inventory.filter(i => !/^(Salmon|Trout)$/.test(i.name)),
+});
+
+/** The states of a recording under fixtures. */
+const recordedStates = (name: string): BotWorldState[] => {
+    const dec = new StateDecoder();
+    return readRecording(join(import.meta.dir, `../fixtures/${name}.ticks.ndjson.gz`)).records.flatMap(r =>
+        r.k === 'p' ? [JSON.parse(JSON.stringify(dec.decode(r.d, r.x))) as BotWorldState] : [],
+    );
+};
 
 const ran = (r: Awaited<ReturnType<typeof simulatePlan>>) => r.runs.map(x => x.phase);
 
@@ -122,6 +138,77 @@ describe('a phase refused under attack', () => {
         const r = await sim(once(), forever, { driver });
         expect(ran(r).filter(p => p === ESCAPE_PHASE)).toHaveLength(MAX_ESCAPES + 1);
         expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack' });
+    });
+
+    // hxc4w10, 2026-12-23: a cast out of the Hellhounds' fight landed in Falador with a hit still fresh; the `settle` wait was
+    // refused, the disengage ended poisoned and the plan failed, with fish in the pack.
+    describe.each(['poisoned-after-cast-n60', 'poisoned-after-cast-dry'])('the recording %s', name => {
+        const states = recordedStates(name);
+        const first = states[0]!;
+        /** The poisoning is seen by the plan's first phase only: the recorded states no longer show it. */
+        const seen = world(first)
+            .player({ inCombat: false, lastDamageTick: -1 })
+            .message('You have been poisoned!')
+            .series(2)
+            .map((s, i) => ({ ...s, tick: first.tick - 2 + i }));
+        const def = definePlan({
+            name: 'test-plan',
+            until: v => v.runs('work') >= 1,
+            // The recorded ticks are few: none spent between the phases.
+            settle: false,
+            phases: [
+                phase(waitTask, { ticks: 2, handOver: true }, { name: 'look', when: v => v.runs('look') < 1 }),
+                phase(waitTask, { ticks: 2 }, { name: 'work', onFail: () => 'fail' }),
+            ],
+        });
+
+        test('goes on: nothing attacks, and there is food', async () => {
+            const r = await sim(def, [...seen, ...states]);
+            expect(ran(r)).toEqual(['look', 'work', ESCAPE_PHASE, 'work']);
+            expect(r.runs[2]!.result).toMatchObject({ status: 'failed', code: 'poisoned' });
+            expect(r.result.status).toBe('done');
+        });
+
+        test('ends the plan with nothing to eat', async () => {
+            const r = await sim(def, [...seen, ...states].map(hungry));
+            expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack' });
+        });
+
+        test('does not go on while something still attacks it', async () => {
+            const last = states.at(-1)!;
+            const hit = Array.from({ length: 1500 }, (_, i) =>
+                world(last)
+                    .tick(last.tick + 1 + i)
+                    .player({ inCombat: true, lastDamageTick: last.tick + 1 + i })
+                    .npcBeside('Goblin', { attacking: true })
+                    .build(),
+            );
+            const r = await sim(def, [...seen, ...states.slice(0, 1), ...hit], {
+                react: walking(undefined, () => true),
+            });
+            expect(ran(r).filter(p => p === 'work')).toHaveLength(MAX_ESCAPES + 1);
+            expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack' });
+        });
+    });
+
+    test('a cure in the pack is drunk in the escape, before the plan goes on', async () => {
+        const sick = attacked.message('You have been poisoned!').inv('Antipoison(3)', 1, {
+            id: 175,
+            options: [{ text: 'Drink', opIndex: 1 }],
+        });
+        const sent: string[] = [];
+        const r = await sim(
+            once(),
+            sick.series(80, (w, i) => (i < 8 ? w : w.player({ inCombat: false }))),
+            {
+                react: (a, st) => {
+                    sent.push(a.reason ?? a.type);
+                    return walking()(a, st);
+                },
+            },
+        );
+        expect(sent.some(x => /drink|antipoison/i.test(x))).toBe(true);
+        expect(ran(r).slice(0, 2)).toEqual(['work', ESCAPE_PHASE]);
     });
 
     test('a poisoned bot the escape cannot cure ends the plan at once', async () => {

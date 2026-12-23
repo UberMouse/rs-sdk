@@ -14,13 +14,14 @@ import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../action
 import { eat } from '../actions/eat';
 import { closeModalUntil } from '../actions/modal';
 import { PRAYERS, setPrayer } from '../actions/prayer';
-import { type Command, log, type Op, wait } from '../core/op';
+import { type Command, log, type Op, ticks, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
 import {
     deathGuard,
     findFood,
     guardLabel,
+    type GuardRun,
     GUARDS,
     inDanger,
     inFight,
@@ -30,6 +31,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
+import { PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
 import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
@@ -50,6 +52,7 @@ import {
 } from './task';
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
+import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards } from './way';
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
@@ -193,6 +196,8 @@ export interface ExecuteOptions {
     carry?: readonly HeldRecipe[];
     /** ActionContext.walkSpells; recorded with the run's inputs, as `bank` is. */
     walkSpells?: WalkSpells;
+    /** The plan's dangerous ways (PlanDef.ways): their guards run beside the task's; recorded with the run's inputs, as `bank` is. */
+    ways?: readonly Way[];
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -377,7 +382,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let stuckAfterMs = DEFAULT_STUCK_AFTER_MS;
     let badDeclaration: string | null = null;
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
-    const paramGuards = parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : [];
+    const ways = wayGuards(opts.ways ?? []);
+    const paramGuards = [...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []), ...ways.guards];
     try {
         stuckAfterMs = taskStuckWindowMs(def);
         checkOutcomes(`task "${def.name}"`, def.outcomes);
@@ -556,9 +562,20 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         });
         protection = settleProtection(
             driver.state(),
-            paramGuards.some(g => g.name === 'prayer-flick'),
+            paramGuards.some(g => g.name === PRAYER_FLICK),
+            opts.ways?.length ? ways.left(driver.state()) : null,
         );
-        const active = [...settleGuards, ...protection.guards.map(wrap)];
+        const { left: ours } = protection;
+        // The run's own flick stands back for the protection's: two of them would click the same prayer.
+        const { guards: protecting } = protection;
+        // One clicker for the ways' prayer: with the protection at work it is that one, which flicks it.
+        const mine = protecting.length > 0 ? paramGuards.filter(g => !g.name.startsWith(WAY_PRAYER)) : paramGuards;
+        const own = [...shared, ...mine].map(g =>
+            g.name === PRAYER_FLICK
+                ? { ...g, when: (s: BotWorldState, run: GuardRun) => ours(s).length === 0 && g.when(s, run) }
+                : g,
+        );
+        const active = [...own, ...protecting].map(wrap);
         try {
             for (;;) {
                 const left = SETTLE_TICKS - (driver.state().tick - from);
@@ -581,6 +598,16 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         } catch (e) {
             if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
             return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
+        }
+    };
+
+    /** Waits for a way's prayer click still landing, best effort: whoever clicks next reads the state it makes. */
+    const landWayClick = async () => {
+        try {
+            for (let n = 0; n < LANDING_TICKS && ways.landing(driver.state()); n++)
+                await interpret(ticks(1), { driver: view });
+        } catch (e) {
+            say(`could not wait for the prayer: ${errMessage(e)}`);
         }
     };
 
@@ -610,6 +637,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         endBy?: string,
         endCode?: string,
     ): Promise<TaskResult> => {
+        await landWayClick();
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
@@ -645,7 +673,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         if (shot && !urgent) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
-        const prayersLeftOn = (s && protection?.left(s)) ?? [];
+        const prayersLeftOn = s ? [...new Set([...(protection?.left(s) ?? []), ...ways.left(s)])] : [];
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
@@ -753,17 +781,27 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk
     // reaches somewhere it can regenerate or bank. `when` is pure, so food is read here.
     const goesOnWithoutFood = !!def.keepGoingWithoutFood?.(ctx.params);
+    /** The guards whose last check held but had to wait (`TaskGuard.waits`): that check ends no episode. */
+    const waiting = new Set<string>();
     const wrap = (g: (typeof enabled)[number]): Guard => ({
         name: guardLabel(g.name),
         policy: g.policy,
         critical: g.critical,
         urgent: g.urgent,
         yieldsToUrgent: g.yieldsToUrgent,
-        when: s =>
-            g.when(s, ctx) &&
-            !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
-            !(g.name === lowHpGuard.name && holdsDialog(s)),
-        cleared: () => episodes.delete(g.name),
+        when: s => {
+            const holds =
+                g.when(s, ctx) &&
+                !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
+                !(g.name === lowHpGuard.name && holdsDialog(s));
+            const waits = holds && !!g.waits?.(s);
+            if (waits) waiting.add(g.name);
+            else waiting.delete(g.name);
+            return holds && !waits;
+        },
+        cleared: () => {
+            if (!waiting.has(g.name)) episodes.delete(g.name);
+        },
         run: s => {
             const label = guardLabel(g.name);
             stepRuns[label] = (stepRuns[label] ?? 0) + 1;
@@ -779,8 +817,6 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         },
     });
     const guards = enabled.map(wrap);
-    /** The settle runs under the shared guards and the params' own (a prayer flick must go on in the fight it waits out), sharing their per-guard state by name. */
-    const settleGuards = [...shared, ...paramGuards].map(wrap);
 
     let signature = progressSignature(initial);
     let lastProgressAt = now();

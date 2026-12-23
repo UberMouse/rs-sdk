@@ -4,6 +4,7 @@
 //
 // This is what a plan is written against: the phases and the plan (`phase`, `definePlan`), the view `v` its predicates
 // read, and the result a run of it gives. What runs one is plan/runner.ts.
+import type { Way } from './way';
 import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { HeldRecipe } from '../actions/held-queue';
@@ -320,6 +321,11 @@ export interface PlanDef {
      * refuse: `false` where a cast would undo the work. Absent, a plan run by itself walks.
      */
     spells?: SpellLeave;
+    /**
+     * The dangerous stretches its walks may go through (lib/way.ts): every phase run prays through them and eats up before
+     * them, in or out.
+     */
+    ways?: readonly Way[];
     /**
      * Items the plan expects held when it starts and does not fetch itself (pack plus worn). Checked once, before any
      * phase: a short one ends the plan `failed` with `plan needs 1 Pot (held 0), 12 Nails (held 0)`. Not `requires`,

@@ -5,7 +5,7 @@
 // engine ends a failed run with a single eat.
 import type { BotWorldState } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
-import { guardLabel, isAttacked, lowForAttackers } from '../interrupts';
+import { findFood, guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import { countsDelta, inventoryCounts } from '../run-ledger';
 import disengageTask from '../../tasks/disengage';
 import { type Phase, phase } from '../plan';
@@ -68,8 +68,13 @@ export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedR
     if (r.code === 'tick-stall') run.escapes.set(name, escapes);
     const over = escapeEnd(name, r);
     if (over) return over;
-    // Nothing left that another try would mend. Still attacked is tried again, up to the bound.
-    if (r.code === 'poisoned') return failed(r.reason);
+    // Out of the fight with only the poison left (a cure held was drunk): the plan goes on, and the low-HP guard eats against
+    // it. Not with nothing to eat, though: the disengage found no bank either. Still attacked is tried again, up to the bound.
+    if (r.code === 'poisoned') {
+        const now = stateOrNull(run);
+        if (!now || !findFood(now)) return failed(r.reason);
+        run.say(`out of the fight, still poisoned (hp ${now.player?.hp}/${now.player?.maxHp}, food held): going on`);
+    }
     return null;
 }
 
@@ -105,7 +110,13 @@ async function disengage(run: PlanRun): Promise<TaskResult> {
         ...(prayed.length > 0 && { prayed }),
     };
     const escape: Phase = phase(disengageTask, params, { name: ESCAPE_PHASE });
-    const fled = await runPhase(run, escape, { params: () => params, state: run.seen ?? run.first }, { now: run.now });
+    // Without the plan's ways: it prays and eats by itself, and two clickers would switch one prayer on and off again.
+    const fled = await runPhase(
+        run,
+        escape,
+        { params: () => params, state: run.seen ?? run.first },
+        { now: run.now, ways: [] },
+    );
     run.inFlight = null;
     run.screenshots.push(...fled.result.screenshots);
     emitPhaseEnd(run, ESCAPE_PHASE, fled);
