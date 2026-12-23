@@ -45,7 +45,9 @@ const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
 const { values: flags, positionals } = parseCli({ route: { type: 'string' }, hang: { type: 'string' } }, usage);
 const [bot, ...given] = positionals;
-const { more, looked } = withoutLooked(given);
+const { more, ...first } = withoutLooked(given);
+/** `--looked`, until the first start has seen to it. */
+let { looked } = first;
 const hang = Number(flags.hang ?? 20);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
@@ -77,6 +79,10 @@ function startRun(): Run {
         // whoever asked for it has seen to the gear
         markLooked(deathsPath(bot!));
     }
+    // here, where the bot is free: a route that still ran would write its own deaths over it
+    if (looked) markLooked(deathsPath(bot!));
+    // for the first start alone: a route started again after a death has not been looked at
+    looked = false;
     const args = ['conductor/run-task.ts', bot!, '--route', flags.route!, '--go-on', ...more];
     // a session of its own: a Ctrl-C at the supervisor reaches the route through `stop` alone
     const child: ChildProcess = spawn(process.execPath, args, {
@@ -122,8 +128,6 @@ const codeChanged = (at: number): boolean =>
         }),
     );
 
-// for the start alone: a route started again after a death has not been looked at
-if (looked) markLooked(deathsPath(bot));
 ping(`supervising route ${flags.route}`);
 const how = await supervise(
     {

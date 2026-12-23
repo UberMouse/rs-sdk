@@ -70,6 +70,12 @@ const minePlan = (more: Partial<PlanDef>) => ({
 
 const endOf = (code: string) => ({ code }) as unknown as Partial<PlanResult>;
 
+/** A run that is done, with one phase. */
+const doneRun = (name: string) => ({
+    ...({ status: 'done', reason: 'stub', runId: 'r', recent: [], xpGained: {} } as unknown as PlanResult),
+    phases: [{ phase: name, statuses: { done: 1 } }] as unknown as PlanResult['phases'],
+});
+
 type Try = 'done' | 'fails' | 'capped';
 interface Setup {
     /** Each leg's tries in order, the last one repeated; default done. */
@@ -341,10 +347,32 @@ describe('runRoute with goOn', () => {
         expect(without.ran).toEqual(['thief']);
         expect(without.result.stop).toMatchObject({ kind: 'put-off', leg: 'mine' });
         expect(without.result.stop.reason).toContain('mine (without Rune pickaxe)');
-        // no death since somebody looked: nothing to wait for him about
-        expect(without.result.stop.code).toBeUndefined();
+        // though no death was counted since somebody looked: only he can bring it back
+        expect(without.result.stop.code).toBe('deaths');
         const start = world().skill('Mining', 1).skill('Thieving', 1).inv('Rune pickaxe', 1, { id: 1275 }).build();
         expect((await play([MINE, THIEF], { over, start })).ran).toEqual(['mine', 'thief']);
+    });
+
+    test("a quest's own phases tell how far it got, not those of its preps", async () => {
+        const did: string[][] = [];
+        let kitted = false;
+        const deaths = Object.assign(memoryDeaths(), { did: (names: readonly string[]) => void did.push([...names]) });
+        const quest: Leg = {
+            ...leg('ritual', 'Herblore'),
+            until: v => v.questDone('druid'),
+            prep: [{ name: 'kit', plan: 'kit', until: () => kitted }],
+        };
+        const over = {
+            goOn: { deaths },
+            runPrep: () => {
+                kitted = true;
+                return Promise.resolve(doneRun('buy-food'));
+            },
+            runLeg: () => Promise.resolve(doneRun('altar')),
+        };
+        await play([quest], { over });
+        expect(did.flat()).toContain('altar');
+        expect(did.flat()).not.toContain('buy-food');
     });
 
     test('a barred leg makes no wait of an ordinary failure beside it, nor hides a doubt of the status', async () => {

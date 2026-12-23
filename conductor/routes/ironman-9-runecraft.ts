@@ -74,13 +74,6 @@ export default defineRoute({
                     until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
                     maxTicks: 3_000,
                 },
-                {
-                    // the plan asks for a trip's fish, which the block may have eaten
-                    name: 'herblore-food',
-                    plan: 'goutweed-food',
-                    until: v => atWork(v) || ownedHp(v, GOUTWEED_EATEN) >= stealHp(v),
-                    maxTicks: 20_000,
-                },
                 // the way to the herbs: a death in Slayer's last tasks takes it, and part 7's leg for it is past
                 {
                     name: 'herblore-key-kit',
@@ -93,6 +86,13 @@ export default defineRoute({
                     plan: 'dusty-key',
                     until: v => atWork(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
                     maxTicks: 3_500,
+                },
+                {
+                    // the plan asks for a trip's fish, which the block may have eaten
+                    name: 'herblore-food',
+                    plan: 'goutweed-food',
+                    until: v => atWork(v) || ownedHp(v, GOUTWEED_EATEN) >= stealHp(v),
+                    maxTicks: 20_000,
                 },
             ],
             until: herbloreDone,

@@ -12,7 +12,7 @@ afterAll(() => rmSync(dir, { recursive: true }));
 beforeEach(() => dropDeaths(path));
 
 /** A book on a bot whose states are handed in one by one, and the deaths it said. */
-function follow(start: World, code = 'c1') {
+function follow(start: World, code = 'c1', now?: () => number) {
     let state = start.build();
     let listen: ((s: BotWorldState) => void) | undefined;
     const said: Death[] = [];
@@ -23,7 +23,7 @@ function follow(start: World, code = 'c1') {
             return () => {};
         },
     };
-    const book = deathBook(sdk, { path, code, warn: m => expect(m).toBe(''), onDeath: d => void said.push(d) });
+    const book = deathBook(sdk, { path, code, warn: m => expect(m).toBe(''), onDeath: d => void said.push(d), now });
     const see = (w: World, respawns = 0) => {
         state = w.build();
         state.player!.respawnCount = respawns;
@@ -99,15 +99,15 @@ test('a leg is refused after two deaths in it with nothing gained between, in th
     expect(follow(GEAR).book.refuses('bones')).toBe(TWICE);
 });
 
-test('a gain starts the count again, and a fourth death in the leg ends that', () => {
+test('a gain starts the count again, until as many deaths as end the route; a look gives all tries back', () => {
     const { book, dies } = follow(GEAR);
     for (const xp of [100, 200, 300]) dies('slayer', `Slayer ${xp}`);
     expect(book.refuses('slayer')).toBeNull();
+    dies('slayer', 'Slayer 400');
+    expect(book.refuses('slayer')).toBe('4 deaths in it');
     markLooked(path);
     const next = follow(GEAR);
-    next.dies('slayer', 'Slayer 400');
-    expect(next.book.refuses('slayer')).toBe('4 deaths in it');
-    expect(next.book.count).toBe(1);
+    expect([next.book.refuses('slayer'), next.book.count]).toEqual([null, 0]);
 });
 
 test('a quest got further when a phase ended that had not before, whatever order they come in', () => {
@@ -143,8 +143,19 @@ test('phases told after the respawn was seen are of that death', () => {
     expect(book.refuses('grail')).toBeNull();
 });
 
+test('what a later run ends is not of the death before it', () => {
+    const { book, see, said } = follow(GEAR.tick(100));
+    book.playing('grail', () => '');
+    see(GEAR.tick(103));
+    see(world().tick(105), 1);
+    book.did(['bank']);
+    book.did(['titan']);
+    see(world().tick(109), 1);
+    expect(said).toMatchObject([{ phases: ['bank'] }]);
+});
+
 /** Far from Lumbridge, and home with the bare hands a death leaves. */
-const AWAY = GEAR.player({ at: { x: 3200, z: 3400 } });
+const AWAY = GEAR.inv('Rope', 1, { id: 954 }).player({ at: { x: 3200, z: 3400 } });
 const HOME = world().inv('Rune scimitar', 1, { id: 1333 });
 
 test('a death nobody was connected for is told by the last moment alive, to the next process', () => {
@@ -155,9 +166,9 @@ test('a death nobody was connected for is told by the last moment alive, to the 
     expect(next.book.count).toBe(0);
     next.see(HOME.tick(7));
     expect(next.said).toMatchObject([
-        { leg: 'slayer', gains: 'Slayer 5', tile: { x: 3200, z: 3400 }, lost: ['Swordfish', 'Coins'] },
+        { leg: 'slayer', gains: 'Slayer 5', tile: { x: 3200, z: 3400 }, lost: ['Swordfish', 'Coins', 'Rope'] },
     ]);
-    expect(next.book).toMatchObject({ count: 1, lost: ['Swordfish', 'Coins'] });
+    expect(next.book).toMatchObject({ count: 1, lost: ['Swordfish', 'Coins', 'Rope'] });
     // once
     const third = follow(HOME.tick(3));
     third.see(HOME.tick(7));
@@ -170,12 +181,14 @@ test('and to the same process when only the client is new', () => {
     see(AWAY.tick(101));
     see(HOME.tick(2));
     see(HOME.tick(6));
-    expect(said).toMatchObject([{ leg: 'slayer', lost: ['Swordfish', 'Coins'] }]);
+    expect(said).toMatchObject([{ leg: 'slayer', lost: ['Swordfish', 'Coins', 'Rope'] }]);
 });
 
 test.each([
     ['still there', AWAY],
-    ['in Lumbridge with its pack', GEAR],
+    ['in Lumbridge with its pack', GEAR.inv('Rope', 1, { id: 954 })],
+    ['in Lumbridge less its food and coins', HOME.inv('Rope', 1, { id: 954 })],
+    ['in Lumbridge, its pack not shown', world()],
     ['in Lumbridge with other things', world().inv('Bronze axe', 1, { id: 1351 })],
     ['somewhere else without its pack', HOME.player({ at: { x: 3200, z: 3440 } })],
 ])('a bot found %s has not died', (_, found) => {
@@ -185,6 +198,25 @@ test.each([
     const next = follow(found.tick(3));
     next.see(found.tick(7));
     expect(next.book.count).toBe(0);
+});
+
+test('a pack shown late is judged once it is there', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    const next = follow(world().tick(3));
+    next.see(world().tick(7));
+    next.see(HOME.tick(9));
+    expect(next.book.count).toBe(1);
+});
+
+test('a last moment alive of long ago tells of no death: the account may have been played by hand', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    const later = follow(HOME.tick(3), 'c1', () => Date.now() + 11 * 60_000);
+    later.see(HOME.tick(7));
+    expect(later.book.count).toBe(0);
 });
 
 test('a respawn that was seen is not found again by the next process', () => {

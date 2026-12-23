@@ -1230,8 +1230,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         bankStale ||= r.epilogue?.actions.some(a => BANK_ACTION.test(a)) ?? false;
         // logged out, or still poisoned or under attack
         fatal ||= r.code === 'died' || r.epilogue?.ended === 'died';
+        // a prep that got done is no way into the quest
         if (book && isQuest(route.legs[index]!))
-            book.did(r.phases.filter(p => p.statuses.done).map(p => `${lr.leg.name}/${p.phase}`));
+            book.did(lr.prepFor ? [] : r.phases.filter(p => p.statuses.done).map(p => p.phase));
         unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
         return { r, v, failure, unjudged };
     };
@@ -1699,11 +1700,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const stuck = new Set<Leg>();
         for (const l of undone)
             if (barred(l) !== null || (waitingFor(l) !== null && waitingFor(l, stuck) === null)) stuck.add(l);
-        const allStuck = deathsOf.count > 0 && undone.length > 0 && stuck.size === undone.length;
+        const allStuck = undone.some(l => barred(l) !== null) && stuck.size === undone.length;
         const unanswered = failed.some(p => p.code === STATUS_IN_DOUBT_CODE) ? STATUS_IN_DOUBT_CODE : undefined;
         const early =
             over || (allStuck && !unanswered)
-                ? { code: DEATHS_CODE, say: `${deathsOf.count} deaths since somebody looked, look at the bot's gear; ` }
+                ? {
+                      code: DEATHS_CODE,
+                      say: `${deathsOf.count ? `${deathsOf.count} deaths since somebody looked, ` : ''}look at the bot's gear; `,
+                  }
                 : more && inARow >= FAILED_IN_A_ROW
                   ? {
                         code: FAILED_IN_A_ROW_CODE,

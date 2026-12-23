@@ -4,6 +4,7 @@
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
 import { exact, PICKAXE, tiers } from '@conductor/lib/intents';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
@@ -13,7 +14,7 @@ import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
-import { mainland } from '@conductor/plans/lost-city';
+import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
@@ -355,8 +356,9 @@ export default defineRoute({
                     plan: 'recut-dramen',
                     until: v =>
                         haveWeapon(v) ||
-                        v.z > 9_000 ||
+                        inZanaris(v) ||
                         (v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0 &&
+                            !inWild(v) &&
                             planeOf(v.floor, v.x, v.z) !== '0u-entrana-dungeon'),
                     maxTicks: 3_000,
                 },

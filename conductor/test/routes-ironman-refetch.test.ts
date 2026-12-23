@@ -14,10 +14,10 @@ const REFETCHED: [string, string, string[]][] = [
 ];
 
 /** At Lumbridge after Lost City, with 99s at nothing and `banked` in the bank beside some rope. */
-const viewOf = (banked: string[]) => {
+const viewOf = (banked: string[], at = { x: 3222, z: 3218 }) => {
     const w = ['Magic', 'Woodcutting', 'Firemaking', 'Fletching', 'Ranged', 'Herblore', 'Slayer', 'Attack'].reduce(
-        (at, s) => at.skill(s, 50),
-        world(),
+        (w0, s) => w0.skill(s, 50),
+        world().player({ at }),
     );
     return routeView(w.build(), new Map([['Rope', 1], ...banked.map(i => [i, 1] as [string, number])]));
 };
@@ -42,4 +42,19 @@ test.each(REFETCHED)('%s is fetched again before %s', (item, name, preps) => {
     for (const p of steps) expect([p.name, p.until(lost)]).toEqual([p.name, false]);
     expect(needsLost(leg, [item], from, lost)).toBeNull();
     expect(needsLost({ ...leg, prep: [] }, [item], from, lost)).toBe(`without ${item}`);
+});
+
+test('no staff inside the Entrana dungeon, or one still in the Wilderness, has the way to Zanaris to get', () => {
+    const { until } = legs.get('buy-dragon-dagger')!.prep!.find(p => p.name === 'dagger-staff')!;
+    const dungeon = { x: 2860, z: 9740 };
+    const wild = { x: 3200, z: 3800 };
+    expect([until(viewOf([], dungeon)), until(viewOf(['Dramen staff'], dungeon))]).toEqual([false, false]);
+    expect([until(viewOf([], wild)), until(viewOf(['Dramen staff'], wild))]).toEqual([false, false]);
+    expect(until(viewOf([], { x: 3200, z: 9500 }))).toBe(true); // in Zanaris none is needed any more
+});
+
+test('a Hammer lost once the axe is made is not missed', () => {
+    const leg = legs.get('yew-kit')!;
+    expect(plans.get(leg)!.needsUnless!(viewOf(['Adamant axe']))).toBe(true);
+    expect(plans.get(leg)!.needsUnless!(viewOf([]))).toBe(false);
 });
