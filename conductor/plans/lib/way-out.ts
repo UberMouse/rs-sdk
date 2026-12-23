@@ -31,7 +31,11 @@ const PLACES = {
     'entrana-dungeon': v =>
         box(v, 2818, 2878, 9728, 9760, 0) || box(v, 2818, 2849, 9761, 9770, 0) || box(v, 2818, 2846, 9771, 9783, 0),
     // with Brimhaven and the caves under both; the way between them goes west of x 2720
-    karamja: v => (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) || box(v, 2690, 2880, 9450, 9660, 0),
+    karamja: v =>
+        (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) ||
+        box(v, 2690, 2880, 9450, 9660, 0) ||
+        // the Brimhaven Dungeon, three floors of it (wiki/world/areas.ts); Rantz's cave is south of it
+        box(v, 2624, 2767, 9408, 9599),
     grail: v => box(v, 2600, 2850, 4601, 4800),
     // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>

@@ -698,3 +698,52 @@ test('with a prep of its own due, which no task may play in the Wilderness, the 
         'berries',
     ]);
 });
+
+const full = (w: World) => w.inv('Rune scimitar', 28, { id: 1333 });
+/** By the fire giants and the greater demons of the Brimhaven Dungeon, and past its pipe by the bronze dragons. */
+const BRIMHAVEN: At[] = [
+    [2660, 9480],
+    [2665, 9490],
+    [2637, 9490, 2],
+    [2738, 9490],
+];
+
+/** What the leg's way out does first from there. */
+const outOf = (leg: string, [x, z, level = 0]: At, change: (w: World) => World) => {
+    const start = SKILLS.reduce((w, s) => w.skill(s, 1), world().player({ at: { x, z, level }, hp: 60, maxHp: 87 }));
+    const v = {
+        ...routeView(change(start).build(), BANKED),
+        runs: () => 0,
+        lastDone: () => false,
+        lastFailed: () => false,
+    } as unknown as PlanView;
+    const out = def.legs.find(l => l.name === leg)!.prep!.find(p => p.name === 'way-out')!;
+    return out.until(v) ? 'stays' : wayOut.phases.find(p => p.when!(v))?.name;
+};
+const cast = (w: World) => runes(w).skill('Magic', 99);
+
+test('from all of the Brimhaven Dungeon any leg but a begun Slayer block comes out, by teleport or on foot', () => {
+    for (const at of BRIMHAVEN) {
+        expect(outOf('slayer-99', at, w => w.skill('Slayer', 50))).toBe('stays');
+        // short of runes, and of coins: those are earned at Musa Point
+        for (const leg of ['slayer-99', 'ghast-prayer', 'herblore-99', 'knight-coins'])
+            expect([leg, outOf(leg, at, cast), outOf(leg, at, w => w)]).toEqual([leg, 'teleport-out', 'to-musa']);
+    }
+    // Rantz's cave below it
+    expect(stranded(viewAt(2640, 9390))).toBeUndefined();
+    // what is given up for the fare is asked at the quay, where a pack with nothing to spare ends the plan
+    expect(outOf('knight-coins', [2660, 9480], full)).toBe('to-musa');
+    expect(outFrom(2950, 3147, full)).toBeUndefined();
+    expect(
+        wayOut.deadEnds!['karamja-full']!(routeView(full(world().player({ at: { x: 2950, z: 3147 } })).build(), null)),
+    ).toBe(true);
+});
+
+test('a walk leads out of the Brimhaven Dungeon to Musa Point with no axe and no level: its vines ask on the way in only', () => {
+    const musa = [{ x: 2950, z: 3147, level: 0 }];
+    const account = { levels: { agility: 1, woodcutting: 1 }, coins: 0 };
+    const ways = BRIMHAVEN.map(([x, z, level = 0]) =>
+        nearestWay({ x, z, level }, musa, { account, connectors: CONNECTORS, maxHops: MAX_HOPS }),
+    );
+    expect(ways.map(w => w !== null && w !== undefined)).toEqual(BRIMHAVEN.map(() => true));
+});
