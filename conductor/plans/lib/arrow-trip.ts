@@ -82,16 +82,26 @@ const dry = (v: PlanView) =>
     v.held(BOW) + (v.bank(BOW) ?? 0) > 0;
 /** No arrows are left, and the coins buy new ones. */
 export const arrowsPayable: Predicate = v => dry(v) && order(v) > 0;
-/** What a leg that hunts by bow takes at most: nothing while it has arrows. */
-export const arrowCoins = (v: PlanView): number => (dry(v) ? ironCoins(v) : 0);
 
 const nearLowe = (v: PlanView) => v.within({ ...LOWE.at, radius: 40 });
 const IRON_PHASE = 'lowe-iron';
 const STEEL_COINS = 'steel-coins';
+/**
+ * The most Steel a trip buys, and the coins for it. From a full shelf 400 are 14,184 coins, 404 ticks of earning more than Iron at its
+ * dearest; past that a second trip for Iron (450) is cheaper. A shelf at its last price, 72 each, gives 208 for them.
+ */
+const STEEL_MOST = 400;
+const STEEL_COINS_MOST = 15_000;
 /** The visit's Iron came short: that run failed, and since then at most the coins for Steel were fetched. */
 const ironShort = (v: PlanView) => v.lastFailed(IRON_PHASE) || v.lastDone(STEEL_COINS);
-const steelOrder = (v: PlanView): number => (ironShort(v) ? affordable(STEEL_ARROW, free(v), lacks(v)) : 0);
-const steelCoins = (v: PlanView) => purseFor(v, STEEL_ARROW, steelOrder(v));
+const steelOrder = (v: PlanView): number =>
+    ironShort(v) ? affordable(STEEL_ARROW, free(v), Math.min(STEEL_MOST, lacks(v))) : 0;
+const steelCoins = (v: PlanView) => Math.min(STEEL_COINS_MOST, purseFor(v, STEEL_ARROW, steelOrder(v)));
+/** What a leg that hunts by bow takes at most, for Iron or, where that is sold out, Steel: nothing while it has arrows. */
+export const arrowCoins = (v: PlanView): number =>
+    arrowsPayable(v)
+        ? Math.max(ironCoins(v), Math.min(STEEL_COINS_MOST, purseFor(v, STEEL_ARROW, Math.min(STEEL_MOST, lacks(v)))))
+        : 0;
 /** On the way for arrows: every other phase waits. */
 export const fetchingArrows: Predicate = v => arrowsPayable(v) || steelOrder(v) > 0;
 
@@ -134,7 +144,13 @@ export const arrowTrip = (keep: readonly string[]): Phase[] => [
         onFail: 'continue',
         maxFails: 2,
     }),
-    coinsFor(STEEL_COINS, keep, steelCoins, v => v.lastFailed(IRON_PHASE) && v.coins < steelCoins(v)),
+    // what the Iron's coins have over is put back: at the counter all that is held may be spent
+    coinsFor(
+        STEEL_COINS,
+        keep,
+        steelCoins,
+        v => v.lastFailed(IRON_PHASE) && (v.coins < steelCoins(v) || v.coins > STEEL_COINS_MOST),
+    ),
     // its failure ends the plan with what was sold out, which the route waits for (lib/restock.ts)
     phase(shop, v => buy(STEEL_ARROW, steelOrder(v), Math.max(0, LEAST - v.held(arrowsFor(v)))), {
         name: 'lowe-steel',

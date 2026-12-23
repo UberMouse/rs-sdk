@@ -16,6 +16,10 @@ interface Ghast extends Tile {
     attacking?: boolean;
 }
 interface SwampSpec {
+    /** Another player's Bones lie open in view, some way off. */
+    othersBones?: boolean;
+    /** The HP from this tick on. */
+    hurt?: { from: number; hp: number };
     /** Another player is in view from the first tick to the second, some way off; every state goes through the drop guard. */
     stranger?: [number, number];
     /** No ghast before this tick. */
@@ -176,6 +180,7 @@ function swamp(spec: SwampSpec = {}) {
                 ...(spec.stranger && { origin: 'own' as const }),
                 id: g.name === 'Herb' ? 199 : g.name === 'Cosmic rune' ? 564 : 886,
             });
+        if (spec.othersBones) w = w.ground('Bones', HERE.x - 5, HERE.z, 1, { id: 526, origin: 'revealed' });
         if (spec.arrows !== undefined) {
             if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
             if (sim.picked) w = w.inv('Steel arrow', sim.picked, ARROWS);
@@ -272,6 +277,7 @@ function swamp(spec: SwampSpec = {}) {
         }
     };
     const step = () => {
+        if (spec.hurt && now === spec.hurt.from) sim.hp = spec.hurt.hp;
         if (spec.arrowsGone) sim.ground = sim.ground.filter(g => g.name !== 'Steel arrow');
         const fought = sim.ghasts.find(g => g.index === sim.target);
         if (sim.target !== null && !fought) sim.target = null;
@@ -682,6 +688,22 @@ describe('ghasts: by bow', () => {
         expect(took(r)).toBe(0);
         expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
         expect(r.sim.history.length).toBeLessThan(140);
+    });
+
+    test("another player's Bones in view keep the hold up: it gives up after 110 ticks", async () => {
+        const r = await lastShots([10, 70], { othersBones: true });
+        expect(took(r)).toBe(0);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+        // dry at about 110
+        expect(r.sim.history.length).toBeGreaterThan(200);
+        expect(r.sim.history.length).toBeLessThan(240);
+    });
+
+    test('low on HP with no food it does not wait for them', async () => {
+        const r = await lastShots([10, 70], { hurt: { from: 130, hp: 50 } });
+        expect(took(r)).toBe(0);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-food' });
+        expect(r.sim.history.length).toBeLessThan(150);
     });
 
     test('arrows that are gone, or too few to wait for: it hands over at once', async () => {

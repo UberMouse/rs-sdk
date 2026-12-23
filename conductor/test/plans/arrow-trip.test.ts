@@ -248,6 +248,28 @@ describe('arrows when none come back', () => {
         },
     );
 
+    test('no Iron at all: 400 Steel at most and 15,000 coins for it, which the route is told of', () => {
+        for (const [steel, least] of [
+            [1000, 390],
+            [250, 200],
+        ] as const) {
+            const s = dryAt86({ held: { ...KIT }, shelf: { [IRON]: 0, [STEEL]: steel } });
+            const told = arrowCoins(view(s));
+            for (const name of ['to-varrock', 'arrow-coins', 'lowe-iron', 'steel-coins', 'lowe-steel']) {
+                expect(choose(s)).toEqual({ name });
+                const ok = run(s, name);
+                s.last = { phase: name, status: ok ? 'done' : 'failed' };
+            }
+            expect(s.held[STEEL]).toBeGreaterThanOrEqual(least);
+            expect(s.held[STEEL]).toBeLessThanOrEqual(400);
+            const spent = 120_000 - (s.bank.Coins ?? 0) - (s.held.Coins ?? 0);
+            expect(spent).toBeLessThanOrEqual(Math.min(15_000, told));
+        }
+        // a small order: the Steel is the dearer
+        const few = dryAt86({ xp: lacking(60), held: { ...KIT } });
+        expect(arrowCoins(view(few))).toBe(100 * costAt(SHOP, STEEL, 1, 1));
+    });
+
     test('few coins and part-sold shelves: it ends with what they paid for, never going round for nothing', () => {
         for (const coins of [300, 600, 1_000, 3_000, 8_000])
             for (const iron of [1500, 1000, 400, 120, 0])
@@ -266,7 +288,13 @@ describe('arrows when none come back', () => {
         const s = dryAt86({ shelf: { ...FULL, [IRON]: 0 } });
         expect(play(s, { refills: 'again' })).toBe('done');
         const at = s.ran.indexOf('lowe-iron');
+        // more than 15,000 coins brought for the Iron: the rest is put back
         expect(s.ran.slice(at, at + 4)).toEqual(['lowe-iron', 'steel-coins', 'lowe-steel', 'to-barrier']);
+        // a small order brings too few coins for Steel: they are fetched
+        const few = dryAt86({ xp: lacking(60), held: { ...KIT }, shelf: { ...FULL, [IRON]: 0 } });
+        expect(play(few)).toBe('done');
+        const short = few.ran.indexOf('lowe-iron');
+        expect(few.ran.slice(short, short + 4)).toEqual(['lowe-iron', 'steel-coins', 'lowe-steel', 'to-barrier']);
         expect(count(s, 'lowe-iron')).toBe(2);
     });
 
@@ -276,6 +304,8 @@ describe('arrows when none come back', () => {
         expect(s.held).toMatchObject({ [IRON]: 60, [STEEL]: 10 });
         s.last = null;
         s.shelf = { [IRON]: 50 };
+        expect(choose(s)).toEqual({ name: 'arrow-coins' });
+        run(s, 'arrow-coins');
         expect(choose(s)).toEqual({ name: 'lowe-iron' });
         expect(run(s, 'lowe-iron')).toBe(false);
         // 120 now: worth the walk
@@ -286,10 +316,10 @@ describe('arrows when none come back', () => {
     test('both shelves empty: the run ends with the failed purchase, which the route waits for', () => {
         const s = dryAt86({ shelf: {} });
         expect(play(s)).toBe('failed lowe-steel');
-        // the process that comes back after the wait goes on at the counter
+        // the process that comes back after the wait goes on in Varrock, with the Iron's coins first
         s.shelf = { ...FULL };
         s.last = null;
-        expect(choose(s)).toEqual({ name: 'lowe-iron' });
+        expect(choose(s)).toEqual({ name: 'arrow-coins' });
         expect(play(s)).toBe('done');
     });
 
