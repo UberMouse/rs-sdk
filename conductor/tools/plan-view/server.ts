@@ -73,6 +73,8 @@ export interface ServerOptions {
     roots: string[];
     port?: number;
     hostname?: string;
+    /** Host names answered besides loopback ones, for a proxy in front (see hostAllowed). Default none. */
+    allowHosts?: string[];
     /** Connect observers for the bot panel. Default true; tests turn it off. */
     observe?: boolean;
     /** Serves the world panel's rs-world build; the default proxies the published one. */
@@ -106,21 +108,22 @@ export const isLoopback = (host: string) => LOOPBACK.has(host);
 /**
  * Whether a request may be answered: bound to loopback, only when it names a loopback host, so a
  * page that rebinds its own name to 127.0.0.1 can't read the logs through the viewer's browser.
+ * `allowed` names the hosts a proxy in front of it is reached by; each matches exactly, on any port.
  */
-export function hostAllowed(req: Request, boundHost: string): boolean {
+export function hostAllowed(req: Request, boundHost: string, allowed: readonly string[] = []): boolean {
     if (!isLoopback(boundHost)) return true;
-    const host = req.headers.get('host') ?? '';
-    return isLoopback(host.replace(/:\d+$/, ''));
+    const host = (req.headers.get('host') ?? '').replace(/:\d+$/, '');
+    return isLoopback(host) || allowed.includes(host);
 }
 
 export function startServer(opts: ServerOptions): { server: Server; url: string; close(): Promise<void> } {
     const store = new RunsStore(opts.roots);
     const hostname = opts.hostname ?? '127.0.0.1';
-    /** Wraps a route so it answers only requests naming a loopback host (see hostAllowed). */
+    /** Wraps a route so it answers only requests naming a loopback or allowed host (see hostAllowed). */
     const loopback =
         (handler: (req: Request) => Response | Promise<Response>) =>
         (req: Request): Response | Promise<Response> =>
-            hostAllowed(req, hostname) ? handler(req) : json({ error: 'forbidden host' }, 403);
+            hostAllowed(req, hostname, opts.allowHosts) ? handler(req) : json({ error: 'forbidden host' }, 403);
     const observers = opts.observe === false ? null : new Observers(bot => store.botRoot(bot));
     const rsWorld = opts.rsWorld ?? new RsWorldProxy();
     const feeds = opts.feeds ?? new FeedProbe();

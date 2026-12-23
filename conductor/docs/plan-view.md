@@ -101,6 +101,12 @@ cross-origin isolated page, and a page framed by one. So the viewer:
   when GitHub Pages can't be reached. The first load needs the network;
 - frames `/rs-world/?live=<feed>&follow=<account>`, the feed from the bot's `bot.env` `SERVER`.
 
+**From another device.** Keep it bound to loopback, put an HTTPS proxy in front, and name the host
+the proxy is reached by: `--allow-host <name>` (repeatable, exact, none by default; any other Host is
+refused, so a page that rebinds its name can't read the logs). The page needs HTTPS there, or no 3D
+view. Whoever reaches the proxy reads the run logs and the live bot. A bot on a local engine
+(`ws://localhost`) shows no 3D view from another device: its feed address is this machine's own.
+
 A browser isolates only a secure context, so open the viewer at `localhost` or `127.0.0.1`; from
 another machine (`--host`) the panel says it can't, and the feed URL is the engine as the viewer
 sees it. `GET /api/world?bot=` tells whether the feed is on: it opens the feed and waits for its

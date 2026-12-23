@@ -212,6 +212,18 @@ describe('Tail', () => {
     });
 });
 
+const answers = (host: string, allowed: string[]) =>
+    hostAllowed(new Request('http://127.0.0.1/', { headers: { host } }), '127.0.0.1', allowed);
+
+test('hostAllowed answers a proxy by the host names it was given, exactly, and by none unless given', () => {
+    const allowed = ['box.tail.example'];
+    for (const host of ['box.tail.example', 'box.tail.example:8443', 'localhost:7790'])
+        expect(answers(host, allowed)).toBe(true);
+    for (const host of ['evil.example', 'tail.example', 'a.box.tail.example', 'box.tail.example.evil.example', ''])
+        expect(answers(host, allowed)).toBe(false);
+    expect(answers('box.tail.example', [])).toBe(false);
+});
+
 describe('server', () => {
     let srv: ReturnType<typeof startServer>;
     const iconFetches: string[] = [];

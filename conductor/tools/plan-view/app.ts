@@ -1499,6 +1499,17 @@ function worldStatus(isolated: boolean): string {
     return `Following ${world.follow} over ${world.feed}`;
 }
 
+/** Below this width rs-world's player list covers the player it follows. */
+const NARROW_WORLD_PX = 600;
+/** Folds rs-world's player list once it is drawn (it has no setting for it); a tap on it opens it again. */
+function foldPlayerList(view: HTMLIFrameElement) {
+    const timer = setInterval(() => {
+        const list = view.contentDocument?.querySelector<HTMLElement>('.live-header');
+        if (list) list.click();
+        if (list || !view.isConnected) clearInterval(timer);
+    }, 500);
+}
+
 function setWorldUnwatched(unwatched: boolean) {
     if (worldUnwatched === unwatched) return;
     worldUnwatched = unwatched;
@@ -1544,7 +1555,9 @@ function renderWorld() {
     $('world-resize').hidden = false;
     const src = worldSrc(ready);
     if (frame.querySelector('iframe')?.dataset.src === src) return;
-    frame.replaceChildren(h('iframe', { src, 'data-src': src, title: `${ready.follow} in the game world (rs-world)` }));
+    const view = h('iframe', { src, 'data-src': src, title: `${ready.follow} in the game world (rs-world)` });
+    frame.replaceChildren(view);
+    if (frame.clientWidth < NARROW_WORLD_PX) foldPlayerList(view);
 }
 
 // ---- tooltip ----
