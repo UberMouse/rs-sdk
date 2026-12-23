@@ -30,10 +30,10 @@ describe('bone-yard-prayer', () => {
                 questDone: () => true,
                 worn: () => 0,
             });
-        expect(banked({ Kebab: 114, Swordfish: 40 })).toEqual([{ item: 'Kebab', count: 20 }]);
+        expect(banked({ Kebab: 114, Swordfish: 40 })).toEqual([{ item: 'Kebab', count: 26 }]);
         expect(banked({ Kebab: 4, Swordfish: 40 })).toEqual([
             { item: 'Kebab', count: 4 },
-            { item: 'Swordfish', count: 16 },
+            { item: 'Swordfish', count: 22 },
         ]);
     });
     test('banks a pack with no room for the worn gear before taking it off', () => {

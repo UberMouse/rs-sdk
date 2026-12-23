@@ -641,7 +641,7 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
     }
     return null;
 }
-/** Withdraws it, one other item at a time deposited until there is room; the failure, or null. */
+/** Withdraws it, one other item at a time deposited until there is room for all of it; the failure, or null. */
 function* takeForKit(
     ctx: Ctx,
     { item, count }: { item: string; count: number },
@@ -651,13 +651,13 @@ function* takeForKit(
     let lastMessage = 'nothing deposited';
     for (
         let made = 0;
-        inventoryRoom({ inventory: ctx.state().inventory, bank: ctx.state().bank.items }, exact) < 1;
+        inventoryRoom({ inventory: ctx.state().inventory, bank: ctx.state().bank.items }, exact) < count;
         made++
     ) {
         if (made >= INVENTORY_SLOTS)
-            return `kit: no free inventory slot for ${item} after ${made} deposits (last: ${lastMessage})`;
+            return `kit: no room for ${item} x${count} after ${made} deposits (last: ${lastMessage})`;
         const extra = ctx.state().inventory.findLast(i => !kept.some(p => p.test(i.name)));
-        if (!extra) return `kit: no free inventory slot for ${item} and nothing to deposit`;
+        if (!extra) return `kit: no room for ${item} x${count} and nothing to deposit`;
         const r = yield* deposit(ctx, exactName(extra.name));
         lastMessage = r.message;
         yield* log(`kit: deposit ${extra.name} for room: ${r.message}`);

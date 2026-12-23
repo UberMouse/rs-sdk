@@ -73,12 +73,15 @@ export const ROUTE = [
 
 /**
  * Any food, the least first: with 99 Hitpoints the skeletons took 124 in 5,733 ticks, never over 10 in 50 (c6fresh1), so a
- * bad kebab, 4 at the worst, is no danger at the half bar where one is eaten, and the fish are left for Herblore.
+ * bad kebab, 4 at the worst, is no danger at the 48 to 65 where one is eaten, and the fish are left for Herblore.
  */
 const FOOD = leastFood();
-/** The fewest food a new trip starts with, and what the bank tops it up to: 16 Swordfish's worth in kebabs. */
+/**
+ * The fewest food a new trip starts with, and what the bank tops it up to. The leg from Prayer 90 ate 183 HP (c6fresh1):
+ * 20 kebabs fall short of that one time in ten, 26 one in a thousand, and a second trip costs more than any food saves.
+ */
 const MIN_FOOD = 3;
-const STOCK_FOOD = 20;
+const STOCK_FOOD = 26;
 const EDGEVILLE = { x: 3094, z: 3492 };
 /** Where a run that ends in the Wilderness walks to, north of Edgeville. */
 const SOUTH = { x: 3100, z: 3515 };

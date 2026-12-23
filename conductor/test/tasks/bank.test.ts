@@ -1008,6 +1008,10 @@ describe('bank: an intent', () => {
             const r = await atBank({ kit: [{ item: fill, count: 8 }] }, held, fish);
             expect(r.result.status).toBe('done');
             expect(r.result.inventoryDelta).toEqual({ Shark: 2, Trout: 5 });
+            // a pack with room for some of it makes room for all of it
+            const tight = await atBank({ kit: [{ item: fill, count: 8 }] }, held.inv('Coal', 25, { id: 453 }), fish);
+            expect(tight.result.status).toBe('done');
+            expect(tight.result.inventoryDelta).toMatchObject({ Shark: 2, Trout: 5 });
             const short = await atBank({ kit: [{ item: fill, count: 24 }] }, held, fish);
             expect(short.result.status).toBe('failed');
             expect(short.result.reason).toContain('23 food (sure 7 or more) held and banked, need 24');
@@ -1116,7 +1120,7 @@ describe('bank: kit', () => {
         let full = standing;
         for (let i = 0; i < 28; i++) full = full.inv(`Junk ${i}`, 1, { id: 20_000 + i });
         const r = await run([{ item: '^Knife$' }], full, { keep: ['^Junk'] });
-        expect(r.result.reason).toContain('kit: no free inventory slot for Knife and nothing to deposit');
+        expect(r.result.reason).toContain('kit: no room for Knife x1 and nothing to deposit');
     });
 
     test('a stackable kit item needs no slot in a full pack that holds none of it', async () => {

@@ -1262,10 +1262,22 @@ export class Game {
             ...(p.kit ?? []).map((k: { item: string | Intent }) => (isIntent(k.item) ? pattern(k.item) : re(k.item))),
             ...(p.keep ?? []).map(re),
         ];
+        // Room is made one item at a time, never of what the kit itself or a phase keeps.
+        const roomFor = (slots: number): boolean => {
+            while (this.free() < slots) {
+                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
+                if (!spare) return false;
+                deposit(spare, 1);
+            }
+            return true;
+        };
         for (const k of p.kit ?? []) {
             if (isIntent(k.item) && k.count > 1) {
                 const takes = toFill({ fill: k.item, count: k.count }, this.stock());
-                for (const { item, count: n } of takes) fetch(name => same(name, item), n);
+                for (const { item, count: n } of takes) {
+                    if (!roomFor(n)) return `kit: no room for ${item} x${n} and nothing to deposit`;
+                    fetch(name => same(name, item), n);
+                }
                 if (count(n => pattern(k.item).test(n)) < k.count && !(k.optional && !takes.length))
                     return `kit: bank holds too few ${describe(k.item)}`;
                 continue;
@@ -1280,13 +1292,7 @@ export class Game {
             if (short <= 0) continue;
             const stack = [...this.bank].find(([b, n]) => n > 0 && is(objName(b)) && objInfo(b)?.stackable)?.[0];
             const slots = !stack ? short : this.held.has(stack) ? 0 : 1;
-            // Room is made one item at a time, never of what the kit itself or a phase keeps.
-            while (this.free() < slots) {
-                const spare = this.heldLike(o => !kept.some(w => w.test(objName(o))));
-                if (!spare) break;
-                deposit(spare, 1);
-            }
-            if (slots > 0 && this.free() < 1) return `kit: no free inventory slot for ${k.item} and nothing to deposit`;
+            if (!roomFor(slots)) return `kit: no room for ${k.item} x${short} and nothing to deposit`;
             if (fetch(is, short) < short && !k.optional) return `kit: bank holds too few ${k.item}`;
         }
         return null;
