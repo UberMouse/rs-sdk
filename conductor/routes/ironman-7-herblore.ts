@@ -3,6 +3,7 @@
 // Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { defineRoute } from '@conductor/lib/route';
+import { STAFF_COINS } from '@conductor/plans/lib/zaff';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
@@ -159,6 +160,14 @@ export default defineRoute({
             ],
             until: v => leftToSlayer(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)), // out of Velrak's cell
             maxTicks: 3_500, // est 1,200
+        },
+        // Only for an account that got none at the Magic leg: the Troll trips' kit needs it.
+        {
+            name: 'zaff-air',
+            plan: 'zaff-air',
+            coins: STAFF_COINS,
+            until: v => owned(v, 'Staff of air') > 0 || v.level('Herblore') >= 99,
+            maxTicks: 3_000,
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
         {

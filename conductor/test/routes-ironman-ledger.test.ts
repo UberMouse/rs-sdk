@@ -7,7 +7,7 @@
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
 import { hasItsCoins, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
-import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
+import { ALSO_GIVES, EATERS, TRAINS_NOTHING, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { MAGIC_COINS } from '../plans/magic-blast-giants';
@@ -282,11 +282,11 @@ function waiting(blocked: Leg, view: ReturnType<typeof accountWith>) {
 }
 /** Who waits for knights-99 with those coins held. */
 const knightsOff = (coins: number) => waiting(at('knights-99'), accountWith(coins));
-/** zaff-staves for one of the two staves. */
-function staffLeg(staff: string): Leg {
-    const zaff = at('zaff-staves');
-    const one: Leg = { ...zaff, until: v => v.held(staff) + (v.bank(staff) ?? 0) > 0 };
-    plans.set(one, plans.get(zaff)!);
+const bothOwned: Leg['until'] = v => ['Staff of air', 'Staff of fire'].every(i => v.held(i) + v.bank(i)! > 0);
+/** The leg `name` with another `until`. */
+function changed(name: string, until: Leg['until']): Leg {
+    const one: Leg = { ...at(name), until };
+    plans.set(one, plans.get(at(name))!);
     return one;
 }
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
@@ -336,7 +336,7 @@ describe('the Iron Man route ledger', () => {
 
     test('every leg the needs tables name is one of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
-        expect([...Object.keys(ALSO_GIVES), ...EATERS].filter(n => !names.has(n))).toEqual([]);
+        expect([...Object.keys(ALSO_GIVES), ...EATERS, ...TRAINS_NOTHING].filter(n => !names.has(n))).toEqual([]);
     });
 
     // alch coins are counted on, and the essence ends Mining: neither is in the leg's until
@@ -354,31 +354,39 @@ describe('the Iron Man route ledger', () => {
     });
 
     describe('a leg that failed at an empty shelf', () => {
-        const zaff = at('zaff-staves');
+        const fire = at('zaff-fire');
         const FIRE = Object.fromEntries(
             ['yew-alch', 'knight-coins', 'magic-smithing-99', 'magic-smithing-rest'].map(l => [
                 l,
                 'item Staff of fire',
             ]),
         );
+        const AIR = Object.fromEntries(['herblore-to-slayer', 'herblore-99'].map(l => [l, 'item Staff of air']));
 
-        test('zaff-staves with the air staff owned holds back the four legs of the fire staff alone', () => {
-            expect(waiting(zaff, accountWith(900_000, { 'Staff of air': 1 }))).toEqual(FIRE);
-            const fire = Object.keys(waiting(zaff, accountWith(900_000, { 'Staff of fire': 1 })));
-            expect(fire).toEqual(expect.arrayContaining(['eadgars-ruse', 'herblore-to-slayer', 'herblore-99']));
-            expect(fire.filter(l => l in FIRE)).toEqual([]);
+        test('zaff-fire holds back the four legs of the fire staff alone, zaff-air the two of the air staff', () => {
+            expect(waiting(fire, accountWith(900_000, { 'Staff of air': 1 }))).toEqual(FIRE);
+            expect(waiting(at('zaff-air'), accountWith(900_000, { 'Staff of fire': 1 }))).toEqual(AIR);
         });
-        test('the same with a leg for each staff, whatever they are called', () => {
-            const none = accountWith(900_000);
-            expect(waiting(staffLeg('Staff of fire'), none)).toEqual(FIRE);
-            expect(Object.values(waiting(staffLeg('Staff of air'), none))).toEqual(Array(3).fill('item Staff of air'));
+        test('a leg for both staves holds back only those of the one that is missing', () => {
+            const both = changed('zaff-fire', bothOwned);
+            expect(waiting(both, accountWith(900_000, { 'Staff of air': 1 }))).toEqual(FIRE);
+            expect(waiting(both, accountWith(900_000, { 'Staff of fire': 1 }))).toMatchObject(AIR);
+            expect(waiting(both, accountWith(900_000, { 'Staff of fire': 1 }))).not.toHaveProperty('yew-alch');
+        });
+        test('a worn staff is owned', () => {
+            const held = changed('zaff-fire', v => v.held('Staff of fire') + (v.bank('Staff of fire') ?? 0) > 0);
+            const worn = { ...accountWith(900_000), held: (i: unknown) => (i === 'Staff of fire' ? 1 : 0) };
+            expect(waiting(held, accountWith(900_000))).toEqual(FIRE);
+            expect(waiting(held, worn)).toEqual({});
         });
         test('an unseen bank may hold no staff: they wait as they did', () => {
-            const view = { ...accountWith(900_000, { 'Staff of air': 1 }), bank: () => undefined };
-            expect(waiting(zaff, view)).toMatchObject({ ...FIRE, 'eadgars-ruse': 'item Staff of air' });
+            const both = changed('zaff-fire', bothOwned);
+            const seen = { ...accountWith(900_000), held: (i: unknown) => (i === 'Staff of air' ? 1 : 0) };
+            expect(waiting(both, seen)).toEqual(FIRE);
+            expect(waiting(both, { ...seen, bank: () => undefined })).toMatchObject({ ...FIRE, ...AIR });
         });
         test('its coins hold back nobody, however few there are: it earns them before it starts', () => {
-            expect(waiting(zaff, accountWith(1, { 'Staff of air': 1 }))).toEqual(FIRE);
+            expect(waiting(fire, accountWith(1, { 'Staff of air': 1 }))).toEqual(FIRE);
         });
         // Public server, 2026-12-23: Zeke had none, and with 19,665 coins held every later leg waited for his.
         test('mithril-scimitar put off holds back what needs the scimitar, and harpoon-99 plays', () => {

@@ -81,6 +81,9 @@ export const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: st
     'ghast-arrows': { items: ['Iron arrow'] },
 };
 
+/** Errands that train nothing: a level in their `until` only says when what they fetch is wanted no more. */
+export const TRAINS_NOTHING = new Set(['zaff-air']);
+
 /** What the needs of a leg are read from: a spec's own plan, and its file's text where it has one. */
 export interface LegSources {
     plan(spec: LegSpec): PlanDef;
@@ -137,7 +140,8 @@ function given(leg: Leg): Facts | null {
             else facts.items.push(g);
         }
     }
-    for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
+    if (TRAINS_NOTHING.has(leg.name)) facts.skills.clear();
+    else for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
     for (const s of ALSO_GIVES[leg.name]?.skills ?? []) facts.skills.add(s);
     facts.items.push(...(ALSO_GIVES[leg.name]?.items ?? []));
     return facts;

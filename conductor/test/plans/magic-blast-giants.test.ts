@@ -7,7 +7,7 @@ import type { PlanView } from '../../lib/plan';
 import type { EndedRun } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
-import plan, { AWAIT_LIMIT, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
+import plan, { AWAIT_LIMIT, elementShort, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -66,6 +66,9 @@ const protectAt = (prayer: number, points = prayer) =>
             state: { ...view({}, 41).state, prayers: { prayerPoints: points } },
         }),
     );
+
+const fireShort = (air: number, staff: string | null = null) =>
+    elementShort(view({ 'Mind rune': 100, 'Air rune': air }, 13, { staff })).fire;
 
 describe('magic-blast-giants', () => {
     test('the spell is the strongest the runes and level allow, Mind to fall back on', () => {
@@ -154,12 +157,15 @@ describe('magic-blast-giants', () => {
     });
 
     test('a rare rune over its cap is not asked for again: each ask buys one at that price', () => {
-        const counted = phase('buy-death').counts!(
-            { reason: 'finish: short: Death rune 1 of 95 (price)' } as unknown as EndedRun,
-            view({}, 1, counter),
-        );
+        const counted = phase('buy-death').counts!({ code: 'price-stop' } as unknown as EndedRun, view({}, 1, counter));
         const later = { ...counter, ran: { 'bank-east': 1, zaff: 1, await: 3 }, counted };
         expect(first(view({ Salmon: 8 }, 1, later))).toBe('buy-chaos');
+    });
+
+    test('Fire runes are bought only for the casts the air held pays for', () => {
+        expect(fireShort(0)).toBe(0);
+        expect(fireShort(20)).toBe(30);
+        expect(fireShort(0, 'Staff of air')).toBe(300);
     });
 
     test('a rune is asked for once a round', () => {
@@ -182,6 +188,25 @@ describe('magic-blast-giants', () => {
         const pack = { 'Mind rune': 300, 'Air rune': 3, Salmon: 8 };
         expect(first(view(pack, 13, { ...at, staff: 'Staff of fire' }))).toBe('await');
         expect(first(view({ 'Mind rune': 60, Salmon: 8 }, 13, at))).toBe('await');
+    });
+
+    test('a trip is at hand at the counter and food is short: it restocks, though the shelf is still short', () => {
+        expect(first(view({ 'Mind rune': 60, 'Fire rune': 200, Salmon: 2 }, 13, at))).toBe('restock');
+    });
+
+    test('a rare rune counts only once the Mind casts reach its level', () => {
+        const hoard = { 'Death rune': 94, 'Mind rune': 1, Salmon: 8 };
+        expect(first(view(hoard, 30, at))).toBe('await');
+        expect(first(view(hoard, 41, at))).toBe('to-giants');
+        const enough = { 'Death rune': 94, 'Mind rune': 80, 'Fire rune': 240, Salmon: 8 };
+        expect(first(view(enough, 30, at))).toBe('to-giants');
+    });
+
+    test('a Fire Strike is paid for with the one staff worn: both staffs held do not make it free', () => {
+        const spent = { ...at, ran: { 'bank-east': 1, zaff: 1, await: AWAIT_LIMIT } };
+        const pack = { 'Mind rune': 60, 'Staff of fire': 1, 'Air rune': 3, Salmon: 8 };
+        expect(plan.deadEnds!['runes-short']!(view(pack, 13, spent))).toBe(true);
+        expect(plan.deadEnds!['runes-short']!(view({ ...pack, 'Mind rune': 300 }, 13, spent))).toBe(false);
     });
 
     test("after the last wait it walks only for a trip's worth, else it is at its dead end", () => {

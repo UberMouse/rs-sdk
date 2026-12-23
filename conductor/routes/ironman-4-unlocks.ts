@@ -1,7 +1,7 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
-import { STAFF_COINS } from '@conductor/plans/zaff-staves';
+import { STAFF_COINS } from '@conductor/plans/lib/zaff';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { planeOf } from '@conductor/lib/connectors';
@@ -88,6 +88,16 @@ export default defineRoute({
     name: 'ironman-4-unlocks',
     spells: true,
     legs: [
+        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
+        // Before the coins are made: it spends 8-17,000 that yew-kit and fletch-arrows would be short of.
+        {
+            name: 'magic-to-66',
+            plan: 'magic-blast-giants',
+            coins: v =>
+                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
+            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            maxTicks: 10_000,
+        },
         // Only when the opening left less than part 4 spends before its yews pay.
         {
             name: 'opening-coins',
@@ -197,15 +207,6 @@ export default defineRoute({
             until: v => v.questDone('grail'),
             maxTicks: 4000,
         },
-        // Only when part 2's magic leg was put off for want of runes: the yews' Nature runes are behind the Guild's door.
-        {
-            name: 'magic-to-66',
-            plan: 'magic-blast-giants',
-            coins: v =>
-                v.level('Magic') >= 66 || v.held('Staff of air') + v.held('Staff of fire') > 0 ? 0 : MAGIC_COINS,
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
-            maxTicks: 10_000,
-        },
         // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
         {
             name: 'yew-kit',
@@ -236,12 +237,12 @@ export default defineRoute({
         // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
         // (part 5), and willows make up what a short shop or purse leaves
         { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
-        // Only when Zaff's shelf was bare, or the coins short, at the Magic leg: yew-alch and the later kits need both.
+        // Only when Zaff's shelf was bare, or the coins short, at the Magic leg. The air one waits for part 7.
         {
-            name: 'zaff-staves',
-            plan: 'zaff-staves',
+            name: 'zaff-fire',
+            plan: 'zaff-fire',
             coins: STAFF_COINS,
-            until: v => owned(v, 'Staff of air') > 0 && owned(v, 'Staff of fire') > 0,
+            until: v => owned(v, 'Staff of fire') > 0,
             maxTicks: 3_000,
         },
         {
