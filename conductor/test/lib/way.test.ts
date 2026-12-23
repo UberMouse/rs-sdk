@@ -1,0 +1,245 @@
+// The dangerous ways of a plan (lib/way.ts): the prayer goes on in the stretch and off behind it, the bot eats up before it
+// without stopping, and stops to eat only at its gate.
+import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
+import type { BotWorldState } from '../../../sdk/types';
+import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { ticks } from '../../core/op';
+import { executeTask } from '../../lib/engine';
+import { defineTask } from '../../lib/task';
+import { BLUE_DRAGONS_WAY as WAY, topUpFood, wayHp, wayProtected } from '../../lib/way';
+import { TimelineDriver } from '../../core/drivers/timeline';
+import { consume, type React } from '../react';
+import { world } from '../world';
+
+const MAGIC = prayerIndex('Protect from Magic')!;
+const MELEE = prayerIndex('Protect from Melee')!;
+const EAT = [{ text: 'Eat', opIndex: 1 }];
+/** In by the approach (x 2950 to 2930), the gate and the zone, and out of it to the south. */
+const IN = [
+    ...Array.from({ length: 11 }, (_, i) => ({ x: 2950 - 2 * i, z: 9800 })),
+    { x: 2928, z: 9802 },
+    { x: 2926, z: 9802 },
+    ...Array.from({ length: 12 }, (_, i) => ({ x: 2922 - 2 * i, z: 9803 })),
+    ...Array.from({ length: 10 }, (_, i) => ({ x: 2893, z: 9788 - 2 * i })),
+];
+interface Trip {
+    hp?: number;
+    points?: number;
+    on?: number[];
+    food?: string;
+    count?: number;
+    worn?: string;
+    path?: { x: number; z: number }[];
+    /** The Prayer level. */
+    level?: number;
+    /** What a send does; default as the server. */
+    react?: React;
+    /** The ticks the client refuses a bite on. */
+    refused?: number[];
+}
+const trip = ({
+    hp = 99,
+    points = 78,
+    on = [],
+    food = 'Swordfish',
+    count = 0,
+    worn,
+    path = IN,
+    level = 89,
+}: Trip): BotWorldState[] =>
+    path.map((at, tick) => {
+        let w = world()
+            .tick(tick)
+            .player({ at, hp, maxHp: 99 })
+            .inv(food, count, {
+                options: EAT,
+                ...(food === 'Swordfish' && { id: 373 }),
+                ...(food === 'Kebab' && { id: 1971 }),
+            });
+        if (worn) w = w.equipment({ name: worn, id: 1540 });
+        return {
+            ...w.build(),
+            prayers: { activePrayers: PRAYERS.map((_, i) => on.includes(i)), prayerPoints: points, prayerLevel: level },
+        };
+    });
+const react: React = (a, s) => {
+    if (a.type !== 'togglePrayer') {
+        const eaten = consume(a, s);
+        return (
+            eaten &&
+            (st => {
+                const now = eaten(st);
+                if (now === st) return st;
+                return { ...now, player: { ...now.player!, hp: Math.min(99, now.player!.hp + 14) } };
+            })
+        );
+    }
+    return st => {
+        const flip = !st.prayers.activePrayers[a.prayerIndex];
+        const activePrayers = st.prayers.activePrayers.map((v, n) =>
+            n === a.prayerIndex ? flip : v && !(flip && n >= 12),
+        );
+        return { ...st, prayers: { ...st.prayers, activePrayers } };
+    };
+};
+/** A server that takes no prayer click. */
+const deaf: React = (a, s) => (a.type === 'togglePrayer' ? undefined : consume(a, s));
+const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
+    const steps: number[] = [];
+    const walk = defineTask({
+        name: 'walk',
+        description: 'test',
+        params: z.object({}),
+        steps: [
+            {
+                name: 'walk',
+                when: () => true,
+                *run(ctx) {
+                    steps.push(ctx.state().tick);
+                    yield* ticks(length);
+                    return { done: 'there' };
+                },
+            },
+        ],
+    });
+    const driver: TimelineDriver = new TimelineDriver(trip(t), {
+        react: t.react ?? react,
+        respond: a =>
+            a.type === 'useInventoryItem' && t.refused?.includes(driver.state().tick)
+                ? { success: false, message: 'no such item' }
+                : undefined,
+    });
+    const sent: { tick: number; what: string }[] = [];
+    const send = driver.send.bind(driver);
+    driver.send = a => {
+        sent.push({ tick: driver.state().tick, what: a.reason ?? a.type });
+        return send(a);
+    };
+    const result = await executeTask(walk, {
+        driver,
+        sinks: { event: () => {}, print: () => {}, screenshot: async () => null },
+        botName: 'test',
+        runId: 'test',
+        logFile: '',
+        rawParams: {},
+        stops: [],
+        ways: [WAY],
+    });
+    return { sent, result, steps, prayers: driver.state().prayers.activePrayers };
+};
+const clicks = (r: Awaited<ReturnType<typeof go>>) => r.sent.filter(s => s.what.startsWith('Protect'));
+
+/** Two kebabs and two fish. */
+const pack = (hp: number) =>
+    world()
+        .player({ hp, maxHp: 99 })
+        .inv('Kebab', 2, { id: 1971, options: EAT })
+        .inv('Swordfish', 2, { id: 373, options: EAT })
+        .build();
+
+const bites = async (t: Trip) => (await go(t)).sent.filter(s => s.what.startsWith('Eat')).length;
+
+describe('the prayer of a way', () => {
+    test('goes on in the first tick inside and off in the first behind it, with the walk left alone', async () => {
+        const r = await go({});
+        expect(clicks(r)).toEqual([
+            { tick: 13, what: 'Protect from Magic on' },
+            { tick: 25, what: 'Protect from Magic off' },
+        ]);
+        expect(r.steps).toEqual([0]);
+        expect(r.prayers[MAGIC]).toBe(false);
+        expect(r.result.prayersLeftOn).toBeUndefined();
+    });
+
+    test('on the way out it stays on while the bot stands inside the gate', async () => {
+        const inside = Array.from({ length: 5 }, () => ({ x: 2923, z: 9803 }));
+        const out = [{ x: 2890, z: 9786 }, { x: 2892, z: 9789 }, { x: 2910, z: 9797 }, ...inside, { x: 2924, z: 9803 }];
+        const path = [...out, { x: 2926, z: 9803 }, { x: 2928, z: 9803 }];
+        expect(clicks(await go({ path }))).toEqual([
+            { tick: 1, what: 'Protect from Magic on' },
+            { tick: 8, what: 'Protect from Magic off' },
+        ]);
+    });
+
+    test('is not clicked with the shield worn, nor beside another protection', async () => {
+        expect(clicks(await go({ worn: 'Dragonfire shield' }))).toEqual([]);
+        expect(clicks(await go({ on: [MELEE] }))).toEqual([]);
+    });
+
+    test('a run that starts inside with it on takes it over and has it off behind it', async () => {
+        const r = await go({ on: [MAGIC], path: IN.slice(18) });
+        expect(clicks(r).map(c => c.what)).toEqual(['Protect from Magic off']);
+    });
+
+    test('a click that never lands is sent three times, no more', async () => {
+        const path = Array.from({ length: 40 }, () => ({ x: 2905, z: 9802 }));
+        expect(clicks(await go({ path, react: deaf })).map(c => c.tick)).toEqual([0, 3, 6]);
+    });
+
+    test('one a phase keeps on elsewhere is left alone', async () => {
+        expect(clicks(await go({ on: [MAGIC], path: IN.slice(26) }))).toEqual([]);
+    });
+
+    test('a run that ends in the stretch names it as left on, one that ends just out of it has it off', async () => {
+        expect((await go({ path: IN.slice(13, 18) }, 4)).result.prayersLeftOn).toEqual(['Protect from Magic']);
+        // The click of the last tick is waited for.
+        const r = await go({ path: [...IN.slice(13, 18), { x: 2965, z: 3378 }] }, 5);
+        expect(r.prayers[MAGIC]).toBe(false);
+        expect(r.result.prayersLeftOn).toBeUndefined();
+    });
+});
+
+describe('the food of a way', () => {
+    test('is eaten on the run, three ticks apart, up to its Hitpoints', async () => {
+        const r = await go({ hp: 52, count: 10 });
+        const eaten = r.sent.filter(s => s.what.startsWith('Eat'));
+        expect(eaten.map(b => b.tick)).toEqual([0, 3]);
+        expect(r.steps).toEqual([0]);
+    });
+
+    test('the fish the fight needs are left, unless the bot is under the least', async () => {
+        expect(await bites({ hp: 65, count: 6 })).toBe(1);
+        expect(await bites({ hp: 65, count: 5 })).toBe(0);
+        expect(await bites({ hp: 55, count: 5 })).toBe(1);
+    });
+
+    test('a bot that cannot flick its fight behind it keeps more: that fight leaves at more', async () => {
+        expect(await bites({ hp: 65, count: 8, level: 40 })).toBe(0);
+        expect(await bites({ hp: 65, count: 11, level: 40 })).toBe(1);
+    });
+
+    test('bites the client refuses at the gate are tried again in later ticks', async () => {
+        const gate = [{ x: 2970, z: 9800 }, { x: 2970, z: 9800 }, ...Array.from({ length: 20 }, () => IN[12]!)];
+        const r = await go({ hp: 55, count: 5, path: gate, refused: [2, 3] });
+        expect(r.sent.filter(s => s.what.startsWith('Eat')).map(s => s.tick)).toEqual([2, 3, 4]);
+    });
+
+    test('nothing is eaten by a hale bot', async () => {
+        expect((await go({ hp: 85, count: 10 })).sent.filter(s => s.what.startsWith('Eat'))).toEqual([]);
+    });
+
+    test('without the points it asks for more, and holds the bot at the gate for it', async () => {
+        const r = await go({
+            hp: 55,
+            points: 2,
+            count: 10,
+            path: [{ x: 2970, z: 9800 }, { x: 2970, z: 9800 }, ...IN.slice(11, 13), ...IN.slice(12)],
+        });
+        expect(clicks(r)).toEqual([]);
+        expect(r.sent.filter(s => s.what.startsWith('Eat')).length).toBeGreaterThanOrEqual(3);
+        expect(r.steps.length).toBeGreaterThan(1);
+    });
+
+    test('Hitpoints are asked for within the maximum', () => {
+        const s = trip({ points: 2 })[0]!;
+        expect(wayProtected(s, WAY)).toBe(false);
+        expect(wayHp(s, WAY)).toBe(94);
+        expect(wayHp({ ...s, player: { ...s.player!, maxHp: 50 } }, WAY)).toBe(47);
+    });
+
+    test('a kebab tops up, but a fish is eaten at low Hitpoints', () => {
+        expect(topUpFood(pack(70))?.name).toBe('Kebab');
+        expect(topUpFood(pack(40))?.name).toBe('Swordfish');
+    });
+});

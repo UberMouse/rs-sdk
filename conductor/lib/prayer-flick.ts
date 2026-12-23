@@ -41,6 +41,9 @@ import { ownFight, type TaskGuard } from './interrupts';
 /** The protection prayers: the ones worth flicking against a hit type. */
 export const FLICK_PRAYERS = ['Protect from Melee', 'Protect from Missiles', 'Protect from Magic'] as const;
 
+/** The guard's name. */
+export const PRAYER_FLICK = 'prayer-flick';
+
 /** Ticks between two flicks. The timer is 5 ticks; 3 leaves room for a state tick the client missed. */
 export const FLICK_PERIOD_TICKS = 3;
 
@@ -226,7 +229,7 @@ export function prayerFlickGuard(
     lastClicked.delete(key);
     flickers.set(key, click);
     return {
-        name: 'prayer-flick',
+        name: PRAYER_FLICK,
         policy: 'suspend',
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.

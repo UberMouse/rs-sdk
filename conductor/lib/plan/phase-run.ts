@@ -35,14 +35,19 @@ export async function runPhase(
     run: PlanRun,
     phase: Phase,
     start: PhaseStart,
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry'>,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways'>,
 ): Promise<FinishedRun> {
     const { state } = start;
     const index = run.loops++;
     // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
     const bank = bankRecord(run) ?? undefined;
     const walkSpells = walkSpellsOf(run, phase, state);
-    const phaseRun = run.opts.newPhaseRun(phase, index, { ...(bank && { bank }), ...(walkSpells && { walkSpells }) });
+    const ways = extra.ways ?? run.def.ways;
+    const phaseRun = run.opts.newPhaseRun(phase, index, {
+        ...(bank && { bank }),
+        ...(walkSpells && { walkSpells }),
+        ...(ways && { ways }),
+    });
     // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
     run.emit({
         type: 'phase-start',
@@ -98,7 +103,7 @@ function executeOptions(
     phaseRun: PhaseRun,
     rawParams: unknown,
     inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells'>,
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry'>,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
     // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories, and every
@@ -121,6 +126,7 @@ function executeOptions(
         stops: [],
         partOf: runId,
         ...(tickRate && { tickRate }),
+        ...(run.def.ways && { ways: run.def.ways }),
         ...extra,
         ...(pathfinder && { pathfinder }),
         ...inputs,

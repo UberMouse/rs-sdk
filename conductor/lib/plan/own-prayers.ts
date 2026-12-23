@@ -6,6 +6,7 @@ import prayerTask from '../../tasks/prayer';
 import { isAttacked } from '../interrupts';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
+import { wayPrayerAt } from '../way';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { type PlanRun, stateOrNull } from './run';
 
@@ -31,8 +32,10 @@ export function noteOwnPrayers(run: PlanRun, result: TaskResult): void {
 /** Switches them off, best effort, unless the bot is attacked or a dialog is open. */
 export async function dropOwnPrayers(run: PlanRun): Promise<void> {
     if (run.ownPrayers.size === 0) return;
-    const off = ownPrayersOn(run);
     const s = stateOrNull(run);
+    // The stretch the bot stands in needs it: the walk out of it switches it off.
+    const stays = s && run.def.ways ? wayPrayerAt(s) : null;
+    const off = ownPrayersOn(run).filter(name => prayerIndex(name) !== stays);
     if (off.length === 0 || !s || isAttacked(s) || s.dialog.isOpen) return;
     const params = { off, handOver: true };
     const drop: Phase = phase(prayerTask, params, { name: PROTECTION_OFF_PHASE });
@@ -41,5 +44,5 @@ export async function dropOwnPrayers(run: PlanRun): Promise<void> {
     run.screenshots.push(...ended.result.screenshots);
     emitPhaseEnd(run, PROTECTION_OFF_PHASE, ended);
     // One try: a prayer that will not switch off must not hold the plan up.
-    run.ownPrayers.clear();
+    for (const name of off) run.ownPrayers.delete(prayerIndex(name)!);
 }

@@ -1,9 +1,13 @@
 // What a run that ends `done` in a fight does while the engine waits that fight out (lib/settle-protect.ts), and which
 // prayers the plan's `disengage` may switch off.
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { ticks } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
+import { prayerFlickGuard } from '../../lib/prayer-flick';
+import { defineTask } from '../../lib/task';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
 import { PROTECTION_OFF_PHASE } from '../../lib/plan/own-prayers';
 import { SETTLE_TICKS } from '../../lib/engine';
@@ -113,6 +117,37 @@ describe('the wait for a fight to end', () => {
         expect(onNow(r)).toEqual([]);
         expect(r.result.reason).toContain('fight settled');
         expect(r.result.prayersLeftOn).toBeUndefined();
+    });
+
+    test('protects a run with a flick of its own that ended before its prayers were on, and one flick runs at a time', async () => {
+        const flicker = defineTask({
+            name: 'flicker',
+            description: 'test',
+            params: z.object({}),
+            guardsFor: p => [prayerFlickGuard('Protect from Melee', p)],
+            outcomes: {},
+            steps: [
+                {
+                    name: 'go',
+                    when: () => true,
+                    *run() {
+                        yield* ticks(3);
+                        return { done: 'went' };
+                    },
+                },
+            ],
+        });
+        const r = await simulate(flicker, { params: {}, timeline: fight({}), react: walking(server) });
+        const sent = reasons(r);
+        expect(sent[0]).toBe('Protect from Melee on');
+        const flicks = r.driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'togglePrayer' && c.action.reason?.includes('flick off') ? [c] : [],
+        );
+        expect(flicks.length).toBeGreaterThanOrEqual(6);
+        // A flick every 3 ticks of about 24, not two of them.
+        expect(flicks.length).toBeLessThanOrEqual(9);
+        expect(onNow(r)).toEqual([]);
+        expect(r.result.reason).toContain('fight settled');
     });
 
     test('prays against missiles beside a Thrower Troll', async () => {

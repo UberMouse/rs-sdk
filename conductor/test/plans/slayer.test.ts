@@ -26,6 +26,7 @@ import {
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
+import { BLUE_DRAGONS_WAY } from '../../lib/way';
 import { potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
@@ -179,11 +180,21 @@ function view(o: Opts = {}): PlanView {
             (s.level ?? 0) === (o.level ?? 0) && Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
         hp: { current: o.hp?.[0] ?? 100, max: o.hp?.[1] ?? 100 },
         state: {
-            prayers: o.prayer?.points === undefined ? undefined : { prayerPoints: o.prayer.points },
+            prayers:
+                o.prayer?.points === undefined
+                    ? undefined
+                    : { prayerPoints: o.prayer.points, prayerLevel: o.prayer.level ?? 80 },
             nearbyNpcs: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             tick: 1,
-            player: { combat: { inCombat: o.fighting !== undefined, lastDamageTick: o.fighting ? 1 : -1 } },
+            player: {
+                worldX: x,
+                worldZ: z,
+                level: o.level ?? 0,
+                hp: o.hp?.[0] ?? 100,
+                maxHp: o.hp?.[1] ?? 100,
+                combat: { inCombat: o.fighting !== undefined, lastDamageTick: o.fighting ? 1 : -1 },
+            },
             gameMessages: [],
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p =>
@@ -3895,5 +3906,58 @@ describe('the legs that may cast a teleport say so', () => {
             const params = phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: boolean };
             expect(params(view(name === 'gem-coins' ? { coins: 0 } : banshees)).spells, name).toBe(true);
         }
+    });
+});
+
+describe('a spot behind a dangerous way (the adult blue dragons)', () => {
+    const FALADOR: [number, number] = [2946, 3368];
+    const GATE: [number, number] = [2926, 9802];
+    const BEHIND: [number, number] = [2872, 9797];
+    const trip: Opts = {
+        task: 'hellhounds',
+        combat: 120,
+        key: true,
+        kills: 10,
+        at: FALADOR,
+        fish: 0,
+        bankFish: 0,
+        bankItems: { Lobster: 200 },
+        prayer: { points: 60, level: 80 },
+        counts: { [QUICK_TICKS]: 1 },
+        hp: [99, 99],
+    };
+
+    test('every spot behind the Dusty-key gate names it, and the plans hand it to every walk', () => {
+        const behind = chaeldarSpec.spots.filter(s => s.item === 'Dusty key').map(s => s.target);
+        expect(behind.length).toBeGreaterThan(0);
+        expect(chaeldarSpec.spots.filter(s => s.way === BLUE_DRAGONS_WAY).map(s => s.target)).toEqual(behind);
+        expect(chaeldar.ways).toEqual([BLUE_DRAGONS_WAY]);
+    });
+
+    test('what a bot may eat before it leaves every fight behind it its least food', () => {
+        for (const { way, food, target } of chaeldarSpec.spots) {
+            if (!way) continue;
+            expect(way.hp.keep, target).toBeGreaterThanOrEqual(Math.ceil(food.min / 2));
+            expect(way.bare.keep, target).toBeGreaterThanOrEqual(food.min);
+        }
+    });
+
+    test('the restock takes the fish a hurt bot eats before it, and none for a hale one', () => {
+        // 80 asked for, 32 left: 48 HP, four Lobsters.
+        expect(taken({ ...trip, hp: [32, 99] }) - taken(trip)).toBe(4);
+        expect(taken({ ...trip, hp: [85, 99] })).toBe(taken(trip));
+    });
+
+    test('too hurt and too short of fish for it, the bot turns back at the gate', () => {
+        // 60 HP asked for under the prayer: from 5 that is five Lobsters, on top of the flicked minimum of 4.
+        const weak = { ...trip, at: GATE, hp: [5, 99] as [number, number] };
+        expect(chosen(chaeldar, view({ ...weak, fish: 8 }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...weak, fish: 9 }))).toBe('fight-sparse');
+        // Without the points it prays at an altar first.
+        expect(chosen(chaeldar, view({ ...trip, at: GATE, fish: 8, prayer: { points: 0, level: 80 } }))).toBe('altar');
+    });
+
+    test('behind it the fight goes on by the usual minimum', () => {
+        expect(chosen(chaeldar, view({ ...trip, at: BEHIND, fish: 4, hp: [5, 99] }))).toBe('fight-sparse');
     });
 });

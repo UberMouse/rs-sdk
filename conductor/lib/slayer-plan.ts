@@ -41,6 +41,7 @@ export {
     SLAYER_SUPPLIES,
     type SlayerPlanSpec,
     slayerRequires,
+    slayerWays,
     taskRequirement,
     trainSkill,
 } from './slayer/rules';

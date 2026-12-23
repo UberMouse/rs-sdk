@@ -82,6 +82,7 @@ import {
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
+import { wayPrayerAt } from './way';
 import type { WalkWorld } from './walk-graph';
 import { facingFoes, hpBelow, isLowHp } from './threat';
 import { playerCanAttack, wildernessLevel } from './wilderness';
@@ -357,9 +358,12 @@ export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
 /**
  * The protection prayer (its index) against what is hitting the bot: the styles (lib/combat-data.ts npcAttack) of the
  * NPC of each recent hit and of those facing it, a ranged or magic one first (walking does not stop those, and a hit's
- * NPC is only the one the bot faced). Null with no attacker to read, or a prayer the bot cannot turn on.
+ * NPC is only the one the bot faced). In a dangerous stretch (lib/way.ts) its prayer, whatever hits. Null with no attacker
+ * to read, or a prayer the bot cannot turn on.
  */
 export function protectionAgainst(s: BotWorldState): number | null {
+    const way = wayPrayerAt(s);
+    if (way !== null) return way;
     const styles = threats(s).flatMap(n => {
         const all = npcAttack(n.name).styles;
         // An NPC with both hits in melee only beside the bot.
@@ -796,6 +800,8 @@ export function* epilogue(
     const after = ctx.state();
     if (after.inGame && !endangered(after) && !recentlyHit(after)) {
         for (const index of prayed) {
+            // In the middle of a plan the walk on through a dangerous stretch needs it: that walk switches it off.
+            if (cautiousHold && index === wayPrayerAt(after)) continue;
             const r = yield* setPrayer(ctx, PRAYERS[index]!, false);
             if (!r.ok) yield* log(`epilogue: ${r.message}`);
         }

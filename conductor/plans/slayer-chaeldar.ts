@@ -53,6 +53,7 @@ import {
     SLAYER_SUPPLIES,
     slayerPhases,
     slayerRequires,
+    slayerWays,
     type SlayerPlanSpec,
     SPECTER_SPOTS,
     TOWER_SPOTS,
@@ -106,5 +107,6 @@ export default definePlan({
         'Lost City done': v => v.questDone('zanaris'),
         ...slayerRequires(spec, MIN_COMBAT),
     },
+    ways: slayerWays(spec),
     phases: slayerPhases(spec),
 });
