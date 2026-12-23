@@ -35,7 +35,7 @@ import {
 import { unknownParamsReason } from './param-keys';
 import { PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
-import { defenceless, type SettleProtection, settleProtection, unprotected } from './settle-protect';
+import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
@@ -576,23 +576,20 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const firedAt = new Map<string, number>();
 
     /**
-     * A run that ends `done`, or for want of a gain (NO_GAIN_CODE), in a fight (`inFight`; not one of a task that `handsOver`, nor one a plan's next phase takes) waits up to SETTLE_TICKS for it to end,
+     * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`, nor one a plan's next phase takes) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
      * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
-     * whose next phase is refused under attack disengages (plan/escape.ts). After NO_GAIN_CODE it lasts only while a
-     * prayer can protect the bot (`unprotected`).
+     * whose next phase is refused under attack disengages (plan/escape.ts).
      */
     let protection: SettleProtection | null = null;
     const settle = async (end: End): Promise<End> => {
         const from = driver.state().tick;
-        // no guard of a task that goes on without food would end the wait
-        const exposed = (s: BotWorldState) => end.code === NO_GAIN_CODE && unprotected(s);
         const settled = (s: BotWorldState): End => ({
             ...end,
             reason: inFight(s)
-                ? `${end.reason}; still in combat after ${s.tick - from} ticks${exposed(s) ? ', with no prayer against it' : ''}`
+                ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
         protection = settleProtection(
@@ -616,7 +613,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 const left = SETTLE_TICKS - (driver.state().tick - from);
                 if (left <= 0) return settled(driver.state());
                 const r = await interpret(
-                    wait('settle fight', s => !inFight(s) || exposed(s), left),
+                    wait('settle fight', s => !inFight(s), left),
                     { driver: view, guards: active, firedAt },
                 );
                 if (r.kind === 'returned') return settled(r.value.state);
@@ -676,9 +673,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const atStop = stateOrNull();
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
-        // one ended for want of a gain sees its fight out only while a prayer protects it: getting away comes next
-        const settling = endStatus === 'done' || (endCode === NO_GAIN_CODE && !!atStop && !unprotected(atStop));
-        const fightOn = settling && !!atStop && inFight(atStop) && !keepsDialog;
+        const done = endStatus === 'done';
+        const fightOn = (done || endCode === NO_GAIN_CODE) && !!atStop && inFight(atStop) && !keepsDialog;
         const ownHandOver = fightOn && !!def.handsOver?.(ctx);
         const fightTaken =
             fightOn &&
@@ -690,7 +686,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 ...(endBy !== undefined && { endedBy: endBy }),
                 ...gainsSince(ledger, atStop),
             });
-        const settles = fightOn && !ownHandOver && !fightTaken;
+        // one that gained nothing waits for no fight: the plan chooses again or gets the bot away
+        const settles = done && fightOn && !ownHandOver && !fightTaken;
         if (settles) await runCleanup('beforeSettle');
         const { status, reason, by, code } = settles ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the

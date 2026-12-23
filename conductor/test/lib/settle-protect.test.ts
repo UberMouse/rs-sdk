@@ -409,16 +409,20 @@ describe('a plan that ends for want of a gain in a fight', () => {
         expect(r.bare).toBeLessThanOrEqual(1);
     }, 30_000);
 
-    /** A troll that hits for 8 every fourth tick from `from` on, while the bot is near and has no prayer against it. */
-    class Troll extends TimelineDriver {
-        hp = 40;
-        on = false;
+    /**
+     * Trolls that hit for 5 each, every fourth tick from `from` on, while the bot is near and has no prayer against
+     * them: one beside it, and with `thrower` one five tiles off.
+     */
+    class Trolls extends TimelineDriver {
+        on = new Set<number>();
         tick = 0;
         at = { x: 3200, z: 3200 };
         goal: { x: number; z: number } | null = null;
         shown: BotWorldState;
         constructor(
+            public hp: number,
             public points: number,
+            readonly thrower: boolean,
             readonly from: number,
         ) {
             super([calm.build()]);
@@ -437,7 +441,11 @@ describe('a plan that ends for want of a gain in a fight', () => {
             return this.tick;
         }
         override async send(a: BotAction) {
-            if (a.type === 'togglePrayer' && a.prayerIndex === MELEE) this.on = !this.on && this.points > 0;
+            if (a.type === 'togglePrayer' && !this.on.delete(a.prayerIndex) && this.points > 0) {
+                // one protection at a time
+                this.on.clear();
+                this.on.add(a.prayerIndex);
+            }
             if (a.type === 'walkTo') this.goal = { x: a.x, z: a.z };
             return { success: true, message: 'ok' };
         }
@@ -451,40 +459,46 @@ describe('a plan that ends for want of a gain in a fight', () => {
                 this.at.z += Math.sign(this.goal.z - this.at.z);
             }
             if (this.near && this.tick % 5 === 0) this.points = Math.max(0, this.points - 1);
-            if (this.points === 0) this.on = false;
-            if (this.near && !this.on && this.tick % 4 === 0) this.hp = Math.max(0, this.hp - 8);
+            if (this.points === 0) this.on.clear();
+            if (this.near && this.tick % 4 === 0) {
+                const hits = [MELEE, ...(this.thrower ? [MISSILES] : [])].filter(i => !this.on.has(i)).length;
+                this.hp = Math.max(0, this.hp - 5 * hits);
+            }
             return (this.shown = this.show());
         }
         show(): BotWorldState {
-            const w = world()
-                .tick(this.tick)
-                .player({
-                    at: this.at,
-                    hp: this.hp,
-                    maxHp: 87,
-                    inCombat: this.near,
-                    lastDamageTick: this.near ? this.tick : -1,
-                });
-            const s = (this.near ? w.npcBeside('Mountain Troll', { attacking: true, index: 3 }) : w).build();
-            return { ...s, prayers: praying(this.points, ...(this.on ? [MELEE] : [])) };
+            const { near, at, tick } = this;
+            let w = world()
+                .tick(tick)
+                .player({ at, hp: this.hp, maxHp: 99, inCombat: near, lastDamageTick: near ? tick : -1 });
+            if (near) w = w.npcBeside('Mountain Troll', { attacking: true, index: 3 });
+            if (near && this.thrower) w = w.npc('Thrower Troll', at.x + 5, at.z, { attacking: true, index: 4 });
+            return { ...w.build(), prayers: praying(this.points, ...this.on) };
         }
     }
 
-    test('waits only while a prayer can protect it: with none, or its points gone, it gets away at once', async () => {
-        // a walk that flees goes on at low HP with no food: no guard of its own ends the wait
+    test('gets away at once, with a prayer or without: the wait would be paid for in Hitpoints', async () => {
+        // a walk that flees goes on at low HP with no food: no guard of its own ends a wait
         const walker = { ...trapped, guardsFor: () => [], keepGoingWithoutFood: () => true };
-        for (const points of [0, 4]) {
-            const driver = new Troll(points, END - 2);
+        const ordinary = { ...trapped, guardsFor: () => [] };
+        for (const [task, hp, points, thrower] of [
+            [walker, 30, 0, false],
+            [walker, 30, 4, false],
+            [walker, 30, 40, true],
+            [ordinary, 99, 0, false],
+            [ordinary, 99, 40, true],
+        ] as const) {
+            const driver = new Trolls(hp, points, thrower, END - 2);
             const { runs, result } = await simulatePlan(
-                definePlan({ name: 'p', phases: [phase(walker, {}, { onFail: 'retry' })], until: () => false }),
+                definePlan({ name: 'p', phases: [phase(task, {}, { onFail: 'retry' })], until: () => false }),
                 { driver },
             );
             expect(runs.at(-1)!.phase).toBe(ESCAPE_PHASE);
             expect(result.code).toBe(NO_GAIN_CODE);
             expect(driver.near).toBe(false);
-            expect(driver.hp).toBeGreaterThan(0);
-            // it had stood there for all of SETTLE_TICKS
-            expect(driver.tick).toBeLessThan(END + SETTLE_TICKS);
+            const by = `${task === walker ? 'walker' : 'ordinary'} ${hp} hp, ${points} points, thrower ${thrower}`;
+            expect({ by, lost: hp - driver.hp, ok: hp - driver.hp <= 15 }).toMatchObject({ by, ok: true });
+            expect(driver.tick).toBeLessThan(END + 20);
         }
     }, 30_000);
 });
