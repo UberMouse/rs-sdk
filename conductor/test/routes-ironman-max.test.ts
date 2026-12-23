@@ -371,16 +371,17 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
-        // under way: nothing is bought or fished again until a trip's worth is out
+        // under way: nothing is bought or fished again until half of it is out
         const mid = at(afterPart5(), 'Slayer', 2);
         expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
-        expect(met('slayer-food', mid, { Tuna: 14 })).toBe(true);
-        expect(met('slayer-food', mid, { Tuna: 13 })).toBe(false);
+        expect(met('slayer-food', mid, { Tuna: 70 })).toBe(true);
+        expect(met('slayer-food', mid, { Tuna: 69 })).toBe(false);
+        expect(met('slayer-food', mid, { Trout: 6, Kebab: 56 })).toBe(false);
         // at the start the goutweed trips' 2,400 HP of fish are left to them
-        expect(met('slayer-food', afterPart5(), { Tuna: 320 })).toBe(true);
-        expect(met('slayer-food', afterPart5(), { Tuna: 319 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 75 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 380 })).toBe(true);
+        expect(met('slayer-food', afterPart5(), { Tuna: 379 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Tuna: 240, Kebab: 130 })).toBe(true);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
@@ -512,6 +513,17 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[0]!.until(view(held))).toBe(true);
     expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(false);
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
+});
+
+test('Air runes are bought in the middle of the Slayer block only, once few are left', () => {
+    const due = (level: number, air: number) =>
+        !met('slayer-air-runes', at(afterPart5(), 'Slayer', level), { 'Air rune': air });
+    expect([due(94, 45), due(94, 59), due(94, 60), due(1, 45), due(99, 45)]).toEqual([true, true, false, false, false]);
+    // pack and bank together, and a bare shelf does not stop the route
+    expect(
+        met('slayer-air-runes', at(afterPart5(), 'Slayer', 94).inv('Air rune', 45, { id: 556 }), { 'Air rune': 15 }),
+    ).toBe(true);
+    expect(legNamed('slayer-air-runes').enough!(view(at(afterPart5(), 'Slayer', 94)))).toBe(true);
 });
 
 test('after a food trip in the middle of the block the spear and the gem come back with the weapon', () => {
